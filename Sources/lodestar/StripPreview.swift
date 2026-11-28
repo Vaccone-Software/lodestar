@@ -249,7 +249,10 @@ enum StripPreview {
                   "docs": { "url": "developer.apple.com/documentation", "profile": "brave:Work" },
                   "hn": { "url": "news.ycombinator.com" }
                 },
-                "routes": { "github.com": "brave:Work" },
+                "routes": { "github.com": "brave:Work", "research.example": "brave:School",
+                            "family.example": "brave:Home", "stevens.example": "safari:Stevens",
+                            "news.example": "safari:Reading", "test.example": "firefox:Test",
+                            "dev.example": "firefox:Developer" },
                 "default": "brave:Personal"
               }
             }
@@ -258,7 +261,11 @@ enum StripPreview {
             let tree = (try? Json.parse(json)) ?? [:]
             let config = Config.build(from: tree, problems: &problems)
             let held = WebBarController.preview(query: ProcessInfo.processInfo.environment["ASK"] ?? "github.com/vaccone-software", config: config)
-            _ = held
+            // ASK_KEYS="⌘K o s": the ⌘K card and Open in, staged by their
+            // keys once the bar has its frame.
+            if let keys = ProcessInfo.processInfo.environment["ASK_KEYS"] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { held.pressForPreview(keys) }
+            }
             app.run()
         }
 

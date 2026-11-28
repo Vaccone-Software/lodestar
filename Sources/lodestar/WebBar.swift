@@ -661,6 +661,24 @@ extension WebBarController {
     /// What decided each row's profile, for the tests.
     var shownSources: [String] { rows.map(\.resolution.source.label) }
 
+    /// Keys fed to the ⌘K card, for photographs: `⌘K`, `⏎`, `⌫`, `esc`, or
+    /// a single character, separated by spaces.
+    func pressForPreview(_ keys: String) {
+        for token in keys.split(separator: " ").map(String.init) {
+            switch token {
+            case "⌘K":
+                menu.toggle(on: menuRow(), in: context)
+                renderMenu()
+            case "⏎": perform(menu.handle(.enter, in: context))
+            case "⌫": perform(menu.handle(.delete, in: context))
+            case "esc": perform(menu.handle(.escape, in: context))
+            default:
+                guard let character = token.first, token.count == 1 else { continue }
+                perform(menu.handle(.character(character), in: context))
+            }
+        }
+    }
+
     /// The same, over a bar the caller has already configured.
     static func preview(bar: WebBarController, query: String) -> WebBarController {
         bar.show()

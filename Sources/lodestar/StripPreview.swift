@@ -262,9 +262,10 @@ enum StripPreview {
             let config = Config.build(from: tree, problems: &problems)
             let held = WebBarController.preview(query: ProcessInfo.processInfo.environment["ASK"] ?? "github.com/vaccone-software", config: config)
             // ASK_KEYS="⌘K o s": the ⌘K card and Open in, staged by their
-            // keys once the bar has its frame.
+            // keys a turn after the bar is placed, so the cards unfurl from
+            // its frame.
             if let keys = ProcessInfo.processInfo.environment["ASK_KEYS"] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { held.pressForPreview(keys) }
+                DispatchQueue.main.async { held.pressForPreview(keys) }
             }
             app.run()
         }

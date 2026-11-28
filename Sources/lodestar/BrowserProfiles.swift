@@ -51,6 +51,18 @@ enum BrowserProfiles {
         FirefoxLocks.forget()
     }
 
+    /// What each installed browser's profiles came to, for Settings'
+    /// Browsers group: a refusal is the one a person can fix, and Settings
+    /// is where they look.
+    static func access() -> [SettingsModel.BrowserAccess] {
+        Browser.allCases.compactMap { browser in
+            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil else {
+                return nil
+            }
+            return SettingsModel.BrowserAccess(browser: browser, listing: listing(for: browser))
+        }
+    }
+
     /// What the browser lists right now.
     static func listing(for browser: Browser) -> ProfileListing {
         if let cached = listings[browser] { return cached }

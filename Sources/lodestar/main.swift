@@ -1601,16 +1601,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             state.detectedProfiles = detected
-            // What each installed browser's profiles came to, for the
-            // Browsers group: a refusal is the one a person can fix, and
-            // Settings is where they look.
-            state.browserAccess = Browser.allCases.compactMap { browser in
-                guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil else {
-                    return nil
-                }
-                return SettingsModel.BrowserAccess(browser: browser,
-                                                   listing: BrowserProfiles.listing(for: browser))
-            }
+            state.browserAccess = BrowserProfiles.access()
             return state
         }
         // The boards the Keyboards page can speak for: every one attached

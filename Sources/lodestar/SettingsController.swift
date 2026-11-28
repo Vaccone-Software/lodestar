@@ -2514,6 +2514,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                          calendars: "Granted", browserRole: "Brave holds the role.",
                          savedBrowser: "Brave  (com.brave.Browser)",
                          detectedProfiles: detected)
+            state.browserAccess = BrowserProfiles.access()
             state.isDark = Tone.systemDark
             return state
         }

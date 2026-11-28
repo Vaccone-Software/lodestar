@@ -91,6 +91,10 @@ public struct Config {
     /// Ask or clicked in any app, and the browser macOS gets back when
     /// Lodestar stops routing.
     public var webDefault = DefaultBrowser.unset
+    /// `web.default` exactly as written. Empty is the only "nothing chosen"
+    /// Lodestar may fill in: a line that did not parse is the person's to
+    /// fix, never ours to overwrite.
+    public var webDefaultWritten = ""
     /// Search template; %s is replaced with the encoded query (appended if absent).
     public var webSearchURL = "https://search.brave.com/search?q=%s"
     public var webLinks: [WebLink] = []
@@ -456,6 +460,7 @@ public struct Config {
         }
 
         config.webDefault = DefaultBrowser.parse(file.web.default, problems: &problems)
+        config.webDefaultWritten = file.web.default.trimmingCharacters(in: .whitespaces)
         // A named profile joins the referenced set like every reference,
         // with its casing as written.
         if config.webDefault.profileKey != nil {

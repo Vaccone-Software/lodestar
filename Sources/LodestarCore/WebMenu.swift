@@ -401,9 +401,9 @@ public struct WebMenu {
                                          picker: ProfilePicker) -> Effect {
         var draft = draft
         var picker = picker
-        // ⇥ toggles the list the way ⌘K toggles the card; esc lands back on
-        // the compose card too, where the verdict reads the profile and ⏎
-        // commits.
+        // ⇥ toggles the list the way ⌘K toggles the card; esc, and ⏎ on a
+        // browser's profiles, land back on the compose card, where the
+        // verdict reads the profile and ⏎ commits.
         switch picker.handle(Self.pickerKey(key)) {
         case .stay:
             state = .profiles(draft, picker)

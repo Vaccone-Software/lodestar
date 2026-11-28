@@ -165,7 +165,9 @@ public struct ProfilePicker: Equatable {
                 if shelves.count > 1 { stage = .browsers }
                 return .stay
             case .enter:
-                return blank == .lastUsed ? .chose(.lastUsed(browser)) : .stay
+                // Open in's ⏎ is Last used; a link or a route being composed
+                // goes back to its card, as the list always did.
+                return blank == .lastUsed ? .chose(.lastUsed(browser)) : .cancelled
             case .character(let typed):
                 let lowered = Character(typed.lowercased())
                 if lowered == "0", blank == .inherit { return .chose(.inherit) }

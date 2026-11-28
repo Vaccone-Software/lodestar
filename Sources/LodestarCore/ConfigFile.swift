@@ -560,12 +560,6 @@ extension ConfigFile {
         }))
     }
 
-    /// The profile registry retired in 0.22: each reference written through
-    /// it (a fallback, a route, a link, a calendar, a graph target) is
-    /// translated through its table, once, and the registry is dropped.
-    ///
-    /// Idempotent because the registry is gone after it runs: with nothing to
-    /// translate through, it changes nothing.
     /// `web.fallback` and `web.clicks.browser` → `web.default`. Idempotent:
     /// both are gone after it runs, and a file that already says
     /// `web.default` keeps it.
@@ -591,6 +585,12 @@ extension ConfigFile {
         root = .object(object)
     }
 
+    /// The profile registry retired in 0.22: each reference written through
+    /// it (a fallback, a route, a link, a calendar, a graph target) is
+    /// translated through its table, once, and the registry is dropped.
+    ///
+    /// Idempotent because the registry is gone after it runs: with nothing to
+    /// translate through, it changes nothing.
     fileprivate static func foldProfileRegistry(_ root: inout JSONValue) {
         guard case .object(var object) = root else { return }
         // Registry key (lowercased) → the reference it stood for, with the

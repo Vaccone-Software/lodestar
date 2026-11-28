@@ -401,7 +401,11 @@ public enum SettingsModel {
                              control: .choice(options: options, labels: labels, current: current),
                              detail: chosen.map { "Every link no rule decides opens in \($0)" }
                                  ?? "Last used follows the \(browser.label) window you were in last",
-                             isDefault: key == nil, group: "Default", problem: problem)
+                             // No Reset of its own: the row shares web.default
+                             // with the browser row, and the schema's default
+                             // would clear the browser too. Last used is the
+                             // first choice in the menu.
+                             isDefault: true, group: "Default", problem: problem)
         case .app(let bundleID):
             profileRow = Row(title: "Default profile",
                              control: .readout("None", sub: nil),

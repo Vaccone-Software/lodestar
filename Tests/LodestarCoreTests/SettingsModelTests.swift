@@ -401,7 +401,8 @@ final class SettingsModelTests: XCTestCase {
         let chosen = place("Routing", config, machine).rows.filter { $0.group == "Default" }
         guard case .choice(_, _, let current) = chosen[1].control else { return XCTFail() }
         XCTAssertEqual(current, "brave:Xonar")
-        XCTAssertFalse(chosen[1].isDefault)
+        XCTAssertTrue(chosen[1].isDefault, "no Reset: it would clear the browser the row shares web.default with")
+        XCTAssertFalse(chosen[0].isDefault)
     }
 
     /// Nothing chosen says so, and a browser Lodestar cannot address is

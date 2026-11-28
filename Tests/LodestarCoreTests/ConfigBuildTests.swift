@@ -140,6 +140,8 @@ final class ConfigBuildTests: XCTestCase {
 
         let (bad, badProblems) = try build(#"{"web": {"default": "brave:"}}"#)
         XCTAssertEqual(bad.webDefault, .unset)
+        XCTAssertEqual(bad.webDefaultWritten, "brave:",
+                       "what was written is kept, so nothing seeds over a line the person has to fix")
         XCTAssertTrue(badProblems.contains { $0.contains("browser:name") }, "\(badProblems)")
     }
 

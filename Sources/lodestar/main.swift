@@ -2096,7 +2096,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// place, Apple's own rises, and the guess is wrong exactly when it
     /// matters. Remembering costs one query at boot and is never wrong.
     private func rememberDefaultBrowser() {
-        guard config.webDefault == .unset,
+        guard config.webDefaultWritten.isEmpty,
               let handler = httpsHandler(),
               handler != Lodestar.bundleID else { return }
         Log.info("click", ["remembered-browser": handler])
@@ -2129,6 +2129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var ignored: [String] = []
         config.webDefault = DefaultBrowser.parse(bundleID, problems: &ignored)
         let written = config.webDefault.written()
+        config.webDefaultWritten = written
         do {
             try Config.edit { tree in
                 guard let updated = Json.setting(tree, path: ["web", "default"],
@@ -2282,7 +2283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // standing down with no browser on file is a real, handled state,
         // and standing down while recording ourselves is not. The browser
         // only seeds `web.default`: one you chose stays.
-        let seed = config.webDefault == .unset ? writableClickBrowser(browser) ?? "" : ""
+        let seed = config.webDefaultWritten.isEmpty ? writableClickBrowser(browser) ?? "" : ""
         var ignored: [String] = []
         let written = DefaultBrowser.parse(seed, problems: &ignored).written()
         do {

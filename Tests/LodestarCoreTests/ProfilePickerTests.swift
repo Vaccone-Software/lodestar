@@ -76,7 +76,8 @@ final class ProfilePickerTests: XCTestCase {
     }
 
     /// A link may follow the rules instead of a pin: 0 on either step. A
-    /// rule has to name a profile, so ⏎ on its profiles chooses nothing.
+    /// rule has to name a profile, so ⏎ on its profiles chooses nothing and
+    /// goes back to the card, as the list always did.
     func testBlanks() {
         var link = ProfilePicker(profiles: profiles, defaultBrowser: .brave, blank: .inherit, current: .inherit)
         XCTAssertEqual(link.rendering(header: "x").items.first?.title, "Inherit")
@@ -84,8 +85,8 @@ final class ProfilePickerTests: XCTestCase {
         XCTAssertEqual(link.handle(.character("0")), .chose(.inherit))
         var rule = ProfilePicker(profiles: profiles, defaultBrowser: .brave, blank: .none)
         _ = rule.handle(.enter)
-        XCTAssertEqual(rule.handle(.enter), .stay)
         XCTAssertEqual(rule.handle(.character("0")), .stay)
+        XCTAssertEqual(rule.handle(.enter), .cancelled)
     }
 
     func testTheCurrentChoiceIsMarkedOnBothSteps() {

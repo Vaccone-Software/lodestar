@@ -2698,6 +2698,8 @@ final class ProfilePair: NSObject {
         browserPopup.addItems(withTitles: titles.isEmpty ? ["none found"] : titles)
         browserPopup.target = self
         browserPopup.action = #selector(browserChanged)
+        browserPopup.setAccessibilityLabel("Browser")
+        profilePopup.setAccessibilityLabel("Profile")
         // A new link follows the rules until a profile is chosen for it; a
         // rule or a calendar starts on the default browser.
         browserPopup.selectItem(at: 0)

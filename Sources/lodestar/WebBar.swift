@@ -56,6 +56,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     /// Where Open in sent this Ask: every row opens there until the bar
     /// closes. Written nowhere.
     private var destination: BrowserProfile?
+    /// The selection a requery keeps, once, after Open in.
+    private var keepSelection: Int?
     var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
                   _ row: String) -> Void = { _, _, _, _ in }
     /// The ⌘K writes. Each returns an error string, or nil on success.
@@ -255,7 +257,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
 
         rows = built
-        selected = 0
+        selected = keepSelection.flatMap { built.indices.contains($0) ? $0 : nil } ?? 0
+        keepSelection = nil
         let fallback = resolveProfile(pinned: nil, routedOn: "").profile
         inferred = fallback
         // Chosen in Open in, the field says so in the accent, with the
@@ -263,7 +266,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if let destination {
             inferredLabel.stringValue = "\(destination.display) · \(destination.browser.label)"
             inferredLabel.textColor = .white
-            inferredChip.layer?.backgroundColor = BarTheme.accent.cgColor
+            inferredChip.layer?.backgroundColor = Ceramic.resolved(BarTheme.accent, in: inferredChip)
         } else {
             inferredLabel.stringValue = fallback.display
             inferredLabel.textColor = BarTheme.secondaryColor
@@ -451,6 +454,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .removeRoute(let pattern):
             failure = removeRoute(pattern)
         case .openOnce(let place):
+            // The row you were on stays the row you are on.
+            keepSelection = selected
             switch place {
             case .profile(let profile):
                 destination = profile

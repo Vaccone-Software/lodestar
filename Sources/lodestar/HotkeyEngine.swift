@@ -2257,7 +2257,7 @@ final class HotkeyEngine {
         .init(header: "Ask", rows: [
             GuideRow(key: "⏎", label: "Open"),
             GuideRow(key: "⇧⏎", label: "Open beside"),
-            GuideRow(key: "⌘K", label: "Link, route, or choose the profile"),
+            GuideRow(key: "⌘K", label: "Open somewhere else once, link, or route"),
             GuideRow(key: "esc", label: "Close"),
         ]), everywhereSection]
 

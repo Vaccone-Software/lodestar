@@ -80,11 +80,8 @@ final class ConfigCoverageTests: XCTestCase {
             return false
         },
 
-        Probe(path: ["web", "fallback"], value: .string("brave:Work")) {
-            $0.webFallback == "brave:work"
-        },
-        Probe(path: ["web", "firefox-profiles"], value: .bool(true)) {
-            $0.firefoxProfiles
+        Probe(path: ["web", "default"], value: .string("brave:Work")) {
+            $0.webDefault == .browser(.brave, profileKey: "brave:work")
         },
         Probe(path: ["web", "search-url"], value: .string("https://example.com/?q=%s")) {
             $0.webSearchURL == "https://example.com/?q=%s"
@@ -110,11 +107,8 @@ final class ConfigCoverageTests: XCTestCase {
         // Routing clicks with nowhere to send the unrouted ones is refused,
         // so this leaf can only be probed with its sibling present.
         Probe(path: ["web", "clicks", "enabled"], value: .bool(true),
-              context: ["web": .table(["clicks": .table(["browser": .string("com.brave.Browser")])])]) {
+              context: ["web": .table(["default": .string("brave")])]) {
             $0.webHandleClicks
-        },
-        Probe(path: ["web", "clicks", "browser"], value: .string("com.brave.Browser")) {
-            $0.webClickBrowser == "com.brave.Browser"
         },
         Probe(path: ["editor", "enabled"], value: .bool(true)) { $0.editorEnabled },
         Probe(path: ["editor", "model"], value: .string("full")) { $0.editorModel == "full" },
@@ -223,7 +217,9 @@ final class ConfigCoverageTests: XCTestCase {
         ]
         let migrated = normalized(root)
         XCTAssertNil(migrated.value(at: jsonPath("profiles")), "the registry is gone")
-        XCTAssertEqual(migrated.value(at: jsonPath("web", "fallback"))?.string, "brave:Xonar")
+        XCTAssertEqual(migrated.value(at: jsonPath("web", "default"))?.string, "brave:Xonar",
+                       "the registry's fallback, then 0.59's default")
+        XCTAssertNil(migrated.value(at: jsonPath("web", "fallback")))
         XCTAssertEqual(migrated.value(at: jsonPath("web", "routes", "x.com"))?.string, "brave:Xonar")
         XCTAssertEqual(migrated.value(at: jsonPath("web", "links", "gh", "profile"))?.string, "brave:Xonar")
         XCTAssertEqual(migrated.value(at: jsonPath("meetings", "calendars", "Work"))?.string, "brave:Xonar")
@@ -231,18 +227,50 @@ final class ConfigCoverageTests: XCTestCase {
         var problems: [String] = []
         let config = Config.build(from: root, problems: &problems)
         XCTAssertEqual(problems, [])
-        XCTAssertEqual(config.webFallback, "brave:xonar")
+        XCTAssertEqual(config.webDefault, .browser(.brave, profileKey: "brave:xonar"))
+    }
+
+    /// 0.59 folded Ask's fallback and the clicked links' browser into one
+    /// default. A named fallback profile wins, since it already says which
+    /// browser; most-recent takes the clicked links' browser, by name when
+    /// Lodestar can address it; a browser it cannot stays a bundle id; and a
+    /// file that already says web.default keeps it.
+    func testFallbackAndClickBrowserFoldIntoTheDefault() {
+        func folded(_ web: [String: ConfigValue]) -> JSONValue {
+            normalized(["web": .table(web)])
+        }
+        let named = folded(["fallback": .string("brave:Work"),
+                            "clicks": .table(["enabled": .bool(true), "browser": .string("com.apple.Safari")])])
+        XCTAssertEqual(named.value(at: jsonPath("web", "default"))?.string, "brave:Work")
+        XCTAssertNil(named.value(at: jsonPath("web", "fallback")))
+        XCTAssertNil(named.value(at: jsonPath("web", "clicks", "browser")))
+        XCTAssertEqual(named.value(at: jsonPath("web", "clicks", "enabled")), .bool(true))
+
+        let recent = folded(["fallback": .string("most-recent"),
+                             "clicks": .table(["browser": .string("com.brave.Browser")])])
+        XCTAssertEqual(recent.value(at: jsonPath("web", "default"))?.string, "brave")
+        XCTAssertNil(recent.value(at: jsonPath("web", "clicks")), "a clicks section left empty goes")
+
+        let other = folded(["clicks": .table(["browser": .string("company.thebrowser.Browser")])])
+        XCTAssertEqual(other.value(at: jsonPath("web", "default"))?.string, "company.thebrowser.Browser")
+
+        let modern = folded(["default": .string("safari"), "fallback": .string("brave:Work")])
+        XCTAssertEqual(modern.value(at: jsonPath("web", "default"))?.string, "safari")
+        XCTAssertNil(modern.value(at: jsonPath("web", "fallback")))
+
+        let untouched = folded(["fallback": .string("most-recent")])
+        XCTAssertNil(untouched.value(at: jsonPath("web", "default")), "nothing chosen stays unset")
     }
 
     /// A config already speaking the new form passes through untouched:
     /// the normalization is idempotent, and most-recent is never a name.
     func testMigrationLeavesModernReferencesAlone() {
         let root: [String: ConfigValue] = [
-            "web": .table(["fallback": .string("most-recent"),
+            "web": .table(["default": .string("brave"),
                            "routes": .table(["x.com": .string("brave:Xonar")])]),
         ]
         let migrated = normalized(root)
-        XCTAssertEqual(migrated.value(at: jsonPath("web", "fallback"))?.string, "most-recent")
+        XCTAssertEqual(migrated.value(at: jsonPath("web", "default"))?.string, "brave")
         XCTAssertEqual(migrated.value(at: jsonPath("web", "routes", "x.com"))?.string, "brave:Xonar")
     }
 

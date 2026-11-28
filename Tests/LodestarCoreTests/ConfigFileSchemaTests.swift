@@ -26,11 +26,10 @@ final class ConfigFileSchemaTests: XCTestCase {
             ]),
             "graph": .table([:]),
             "web": .table([
-                "fallback": .string("most-recent"),
-                "firefox-profiles": .bool(false),
+                "default": .string(""),
                 "search-url": .string("https://search.brave.com/search?q=%s"),
                 "links": .table([:]), "routes": .table([:]),
-                "clicks": .table(["enabled": .bool(false), "browser": .string("")]),
+                "clicks": .table(["enabled": .bool(false)]),
             ]),
             "scroll": .table(["speed": .int(1800)]),
             "draft": .table(["editing-style": .string("standard"), "input": .string(""), "model": .string(""),

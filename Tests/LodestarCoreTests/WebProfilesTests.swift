@@ -2,18 +2,24 @@ import XCTest
 @testable import LodestarCore
 
 /// Which profile a destination opens in, and what decided it. The precedence
-/// is the whole contract: a pin beats a rule, a rule beats the fallback, the
-/// fallback beats the browser you were last in.
+/// is the whole contract: a pin beats a rule, a rule beats the default
+/// profile, the default profile beats the profile you were last in.
 final class WebProfilesTests: XCTestCase {
     private let google = BrowserProfile(browser: .brave, display: "Google")
     private let work = BrowserProfile(browser: .chrome, display: "Work")
     private let personal = BrowserProfile(browser: .brave, display: "Personal")
 
-    private func context(routes: [String: String] = [:], fallback: String = "most-recent",
+    private func context(routes: [String: String] = [:], fallback: String? = nil,
+                         defaultBrowser: Browser? = nil,
                          mostRecent: BrowserProfile? = nil) -> WebContext {
-        WebContext(routes: routes,
-                   profiles: ["google": google, "work": work, "personal": personal],
-                   fallback: fallback, mostRecent: mostRecent)
+        let profiles = ["google": google, "work": work, "personal": personal]
+        var chosen = DefaultBrowser.unset
+        if let fallback, let profile = profiles[fallback] {
+            chosen = .browser(profile.browser, profileKey: fallback)
+        } else if let defaultBrowser {
+            chosen = .browser(defaultBrowser, profileKey: nil)
+        }
+        return WebContext(routes: routes, profiles: profiles, defaultBrowser: chosen, mostRecent: mostRecent)
     }
 
     func testPinBeatsEverything() {
@@ -42,19 +48,36 @@ final class WebProfilesTests: XCTestCase {
         XCTAssertEqual(resolved.source, .route("acme"))
     }
 
-    func testTheFallbackBeatsMostRecent() {
+    func testTheDefaultProfileBeatsLastUsed() {
         let resolved = context(fallback: "personal", mostRecent: work)
             .resolve(pinned: nil, routedOn: "unrouted.com")
         XCTAssertEqual(resolved.profile, personal)
-        XCTAssertEqual(resolved.source, .fallback)
+        XCTAssertEqual(resolved.source, .defaultProfile)
     }
 
-    func testMostRecentWhenTheFallbackDefersToIt() {
-        let resolved = context(fallback: "most-recent", mostRecent: work)
+    func testLastUsedWhenNoProfileIsChosen() {
+        let resolved = context(mostRecent: work)
             .resolve(pinned: nil, routedOn: "unrouted.com")
         XCTAssertEqual(resolved.profile, work)
         XCTAssertEqual(resolved.source, .recent)
-        XCTAssertEqual(resolved.source.phrase, "most recent browser")
+        XCTAssertEqual(resolved.source.phrase, "last used")
+    }
+
+    /// A default browser keeps an unrouted link in it: the window you were
+    /// in last counts only when it is that browser's, and with none open the
+    /// answer is still one of its profiles, never another browser's.
+    func testTheDefaultBrowserKeepsTheLinkInIt() {
+        let elsewhere = context(defaultBrowser: .brave, mostRecent: work)
+            .resolve(pinned: nil, routedOn: "unrouted.com")
+        XCTAssertEqual(elsewhere.profile.browser, .brave, "Chrome's window is not Brave's last used")
+        XCTAssertEqual(elsewhere.source, .none)
+        XCTAssertEqual(elsewhere.profile, google)
+        let inside = context(defaultBrowser: .brave, mostRecent: personal)
+            .resolve(pinned: nil, routedOn: "unrouted.com")
+        XCTAssertEqual(inside.profile, personal)
+        XCTAssertEqual(inside.source, .recent)
+        let chrome = context(defaultBrowser: .chrome).resolve(pinned: nil, routedOn: "x.com")
+        XCTAssertEqual(chrome.profile, work)
     }
 
     func testWithNothingToGoOnItStillNamesSomewhere() {

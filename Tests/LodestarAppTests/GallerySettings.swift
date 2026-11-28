@@ -14,7 +14,7 @@ enum GallerySettings {
         settings.machineState = {
             var state = SettingsModel.MachineState(
                 accessibility: "Granted", screenRecording: "Not asked yet", calendars: "Granted",
-                browserRole: "Brave holds the role.", savedBrowser: "Brave  (com.brave.Browser)",
+                browserRole: "Brave holds the role.",
                 detectedProfiles: [
                     .init(browser: "brave", browserLabel: "Brave", name: "Personal"),
                     .init(browser: "brave", browserLabel: "Brave", name: "Work"),

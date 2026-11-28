@@ -28,7 +28,7 @@ final class ConfigBuildTests: XCTestCase {
         XCTAssertEqual(config.startAtLogin, bare.startAtLogin)
         XCTAssertEqual(config.showMenuBar, bare.showMenuBar)
         XCTAssertEqual(config.scrollSpeed, bare.scrollSpeed)
-        XCTAssertEqual(config.webFallback, bare.webFallback)
+        XCTAssertEqual(config.webDefault, bare.webDefault)
         XCTAssertEqual(config.webSearchURL, bare.webSearchURL)
     }
 
@@ -115,21 +115,43 @@ final class ConfigBuildTests: XCTestCase {
     /// A reference carries browser and name; parsing registers the
     /// profile under its canonical (lowercased) key, display casing kept.
     func testReferencesParseAndRegisterThemselves() throws {
-        let (config, problems) = try build(#"{"web": {"fallback": "brave:Work Profile"}}"#)
+        let (config, problems) = try build(#"{"web": {"default": "brave:Work Profile"}}"#)
         XCTAssertEqual(problems, [])
-        XCTAssertEqual(config.webFallback, "brave:work profile")
+        XCTAssertEqual(config.webDefault, .browser(.brave, profileKey: "brave:work profile"))
         XCTAssertEqual(config.browserProfiles["brave:work profile"]?.display, "Work Profile")
         XCTAssertEqual(config.browserProfiles["brave:work profile"]?.browser, .brave)
     }
 
-    func testWebFallbackMustBeAReference() throws {
-        let (config, problems) = try build(#"{"web": {"fallback": "nowhere"}}"#)
-        XCTAssertEqual(config.webFallback, "most-recent", "the default survives a bad reference")
-        XCTAssertTrue(problems.contains { $0.contains("fallback") }, "\(problems)")
+    /// web.default is a browser, a profile in one, or another browser's
+    /// bundle id. Anything else is reported and nothing is chosen.
+    func testWebDefaultIsABrowserAProfileOrABundleID() throws {
+        let (config, problems) = try build(#"{"web": {"default": "nowhere"}}"#)
+        XCTAssertEqual(config.webDefault, .unset, "nothing chosen survives a bad value")
+        XCTAssertTrue(problems.contains { $0.contains("web.default") }, "\(problems)")
 
-        let (good, goodProblems) = try build(#"{"web": {"fallback": "brave:Work"}}"#)
-        XCTAssertEqual(good.webFallback, "brave:work")
-        XCTAssertEqual(goodProblems, [])
+        XCTAssertEqual(try build(#"{"web": {"default": "Safari"}}"#).0.webDefault,
+                       .browser(.safari, profileKey: nil))
+        XCTAssertEqual(try build(#"{"web": {"default": "org.mozilla.firefox"}}"#).0.webDefault,
+                       .browser(.firefox, profileKey: nil), "a bundle id Lodestar can address reads as the browser")
+        XCTAssertEqual(try build(#"{"web": {"default": "company.thebrowser.Browser"}}"#).0.webDefault,
+                       .app(bundleID: "company.thebrowser.Browser"))
+        XCTAssertEqual(try build(#"{"web": {"default": "company.thebrowser.Browser"}}"#).0.webDefault.bundleID,
+                       "company.thebrowser.Browser")
+
+        let (bad, badProblems) = try build(#"{"web": {"default": "brave:"}}"#)
+        XCTAssertEqual(bad.webDefault, .unset)
+        XCTAssertTrue(badProblems.contains { $0.contains("browser:name") }, "\(badProblems)")
+    }
+
+    /// The written form round-trips, the profile's casing as the browser
+    /// spells it.
+    func testWebDefaultWritesBackAsItWasWritten() {
+        XCTAssertEqual(DefaultBrowser.browser(.brave, profileKey: nil).written(), "brave")
+        XCTAssertEqual(DefaultBrowser.browser(.brave, profileKey: "brave:xonar").written(display: "Xonar"),
+                       "brave:Xonar")
+        XCTAssertEqual(DefaultBrowser.app(bundleID: "company.thebrowser.Browser").written(),
+                       "company.thebrowser.Browser")
+        XCTAssertEqual(DefaultBrowser.unset.written(), "")
     }
 
     func testRoutesAndLinksRefuseBareNames() throws {
@@ -199,16 +221,18 @@ final class ConfigBuildTests: XCTestCase {
 
     // MARK: - The browser must never be us
 
-    /// The bug this guards: `web.clicks.browser` naming Lodestar makes every
+    /// The bug this guards: the default browser naming Lodestar makes every
     /// clicked link a closed circuit — macOS hands it to us because we hold
     /// the http role, and we hand it back to ourselves, activating the app on
     /// every lap until it is quit. Load drops the value to "nothing
-    /// recorded", which the click path survives, and says so out loud.
+    /// recorded", which the click path survives, and says so out loud. A
+    /// file from before 0.59 that named us in web.clicks.browser arrives here
+    /// through the fold into web.default.
     func testAConfigNamingLodestarAsTheBrowserIsDroppedAndReported() throws {
         let (config, problems) = try build(
             #"{"web": {"clicks": {"enabled": true, "browser": "\#(Lodestar.bundleID)"}}}"#
         )
-        XCTAssertEqual(config.webClickBrowser, "")
+        XCTAssertEqual(config.webDefault, .unset)
         XCTAssertTrue(config.webHandleClicks, "the switch is untouched; only the target is refused")
         XCTAssertTrue(problems.contains { $0.contains("names Lodestar itself") }, "\(problems)")
     }
@@ -218,9 +242,9 @@ final class ConfigBuildTests: XCTestCase {
     /// identical. Reported whether clicks are on or off.
     func testTheSelfReferenceIsReportedEvenWithClicksOff() throws {
         let (config, problems) = try build(
-            #"{"web": {"clicks": {"enabled": false, "browser": "\#(Lodestar.bundleID)"}}}"#
+            #"{"web": {"default": "\#(Lodestar.bundleID)"}}"#
         )
-        XCTAssertEqual(config.webClickBrowser, "")
+        XCTAssertEqual(config.webDefault, .unset)
         XCTAssertTrue(problems.contains { $0.contains("names Lodestar itself") }, "\(problems)")
     }
 
@@ -228,16 +252,17 @@ final class ConfigBuildTests: XCTestCase {
     /// only one of the two is ever raised for a single fault.
     func testEnabledWithNoBrowserStillReportsTheOriginalProblem() throws {
         let (_, problems) = try build(#"{"web": {"clicks": {"enabled": true}}}"#)
-        XCTAssertEqual(problems.filter { $0.contains("web.clicks") }.count, 1, "\(problems)")
+        XCTAssertEqual(problems.filter { $0.contains("web.clicks") || $0.contains("web.default") }.count, 1,
+                       "\(problems)")
         XCTAssertTrue(problems.contains { $0.contains("nowhere to go") }, "\(problems)")
     }
 
     /// A real browser is left exactly as written.
     func testARealBrowserSurvivesUntouched() throws {
         let (config, problems) = try build(
-            #"{"web": {"clicks": {"enabled": true, "browser": "com.brave.Browser"}}}"#
+            #"{"web": {"clicks": {"enabled": true}, "default": "com.brave.Browser"}}"#
         )
-        XCTAssertEqual(config.webClickBrowser, "com.brave.Browser")
+        XCTAssertEqual(config.webDefault.bundleID, "com.brave.Browser")
         XCTAssertEqual(problems, [])
     }
 
@@ -333,11 +358,11 @@ final class ConfigBuildTests: XCTestCase {
         XCTAssertTrue(config.guideFade)
     }
 
-    func testFirefoxProfilesIsOffUntilAskedFor() throws {
-        XCTAssertFalse(try build("{}").0.firefoxProfiles)
+    /// Firefox's switch retired in 0.59: a file that still says it loads
+    /// clean, and Firefox and Safari references parse like any other.
+    func testTheRetiredFirefoxSwitchLoadsClean() throws {
         let (config, problems) = try build(#"{"web": {"firefox-profiles": true, "routes": {"docs": "firefox:Test Profile", "news": "safari:Stevens"}}}"#)
         XCTAssertEqual(problems, [])
-        XCTAssertTrue(config.firefoxProfiles)
         XCTAssertEqual(config.browserProfiles["firefox:test profile"]?.browser, .firefox)
         XCTAssertEqual(config.browserProfiles["safari:stevens"]?.display, "Stevens")
     }

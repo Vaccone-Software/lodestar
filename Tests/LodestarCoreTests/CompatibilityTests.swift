@@ -254,7 +254,7 @@ final class CompatibilityTests: XCTestCase {
         tuned.app.autoUpdate = false
         tuned.app.units = "metric"
         tuned.gestures["scroll"] = false
-        tuned.web.fallback = "brave:Work"
+        tuned.web.default = "brave:Work"
         tuned.web.routes = ["example.com": "brave:Work"]
         tuned.web.links = ["docs": ConfigFile.Web.Link(profile: nil, url: "example.com/docs")]
         tuned.scroll.speed = 2200
@@ -338,7 +338,7 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertEqual(try read("0.9.10", "hyper-spelling").scroll.speed, 2000)
         let old = try read("0.21.0", "registry-and-old-gestures")
         XCTAssertFalse(old.gestures["launcher"], "gestures.searcher is the launcher's switch")
-        XCTAssertEqual(old.web.fallback, "brave:Work", "a profile named through the retired registry reads as its reference")
+        XCTAssertEqual(old.web.default, "brave:Work", "a profile named through the retired registry reads as its reference, then as the default")
         XCTAssertEqual(old.web.routes["example.com"], "brave:Work")
         XCTAssertEqual(old.web.links["tracker"]?.profile, "brave:Work")
         let switches = try read("0.40.0", "old-switches")

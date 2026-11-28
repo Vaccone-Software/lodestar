@@ -147,8 +147,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         var path: String
     }
     private var armedRow: ArmedRow?
-    /// Popup token tables, so a selected label resolves to its profile.
-    private var popupTokens: [String: [String]] = [:]
+    /// The add bars' profile choosers, the browser then its profiles, so a
+    /// selection resolves to its reference.
+    private var profilePairs: [String: ProfilePair] = [:]
     private var lastRenderedPane: Int? = -1
     /// The pages behind the panes, rebuilt with them; the one open, by
     /// name, or nil while a pane is showing; and what the window has
@@ -1081,7 +1082,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         editableFields = []
         addInputs = [:]
         addBars = []
-        popupTokens = [:]
+        profilePairs = [:]
         searchField = nil
         labeled = [:]
         placeViews = []
@@ -2011,44 +2012,35 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if let kind { removeEntry(kind: kind, key: parts[1]) }
     }
 
-    /// The detected profiles as popup rows: labels for the eye, tokens
-    /// for the write. A token *is* the value the config stores —
-    /// `brave:Xonar` — so choosing is writing, with nothing in between.
-    private func profilePopup(extra: [String] = [], width: CGFloat = BarTheme.Field.profile)
-        -> (popup: NSPopUpButton, tokens: [String]) {
-        let detected = machineState().detectedProfiles
-        let labels = extra + detected.map { "\($0.browserLabel) · \($0.name)" }
-        let tokens = extra + detected.map {
-            SettingsModel.profileReference(browser: $0.browser, name: $0.name)
-        }
+    /// An add bar's popup, as every other one there is drawn.
+    static func makePopUp(width: CGFloat = BarTheme.Field.profile) -> NSPopUpButton {
         let popup = KeyPopUp()
-        popup.addItems(withTitles: labels.isEmpty ? ["none found"] : labels)
         popup.setRole(.control)
         popup.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
-        return (popup, tokens)
+        return popup
     }
 
-    /// Select the popup row matching a stored reference (or "inherit").
-    /// Case folds away: the config may hold `brave:xonar` for a profile
-    /// the browser spells `Xonar`.
+    /// A browser popup and a popup of that browser's profiles. One flat
+    /// list grew past what a menu reads at a glance once Safari and
+    /// Firefox joined Brave, so the browser comes first, starting on the
+    /// default, and the second popup lists only its profiles. Each profile's
+    /// token *is* the value the config stores (`brave:Xonar`), so choosing
+    /// is writing, with nothing in between.
+    private func profilePair(_ name: String, inherit: Bool = false) -> ProfilePair {
+        let pair = ProfilePair(detected: machineState().detectedProfiles,
+                               defaultBrowser: config.webDefault.browser, inherit: inherit)
+        profilePairs[name] = pair
+        return pair
+    }
+
+    /// Select the pair's rows matching a stored reference (nil is inherit).
     private func selectToken(popup name: String, key: String?) {
-        guard let popup = addInputs[name] as? NSPopUpButton,
-              let tokens = popupTokens[name] else { return }
-        guard let key else {
-            popup.selectItem(at: 0)
-            return
-        }
-        if let index = tokens.firstIndex(where: { $0.lowercased() == key.lowercased() }) {
-            popup.selectItem(at: index)
-        }
+        profilePairs[name]?.select(key)
     }
 
-    /// The chosen token from a tokenized popup.
+    /// The chosen reference, or "inherit".
     private func chosenToken(_ name: String) -> String? {
-        guard let popup = addInputs[name] as? NSPopUpButton,
-              let tokens = popupTokens[name],
-              tokens.indices.contains(popup.indexOfSelectedItem) else { return nil }
-        return tokens[popup.indexOfSelectedItem]
+        profilePairs[name]?.token
     }
 
     /// One compact line per table: the fields an entry needs, then Add —
@@ -2075,30 +2067,27 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .links:
             let name = field("Name", width: BarTheme.Field.short)
             let url = field("URL", width: BarTheme.Field.regular)
-            let (profile, tokens) = profilePopup(extra: ["inherit"])
+            let pair = profilePair("links.profile", inherit: true)
             bar.addArrangedSubview(name)
             bar.addArrangedSubview(url)
-            bar.addArrangedSubview(profile)
+            bar.addArrangedSubview(pair.browserPopup)
+            bar.addArrangedSubview(pair.profilePopup)
             addInputs[addKey(kind)] = name
             addInputs["links.url"] = url
-            addInputs["links.profile"] = profile
-            popupTokens["links.profile"] = tokens
         case .routes:
             let pattern = field("Pattern", width: BarTheme.Field.regular)
-            let (profile, tokens) = profilePopup()
+            let pair = profilePair("routes.profile")
             bar.addArrangedSubview(pattern)
-            bar.addArrangedSubview(profile)
+            bar.addArrangedSubview(pair.browserPopup)
+            bar.addArrangedSubview(pair.profilePopup)
             addInputs[addKey(kind)] = pattern
-            addInputs["routes.profile"] = profile
-            popupTokens["routes.profile"] = tokens
         case .calendars:
             let calendar = popup(calendarChoices(), width: BarTheme.Field.menu)
-            let (profile, tokens) = profilePopup()
+            let pair = profilePair("calendars.profile")
             bar.addArrangedSubview(calendar)
-            bar.addArrangedSubview(profile)
+            bar.addArrangedSubview(pair.browserPopup)
+            bar.addArrangedSubview(pair.profilePopup)
             addInputs[addKey(kind)] = calendar
-            addInputs["calendars.profile"] = profile
-            popupTokens["calendars.profile"] = tokens
         case .excludeApps, .editorSkipApps:
             let app = popup(appChoices().map(\.name), width: BarTheme.Field.menu)
             bar.addArrangedSubview(app)
@@ -2679,3 +2668,83 @@ final class LandingStep: SlabRow {
     }
 }
 
+
+/// An add bar's profile choice in two popups: the browser, starting on the
+/// default, then only its profiles. A link may instead inherit, which hides
+/// the second popup: there is no profile to choose.
+final class ProfilePair: NSObject {
+    let browserPopup = SettingsController.makePopUp()
+    let profilePopup = SettingsController.makePopUp()
+    private let inherit: Bool
+    /// Browser label → (profile name, reference), in the browser popup's order.
+    private let shelves: [(label: String, profiles: [(name: String, token: String)])]
+
+    init(detected: [SettingsModel.DetectedProfile], defaultBrowser: Browser?, inherit: Bool) {
+        self.inherit = inherit
+        var shelves: [(label: String, profiles: [(name: String, token: String)])] = []
+        var order = Browser.allCases
+        if let defaultBrowser, let index = order.firstIndex(of: defaultBrowser) {
+            order.insert(order.remove(at: index), at: 0)
+        }
+        for browser in order {
+            let profiles = detected.filter { $0.browser == browser.rawValue }
+                .map { (name: $0.name, token: SettingsModel.profileReference(browser: $0.browser, name: $0.name)) }
+            guard !profiles.isEmpty else { continue }
+            shelves.append((browser.label, profiles))
+        }
+        self.shelves = shelves
+        super.init()
+        let titles = (inherit ? ["Inherit"] : []) + shelves.map(\.label)
+        browserPopup.addItems(withTitles: titles.isEmpty ? ["none found"] : titles)
+        browserPopup.target = self
+        browserPopup.action = #selector(browserChanged)
+        // A new link follows the rules until a profile is chosen for it; a
+        // rule or a calendar starts on the default browser.
+        browserPopup.selectItem(at: 0)
+        fillProfiles()
+    }
+
+    private var shelfIndex: Int? {
+        let index = browserPopup.indexOfSelectedItem - (inherit ? 1 : 0)
+        return shelves.indices.contains(index) ? index : nil
+    }
+
+    @objc private func browserChanged() { fillProfiles() }
+
+    private func fillProfiles() {
+        profilePopup.removeAllItems()
+        guard let index = shelfIndex else {
+            profilePopup.isHidden = true
+            return
+        }
+        profilePopup.isHidden = false
+        profilePopup.addItems(withTitles: shelves[index].profiles.map(\.name))
+    }
+
+    /// The chosen reference, "inherit", or nil when nothing can be chosen.
+    var token: String? {
+        guard let index = shelfIndex else { return inherit ? "inherit" : nil }
+        let profiles = shelves[index].profiles
+        guard profiles.indices.contains(profilePopup.indexOfSelectedItem) else { return nil }
+        return profiles[profilePopup.indexOfSelectedItem].token
+    }
+
+    /// Show a stored reference. Case folds away: the config may hold
+    /// `brave:xonar` for a profile the browser spells `Xonar`.
+    func select(_ key: String?) {
+        guard let key else {
+            browserPopup.selectItem(at: 0)
+            fillProfiles()
+            return
+        }
+        for (index, shelf) in shelves.enumerated() {
+            guard let row = shelf.profiles.firstIndex(where: { $0.token.lowercased() == key.lowercased() }) else {
+                continue
+            }
+            browserPopup.selectItem(at: index + (inherit ? 1 : 0))
+            fillProfiles()
+            profilePopup.selectItem(at: row)
+            return
+        }
+    }
+}

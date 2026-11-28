@@ -11,11 +11,11 @@ final class ClickRouterTests: XCTestCase {
     private func context(routes: [String: String] = ["x.com": "personal", "acme": "work"],
                          enabled: Bool = true,
                          links: [Config.WebLink] = [],
-                         fallback: String = "most-recent",
+                         defaultBrowser: DefaultBrowser = .unset,
                          mostRecent: BrowserProfile? = nil) -> WebContext {
         WebContext(links: links, routes: routes,
                    profiles: ["personal": personal, "work": work],
-                   fallback: fallback, mostRecent: mostRecent, handlesClicks: enabled)
+                   defaultBrowser: defaultBrowser, mostRecent: mostRecent, handlesClicks: enabled)
     }
 
     func testARuleDiverts() {
@@ -31,13 +31,31 @@ final class ClickRouterTests: XCTestCase {
                        .passThrough)
     }
 
-    func testAnUnroutedLinkIgnoresTheFallbackAndTheMostRecentBrowser() {
-        // The line that keeps the feature invisible. web.fallback and
-        // most-recent are answers to text typed into the bar; a clicked link
-        // that matches no rule is not a question, and answering it would move
-        // links that used to open where they always did.
-        let opinionated = context(routes: [:], fallback: "work", mostRecent: personal)
-        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: opinionated), .passThrough)
+    func testAnUnroutedLinkNeverGuesses() {
+        // The line that keeps the feature invisible. The browser window you
+        // were in last is an answer to text typed into the bar; a clicked
+        // link that matches no rule is not a question, and answering it
+        // would move links that used to open where they always did. A
+        // default browser with no profile chosen is handed the link as is.
+        let lastUsed = context(routes: [:], defaultBrowser: .browser(.chrome, profileKey: nil),
+                               mostRecent: personal)
+        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: lastUsed), .passThrough)
+        let unset = context(routes: [:], mostRecent: personal)
+        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: unset), .passThrough)
+    }
+
+    /// A default profile is written in the config the way a rule is, so a
+    /// link no rule matches follows it. A rule still wins, and standing down
+    /// still passes everything through.
+    func testAChosenDefaultProfileTakesWhatNoRuleMatches() {
+        let chosen = context(defaultBrowser: .browser(.chrome, profileKey: "work"))
+        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: chosen), .defaultProfile(work))
+        XCTAssertEqual(ClickRouter.route("https://x.com/a", in: chosen), .profile(personal, pattern: "x.com"))
+        let standingDown = context(enabled: false, defaultBrowser: .browser(.chrome, profileKey: "work"))
+        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: standingDown), .passThrough)
+        let gone = context(defaultBrowser: .browser(.chrome, profileKey: "deleted"))
+        XCTAssertEqual(ClickRouter.route("https://stripe.com", in: gone), .passThrough,
+                       "a default profile the browser no longer has strands nothing")
     }
 
     func testNamedLinksDoNotParticipate() {

@@ -709,8 +709,7 @@ public enum SettingsModel {
         let calendarsGranted = granted(machine.calendars)
         // 6 · Routing: every link to the browser and profile it belongs
         // to, typed in Ask, clicked in another app, or a meeting's
-        sections.append(Section(name: "Routing", rows: [Row]() + [
-        ] + defaultRows + [
+        sections.append(Section(name: "Routing", rows: [
             gesture("web-bar", group: "Ask",
                     detail: "Type a destination or a question. It opens in the right browser profile. ⌘K then O opens it somewhere else once"),
             Row(title: "Search engine", path: "web.search-url",
@@ -723,6 +722,7 @@ public enum SettingsModel {
                     // Startpage's own template, from its OpenSearch file.
                     Preset(label: "Startpage", value: "https://www.startpage.com/sp/search?query=%s"),
                 ]),
+        ] + defaultRows + [
             Row(title: "Links", path: "web.links",
                 control: .table(kind: .links, entries: linkEntries),
                 detail: "A short name you type in Ask, and the page it opens. A pinned profile overrides every rule",
@@ -1042,7 +1042,7 @@ public enum SettingsModel {
         "Keep": "clipboard copy paste history clips",
         "Speak": "dictation draft voice microphone mic speech vim editing style keys",
         "Operate": "click hints scroll select commands menus interactions screen recording",
-        "Routing": "web browser ask links routes rules profile search engine calendar meeting meetings join zoom",
+        "Routing": "web browser default ask open in links routes rules profile profiles search engine calendar meeting meetings join zoom safari firefox brave chrome edge",
         "Input": "keyboard mouse wheel scroll reverse direction lode trigger remap keycode",
         "Wellbeing": "observations coach health logbook privacy data delete record reduce loud audio headphones volume hearing ears walk break stand",
     ]

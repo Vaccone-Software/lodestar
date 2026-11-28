@@ -100,11 +100,13 @@ public struct ProfilePicker: Equatable {
     public let defaultBrowser: Browser?
     /// What is chosen now, to mark it in the lists.
     public let current: Choice?
+    /// What Inherit resolves to today.
+    public let inheritDetail: String?
 
     /// Every browser with at least one profile, the default first, then in
     /// a fixed order; each browser's profiles by name.
     public init(profiles: [String: BrowserProfile], defaultBrowser: Browser?,
-                blank: Blank, current: Choice? = nil) {
+                blank: Blank, current: Choice? = nil, inheritDetail: String? = nil) {
         var shelves: [Shelf] = []
         for browser in Browser.allCases {
             let listed = profiles
@@ -121,6 +123,7 @@ public struct ProfilePicker: Equatable {
         self.blank = blank
         self.defaultBrowser = defaultBrowser
         self.current = current
+        self.inheritDetail = inheritDetail
         // With one browser there is nothing to choose between: its
         // profiles are the first thing shown.
         stage = shelves.count == 1 ? .profiles(shelves[0].browser) : .browsers
@@ -180,7 +183,7 @@ public struct ProfilePicker: Equatable {
         case .browsers:
             var items: [Item] = []
             if blank == .inherit {
-                items.append(Item(key: "0", title: "Inherit", detail: "follow the rules",
+                items.append(Item(key: "0", title: "Inherit", detail: inheritDetail ?? "follow the rules",
                                   selected: current == .inherit))
             }
             for (index, shelf) in shelves.enumerated() {
@@ -197,7 +200,7 @@ public struct ProfilePicker: Equatable {
             case .lastUsed:
                 items.append(Item(key: "⏎", title: "Last used", detail: nil, selected: false))
             case .inherit:
-                items.append(Item(key: "0", title: "Inherit", detail: "follow the rules",
+                items.append(Item(key: "0", title: "Inherit", detail: inheritDetail ?? "follow the rules",
                                   selected: current == .inherit))
             case .none:
                 break

@@ -9,12 +9,13 @@ final class WebMenuTests: XCTestCase {
 
     private func context(links: [Config.WebLink] = [],
                          routes: [String: String] = [:],
-                         fallback: String = "most-recent",
+                         fallback: String? = nil,
                          mostRecent: BrowserProfile? = nil) -> WebContext {
         WebContext(links: links, routes: routes,
                    profiles: ["google": brave("Google"), "work": brave("Work"),
                               "personal": brave("Personal")],
-                   fallback: fallback, mostRecent: mostRecent)
+                   defaultBrowser: fallback.map { .browser(.brave, profileKey: $0) } ?? .unset,
+                   mostRecent: mostRecent)
     }
 
     private let domain = WebMenu.Row(kind: .domain, raw: "youtube.com")
@@ -30,11 +31,11 @@ final class WebMenuTests: XCTestCase {
     func testOptionsPerRowKind() {
         let menu = WebMenu()
         let context = context()
-        XCTAssertEqual(keys(menu, domain, context), ["a", "r"])
-        XCTAssertEqual(keys(menu, link, context), ["r", "d"])
+        XCTAssertEqual(keys(menu, domain, context), ["a", "r", "o"])
+        XCTAssertEqual(keys(menu, link, context), ["r", "o", "d"])
         // A search has no site to name, so it offers the pattern only — and
         // says why the other one is missing.
-        XCTAssertEqual(keys(menu, search, context), ["r"])
+        XCTAssertEqual(keys(menu, search, context), ["r", "o"])
         XCTAssertNotNil(menu.options(for: search, in: context).note)
         XCTAssertNil(menu.options(for: domain, in: context).note)
     }
@@ -44,14 +45,14 @@ final class WebMenuTests: XCTestCase {
         // shows you is the thing it offers to remove.
         let menu = WebMenu()
         let routed = context(routes: ["youtube": "google"])
-        XCTAssertEqual(keys(menu, domain, routed), ["a", "r", "x"])
+        XCTAssertEqual(keys(menu, domain, routed), ["a", "r", "o", "x"])
         let remove = menu.options(for: domain, in: routed).items.last
         XCTAssertEqual(remove?.role, .removeRoute)
         XCTAssertEqual(remove?.detail, "youtube") // the pattern that matched
         // A pinned link never got there by a rule, so there is nothing to undo.
         let pinned = WebMenu.Row(kind: .link, raw: "youtube.com", name: "yt",
                                  pinnedProfileKey: "work")
-        XCTAssertEqual(keys(menu, pinned, routed), ["r", "d"])
+        XCTAssertEqual(keys(menu, pinned, routed), ["r", "o", "d"])
     }
 
     func testRemovesAreAlwaysLastSoReturnNeverFiresOne() {
@@ -348,5 +349,65 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.handle(.tab, in: context), .nothing)
         XCTAssertEqual(menu.handle(.delete, in: context), .nothing)
         XCTAssertEqual(menu.state, .options(domain))
+    }
+
+    // MARK: - Open in
+
+    /// ⌘K then o: the browser, then the profile, and the destination opens
+    /// there once. Nothing is written.
+    func testOpenInChoosesABrowserThenAProfileOnce() {
+        var menu = WebMenu()
+        let context = WebContext(profiles: ["brave:work": brave("Work"),
+                                            "safari:stevens": BrowserProfile(browser: .safari, display: "Stevens")],
+                                 defaultBrowser: .browser(.brave, profileKey: nil))
+        menu.toggle(on: domain, in: context)
+        XCTAssertEqual(menu.handle(.character("o"), in: context), .nothing)
+        guard case .openIn = menu.state else { return XCTFail("\(menu.state)") }
+        let browsers = menu.rendering(in: context).profiles
+        XCTAssertEqual(browsers?.items.map(\.key), ["b", "s"])
+        XCTAssertEqual(browsers?.header, "Open in, once")
+        XCTAssertNotNil(menu.rendering(in: context).options, "the row's options stay beside it")
+        XCTAssertEqual(menu.handle(.character("s"), in: context), .nothing)
+        XCTAssertEqual(menu.rendering(in: context).profiles?.items.map(\.title), ["Last used", "Stevens"])
+        XCTAssertEqual(menu.handle(.character("1"), in: context),
+                       .openOnce(.profile(BrowserProfile(browser: .safari, display: "Stevens"))))
+        XCTAssertFalse(menu.isOpen)
+    }
+
+    func testOpenInLastUsedAndBackingOut() {
+        var menu = WebMenu()
+        let context = WebContext(profiles: ["brave:work": brave("Work"),
+                                            "safari:stevens": BrowserProfile(browser: .safari, display: "Stevens")],
+                                 defaultBrowser: .browser(.safari, profileKey: nil))
+        menu.toggle(on: search, in: context)
+        _ = menu.handle(.character("o"), in: context)
+        XCTAssertEqual(menu.handle(.escape, in: context), .nothing)
+        guard case .options = menu.state else { return XCTFail("esc goes back to the options") }
+        _ = menu.handle(.character("o"), in: context)
+        _ = menu.handle(.enter, in: context)
+        XCTAssertEqual(menu.handle(.enter, in: context), .openOnce(.lastUsed(.safari)),
+                       "⏎ ⏎ is the default browser, in the profile last used there")
+    }
+
+    /// A route's profile list is the same two steps, and past nine profiles
+    /// nothing is out of reach.
+    func testARoutesProfileIsChosenInTwoSteps() {
+        var profiles: [String: BrowserProfile] = [:]
+        for index in 1...11 { profiles["brave:p\(index)"] = brave(String(format: "P%02d", index)) }
+        profiles["firefox:test"] = BrowserProfile(browser: .firefox, display: "Test")
+        let context = WebContext(profiles: profiles)
+        var menu = WebMenu()
+        menu.toggle(on: domain, in: context)
+        _ = menu.handle(.character("r"), in: context)
+        _ = menu.handle(.tab, in: context)
+        _ = menu.handle(.character("b"), in: context)
+        _ = menu.handle(.character("b"), in: context)
+        guard case .compose(let draft) = menu.state else { return XCTFail("\(menu.state)") }
+        XCTAssertEqual(draft.profileKey, "brave:p11", "the eleventh Brave profile, on b")
+        _ = menu.handle(.tab, in: context)
+        _ = menu.handle(.character("f"), in: context)
+        _ = menu.handle(.character("1"), in: context)
+        guard case .compose(let firefox) = menu.state else { return XCTFail() }
+        XCTAssertEqual(firefox.profileKey, "firefox:test")
     }
 }

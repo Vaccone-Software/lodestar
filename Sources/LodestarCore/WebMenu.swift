@@ -275,8 +275,12 @@ public struct WebMenu {
     private func picker(for draft: Draft, in context: WebContext) -> ProfilePicker {
         let current: ProfilePicker.Choice? = draft.profileKey.map { .profile($0) }
             ?? (draft.kind == .link ? .inherit : nil)
+        // Inherit says what it would resolve to today, since that is the
+        // only way to tell it from pinning the same profile.
+        let inherited = context.resolve(pinned: nil, routedOn: draft.row.raw)
         return ProfilePicker(profiles: context.profiles, defaultBrowser: context.defaultBrowser.browser,
-                             blank: draft.kind == .link ? .inherit : .none, current: current)
+                             blank: draft.kind == .link ? .inherit : .none, current: current,
+                             inheritDetail: "\(inherited.profile.display) · \(inherited.source.label)")
     }
 
     private mutating func handleOptions(_ key: Key, row: Row,
@@ -426,14 +430,16 @@ public struct WebMenu {
     /// showing you is the thing it offers to remove.
     public func options(for row: Row, in context: WebContext) -> Options {
         var items: [Item] = []
-        if !context.profiles.isEmpty {
-            items.append(Item(key: "o", title: "Open in…", role: .openIn, detail: nil))
-        }
         if row.kind == .domain {
             items.append(Item(key: "a", title: "Add link", role: .addLink, detail: nil))
         }
         let verb = row.kind == .search ? "Route this search" : "Route this host"
         items.append(Item(key: "r", title: verb, role: .route, detail: nil))
+        // Once, written nowhere: after the two promotions, which ⏎ keeps
+        // firing, and before the removes, which stay last.
+        if !context.profiles.isEmpty {
+            items.append(Item(key: "o", title: "Open in…", role: .openIn, detail: nil))
+        }
         if row.kind == .link {
             items.append(Item(key: "d", title: "Remove link", role: .removeLink, detail: nil))
         }

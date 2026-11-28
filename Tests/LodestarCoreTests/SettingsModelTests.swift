@@ -342,23 +342,25 @@ final class SettingsModelTests: XCTestCase {
     }
     // MARK: - Browsers
 
-    /// A refusal is the one state a person can fix, so it names the switch
-    /// and opens Files & Folders; the rest only say where profiles come
-    /// from. Firefox is a switch of its own, and off reads nothing.
+    /// Every browser reads the same way: one row each, a refusal names the
+    /// switch and offers Allow, which opens Files & Folders. There is no
+    /// switch of Lodestar's own for any of them.
     func testBrowsersGroupSaysWhatToTurnOn() {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [
             .init(browser: .brave, listing: .refused),
             .init(browser: .safari, listing: .notSeen),
-            .init(browser: .firefox, listing: .off),
+            .init(browser: .firefox, listing: .refused),
         ]
         let rows = place("Routing", Config(), machine).rows.filter { $0.group == "Browsers" }
-        XCTAssertEqual(rows.map(\.title), ["Brave profiles", "Safari profiles", "Firefox profiles"],
-                       "the Firefox switch is there whatever Firefox came to")
+        XCTAssertEqual(rows.map(\.title), ["Brave", "Safari", "Firefox"])
         XCTAssertEqual(rows[0].action?.id, "open-files-and-folders")
+        XCTAssertEqual(rows[0].action?.label, "Allow")
         XCTAssertTrue((rows[0].detail ?? "").contains("Brave Browser"), rows[0].detail ?? "")
         XCTAssertNil(rows[1].action)
-        XCTAssertEqual(rows[2].path, "web.firefox-profiles")
+        XCTAssertTrue((rows[1].detail ?? "").contains("Open Safari once"))
+        XCTAssertEqual(rows[2].action?.id, "open-files-and-folders", "Firefox asks exactly as Brave does")
+        XCTAssertTrue(rows.allSatisfy(\.path.isEmpty), "nothing in the group is a setting")
         XCTAssertFalse(place("Routing", Config(), machine).attention,
                        "a refused browser nothing names is not worth the eye")
         var naming = Config()
@@ -367,21 +369,69 @@ final class SettingsModelTests: XCTestCase {
                       "a refused browser the config names draws the eye to Routing")
     }
 
-    func testFirefoxOnAndRefusedOffersTheSwitch() {
-        var config = Config()
-        config.firefoxProfiles = true
+    /// The default browser, then a profile inside it, both writing
+    /// web.default. The profile row lists only the default browser's
+    /// profiles, Last used first.
+    func testDefaultIsABrowserThenItsProfiles() {
         var machine = SettingsModel.MachineState()
-        machine.browserAccess = [.init(browser: .firefox, listing: .refused)]
-        let rows = place("Routing", config, machine).rows.filter { $0.group == "Browsers" }
-        XCTAssertEqual(rows.map(\.title), ["Firefox profiles", "Firefox access"])
-        XCTAssertEqual(rows[1].action?.id, "open-files-and-folders")
+        machine.browserAccess = [.init(browser: .brave, listing: .profiles([])),
+                                 .init(browser: .safari, listing: .profiles([]))]
+        machine.detectedProfiles = [
+            .init(browser: "brave", browserLabel: "Brave", name: "Xonar"),
+            .init(browser: "brave", browserLabel: "Brave", name: "Personal"),
+            .init(browser: "safari", browserLabel: "Safari", name: "Stevens"),
+        ]
+        var config = Config()
+        config.webDefault = .browser(.brave, profileKey: nil)
+        let rows = place("Routing", config, machine).rows.filter { $0.group == "Default" }
+        XCTAssertEqual(rows.map(\.title), ["Default browser", "Default profile"])
+        XCTAssertEqual(rows.map(\.path), ["web.default", "web.default"])
+        guard case .choice(let browsers, let browserLabels, let browser) = rows[0].control,
+              case .choice(let profiles, let profileLabels, let profile) = rows[1].control else {
+            return XCTFail("both rows are choices")
+        }
+        XCTAssertEqual(browsers, ["brave", "safari"])
+        XCTAssertEqual(browserLabels, ["Brave", "Safari"])
+        XCTAssertEqual(browser, "brave")
+        XCTAssertEqual(profiles, ["brave", "brave:Xonar", "brave:Personal"], "Safari's profile is not Brave's")
+        XCTAssertEqual(profileLabels, ["Last used", "Xonar", "Personal"])
+        XCTAssertEqual(profile, "brave")
+
+        config.webDefault = .browser(.brave, profileKey: "brave:xonar")
+        let chosen = place("Routing", config, machine).rows.filter { $0.group == "Default" }
+        guard case .choice(_, _, let current) = chosen[1].control else { return XCTFail() }
+        XCTAssertEqual(current, "brave:Xonar")
+        XCTAssertFalse(chosen[1].isDefault)
+    }
+
+    /// Nothing chosen says so, and a browser Lodestar cannot address is
+    /// still the default for links, with no profiles to offer.
+    func testDefaultUnsetAndAnotherBrowser() {
+        var machine = SettingsModel.MachineState()
+        machine.browserAccess = [.init(browser: .brave, listing: .profiles([]))]
+        let unset = place("Routing", Config(), machine).rows.filter { $0.group == "Default" }
+        guard case .choice(let options, let labels, let current) = unset[0].control else { return XCTFail() }
+        XCTAssertEqual(options, ["", "brave"])
+        XCTAssertEqual(labels.first, "Not chosen")
+        XCTAssertEqual(current, "")
+        XCTAssertTrue(unset[0].isDefault)
+
+        var config = Config()
+        config.webDefault = .app(bundleID: "company.thebrowser.Browser")
+        machine.defaultAppName = "Arc"
+        let other = place("Routing", config, machine).rows.filter { $0.group == "Default" }
+        guard case .choice(let appOptions, let appLabels, let app) = other[0].control else { return XCTFail() }
+        XCTAssertEqual(appOptions.last, "company.thebrowser.Browser")
+        XCTAssertEqual(appLabels.last, "Arc · links only")
+        XCTAssertEqual(app, "company.thebrowser.Browser")
+        XCTAssertTrue((other[1].detail ?? "").contains("Arc has no profiles"))
     }
 
     func testReadBrowsersNeedNothing() {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [.init(browser: .brave, listing: .profiles([ListedProfile(name: "Work", locator: "Default")]))]
         let routing = place("Routing", Config(), machine)
-        let row = routing.rows.first { $0.title == "Brave profiles" }
+        let row = routing.rows.first { $0.title == "Brave" && $0.group == "Browsers" }
         XCTAssertNil(row?.action)
         XCTAssertFalse(routing.attention)
     }

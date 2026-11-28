@@ -265,7 +265,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         // browser beside the profile: it is a choice, and it is this Ask's.
         if let destination {
             inferredLabel.stringValue = "\(destination.display) · \(destination.browser.label)"
-            inferredLabel.textColor = .white
+            inferredLabel.textColor = BarTheme.onAccent
             inferredChip.layer?.backgroundColor = Ceramic.resolved(BarTheme.accent, in: inferredChip)
         } else {
             inferredLabel.stringValue = fallback.display

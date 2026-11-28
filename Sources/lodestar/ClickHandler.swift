@@ -19,7 +19,7 @@ import StoicTime
 ///   An unnamed open goes back through LaunchServices, which hands the URL
 ///   straight back to us, forever. Naming ourselves is the same circuit with
 ///   an extra step, and it is the one that actually happened: a bad value in
-///   `web.clicks.browser` had every clicked link handed to Lodestar, which
+///   `web.clicks.browser` (now `web.default`) had every clicked link handed to Lodestar, which
 ///   handed it to Lodestar, at eighty-seven laps a second, each lap stealing
 ///   the machine's focus, until the app was quit. `browserURL` refuses our
 ///   own id, and `ClickLoopGuard` catches whatever a future mistake invents.
@@ -32,7 +32,8 @@ import StoicTime
 final class ClickHandler {
     /// Rebuilt per link, so a config reload takes effect with nothing wired.
     var context: () -> WebContext = { WebContext() }
-    /// Bundle id of the browser that was default before Lodestar took over.
+    /// Bundle id of the default browser (`web.default`): seeded from the one
+    /// macOS had before Lodestar took over, and yours to change.
     var savedBrowser: () -> String = { "" }
     var flash: (String) -> Void = { _ in }
     /// Receiving a link at all is proof we hold the browser role. If nothing
@@ -77,7 +78,7 @@ final class ClickHandler {
         case .passThrough:
             observe(url.host()?.lowercased(), nil)
             handOff(url)
-        case .profile(let profile, _):
+        case .profile(let profile, _), .defaultProfile(let profile):
             observe(url.host()?.lowercased(),
                     "\(profile.browser.rawValue):\(profile.display)")
             // The same mechanism the web bar uses. For Chromium and Firefox
@@ -120,7 +121,7 @@ final class ClickHandler {
         guard let application = browserURL() else {
             // Nothing installed to hand it to at all. Say so rather than
             // swallowing a click.
-            flash("✕ No browser to open that link\nChoose one in Settings, under Web")
+            flash("✕ No browser to open that link\nChoose one in Settings, under Routing")
             Log.error("click", ["handoff": "no browser"])
             return
         }
@@ -128,7 +129,7 @@ final class ClickHandler {
         // to come forward is never the one blamed.
         guard loopGuard.admit(url.absoluteString,
                               at: Moment.now.date.timeIntervalSinceReferenceDate) else {
-            flash("✕ That link keeps coming back to Lodestar\nChoose another browser in Settings, under Web")
+            flash("✕ That link keeps coming back to Lodestar\nChoose another browser in Settings, under Routing")
             Log.error("click", ["handoff": "refused, the same link kept returning",
                                 "target": application.lastPathComponent])
             return

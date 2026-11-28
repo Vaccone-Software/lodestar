@@ -14,17 +14,12 @@ import StoicProcess
 ///   Safari runs and kept on disk for when it does not; the title prefix
 ///   "<Profile> — "; a new tab or window typed into through accessibility
 ///   (`SafariDriver`).
-/// - Firefox: profiles.ini and its profile-group database, read only once
-///   `web.firefox-profiles` is on; the profile a window's process holds
+/// - Firefox: profiles.ini and its profile-group database, read like any
+///   other browser's once macOS allows it; the profile a window's process holds
 ///   (`FirefoxLocks`); `open -na Firefox --args --profile <dir>`.
 ///
 /// Main thread only, like the window model it reads.
 enum BrowserProfiles {
-    /// Whether Firefox's profiles are read at all (`web.firefox-profiles`),
-    /// set from the config at launch and at every reload.
-    static var firefoxEnabled = false {
-        didSet { if firefoxEnabled != oldValue { listings[.firefox] = nil; refusedAt[.firefox] = nil } }
-    }
     /// A browser's listing changed outside a reload — a refusal lifted,
     /// Safari's menu read — so the config's registry should take the
     /// profiles in. Called on main, a turn after the change.
@@ -96,7 +91,6 @@ enum BrowserProfiles {
             return .chromium(localState: Paths.userHome
                 .appendingPathComponent("Library/Application Support/\(subpath)"))
         case .firefox:
-            guard firefoxEnabled else { return .off }
             return FirefoxProfiles.listing(root: FirefoxProfiles.root(home: Paths.userHome))
         case .safari:
             return SafariDriver.shared.listing()

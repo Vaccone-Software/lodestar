@@ -207,7 +207,7 @@ struct UninstallPlan {
     }
 
     private static func restoreTarget(_ config: Config) -> URL? {
-        ClickRouter.handoffBrowser(config.webClickBrowser)
+        ClickRouter.handoffBrowser(config.webDefault.bundleID)
             .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
             ?? ClickHandler.discoverBrowser()
     }

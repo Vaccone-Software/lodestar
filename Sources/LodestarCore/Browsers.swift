@@ -201,9 +201,6 @@ public enum ProfileListing: Equatable, Sendable {
     case refused
     /// Safari has not been seen running, so its menu has not been read.
     case notSeen
-    /// Firefox profiles are off (`web.firefox-profiles`), so nothing of
-    /// Firefox's is read.
-    case off
     /// The list is there and readable but not understood.
     case unreadable(String)
 
@@ -228,7 +225,6 @@ public enum ProfileListing: Equatable, Sendable {
         case .notInstalled: return "not installed"
         case .refused: return "refused"
         case .notSeen: return "not seen"
-        case .off: return "off"
         case .unreadable(let reason): return "unreadable: \(reason)"
         }
     }
@@ -269,5 +265,83 @@ public enum ProfileListing: Equatable, Sendable {
         }
         return .profiles(Browser.localStateEntries(data)
             .map { ListedProfile(name: $0.name, locator: $0.directory) })
+    }
+}
+
+/// Where a link opens when no rule decides (`web.default`): one answer for
+/// Ask and for links clicked in other apps, and the browser macOS gets back
+/// when Lodestar stops routing.
+public enum DefaultBrowser: Equatable, Sendable {
+    /// Nothing chosen: Ask opens in the browser window you were in last.
+    case unset
+    /// A browser Lodestar can address. With no profile, the one you were in
+    /// last in that browser; with one, its canonical reference
+    /// (`brave:xonar`).
+    case browser(Browser, profileKey: String?)
+    /// Another browser, by bundle id. Links go to it as they are; it has no
+    /// profiles Lodestar can read.
+    case app(bundleID: String)
+
+    /// The bundle id links are handed to, or empty when nothing is chosen.
+    public var bundleID: String {
+        switch self {
+        case .unset: return ""
+        case .browser(let browser, _): return browser.bundleID
+        case .app(let bundleID): return bundleID
+        }
+    }
+
+    /// The browser, when Lodestar can address it.
+    public var browser: Browser? {
+        if case .browser(let browser, _) = self { return browser }
+        return nil
+    }
+
+    /// The chosen profile's canonical reference, when one is chosen.
+    public var profileKey: String? {
+        if case .browser(_, let key) = self { return key }
+        return nil
+    }
+
+    /// The config line: `brave`, `brave:Xonar`, a bundle id, or empty.
+    /// `display` is the profile as the browser spells it, when known.
+    public func written(display: String? = nil) -> String {
+        switch self {
+        case .unset: return ""
+        case .browser(let browser, nil): return browser.rawValue
+        case .browser(let browser, let key?):
+            let name = display ?? BrowserProfile.parse(reference: key)?.display ?? ""
+            return "\(browser.rawValue):\(name)"
+        case .app(let bundleID): return bundleID
+        }
+    }
+
+    /// `web.default` as written. A browser's name, a profile reference, or a
+    /// bundle id (one Lodestar can address reads as that browser). Naming
+    /// Lodestar itself is the one answer that cannot be obeyed: macOS hands
+    /// us the link because we hold the http role, so handing it back to
+    /// ourselves is a closed circuit that re-activates Lodestar every lap.
+    public static func parse(_ raw: String, problems: inout [String]) -> DefaultBrowser {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return .unset }
+        if text.contains(":") {
+            guard let profile = BrowserProfile.parse(reference: text) else {
+                problems.append("web.default '\(text)' is not browser:name — write it like brave:Work")
+                return .unset
+            }
+            return .browser(profile.browser, profileKey: profile.canonical)
+        }
+        if let browser = Browser(rawValue: text.lowercased()) ?? Browser(bundleID: text) {
+            return .browser(browser, profileKey: nil)
+        }
+        if text == Lodestar.bundleID {
+            problems.append("web.default names Lodestar itself — a clicked link would be handed straight back to us, forever; set it to your browser")
+            return .unset
+        }
+        guard text.contains(".") else {
+            problems.append("web.default '\(text)' is not a browser — write brave, safari, firefox, chrome or edge, a profile like brave:Work, or a bundle id")
+            return .unset
+        }
+        return .app(bundleID: text)
     }
 }

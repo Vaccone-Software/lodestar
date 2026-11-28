@@ -87,9 +87,10 @@ public struct Config {
     /// the domain route for meeting joins: the calendar is the only
     /// signal that can tell two meetings on the same host apart.
     public var meetingsCalendars: [String: String] = [:]
-    /// Where an unrouted site opens: "most-recent" or a canonical
-    /// profile reference.
-    public var webFallback = "most-recent"
+    /// Where a link opens when no rule decides (`web.default`), typed in
+    /// Ask or clicked in any app, and the browser macOS gets back when
+    /// Lodestar stops routing.
+    public var webDefault = DefaultBrowser.unset
     /// Search template; %s is replaced with the encoded query (appended if absent).
     public var webSearchURL = "https://search.brave.com/search?q=%s"
     public var webLinks: [WebLink] = []
@@ -101,15 +102,6 @@ public struct Config {
     /// still registered makes Lodestar a transparent pass-through, which is
     /// the off switch that works from a text file.
     public var webHandleClicks = false
-    /// Whether Lodestar reads Firefox's profiles. Off until asked for: the
-    /// read is another app's data, and macOS's answer to the first one is
-    /// a switch in Files & Folders, which no one should find there without
-    /// having asked for Firefox's profiles.
-    public var firefoxProfiles = false
-    /// The browser clicked links go to when no rule diverts them: the bundle
-    /// id of whatever was your default before Lodestar took over. Recorded
-    /// *before* the switch, because afterwards the answer is gone.
-    public var webClickBrowser = ""
     /// Clipboard history: how much disk it may claim, and what it must
     /// never record.
     public var clipboardEnabled = true
@@ -463,10 +455,11 @@ public struct Config {
             return key
         }
 
-        if file.web.fallback.lowercased() == "most-recent" {
-            config.webFallback = "most-recent"
-        } else if let key = profileReference(file.web.fallback, at: "web.fallback") {
-            config.webFallback = key
+        config.webDefault = DefaultBrowser.parse(file.web.default, problems: &problems)
+        // A named profile joins the referenced set like every reference,
+        // with its casing as written.
+        if config.webDefault.profileKey != nil {
+            _ = profileReference(file.web.default, at: "web.default")
         }
         config.webSearchURL = file.web.searchURL
         for (name, link) in file.web.links.sorted(by: { $0.key < $1.key }) {
@@ -529,24 +522,11 @@ public struct Config {
             }
         }
         config.webHandleClicks = file.web.clicks.enabled
-        config.firefoxProfiles = file.web.firefoxProfiles
-        config.webClickBrowser = file.web.clicks.browser
-        // Naming ourselves is the one answer that cannot be obeyed: macOS
-        // hands us the link because we hold the http role, so handing it back
-        // to ourselves is a closed circuit that re-activates Lodestar every
-        // lap until the process is quit. Dropped to "nothing recorded" — a
-        // state the click path already survives by discovery, then Safari —
-        // and reported, so the file gets fixed by you rather than silently
-        // rewritten by us. Reported whether or not clicks are enabled: a
-        // Lodestar standing down still receives the link.
-        if config.webClickBrowser == Lodestar.bundleID {
-            config.webClickBrowser = ""
-            problems.append("web.clicks.browser names Lodestar itself — a clicked link would be handed straight back to us, forever; set it to your browser")
-        } else if config.webHandleClicks, config.webClickBrowser.isEmpty {
+        if config.webHandleClicks, config.webDefault.bundleID.isEmpty {
             // Standing as the handler with nowhere to hand a link back to
             // would strand every link that matches no rule. Say so at reload
             // rather than at the moment a link vanishes.
-            problems.append("web.clicks.enabled is on but web.clicks.browser is empty — unrouted links have nowhere to go")
+            problems.append("web.clicks.enabled is on but web.default is empty — unrouted links have nowhere to go")
         }
 
         // The graph is the file's own JSON, checked here: its problems are the

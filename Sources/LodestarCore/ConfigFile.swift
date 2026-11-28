@@ -60,14 +60,12 @@ public struct ConfigFile: Sendable, Equatable {
 
     public struct Web: Sendable, Equatable {
         public var clicks = Clicks()
-        public var fallback = "most-recent"
-        public var firefoxProfiles = false
+        public var `default` = ""
         public var links: [String: Link] = [:]
         public var routes: [String: String] = [:]
         public var searchURL = "https://search.brave.com/search?q=%s"
 
         public struct Clicks: Sendable, Equatable {
-            public var browser = ""
             public var enabled = false
         }
 
@@ -232,6 +230,14 @@ extension ConfigFile {
         .custom(id: "profile-registry",
                 description: "rewrite references through the retired profiles registry, then drop it",
                 apply: { Self.foldProfileRegistry(&$0) }),
+        // 0.59 made one default out of two half answers: Ask's fallback
+        // profile and the browser clicked links were handed back to. A named
+        // fallback profile wins, since it already says which browser; a
+        // most-recent fallback takes the clicked links' browser, with the
+        // profile you were in last.
+        .custom(id: "default-browser",
+                description: "fold web.fallback and web.clicks.browser into web.default",
+                apply: { Self.foldDefaultBrowser(&$0) }),
         // A file written before a retirement keeps loading clean, rather than
         // reporting an unknown key for a switch the app's own Settings once
         // wrote:
@@ -278,6 +284,9 @@ extension ConfigFile {
             // A timestamp reads into your zone and UTC; the list of other
             // zones a person kept retired.
             "clipboard.time-zones",
+            // Firefox's profiles are read like every other browser's (0.59):
+            // macOS's own switch in Files & Folders is the only one.
+            "web.firefox-profiles",
         ])
 
     /// An object of the file, read exactly: a spelling that is not the
@@ -326,9 +335,8 @@ extension ConfigFile {
 
     private static let webSection = section(Web.self, default: Web()) {
         Field("clicks", \.clicks, clicksSection, doc: "Links clicked in other apps.")
-        Field("fallback", \.fallback, .string(), doc: "most-recent, or a profile as browser:name (brave:Work).")
-        Field("firefox-profiles", \.firefoxProfiles, .bool,
-              doc: "Read Firefox's profiles, so firefox:Name opens in them. macOS asks nothing: turn Firefox on for Lodestar in Privacy & Security, Files & Folders.")
+        Field("default", \.default, .string(),
+              doc: "Where a link opens when no rule decides, typed in Ask or clicked in any app: a browser (brave, safari, firefox, chrome, edge) to use the profile you were in last, a profile as browser:name (brave:Work), or another browser's bundle id. Empty uses the browser window you were in last. macOS gets this browser back when Lodestar stops routing links.")
         Field("links", \.links, .lossyDictionary(of: linkSection), doc: "Named links.")
         Field("routes", \.routes,
               .lossyDictionary(of: .string(), valueDoc: "A profile as browser:name (brave:Work)."),
@@ -338,8 +346,6 @@ extension ConfigFile {
     .readingNullAsEmpty()
 
     private static let clicksSection = section(Web.Clicks.self, default: Web.Clicks()) {
-        Field("browser", \.browser, .string(),
-              doc: "Bundle id links go to when no route matches (your previous default browser).")
         Field("enabled", \.enabled, .bool, doc: "Route links clicked in other apps. Set by the menu-bar flow.")
     }
     .readingNullAsEmpty()
@@ -560,6 +566,31 @@ extension ConfigFile {
     ///
     /// Idempotent because the registry is gone after it runs: with nothing to
     /// translate through, it changes nothing.
+    /// `web.fallback` and `web.clicks.browser` → `web.default`. Idempotent:
+    /// both are gone after it runs, and a file that already says
+    /// `web.default` keeps it.
+    fileprivate static func foldDefaultBrowser(_ root: inout JSONValue) {
+        guard case .object(var object) = root, case .object(var web)? = object["web"] else { return }
+        let fallback = web["fallback"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
+        var clicks: JSONObject?
+        if case .object(let found)? = web["clicks"] { clicks = found }
+        let handedBack = clicks?["browser"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
+        if web["default"] == nil {
+            if !fallback.isEmpty, fallback.lowercased() != "most-recent" {
+                web["default"] = .string(fallback)
+            } else if !handedBack.isEmpty {
+                web["default"] = .string(Browser(bundleID: handedBack)?.rawValue ?? handedBack)
+            }
+        }
+        web["fallback"] = nil
+        if var clicks {
+            clicks["browser"] = nil
+            web["clicks"] = clicks.isEmpty ? nil : .object(clicks)
+        }
+        object["web"] = .object(web)
+        root = .object(object)
+    }
+
     fileprivate static func foldProfileRegistry(_ root: inout JSONValue) {
         guard case .object(var object) = root else { return }
         // Registry key (lowercased) → the reference it stood for, with the

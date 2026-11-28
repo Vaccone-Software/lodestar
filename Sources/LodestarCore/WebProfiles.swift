@@ -11,9 +11,10 @@ public struct ProfileResolution: Equatable {
         case pinned
         /// A rule matched, and this is the pattern that did it.
         case route(String)
-        /// `web.fallback` names a profile.
-        case fallback
-        /// The profile of the browser window you were in last.
+        /// `web.default` names a profile.
+        case defaultProfile
+        /// The profile of the browser window you were in last: in the
+        /// default browser, when one is chosen.
         case recent
         /// Nothing to go on: no rules, no fallback, no browser open.
         case none
@@ -23,18 +24,18 @@ public struct ProfileResolution: Equatable {
             switch self {
             case .pinned: return "pinned"
             case .route: return "route"
-            case .fallback: return "fallback"
-            case .recent: return "recent"
+            case .defaultProfile: return "default"
+            case .recent: return "last used"
             case .none: return "inferred"
             }
         }
 
         /// Chosen (a pin, a rule) cannot change tomorrow; inferred (the
-        /// fallback, the browser you were in last, nothing open) can.
+        /// default, the browser you were in last, nothing open) can.
         public var isInferred: Bool {
             switch self {
             case .pinned, .route: return false
-            case .fallback, .recent, .none: return true
+            case .defaultProfile, .recent, .none: return true
             }
         }
 
@@ -44,8 +45,8 @@ public struct ProfileResolution: Equatable {
             switch self {
             case .pinned: return "pinned"
             case .route(let pattern): return "matched \(pattern)"
-            case .fallback: return "fallback"
-            case .recent: return "most recent browser"
+            case .defaultProfile: return "your default"
+            case .recent: return "last used"
             case .none: return "default"
             }
         }
@@ -75,26 +76,28 @@ public struct WebContext {
     /// Canonical reference (`brave:xonar`) → profile: everything the
     /// config references plus everything the machine has.
     public let profiles: [String: BrowserProfile]
-    public let fallback: String
-    /// The profile of the most recently focused browser window, if any.
+    /// `web.default`.
+    public let defaultBrowser: DefaultBrowser
+    /// The profile of the most recently focused browser window, if any —
+    /// the default browser's, when one is chosen.
     public let mostRecent: BrowserProfile?
     /// Whether clicked links are ours to route at all.
     public let handlesClicks: Bool
 
     public init(links: [Config.WebLink] = [], routes: [String: String] = [:],
-                profiles: [String: BrowserProfile] = [:], fallback: String = "most-recent",
+                profiles: [String: BrowserProfile] = [:], defaultBrowser: DefaultBrowser = .unset,
                 mostRecent: BrowserProfile? = nil, handlesClicks: Bool = false) {
         self.links = links
         self.routes = routes
         self.profiles = profiles
-        self.fallback = fallback
+        self.defaultBrowser = defaultBrowser
         self.mostRecent = mostRecent
         self.handlesClicks = handlesClicks
     }
 
     public init(config: Config, mostRecent: BrowserProfile?) {
         self.init(links: config.webLinks, routes: config.webRoutes,
-                  profiles: config.browserProfiles, fallback: config.webFallback,
+                  profiles: config.browserProfiles, defaultBrowser: config.webDefault,
                   mostRecent: mostRecent, handlesClicks: config.webHandleClicks)
     }
 
@@ -103,9 +106,10 @@ public struct WebContext {
     public var profileKeys: [String] { profiles.keys.sorted() }
 
     /// The profile a destination opens in: explicit pin, then rules (longest
-    /// substring match), then the fallback, then the browser you were last
-    /// in. The last resort is any known profile, so a destination always
-    /// has somewhere to go.
+    /// substring match), then the default profile, then the one you were
+    /// last in (in the default browser, when one is chosen). The last resort
+    /// is a profile of the default browser, then any known profile, so a
+    /// destination always has somewhere to go.
     public func resolve(pinned: String?, routedOn text: String) -> ProfileResolution {
         if let pinned, let profile = profiles[pinned] {
             return ProfileResolution(profile: profile, source: .pinned)
@@ -114,14 +118,15 @@ public struct WebContext {
            let key = routes[pattern], let profile = profiles[key] {
             return ProfileResolution(profile: profile, source: .route(pattern))
         }
-        if fallback != "most-recent", let profile = profiles[fallback] {
-            return ProfileResolution(profile: profile, source: .fallback)
+        if let key = defaultBrowser.profileKey, let profile = profiles[key] {
+            return ProfileResolution(profile: profile, source: .defaultProfile)
         }
-        if let recent = mostRecent {
+        if let recent = mostRecent, defaultBrowser.browser.map({ $0 == recent.browser }) ?? true {
             return ProfileResolution(profile: recent, source: .recent)
         }
-        let any = profiles.values.min { $0.display < $1.display }
-            ?? BrowserProfile(browser: .brave, display: "Default")
+        let candidates = profiles.values.filter { profile in defaultBrowser.browser.map { $0 == profile.browser } ?? true }
+        let any = (candidates.isEmpty ? Array(profiles.values) : candidates).min { $0.display < $1.display }
+            ?? BrowserProfile(browser: defaultBrowser.browser ?? .brave, display: "Default")
         return ProfileResolution(profile: any, source: .none)
     }
 }

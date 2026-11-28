@@ -2512,7 +2512,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             var state = SettingsModel.MachineState(accessibility: "Granted", screenRecording: "Not asked yet",
                          calendars: "Granted", browserRole: "Brave holds the role.",
-                         savedBrowser: "Brave  (com.brave.Browser)",
                          detectedProfiles: detected)
             state.browserAccess = BrowserProfiles.access()
             state.isDark = Tone.systemDark

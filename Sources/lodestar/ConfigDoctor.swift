@@ -42,9 +42,6 @@ enum ConfigDoctor {
                 problems.append("\(path): macOS keeps \(browser.label)'s profiles from Lodestar. "
                     + "Turn on \(browser.appName) under Lodestar in Privacy & Security, Files & Folders")
                 continue
-            case .off:
-                problems.append("\(path): Firefox profiles are off. Turn them on in Settings, Routing")
-                continue
             case .notSeen:
                 problems.append("\(path): Lodestar has not seen Safari's profiles yet. Open Safari once")
                 continue
@@ -66,8 +63,8 @@ enum ConfigDoctor {
     /// reference) — the doctor's worklist.
     static func profileReferences(_ config: Config) -> [(String, String)] {
         var references: [(String, String)] = []
-        if config.webFallback != "most-recent" {
-            references.append(("web.fallback", config.webFallback))
+        if let key = config.webDefault.profileKey {
+            references.append(("web.default", key))
         }
         for (pattern, key) in config.webRoutes {
             references.append(("web.routes.\(pattern)", key))

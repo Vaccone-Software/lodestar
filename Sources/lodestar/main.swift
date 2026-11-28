@@ -206,7 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("browser profiles")
         // What the browsers actually have joins what the config references,
         // so pickers and most-recent resolution see every real profile.
-        BrowserProfiles.firefoxEnabled = loaded.firefoxProfiles
         loaded.registerDetected(BrowserProfiles.detected())
         config = loaded
         // A listing that changes later — a refusal lifted in Files &
@@ -1586,12 +1585,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }()
             state.browserRole = (self?.holdsBrowserRole() ?? false)
                 ? "Lodestar holds the role now." : "Your browser holds the role."
-            if let saved = self?.config.webClickBrowser, !saved.isEmpty {
-                let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved)
+            if case .app(let bundleID)? = self?.config.webDefault {
+                state.defaultAppName = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
                     .map { FileManager.default.displayName(atPath: $0.path)
                         .replacingOccurrences(of: ".app", with: "") }
-                state.savedBrowser = name ?? saved
-                state.savedBrowserID = saved
             }
             var detected: [SettingsModel.DetectedProfile] = []
             for browser in Browser.allCases {
@@ -1974,7 +1971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         handler.context = { [weak self] in
             WebContext(config: self?.config ?? Config(), mostRecent: nil)
         }
-        handler.savedBrowser = { [weak self] in self?.config.webClickBrowser ?? "" }
+        handler.savedBrowser = { [weak self] in self?.config.webDefault.bundleID ?? "" }
         // The HUD is not up yet at install time, and a link is not worth
         // waiting for one; failures flash if there is anything to flash with.
         handler.flash = { [weak self] text in self?.hud?.flash(text) }
@@ -2033,20 +2030,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard config.webHandleClicks else { return }
         guard ClickRouter.selfCheck() else {
             Log.error("click", ["self-check": "failed", "router": false])
-            hud.flash("⚠ Lodestar holds your links but cannot route them\nOpen Settings, under Web")
+            hud.flash("⚠ Lodestar holds your links but cannot route them\nOpen Settings, under Routing")
             return
         }
         updater.confirmRoutingHealthy()
         Log.info("click", ["self-check": "ok"])
 
-        let onFile = !config.webClickBrowser.isEmpty
-            && NSWorkspace.shared.urlForApplication(
-                withBundleIdentifier: config.webClickBrowser) != nil
+        let saved = config.webDefault.bundleID
+        let onFile = !saved.isEmpty
+            && NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved) != nil
         if !onFile {
-            Log.error("click", ["browser": config.webClickBrowser.isEmpty
+            Log.error("click", ["browser": saved.isEmpty
                                     ? "none on file, falling back to discovery"
-                                    : "not installed: \(config.webClickBrowser)"])
-            hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Web")
+                                    : "not installed: \(saved)"])
+            hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Routing")
         }
     }
 
@@ -2085,7 +2082,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return handler
     }
 
-    /// Note which browser answers for links, whenever that answer is not us.
+    /// Note which browser answers for links, whenever that answer is not us
+    /// and no default browser is chosen yet: it seeds `web.default`, and a
+    /// default you chose is never overwritten by what macOS happens to say.
     ///
     /// Lodestar runs continuously, so by the time the role is handed over —
     /// through the menu or through System Settings — the answer is already on
@@ -2096,9 +2095,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// place, Apple's own rises, and the guess is wrong exactly when it
     /// matters. Remembering costs one query at boot and is never wrong.
     private func rememberDefaultBrowser() {
-        guard let handler = httpsHandler(),
-              handler != Lodestar.bundleID,
-              handler != config.webClickBrowser else { return }
+        guard config.webDefault == .unset,
+              let handler = httpsHandler(),
+              handler != Lodestar.bundleID else { return }
         Log.info("click", ["remembered-browser": handler])
         persistClickBrowser(handler)
     }
@@ -2126,12 +2125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// not an event worth announcing.
     private func persistClickBrowser(_ bundleID: String) {
         guard let bundleID = writableClickBrowser(bundleID) else { return }
-        config.webClickBrowser = bundleID
+        var ignored: [String] = []
+        config.webDefault = DefaultBrowser.parse(bundleID, problems: &ignored)
+        let written = config.webDefault.written()
         do {
             try Config.edit { tree in
-                guard let updated = Json.setting(tree, path: ["web", "clicks", "browser"],
-                                                 to: .string(bundleID)) else {
-                    throw Config.EditError.unparsed("web.clicks is not a section")
+                guard let updated = Json.setting(tree, path: ["web", "default"],
+                                                 to: .string(written)) else {
+                    throw Config.EditError.unparsed("web is not a section")
                 }
                 return updated
             }
@@ -2149,12 +2150,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard holdsBrowserRole(), !config.webHandleClicks else { return }
         // Remembered, from before the switch — the answer that is never a
         // guess. Discovery is the last resort, and it says so out loud.
-        var browser = config.webClickBrowser
+        var browser = config.webDefault.bundleID
         var guessed = false
         if browser.isEmpty {
             guard let discovered = ClickHandler.discoverBrowser(),
                   let bundleID = Bundle(url: discovered)?.bundleIdentifier else {
-                hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Web")
+                hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Routing")
                 Log.error("click", ["adopt": "no browser to hand off to"])
                 return
             }
@@ -2165,7 +2166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordClickSettings(enabled: true, browser: browser)
         let name = Self.shortBrowserName(browser)
         hud.flash(guessed
-            ? "✓ Links route through Lodestar\nOthers go to \(name), change it in Settings, under Web"
+            ? "✓ Links route through Lodestar\nOthers go to \(name), change it in Settings, under Routing"
             : "✓ Links route through Lodestar\nOthers go to \(name)")
     }
 
@@ -2236,7 +2237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http"
                     ) { _ in }
                 }
-                let previous = self.config.webClickBrowser
+                let previous = self.config.webDefault.bundleID
                 self.recordClickSettings(enabled: true, browser: previous)
                 self.hud.flash("✓ Links route through Lodestar\nOthers go to "
                     + Self.shortBrowserName(previous))
@@ -2251,7 +2252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// back. Then try to hand it back, and take you to the picker if the API
     /// refuses, as it does here.
     private func standDownAsBrowser() {
-        let saved = config.webClickBrowser
+        let saved = config.webDefault.bundleID
         recordClickSettings(enabled: false, browser: saved)
         let name = saved.isEmpty ? "your browser" : Self.shortBrowserName(saved)
         Log.info("default-browser", ["stood-down-to": saved.isEmpty ? "-" : saved])
@@ -2278,17 +2279,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func recordClickSettings(enabled: Bool, browser: String) {
         // The switch is still worth recording even when the browser is not:
         // standing down with no browser on file is a real, handled state,
-        // and standing down while recording ourselves is not.
-        let browser = writableClickBrowser(browser) ?? ""
+        // and standing down while recording ourselves is not. The browser
+        // only seeds `web.default`: one you chose stays.
+        let seed = config.webDefault == .unset ? writableClickBrowser(browser) ?? "" : ""
+        var ignored: [String] = []
+        let written = DefaultBrowser.parse(seed, problems: &ignored).written()
         do {
             try Config.edit { tree in
-                guard let withFlag = Json.setting(tree, path: ["web", "clicks", "enabled"],
-                                                  to: .bool(enabled)),
-                      let withBrowser = Json.setting(withFlag, path: ["web", "clicks", "browser"],
-                                                     to: .string(browser)) else {
+                guard var updated = Json.setting(tree, path: ["web", "clicks", "enabled"],
+                                                 to: .bool(enabled)) else {
                     throw Config.EditError.unparsed("web.clicks is not a section")
                 }
-                return withBrowser
+                if !written.isEmpty {
+                    guard let withDefault = Json.setting(updated, path: ["web", "default"],
+                                                         to: .string(written)) else {
+                        throw Config.EditError.unparsed("web is not a section")
+                    }
+                    updated = withDefault
+                }
+                return updated
             }
         } catch {
             Log.error("default-browser", ["write-failed": "\(error)"])
@@ -2746,7 +2755,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // reload is the one moment the world is being asked again, and the
         // doctor's ground truth below must not grade against stale caches.
         BrowserProfiles.invalidate()
-        BrowserProfiles.firefoxEnabled = loaded.firefoxProfiles
         let problems = loadProblems
             + ConfigDoctor.groundTruthProblems(loaded)
             + ConfigDoctor.semanticWarnings(loaded, appIndex: appIndex)
@@ -3183,11 +3191,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// The registry profile of the most recently focused browser window,
-    /// across every browser the config declares: by title for Chromium and
-    /// Safari, by the profile its process holds for Firefox.
+    /// The registry profile of the most recently focused browser window: in
+    /// the default browser when one is chosen (`web.default`), across every
+    /// browser otherwise. By title for Chromium and Safari, by the profile
+    /// its process holds for Firefox.
     private func mostRecentBrowserProfile() -> BrowserProfile? {
-        let browsers = Set(config.browserProfiles.values.map(\.browser))
+        let browsers = config.webDefault.browser.map { Set([$0]) }
+            ?? Set(config.browserProfiles.values.map(\.browser))
         let windows = browsers
             .flatMap { model.aliveWindows(bundleID: $0.bundleID) }
             .sorted { ($0.lastFocused ?? .distantPast, $0.id) > ($1.lastFocused ?? .distantPast, $1.id) }

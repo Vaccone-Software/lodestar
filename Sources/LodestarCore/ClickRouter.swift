@@ -14,6 +14,9 @@ public enum ClickRoute: Equatable {
     /// A rule matched. Open in this profile; `pattern` is what matched, for
     /// the opt-in trace and for nothing else.
     case profile(BrowserProfile, pattern: String)
+    /// No rule matched, and `web.default` names a profile: a choice you
+    /// wrote, so it is followed as a rule is.
+    case defaultProfile(BrowserProfile)
 }
 
 /// The decision for a clicked link. Pure, and deliberately narrow: it reads
@@ -22,10 +25,12 @@ public enum ClickRoute: Equatable {
 /// It is narrow because of what it must never do. This runs on the path
 /// between a click and a browser, so it may not touch the window model — AX
 /// calls block on the target app's event loop, and one wedged app must never
-/// be able to delay somebody's link. It also may not consult `web.fallback`,
-/// `most-recent`, or the named links: those exist for text *you typed into
-/// the bar*, where you asked Lodestar a question. A clicked link that matches
-/// no rule is not a question, and answering it would be the bug.
+/// be able to delay somebody's link. It also may not guess: the browser you
+/// were in last and the named links exist for text *you typed into the bar*,
+/// where you asked Lodestar a question. A clicked link that matches no rule
+/// is not a question. It goes to the default browser untouched, or to the
+/// default profile when `web.default` names one, because that is written in
+/// the config the way a rule is, and reading it costs nothing.
 public enum ClickRouter {
     /// The decision, or `.passThrough` when there isn't one to make.
     public static func route(_ url: String, in context: WebContext) -> ClickRoute {
@@ -40,7 +45,12 @@ public enum ClickRouter {
             return .passThrough
         }
         guard let pattern = WebRouting.routePattern(url, routes: context.routes),
-              let key = context.routes[pattern] else { return .passThrough }
+              let key = context.routes[pattern] else {
+            if let key = context.defaultBrowser.profileKey, let profile = context.profiles[key] {
+                return .defaultProfile(profile)
+            }
+            return .passThrough
+        }
         // A rule naming a profile that no longer exists — a renamed browser
         // profile, say — is a config problem the doctor reports at reload. It
         // is not a reason to strand the link.

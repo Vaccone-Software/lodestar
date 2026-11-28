@@ -253,10 +253,9 @@ public enum SettingsModel {
         public var screenRecording: String
         public var calendars: String
         public var browserRole: String
-        /// The browser links return to, by its human name.
-        public var savedBrowser: String
-        /// Its identifier, worn the way every list row wears one.
-        public var savedBrowserID: String?
+        /// `web.default`'s app by its human name, when it is a browser
+        /// Lodestar cannot address (`Arc`).
+        public var defaultAppName: String?
         /// Every profile the installed browsers actually have.
         public var detectedProfiles: [DetectedProfile]
         /// What reading each installed browser's profiles came to.
@@ -303,15 +302,13 @@ public enum SettingsModel {
 
         public init(accessibility: String = "unknown", screenRecording: String = "unknown",
                     calendars: String = "unknown", browserRole: String = "unknown",
-                    savedBrowser: String = "none recorded yet",
-                    savedBrowserID: String? = nil,
+                    defaultAppName: String? = nil,
                     detectedProfiles: [DetectedProfile] = []) {
             self.accessibility = accessibility
             self.screenRecording = screenRecording
             self.calendars = calendars
             self.browserRole = browserRole
-            self.savedBrowser = savedBrowser
-            self.savedBrowserID = savedBrowserID
+            self.defaultAppName = defaultAppName
             self.detectedProfiles = detectedProfiles
         }
     }
@@ -343,46 +340,108 @@ public enum SettingsModel {
     /// from, and the one thing to do when macOS keeps them from Lodestar.
     /// macOS never asks about another app's data: the first refused read
     /// puts a switch in Files & Folders, off, and the row says which.
-    static func browserRows(config: Config, access: [BrowserAccess]) -> [Row] {
-        let filesAndFolders = Action(id: "open-files-and-folders", label: "Open System Settings")
-        func allow(_ browser: Browser) -> String {
-            "macOS keeps them from Lodestar. Turn on \(browser.appName) under Lodestar in Privacy & Security, Files & Folders"
+    /// The default browser, then a profile inside it: both write
+    /// `web.default`. Choosing a browser forgets the profile (`brave` is
+    /// Brave in the profile you were in last), and the profile row lists
+    /// only that browser's profiles, however many browsers there are.
+    static func defaultRows(config: Config, machine: MachineState, problem: String?) -> [Row] {
+        let installed = machine.browserAccess.map(\.browser)
+        var options: [String] = []
+        var labels: [String] = []
+        if config.webDefault == .unset {
+            options.append("")
+            labels.append("Not chosen")
         }
-        var rows: [Row] = []
-        for entry in access {
-            let browser = entry.browser
-            let title = "\(browser.label) profiles"
-            switch browser.family {
-            case .chromium:
-                let row = Row(title: title, control: .readout(readout(entry.listing), sub: nil),
-                              detail: entry.listing == .refused ? allow(browser) : "Read from \(browser.label)",
-                              group: "Browsers")
-                rows.append(entry.listing == .refused ? row.doing(filesAndFolders) : row)
-            case .safari:
-                rows.append(Row(title: title, control: .readout(readout(entry.listing), sub: nil),
-                                detail: entry.listing == .notSeen
-                                    ? "Read from Safari's File menu. Open Safari once and they appear"
-                                    : "Read from Safari's File menu while it runs",
-                                group: "Browsers"))
-            case .firefox:
-                // The switch is the row below, on every Mac; this is only
-                // what reading came to once it is on.
-                if config.firefoxProfiles, entry.listing != .off {
-                    let row = Row(title: "Firefox access", control: .readout(readout(entry.listing), sub: nil),
-                                  detail: entry.listing == .refused ? allow(browser) : "Read from Firefox",
-                                  group: "Browsers")
-                    rows.append(entry.listing == .refused ? row.doing(filesAndFolders) : row)
+        for browser in installed {
+            options.append(browser.rawValue)
+            labels.append(browser.label)
+        }
+        switch config.webDefault {
+        case .browser(let browser, _) where !installed.contains(browser):
+            options.append(browser.rawValue)
+            labels.append("\(browser.label) (not installed)")
+        case .app(let bundleID):
+            options.append(bundleID)
+            labels.append("\(machine.defaultAppName ?? bundleID) · links only")
+        default:
+            break
+        }
+        let current: String
+        switch config.webDefault {
+        case .unset: current = ""
+        case .browser(let browser, _): current = browser.rawValue
+        case .app(let bundleID): current = bundleID
+        }
+        let browserRow = Row(title: "Default browser", path: "web.default",
+                             control: .choice(options: options, labels: labels, current: current),
+                             detail: "Where a link opens when no rule decides, typed in Ask or clicked in any app. macOS gets it back if Lodestar stops routing links",
+                             isDefault: config.webDefault == .unset, group: "Default")
+
+        let profileRow: Row
+        switch config.webDefault {
+        case .browser(let browser, let key):
+            var options = [browser.rawValue]
+            var labels = ["Last used"]
+            for detected in machine.detectedProfiles where detected.browser == browser.rawValue {
+                options.append(profileReference(browser: detected.browser, name: detected.name))
+                labels.append(detected.name)
+            }
+            var current = browser.rawValue
+            if let key {
+                if let match = options.first(where: { $0.lowercased() == key }) {
+                    current = match
+                } else if let profile = config.browserProfiles[key] {
+                    options.append(profile.reference)
+                    labels.append("\(profile.display) (not found)")
+                    current = profile.reference
                 }
             }
+            let chosen = key.flatMap { config.browserProfiles[$0]?.display }
+            profileRow = Row(title: "Default profile", path: "web.default",
+                             control: .choice(options: options, labels: labels, current: current),
+                             detail: chosen.map { "Every link no rule decides opens in \($0)" }
+                                 ?? "Last used follows the \(browser.label) window you were in last",
+                             isDefault: key == nil, group: "Default", problem: problem)
+        case .app(let bundleID):
+            profileRow = Row(title: "Default profile",
+                             control: .readout("None", sub: nil),
+                             detail: "\(machine.defaultAppName ?? bundleID) has no profiles Lodestar can read",
+                             group: "Default", problem: problem)
+        case .unset:
+            profileRow = Row(title: "Default profile",
+                             control: .readout("Last used", sub: nil),
+                             detail: "Choose a default browser, then a profile in it. Until then a link opens in the browser window you were in last",
+                             group: "Default", problem: problem)
         }
-        // The one config switch in the group: off reads nothing of Firefox's.
-        let firefox = Row(title: "Firefox profiles", path: "web.firefox-profiles",
-                          control: .toggle(config.firefoxProfiles),
-                          detail: "Read Firefox's profiles, so links and letters can open in them",
-                          isDefault: !config.firefoxProfiles, group: "Browsers")
-        let accessAt = rows.firstIndex { $0.title == "Firefox access" } ?? rows.endIndex
-        rows.insert(firefox, at: accessAt)
-        return rows
+        return [browserRow, profileRow]
+    }
+
+    /// One row per installed browser, each the same shape whatever the
+    /// browser: what reading its profiles came to, and the one thing to do
+    /// about it when there is one. macOS keeps another app's files from
+    /// Lodestar until the person turns it on in Files & Folders, and never
+    /// asks, so a refusal names the switch and opens the pane.
+    static func browserRows(access: [BrowserAccess]) -> [Row] {
+        let allow = Action(id: "open-files-and-folders", label: "Allow")
+        return access.map { entry in
+            let browser = entry.browser
+            let detail: String
+            switch entry.listing {
+            case .profiles(let listed):
+                detail = listed.isEmpty ? "No profiles yet" : listed.map(\.name).joined(separator: ", ")
+            case .refused:
+                detail = "macOS keeps \(browser.appName)'s profiles from Lodestar. Allow turns it on under Lodestar in Files & Folders"
+            case .notSeen:
+                detail = "Open Safari once and its profiles appear"
+            case .notInstalled:
+                detail = "\(browser.appName) has no profiles yet"
+            case .unreadable:
+                detail = "Lodestar could not read \(browser.appName)'s profiles"
+            }
+            let row = Row(title: browser.label, control: .readout(readout(entry.listing), sub: nil),
+                          detail: detail, group: "Browsers")
+            return entry.listing == .refused ? row.doing(allow) : row
+        }
     }
 
     /// A listing in a few words, for a readout.
@@ -392,7 +451,6 @@ public enum SettingsModel {
         case .refused: return "Not allowed"
         case .notSeen: return "Not read yet"
         case .notInstalled: return "None found"
-        case .off: return "Off"
         case .unreadable: return "Unreadable"
         }
     }
@@ -637,23 +695,8 @@ public enum SettingsModel {
         func shownReference(_ key: String) -> String {
             config.browserProfiles[key]?.reference ?? key
         }
-        var fallbackOptions = ["most-recent"]
-        var fallbackLabels = ["Automatic · Your last browser"]
-        for detected in machine.detectedProfiles {
-            fallbackOptions.append(Self.profileReference(browser: detected.browser,
-                                                         name: detected.name))
-            fallbackLabels.append("\(detected.browserLabel) · \(detected.name)")
-        }
-        var fallbackCurrent = "most-recent"
-        if config.webFallback != "most-recent" {
-            if let index = fallbackOptions.firstIndex(where: { $0.lowercased() == config.webFallback }) {
-                fallbackCurrent = fallbackOptions[index]
-            } else if let profile = config.browserProfiles[config.webFallback] {
-                fallbackOptions.append(profile.reference)
-                fallbackLabels.append("\(profile.browser.label) · \(profile.display) (not found)")
-                fallbackCurrent = profile.reference
-            }
-        }
+        let defaultRows = Self.defaultRows(config: config, machine: machine,
+                                           problem: problem(at: "web.default"))
         let linkEntries = config.webLinks.sorted { $0.name < $1.name }
             .map { link -> TableEntry in
                 let pin = link.profileKey.map { "  →  \(shownReference($0))" } ?? ""
@@ -666,13 +709,10 @@ public enum SettingsModel {
         let calendarsGranted = granted(machine.calendars)
         // 6 · Routing: every link to the browser and profile it belongs
         // to, typed in Ask, clicked in another app, or a meeting's
-        sections.append(Section(name: "Routing", rows: [
-            gesture("web-bar", group: "Ask", detail: "Type a destination or a question. It opens in the right browser profile"),
-            Row(title: "Fallback profile", path: "web.fallback",
-                control: .choice(options: fallbackOptions, labels: fallbackLabels, current: fallbackCurrent),
-                detail: "Where a destination opens when no rule decides",
-                isDefault: config.webFallback == "most-recent", group: "Ask",
-                problem: problem(at: "web.fallback")),
+        sections.append(Section(name: "Routing", rows: [Row]() + [
+        ] + defaultRows + [
+            gesture("web-bar", group: "Ask",
+                    detail: "Type a destination or a question. It opens in the right browser profile. ⌘K then O opens it somewhere else once"),
             Row(title: "Search engine", path: "web.search-url",
                 control: .text(config.webSearchURL, placeholder: "https://…?q=%s"),
                 detail: "Where a query goes when what you typed is not a link. Your words go where the %s is",
@@ -695,13 +735,9 @@ public enum SettingsModel {
                 problem: problem(at: "web.routes")),
             Row(title: "Route clicked links", path: "web.clicks.enabled",
                 control: .toggle(config.webHandleClicks),
-                detail: "Lodestar stands as the default browser and routes links clicked in any app. "
+                detail: "Lodestar stands as the default browser and routes links clicked in any app. A link no rule matches goes to your default browser. "
                     + machine.browserRole.trimmingCharacters(in: CharacterSet(charactersIn: ".")),
                 isDefault: !config.webHandleClicks, group: "Clicked links"),
-            Row(title: "Saved browser", path: "web.clicks.browser",
-                control: .readout(machine.savedBrowser, sub: machine.savedBrowserID),
-                detail: "Where a link no rule matches goes, and the browser handed back when Lodestar lets go",
-                group: "Clicked links"),
             Row(title: "Meetings", path: "meetings.enabled",
                 control: .toggle(config.meetingsEnabled),
                 detail: "A chip five minutes before each meeting with a link. Tap lode twice to join",
@@ -715,7 +751,7 @@ public enum SettingsModel {
             permission("Calendar access", state: machine.calendars,
                        detail: "Reading your next meeting. Asked when meetings are turned on",
                        pane: "calendars", group: "Meetings"),
-        ] + browserRows(config: config, access: machine.browserAccess), picture: "place-web",
+        ] + browserRows(access: machine.browserAccess), picture: "place-web",
            sentence: "Every link, typed, clicked or in a meeting, goes to the browser and profile it belongs to",
            status: "Links and browsers",
            attention: (config.meetingsEnabled && !calendarsGranted && machine.calendars != "unknown")

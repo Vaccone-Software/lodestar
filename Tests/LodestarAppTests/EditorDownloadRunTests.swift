@@ -514,10 +514,18 @@ final class EditorDownloadRunTests: XCTestCase {
             // start, and the whole file lands before it is asked for again.
             await drive(clock) { held.count >= 3 }
             XCTAssertFalse(EditorModels.isComplete(finalFolder, tiny), "still on its way when asked again")
+            // The first run's reports, on their way when it is asked again.
+            let stale = held.count
             download.fetch(standard)
             XCTAssertEqual(download.state, downloading(), "asked again")
             let logged = seen.log.count
-            held.release()
+            // The new run's file is served without a wait, so its own reports
+            // can join the queue before these are let through: CI saw them,
+            // released with the stale ones, take the state on to verifying.
+            // Wait for them, the worst order, and let only the stale through.
+            let limit = ContinuousClock.now.advanced(by: .seconds(30))
+            while held.count <= stale, ContinuousClock.now < limit { await Task.yield() }
+            held.release(stale)
             XCTAssertEqual(download.state, downloading(), "what the first run had said was dropped")
             XCTAssertEqual(seen.log.count, logged)
             await settle(clock, download, held: held) { $0 == .ready }

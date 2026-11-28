@@ -63,7 +63,7 @@ enum GalleryBars {
         let json = """
         {"web": {"links": {"docs": {"url": "developer.apple.com/documentation", "profile": "brave:Work"},
                            "hn": {"url": "news.ycombinator.com"}},
-                 "routes": {"github.com": "brave:Work"}, "fallback": "brave:Personal"}}
+                 "routes": {"github.com": "brave:Work"}, "default": "brave:Personal"}}
         """
         var problems: [String] = []
         let tree = (try? Json.parse(json)) ?? [:]

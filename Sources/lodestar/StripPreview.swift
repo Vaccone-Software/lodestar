@@ -250,7 +250,7 @@ enum StripPreview {
                   "hn": { "url": "news.ycombinator.com" }
                 },
                 "routes": { "github.com": "brave:Work" },
-                "fallback": "brave:Personal"
+                "default": "brave:Personal"
               }
             }
             """

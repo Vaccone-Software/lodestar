@@ -15,7 +15,7 @@ final class WebBarChipTests: XCTestCase {
               "hn": { "url": "news.ycombinator.com" }
             },
             "routes": { "github.com": "brave:Work" },
-            "fallback": "brave:Personal"
+            "default": "brave:Personal"
           }
         }
         """
@@ -28,8 +28,8 @@ final class WebBarChipTests: XCTestCase {
     func testTheFieldNamesTheInferredProfileAndOnlyAPinnedLinkNamesItsOwn() {
         let bar = WebBarController.preview(query: "", config: config())
         defer { bar.hide() }
-        XCTAssertEqual(bar.shownInferred, "Personal", "web.fallback, said once")
-        XCTAssertEqual(bar.shownSources, ["pinned", "fallback"])
+        XCTAssertEqual(bar.shownInferred, "Personal", "web.default, said once")
+        XCTAssertEqual(bar.shownSources, ["pinned", "default"])
         XCTAssertEqual(bar.shownExceptions, [true, false], "the pinned link goes to Work; the other goes where the field says")
     }
 
@@ -40,13 +40,13 @@ final class WebBarChipTests: XCTestCase {
         routed.hide()
         let guessed = WebBarController.preview(query: "example.com", config: config())
         defer { guessed.hide() }
-        XCTAssertEqual(guessed.shownSources, ["fallback", "fallback"])
+        XCTAssertEqual(guessed.shownSources, ["default", "default"])
         XCTAssertEqual(guessed.shownExceptions, [false, false], "both go where the field says, so neither repeats it")
     }
 
     func testAPinToTheInferredProfileIsNotAnException() {
         let json = """
-        { "web": { "links": { "home": { "url": "example.com", "profile": "brave:Personal" } }, "fallback": "brave:Personal" } }
+        { "web": { "links": { "home": { "url": "example.com", "profile": "brave:Personal" } }, "default": "brave:Personal" } }
         """
         var problems: [String] = []
         let config = Config.build(from: (try? Json.parse(json)) ?? [:], problems: &problems)

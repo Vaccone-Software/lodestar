@@ -101,7 +101,7 @@ enum NextSheet {
     private static func askBar(sheet: Bool) {
         let json = """
         { "web": { "links": { "docs": { "url": "developer.apple.com/documentation" } },
-                   "routes": { "github.com": "default" }, "fallback": "default" } }
+                   "routes": { "github.com": "brave:Default" }, "default": "brave:Default" } }
         """
         var problems: [String] = []
         let tree = (try? Json.parse(json)) ?? [:]

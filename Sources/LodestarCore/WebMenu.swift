@@ -76,8 +76,20 @@ public struct WebMenu {
         case closed
         case options(Row)
         case compose(Draft)
-        /// The profile list, one card further out.
-        case profiles(Draft)
+        /// The profile list, one card further out: the browser, then its
+        /// profiles.
+        case profiles(Draft, ProfilePicker)
+        /// Open in: the same two steps beside the row's options, and what
+        /// is chosen opens this destination once, written nowhere.
+        case openIn(Row, ProfilePicker)
+    }
+
+    /// Where Open in sends the destination.
+    public enum OpenIn: Equatable {
+        case profile(BrowserProfile)
+        /// The profile last used in this browser, which only the bar can
+        /// tell (it reads the windows).
+        case lastUsed(Browser)
     }
 
     /// A keystroke, already lifted out of AppKit.
@@ -99,6 +111,8 @@ public struct WebMenu {
         case removeLink(name: String)
         case addRoute(pattern: String, profileKey: String)
         case removeRoute(pattern: String)
+        /// The bar opens the destination's rows here until it closes.
+        case openOnce(OpenIn)
     }
 
     // MARK: - What to draw
@@ -106,6 +120,7 @@ public struct WebMenu {
     /// One keyed row, in terms the card can draw however it likes.
     public struct Item: Equatable {
         public enum Role: Equatable {
+            case openIn
             case addLink
             case route
             case removeLink
@@ -202,10 +217,10 @@ public struct WebMenu {
     /// the problem where the verdict was.
     public mutating func failed(_ message: String) {
         switch state {
-        case .compose(var draft), .profiles(var draft):
+        case .compose(var draft), .profiles(var draft, _):
             draft.error = message
             state = .compose(draft)
-        case .options:
+        case .options, .openIn:
             optionsFailure = message
         case .closed:
             break
@@ -221,9 +236,47 @@ public struct WebMenu {
             return handleOptions(key, row: row, in: context)
         case .compose(let draft):
             return handleCompose(key, draft: draft, in: context)
-        case .profiles(let draft):
-            return handleProfiles(key, draft: draft, in: context)
+        case .profiles(let draft, let picker):
+            return handleProfiles(key, draft: draft, picker: picker)
+        case .openIn(let row, let picker):
+            var picker = picker
+            switch picker.handle(Self.pickerKey(key)) {
+            case .stay:
+                state = .openIn(row, picker)
+                return .nothing
+            case .cancelled:
+                state = .options(row)
+                return .nothing
+            case .chose(.profile(let key)):
+                guard let profile = context.profiles[key] else { return .nothing }
+                state = .closed
+                return .openOnce(.profile(profile))
+            case .chose(.lastUsed(let browser)):
+                state = .closed
+                return .openOnce(.lastUsed(browser))
+            case .chose(.inherit):
+                return .nothing
+            }
         }
+    }
+
+    private static func pickerKey(_ key: Key) -> ProfilePicker.Key {
+        switch key {
+        case .character(let character): return .character(character)
+        case .tab: return .tab
+        case .enter: return .enter
+        case .delete: return .delete
+        case .escape: return .escape
+        }
+    }
+
+    /// The picker for a link or a route being composed. A link may follow
+    /// the rules instead of a pin; a route has to name a profile.
+    private func picker(for draft: Draft, in context: WebContext) -> ProfilePicker {
+        let current: ProfilePicker.Choice? = draft.profileKey.map { .profile($0) }
+            ?? (draft.kind == .link ? .inherit : nil)
+        return ProfilePicker(profiles: context.profiles, defaultBrowser: context.defaultBrowser.browser,
+                             blank: draft.kind == .link ? .inherit : .none, current: current)
     }
 
     private mutating func handleOptions(_ key: Key, row: Row,
@@ -250,6 +303,16 @@ public struct WebMenu {
 
     private mutating func fire(_ role: Item.Role, row: Row, in context: WebContext) -> Effect {
         switch role {
+        case .openIn:
+            let current = context.resolve(pinned: row.pinnedProfileKey, routedOn: row.routingText)
+            let key = context.profileKeys.first { context.profiles[$0] == current.profile }
+            let picker = ProfilePicker(profiles: context.profiles,
+                                       defaultBrowser: context.defaultBrowser.browser,
+                                       blank: .lastUsed, current: key.map { .profile($0) })
+            guard !picker.isEmpty else { return .nothing }
+            optionsFailure = nil
+            state = .openIn(row, picker)
+            return .nothing
         case .addLink:
             begin(.link, on: row, in: context)
             return .nothing
@@ -296,7 +359,7 @@ public struct WebMenu {
             return .nothing
         case .tab:
             guard !context.profiles.isEmpty else { return .nothing }
-            state = .profiles(draft)
+            state = .profiles(draft, picker(for: draft, in: context))
             return .nothing
         case .delete:
             guard !draft.text.isEmpty else { return .nothing }
@@ -331,32 +394,27 @@ public struct WebMenu {
     }
 
     private mutating func handleProfiles(_ key: Key, draft: Draft,
-                                         in context: WebContext) -> Effect {
+                                         picker: ProfilePicker) -> Effect {
         var draft = draft
-        switch key {
-        // ⇥ toggles the list the way ⌘K toggles the card; esc and ⏎ both
-        // land back on the compose card, where the verdict now reads the new
-        // profile and ⏎ commits.
-        case .escape, .tab, .enter:
+        var picker = picker
+        // ⇥ toggles the list the way ⌘K toggles the card; esc lands back on
+        // the compose card too, where the verdict reads the profile and ⏎
+        // commits.
+        switch picker.handle(Self.pickerKey(key)) {
+        case .stay:
+            state = .profiles(draft, picker)
+        case .cancelled:
             state = .compose(draft)
-            return .nothing
-        case .delete:
-            return .nothing
-        case .character(let character):
-            guard let index = Int(String(character)) else { return .nothing }
-            if index == 0 {
-                // A route has to name a profile, so inherit is not on offer
-                // there and 0 does nothing.
-                guard draft.kind == .link else { return .nothing }
-                draft.profileKey = nil
-            } else if context.profileKeys.indices.contains(index - 1) {
-                draft.profileKey = context.profileKeys[index - 1]
-            } else {
-                return .nothing
-            }
+        case .chose(.profile(let key)):
+            draft.profileKey = key
             state = .compose(draft)
-            return .nothing
+        case .chose(.inherit):
+            draft.profileKey = nil
+            state = .compose(draft)
+        case .chose(.lastUsed):
+            state = .compose(draft)
         }
+        return .nothing
     }
 
     // MARK: - Options
@@ -368,6 +426,9 @@ public struct WebMenu {
     /// showing you is the thing it offers to remove.
     public func options(for row: Row, in context: WebContext) -> Options {
         var items: [Item] = []
+        if !context.profiles.isEmpty {
+            items.append(Item(key: "o", title: "Open in…", role: .openIn, detail: nil))
+        }
         if row.kind == .domain {
             items.append(Item(key: "a", title: "Add link", role: .addLink, detail: nil))
         }
@@ -427,9 +488,16 @@ public struct WebMenu {
             return Rendering(options: options)
         case .compose(let draft):
             return Rendering(compose: compose(draft, in: context))
-        case .profiles(let draft):
+        case .profiles(let draft, let picker):
             return Rendering(compose: compose(draft, in: context),
-                             profiles: profiles(draft, in: context))
+                             profiles: Self.profiles(picker.rendering(header: "Opens in")))
+        case .openIn(let row, let picker):
+            var options = options(for: row, in: context)
+            if let optionsFailure {
+                options = Options(items: options.items, error: optionsFailure, note: options.note)
+            }
+            return Rendering(options: options,
+                             profiles: Self.profiles(picker.rendering(header: "Open in, once")))
         }
     }
 
@@ -483,25 +551,12 @@ public struct WebMenu {
                     detail: pinned?.display ?? draft.profileKey ?? "Inherit")
     }
 
-    /// The profile list: for a link, inherit leads, because it is the answer
-    /// that keeps following your rules and fallback instead of freezing one
-    /// of them. A route has to name a profile, so it has no inherit row.
-    private func profiles(_ draft: Draft, in context: WebContext) -> Profiles {
-        var items: [Item] = []
-        if draft.kind == .link {
-            let inherited = context.resolve(pinned: nil, routedOn: draft.row.raw)
-            items.append(Item(key: "0", title: "Inherit",
-                              role: .choice(selected: draft.profileKey == nil),
-                              detail: "\(inherited.profile.display) · \(inherited.source.label)"))
-        }
-        // Nine at most: past that the digits run out, and a machine with
-        // more profiles than that is a config file's problem, not a card's.
-        for (index, key) in context.profileKeys.prefix(9).enumerated() {
-            guard let profile = context.profiles[key] else { continue }
-            items.append(Item(key: "\(index + 1)", title: profile.display,
-                              role: .choice(selected: draft.profileKey == key),
-                              detail: profile.browser.label))
-        }
-        return Profiles(header: "Opens in", items: items, footer: "⇥ back    esc cancel")
+    /// The picker's step, in the card's terms.
+    private static func profiles(_ rendering: ProfilePicker.Rendering) -> Profiles {
+        Profiles(header: rendering.header,
+                 items: rendering.items.map {
+                     Item(key: $0.key, title: $0.title, role: .choice(selected: $0.selected), detail: $0.detail)
+                 },
+                 footer: rendering.footer)
     }
 }

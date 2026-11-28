@@ -51,6 +51,11 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var config = Config()
     /// The profile of the most recently focused browser window, if any.
     var mostRecentProfile: () -> BrowserProfile? = { nil }
+    /// The profile last used in one browser, for Open in's "Last used".
+    var recentProfile: (Browser) -> BrowserProfile? = { _ in nil }
+    /// Where Open in sent this Ask: every row opens there until the bar
+    /// closes. Written nowhere.
+    private var destination: BrowserProfile?
     var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
                   _ row: String) -> Void = { _, _, _, _ in }
     /// The ⌘K writes. Each returns an error string, or nil on success.
@@ -186,6 +191,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     func show() {
         closeMenu()
+        destination = nil
         field.stringValue = ""
         requery()
         panel.makeKeyAndOrderFront(nil)
@@ -207,7 +213,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private func resolveProfile(pinned: String?, routedOn text: String) -> ProfileResolution {
-        context.resolve(pinned: pinned, routedOn: text)
+        if let destination { return ProfileResolution(profile: destination, source: .chosen) }
+        return context.resolve(pinned: pinned, routedOn: text)
     }
 
     private func requery() {
@@ -251,8 +258,18 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         selected = 0
         let fallback = resolveProfile(pinned: nil, routedOn: "").profile
         inferred = fallback
-        inferredLabel.stringValue = fallback.display
-        inferredChip.isHidden = fallback.display.isEmpty
+        // Chosen in Open in, the field says so in the accent, with the
+        // browser beside the profile: it is a choice, and it is this Ask's.
+        if let destination {
+            inferredLabel.stringValue = "\(destination.display) · \(destination.browser.label)"
+            inferredLabel.textColor = .white
+            inferredChip.layer?.backgroundColor = BarTheme.accent.cgColor
+        } else {
+            inferredLabel.stringValue = fallback.display
+            inferredLabel.textColor = BarTheme.secondaryColor
+            inferredChip.layer?.backgroundColor = nil
+        }
+        inferredChip.isHidden = inferredLabel.stringValue.isEmpty
         if HotkeyEngine.traceTap {
             // Shape, never content: which kinds of row the query produced and
             // where each would open. Enough to debug routing; not a record of
@@ -433,6 +450,16 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             failure = addRoute(pattern, profileKey)
         case .removeRoute(let pattern):
             failure = removeRoute(pattern)
+        case .openOnce(let place):
+            switch place {
+            case .profile(let profile):
+                destination = profile
+            case .lastUsed(let browser):
+                destination = recentProfile(browser)
+                    ?? config.browserProfiles.values.filter { $0.browser == browser }
+                        .min { $0.display.lowercased() < $1.display.lowercased() }
+            }
+            failure = nil
         }
         if let failure {
             menu.failed(failure)
@@ -492,6 +519,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private static func item(_ item: WebMenu.Item) -> OptionsCard.Item {
         let symbol: Glyph
         switch item.role {
+        case .openIn: symbol = .open
         case .addLink: symbol = .addLink
         case .route: symbol = .route
         case .removeLink, .removeRoute: symbol = .remove

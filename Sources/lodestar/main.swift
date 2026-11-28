@@ -405,6 +405,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         webBar = WebBarController()
         webBar.config = config
         webBar.mostRecentProfile = { [weak self] in self?.mostRecentBrowserProfile() }
+        webBar.recentProfile = { [weak self] browser in self?.mostRecentBrowserProfile(in: browser) }
         webBar.perform = { [weak self] url, profile, beside, row in
             self?.actions.openWeb(url: url, profile: profile, beside: beside, row: row)
         }
@@ -3195,8 +3196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the default browser when one is chosen (`web.default`), across every
     /// browser otherwise. By title for Chromium and Safari, by the profile
     /// its process holds for Firefox.
-    private func mostRecentBrowserProfile() -> BrowserProfile? {
-        let browsers = config.webDefault.browser.map { Set([$0]) }
+    private func mostRecentBrowserProfile(in only: Browser? = nil) -> BrowserProfile? {
+        let browsers = (only ?? config.webDefault.browser).map { Set([$0]) }
             ?? Set(config.browserProfiles.values.map(\.browser))
         let windows = browsers
             .flatMap { model.aliveWindows(bundleID: $0.bundleID) }

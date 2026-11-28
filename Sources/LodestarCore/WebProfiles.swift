@@ -7,6 +7,8 @@ import Foundation
 public struct ProfileResolution: Equatable {
     /// What decided it, in precedence order.
     public enum Source: Equatable {
+        /// Chosen in Ask's Open in, for this one open.
+        case chosen
         /// The link carries a pinned profile.
         case pinned
         /// A rule matched, and this is the pattern that did it.
@@ -22,6 +24,7 @@ public struct ProfileResolution: Equatable {
         /// One word, for a chip.
         public var label: String {
             switch self {
+            case .chosen: return "chosen"
             case .pinned: return "pinned"
             case .route: return "route"
             case .defaultProfile: return "default"
@@ -34,7 +37,7 @@ public struct ProfileResolution: Equatable {
         /// default, the browser you were in last, nothing open) can.
         public var isInferred: Bool {
             switch self {
-            case .pinned, .route: return false
+            case .chosen, .pinned, .route: return false
             case .defaultProfile, .recent, .none: return true
             }
         }
@@ -43,6 +46,7 @@ public struct ProfileResolution: Equatable {
         /// explains rather than labels.
         public var phrase: String {
             switch self {
+            case .chosen: return "chosen for this open"
             case .pinned: return "pinned"
             case .route(let pattern): return "matched \(pattern)"
             case .defaultProfile: return "your default"

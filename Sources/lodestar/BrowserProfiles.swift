@@ -33,7 +33,7 @@ enum BrowserProfiles {
     /// fine a moment later — but each is asked again at most every few
     /// seconds: Firefox's windows are matched through its listing, on every
     /// window event.
-    private static var refusedAt: [Browser: (asked: ContinuousClock.Instant, answer: ProfileListing)] = [:]
+    private static var refusedAt: [Browser: (asked: AnyClock.Instant, answer: ProfileListing)] = [:]
     private static let refusalPatience: Duration = .seconds(5)
 
     /// Forget every cached read. Called on config reload so a menu-bar
@@ -61,7 +61,7 @@ enum BrowserProfiles {
     /// What the browser lists right now.
     static func listing(for browser: Browser) -> ProfileListing {
         if let cached = listings[browser] { return cached }
-        let now = ContinuousClock.now
+        let now = Ambient.current.clock.now
         if let failed = refusedAt[browser], failed.asked.duration(to: now) < refusalPatience {
             return failed.answer
         }
@@ -285,7 +285,7 @@ enum FirefoxLocks {
     /// Processes that held no listed profile's lock when last asked, and
     /// when: asked again only after a moment, since every window event of
     /// theirs would otherwise walk all their open files again.
-    private static var missed: [pid_t: ContinuousClock.Instant] = [:]
+    private static var missed: [pid_t: AnyClock.Instant] = [:]
     private static let missPatience: Duration = .seconds(2)
 
     static func forget() {
@@ -296,7 +296,7 @@ enum FirefoxLocks {
     static func directory(of pid: pid_t) -> String? {
         let started = SystemProcesses().identity(of: pid)?.started
         if let hit = held[pid], hit.started == started { return hit.directory }
-        let now = ContinuousClock.now
+        let now = Ambient.current.clock.now
         if let at = missed[pid], at.duration(to: now) < missPatience { return nil }
         let known = Set(BrowserProfiles.listing(for: .firefox).profiles.map(\.locator))
         guard !known.isEmpty,

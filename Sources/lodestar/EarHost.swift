@@ -146,11 +146,7 @@ final class EarHost {
                 self.fetchIfMissing()
                 return
             }
-            // Loaded once now, in the background: Parakeet's first load
-            // compiles it for the Neural Engine (about 30 s, cached after),
-            // and the first dictation must not be the one that pays.
-            self.warm()
-            self.rest()
+            self.arrived()
             self.ready(self.tier)
             // The next ear, or the model for what was meant, follows.
             self.fetchIfMissing()
@@ -329,6 +325,13 @@ final class EarHost {
     func warm() {
         fetchIfMissing()
         residency.send(.opened)
+    }
+
+    /// An ear's files are whole: it is loaded once now, in the background.
+    /// Parakeet's first load compiles it for the Neural Engine (about 30 s,
+    /// cached after), and the first dictation must not be the one that pays.
+    func arrived() {
+        residency.send(.arrived)
     }
 
     /// The draft closed: the ear lets its memory go after a while, and the

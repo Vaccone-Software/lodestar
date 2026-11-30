@@ -48,6 +48,9 @@ enum EarResidency: Lifecycle {
         case opened
         /// The draft closed.
         case closed
+        /// An ear's files are whole: loaded once now, so the first draft is
+        /// not the one that pays for its first load.
+        case arrived
         /// A phrase outside the draft begins, by an ear that is not loaded
         /// (`cold`) or is.
         case phraseBegan(cold: Bool)
@@ -114,6 +117,14 @@ enum EarResidency: Lifecycle {
             effects.append(.restModel)
             if state.modelPressed { letModelGo() }
             if state.pressed { letGo() } else { effects.append(.restEars) }
+        case .arrived:
+            if state.loading == nil {
+                next.loading = .draft
+                effects.append(.load(.draft))
+            }
+            // Held by an open draft or a phrase as its own; otherwise it
+            // rests as after a draft. It opens and closes no draft.
+            if !state.draft, state.phrases == 0 { effects.append(.restEars) }
         case .phraseBegan(let cold):
             next.phrases += 1
             effects.append(.keepEars)

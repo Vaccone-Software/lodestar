@@ -327,6 +327,33 @@ private struct Quiet: EditorBackend {
         XCTAssertFalse(ear.isLoaded, "the moment the draft closes")
     }
 
+    /// An ear's download finished while a draft was open: it loads for that
+    /// draft, and the draft keeps it. Before, its warming closed the draft
+    /// in the residency's eyes, so its idle span counted mid-sentence and a
+    /// critical signal took the ear from the draft still speaking.
+    func testAnEarArrivingMidDraftLeavesTheDraftItsEar() async {
+        let ear = SlowEar(loaded: true)
+        let (host, _) = host(ear: ear, loads: Loads())
+        host.warm()
+        host.arrived()
+        host.memoryPressure()
+        XCTAssertTrue(ear.isLoaded, "not mid-sentence")
+        await eventually("no span counts while the draft is open") { clock.sleeperCount == 0 }
+        host.rest()
+        XCTAssertFalse(ear.isLoaded, "the moment the draft closes")
+    }
+
+    /// With no draft open, the ear that arrived rests as after one.
+    func testAnEarArrivingWithNoDraftRestsAsAfterOne() async {
+        let ear = SlowEar(loaded: true)
+        let (host, _) = host(ear: ear, loads: Loads())
+        host.arrived()
+        await pass(.seconds(29 * 60))
+        XCTAssertTrue(ear.isLoaded)
+        await pass(.seconds(2 * 60))
+        await eventually("gone after thirty minutes") { !ear.isLoaded }
+    }
+
     /// The draft closed while its ear still loaded, under critical memory:
     /// what the load brings goes when it is in, and no language model
     /// follows it. Before, the close found the load and let nothing go, the

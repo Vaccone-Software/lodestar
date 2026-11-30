@@ -23,7 +23,7 @@ final class EarResidencyTests: XCTestCase {
     /// The events that can happen in `state`: a load ends only if one is on
     /// its way, and a phrase only if one is heard (at most two at once).
     private func possible(in state: Ears.State) -> [Ears.Event] {
-        var events: [Ears.Event] = [.opened, .closed, .warning, .critical]
+        var events: [Ears.Event] = [.opened, .closed, .arrived, .warning, .critical]
         if state.phrases < 2 { events += [.phraseBegan(cold: true), .phraseBegan(cold: false)] }
         if state.phrases > 0 { events.append(.phraseEnded) }
         if state.loading != nil { events += [.loadEnded(loaded: true), .loadEnded(loaded: false)] }
@@ -236,7 +236,7 @@ final class EarResidencyTests: XCTestCase {
     // MARK: - The graph
 
     private static let events: [Ears.Event] = [
-        .opened, .closed, .phraseBegan(cold: true), .phraseBegan(cold: false), .phraseEnded,
+        .opened, .closed, .arrived, .phraseBegan(cold: true), .phraseBegan(cold: false), .phraseEnded,
         .loadEnded(loaded: true), .loadEnded(loaded: false), .warning, .critical,
     ]
 

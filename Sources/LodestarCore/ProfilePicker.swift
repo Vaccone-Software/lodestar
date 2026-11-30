@@ -31,6 +31,17 @@ public enum BrowserKeys {
     /// each the first not taken, in the order given. A key once given is
     /// never taken back, even from a browser no longer installed, so the
     /// browser keeps it when it returns.
+    /// The order new keys are given in: the browsers whose profiles
+    /// Lodestar reads, in their own order, then every other by name.
+    public static func rankOrder(_ browsers: [InstalledBrowser]) -> [String] {
+        let rank: (InstalledBrowser) -> Int = { found in
+            found.browser.flatMap { Browser.allCases.firstIndex(of: $0) } ?? Browser.allCases.count
+        }
+        return browsers
+            .sorted { (rank($0), $0.name.lowercased()) < (rank($1), $1.name.lowercased()) }
+            .map(\.bundleID)
+    }
+
     public static func assign(_ existing: [String: Character], to bundleIDs: [String]) -> [String: Character] {
         var keys = existing
         var taken = Set(keys.values)
@@ -181,9 +192,13 @@ public struct ProfilePicker: Equatable {
         if let defaultBundleID, let index = shelves.firstIndex(where: { $0.bundleID == defaultBundleID }) {
             shelves.insert(shelves.remove(at: index), at: 0)
         }
-        // A browser this Mac has not given a key yet takes the next free one,
-        // as the shell will when it next remembers them.
-        let given = BrowserKeys.assign(keys, to: shelves.map(\.bundleID))
+        // A browser this Mac has not given a key yet takes the next free one
+        // in the order the shell gives them (the browsers Lodestar reads, in
+        // their own order, then the rest by name), so the key shown now is
+        // the key it keeps.
+        let given = BrowserKeys.assign(keys, to: BrowserKeys.rankOrder(shelves.map {
+            InstalledBrowser(bundleID: $0.bundleID, name: $0.name)
+        }))
         self.shelves = shelves.map {
             Shelf(bundleID: $0.bundleID, name: $0.name, browser: $0.browser, profiles: $0.profiles,
                   key: given[$0.bundleID])

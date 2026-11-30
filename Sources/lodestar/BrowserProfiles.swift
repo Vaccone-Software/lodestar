@@ -62,6 +62,22 @@ enum BrowserProfiles {
         }
     }
 
+    /// A context told what this Mac has: every browser found, those whose
+    /// profiles cannot be read right now, and each one's key. Ask, the
+    /// control verb and a meeting's join all decide from the same answer, so
+    /// one url lands in one place however it was asked for.
+    static func withBrowsers(_ context: WebContext) -> WebContext {
+        var context = context
+        let installed = InstalledBrowsers.shared.browsers
+        context.installed = installed
+        context.unreadable = Set(installed.compactMap(\.browser).filter {
+            if case .profiles = listing(for: $0) { return false }
+            return true
+        })
+        context.browserKeys = InstalledBrowsers.shared.browserKeys
+        return context
+    }
+
     /// What the browser lists right now.
     static func listing(for browser: Browser) -> ProfileListing {
         if let cached = listings[browser] { return cached }

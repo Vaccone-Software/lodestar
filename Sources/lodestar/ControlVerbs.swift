@@ -158,12 +158,19 @@ struct ControlVerbs {
         } else {
             // The same chain the bar and a clicked link answer to, so one
             // url lands in one place however it was asked for.
-            let context = WebContext(config: config(), mostRecent: mostRecentProfile())
-            let resolved = context.resolve(pinned: nil, routedOn: target)
-            // Never nil by construction: the chain ends in "any profile at
-            // all", because a destination must always have somewhere to go.
-            profile = resolved.profile
-            decider = resolved.source.label
+            let context = BrowserProfiles.withBrowsers(WebContext(config: config(), mostRecent: mostRecentProfile()))
+            switch context.destination(pinned: nil, routedOn: target) {
+            case .profile(let resolved):
+                // Never nil by construction: the chain ends in "any profile
+                // at all", because a destination must always have somewhere
+                // to go.
+                profile = resolved.profile
+                decider = resolved.source.label
+            case .app(let bundleID, let name):
+                actions.openWeb(url: target, app: bundleID, name: name, beside: false, row: "control")
+                return ["ok": true, "message": "→ \(name)",
+                        "result": ["app": bundleID, "decider": "default"]]
+            }
         }
         actions.openWeb(url: target, profile: profile, beside: false, row: "control")
         return ["ok": true, "message": "→ \(profile.browser.label) · \(profile.display)",

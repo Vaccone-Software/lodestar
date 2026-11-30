@@ -423,7 +423,12 @@ final class SettingsModelTests: XCTestCase {
         let other = place("Routing", config, machine).rows.filter { $0.group == "Default" }
         guard case .choice(let appOptions, let appLabels, let app) = other[0].control else { return XCTFail() }
         XCTAssertEqual(appOptions.last, "company.thebrowser.Browser")
-        XCTAssertEqual(appLabels.last, "Arc (not installed)", "Arc is not among the browsers found")
+        XCTAssertEqual(appLabels.last, "Arc", "installed, though not among the browsers found")
+        machine.defaultAppName = nil
+        let gone = place("Routing", config, machine).rows.filter { $0.group == "Default" }
+        guard case .choice(_, let goneLabels, _) = gone[0].control else { return XCTFail() }
+        XCTAssertEqual(goneLabels.last, "company.thebrowser.Browser (not installed)")
+        machine.defaultAppName = "Arc"
         XCTAssertEqual(app, "company.thebrowser.Browser")
         XCTAssertTrue((other[1].detail ?? "").contains("Arc has no profiles"))
 

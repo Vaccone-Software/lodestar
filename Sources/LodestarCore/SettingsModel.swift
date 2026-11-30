@@ -370,8 +370,11 @@ public enum SettingsModel {
             options.append(browser.rawValue)
             labels.append("\(browser.label) (not installed)")
         case .app(let bundleID) where !options.contains(bundleID):
+            // Installed but outside the found list (it opens links but not
+            // pages, or lives elsewhere): its name. Not on the Mac at all:
+            // said so.
             options.append(bundleID)
-            labels.append("\(machine.defaultAppName ?? bundleID) (not installed)")
+            labels.append(machine.defaultAppName ?? "\(bundleID) (not installed)")
         default:
             break
         }

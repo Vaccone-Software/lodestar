@@ -710,7 +710,12 @@ extension WebBarController {
     /// The profile the field names, for the tests.
     var shownInferred: String { inferredChip.isHidden ? "" : inferredLabel.stringValue }
     /// What decided each row's profile, for the tests.
-    var shownSources: [String] { rows.map(\.resolution.source.label) }
+    var shownSources: [String] {
+        rows.map { row in
+            if case .app = row.target { return "app" }
+            return row.resolution.source.label
+        }
+    }
 
     /// Keys fed to the ⌘K card, for photographs: `⌘K`, `⏎`, `⌫`, `esc`, or
     /// a single character, separated by spaces.

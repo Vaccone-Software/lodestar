@@ -412,14 +412,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.actions.openWeb(url: url, app: bundleID, name: name, beside: beside, row: row)
         }
         webBar.browsers = {
-            let installed = InstalledBrowsers.shared.browsers
             // A browser whose profiles cannot be read right now is offered
             // as it is, rather than as profiles that would not open.
-            let unreadable = Set(installed.compactMap(\.browser).filter {
-                if case .profiles = BrowserProfiles.listing(for: $0) { return false }
-                return true
-            })
-            return (installed, unreadable, InstalledBrowsers.shared.browserKeys)
+            let filled = BrowserProfiles.withBrowsers(WebContext())
+            return (filled.installed, filled.unreadable, filled.browserKeys)
         }
         webBar.refreshBrowsers = { InstalledBrowsers.shared.refresh() }
         webBar.perform = { [weak self] url, profile, beside, row in
@@ -1440,9 +1436,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         meetings.resolveWeb = { [weak self] url in
             guard let self else { return nil }
-            let context = WebContext(config: self.config,
-                                     mostRecent: self.mostRecentBrowserProfile())
-            let resolution = context.resolve(pinned: nil, routedOn: url)
+            let context = BrowserProfiles.withBrowsers(WebContext(config: self.config,
+                                                                  mostRecent: self.mostRecentBrowserProfile()))
+            // A default with no profile to open goes to the browser as a
+            // clicked link does: no profile, and the join takes that road.
+            guard case .profile(let resolution) = context.destination(pinned: nil, routedOn: url) else { return nil }
             return (resolution.profile, resolution.source.label)
         }
         meetings.setEnabled = { [weak self] enabled in self?.setMeetingsEnabled(enabled) }

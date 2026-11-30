@@ -38,14 +38,9 @@ final class InstalledBrowsers: Sendable {
     /// Each browser's key on this Mac, by bundle id.
     var browserKeys: [String: Character] { keys.withLock { $0 } }
 
-    /// Whether the last answer has this app.
-    func contains(_ bundleID: String) -> Bool {
-        found.withLock { list in list.contains { $0.bundleID == bundleID } }
-    }
-
     /// Ask LaunchServices again, off the main thread. One question at a
-    /// time; `then` runs on main once the answer is kept.
-    func refresh(then: (@MainActor @Sendable () -> Void)? = nil) {
+    /// time.
+    func refresh() {
         guard asking.withLock({ busy in
             if busy { return false }
             busy = true
@@ -53,10 +48,13 @@ final class InstalledBrowsers: Sendable {
         }) else { return }
         queue.async { [self] in
             let answer = Self.ask()
-            found.withLock { $0 = answer }
-            remember(answer)
+            // An empty answer is LaunchServices not answering, not a Mac
+            // with no browser: the last answer stands.
+            if !answer.isEmpty {
+                found.withLock { $0 = answer }
+                remember(answer)
+            }
             asking.withLock { $0 = false }
-            if let then { DispatchQueue.main.async { then() } }
         }
     }
 
@@ -65,12 +63,7 @@ final class InstalledBrowsers: Sendable {
     /// Lodestar reads come first, so on a fresh Mac they take the home row's
     /// first keys; the others follow by name.
     private func remember(_ answer: [InstalledBrowser]) {
-        let rank: (InstalledBrowser) -> Int = { found in
-            found.browser.flatMap { Browser.allCases.firstIndex(of: $0) } ?? Browser.allCases.count
-        }
-        let order = answer
-            .sorted { (rank($0), $0.name.lowercased()) < (rank($1), $1.name.lowercased()) }
-            .map(\.bundleID)
+        let order = BrowserKeys.rankOrder(answer)
         let next = keys.withLock { current -> [String: Character] in
             current = BrowserKeys.assign(current, to: order)
             return current
@@ -86,7 +79,16 @@ final class InstalledBrowsers: Sendable {
     private static func loadKeys(from file: URL) -> [String: Character] {
         guard let data = try? Data(contentsOf: file),
               let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
-        return decoded.compactMapValues { $0.count == 1 ? $0.first : nil }
+        // Only the keys Lodestar gives, once each: a hand-edited digit or
+        // capital could never be pressed, and a key twice would hide one.
+        var taken = Set<Character>()
+        var keys: [String: Character] = [:]
+        for (id, text) in decoded.sorted(by: { $0.key < $1.key }) {
+            guard text.count == 1, let key = text.first, BrowserKeys.order.contains(key),
+                  taken.insert(key).inserted else { continue }
+            keys[id] = key
+        }
+        return keys
     }
 
     /// The question itself: https handlers that also open HTML, filtered.
@@ -105,8 +107,8 @@ final class InstalledBrowsers: Sendable {
             // the installed ones; this one otherwise.
             let preferred = workspace.urlForApplication(withBundleIdentifier: bundleID)
                 .flatMap { isInstalled($0.standardizedFileURL.path) ? $0 : nil } ?? app
-            let name = FileManager.default.displayName(atPath: preferred.path)
-                .replacingOccurrences(of: ".app", with: "")
+            let shown = FileManager.default.displayName(atPath: preferred.path)
+            let name = shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown
             answer.append(InstalledBrowser(bundleID: bundleID, name: name))
         }
         return answer

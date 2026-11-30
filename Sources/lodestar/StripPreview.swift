@@ -261,7 +261,7 @@ enum StripPreview {
             let tree = (try? Json.parse(json)) ?? [:]
             let config = Config.build(from: tree, problems: &problems)
             let held = WebBarController.preview(query: ProcessInfo.processInfo.environment["ASK"] ?? "github.com/vaccone-software", config: config)
-            // ASK_KEYS="⌘K o s": the ⌘K card and Open in, staged by their
+            // ASK_KEYS="⌘K o a": the ⌘K card and Open in, staged by their
             // keys a turn after the bar is placed, so the cards unfurl from
             // its frame.
             if let keys = ProcessInfo.processInfo.environment["ASK_KEYS"] {

@@ -78,4 +78,77 @@ final class MeetingAccessTests: XCTestCase {
         }
         walk(Access.State(), running: false, seen: [])
     }
+
+    // MARK: - The graph
+
+    /// Every state a reconcile can reach, and only those: off is never
+    /// primed, asking has always primed, a refusal has always been told,
+    /// and open has nothing left to tell. Nothing waits on time (no state
+    /// has a timeout or is final: the machine is live), nothing is invalid,
+    /// and every state can be left.
+    func testTheGraphReachesEveryStateItDeclaresAndCanLeaveEach() {
+        let graph = StateGraph.explore(Access.self, from: [Access.State()], events: Access.Event.allCases)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.invalid, [])
+        var declared: Set<Access.State> = []
+        for phase in [Access.State.Phase.off, .undecided, .refused, .open] {
+            for primed in [false, true] {
+                for told in [false, true] {
+                    switch phase {
+                    case .off where primed, .undecided where !primed, .refused where !told, .open where told: continue
+                    default: declared.insert(Access.State(phase: phase, primed: primed, told: told))
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(Set(graph.states), declared)
+        XCTAssertEqual(graph.unreachable(of: declared), [])
+        XCTAssertEqual(graph.deadEnds, [])
+        XCTAssertEqual(graph.undeclaredDeadEnds, [])
+        XCTAssertEqual(Set(graph.waitingForever), declared, "a live machine: every state waits for the next thing seen")
+        XCTAssertEqual(graph.stuckTimeouts, [])
+        XCTAssertEqual(graph.timedCycles, [])
+    }
+
+    /// Thousands of things seen, in seeded orders: after every one, meetings
+    /// run while open and are stopped while off or refused, the card is
+    /// shown at most once per switching on, and a denial is said at most
+    /// once until access is had again.
+    func testNoWalkRunsMeetingsWithoutAccessOrRepeatsTheCardOrTheDenial() {
+        for seed: UInt64 in [1, 2, 3, 4] {
+            var random = RandomSource.seeded(seed).generator()
+            var state = Access.State()
+            var running = false
+            var primesSinceOn = 0
+            var tellsSinceGrant = 0
+            var seen: [Access.Event] = []
+            for _ in 0..<3_000 {
+                let event = Access.Event.allCases.randomElement(using: &random)!
+                seen.append(event)
+                if event == .switchedOff { primesSinceOn = 0 }
+                if event == .granted { tellsSinceGrant = 0 }
+                let (next, effects) = step(state, event)
+                for effect in effects {
+                    switch effect {
+                    case .start: running = true
+                    case .stop: running = false
+                    case .prime: primesSinceOn += 1
+                    case .tell: tellsSinceGrant += 1
+                    case .watch: break
+                    }
+                }
+                state = next
+                let tail = Array(seen.suffix(8))
+                var wrong: String?
+                switch state.phase {
+                case .open where !running: wrong = "not running"
+                case .off where running, .refused where running: wrong = "running"
+                default: break
+                }
+                if primesSinceOn > 1 { wrong = "the card again" }
+                if tellsSinceGrant > 1 { wrong = "the denial again" }
+                if let wrong { return XCTFail("seed \(seed): \(wrong) after \(tail)") }
+            }
+        }
+    }
 }

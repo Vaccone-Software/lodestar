@@ -130,6 +130,95 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
+    // MARK: - The graph
+
+    private static let events: [Ears.Event] = [
+        .opened, .closed, .phraseBegan(cold: true), .phraseBegan(cold: false), .phraseEnded,
+        .loadEnded(loaded: true), .loadEnded(loaded: false), .warning, .critical,
+    ]
+
+    /// The definition as a transition function, with phrases heard at once
+    /// bounded at two so the graph is finite: no step treats a third phrase
+    /// unlike a second.
+    private static func bounded(_ state: Ears.State, _ event: Ears.Event) -> Transition<Ears.State, Ears.Event> {
+        if case .phraseBegan = event, state.phrases >= 2 { return .ignore }
+        switch Ears.transition(from: state, on: event) {
+        case .to(let next, _): return .to(next)
+        case .stay: return .stay
+        case .refuse, .ignore: return .ignore
+        case .invalid(let why): return .invalid(why)
+        }
+    }
+
+    /// Every state is reached and can be left, and the only pairs the
+    /// definition calls impossible are an end with nothing begun: a phrase
+    /// that never began, a load that never started.
+    func testTheGraphIsCompleteAndOnlyAnEndWithNothingBegunIsInvalid() {
+        let graph = StateGraph.explore(from: Ears.State(), events: Self.events, transition: Self.bounded)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.deadEnds, [])
+        XCTAssertEqual(graph.undeclaredDeadEnds, [])
+        var expected: Set<String> = []
+        for state in graph.states {
+            if state.phrases == 0 { expected.insert("\(state) \(Ears.Event.phraseEnded)") }
+            if state.loading == nil {
+                expected.insert("\(state) \(Ears.Event.loadEnded(loaded: true))")
+                expected.insert("\(state) \(Ears.Event.loadEnded(loaded: false))")
+            }
+        }
+        XCTAssertEqual(Set(graph.invalid.map { "\($0.state) \($0.event)" }), expected)
+        XCTAssertGreaterThan(graph.states.count, 40)
+    }
+
+    func testTheIdleSpansGraphCountsLetsGoOnceAndIsLeftByUse() {
+        let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
+        let graph = StateGraph.explore(IdleSpan.self, from: [.kept], events: events)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.invalid, [])
+        XCTAssertEqual(Set(graph.states), [.kept, .counting(.seconds(300)), .counting(.seconds(1800)), .over])
+        XCTAssertEqual(Set(graph.waitingForever), [.kept, .over], "in use, or let go: nothing counts down")
+        XCTAssertEqual(graph.undeclaredDeadEnds, [])
+        XCTAssertEqual(graph.stuckTimeouts, [], "running out always moves a count to over")
+        XCTAssertEqual(graph.timedCycles, [])
+        for edge in graph.edges {
+            XCTAssertEqual(edge.effects.isEmpty, edge.to != .over, "\(edge)")
+        }
+    }
+
+    /// Seeded walks of every event, a stale running out included: a span
+    /// lets go only from a count, once per count, and never after a use
+    /// until it is counted again.
+    func testNoWalkLetsGoTwiceOrAfterAUse() {
+        let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
+        for seed: UInt64 in [1, 2, 3] {
+            var random = RandomSource.seeded(seed).generator()
+            var state = IdleSpan.State.kept
+            var counted = false
+            for index in 0..<3_000 {
+                let event = events.randomElement(using: &random)!
+                let from = state
+                let effects: [IdleSpan.Effect]
+                switch IdleSpan.transition(from: state, on: event) {
+                case .to(let next, let owed): state = next; effects = owed
+                case .stay(let owed): effects = owed
+                case .ignore, .refuse: effects = []
+                case .invalid(let why): return XCTFail("seed \(seed) step \(index): \(from) on \(event): \(why)")
+                }
+                if !effects.isEmpty {
+                    guard counted, case .counting = from else {
+                        return XCTFail("seed \(seed) step \(index): let go from \(from) on \(event) uncounted")
+                    }
+                    counted = false
+                }
+                switch event {
+                case .count: counted = true
+                case .keep: counted = false
+                case .elapsed: break
+                }
+            }
+        }
+    }
+
     // MARK: - The idle span
 
     private func span(_ clock: TestClock) -> (StateMachine<IdleSpan.State, IdleSpan.Event>, Letting) {

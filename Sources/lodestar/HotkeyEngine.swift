@@ -615,7 +615,9 @@ final class HotkeyEngine {
         Log.info("hotkeys: engine reset", ["reason": reason])
         cancelPeek(hideGuide: true)
         _ = apply(core.reset(), event: nil)
-        hud.hide()
+        // The guide of what was reset, and nothing else: a flash or a chip
+        // standing beside it is not the reset's.
+        hud.hide(.guide)
     }
 
     // MARK: - Trigger classification
@@ -992,7 +994,7 @@ final class HotkeyEngine {
             // A graph chain with lode already up, over an open draft, is a
             // chain the hand abandoned: unheld letters here are text, so
             // the chain ends (guide down) and the draft takes the key.
-            if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide() }
+            if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide(.guide) }
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, draft.justOpened(clock.now()) {
                 return nil
             }
@@ -1866,7 +1868,9 @@ final class HotkeyEngine {
         if isPeeking {
             isPeeking = false
             badges.hide()
-            if hideGuide { hud.hide() }
+            // The peek's own guide: a flash that arrived while lode was
+            // down is not the peek's to take with it.
+            if hideGuide { hud.hide(.guide) }
         }
     }
 

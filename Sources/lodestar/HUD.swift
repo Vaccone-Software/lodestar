@@ -218,6 +218,16 @@ final class HUD {
         hide()
     }
 
+    /// Take the glass down if `owner` still holds it, and only then. A
+    /// surface that put something on the glass takes down its own thing:
+    /// the peek lifting with lode must not erase a flash that arrived
+    /// while it stood.
+    func hide(_ owner: SurfaceOwner) {
+        guard self.owner == owner else { return }
+        hide()
+    }
+
+    /// Take the glass down, whoever holds it.
     func hide() {
         heldSince = nil
         handOver(to: .none)

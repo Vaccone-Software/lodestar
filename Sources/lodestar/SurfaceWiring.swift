@@ -77,7 +77,7 @@ enum SurfaceWiring {
             hud?.showVoice(sentence: sentence, detail: nil, rows: [], owner: .flash,
                            seconds: Readability.flashSeconds(for: sentence))
         }
-        coach.hideChip = { [weak hud] in hud?.hide() }
+        coach.hideChip = { [weak hud] in hud?.hide(.coach) }
         coach.ownsSurface = { [weak hud] in hud?.owner == .coach }
         coach.inputWasHuman = { [weak engine] in engine?.actingInputWasHuman ?? true }
         coach.humanIdle = { [weak engine] in

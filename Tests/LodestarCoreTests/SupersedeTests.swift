@@ -25,7 +25,7 @@ final class SupersedeTests: XCTestCase {
         o.ledger = [Observations.LedgerEntry(
             id: "\(kind.rawValue):\(old)", kind: kind.rawValue, target: old,
             chain: new, predictedSecondsPerWeek: 100, firstOfferedWeek: 2955,
-            lastOfferedWeek: 2955, offers: 1, status: "accepted",
+            lastOfferedWeek: 2955, offers: 1, status: .accepted,
             acceptedWeek: 2955)]
         return o
     }
@@ -53,13 +53,13 @@ final class SupersedeTests: XCTestCase {
     /// where it was, so there is nothing to redirect to.
     func testAnUnansweredOfferIsNotARedirect() {
         var o = accepted(old: "b x", new: "x")
-        o.ledger[0].status = "offered"
+        o.ledger[0].status = .offered
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["b", "x"], now: acceptedAt))
     }
 
     func testADeclinedOfferIsNotARedirect() {
         var o = accepted(old: "b x", new: "x")
-        o.ledger[0].status = "never"
+        o.ledger[0].status = .never
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["b", "x"], now: acceptedAt))
     }
 

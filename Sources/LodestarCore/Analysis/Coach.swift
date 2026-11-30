@@ -392,7 +392,7 @@ public enum Coach {
         var wins = 0
         for entry in observations.ledger where entry.kind == kind.rawValue {
             switch entry.status {
-            case "accepted":
+            case .accepted:
                 if requiresLearning(entry.kind) {
                     if bent(observations: observations, entry: entry) {
                         trials += 1
@@ -406,9 +406,9 @@ public enum Coach {
                     trials += 1
                     wins += 1
                 }
-            case "never":
+            case .never:
                 trials += 1
-            default:
+            case .offered:
                 break
             }
         }
@@ -435,14 +435,14 @@ public enum Coach {
     /// answers carried a date contributes nothing here — an undated
     /// accept cannot be placed in the run.
     public static func acceptStreak(observations: Observations) -> Int {
-        let answers = observations.ledger.compactMap { entry -> (Date, String)? in
+        let answers = observations.ledger.compactMap { entry -> (Date, Observations.LedgerEntry.Status)? in
             guard let at = entry.lastAnsweredAt,
-                  entry.status == "accepted" || entry.status == "never" else { return nil }
+                  entry.status == .accepted || entry.status == .never else { return nil }
             return (at, entry.status)
         }.sorted { $0.0 > $1.0 }
         var streak = 0
         for (_, status) in answers {
-            guard status == "accepted" else { break }
+            guard status == .accepted else { break }
             streak += 1
         }
         return streak
@@ -483,8 +483,8 @@ public enum Coach {
             if debut, rec.secondsPerWeek < debutFloorSecondsPerWeek { return false }
             guard let entry = ledger.first(where: { $0.id == "\(rec.kind.rawValue):\(rec.target)" })
             else { return true }
-            if entry.status == "accepted" || entry.adoptedWeek != nil { return false }
-            if entry.status == "never" {
+            if entry.status == .accepted || entry.adoptedWeek != nil { return false }
+            if entry.status == .never {
                 // Asleep, not dead: long enough quiet, or the evidence
                 // outgrew the answer.
                 let slept = week - (entry.neverWeek ?? week) >= neverSleepWeeks
@@ -542,7 +542,7 @@ public enum Coach {
             return chain.split(separator: " ").joined(separator: " ")
         }
         if let entry = observations.ledger.first(where: {
-            $0.target == key && $0.status == "accepted"
+            $0.target == key && $0.status == .accepted
                 && Recommendation.Kind(rawValue: $0.kind)?.supersedes == true
         }), let chain = entry.chain, !chain.isEmpty {
             return standing(chain: chain, since: entry.acceptedWeek)
@@ -565,7 +565,7 @@ public enum Coach {
         let week = Observations.week(now)
         for entry in observations.ledger where requiresLearning(entry.kind) {
             let startedWeek: Int
-            if entry.status == "accepted", let accepted = entry.acceptedWeek {
+            if entry.status == .accepted, let accepted = entry.acceptedWeek {
                 startedWeek = accepted
             } else if let adopted = entry.adoptedWeek {
                 startedWeek = adopted
@@ -630,7 +630,7 @@ public enum Coach {
         let name = app.lowercased()
         guard let entry = observations.ledger.first(where: {
             $0.kind == Recommendation.Kind.nudge.rawValue && $0.target == name
-                && $0.status == "accepted"
+                && $0.status == .accepted
         }), let chain = entry.chain, !chain.isEmpty else { return nil }
         if bent(observations: observations, entry: entry) { return nil }
         if let accepted = entry.acceptedWeek,

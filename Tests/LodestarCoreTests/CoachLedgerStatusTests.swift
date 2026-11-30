@@ -1,0 +1,94 @@
+import Foundation
+import Stoic
+import XCTest
+@testable import LodestarCore
+
+/// The coach's ledger: where each suggestion stands with the person, as a
+/// transition every coach event goes through. Only an offer puts an entry
+/// on offer, so an entry on offer has always been offered at least once.
+final class CoachLedgerStatusTests: XCTestCase {
+    typealias Entry = Observations.LedgerEntry
+    private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private func event(_ action: String, _ target: String = "b x", at offset: TimeInterval = 0) -> ObservationEvent {
+        var event = ObservationEvent(t: start.addingTimeInterval(offset), kind: .coach)
+        event.action = action
+        event.rec = "shorten"
+        event.app = target
+        event.seconds = 171
+        return event
+    }
+
+    // MARK: - The bug
+
+    /// A passing over that reaches a ledger with no offer for it (the offer
+    /// trimmed by the cap, or before the log's window) made an entry on
+    /// offer that had never been offered.
+    func testAPassingOverWithNoOfferOnTheLedgerMakesNoOffer() {
+        var o = Observations()
+        o.apply(event("ignored"))
+        XCTAssertFalse(o.ledger.contains { $0.status == .offered && $0.offers == 0 })
+        XCTAssertTrue(o.ledger.isEmpty, "nothing was on offer to pass over")
+    }
+
+    /// An answer with no offer on the ledger is still remembered, as it
+    /// always was: a "never" must keep the suggestion asleep.
+    func testAnAnswerWithNoOfferOnTheLedgerIsStillRemembered() {
+        var o = Observations()
+        o.apply(event("never"))
+        o.apply(event("accepted", "c y"))
+        XCTAssertEqual(o.ledger.first { $0.target == "b x" }?.status, .never)
+        XCTAssertEqual(o.ledger.first { $0.target == "c y" }?.status, .accepted)
+    }
+
+    // MARK: - The graph
+
+    func testTheGraphReachesEveryStatusAndLeavesEach() {
+        let graph = StateGraph<Entry.Status?, Entry.Answer>.explore(
+            from: nil, events: Entry.Answer.allCases, transition: Entry.transition)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.invalid.count, 0)
+        XCTAssertEqual(graph.unreachable(of: [nil] + Entry.Status.allCases.map { $0 }), [])
+        XCTAssertEqual(graph.deadEnds, [], "a fresh offer reopens any answer, and any answer closes an offer")
+        XCTAssertFalse(graph.edges.contains { $0.to == .offered && $0.event != "offered" },
+                       "only an offer puts an entry on offer")
+    }
+
+    // MARK: - The invariant, through the reducer
+
+    /// Thousands of coach events in random order over a few suggestions,
+    /// fixed seeds: after every one, each entry on offer has been offered.
+    func testNoWalkLeavesAnEntryOnOfferThatWasNeverOffered() {
+        let actions = ["offered", "ignored", "accepted", "never", "unknown"]
+        let targets = ["a", "b", "c"]
+        for seed in [1, 7, 42] as [UInt64] {
+            var state = seed
+            func next(_ bound: Int) -> Int {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                return Int((state >> 33) % UInt64(bound))
+            }
+            var o = Observations()
+            for step in 0..<3_000 {
+                let action = actions[next(actions.count)]
+                o.apply(event(action, targets[next(targets.count)], at: TimeInterval(step * 60)))
+                for entry in o.ledger where entry.status == .offered {
+                    XCTAssertGreaterThan(entry.offers, 0, "seed \(seed) step \(step): \(entry.id) on offer, never offered")
+                }
+            }
+        }
+    }
+
+    // MARK: - The saved bytes
+
+    func testTheStatusIsSavedAsTheWordItAlwaysWas() throws {
+        let entry = Entry(id: "shorten:b x", kind: "shorten", target: "b x", predictedSecondsPerWeek: 171,
+                          firstOfferedWeek: 1, lastOfferedWeek: 1, offers: 1, status: .never)
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(entry), encoding: .utf8))
+        XCTAssertTrue(json.contains(#""status":"never""#), json)
+        for word in ["offered", "accepted", "never"] {
+            let old = json.replacingOccurrences(of: #""status":"never""#, with: #""status":"\#(word)""#)
+            let read = try JSONDecoder().decode(Entry.self, from: Data(old.utf8))
+            XCTAssertEqual(read.status.rawValue, word)
+        }
+    }
+}

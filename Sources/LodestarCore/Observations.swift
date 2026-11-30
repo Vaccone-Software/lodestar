@@ -291,8 +291,9 @@ public struct Observations: Codable, Equatable, Sendable {
         /// coarse to say "not twice in one afternoon".
         public var lastOfferedAt = Date.distantPast
         public var offers: Int
-        /// offered | accepted | never.
-        public var status: String
+        /// Where the suggestion stands with the person. Saved as the word
+        /// it always was.
+        public var status: Status
         public var acceptedWeek: Int?
         /// The user did it by hand: an epoch event matched this entry.
         public var adoptedWeek: Int?
@@ -311,7 +312,7 @@ public struct Observations: Codable, Equatable, Sendable {
 
         public init(id: String, kind: String, target: String, chain: String? = nil,
                     predictedSecondsPerWeek: Double, firstOfferedWeek: Int,
-                    lastOfferedWeek: Int, offers: Int, status: String,
+                    lastOfferedWeek: Int, offers: Int, status: Status,
                     acceptedWeek: Int? = nil, adoptedWeek: Int? = nil,
                     neverWeek: Int? = nil, lastAnsweredAt: Date? = nil,
                     lastShowingStood: Bool? = nil, ignores: Int? = nil) {
@@ -330,6 +331,40 @@ public struct Observations: Codable, Equatable, Sendable {
             self.lastAnsweredAt = lastAnsweredAt
             self.lastShowingStood = lastShowingStood
             self.ignores = ignores
+        }
+
+        /// Where a suggestion stands: on offer, taken, or declined. The raw
+        /// values are the words the ledger has always been written with.
+        public enum Status: String, Codable, Sendable, CaseIterable {
+            case offered, accepted, never
+        }
+
+        /// What the coach recorded about a suggestion: the `action` of a
+        /// coach event.
+        public enum Answer: String, Sendable, Hashable, CaseIterable {
+            /// Shown on the glass.
+            case offered
+            /// Shown, stood its whole life, and passed over: not an answer.
+            case ignored
+            case accepted
+            case never
+        }
+
+        /// The status after `answer`, from `status` (nil: the ledger has no
+        /// entry for the suggestion). A fresh offer supersedes a stale
+        /// answer; an answer stands whatever came before it; a passing
+        /// over changes nothing, and with no entry there was no offer on
+        /// the ledger to pass over, so no entry is made. Only an offer
+        /// makes an entry on offer, which is what keeps every entry on
+        /// offer counting at least one.
+        public static func transition(from status: Status?, on answer: Answer)
+            -> Transition<Status?, Answer> {
+            switch answer {
+            case .offered: return status == .offered ? .stay : .to(.offered)
+            case .ignored: return status == nil ? .ignore : .stay
+            case .accepted: return status == .accepted ? .stay : .to(.accepted)
+            case .never: return status == .never ? .stay : .to(.never)
+            }
         }
     }
 
@@ -717,18 +752,25 @@ public struct Observations: Codable, Equatable, Sendable {
 
         case .coach:
             touch(now)
-            guard let action = event.action, let kind = event.rec,
+            guard let action = event.action.flatMap(LedgerEntry.Answer.init(rawValue:)), let kind = event.rec,
                   let target = event.app else { return }
             let id = "\(kind):\(target)"
             let week = Self.week(now)
             let existing = ledger.firstIndex { $0.id == id }
+            let status: LedgerEntry.Status
+            switch LedgerEntry.transition(from: existing.map { ledger[$0].status }, on: action) {
+            case .to(.some(let next), _): status = next
+            case .stay: guard let existing else { return }; status = ledger[existing].status
+            case .to(.none, _), .ignore, .invalid: return
+            }
             var entry = existing.map { ledger[$0] } ?? LedgerEntry(
                 id: id, kind: kind, target: target, chain: event.address,
                 predictedSecondsPerWeek: event.seconds ?? 0,
                 firstOfferedWeek: week, lastOfferedWeek: week, offers: 0,
-                status: "offered")
+                status: status)
+            entry.status = status
             switch action {
-            case "offered":
+            case .offered:
                 entry.offers += 1
                 entry.lastOfferedWeek = week
                 entry.lastOfferedAt = now
@@ -736,30 +778,25 @@ public struct Observations: Codable, Equatable, Sendable {
                 // the coach deliberately re-opened must read as offered
                 // again, or a later hand-adoption is invisible to
                 // markAdopted. The neverWeek stamp survives for the
-                // sleep arithmetic.
-                entry.status = "offered"
+                // sleep arithmetic. (The status is the transition's.)
                 // A fresh showing has not stood yet; the flag describes the
                 // most recent one, never the history.
                 entry.lastShowingStood = false
                 if let seconds = event.seconds { entry.predictedSecondsPerWeek = seconds }
                 if let chain = event.address { entry.chain = chain }
-            case "ignored":
+            case .ignored:
                 // Not an answer, so no lastAnsweredAt and no status change:
                 // the suggestion is still on offer. What changed is what is
                 // known about the last showing — it was read and passed
                 // over — and that buys the long retry instead of the short.
                 entry.lastShowingStood = true
                 entry.ignores = (entry.ignores ?? 0) + 1
-            case "accepted":
-                entry.status = "accepted"
+            case .accepted:
                 entry.acceptedWeek = week
                 entry.lastAnsweredAt = now
-            case "never":
-                entry.status = "never"
+            case .never:
                 entry.neverWeek = week
                 entry.lastAnsweredAt = now
-            default:
-                return
             }
             if let existing { ledger.remove(at: existing) }
             ledger.append(entry)
@@ -782,7 +819,7 @@ public struct Observations: Codable, Equatable, Sendable {
     /// without the user filing anything.
     private mutating func markAdopted(address: String, at now: Date) {
         for index in ledger.indices
-            where ledger[index].adoptedWeek == nil && ledger[index].status == "offered"
+            where ledger[index].adoptedWeek == nil && ledger[index].status == .offered
             && (ledger[index].chain == address || ledger[index].target == address) {
             ledger[index].adoptedWeek = Self.week(now)
         }

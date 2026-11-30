@@ -167,7 +167,7 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertEqual(stage.hud.owner, .none)
         XCTAssertEqual(stage.ledger?.offers, 1, "expiry is not a second offer")
         XCTAssertEqual(stage.ledger?.lastShowingStood, true)
-        XCTAssertEqual(stage.ledger?.status, "offered", "ignoring is not an answer")
+        XCTAssertEqual(stage.ledger?.status, .offered, "ignoring is not an answer")
         XCTAssertNotNil(stage.coach.standing, "the suggestion stays on offer")
     }
 
@@ -219,7 +219,7 @@ final class SurfaceScenarioTests: XCTestCase {
         let swallowed = stage.lode("delete")
 
         XCTAssertTrue(swallowed)
-        XCTAssertEqual(stage.ledger?.status, "never")
+        XCTAssertEqual(stage.ledger?.status, .never)
         XCTAssertFalse(stage.coach.chipVisible)
         XCTAssertNil(stage.coach.standing)
         XCTAssertEqual(stage.hud.owner, .flash, "the small flash is the receipt")
@@ -244,7 +244,7 @@ final class SurfaceScenarioTests: XCTestCase {
         stage.doubleTapLode()
 
         XCTAssertEqual(stage.edits, [.bindTarget(chain: ["n"], target: "Notes")])
-        XCTAssertEqual(stage.ledger?.status, "accepted")
+        XCTAssertEqual(stage.ledger?.status, .accepted)
         XCTAssertFalse(stage.coach.chipVisible)
         XCTAssertEqual(stage.hud.owner, .none)
         XCTAssertNil(stage.coach.standing)
@@ -301,7 +301,7 @@ final class SurfaceScenarioTests: XCTestCase {
 
         XCTAssertTrue(stage.lode("delete"), "a taken dismissal is still swallowed")
         XCTAssertEqual(dismissals, 1)
-        XCTAssertNotEqual(stage.ledger?.status, "never")
+        XCTAssertNotEqual(stage.ledger?.status, .never)
         XCTAssertNotNil(stage.coach.standing)
     }
 
@@ -315,6 +315,6 @@ final class SurfaceScenarioTests: XCTestCase {
         stage.doubleTapLode()
 
         XCTAssertEqual(stage.edits.count, 1)
-        XCTAssertEqual(stage.ledger?.status, "accepted")
+        XCTAssertEqual(stage.ledger?.status, .accepted)
     }
 }

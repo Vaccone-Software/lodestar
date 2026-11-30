@@ -94,6 +94,8 @@ final class SelectOverlay {
 
     /// What stands, for the tests.
     private(set) var shownChips: [Chip] = []
+    /// For the tests: how many marks are on the glass, as drawn.
+    var drawnForTesting: Int { decorations.count }
     /// The rest of what the last draw was made of. Four hundred
     /// chips cost a quarter second of the main thread to build, and the
     /// door redraws whenever a new world lands — the harvest, then the
@@ -111,10 +113,6 @@ final class SelectOverlay {
             Log.info("chips", ["count": chips.count, "ms": 0, "reused": true])
             return
         }
-        shownChips = chips
-        shownAnchor = anchor
-        shownFrame = windowFrame
-        shownTyped = typed
         // Dozens of chips at once: the instrument times itself.
         let began = ContinuousClock.now
         defer {
@@ -130,6 +128,11 @@ final class SelectOverlay {
             CATransaction.commit()
         }
         clear()
+        // Remembered only once the glass is clear: emptying it forgets.
+        shownChips = chips
+        shownAnchor = anchor
+        shownFrame = windowFrame
+        shownTyped = typed
         present(over: windowFrame)
         guard let primary = Screens.primary else { return }
         let primaryHeight = primary.frame.maxY
@@ -255,16 +258,19 @@ final class SelectOverlay {
 
     func hide() {
         clear()
+        panel.orderOut(nil)
+    }
+
+    /// Empties the glass, and forgets what the last draw was made of with
+    /// it: the scanning glass and a held span clear the chips, and the same
+    /// harvest arriving after either must be drawn, not taken as standing.
+    private func clear() {
+        for view in decorations { view.removeFromSuperview() }
+        decorations.removeAll()
         shownChips = []
         shownAnchor = []
         shownFrame = .null
         shownTyped = nil
-        panel.orderOut(nil)
-    }
-
-    private func clear() {
-        for view in decorations { view.removeFromSuperview() }
-        decorations.removeAll()
     }
 
     private func present(over windowFrame: CGRect) {

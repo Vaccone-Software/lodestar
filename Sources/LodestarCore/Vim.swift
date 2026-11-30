@@ -223,13 +223,14 @@ public struct Vim {
 
     /// Insert mode without a command behind it: the speak door opens
     /// here, and `lode .` inside the bar returns here. Nothing to undo,
-    /// nothing for `.` to repeat.
+    /// nothing for `.` to repeat. A half-typed command is dropped, as
+    /// escape drops it.
     public mutating func startInsert() {
         guard mode != .insert else { return }
+        clearPending()
         mode = .insert
         insertOpen = false
         inserted = []
-        recording = []
     }
 
     /// Insert mode entered from outside the grammar — the draft's doors —

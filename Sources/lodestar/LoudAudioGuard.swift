@@ -123,12 +123,13 @@ final class LoudAudioGuard: Sendable {
 
     // MARK: on the queue
 
-    private func apply(_ level: LoudAudio.Level) {
+    /// Internal so a test can hand it a reload of the level already held,
+    /// which touches no CoreAudio.
+    func apply(_ level: LoudAudio.Level) {
         let was = state.withLock { s in
-            defer {
-                s.level = level
-                s.noticed = false
-            }
+            defer { s.level = level }
+            // Another level says so again; the same one, read again, does not.
+            if s.level != level { s.noticed = false }
             return s.level
         }
         guard was != level else { return }

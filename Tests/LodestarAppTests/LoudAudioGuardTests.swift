@@ -72,6 +72,19 @@ final class LoudAudioGuardTests: XCTestCase {
         XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
     }
 
+    /// Config is read again (any setting saved) with the same level: the
+    /// note was said for this hold, and is not said again.
+    func testAReloadOfTheSameLevelDoesNotSayItAgain() throws {
+        let guardian = LoudAudioGuard(live: false)
+        let heard = Mutex<[LoudAudio.Level]>([])
+        guardian.onHeld { level in heard.withLock { $0.append(level) } }
+        guardian.pretendHeld(ceiling: ceiling, volume: 0.3125, level: .strong)
+        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        guardian.apply(.strong)
+        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
+    }
+
     /// A ceiling less than a step from silence (wired headphones on Strong
     /// sit near it): the key is still stopped, so the count stays true, and
     /// the guard lifts the volume to the ceiling itself, which a test run

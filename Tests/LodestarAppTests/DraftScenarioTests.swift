@@ -754,6 +754,25 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.speech.lastInput, nil)
     }
 
+    /// The old session's last words are still settling when an input is
+    /// chosen: the new session starts only once the stop has delivered
+    /// them, so they land in this draft rather than being dropped as a
+    /// previous session's.
+    func testChoosingAnInputKeepsTheWordsTheOldSessionStillOwed() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.finalsOnStop = [Heard("and the rest")]
+        stage.draft.selectInput("Other Microphone")
+        XCTAssertEqual(stage.speech.listens, 1, "the new session waits for the old one's stop")
+        stage.speech.finish()
+        XCTAssertTrue(stage.draft.buffer.text.contains("the rest"),
+                      "the words the old session owed land: \(stage.draft.buffer.text)")
+        XCTAssertEqual(stage.speech.listens, 2)
+        XCTAssertEqual(stage.speech.lastInput, "Other Microphone")
+    }
+
     func testDotRepeatHearsEveryCharacterAWordDeleteRemoved() {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: "foo bar baz")

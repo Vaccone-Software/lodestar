@@ -1190,17 +1190,17 @@ final class DraftController {
     }
 
     /// An input was chosen on the foot. The config line is the
-    /// app's to write; the session restarts on the new device at once.
+    /// app's to write; the session restarts on the new device as soon as
+    /// the old one has stopped, so the words it was still settling land
+    /// in this draft (`listenAgain`), muted or not.
     func selectInput(_ name: String?) {
         inputDevice = name
         chooseInput?(name)
         refreshInputs()
         guard isOpen, !closing, sessionStarted else { render(); return }
-        speech.stop {}
-        listening = false
         speechState = nil
         inputName = nil
-        startListening()
+        listenAgain(evenMuted: true)
         render()
     }
 
@@ -1481,8 +1481,10 @@ final class DraftController {
     /// A fresh session in the same draft. The old one is stopped first
     /// and the new one starts when it has, so words the recognizer was
     /// still settling when the microphone went land in this draft rather
-    /// than being dropped as a previous session's.
-    private func listenAgain() {
+    /// than being dropped as a previous session's. `evenMuted` restarts a
+    /// muted draft's session too: a new input is listened to at once, and
+    /// stays paused until the mic is wanted.
+    private func listenAgain(evenMuted: Bool = false) {
         retryWork?.cancel()
         retryWork = nil
         guard sessionStarted else { startListening(); return }
@@ -1492,7 +1494,7 @@ final class DraftController {
         speech.stop { [weak self] in
             guard let self, self.isOpen, !self.closing, self.session == mine, !self.sessionStarted else { return }
             // Muted while the old session stopped: the door asks.
-            guard self.micWanted else { self.render(); return }
+            guard self.micWanted || evenMuted else { self.render(); return }
             self.startListening()
             self.render()
         }

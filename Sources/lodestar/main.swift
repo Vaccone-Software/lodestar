@@ -962,6 +962,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installSettings()
         settleEditingStyle()
 
+        // Logged before the trust gate: a boot that waits for the grant
+        // returns below, and its log should still say what the config and
+        // the stores found.
+        let allProblems = problems
+            + ConfigDoctor.groundTruthProblems(config)
+            + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
+        for problem in allProblems {
+            Log.error("config", ["problem": problem])
+        }
+        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap({ $0 }) {
+            Log.warning("boot", ["warning": warning])
+        }
+
         launchStages.enter("key tap")
         guard Permissions.isTrusted else {
             // A freshly installed bundle has its own TCC identity. Prompt,
@@ -1010,12 +1023,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onMain(after: .seconds(3)) { [hud] in
                 hud?.flash("⚠ \(warning)")
             }
-        }
-        let allProblems = problems
-            + ConfigDoctor.groundTruthProblems(config)
-            + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
-        for problem in allProblems {
-            Log.error("config", ["problem": problem])
         }
         if !allProblems.isEmpty {
             hud.flash("⚠ \(allProblems[0])" + (allProblems.count > 1 ? "\n\(allProblems.count - 1) more, listed by lodestar check" : ""))

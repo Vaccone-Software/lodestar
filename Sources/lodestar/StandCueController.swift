@@ -30,7 +30,6 @@ final class StandCueController {
     private var observer: NSObjectProtocol?
     private var activeApp: (pid: pid_t, since: Date)?
     private var draftWasOpen = false
-    private var seenKeyAt = Date.distantPast
     private var settle: Task<Void, Never>?
     /// The last cue, until we know whether a break followed it.
     private var pending: (index: Int, at: Date)?
@@ -108,13 +107,8 @@ final class StandCueController {
     func tick() {
         guard enabled() else { return }
         if cue.settings.after != TimeInterval(minutes() * 60) { refreshSettings() }
-        // Keys are read from the tap's clock; a key since the last look is
-        // input as of its own time.
-        let key = lastKeyAt()
-        if key > seenKeyAt {
-            seenKeyAt = key
-            input(at: key)
-        }
+        // Keys arrive by `keyPressed`, each once, as they are struck; the
+        // tap's clock is read only to know the hand has paused.
         // Words into the draft are work too, and the draft closing is a
         // stopping point.
         let open = draftOpen()

@@ -71,13 +71,18 @@ public struct StandCue: Sendable {
 
     /// Human input: a key, a click, a scroll, a word into the draft.
     /// Returns true when a break has just ended and a new stretch begins.
+    /// Input arrives by several roads and so out of order; a moment older
+    /// than the last input says nothing new, and the last input never
+    /// moves back (a gap measured from an older moment is a false break).
     @discardableResult
     public mutating func input(at time: Date) -> Bool {
-        defer { lastInput = time }
         guard let last = lastInput, stretchStart != nil else {
+            lastInput = time
             stretchStart = time
             return false
         }
+        guard time > last else { return false }
+        lastInput = time
         if time.timeIntervalSince(last) >= settings.breakGap {
             stretchStart = time
             given = 0

@@ -61,6 +61,22 @@ final class StandCueTests: XCTestCase {
         XCTAssertNotNil(cue.boundary(.appSwitch, at: at(31)))
     }
 
+    /// Input reaches the cue by more than one road (the key's own time
+    /// off the tap, a click's, the draft's now), so it can arrive out of
+    /// order. A late report of an earlier moment says nothing new: the
+    /// last input stays the latest, and the gap after it is measured from
+    /// there, never from the late report's older time.
+    func testAnInputReportedLateDoesNotMoveTheLastInputBack() {
+        var cue = StandCue()
+        work(&cue, from: 0, to: 10)
+        cue.input(at: at(10.5))
+        XCTAssertFalse(cue.input(at: at(10.2)), "an earlier moment, reported late")
+        XCTAssertEqual(cue.lastInput, at(10.5), "the last input stays the latest")
+        XCTAssertFalse(cue.input(at: at(12.4)), "a minute and fifty four seconds after the latest input is a pause")
+        work(&cue, from: 12.5, to: 31)
+        XCTAssertEqual(cue.boundary(.appSwitch, at: at(31))?.minutes, 30, "the stretch ran on unbroken")
+    }
+
     func testWithNoStoppingPointATypingPauseWillDoAfterFifteenMinutes() {
         var cue = StandCue()
         work(&cue, from: 0, to: 44)

@@ -1836,8 +1836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stashKeyMayHaveReturned?()
         // The state file's own ring: a state paused for a locked keychain asks again.
         store?.retryIfPaused()
-        let rings = [Vault.RingName.health, .logbook].map { vault.ring($0) }
-        guard rings.contains(where: { $0.retry() }) else { return }
+        guard vault.retry([.health, .logbook]) else { return }
         DispatchQueue.global(qos: .utility).async { [weak self, vault, observationStore, health] in
             vault.settle()
             DispatchQueue.main.async {

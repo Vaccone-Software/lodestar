@@ -338,6 +338,29 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(try decoded(sealed).breaths.map(\.path).sorted(), ["a", "b"], "and it is written")
     }
 
+    func testAFreshMacWhoseFirstSaveFindsTheKeychainLockedWritesItWhenItUnlocks() throws {
+        // Nothing on disk: the read finds no ring and needs none, so the store
+        // is ready, and the first save is what makes the ring. The keychain
+        // locked between the two refuses to keep it.
+        let custody = InMemoryKeyCustody()
+        let store = StateStore(file: file, vault: SealedFixture.vault(directory, custody: custody))
+        store.load()
+        XCTAssertEqual(store.condition, .ready)
+        custody.failNext(with: .unavailable(.locked), on: .store)
+        store.setBreath(breath("b"))
+        guard case .paused = store.condition else { return XCTFail("a save the key refused pauses the store: \(store.condition)") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sealed.path))
+
+        let settled = expectation(description: "the keychain answered")
+        store.onSettled = { settled.fulfill() }
+        store.retryIfPaused()
+        wait(for: [settled], timeout: 5)
+
+        XCTAssertEqual(store.condition, .ready)
+        XCTAssertEqual(store.state.breaths.map(\.path), ["b"])
+        XCTAssertEqual(try decoded(sealed).breaths.map(\.path), ["b"], "what was held in memory is written")
+    }
+
     func testARefusalIsNotRetriedUntilTheNextLaunch() throws {
         let custody = InMemoryKeyCustody()
         _ = try sealedState(custody: custody, breaths: ["a"])

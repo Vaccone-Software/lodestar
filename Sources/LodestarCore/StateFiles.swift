@@ -73,7 +73,7 @@ struct StateFiles: Sendable {
         var warning: String?
     }
 
-    private func pauseReason() -> String {
+    func pauseReason() -> String {
         if case .paused(let why) = ring.availability { return why.words }
         return "its key cannot be asked for"
     }

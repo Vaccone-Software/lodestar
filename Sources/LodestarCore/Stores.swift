@@ -350,6 +350,10 @@ public final class StateStore {
             reportedSaveFailure = false
         case .paused:
             unsaved = true
+            // The store is paused, not only this write: the unlock's retry
+            // (`retryIfPaused`) asks for the key again only of a paused
+            // store, and its read merges and writes what is held here.
+            condition = .paused(files.pauseReason())
             if !reportedSaveFailure {
                 reportedSaveFailure = true
                 Log.error("state: the key cannot be asked for — breaths are held in memory until it can")

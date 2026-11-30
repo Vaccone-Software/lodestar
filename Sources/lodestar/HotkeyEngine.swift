@@ -16,8 +16,12 @@ final class HotkeyEngine {
     weak var appEditor: EditorLens?
     weak var draftEditor: EditorLens?
 
-    /// Fires when a chain starts or ends — the menu bar wears the state.
+    /// Fires when the engine leaves idle or comes back to it — the menu
+    /// bar wears the state. Sent from one place, the end of the outermost
+    /// `apply`, read off the grammar itself, and only on a change.
     var onChainActive: ((Bool) -> Void)?
+    /// What the lamp was last told.
+    private var lampLit = false
     /// Where observations land. Nil until the app wires one, so the engine
     /// works identically with nobody watching.
     var observations: ObservationStore?
@@ -612,7 +616,6 @@ final class HotkeyEngine {
         cancelPeek(hideGuide: true)
         _ = apply(core.reset(), event: nil)
         hud.hide()
-        onChainActive?(false)
     }
 
     // MARK: - Trigger classification
@@ -1014,7 +1017,6 @@ final class HotkeyEngine {
             if actingInputWasHuman { onHumanGesture?() }
         }
 
-        let wasIdle = core.isIdle
         select.keyFlags = keepFlags
         stripClosing = held ? "lode" : key == "escape" ? "escape" : nil
         defer { stripClosing = nil }
@@ -1029,7 +1031,6 @@ final class HotkeyEngine {
         // ends with the key, the way it ends when lode lifts.
         if armed, !physicallyHeld { core.lodeReleased() }
         observeChain(effects, key: key, at: arrived)
-        if wasIdle != core.isIdle { onChainActive?(!core.isIdle) }
         return verdict
     }
 
@@ -1183,6 +1184,16 @@ final class HotkeyEngine {
     private var pendingEntry: (() -> Void)?
     private var applyDepth = 0
 
+    /// The lamp follows the grammar: lit anywhere but idle. Asked once
+    /// every effect of a call has run, so whatever ended a lens (a key, a
+    /// click, the wheel, a lens closing itself) is the same one place.
+    private func showLamp() {
+        let lit = !core.isIdle
+        guard lit != lampLit else { return }
+        lampLit = lit
+        onChainActive?(lit)
+    }
+
     private func runPendingEntry() {
         guard let entry = pendingEntry else { return }
         pendingEntry = nil
@@ -1301,7 +1312,10 @@ final class HotkeyEngine {
         applyDepth += 1
         defer {
             applyDepth -= 1
-            if applyDepth == 0 { runPendingEntry() }
+            if applyDepth == 0 {
+                runPendingEntry()
+                showLamp()
+            }
         }
         let scopeAtKey = settingsScope
         var pass = false

@@ -243,6 +243,12 @@ final class WalkController: NSObject {
         guard cardVisible, walk != nil, walk?.isDone != true else { return }
         let effects = walk!.handle(signal)
         guard !effects.isEmpty else { return }
+        perform(effects)
+        renderCard()
+    }
+
+    /// What the walk's step owes the world, in order.
+    private func perform(_ effects: [Walk.Effect]) {
         for effect in effects {
             switch effect {
             case .acceptProposals(let proposals):
@@ -261,7 +267,6 @@ final class WalkController: NSObject {
                 Log.info("walk", ["completed": Lodestar.version, "door": walk!.door.rawValue])
             }
         }
-        renderCard()
     }
 
     // MARK: - The walk itself
@@ -297,6 +302,8 @@ final class WalkController: NSObject {
         }
         persistStep?(walk!.stepIndex)
         Log.info("walk", ["door": chosenDoor.rawValue, "step": walk!.stepIndex])
+        // A saved place past this door's steps is a walk already complete.
+        perform(walk!.owedOnResume)
         renderCard()
     }
 

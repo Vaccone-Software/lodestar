@@ -169,6 +169,14 @@ public struct Walk: Equatable {
         self.step = index < plan.count ? plan[max(0, index)] : .done
     }
 
+    /// What a walk begun at its saved place owes before any signal: one
+    /// whose place is past its door's steps now (a step that no longer
+    /// applies resolves forward) is complete, and says so as finishing it
+    /// would have.
+    public var owedOnResume: [Effect] {
+        isDone ? [.completed] : []
+    }
+
     private static func sameKind(_ a: Step, _ b: Step) -> Bool {
         switch (a, b) {
         case (.graphOffer, .graphOffer), (.graphGo, .graphGo), (.grammar, .grammar): return true

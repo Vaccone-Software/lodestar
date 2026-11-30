@@ -83,18 +83,21 @@ enum EarResidency: Lifecycle {
 
         // The ear behind goes with the language model: it is a gigabyte or
         // more, and the quick ear still hears. The model's idle span is left
-        // to run: it finds nothing to do.
+        // to run: it finds nothing to do. Under a load the model goes now
+        // (its lane waits the load out) and the ear behind, which the load
+        // may be bringing in, once the load is over: the signal stays held
+        // until then.
         func letModelGo() {
-            next.modelPressed = false
-            if next.loading == nil { effects.append(.unloadBehind) }
             effects.append(.releaseModel)
+            next.modelPressed = next.loading != nil
+            if next.loading == nil { effects.append(.unloadBehind) }
         }
         // Critical: the live recognizer too. The next draft hears with
-        // Apple's while it warms again.
+        // Apple's while it warms again. Under a load, nothing is unloaded:
+        // the signal stays held, and is answered when the load is over.
         func letGo() {
-            next.pressed = false
-            effects.append(.keepEars)
-            if next.loading == nil { effects += [.unloadEars, .unloadLive] }
+            next.pressed = next.loading != nil
+            if next.loading == nil { effects += [.keepEars, .unloadEars, .unloadLive] }
         }
 
         switch event {
@@ -130,15 +133,17 @@ enum EarResidency: Lifecycle {
             switch load {
             case .draft:
                 // Only once the ears are in, or have failed: loaded together
-                // they fight for the same disk and the same GPU.
-                effects.append(.loadModel)
-                // Memory ran short while it loaded and nothing is using it.
-                if state.pressed, !state.draft { letGo() }
-                if state.modelPressed, !state.draft { letModelGo() }
+                // they fight for the same disk and the same GPU. A draft
+                // that closed while they loaded wants no model.
+                if state.draft { effects.append(.loadModel) }
             case .phrase:
                 // A draft that opened while this loaded asked for its models.
                 if loaded, state.draft { effects.append(.loadModel) }
             }
+            // Memory ran short while it loaded, and nothing is using what it
+            // brought.
+            if state.pressed, !state.draft, state.phrases == 0 { letGo() }
+            if state.modelPressed, !state.draft { letModelGo() }
         case .warning:
             if state.busy { next.modelPressed = true } else { letModelGo() }
         case .critical:

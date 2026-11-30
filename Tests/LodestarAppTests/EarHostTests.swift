@@ -327,6 +327,24 @@ private struct Quiet: EditorBackend {
         XCTAssertFalse(ear.isLoaded, "the moment the draft closes")
     }
 
+    /// The draft closed while its ear still loaded, under critical memory:
+    /// what the load brings goes when it is in, and no language model
+    /// follows it. Before, the close found the load and let nothing go, the
+    /// ear stayed with no idle span, and the model loaded for no draft.
+    func testMemoryPressureAsADraftClosesMidLoadLetsTheEarGoOnceItIsIn() {
+        let ear = SlowEar()
+        let loads = Loads()
+        let (host, _) = host(ear: ear, loads: loads)
+        host.warm()
+        host.memoryPressure()
+        host.rest()
+        ear.finishLoading()
+        pump(until: { ear.unloads == 1 })
+        XCTAssertFalse(ear.isLoaded)
+        for _ in 0..<50 { Stage.pump() }
+        XCTAssertEqual(loads.count, 0, "no draft wants the language model")
+    }
+
     // MARK: - Memory and the language model
 
     /// Is the model let go? The release runs on the model's actor, so a

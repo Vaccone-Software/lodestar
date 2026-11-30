@@ -36,19 +36,19 @@ extension Draft.Buffer {
 final class Departure {
     private(set) var buffer: Draft.Buffer
     private var settler: Draft.Settler
-    /// Words reserved when the hand began writing, and the page they
-    /// were reserved on, as in the draft.
-    private var provisional: (range: Range<Int>, text: String, base: [Character])?
-    /// Where words said before the hand cut in belong, if the draft was
-    /// holding the place.
-    private var anchor: Int?
+    /// The draft's reservation as it left (`Draft.Reservation`): words
+    /// reserved when the hand began writing, or the place words said
+    /// before the hand cut in belong. Spent by the first final, as in the
+    /// draft.
+    private var reservation: Draft.Reservation
+    /// The session whose stop is draining into this copy.
+    private let session: Int
 
-    init(buffer: Draft.Buffer, settler: Draft.Settler,
-         provisional: (range: Range<Int>, text: String, base: [Character])?, anchor: Int?) {
+    init(buffer: Draft.Buffer, settler: Draft.Settler, reservation: Draft.Reservation, session: Int) {
         self.buffer = buffer
         self.settler = settler
-        self.provisional = provisional
-        self.anchor = anchor
+        self.reservation = reservation
+        self.session = session
     }
 
     /// What the clipboard is given: the text, and the words still being
@@ -60,8 +60,9 @@ final class Departure {
     /// One final the stop drained.
     func take(_ heard: Heard) {
         buffer.clearGhost()
-        if let standing = provisional {
-            provisional = nil
+        let standing = reservation
+        reservation = reservation.after(.landed(session: session))
+        if let standing = standing.reserved(for: session) {
             if buffer.slice(standing.range) == standing.text {
                 // Words settled early: the final replaces them in place.
                 let landing = settler.land(heard, after: buffer.slice(max(0, standing.range.lowerBound - 200)..<standing.range.lowerBound),
@@ -76,9 +77,9 @@ final class Departure {
             }
             return
         }
-        let at = min(anchor ?? buffer.cursor, buffer.count)
-        anchor = nil
-        land(heard, at: at)
+        var at = buffer.cursor
+        if case .anchor(let place, _, let mine) = standing, mine == session { at = place }
+        land(heard, at: min(at, buffer.count))
     }
 
     private func land(_ heard: Heard, at point: Int) {

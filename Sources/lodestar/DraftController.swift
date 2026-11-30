@@ -371,6 +371,7 @@ final class DraftController {
         let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
         let upper = settled.distance(from: settled.startIndex, to: span.upperBound)
         vim.replaceKeepingCursor(lower..<upper, with: text, buffer: &buffer)
+        rewrote(lower..<upper, with: text)
         render()
         return true
     }
@@ -391,6 +392,8 @@ final class DraftController {
         }
         guard !spans.isEmpty else { return landed }
         vim.replaceKeepingCursor(spans, buffer: &buffer)
+        // Last in the text first, so each range is where the others left it.
+        for span in spans.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) { rewrote(span.range, with: span.text) }
         render()
         return landed
     }
@@ -481,33 +484,30 @@ final class DraftController {
     /// what it has. The session's own finalize is bounded at 0.7s; this
     /// is the bound on the bound.
     static let landBackstopSeconds: TimeInterval = 2.0
-    /// Words that were still a ghost when insert mode ended were settled
-    /// on the spot, as seen; the recognizer's final for them, if it still
-    /// comes, replaces exactly that text and nothing else.
-    ///
-    /// `base` is the page as it stood when they were reserved, so the end
-    /// of the reservation can be found again after the hand has edited it.
-    private var provisional: (range: Range<Int>, text: String, base: [Character])?
+    /// Where the next final belongs when the hand cut in while words were
+    /// in flight (`Draft.Reservation`): words that were still a ghost,
+    /// settled on the spot as seen, which the recognizer's final replaces
+    /// exactly; or, with nothing drawn yet, the place the hand cut in while
+    /// the microphone was hearing a voice. Stamped with the session that
+    /// owes the final, and moved by every pass that rewrites the page.
+    private var reservation = Draft.Reservation.none
+    /// The session whose volatile drew the ghost standing now: a ghost an
+    /// earlier session left behind has no final coming, and is settled
+    /// without a reservation.
+    private var ghostSession = 0
     /// The last moment the microphone heard something louder than a
     /// quiet room, and the level that counts as something.
     private var lastVoiceAt: Date?
     static let voiceFloor: Float = 0.08
-    /// Where the cursor stood when the hand cut in while words were
-    /// still in flight.
-    ///
-    /// The recognizer runs seconds behind the voice. Speak, then start
-    /// typing before the first volatile lands, and there is no ghost to
-    /// reserve — so the words arrive later and go in at the cursor,
-    /// which is now past what was typed. The order comes out backwards.
-    /// This is that reservation, made from the only evidence available
-    /// at the time: the microphone was hearing a voice when the key
-    /// came down, so whatever it is still chewing on was said first.
-    private var speechAnchor: (at: Int, since: Date)?
     /// How recently the voice must have been heard for a key to mean
-    /// "I am still finishing what I said".
+    /// "I am still finishing what I said". The recognizer runs seconds
+    /// behind the voice: speak, then start typing before the first
+    /// volatile lands, and there is no ghost to reserve, so the place the
+    /// hand cut in is held instead (`Draft.Reservation.anchor`), on the
+    /// only evidence there is: the microphone was hearing a voice.
     static let voiceRecencySeconds: TimeInterval = 1.5
     /// How long an anchor waits for the words it is holding a place for.
-    static let speechAnchorSeconds: TimeInterval = 4
+    static var speechAnchorSeconds: TimeInterval { Draft.Reservation.anchorSeconds }
 
     private struct Origin {
         let pid: pid_t
@@ -788,7 +788,7 @@ final class DraftController {
         }
         speechState = nil
         listening = false
-        provisional = nil
+        reservation = .none
         openedAt = clock.now()
         typedCharacters = 0; spokenWords = 0; spokenText = nil; backspaces = 0; modeSwitches = 0; pointerActs = 0
         firstKeyAt = nil; firstWordAt = nil; peakDb = nil; inputsHeard = []; listens = 0; retries = 0
@@ -866,7 +866,7 @@ final class DraftController {
         }
         speechState = nil
         listening = false
-        provisional = nil
+        reservation = .none
         origin = nil
         micWanted = false
         self.standsAbove = standsAbove
@@ -931,7 +931,11 @@ final class DraftController {
         let start = buffer.cursor
         buffer.settle(ghost)
         let text = buffer.slice(start..<buffer.cursor)
-        provisional = (start..<buffer.cursor, text, buffer.characters)
+        // A ghost an earlier session left has no final coming: it is text.
+        if ghostSession == session {
+            reservation = reservation.after(.reserve(range: start..<buffer.cursor, text: text,
+                                                     base: buffer.characters, session: session))
+        }
         vim.typed(text)
     }
 
@@ -1319,6 +1323,8 @@ final class DraftController {
         wasWarm = AVCaptureDevicePermission.granted
         session += 1
         let mine = session
+        // Words reserved for the session before are not this one's to land.
+        reservation = reservation.after(.sessionBegan(mine))
         sessionStarted = true
         retryWork?.cancel()
         retryWork = nil
@@ -1417,7 +1423,7 @@ final class DraftController {
             guard let self, self.isOpen, self.session == mine, self.mode == .insert, self.micWanted,
                   // Reserved words await their final; a cumulative volatile
                   // would show them twice. The final revises them in place.
-                  self.provisional == nil,
+                  !self.reservation.isReserved,
                   // A selection waits for the final that replaces it: a ghost
                   // at the cursor would hide the highlight it is about to take.
                   self.buffer.selection == nil else { return }
@@ -1427,6 +1433,7 @@ final class DraftController {
                                            seconds: self.firstWordAt!.timeIntervalSince(self.openedAt))
             }
             self.buffer.showGhost(text)
+            self.ghostSession = mine
             self.onActivity?()
             self.render()
         }, onSettled: { [weak self] heard in
@@ -1581,14 +1588,15 @@ final class DraftController {
         // back as it stood. Not while words are reserved: that final is
         // theirs, and revises them in place below, taking any selection
         // with it.
-        if micWanted, listening, provisional == nil, !beyondEdit,
+        let reserved = reservation.reserved(for: session)
+        if micWanted, listening, reserved == nil, !beyondEdit,
            let range = vim.selection(in: buffer), !heard.text.trimmingCharacters(in: .whitespaces).isEmpty {
             settler.handInterrupted()
             let repaired = settler.land(heard, after: "", canReachBack: false).text
             spokenWords += repaired.split(whereSeparator: \.isWhitespace).count
             if firstWordAt == nil { firstWordAt = clock.now() }
             onActivity?()
-            provisional = nil
+            spendReservation()
             lastSpoken = nil
             vim.speakOver(range, with: repaired, buffer: &buffer)
             // Speech that takes the selection a drag is still making ends
@@ -1606,14 +1614,13 @@ final class DraftController {
         // What the final carries past the reserved words was never drawn,
         // and lands after the edit's end, through the settler like any
         // landing; a final that does not begin with them is dropped.
-        if let standing = provisional, buffer.slice(standing.range) != standing.text {
+        if let standing = reserved, buffer.slice(standing.range) != standing.text {
             buffer.clearGhost()
-            provisional = nil
-            speechAnchor = nil
+            spendReservation()
             if writing, let rest = Draft.Reserved.remainder(of: heard, after: standing.text) {
                 let end = Draft.Reserved.end(of: standing.range, was: standing.base, now: buffer.characters)
                 Log.info("draft", ["speech": "final kept past the edit", "words": rest.text.split(whereSeparator: \.isWhitespace).count])
-                speechAnchor = (end, clock.now())
+                reservation = reservation.after(.pastEdit(at: end, now: clock.now(), session: session))
                 settle(rest, beyondEdit: true)
                 return
             }
@@ -1621,7 +1628,7 @@ final class DraftController {
             render()
             return
         }
-        if let standing = provisional, buffer.slice(standing.range) == standing.text {
+        if let standing = reserved, buffer.slice(standing.range) == standing.text {
             // The final for words settled early: it replaces them in place,
             // cased for where it lands, if they are still there untouched.
             let landing = self.landing(heard, at: standing.range.lowerBound)
@@ -1647,7 +1654,7 @@ final class DraftController {
                 buffer.setCursor(range.lowerBound + replacement.count)
             }
             if mode == .normal { vim.enterNormal(&buffer) }
-            provisional = nil
+            spendReservation()
             lastSpoken = (range.lowerBound..<(range.lowerBound + replacement.count), replacement)
             noteSpeech(endingAt: range.lowerBound + replacement.count)
             handSinceSpeech = false
@@ -1657,7 +1664,6 @@ final class DraftController {
                 wantIntent(from: landed.range.lowerBound, handActed: true)
             }
         } else if writing {
-            provisional = nil
             let handActed = handSinceSpeech
             if firstWordAt == nil { firstWordAt = clock.now() }
             onActivity?()
@@ -1667,7 +1673,7 @@ final class DraftController {
             vim.markInsertBoundary(buffer)
             // Words said before the hand cut in go where the hand cut in,
             // not at the cursor it has since moved.
-            let anchor = freshSpeechAnchor()
+            let anchor = reservation.anchor(for: session, now: clock.now(), count: buffer.count)
             var resume = buffer.cursor
             var point = anchor ?? buffer.cursor
             let cursorAfterPoint = resume >= point
@@ -1713,13 +1719,12 @@ final class DraftController {
                 lastSpoken = nil
             }
             handSinceSpeech = false
-            speechAnchor = nil
+            spendReservation()
         } else {
             // Spoken while silent and never shown, or shown and since edited
             // away: it does not write.
             buffer.clearGhost()
-            provisional = nil
-            speechAnchor = nil
+            spendReservation()
         }
         render()
     }
@@ -1729,17 +1734,16 @@ final class DraftController {
     /// leaves the selection standing.
     private var micRunning = false
 
-    /// The standing anchor, if it is still worth honouring: a reservation
-    /// older than the words it waits for is a reservation for words that
-    /// are not coming.
-    private func freshSpeechAnchor() -> Int? {
-        guard let anchor = speechAnchor else { return nil }
-        guard clock.now().timeIntervalSince(anchor.since) <= Self.speechAnchorSeconds,
-              anchor.at <= buffer.count else {
-            speechAnchor = nil
-            return nil
-        }
-        return anchor.at
+    /// A final of this session was placed: whatever was reserved for it,
+    /// words or a place, is spent.
+    private func spendReservation() {
+        reservation = reservation.after(.landed(session: session))
+    }
+
+    /// A pass (an ear, the intent pass, the editor) replaced `range` with
+    /// `text`: a reservation after it moves with it.
+    private func rewrote(_ range: Range<Int>, with text: String) {
+        reservation = reservation.after(.rewrote(range, with: Array(text)))
     }
 
     private func pauseSpeech() {
@@ -1965,7 +1969,7 @@ final class DraftController {
         // Words still a ghost when the hand starts writing become text
         // on the spot, reserved where they stand: dictate, type, dictate
         // lands in the order it happened, and the final that arrives
-        // later revises the reserved words in place (`provisional`), not
+        // later revises the reserved words in place (`reservation`), not
         // at the cursor. Moves and the commit leave the ghost to its own
         // rules.
         let moves = ["escape", "left", "right", "up", "down", "home", "end", "pageup", "pagedown"]
@@ -1975,13 +1979,13 @@ final class DraftController {
             markSelectionStep()
             if !buffer.ghost.isEmpty {
                 settleGhostAsSeen()
-            } else if speechAnchor == nil, provisional == nil, micWanted, listening,
+            } else if reservation.isNone, micWanted, listening,
                       let heard = lastVoiceAt,
                       clock.now().timeIntervalSince(heard) <= Self.voiceRecencySeconds {
                 // Nothing shown yet, but the microphone was hearing a
                 // voice a moment ago: whatever it is still working on
                 // was said before this key, and belongs before it.
-                speechAnchor = (buffer.cursor, clock.now())
+                reservation = reservation.after(.cutIn(at: buffer.cursor, now: clock.now(), session: session))
             }
         }
         // The control chords every macOS field answers: line ends, a
@@ -2372,6 +2376,7 @@ final class DraftController {
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(landed.range, with: replacement, buffer: &buffer)
+        rewrote(landed.range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: landed.range.lowerBound, old: landed.text, new: replacement)
         earChanged += 1
@@ -2425,6 +2430,7 @@ final class DraftController {
         let spokenEnd = spokenText == buffer.text
         let range = markStart..<landed.range.upperBound
         vim.replaceKeepingCursor(range, with: replacement, buffer: &buffer)
+        rewrote(range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: markStart, old: old, new: replacement)
         earChanged += 1
@@ -2502,7 +2508,7 @@ final class DraftController {
         // The ear behind is waited for while the draft is open (its words
         // would refuse the pass's), not once ⏎ is landing it.
         guard intentWanted, earPending == 0, backgroundPending == 0 || closing, let intend, isOpen, settler.removesFillers,
-              mode == .insert, provisional == nil, speechAnchor == nil,
+              mode == .insert, reservation.isNone,
               let last = lastSpoken, last.range.upperBound <= buffer.count, buffer.slice(last.range) == last.text
         else { return }
         let end = last.range.upperBound
@@ -2614,7 +2620,7 @@ final class DraftController {
         // Applied only to the words as they were sent: nothing typed,
         // heard again or reserved since.
         let stands = session == mine && isOpen && ears == earGeneration && earPending == 0 && mode == .insert
-            && provisional == nil && speechAnchor == nil && sent.range.upperBound <= buffer.count
+            && reservation.isNone && sent.range.upperBound <= buffer.count
             && buffer.slice(sent.range) == sent.text
         let refused = judged.verdict.flatMap { $0.ok ? nil : $0.reason }
         guard stands, let meant = judged.text else {
@@ -2629,6 +2635,7 @@ final class DraftController {
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(sent.range, with: replacement, buffer: &buffer)
+        rewrote(sent.range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: sent.range.lowerBound, old: sent.text, new: replacement)
         intentChanged += 1
@@ -2779,8 +2786,12 @@ final class DraftController {
             // delivered it, into a copy of the text.
             let mine = session
             let endedBefore = endings
-            let leaving = Departure(buffer: buffer, settler: settler, provisional: provisional,
-                                    anchor: freshSpeechAnchor())
+            // An anchor past its wait is for words that are not coming.
+            var leftWith = reservation
+            if case .anchor = leftWith, leftWith.anchor(for: mine, now: clock.now(), count: buffer.count) == nil {
+                leftWith = .none
+            }
+            let leaving = Departure(buffer: buffer, settler: settler, reservation: leftWith, session: mine)
             var kept = false
             let keep = { [weak self] in
                 guard let self, !kept else { return }
@@ -2865,8 +2876,7 @@ final class DraftController {
         sessionStarted = false
         inputName = nil
         level = 0
-        provisional = nil
-        speechAnchor = nil
+        reservation = reservation.after(.closed)
         lastVoiceAt = nil
         session += 1
         earNext = nil

@@ -493,8 +493,13 @@ final class HealthMonitor {
     /// run it belonged to is closed at the moment this one began, spans that
     /// began meanwhile are carried over, and the span the pause made is
     /// written, so the record says why it has a gap.
+    ///
+    /// Not once seeing has stopped (health switched off, the app quitting):
+    /// the stored ledger, read now, would be saved running, and the time
+    /// away would read later as a crash. It stays as it is on disk, and the
+    /// next start reads it and closes it.
     private func resumeLedgerLocked(now: Date) {
-        guard !ledgerRead, let since = pausedSince else { return }
+        guard !ledgerRead, let since = pausedSince, ledger.stopped == nil else { return }
         guard case .ledger(var stored) = ledgerFile.load() else { return }
         let waiting = ledger
         var events = stored.start(at: since)

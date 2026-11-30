@@ -814,6 +814,10 @@ final class ClipboardStore {
     }
     private var pruneScheduled = false
     private var pruning = false
+    /// Looks asked for while one ran, by whoever asked: taken together as
+    /// soon as it is done. Dropped, a copy landing during a look went
+    /// unlooked at, and the dropped look was the one that plans the next.
+    private var lookAgain: [() -> Void]?
     private var pruneDue: AnyClock.Instant?
 
     /// Look the cards of files over soon: after a copy, when the strip
@@ -840,7 +844,11 @@ final class ClipboardStore {
     /// off it, and nothing leaves while the strip is open.
     func pruneGoneFiles(completion: (() -> Void)? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard prunesGoneFiles, phase == .ready, !pruning else { completion?(); return }
+        guard prunesGoneFiles, phase == .ready else { completion?(); return }
+        if pruning {
+            lookAgain = (lookAgain ?? []) + [completion ?? {}]
+            return
+        }
         defer { pruneGoneFilesSoon(after: Self.prunePeriod) }
         guard !removalsHeld() else { completion?(); return }
         let candidates: [(id: String, ref: Ref, bookmarks: [Data?])] = index
@@ -901,7 +909,12 @@ final class ClipboardStore {
         dispatchPrecondition(condition: .onQueue(.main))
         pruning = false
         for (id, fresh) in refreshed { if let ref = refs[id] { keepBookmarks(id, fresh, storage: ref.storage) } }
-        defer { completion?() }
+        let asked = lookAgain
+        lookAgain = nil
+        defer {
+            completion?()
+            if let asked { pruneGoneFiles { asked.forEach { $0() } } }
+        }
         // The strip opened while the files were being asked about: nothing
         // moves now, and the next look decides.
         guard !removalsHeld() else { return }

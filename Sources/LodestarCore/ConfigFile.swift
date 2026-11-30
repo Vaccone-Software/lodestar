@@ -336,7 +336,7 @@ extension ConfigFile {
     private static let webSection = section(Web.self, default: Web()) {
         Field("clicks", \.clicks, clicksSection, doc: "Links clicked in other apps.")
         Field("default", \.default, .string(),
-              doc: "Where a link opens when no rule decides, typed in Ask or clicked in any app: a browser (brave, safari, firefox, chrome, edge) to use the profile you were in last, a profile as browser:name (brave:Work), or another browser's bundle id. Empty uses the browser window you were in last. macOS gets this browser back when Lodestar stops routing links.")
+              doc: "Where a link opens when no rule decides, typed in Ask or clicked in any app: a browser (brave, safari, firefox, zen, chrome, edge) to use the profile you were in last, a profile as browser:name (brave:Work), or another browser's bundle id. Empty uses the browser window you were in last. macOS gets this browser back when Lodestar stops routing links.")
         Field("links", \.links, .lossyDictionary(of: linkSection), doc: "Named links.")
         Field("routes", \.routes,
               .lossyDictionary(of: .string(), valueDoc: "A profile as browser:name (brave:Work)."),

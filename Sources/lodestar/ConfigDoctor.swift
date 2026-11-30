@@ -29,6 +29,12 @@ enum ConfigDoctor {
                     + "— allow Lodestar under Privacy & Security → Calendars")
             }
         }
+        // A default browser named by bundle id that is gone from this Mac
+        // would leave every link no rule decides with nowhere to open.
+        if case .app(let bundleID) = config.webDefault,
+           NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) == nil {
+            problems.append("web.default: \(bundleID) is not on this Mac. Choose a default browser in Settings, Routing")
+        }
         // Each reference checked where it was written, so the finding
         // lands under the row (and the line) that can fix it.
         for (path, key) in profileReferences(config).sorted(by: { $0.0 < $1.0 }) {

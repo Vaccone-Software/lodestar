@@ -180,6 +180,50 @@ final class Actions {
         }
     }
 
+    /// Open a destination in a browser whose profiles Lodestar does not
+    /// read (Mullvad, Tor, a browser macOS keeps from Lodestar): the URL is
+    /// handed to the app as it is, the road a clicked link takes. Placed as
+    /// a profile's open is: a window the app already has takes it (most such
+    /// browsers open the link as a tab there), and with none the first one
+    /// to arrive is awaited.
+    func openWeb(url: String, app bundleID: String, name: String, beside: Bool, row: String? = nil) {
+        Log.info("open-web", ["app": bundleID, "beside": beside])
+        // No profile recorded: an app is not a chosen profile, and the
+        // advisor's routing counts must not take it for one.
+        let host = row == "search" ? nil : WebRouting.host(of: url)
+        observations?.webOpened(host: host, profile: nil, source: "typed", row: row)
+        coachWebOpen?(host)
+        guard let link = URL(string: url),
+              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            hud.flash("✕ \(name) is not on this Mac")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        SystemEvents.open([link], withApplicationAt: application, configuration: configuration) { [weak self] _, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let error {
+                    let failure = error as NSError
+                    Log.error("open-web", ["app": bundleID, "failed": "\(failure.domain) \(failure.code)"])
+                    self.hud.flash("✕ \(name) did not open that link")
+                    return
+                }
+                let windows = self.model.aliveWindows(bundleID: bundleID)
+                if let focused = self.model.focusedWindow, windows.contains(where: { $0.id == focused.id }) {
+                    self.place(focused, beside: beside)
+                } else if let window = WindowModel.mostCurrent(windows) {
+                    self.place(window, beside: beside)
+                } else {
+                    self.beginOpening(name, icon: NSWorkspace.shared.icon(forFile: application.path), seconds: 12)
+                    self.expect(seconds: 12, matches: { $0.bundleID == bundleID }, action: { [weak self] window in
+                        self?.place(window, beside: beside)
+                    })
+                }
+            }
+        }
+    }
+
     /// A window of the profile is on its way: say so after a moment, and
     /// place it when it comes.
     private func awaitWindow(of profile: BrowserProfile, beside: Bool) {

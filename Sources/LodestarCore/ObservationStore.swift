@@ -474,7 +474,7 @@ public final class ObservationStore {
 
     /// A destination opened in a browser profile. The host, never the URL:
     /// the path and query are the content, the host is the routing fact.
-    public func webOpened(host: String?, profile: String, source: String, row: String? = nil,
+    public func webOpened(host: String?, profile: String?, source: String, row: String? = nil,
                           at now: Date = Moment.now.date) {
         var event = ObservationEvent(t: now, kind: .web)
         event.host = host?.lowercased()

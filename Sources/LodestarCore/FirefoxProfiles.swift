@@ -23,8 +23,10 @@ public enum FirefoxProfiles {
         public var storeID: String?
     }
 
-    public static func root(home: URL) -> URL {
-        home.appendingPathComponent("Library/Application Support/Firefox", isDirectory: true)
+    /// Where a Gecko browser keeps its profiles: Firefox's own folder, or
+    /// Zen's, which keeps the same layout.
+    public static func root(home: URL, for browser: Browser = .firefox) -> URL {
+        home.appendingPathComponent("Library/Application Support/\(browser.geckoRoot ?? "Firefox")", isDirectory: true)
     }
 
     /// The `[Profile…]` sections of a profiles.ini, in file order.

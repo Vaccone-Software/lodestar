@@ -90,6 +90,8 @@ public struct WebMenu {
         /// The profile last used in this browser, which only the bar can
         /// tell (it reads the windows).
         case lastUsed(Browser)
+        /// A browser with no profiles to choose: the link goes to it as it is.
+        case app(bundleID: String, name: String)
     }
 
     /// A keystroke, already lifted out of AppKit.
@@ -254,6 +256,9 @@ public struct WebMenu {
             case .chose(.lastUsed(let browser)):
                 state = .closed
                 return .openOnce(.lastUsed(browser))
+            case .chose(.app(let bundleID)):
+                state = .closed
+                return .openOnce(.app(bundleID: bundleID, name: context.appName(bundleID)))
             case .chose(.inherit):
                 return .nothing
             }
@@ -278,7 +283,11 @@ public struct WebMenu {
         // Inherit says what it would resolve to today, since that is the
         // only way to tell it from pinning the same profile.
         let inherited = context.resolve(pinned: nil, routedOn: draft.row.raw)
-        return ProfilePicker(profiles: context.profiles, defaultBrowser: context.defaultBrowser.browser,
+        // A link or a rule has to name a profile, so only browsers whose
+        // profiles can be read are listed.
+        return ProfilePicker(profiles: context.profiles, unreadable: context.unreadable,
+                             defaultBundleID: context.defaultBrowser.browser?.bundleID,
+                             keys: context.browserKeys,
                              blank: draft.kind == .link ? .inherit : .none, current: current,
                              inheritDetail: "\(inherited.profile.display) · \(inherited.source.label)")
     }
@@ -308,11 +317,20 @@ public struct WebMenu {
     private mutating func fire(_ role: Item.Role, row: Row, in context: WebContext) -> Effect {
         switch role {
         case .openIn:
-            let current = context.resolve(pinned: row.pinnedProfileKey, routedOn: row.routingText)
-            let key = context.profileKeys.first { context.profiles[$0] == current.profile }
-            let picker = ProfilePicker(profiles: context.profiles,
-                                       defaultBrowser: context.defaultBrowser.browser,
-                                       blank: .lastUsed, current: key.map { .profile($0) })
+            // Every browser on this Mac, with its profiles where they can be
+            // read and as it is where they cannot.
+            let current: ProfilePicker.Choice?
+            switch context.destination(pinned: row.pinnedProfileKey, routedOn: row.routingText) {
+            case .profile(let resolved):
+                current = context.profileKeys.first { context.profiles[$0] == resolved.profile }.map { .profile($0) }
+            case .app(let bundleID, _):
+                current = .app(bundleID)
+            }
+            let defaultID = context.defaultBrowser.bundleID
+            let picker = ProfilePicker(profiles: context.profiles, apps: context.installed,
+                                       unreadable: context.unreadable,
+                                       defaultBundleID: defaultID.isEmpty ? nil : defaultID,
+                                       keys: context.browserKeys, blank: .lastUsed, current: current)
             guard !picker.isEmpty else { return .nothing }
             optionsFailure = nil
             state = .openIn(row, picker)
@@ -415,7 +433,7 @@ public struct WebMenu {
         case .chose(.inherit):
             draft.profileKey = nil
             state = .compose(draft)
-        case .chose(.lastUsed):
+        case .chose(.lastUsed), .chose(.app):
             state = .compose(draft)
         }
         return .nothing

@@ -423,9 +423,18 @@ final class SettingsModelTests: XCTestCase {
         let other = place("Routing", config, machine).rows.filter { $0.group == "Default" }
         guard case .choice(let appOptions, let appLabels, let app) = other[0].control else { return XCTFail() }
         XCTAssertEqual(appOptions.last, "company.thebrowser.Browser")
-        XCTAssertEqual(appLabels.last, "Arc · links only")
+        XCTAssertEqual(appLabels.last, "Arc (not installed)", "Arc is not among the browsers found")
         XCTAssertEqual(app, "company.thebrowser.Browser")
         XCTAssertTrue((other[1].detail ?? "").contains("Arc has no profiles"))
+
+        // Every browser found on the Mac is a default to choose, by name.
+        machine.foundBrowsers = [InstalledBrowser(bundleID: "com.brave.Browser", name: "Brave Browser"),
+                                 InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser"),
+                                 InstalledBrowser(bundleID: "company.thebrowser.Browser", name: "Arc")]
+        let found = place("Routing", config, machine).rows.filter { $0.group == "Default" }
+        guard case .choice(let foundOptions, let foundLabels, _) = found[0].control else { return XCTFail() }
+        XCTAssertEqual(foundOptions, ["brave", "company.thebrowser.Browser", "net.mullvad.mullvadbrowser"])
+        XCTAssertEqual(foundLabels, ["Brave", "Arc", "Mullvad Browser"])
     }
 
     func testReadBrowsersNeedNothing() {

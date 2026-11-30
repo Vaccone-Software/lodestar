@@ -19,13 +19,13 @@ public enum BrowserFamily: Equatable, Sendable {
 /// absent — it does not stamp profiles into window titles, so summoning
 /// could never find its windows honestly.
 public enum Browser: String, CaseIterable, Equatable, Sendable {
-    case brave, chrome, edge, safari, firefox
+    case brave, chrome, edge, safari, firefox, zen
 
     public var family: BrowserFamily {
         switch self {
         case .brave, .chrome, .edge: return .chromium
         case .safari: return .safari
-        case .firefox: return .firefox
+        case .firefox, .zen: return .firefox
         }
     }
 
@@ -45,6 +45,7 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
         case .edge: return "Microsoft Edge"
         case .safari: return "Safari"
         case .firefox: return "Firefox"
+        case .zen: return "Zen"
         }
     }
 
@@ -55,6 +56,7 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
         case .edge: return "com.microsoft.edgemac"
         case .safari: return "com.apple.Safari"
         case .firefox: return "org.mozilla.firefox"
+        case .zen: return "app.zen-browser.zen"
         }
     }
 
@@ -64,7 +66,7 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
         case .brave: return "Brave"
         case .chrome: return "Google Chrome"
         case .edge: return "Microsoft Edge"
-        case .safari, .firefox: return nil
+        case .safari, .firefox, .zen: return nil
         }
     }
 
@@ -76,6 +78,7 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
         case .edge: return "Edge"
         case .safari: return "Safari"
         case .firefox: return "Firefox"
+        case .zen: return "Zen"
         }
     }
 
@@ -86,7 +89,18 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
         case .brave: return "BraveSoftware/Brave-Browser/Local State"
         case .chrome: return "Google/Chrome/Local State"
         case .edge: return "Microsoft Edge/Local State"
-        case .safari, .firefox: return nil
+        case .safari, .firefox, .zen: return nil
+        }
+    }
+
+    /// Where a Gecko browser keeps profiles.ini, under ~/Library/Application
+    /// Support; nil outside the family. Zen keeps Firefox's layout in a
+    /// folder of its own (measured on Zen 1.25b, 2026-11-30).
+    public var geckoRoot: String? {
+        switch self {
+        case .firefox: return "Firefox"
+        case .zen: return "zen"
+        case .brave, .chrome, .edge, .safari: return nil
         }
     }
 
@@ -339,7 +353,7 @@ public enum DefaultBrowser: Equatable, Sendable {
             return .unset
         }
         guard text.contains(".") else {
-            problems.append("web.default '\(text)' is not a browser — write brave, safari, firefox, chrome or edge, a profile like brave:Work, or a bundle id")
+            problems.append("web.default '\(text)' is not a browser — write brave, safari, firefox, zen, chrome or edge, a profile like brave:Work, or a bundle id")
             return .unset
         }
         return .app(bundleID: text)

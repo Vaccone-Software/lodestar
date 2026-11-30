@@ -35,6 +35,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         var pinnedProfileKey: String?
         let resolution: ProfileResolution
         var profile: BrowserProfile { resolution.profile }
+        /// Where ⏎ opens it: a profile, or a browser with none to choose.
+        let target: WebDestination
     }
 
     private let panel: KeyablePanel
@@ -53,9 +55,20 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var mostRecentProfile: () -> BrowserProfile? = { nil }
     /// The profile last used in one browser, for Open in's "Last used".
     var recentProfile: (Browser) -> BrowserProfile? = { _ in nil }
+    /// A destination opened in a browser with no profiles to choose.
+    var performApp: (_ url: String, _ bundleID: String, _ name: String, _ beside: Bool,
+                     _ row: String) -> Void = { _, _, _, _, _ in }
+    /// The browsers on this Mac, those whose profiles cannot be read, and
+    /// each one's key: read from the shell's cache, never asked here.
+    var browsers: () -> (installed: [InstalledBrowser], unreadable: Set<Browser>, keys: [String: Character]) = {
+        ([], [], [:])
+    }
+    /// Asked when the bar opens, so a browser installed since is there from
+    /// the next keystroke; the answer comes back off this thread.
+    var refreshBrowsers: () -> Void = {}
     /// Where Open in sent this Ask: every row opens there until the bar
     /// closes. Written nowhere.
-    private var destination: BrowserProfile?
+    private var destination: WebDestination?
     /// The selection a requery keeps, once, after Open in.
     private var keepSelection: Int?
     var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
@@ -194,6 +207,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     func show() {
         closeMenu()
         destination = nil
+        refreshBrowsers()
         field.stringValue = ""
         requery()
         panel.makeKeyAndOrderFront(nil)
@@ -211,12 +225,23 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     /// Everything resolution and the ⌘K card need from the config, rebuilt
     /// per query so a reload is picked up without wiring.
     private var context: WebContext {
-        WebContext(config: config, mostRecent: mostRecentProfile())
+        var context = WebContext(config: config, mostRecent: mostRecentProfile())
+        let found = browsers()
+        context.installed = found.installed
+        context.unreadable = found.unreadable
+        context.browserKeys = found.keys
+        return context
     }
 
     private func resolveProfile(pinned: String?, routedOn text: String) -> ProfileResolution {
-        if let destination { return ProfileResolution(profile: destination, source: .chosen) }
+        if case .profile(let chosen)? = destination { return chosen }
         return context.resolve(pinned: pinned, routedOn: text)
+    }
+
+    /// Where a row opens: what Open in chose, or what the context decides.
+    private func resolveTarget(pinned: String?, routedOn text: String) -> WebDestination {
+        if let destination { return destination }
+        return context.destination(pinned: pinned, routedOn: text)
     }
 
     private func requery() {
@@ -234,7 +259,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 raw: link.url,
                 name: link.name,
                 pinnedProfileKey: link.profileKey,
-                resolution: resolveProfile(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)")
+                resolution: resolveProfile(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)"),
+                target: resolveTarget(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)")
             ))
         }
         if WebRouting.isDomainLike(query) {
@@ -243,7 +269,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 title: query,
                 url: WebRouting.normalize(query),
                 raw: query,
-                resolution: resolveProfile(pinned: nil, routedOn: query)
+                resolution: resolveProfile(pinned: nil, routedOn: query),
+                target: resolveTarget(pinned: nil, routedOn: query)
             ))
         }
         if !query.isEmpty {
@@ -252,23 +279,29 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 title: "Search “\(query)”",
                 url: WebRouting.searchURL(template: config.webSearchURL, query: query),
                 raw: query,
-                resolution: resolveProfile(pinned: nil, routedOn: query)
+                resolution: resolveProfile(pinned: nil, routedOn: query),
+                target: resolveTarget(pinned: nil, routedOn: query)
             ))
         }
 
         rows = built
         selected = keepSelection.flatMap { built.indices.contains($0) ? $0 : nil } ?? 0
         keepSelection = nil
-        let fallback = resolveProfile(pinned: nil, routedOn: "").profile
+        let fallback = resolveTarget(pinned: nil, routedOn: "")
         inferred = fallback
         // Chosen in Open in, the field says so in the accent, with the
-        // browser beside the profile: it is a choice, and it is this Ask's.
+        // browser beside a profile: it is a choice, and it is this Ask's.
         if let destination {
-            inferredLabel.stringValue = "\(destination.display) · \(destination.browser.label)"
+            switch destination {
+            case .profile(let chosen):
+                inferredLabel.stringValue = "\(chosen.profile.display) · \(chosen.profile.browser.label)"
+            case .app(_, let name):
+                inferredLabel.stringValue = name
+            }
             inferredLabel.textColor = BarTheme.onAccent
             inferredChip.layer?.backgroundColor = Ceramic.resolved(BarTheme.accent, in: inferredChip)
         } else {
-            inferredLabel.stringValue = fallback.display
+            inferredLabel.stringValue = fallback.label
             inferredLabel.textColor = BarTheme.secondaryColor
             inferredChip.layer?.backgroundColor = nil
         }
@@ -290,7 +323,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let inferredChip = FlatChip()
     private let inferredLabel = NSTextField(labelWithString: "")
     /// Where a row goes when nothing decides otherwise.
-    private var inferred: BrowserProfile?
+    private var inferred: WebDestination?
 
     private func renderRows() {
         while rowViews.count < rows.count {
@@ -301,7 +334,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         for (index, view) in rowViews.enumerated() {
             if index < rows.count {
                 view.isHidden = false
-                view.configure(rows[index], showsProfile: rows[index].profile != inferred)
+                view.configure(rows[index], showsProfile: !Self.sameTarget(rows[index].target, inferred))
                 view.setSelected(index == selected)
             } else {
                 view.isHidden = true
@@ -362,6 +395,16 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
+    /// Whether a row goes where the field says: the same profile, or the
+    /// same app. What decided it does not matter here, only where it lands.
+    private static func sameTarget(_ row: WebDestination, _ field: WebDestination?) -> Bool {
+        switch (row, field) {
+        case (.profile(let a), .profile(let b)?): return a.profile == b.profile
+        case (.app(let a, _), .app(let b, _)?): return a == b
+        default: return false
+        }
+    }
+
     private func moveSelection(_ delta: Int) {
         guard !rows.isEmpty else { return }
         selected = (selected + delta + rows.count) % rows.count
@@ -378,7 +421,12 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .domain: kind = "domain"
         case .search: kind = "search"
         }
-        perform(row.url, row.profile, beside, kind)
+        switch row.target {
+        case .profile(let resolved):
+            perform(row.url, resolved.profile, beside, kind)
+        case .app(let bundleID, let name):
+            performApp(row.url, bundleID, name, beside, kind)
+        }
     }
 
     // MARK: - The ⌘K card
@@ -458,11 +506,14 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             keepSelection = selected
             switch place {
             case .profile(let profile):
-                destination = profile
+                destination = .profile(ProfileResolution(profile: profile, source: .chosen))
             case .lastUsed(let browser):
-                destination = recentProfile(browser)
+                let last = recentProfile(browser)
                     ?? config.browserProfiles.values.filter { $0.browser == browser }
                         .min { $0.display.lowercased() < $1.display.lowercased() }
+                destination = last.map { .profile(ProfileResolution(profile: $0, source: .chosen)) }
+            case .app(let bundleID, let name):
+                destination = .app(bundleID: bundleID, name: name)
             }
             failure = nil
         }
@@ -617,7 +668,7 @@ private final class WebRowView: ListRow {
             title.attributedStringValue = text
             title.followLook()
         }
-        if chipLabel.stringValue != row.profile.display { chipLabel.stringValue = row.profile.display }
+        if chipLabel.stringValue != row.target.label { chipLabel.stringValue = row.target.label }
         chip.isHidden = !showsProfile
         refreshTrailing()
     }

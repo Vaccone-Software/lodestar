@@ -102,6 +102,16 @@ final class ConfigBuildTests: XCTestCase {
                        .leftCommand)
     }
 
+    /// Light retired after 0.59.0: a file that chose it is held at
+    /// Standard, the nearer level and the safer direction, and it loads
+    /// without a problem to report.
+    func testRetiredLightLevelReadsAsStandard() throws {
+        let (config, problems) = try build(#"{"app": {"reduce-loud-audio": "light"}}"#)
+        XCTAssertEqual(config.reduceLoudAudio, .standard)
+        XCTAssertEqual(problems, [])
+        XCTAssertEqual(try build(#"{"app": {"reduce-loud-audio": "strong"}}"#).0.reduceLoudAudio, .strong)
+    }
+
     // MARK: - Gestures
 
     func testDisablingAGestureFreesExactlyItsKeys() throws {

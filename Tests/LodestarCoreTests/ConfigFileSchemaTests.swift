@@ -113,6 +113,7 @@ final class ConfigFileSchemaTests: XCTestCase {
             #"{"you": {"name": "x"}, "double-tap": {"cmd": "x"}, "hints": {"letters": "abc"}, "guide": {"fade": false}}"#,
             #"{"select": {"commit-on-unique": false, "copy-on-complete": true}}"#,
             #"{"lode": {"trigger": "raw-hyper"}}"#,
+            #"{"app": {"reduce-loud-audio": "light"}}"#,
             #"{"profiles": {"brave": {"work": "Xonar"}, "chrome": {"work": "Pro"}}, "web": {"fallback": "work", "routes": {"a.com": "work", "b.com": "chrome:work"}, "links": {"gh": {"url": "x", "profile": "work"}}}, "meetings": {"calendars": {"W": "work"}}, "graph": {"b": {"x": "brave:work", "y": "chrome:work", "z": "brave:other"}, "e": "Excel"}}"#,
             #"{"profiles": 5, "web": {"fallback": "work"}}"#,
             #"{"profiles": {"brave": {"work": "Xonar"}}, "web": {"fallback": "most-recent"}}"#,

@@ -13,12 +13,15 @@
 /// ordinary headphones (Apple, "Use high-impedance headphones with your
 /// Mac"), which typical earbuds and headphones, at 100 to 120 dB a volt,
 /// turn into 102 to 122 dB, so they are taken to reach 120. There
-/// are three levels, named for how much they reduce, never by a figure: the
+/// are two levels, named for how much they reduce, never by a figure: the
 /// figure is a worst case that real headphones and loudness-matched
 /// streaming land 5 to 15 dB under, so printing it would claim a precision
 /// nothing measured. Standard keeps the ear at 80 dBA (ITU-T H.870's adult
-/// level, 40 hours a week), Strong at 75 (its level for children and
-/// sensitive ears), Light at 85 (eight hours a day by the workplace rule).
+/// level, 40 hours a week) and Strong at 75 (its most conservative level),
+/// the one to choose for the widest margin: a day at the Mac can be a long
+/// one, and the margin is worth having for anyone, not one group. Light, 85
+/// by the workplace rule, retired after 0.59.0: it only helped someone choose
+/// less protection than is safe, and a file that names it reads as Standard.
 /// Louder headphones than assumed are the error that remains, the same one
 /// iPhone accepts.
 ///
@@ -28,24 +31,23 @@
 /// the slider's, an app's or the headset's own buttons, which the keys then
 /// step from without drifting (`probe listening drift`).
 public enum LoudAudio {
-    /// How much loud audio is reduced: off, or one of three levels, each
-    /// 5 dB from the next on every pair of headphones.
+    /// How much loud audio is reduced: off, or one of two levels, 5 dB
+    /// apart on every pair of headphones.
     public enum Level: String, CaseIterable, Equatable, Sendable {
-        case off, light, standard, strong
+        case off, standard, strong
 
         /// The level at the ear the ceiling keeps under, in dBA, if any.
         public var limitDBA: Double? {
             switch self {
             case .off: nil
-            case .light: 85
             case .standard: 80
             case .strong: 75
             }
         }
 
         /// The ceiling, in dB on the curve the volume is held through, on
-        /// headphones that reach `fullScaleDBA` at full volume: −17, −22 or
-        /// −27 on Bluetooth, 10 dB under on wired. On a call it is
+        /// headphones that reach `fullScaleDBA` at full volume: −22 or −27
+        /// on Bluetooth, 10 dB under on wired. On a call it is
         /// `callAllowance` higher, since a call plays speech, not music.
         public func ceilingDecibels(fullScaleDBA: Double, call: Bool = false) -> Float? {
             let content = call ? loudestCallContentDBFS : loudestContentDBFS
@@ -56,7 +58,6 @@ public enum LoudAudio {
         public var name: String {
             switch self {
             case .off: "Off"
-            case .light: "Light"
             case .standard: "Standard"
             case .strong: "Strong"
             }

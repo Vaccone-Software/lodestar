@@ -487,8 +487,8 @@ final class SettingsCoverageTests: XCTestCase {
         XCTAssertEqual(titles, ["Reduce loud audio", "Walk"])
         let row = try XCTUnwrap(wellbeing.rows.first { $0.path == "app.reduce-loud-audio" })
         guard case .choice(let options, let labels, let current) = row.control else { return XCTFail("one menu, no slider") }
-        XCTAssertEqual(options, ["off", "light", "standard", "strong"])
-        XCTAssertEqual(labels, ["Off", "Light", "Standard", "Strong"])
+        XCTAssertEqual(options, ["off", "standard", "strong"], "Light retired: nothing below safe is offered")
+        XCTAssertEqual(labels, ["Off", "Standard", "Strong"])
         XCTAssertEqual(current, "off", "off by default")
         XCTAssertEqual(row.isDefault, true)
         XCTAssertNotNil(row.letter)

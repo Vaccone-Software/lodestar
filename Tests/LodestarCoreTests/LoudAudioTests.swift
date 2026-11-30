@@ -9,15 +9,14 @@ final class LoudAudioTests: XCTestCase {
     }
 
     /// The loudest music on headphones that reach 110 dBA lands at the ear
-    /// at 85, 80 or 75: each level 5 dB from the next, and off holds nothing.
+    /// at 80 or 75: the two levels 5 dB apart, and off holds nothing.
     func testEachLevelKeepsTheLoudestMusicOnHundredTenHeadphonesAtItsOwnLimit() {
-        XCTAssertEqual(LoudAudio.Level.allCases, [.off, .light, .standard, .strong], "the menu's order")
+        XCTAssertEqual(LoudAudio.Level.allCases, [.off, .standard, .strong], "the menu's order")
         XCTAssertNil(LoudAudio.Level.off.ceilingDecibels(fullScaleDBA: 110))
-        XCTAssertEqual(LoudAudio.Level.light.ceilingDecibels(fullScaleDBA: 110) ?? 0, -17, accuracy: 0.001)
         XCTAssertEqual(LoudAudio.Level.standard.ceilingDecibels(fullScaleDBA: 110) ?? 0, -22, accuracy: 0.001)
         XCTAssertEqual(LoudAudio.Level.strong.ceilingDecibels(fullScaleDBA: 110) ?? 0, -27, accuracy: 0.001)
         XCTAssertEqual(LoudAudio.Level.standard.limitDBA, 80, "the adult level, 40 hours a week")
-        XCTAssertEqual(LoudAudio.Level.strong.limitDBA, 75, "the level for children")
+        XCTAssertEqual(LoudAudio.Level.strong.limitDBA, 75, "the most conservative level")
     }
 
     /// Wired headphones are driven by the Mac, which gets them about 10 dB
@@ -32,13 +31,12 @@ final class LoudAudioTests: XCTestCase {
         let wired = LoudAudio.fullScaleDBA(transport: 0x626C_746E)
         XCTAssertEqual(LoudAudio.Level.strong.ceilingDecibels(fullScaleDBA: wired) ?? 0, -37, accuracy: 0.001)
         XCTAssertEqual(LoudAudio.Level.standard.ceilingDecibels(fullScaleDBA: wired) ?? 0, -32, accuracy: 0.001)
-        XCTAssertEqual(LoudAudio.Level.light.ceilingDecibels(fullScaleDBA: wired) ?? 0, -27, accuracy: 0.001)
     }
 
     func testTheNoteSaysWhyAndWhereItIsSet() {
         XCTAssertEqual(LoudAudio.noticeSentence, "Your volume is held to protect your hearing")
         XCTAssertEqual(LoudAudio.noticeDetail(.strong), "Reduce loud audio is set to Strong in Settings")
-        XCTAssertEqual(LoudAudio.Level.allCases.map(\.name), ["Off", "Light", "Standard", "Strong"])
+        XCTAssertEqual(LoudAudio.Level.allCases.map(\.name), ["Off", "Standard", "Strong"])
     }
 
     func testABluetoothHeadsetIsHeldWhereEachLevelSays() throws {
@@ -136,7 +134,7 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertTrue(LoudAudio.isBluetooth(transport: 0x626C_6561))
         XCTAssertFalse(LoudAudio.isBluetooth(transport: 0x626C_746E), "the built-in jack")
         XCTAssertFalse(LoudAudio.isBluetooth(transport: nil))
-        let expected: [LoudAudio.Level: Float] = [.light: 23.0 / 40, .standard: 18.0 / 40, .strong: 13.0 / 40]
+        let expected: [LoudAudio.Level: Float] = [.standard: 18.0 / 40, .strong: 13.0 / 40]
         for (level, scalar) in expected {
             let ceiling = try XCTUnwrap(level.ceilingDecibels(fullScaleDBA: LoudAudio.bluetoothFullScaleDBA))
             XCTAssertEqual(try XCTUnwrap(LoudAudio.ceilingScalar(ceiling, decibels: LoudAudio.bluetoothDecibels)),

@@ -158,6 +158,64 @@ final class UpdateController {
     /// the marker's words are said instead.
     var deliveryRetryDelay: Duration = .seconds(10)
 
+    // MARK: - Where the run stands, for a test
+
+    /// A check, a download, staging or a swap is under way.
+    var running: Bool {
+        switch phase {
+        case .checking, .applying: return true
+        case .idle, .ready: return false
+        }
+    }
+    /// The verified build waiting for its moment, if one is.
+    var readyVersion: String? {
+        if case .ready(let version) = phase { return version }
+        return nil
+    }
+    /// Checks that failed in a row, as the retry schedule counts them.
+    var failuresInARow: Int { failedChecks }
+    /// A failed check is waiting to be asked again.
+    var retryPending: Bool { retry != nil }
+
+    // MARK: - What a run reaches, each replaceable by a test
+
+    /// The feed's bytes, asked as patiently as `Urgency` says.
+    var readFeed: @Sendable (URL, Urgency) async throws -> Data = { _, _ in throw URLError(.notConnectedToInternet) }
+    /// The release's zip to `zipPath`, its progress reported as it comes.
+    var fetchZip: @Sendable (Updater.Release, (@Sendable (Double) -> Void)?) async throws -> Void = { _, _ in
+        throw URLError(.notConnectedToInternet)
+    }
+    /// The zip unpacked and judged. On the worker queue, which it blocks.
+    var stageRelease: @Sendable (Updater.Release) -> StageOutcome = { _ in .failed("not wired") }
+    /// The new build into the install's place, the old one kept at the third URL.
+    var swapBundles: (_ bundle: URL, _ install: URL, _ previous: URL) throws -> Void = UpdateController.swapIn
+    /// After the swap: the marker, the watchdog and the successor's launch.
+    var handOver: (_ install: URL, _ previous: URL, _ version: String) -> Void = { _, _, _ in }
+
+    /// What staging made of a downloaded zip.
+    enum StageOutcome: Equatable, Sendable {
+        /// Verified, waiting at `bundle`.
+        case staged(version: String, bundle: URL)
+        /// A step failed: what failed, for the log and the record.
+        case failed(String)
+        /// A build this Mac cannot run, and what it needs.
+        case incompatible(version: String, why: String)
+    }
+
+    /// The real world: the feed's and the download's clients, the staging
+    /// tools in the context this controller was made in, and the handover.
+    private func reachTheWorld() {
+        let feedClient = feedClient, downloads = downloads, ambient = ambient
+        readFeed = { url, urgency in
+            try await withUrgency(urgency) { try await UpdateFeed.data(from: url, client: feedClient) }
+        }
+        fetchZip = { release, progress in
+            try await UpdateDownload.fetch(release, to: UpdateController.zipPath, client: downloads, progress: progress)
+        }
+        stageRelease = { release in UpdateController.unpackAndVerify(release, ambient: ambient) }
+        handOver = { [weak self] install, previous, version in self?.handOverForReal(install, previous: previous, version: version) }
+    }
+
     init() {
         // Only the installed app updates itself. A signed build run from
         // dist/ to be tested, older than the latest release, would have
@@ -167,12 +225,14 @@ final class UpdateController {
             ? Bundle.main.bundleURL : nil
         installURL = installed
         records = installed == nil ? nil : ReleaseRecords()
+        reachTheWorld()
     }
 
     /// For a test: an install of its own choosing, and records kept where it says.
     init(installURL: URL?, records: ReleaseRecords?) {
         self.installURL = installURL
         self.records = installURL == nil ? nil : records
+        reachTheWorld()
     }
 
     /// Checks that failed in a row (for the log), the walk through
@@ -482,13 +542,13 @@ final class UpdateController {
         // who will wait seconds for the answer (not a tap's instant
         // feedback), which is also the thirty seconds it always had.
         let urgency: Urgency = force ? .userInitiated : .background
-        let client = feedClient
+        let readFeed = readFeed
         Task { [weak self] in
             guard let self else { return }
             var data: Data?
             var problem: String?
             do {
-                data = try await withUrgency(urgency) { try await UpdateFeed.data(from: feed, client: client) }
+                data = try await readFeed(feed, urgency)
             } catch {
                 problem = UpdateFeed.problem(error)
             }
@@ -580,10 +640,10 @@ final class UpdateController {
         }
         // Only a check someone asked for has a note on screen to light.
         let progress = force ? lightingProgress() : nil
-        let client = downloads
+        let fetchZip = fetchZip
         Task { [weak self] in
             do {
-                try await UpdateDownload.fetch(release, to: Self.zipPath, client: client, progress: progress)
+                try await fetchZip(release, progress)
             } catch {
                 self?.downloadFailed(release, error, force: force)
                 return
@@ -605,7 +665,8 @@ final class UpdateController {
     }
 
     private func stage(onWorker release: Updater.Release, force: Bool) {
-        worker.async { self.stage(zip: Self.zipPath, release: release, force: force) }
+        let stageRelease = stageRelease
+        worker.async { self.staged(stageRelease(release), release: release, force: force) }
     }
 
     /// Lights the mark as far as the download has come, from the downloading
@@ -627,35 +688,54 @@ final class UpdateController {
         }
     }
 
-    private func stage(zip: URL, release: Updater.Release, force: Bool) {
-        let staging = Self.directory.appendingPathComponent("staged", isDirectory: true)
+    /// Unpack the zip and judge what it holds. Worker queue.
+    static func unpackAndVerify(_ release: Updater.Release, ambient: Ambient) -> StageOutcome {
+        let zip = zipPath
+        let staging = directory.appendingPathComponent("staged", isDirectory: true)
         Log.attemptUnlessAbsent("update: could not clear the staging folder") {
             try FileManager.default.removeItem(at: staging)
         }
-        guard step("unpack", release: release, force: force, "/usr/bin/ditto", "-x", "-k", zip.path, staging.path) else { return }
+        func step(_ what: String, _ launchPath: String, _ arguments: String...) -> String? {
+            switch run(launchPath, arguments, ambient: ambient) {
+            case .succeeded: return nil
+            case .failed: return "\(what) failed"
+            case .timedOut: return "\(what) did not finish in \(Int(toolDeadline.components.seconds)) s"
+            }
+        }
+        if let failed = step("unpack", "/usr/bin/ditto", "-x", "-k", zip.path, staging.path) { return .failed(failed) }
         Log.attemptUnlessAbsent("update: could not remove the downloaded zip") { try FileManager.default.removeItem(at: zip) }
         let bundle = staging.appendingPathComponent("lodestar.app")
 
         // The gate, in three locks: integrity, identity, and the version
         // actually being the one the release claims.
-        guard step("codesign integrity check", release: release, force: force,
-                   "/usr/bin/codesign", "--verify", "--strict", "--deep", bundle.path) else { return }
-        guard step("signature check (this team's Developer ID)", release: release, force: force,
-                   "/usr/bin/codesign", "--verify", "-R=\(Self.requirement)", bundle.path) else { return }
+        if let failed = step("codesign integrity check",
+                             "/usr/bin/codesign", "--verify", "--strict", "--deep", bundle.path) { return .failed(failed) }
+        if let failed = step("signature check (this team's Developer ID)",
+                             "/usr/bin/codesign", "--verify", "-R=\(requirement)", bundle.path) { return .failed(failed) }
         let plist = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))
         guard let stagedVersion = plist?["CFBundleShortVersionString"] as? String,
               let staged = Updater.parseVersion(stagedVersion),
               Updater.sameVersion(staged, release.version) else {
-            failStage(release: release, force: force, log: "staged bundle version does not match the release tag")
-            return
+            return .failed("staged bundle version does not match the release tag")
         }
 
         // The fourth lock: this Mac can run it. A build it cannot run is
         // refused by its tag, so it is not fetched again, and said once.
         if let why = Updater.incompatibility(
-            architectures: Self.architectures(of: bundle),
+            architectures: architectures(of: bundle),
             minimumSystem: plist?["LSMinimumSystemVersion"] as? String,
-            appleSilicon: Self.appleSilicon, system: ProcessInfo.processInfo.operatingSystemVersion) {
+            appleSilicon: appleSilicon, system: ProcessInfo.processInfo.operatingSystemVersion) {
+            return .incompatible(version: stagedVersion, why: why)
+        }
+        return .staged(version: stagedVersion, bundle: bundle)
+    }
+
+    /// What staging found, acted on. Worker queue.
+    private func staged(_ outcome: StageOutcome, release: Updater.Release, force: Bool) {
+        switch outcome {
+        case .failed(let message):
+            failStage(release: release, force: force, log: message)
+        case .incompatible(let stagedVersion, let why):
             Log.info("update", ["phase": "refused", "version": stagedVersion, "reason": why])
             Self.writeMarker(release.tag, to: Self.refusedFile, what: "the refusal tombstone",
                              consequence: "this release will be downloaded and refused again at the next check")
@@ -665,16 +745,15 @@ final class UpdateController {
                 self.phase = .idle
                 self.flash("⚠ Lodestar \(stagedVersion) \(why), so this Mac stays on \(Lodestar.version)")
             }
-            return
-        }
-
-        Log.info("update", ["phase": "staged", "version": stagedVersion])
-        records?.record(.verified, of: release.tag,
-                        because: "its signature, identity and version \(stagedVersion) checked out")
-        DispatchQueue.main.async {
-            self.stagedBundle = bundle
-            self.phase = .ready(version: stagedVersion)
-            self.tryApply(force: force)
+        case .staged(let stagedVersion, let bundle):
+            Log.info("update", ["phase": "staged", "version": stagedVersion])
+            records?.record(.verified, of: release.tag,
+                            because: "its signature, identity and version \(stagedVersion) checked out")
+            DispatchQueue.main.async {
+                self.stagedBundle = bundle
+                self.phase = .ready(version: stagedVersion)
+                self.tryApply(force: force)
+            }
         }
     }
 
@@ -721,20 +800,6 @@ final class UpdateController {
     /// past any healthy run, and short of leaving the update `.checking`
     /// for ever, which refuses every later check.
     static let toolDeadline: Duration = .seconds(120)
-
-    /// One staging command, and the update failing if it does not pass
-    /// or does not finish. Worker queue.
-    private func step(_ what: String, release: Updater.Release, force: Bool, _ launchPath: String, _ arguments: String...) -> Bool {
-        switch runTool(launchPath, arguments) {
-        case .succeeded:
-            return true
-        case .failed:
-            failStage(release: release, force: force, log: "\(what) failed")
-        case .timedOut:
-            failStage(release: release, force: force, log: "\(what) did not finish in \(Int(Self.toolDeadline.components.seconds)) s")
-        }
-        return false
-    }
 
     enum RunOutcome: Equatable { case succeeded, failed, timedOut }
 
@@ -805,7 +870,7 @@ final class UpdateController {
         Log.info("update", ["phase": "applying", "to": version])
 
         do {
-            try Self.swapIn(bundle, at: installURL, keepingOldAt: previous)
+            try swapBundles(bundle, installURL, previous)
         } catch {
             Log.error("update swap failed: \(error)")
             standDown(releasing: version, as: .failed, because: "the swap failed: \(error)",
@@ -820,11 +885,16 @@ final class UpdateController {
         // that does not take.
         records?.record(.apply, of: version,
                         because: "swapped in over \(Lodestar.version) by pid \(ProcessInfo.processInfo.processIdentifier); its watchdog follows")
+        stagedBundle = nil
+        handOver(installURL, previous, version)
+    }
+
+    /// The marker and the watchdog, then the successor. Main.
+    private func handOverForReal(_ installURL: URL, previous: URL, version: String) {
         let marker = Self.directory.appendingPathComponent("updated-to")
         Self.writeMarker(version, to: marker, what: "the updated-to marker",
                          consequence: "the new build will not announce the update")
         spawnWatchdog(app: installURL, previous: previous, version: version)
-        stagedBundle = nil
         // The successor confirms the record it finds, so it is launched once
         // the apply is committed, where an apply still queued met a successor
         // that confirmed a staged record and wrote the release's history wrong.

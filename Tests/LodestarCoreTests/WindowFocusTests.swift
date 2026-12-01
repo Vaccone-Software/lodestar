@@ -127,26 +127,34 @@ final class WindowFocusTests: XCTestCase {
         XCTAssertEqual(Set(graph.states), Set(declared + [.unknown(pid: nil)]))
     }
 
-    /// A seeded walk of what the workspace and the apps say, in any order.
-    /// The model sends `focused` and `namesNone` only for the app in front
-    /// (it checks before it sends), and the walk does the same. After every
-    /// step: a known window is always the front app's, and a window that
-    /// died is never the focused one.
+    /// A seeded walk of what the workspace and the apps say, in any order:
+    /// focus notices and answers come from any app, in front or not, and
+    /// go through the model's own `admits` guard as they do in the model.
+    /// After every step: a known window is always the front app's, and a
+    /// window that died is never the focused one.
     func testTheFocusIsNeverAnotherAppsWindow() {
         for seed: UInt64 in [1, 7, 42, 2026] {
             var rng = SeededLCG(seed)
             var focus = Focus.unknown(pid: nil)
             var front: pid_t?
             var dead = Set<CGWindowID>()
+            var refused = 0
             for step in 0..<4000 {
                 let pid = Self.pids[rng.next(Self.pids.count)]
                 let id = Self.ids[rng.next(Self.ids.count)]
                 let event: Focus.Event
                 switch rng.next(4) {
-                case 0: event = .activated(pid); front = pid
-                case 1: event = .focused(id, pid: front ?? pid); front = front ?? pid; dead.remove(id)
-                case 2: event = .namesNone(front ?? pid); front = front ?? pid
-                default: event = .buried(id); dead.insert(id)
+                case 0: event = .activated(pid)
+                case 1: event = .focused(id, pid: pid)
+                case 2: event = .namesNone(pid)
+                default: event = .buried(id)
+                }
+                guard Focus.admits(event, front: front) else { refused += 1; continue }
+                switch event {
+                case .activated(let p): front = p
+                case .focused(let i, _): dead.remove(i)
+                case .buried(let i): dead.insert(i)
+                case .namesNone: break
                 }
                 if case .to(let next, _) = Focus.transition(from: focus, on: event) { focus = next }
                 if case .known(let known, let owner) = focus {
@@ -155,6 +163,121 @@ final class WindowFocusTests: XCTestCase {
                 }
                 if case .namesNone(let p) = event { XCTAssertEqual(focus, .unknown(pid: p)) }
             }
+            XCTAssertGreaterThan(refused, 100, "seed \(seed): background apps spoke and were not taken")
+        }
+    }
+
+    func testABackgroundAppsWordIsNotTaken() {
+        XCTAssertFalse(Focus.admits(.focused(10, pid: 2), front: 1))
+        XCTAssertFalse(Focus.admits(.namesNone(2), front: 1))
+        XCTAssertFalse(Focus.admits(.focused(10, pid: 2), front: nil))
+        XCTAssertTrue(Focus.admits(.focused(10, pid: 1), front: 1))
+        XCTAssertTrue(Focus.admits(.activated(2), front: 1))
+    }
+
+    // MARK: - Before the app answers, and when it does not
+
+    /// Another app comes to the front: the focus is unknown at once, and the
+    /// outline hears it, before that app has said anything.
+    func testAnotherAppInFrontMakesFocusUnknownBeforeItAnswers() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_044] = id
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        var front = editorPid
+        model.frontmostPid = { front }
+        var lost = 0
+        model.onFocusLost = { lost += 1 }
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(44), pid: editorPid)
+        pump { model.focusedID == id }
+        reader.lock.withLock { reader.held = [finderPid] }
+        front = finderPid
+        model.activatedForTesting(app(finderPid))
+        XCTAssertEqual(reader.entered.wait(timeout: .now() + 2), .success, "Finder is being asked")
+        XCTAssertEqual(model.focus, .unknown(pid: finderPid), "unknown before Finder answers")
+        XCTAssertEqual(lost, 1)
+        reader.release()
+        drain(model, finderPid)
+        XCTAssertEqual(model.focus, .unknown(pid: finderPid))
+        XCTAssertEqual(lost, 1, "said once")
+    }
+
+    /// The same app to the front again: its window stays focused while the
+    /// app is asked, and after.
+    func testTheSameAppToTheFrontKeepsItsWindowWhileItIsAsked() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_045] = id
+        reader.focused[editorPid] = window(45)
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.frontmostPid = { [unowned self] in self.editorPid }
+        var lost = 0
+        model.onFocusLost = { lost += 1 }
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(45), pid: editorPid)
+        pump { model.focusedID == id }
+        reader.lock.withLock { reader.held = [editorPid] }
+        model.activatedForTesting(app(editorPid))
+        XCTAssertEqual(reader.entered.wait(timeout: .now() + 2), .success)
+        XCTAssertEqual(model.focus, .known(id, pid: editorPid), "no gap while the app is asked")
+        reader.release()
+        drain(model, editorPid)
+        XCTAssertEqual(model.focus, .known(id, pid: editorPid))
+        XCTAssertEqual(lost, 0)
+    }
+
+    /// An app that does not answer (busy, a cold tree, a timeout) has said
+    /// nothing about its windows: its window stays focused.
+    func testAnAppThatDoesNotAnswerKeepsItsWindow() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_046] = id
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.frontmostPid = { [unowned self] in self.editorPid }
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(46), pid: editorPid)
+        pump { model.focusedID == id }
+        reader.lock.withLock { reader.unanswering = [editorPid] }
+        model.activatedForTesting(app(editorPid))
+        drain(model, editorPid)
+        XCTAssertEqual(model.focus, .known(id, pid: editorPid), "no answer is not an answer of none")
+    }
+
+    /// Another app that does not answer is not known to have no window:
+    /// its focus is unknown, as at activation, and a notice from it later
+    /// is taken.
+    func testAnotherAppThatDoesNotAnswerIsLeftUnknownUntilItSpeaks() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_047] = id
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let front = finderPid
+        model.frontmostPid = { front }
+        reader.lock.withLock { reader.unanswering = [finderPid] }
+        model.activatedForTesting(app(finderPid))
+        drain(model, finderPid)
+        XCTAssertEqual(model.focus, .unknown(pid: finderPid))
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(47), pid: finderPid)
+        pump { model.focusedID == id }
+        XCTAssertEqual(model.focus, .known(id, pid: finderPid))
+    }
+
+    /// The live reader's reading of accessibility's answer: only the app's
+    /// own "no value" or "no such attribute" is none.
+    func testOnlyTheAppsOwnWordIsNone() {
+        func none(_ answer: FocusedWindowAnswer) -> Bool { if case .none = answer { return true }; return false }
+        func unanswered(_ answer: FocusedWindowAnswer) -> Bool {
+            if case .unanswered = answer { return true }; return false
+        }
+        XCTAssertTrue(none(LiveWindowAXReader.answer(.noValue, nil)))
+        XCTAssertTrue(none(LiveWindowAXReader.answer(.attributeUnsupported, nil)))
+        XCTAssertTrue(none(LiveWindowAXReader.answer(.success, nil)))
+        for error: AXError in [.cannotComplete, .failure, .invalidUIElement, .apiDisabled, .notImplemented] {
+            XCTAssertTrue(unanswered(LiveWindowAXReader.answer(error, nil)), "\(error.rawValue) is no answer")
+        }
+        let element = window(48)
+        if case .window(let named) = LiveWindowAXReader.answer(.success, element) {
+            XCTAssertTrue(CFEqual(named, element))
+        } else {
+            XCTFail("a window")
         }
     }
 }

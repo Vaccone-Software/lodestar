@@ -37,6 +37,18 @@ extension WindowModel {
             return nil
         }
 
+        /// Whether the model takes an app's word: a focused window, or none,
+        /// is the focus only when the app saying it is the one in front. A
+        /// background app's focus notice tracks its window and moves nothing.
+        public static func admits(_ event: Event, front: pid_t?) -> Bool {
+            switch event {
+            case .focused(_, let pid), .namesNone(let pid):
+                return front == pid
+            case .activated, .buried:
+                return true
+            }
+        }
+
         public static func transition(from state: Focus, on event: Event) -> Transition<Focus, Event> {
             switch (state, event) {
             // The app whose window is focused coming to the front again

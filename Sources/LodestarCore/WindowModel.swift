@@ -14,6 +14,26 @@ public protocol WindowAXReader: AnyObject, Sendable {
     func frame(of element: AXUIElement) -> CGRect?
     func windows(of pid: pid_t) -> [AXUIElement]?
     func focusedWindow(of pid: pid_t) -> AXUIElement?
+    /// The app's focused window, telling "it has none" apart from "it did
+    /// not answer" (a busy app, a cold Chromium tree, a timeout).
+    func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer
+}
+
+/// What an app said when asked for its focused window.
+public enum FocusedWindowAnswer: Sendable {
+    case window(AXUIElement)
+    /// The app answered, and has no focused window.
+    case none
+    /// The app did not answer: an error or a timeout, which says nothing
+    /// about its windows.
+    case unanswered
+}
+
+public extension WindowAXReader {
+    /// For a reader that cannot tell the two apart: nothing is "none".
+    func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+        focusedWindow(of: pid).map { .window($0) } ?? .none
+    }
 }
 
 /// The real reader: the accessibility API itself.
@@ -35,6 +55,27 @@ public final class LiveWindowAXReader: WindowAXReader {
     }
     public func focusedWindow(of pid: pid_t) -> AXUIElement? {
         AX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute)
+    }
+    public func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid),
+                                                  kAXFocusedWindowAttribute as CFString, &value)
+        return Self.answer(error, value)
+    }
+
+    /// Only the app's own word is "none": no value, or an attribute it does
+    /// not have. Anything else (cannot complete, a timeout, a failure, an
+    /// element gone mid-question) is no answer at all.
+    static func answer(_ error: AXError, _ value: CFTypeRef?) -> FocusedWindowAnswer {
+        switch error {
+        case .success:
+            guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .none }
+            return .window(value as! AXUIElement)
+        case .noValue, .attributeUnsupported:
+            return .none
+        default:
+            return .unanswered
+        }
     }
 }
 
@@ -709,20 +750,24 @@ public final class WindowModel {
         focusSerial += 1
         let serial = focusSerial
         move(.activated(info.pid))
-        read(on: info.pid, { reader.focusedWindow(of: info.pid) }) { model, focused in
-            guard let focused else {
-                // The app names no focused window. Said only while it is
-                // still in front and nothing later has spoken.
-                guard serial == model.focusSerial, model.frontmostPid() == info.pid else { return }
-                model.move(.namesNone(info.pid))
-                return
-            }
-            model.track(element: focused, app: info) { [weak model] id in
-                // Still the app in front, and still the latest word on
-                // focus, when the answer lands.
-                guard let model, serial == model.focusSerial,
-                      model.frontmostPid() == info.pid else { return }
-                model.setFocus(id, pid: info.pid)
+        read(on: info.pid, { reader.focusedWindowAnswer(of: info.pid) }) { model, answer in
+            switch answer {
+            case .window(let focused):
+                model.track(element: focused, app: info) { [weak model] id in
+                    // Still the latest word on focus when the answer lands,
+                    // and the app still in front.
+                    guard let model, serial == model.focusSerial else { return }
+                    model.hear(.focused(id, pid: info.pid))
+                }
+            case .none:
+                // The app names no focused window: the same two checks.
+                guard serial == model.focusSerial else { return }
+                model.hear(.namesNone(info.pid))
+            case .unanswered:
+                // Says nothing about its windows. The focus stays as the
+                // activation left it, and the app's own focus notice, when
+                // it comes, is the answer.
+                model.onTrace?("focus pid=\(info.pid) did not answer")
             }
         }
     }
@@ -733,6 +778,13 @@ public final class WindowModel {
             windows[id] = w
         }
         move(.focused(id, pid: pid))
+    }
+
+    /// An app's word about focus, taken only if `Focus.admits` it: only the
+    /// app in front speaks for the focus.
+    private func hear(_ event: Focus.Event) {
+        guard Focus.admits(event, front: frontmostPid()) else { return }
+        if case .focused(let id, let pid) = event { setFocus(id, pid: pid) } else { move(event) }
     }
 
     /// The one place the focus changes, by `Focus.transition`, and the
@@ -760,9 +812,8 @@ public final class WindowModel {
             focusSerial += 1
             let serial = focusSerial
             track(element: element, app: app) { [weak self] id in
-                guard let self, serial == self.focusSerial,
-                      self.frontmostPid() == pid else { return }
-                self.setFocus(id, pid: pid)
+                guard let self, serial == self.focusSerial else { return }
+                self.hear(.focused(id, pid: pid))
             }
         case kAXUIElementDestroyedNotification:
             let key = ElementKey(element: element)

@@ -9,6 +9,7 @@ final class StandInActionsWorld {
     let display = Displays.DisplayInfo(id: 5_050_505, bounds: Stage.screen)
     let model: WindowModel
     let layout: LayoutController
+    let parking: ParkingLot
     let actions: Actions
     let observations: ObservationStore
     let directory: URL
@@ -25,7 +26,7 @@ final class StandInActionsWorld {
                                    displayContaining: { _ in display }, uuid: { _ in "standin-display" })
         model = WindowModel(watchesApps: false)
         let mover = RecordingMover()
-        let parking = ParkingLot(mover: mover, bounds: { [display.bounds] })
+        parking = ParkingLot(mover: mover, bounds: { [display.bounds] })
         layout = LayoutController(model: model, parking: parking, mover: mover, displays: oracle)
         layout.reconcileDisplays()
         actions = Actions(model: model, parking: parking, layout: layout, appIndex: AppIndex(),

@@ -90,8 +90,9 @@ final class Actions {
             // The focus can go unknown and come back to the window it left
             // (an app with no window in front between, Finder over the
             // desktop): that is no transition, and recording it would put
-            // A after A in the matrix.
-            let returned = self.lastFocusRecorded == id
+            // A after A in the matrix. Unless the return pulled it back
+            // from parking: that is a pull the record must keep.
+            let returned = self.lastFocusRecorded == id && !unparked
             self.lastFocusRecorded = id
             if let window = self.model.windows[id] {
                 let now = Moment.now.date

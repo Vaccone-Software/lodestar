@@ -53,4 +53,23 @@ final class ActionsFocusLedgerTests: XCTestCase {
         focus(0)
         XCTAssertEqual(focusRecords, ["ghostty", "brave", "ghostty"])
     }
+
+    /// A window parked meanwhile and reached again by an outside road is
+    /// pulled back into view: that return is recorded, as a pull.
+    func testComingBackToAParkedWindowIsRecordedAsAPull() throws {
+        let (g, s) = (world.ids[0], world.ids[2])
+        world.actions.summon(.app("Ghostty"), beside: false, via: .graph)
+        focus(0)
+        world.actions.summon(.app("Slack"), beside: false, via: .graph)
+        XCTAssertEqual(world.members, [s])
+        XCTAssertTrue(world.parking.isParked(g), "the replace parked Ghostty")
+        windowlessAppInFront()
+        focus(0)
+        XCTAssertFalse(world.parking.isParked(g), "the outside road unparked it")
+        world.observations.flush()
+        let last = world.observations.log.recent(days: 30, now: Date().addingTimeInterval(1))
+            .last { $0.kind == .focus }
+        XCTAssertEqual(last?.app, "ghostty")
+        XCTAssertEqual(last?.pulled, true, "the return pulled it back into view")
+    }
 }

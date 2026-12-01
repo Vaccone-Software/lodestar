@@ -1306,11 +1306,17 @@ final class DraftController {
     /// session's failure stays on the line while the next one starts, so
     /// the watchdog asks this rather than whether a state is set.
     private var sessionSpoke = false
-    /// The last session that said it was listening, by number: one that
-    /// did may owe words when it stops, even after a failure has since
-    /// cleared `listening`; one that never did owes nothing.
+    /// The last session that said it was listening, by number: the wait
+    /// the hand felt is recorded once per session.
     private var listenedSession: Int?
-    private var sessionListened: Bool { sessionStarted && listenedSession == session }
+    /// The last session that delivered anything, by number: said it was
+    /// listening, came alive, or gave a word. One that did may owe words
+    /// when it stops, even after a failure has since cleared `listening`,
+    /// and even before it says it is listening (a headset whose start ran
+    /// out its budget after the engine came alive); one that never did
+    /// owes nothing.
+    private var owingSession: Int?
+    private var sessionOwesWords: Bool { sessionStarted && owingSession == session }
 
     // MARK: - Speech
 
@@ -1418,6 +1424,7 @@ final class DraftController {
                 // headset. The wait the hand felt is the first.
                 let first = self.listenedSession != mine
                 self.listenedSession = mine
+                self.owingSession = mine
                 self.listening = true
                 self.inputName = input
                 if let input {
@@ -1449,7 +1456,9 @@ final class DraftController {
             self.lastLevelAt = now
             self.panel.setLevel(level)
         }, onAlive: { [weak self] in
-            guard let self, self.isOpen, self.session == mine, !self.heardAlive else { return }
+            guard let self, self.isOpen, self.session == mine else { return }
+            self.owingSession = mine
+            guard !self.heardAlive else { return }
             self.heardAlive = true
             Log.info("draft", ["microphone": "alive"])
             if self.sounds && self.micWanted { Sounds.play(.listening) }
@@ -1458,6 +1467,7 @@ final class DraftController {
                 self.render()
             }
         }, onVolatile: { [weak self] text in
+            if let self, self.isOpen, self.session == mine { self.owingSession = mine }
             guard let self, self.isOpen, self.session == mine, self.mode == .insert, self.micWanted,
                   // Reserved words await their final; a cumulative volatile
                   // would show them twice. The final revises them in place.
@@ -1480,6 +1490,7 @@ final class DraftController {
             // that waits for them.
             if let leaving = self.departing[mine] { leaving.copy.take(heard); return }
             guard self.isOpen, self.session == mine else { return }
+            self.owingSession = mine
             self.settle(heard)
         })
         listenWatchdog?.cancel()
@@ -2211,7 +2222,7 @@ final class DraftController {
         // are worth the wait: muted or in normal mode they are discarded.
         let writing = mode == .insert && micWanted
         let restarting = isRestarting && writing
-        let stopping = sessionListened && writing
+        let stopping = sessionOwesWords && writing
         send(.commit(draft: draft))
         if restarting { return }
         if stopping {
@@ -2835,7 +2846,7 @@ final class DraftController {
         // A quit waits for nothing: the process is going.
         // A session that listened may still owe finals, listening still or
         // failed since, and so does one being let go.
-        if sessionListened || restarting, mode == .insert, micWanted, reason != "quit" {
+        if sessionOwesWords || restarting, mode == .insert, micWanted, reason != "quit" {
             // The panel closes now; the last second of speech is still in
             // the recognizer, and the clip is written once the stop has
             // delivered it, into a copy of the text.

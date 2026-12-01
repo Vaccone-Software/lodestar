@@ -73,7 +73,7 @@ final class DraftLifecycleTests: XCTestCase {
                                                          on: .restart(session: 1, evenMuted: false)) else {
             return XCTFail("a restart moves the mic")
         }
-        XCTAssertEqual(timeout?.after, .seconds(2), "a restart waits for its stop as long as ⏎ does")
+        XCTAssertEqual(timeout?.after, Life.duration(Life.stopSeconds), "a restart waits for its stop as long as ⏎ does")
         XCTAssertEqual(timeout?.event, .restarted(session: 1))
     }
 
@@ -157,6 +157,9 @@ final class DraftLifecycleTests: XCTestCase {
                     XCTFail("seed \(seed) step \(step): \(reason)")
                 }
                 let at = "seed \(seed) step \(step): \(before) --\(event)-->"
+                if case .open(_, let mine, _) = before, let stamped = stamp(of: event), stamped != mine {
+                    XCTAssertEqual(state, before, "\(at) another draft's ending moved an open draft")
+                }
                 if case .landing(let stage, let mine) = before, event != .closed {
                     if let stamped = stamp(of: event), stamped != mine {
                         XCTAssertEqual(state, before, "\(at) another draft's answer moved a landing")

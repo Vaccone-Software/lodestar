@@ -156,4 +156,112 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
         XCTAssertEqual(stage.pasteboard, ["first part."])
     }
+
+    // MARK: - Words before the session says it is listening
+
+    /// A headset whose start ran out its budget after the engine came alive
+    /// is said listening only then, and its words arrive before: a session
+    /// that has delivered a word owes the rest of them, said listening or not.
+    func testReturnAfterWordsBeforeListeningWaitsForTheFinal() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.hear("hello there")
+        stage.speech.settlesOnStop = false
+        stage.speech.finalsOnStop = [Heard("hello there friend")]
+        stage.press("return")
+        XCTAssertTrue(stage.draft.isOpen, "the session that delivered words is waited for")
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertEqual(stage.pasteboard.count, 1)
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("hello there friend"), "\(stage.pasteboard)")
+    }
+
+    func testEscAfterWordsBeforeListeningKeepsTheFinal() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.hear("hello there")
+        stage.speech.settlesOnStop = false
+        stage.speech.finalsOnStop = [Heard("hello there friend")]
+        stage.draft.cancel(reason: "escape")
+        XCTAssertTrue(stage.pasteboard.isEmpty, "esc waits for the stop")
+        stage.speech.finish()
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("hello there friend"), "\(stage.pasteboard)")
+    }
+
+    /// A microphone that came alive before the session said listening may
+    /// be mid-word: its stop is waited for too.
+    func testReturnAfterTheMicCameAliveBeforeListeningWaitsForTheFinal() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.alive()
+        stage.speech.finalsOnStop = [Heard("said just now")]
+        stage.press("return")
+        XCTAssertTrue(stage.draft.isOpen)
+        stage.speech.finish()
+        XCTAssertEqual(stage.pasteboard.count, 1)
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("said just now"), "\(stage.pasteboard)")
+    }
+
+    /// The wait is for the session standing now, not any session that
+    /// listened: the one before has been stopped and drained.
+    func testReturnWaitsOnlyForTheSessionStandingNow() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.slowToListen = true
+        stage.draft.selectInput("Other Microphone")
+        XCTAssertEqual(stage.speech.listens, 2, "the new session has begun and not yet listened")
+        stage.speech.slowToStop = true
+        stage.press("h"); stage.press("i")
+        stage.press("return")
+        XCTAssertFalse(stage.draft.isOpen, "the new session owes nothing: ⏎ lands at once")
+        XCTAssertEqual(stage.pasteboard.count, 1)
+        let landed = stage.pasteboard.last ?? ""
+        XCTAssertTrue(landed.contains("first part") && landed.hasSuffix("hi"), landed)
+    }
+
+    func testEscWaitsOnlyForTheSessionStandingNow() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.slowToListen = true
+        stage.draft.selectInput("Other Microphone")
+        stage.speech.slowToStop = true
+        stage.draft.cancel(reason: "escape")
+        XCTAssertEqual(stage.pasteboard.count, 1, "written now")
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("first part"), "\(stage.pasteboard)")
+    }
+
+    // MARK: - The record
+
+    /// How long the hand waited for the microphone, once per session: the
+    /// second `.listening` of a bridge handing over to a headset is not a
+    /// second wait, and a session that delivered words first still counts
+    /// from when it said it was listening.
+    func testTheListenWaitIsRecordedOncePerSession() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.clock.advance(by: 1.5)
+        stage.speech.hear("early")
+        stage.speech.ready()
+        stage.speech.ready()
+        stage.observations.flush()
+        let waits = stage.observations.log.readAll().filter { $0.kind == .latency && $0.verb == "draft-listen" }
+        XCTAssertEqual(waits.count, 1)
+        XCTAssertEqual(waits.first?.seconds ?? 0, 1.5, accuracy: 0.01)
+        stage.clock.advance(by: 1)
+        stage.draft.selectInput("Other Microphone")
+        stage.speech.ready()
+        stage.observations.flush()
+        let after = stage.observations.log.readAll().filter { $0.kind == .latency && $0.verb == "draft-listen" }
+        XCTAssertEqual(after.count, 2, "a new session is a new wait")
+        XCTAssertEqual(after.last?.seconds ?? 0, 2.5, accuracy: 0.01)
+    }
 }

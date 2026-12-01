@@ -402,19 +402,21 @@ final class DraftController {
     func toggleKeys(_ sections: [CheatSheet.Section]) { panel.toggleKeys(sections) }
     func hideKeys() { panel.hideKeys() }
     private let speech: SpeechSession
-    /// Where the draft is in its life: closed, open through a door, or
-    /// landing, stage by stage (`Draft.Lifecycle`). The waits the stages
-    /// declare are armed on the draft's own clock (`lifecycleWait`), so the
-    /// scenarios turn them by hand; the machine keeps the state and its
-    /// history.
+    /// Where the draft is in its life: closed, open through a door with its
+    /// mic in a phase, or landing, stage by stage (`Draft.Lifecycle`). The
+    /// waits the stages and the mic's phases declare (the stop, the ears,
+    /// the listen watchdog, the retry schedule, the silence note) are armed
+    /// on the draft's own clock (`lifecycleWait`), so the scenarios turn
+    /// them by hand; the machine keeps the state and its history.
     ///
     /// The machine is handed the transitions with their timeouts taken off,
     /// so it never arms a timer of its own, and nothing the draft sends
     /// comes through a `whileIn` sender: Stoic's per-visit drop of stale
     /// events does not apply here. Staleness is kept out instead by the
     /// controller cancelling the wait on every `.to` (`send`), and by the
-    /// draft number (and the session, for a restart) that every timeout and
-    /// callback event carries, which the transition compares.
+    /// draft number (and the session, for everything the recognizer says
+    /// and every mic wait) that every timeout and callback event carries,
+    /// which the transition compares.
     private let lifecycle = StateMachine<Draft.Lifecycle.State, Draft.Lifecycle.Event>(
         initial: .closed, label: "lodestar.draft"
     ) { state, event in

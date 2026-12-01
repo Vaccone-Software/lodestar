@@ -1659,9 +1659,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             text.addArrangedSubview(flaggedRow)
             inTrack.append(flagged)
         }
-        // The presets stand under the words, not in their column: the column
-        // stops short of the control at the trailing edge, and the presets are
-        // below it, so they may run the row's whole width.
+        // The presets are the words' own, under them in their column, but
+        // below the line the control at the trailing edge stands on: they may
+        // run the row's whole width, where the words stop short of it.
         var presetRow: NSStackView?
         if !row.presets.isEmpty {
             let stack = NSStackView()
@@ -1672,6 +1672,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 button.identifier = NSUserInterfaceItemIdentifier("preset|\(row.path)|\(preset.value)")
                 stack.addArrangedSubview(button)
             }
+            text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
+            text.addArrangedSubview(stack)
             presetRow = stack
         }
         if case .table(let kind, let entries) = row.control {
@@ -1725,24 +1727,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         // short one is centred in the 48 and a tall one has 12 above and below.
         var constraints = [
             line.heightAnchor.constraint(greaterThanOrEqualToConstant: BarTheme.settingMinimumHeight),
+            text.centerYAnchor.constraint(equalTo: line.centerYAnchor),
             text.topAnchor.constraint(greaterThanOrEqualTo: line.topAnchor, constant: padding),
             text.bottomAnchor.constraint(lessThanOrEqualTo: line.bottomAnchor, constant: -padding),
         ]
-        if let presetRow {
-            // A row with presets is always taller than the 48, so its words
-            // start at the padding and the presets end at it.
-            presetRow.translatesAutoresizingMaskIntoConstraints = false
-            line.addSubview(presetRow)
-            constraints += [
-                text.topAnchor.constraint(equalTo: line.topAnchor, constant: padding),
-                presetRow.topAnchor.constraint(equalTo: text.bottomAnchor, constant: Grid.close),
-                presetRow.leadingAnchor.constraint(equalTo: text.leadingAnchor),
-                presetRow.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor, constant: -padding),
-                presetRow.bottomAnchor.constraint(equalTo: line.bottomAnchor, constant: -padding),
-            ]
-        } else {
-            constraints.append(text.centerYAnchor.constraint(equalTo: line.centerYAnchor))
-        }
         // The letter is a key at rest, in a column as wide as the widest key of
         // the place and no wider; the column holds no room when no row in the
         // place has one.
@@ -1779,7 +1767,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             // Trailing parts are 8 apart.
             edge = Grid.close
         }
-        constraints.append(text.trailingAnchor.constraint(lessThanOrEqualTo: next, constant: -Grid.part))
+        // The words stop short of the trailing control; the presets, under
+        // it, only short of the row's edge.
+        for part in text.arrangedSubviews where part !== presetRow {
+            constraints.append(part.trailingAnchor.constraint(lessThanOrEqualTo: next, constant: -Grid.part))
+        }
+        constraints.append(text.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor, constant: -padding))
         NSLayoutConstraint.activate(constraints)
         line.setAccessibilityElement(true)
         line.setAccessibilityLabel([row.title, row.detail].compactMap { $0 }.joined(separator: ". "))

@@ -1235,14 +1235,14 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("coach")
         for entry in o.ledger.sorted(by: { $0.lastOfferedWeek > $1.lastOfferedWeek })
             .prefix(10) {
-            var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status, 10)
+            var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status.word, 10)
             line += pad("\(entry.offers) offer\(entry.offers == 1 ? "" : "s")", 10)
             // Stood its whole minute and got no answer: the one thing that
             // separates passed over from never readable, so it is worth a
             // column of its own.
             let ignores = entry.ignores ?? 0
             line += pad(ignores > 0 ? "\(ignores) stood out" : "", 13)
-            if entry.adoptedWeek != nil, entry.status != "accepted" {
+            if entry.adoptedWeek != nil, entry.status != .accepted {
                 line += "adopted by hand"
             } else if entry.predictedSecondsPerWeek > 0 {
                 line += String(format: "≈%.0fs/week promised", entry.predictedSecondsPerWeek)

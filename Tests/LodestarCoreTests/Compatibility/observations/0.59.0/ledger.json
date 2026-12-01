@@ -1,0 +1,75 @@
+{
+  "addresses" : {
+
+  },
+  "apps" : {
+
+  },
+  "epoch" : 0,
+  "hosts" : {
+
+  },
+  "launcherAbandonTyped" : {
+    "n" : 0,
+    "sum" : 0,
+    "sumSq" : 0
+  },
+  "launcherAbandons" : 0,
+  "ledger" : [
+    {
+      "chain" : "b x",
+      "firstOfferedWeek" : 2912,
+      "id" : "shorten:b x",
+      "ignores" : 1,
+      "kind" : "shorten",
+      "lastOfferedAt" : 783000000,
+      "lastOfferedWeek" : 2912,
+      "lastShowingStood" : true,
+      "offers" : 1,
+      "predictedSecondsPerWeek" : 120,
+      "status" : "offered",
+      "target" : "b x"
+    },
+    {
+      "acceptedWeek" : 2912,
+      "firstOfferedWeek" : 2912,
+      "id" : "breath:brave browser + ghostty",
+      "kind" : "breath",
+      "lastAnsweredAt" : 783086460,
+      "lastOfferedAt" : 783086400,
+      "lastOfferedWeek" : 2912,
+      "lastShowingStood" : false,
+      "offers" : 1,
+      "predictedSecondsPerWeek" : 120,
+      "status" : "accepted",
+      "target" : "brave browser + ghostty"
+    },
+    {
+      "firstOfferedWeek" : 2912,
+      "id" : "retire:q",
+      "kind" : "retire",
+      "lastAnsweredAt" : 783172860,
+      "lastOfferedAt" : 783172800,
+      "lastOfferedWeek" : 2912,
+      "lastShowingStood" : false,
+      "neverWeek" : 2912,
+      "offers" : 1,
+      "predictedSecondsPerWeek" : 120,
+      "status" : "never",
+      "target" : "q"
+    }
+  ],
+  "selects" : {
+
+  },
+  "since" : 783000000,
+  "transitions" : {
+
+  },
+  "transitionsDecayedAt" : -63114076800,
+  "updated" : 783172860,
+  "verbs" : {
+
+  },
+  "version" : 2
+}

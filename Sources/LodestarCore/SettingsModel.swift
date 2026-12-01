@@ -21,7 +21,7 @@ public enum SettingsModel {
     // MARK: - Rows
 
     /// The editable tables, each with its own add grammar in the shell.
-    public enum TableKind: Equatable {
+    public enum TableKind: Hashable, Sendable {
         case links
         case routes
         case calendars
@@ -1136,6 +1136,158 @@ public enum SettingsModel {
         switch layer {
         case .browsing: return nil
         case .searching, .editing: return .browsing
+        }
+    }
+
+    // MARK: - Where the window is, and where its keys go
+
+    /// What the pane column shows.
+    public enum Location: Hashable, Sendable {
+        case overview
+        case place(Int)
+        /// A page behind a place, and the place escape returns to (nil:
+        /// the overview).
+        case page(String, returnTo: Int?)
+    }
+
+    /// Who has the keys on what is showing. One at a time: a list's entry,
+    /// the search, a row's field, a destructive verb asking twice, or an
+    /// entry being edited in place; otherwise the rows' letters.
+    public enum Focus: Hashable, Sendable {
+        case browsing
+        /// A table's entries: the table's row, and the entry the keys are on.
+        case list(row: Int, entry: Int)
+        /// The search field, and whether a question is with the model.
+        case searching(asking: Bool)
+        /// A row's own field.
+        case editing
+        /// A destructive row's verb, waiting for its letter a second time.
+        case armed(action: Int)
+        /// An entry of a table rendered as the fields that edit it.
+        case inline(kind: TableKind, key: String)
+    }
+
+    /// The window's whereabouts. Every move to another location rebuilds
+    /// the focus from nothing, so no focus outlives the rows it named.
+    public struct Navigation: Hashable, Sendable {
+        public var location: Location
+        public var focus: Focus
+
+        public init(location: Location = .overview, focus: Focus = .browsing) {
+            self.location = location
+            self.focus = focus
+        }
+
+        /// The place showing, or the place a page returns to.
+        public var place: Int? {
+            switch location {
+            case .overview: return nil
+            case .place(let index): return index
+            case .page(_, let returnTo): return returnTo
+            }
+        }
+
+        /// The page showing, by name.
+        public var page: String? {
+            if case .page(let name, _) = location { return name }
+            return nil
+        }
+
+        /// Whether rows are showing: a place or a page.
+        public var showsRows: Bool { location != .overview }
+
+        /// The escape stack's layer the focus stands in.
+        public var layer: Layer {
+            switch focus {
+            case .searching: return .searching
+            case .editing: return .editing
+            case .browsing, .list, .armed, .inline: return .browsing
+            }
+        }
+
+        public var asking: Bool { focus == .searching(asking: true) }
+    }
+
+    /// What moves the window or its keys.
+    public enum NavigationEvent: Hashable, Sendable {
+        /// The window opens, at a place or the overview: nothing survives
+        /// the last visit.
+        case open(place: Int?)
+        /// A place, by its digit or a click on the overview.
+        case go(Int)
+        case overview
+        case openPage(String, returnTo: Int?)
+        /// A page's way back, to where it was opened from.
+        case back
+        /// A search hit landed on: its place, rows and letters.
+        case land(place: Int)
+        /// `/` or the Search keycap.
+        case search
+        /// A question went to the model.
+        case ask
+        /// The model's answer came back, or none did.
+        case answered
+        /// The keys go back to the rows' letters: escape from a focus, a
+        /// field committed, an edit cancelled.
+        case browse
+        /// A table row took the keys, on one of its entries.
+        case focusList(row: Int, entry: Int)
+        /// The keys moved to another entry of the same table.
+        case moveList(entry: Int)
+        /// A row's field took the keys.
+        case edit
+        /// A destructive verb asks for its letter again.
+        case arm(action: Int)
+        /// An entry opened as the fields that edit it.
+        case editInline(kind: TableKind, key: String)
+    }
+
+    /// Where an event leaves the window. Pure: the controller does what
+    /// showing it takes.
+    public static func transition(from state: Navigation, on event: NavigationEvent)
+        -> Transition<Navigation, NavigationEvent> {
+        func to(_ next: Navigation) -> Transition<Navigation, NavigationEvent> {
+            next == state ? .stay : .to(next)
+        }
+        switch event {
+        case .open(let place):
+            return to(Navigation(location: place.map { .place($0) } ?? .overview))
+        case .go(let index):
+            return to(Navigation(location: .place(index)))
+        case .overview:
+            return to(Navigation(location: .overview))
+        case .openPage(let name, let returnTo):
+            return to(Navigation(location: .page(name, returnTo: returnTo)))
+        case .back:
+            guard case .page(_, let returnTo) = state.location else { return .ignore }
+            return to(Navigation(location: returnTo.map { .place($0) } ?? .overview))
+        case .land(let place):
+            return to(Navigation(location: .place(place)))
+        case .search:
+            return to(Navigation(location: state.location, focus: .searching(asking: false)))
+        case .ask:
+            guard case .searching = state.focus else { return .ignore }
+            return to(Navigation(location: state.location, focus: .searching(asking: true)))
+        case .answered:
+            guard state.focus == .searching(asking: true) else { return .ignore }
+            return to(Navigation(location: state.location, focus: .searching(asking: false)))
+        case .browse:
+            return to(Navigation(location: state.location))
+        case .focusList(let row, let entry):
+            guard state.showsRows else { return .ignore }
+            return to(Navigation(location: state.location, focus: .list(row: row, entry: entry)))
+        case .moveList(let entry):
+            guard case .list(let row, _) = state.focus else { return .ignore }
+            return to(Navigation(location: state.location, focus: .list(row: row, entry: entry)))
+        case .edit:
+            guard state.showsRows else { return .ignore }
+            return to(Navigation(location: state.location, focus: .editing))
+        case .arm(let action):
+            guard state.showsRows else { return .ignore }
+            return to(Navigation(location: state.location, focus: .armed(action: action)))
+        case .editInline(let kind, let key):
+            guard state.showsRows else { return .ignore }
+            return to(Navigation(location: state.location, focus: .inline(kind: kind, key: key)))
         }
     }
 }

@@ -48,11 +48,10 @@ final class LensTransitionTests: XCTestCase {
         var keys: [SelectController.HeldKey] { log.flatMap(\.keys) }
     }
 
-    /// The sessions whose reading ran: each is the generation it ran for.
-    /// A session that was ended before its reading ran never appears.
+    /// How many sessions' readings ran. A session that was ended before
+    /// its reading ran never counts.
     private final class Sensor {
-        var generations: [Int] = []
-        var runs: Int { generations.count }
+        var runs = 0
     }
 
     private func stand(_ stage: Stage, pid: pid_t = 1) {
@@ -71,9 +70,22 @@ final class LensTransitionTests: XCTestCase {
         stage.engine.select.holdsFix = { _ in false }
         stage.engine.select.observations = stage.observations
         let sensor = Sensor()
-        stage.engine.select.sensing = { _, generation in sensor.generations.append(generation) }
+        stage.engine.select.sensing = { _ in sensor.runs += 1; return nil }
         return (stage, lens, sensor)
     }
+
+    /// The readings are the session's work, which runs off the key that
+    /// opened it: wait for the count, then a few turns more, so a reading
+    /// run twice would show in the count held to exactly that after.
+    private func reads(_ stage: Stage, _ sensor: Sensor, _ count: Int,
+                       file: StaticString = #filePath, line: UInt = #line) {
+        stage.pump(until: { sensor.runs >= count }, file: file, line: line)
+        stage.settle(turns: Self.afterReading)
+    }
+
+    /// Turns enough for a session's work to have read, had it read: the
+    /// work answers within two hops of the main queue.
+    private static let afterReading = 20
 
     private func scrolls(_ stage: Stage) -> [ObservationEvent] {
         stage.observations.flush()
@@ -98,10 +110,12 @@ final class LensTransitionTests: XCTestCase {
         withExtendedLifetime(lens) {
             stage.lode("tab")
             XCTAssertTrue(state(stage).contains("hints"))
+            stage.settle(turns: Self.afterReading)
             XCTAssertEqual(sensor.runs, 0, "the editor's lens reads no screen")
             stage.lode("/")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "select")
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1, "select's session reads the screen: the old lens ending did not end it")
         }
     }
@@ -112,10 +126,12 @@ final class LensTransitionTests: XCTestCase {
         withExtendedLifetime(lens) {
             stage.lode("/")
             stage.settle(turns: 5)
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1)
             stage.lode(";")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "hints")
+            reads(stage, sensor, 2)
             XCTAssertEqual(sensor.runs, 2, "the click door's session reads the screen: select ending did not end it")
         }
     }
@@ -143,10 +159,12 @@ final class LensTransitionTests: XCTestCase {
             stage.press("/")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "scroll+aim")
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1)
             stage.lode("/")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "select")
+            reads(stage, sensor, 2)
             XCTAssertEqual(sensor.runs, 2, "select's session reads the screen: the aim band ending did not end it")
         }
     }
@@ -157,10 +175,12 @@ final class LensTransitionTests: XCTestCase {
             stage.lode("`")
             stage.press("/")
             stage.settle(turns: 5)
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1)
             stage.lode(";")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "hints")
+            reads(stage, sensor, 2)
             XCTAssertEqual(sensor.runs, 2, "the click door's session reads the screen: the aim band ending did not end it")
         }
     }
@@ -201,6 +221,7 @@ final class LensTransitionTests: XCTestCase {
             stage.lode("/")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "select")
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1, "select's session reads the screen")
         }
     }
@@ -212,6 +233,7 @@ final class LensTransitionTests: XCTestCase {
             stage.lode(";")
             stage.settle(turns: 5)
             XCTAssertEqual(state(stage), "hints")
+            reads(stage, sensor, 1)
             XCTAssertEqual(sensor.runs, 1, "the click door's session reads the screen")
         }
     }

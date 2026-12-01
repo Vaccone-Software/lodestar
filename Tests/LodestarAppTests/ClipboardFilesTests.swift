@@ -763,6 +763,26 @@ final class ClipboardFilesTests: XCTestCase {
         }
     }
 
+    /// A look asked for while one is running (a copy landed during it, or
+    /// its planned moment came) waits for that one and is then taken.
+    /// Dropped, the files it was asked for went unlooked at, and since the
+    /// dropped look was the one that plans the next, the looks stopped.
+    func testALookAskedForWhileOneRunsIsTakenAfterIt() throws {
+        let gone = try make("gone.txt")
+        copy([gone])
+        let goneID = try XCTUnwrap(store.clips.first?.id)
+        store.prunesGoneFiles = true
+        store.flushIO()
+        var first = false, second = false
+        store.pruneGoneFiles { first = true }
+        // Still on the main thread, so the first look has not come back.
+        try FileManager.default.removeItem(at: gone)
+        store.pruneGoneFiles { second = true }
+        wait("the look asked for during the first is done") { second }
+        XCTAssertTrue(first, "the first look finished before the one asked for during it")
+        XCTAssertFalse(ids().contains(goneID), "the look asked for after the file went found it gone")
+    }
+
     func testACardWhoseFilesAreGoneLeavesAndOneWhoseFilesAreThereStays() throws {
         let gone = try make("gone.txt"), kept = try make("kept.txt")
         copy([gone])

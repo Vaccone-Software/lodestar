@@ -87,12 +87,25 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let root = NSView()
 
     private var sections: [SettingsModel.Section] = []
-    /// The place open, or nil for the overview.
-    private var place: Int?
+    /// Where the window is and who has its keys, moved only by `send`:
+    /// every move to another place rebuilds the focus, so no list, arm,
+    /// question or edit outlives the place it was made in.
+    private var nav = SettingsModel.Navigation()
+    private func send(_ event: SettingsModel.NavigationEvent) {
+        if case .to(let next, _) = SettingsModel.transition(from: nav, on: event) { nav = next }
+    }
+    /// The place open, or the place a page returns to; nil on the overview.
+    private var place: Int? { nav.place }
     /// Where a page returns to: the place it was opened from.
-    private var pageReturn: Int?
+    private var pageReturn: Int? {
+        if case .page(_, let returnTo) = nav.location { return returnTo }
+        return nil
+    }
     /// A destructive row's verb, waiting for its letter a second time.
-    private var armedAction: Int?
+    private var armedAction: Int? {
+        if case .armed(let action) = nav.focus { return action }
+        return nil
+    }
     /// The row a search landed on, and the place and page it is on: it
     /// wears the accent's border there, and only there, until the next key
     /// or click.
@@ -104,8 +117,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
     /// The model's answer for the query standing in the field.
     private var suggestion: SettingsModel.Hit?
-    private var asking = false
-    private var layer = SettingsModel.Layer.browsing
+    private var asking: Bool { nav.asking }
+    private var layer: SettingsModel.Layer { nav.layer }
     private var labeled: [String: Int] = [:]
     private var rowViews: [Int: NSView] = [:]
     private var fields: [Int: NSTextField] = [:]
@@ -130,13 +143,22 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private var addInputs: [String: NSControl] = [:]
     /// The bars themselves, so focus anywhere inside one reads as editing.
     private var addBars: [NSView] = []
-    /// The entry an add-bar is editing, per kind — Add then replaces it,
-    /// which is what lets a rename be one gesture.
-    private var editing: [String: String] = [:]
-    /// The entry rendered as inline fields instead of text.
-    private var inlineEdit: (kind: String, key: String)?
+    /// The entry rendered as inline fields instead of text. Its add bar
+    /// is editing it: Add then replaces it, which is what lets a rename be
+    /// one gesture.
+    private var inlineEdit: (kind: SettingsModel.TableKind, key: String)? {
+        if case .inline(let kind, let key) = nav.focus { return (kind, key) }
+        return nil
+    }
+    /// The entry of `kind` its add bar is editing, if one is.
+    private func editing(_ kind: SettingsModel.TableKind) -> String? {
+        inlineEdit.flatMap { $0.kind == kind ? $0.key : nil }
+    }
     /// Keyboard focus within a list: (pane row, entry index).
-    private var listFocus: (row: Int, entry: Int)?
+    private var listFocus: (row: Int, entry: Int)? {
+        if case .list(let row, let entry) = nav.focus { return (row, entry) }
+        return nil
+    }
     /// A search landing armed this row: return activates it, and only where
     /// it was armed. The arm names the place and page it was made in and the
     /// row by index and config path, so a hand that has moved on, or rows a
@@ -156,7 +178,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     /// name, or nil while a pane is showing; and what the window has
     /// chosen on it, which the config does not own.
     private var pages: [SettingsModel.Section] = []
-    private var openPage: String?
+    private var openPage: String? { nav.page }
     private var selectedKeyboard: String?
     private var lastRenderedPage: String?
     /// The Keyboards page's and the Input place's watch: the rule in
@@ -269,18 +291,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     func open(atPane index: Int) { open(place: index) }
 
     func open(place index: Int? = nil) {
-        place = index.map { max(0, min($0, SettingsModel.paneKeys.count - 1)) }
-        openPage = nil
-        pageReturn = nil
-        armedAction = nil
-        layer = .browsing
-        highlightRow = nil
         // Nothing survives from the last visit: a window that opens into
         // a stale editor is a window that lies.
-        listFocus = nil
+        send(.open(place: index.map { max(0, min($0, SettingsModel.paneKeys.count - 1)) }))
+        highlightRow = nil
         armedRow = nil
-        inlineEdit = nil
-        editing = [:]
         render()
         let visible = ActivePolicy.presentationFrame
         panel.setPaneFrame(NSRect(x: visible.midX - Self.width / 2,
@@ -414,10 +429,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 return false
             case "escape":
                 panel.makeFirstResponder(nil)
-                if inBar, inlineEdit != nil || !editing.isEmpty {
-                    inlineEdit = nil
-                    editing = [:]
-                    layer = .browsing
+                if inBar, inlineEdit != nil {
+                    send(.browse)
                     render()
                 }
                 return true
@@ -428,9 +441,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if inEditingContext() {
             if key == "escape" {
                 panel.makeFirstResponder(nil)
-                inlineEdit = nil
-                editing = [:]
-                layer = .browsing
+                send(.browse)
                 render()
                 return true
             }
@@ -443,7 +454,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .searching:
             return searchingKey(key)
         case .editing:
-            layer = .browsing
+            send(.browse)
             return browsingKey(key)
         }
     }
@@ -453,7 +464,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         // A destructive verb asks twice: its own letter again performs it,
         // any other key lets it go. No timer: the ask stands until answered.
         if let armed = armedAction {
-            armedAction = nil
+            send(.browse)
             if place != nil || openPage != nil, current.rows.indices.contains(armed),
                current.rows[armed].letter == key, let action = current.rows[armed].action {
                 perform(action.id)
@@ -483,7 +494,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             return true
         }
         if key == "/" {
-            layer = .searching
+            send(.search)
             hits = []
             hitSelection = 0
             render()
@@ -502,27 +513,16 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func go(to index: Int) {
-        place = index
-        openPage = nil
-        pageReturn = nil
+        send(.go(index))
         highlightRow = nil
-        listFocus = nil
-        inlineEdit = nil
-        editing = [:]
-        armedAction = nil
         armedRow = nil
-        layer = .browsing
         render()
         panel.makeFirstResponder(nil)
     }
 
     private func showOverview() {
-        place = nil
-        openPage = nil
-        pageReturn = nil
+        send(.overview)
         highlightRow = nil
-        listFocus = nil
-        armedAction = nil
         armedRow = nil
         render()
         panel.makeFirstResponder(nil)
@@ -536,18 +536,20 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     /// Inside a list: arrows select, return edits, delete removes, a is
     /// the add line, escape steps back out.
     private func listKey(_ key: String) -> Bool {
-        guard let focus = listFocus,
+        // A render may have changed the rows under the list (a write, a
+        // reload): a row that is no longer a table lets the keys go.
+        guard let focus = listFocus, current.rows.indices.contains(focus.row),
               case .table(let kind, let entries) = current.rows[focus.row].control
-        else { listFocus = nil; return true }
+        else { send(.browse); return true }
         switch key {
         case "escape":
-            listFocus = nil
+            send(.browse)
             render()
         case "down":
-            listFocus = (focus.row, min(entries.count - 1, focus.entry + 1))
+            send(.moveList(entry: min(entries.count - 1, focus.entry + 1)))
             render()
         case "up":
-            listFocus = (focus.row, max(0, focus.entry - 1))
+            send(.moveList(entry: max(0, focus.entry - 1)))
             render()
         case "return":
             guard entries.indices.contains(focus.entry) else { break }
@@ -558,10 +560,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             guard entries.indices.contains(focus.entry) else { break }
             // Focus settles before the remove: the write renders, and the
             // render must already know where the selection lands.
-            listFocus = entries.count <= 1 ? nil : (focus.row, max(0, focus.entry - 1))
+            send(entries.count <= 1 ? .browse : .moveList(entry: max(0, focus.entry - 1)))
             removeEntry(kind: kind, key: entries[focus.entry].key)
         case "a":
-            listFocus = nil
+            send(.browse)
             // Repaint before the field takes over: without it the row
             // keeps its focus tint and the window shows two focuses.
             render()
@@ -576,13 +578,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func beginInlineEdit(kind: SettingsModel.TableKind, key: String) {
-        inlineEdit = ("\(kind)", key)
-        listFocus = nil
-        switch kind {
-        case .links: editing["links"] = key
-        case .routes: editing["routes"] = key
-        default: break
-        }
+        send(.editInline(kind: kind, key: key))
         render()
         if let first = addInputs[addKey(kind)] {
             panel.makeFirstResponder(first)
@@ -593,7 +589,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let shown = shownHits
         switch key {
         case "escape":
-            layer = .browsing
+            send(.browse)
             suggestion = nil
             render()
             return true
@@ -625,11 +621,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     /// once, standing until the next key. Return then does what the row's
     /// letter would.
     private func land(on hit: SettingsModel.Hit) {
-        layer = .browsing
+        send(.land(place: hit.section))
         suggestion = nil
-        place = hit.section
-        openPage = nil
-        pageReturn = nil
         highlightRow = hit.row
         landed = (hit.section, nil, hit.row)
         render()
@@ -649,11 +642,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         // every row and answers with the row it means.
         let words = query.split(separator: " ").count
         guard words >= 3, let ask else { return }
-        asking = true
+        send(.ask)
         renderHits()
         ask(query, sections) { [weak self] name in
             guard let self, self.layer == .searching, self.searchField?.stringValue == query else { return }
-            self.asking = false
+            self.send(.answered)
             if let name, let hit = SettingsModel.hit(forName: name, in: self.sections) {
                 self.suggestion = hit
             }
@@ -678,12 +671,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             popups[index]?.performClick(nil)
         case .number, .text:
             if let field = fields[index] {
-                layer = .editing
+                send(.edit)
                 panel.makeFirstResponder(field)
             }
         case .table(let kind, let entries):
             if !entries.isEmpty {
-                listFocus = (index, 0)
+                send(.focusList(row: index, entry: 0))
                 render()
             } else if let input = addInputs[addKey(kind)] {
                 panel.makeFirstResponder(input)
@@ -697,7 +690,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .readout:
             guard let action = row.action else { break }
             if action.destructive {
-                armedAction = index
+                send(.arm(action: index))
                 render()
             } else {
                 perform(action.id)
@@ -758,7 +751,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             break
         }
         panel.makeFirstResponder(nil)
-        layer = .browsing
+        send(.browse)
     }
 
     /// A switch written. A source in the Mice group is ticked by
@@ -797,7 +790,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     @objc private func overviewPressed() { showOverview() }
 
     @objc private func searchPressed() {
-        layer = .searching
+        send(.search)
         hits = []
         hitSelection = 0
         render()
@@ -808,11 +801,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         guard let index = owningRow(of: sender), current.rows.indices.contains(index),
               let action = current.rows[index].action else { return }
         if action.destructive, armedAction != index {
-            armedAction = index
+            send(.arm(action: index))
             render()
             return
         }
-        armedAction = nil
+        if armedAction != nil { send(.browse) }
         perform(action.id)
         render()
     }
@@ -920,9 +913,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     @objc private func backPressed() {
         armedRow = nil
-        openPage = nil
-        if let pageReturn { place = pageReturn }
-        pageReturn = nil
+        send(.back)
         highlightRow = nil
         render()
         panel.makeFirstResponder(nil)
@@ -932,14 +923,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     /// returns there: Words is one page, behind both Write and Speak.
     private func open(page name: String) {
         guard let page = pages.first(where: { $0.name == name }) else { return }
-        pageReturn = place ?? page.parent.flatMap { parent in sections.firstIndex { $0.name == parent } }
-        openPage = name
-        armedAction = nil
+        send(.openPage(name, returnTo: place ?? page.parent.flatMap { parent in sections.firstIndex { $0.name == parent } }))
         highlightRow = nil
-        listFocus = nil
         armedRow = nil
-        inlineEdit = nil
-        editing = [:]
         render()
         panel.makeFirstResponder(nil)
     }
@@ -1897,7 +1883,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 lastHeader = header
             }
             // The entry being edited becomes its own fields, in place.
-            if let inlineEdit, inlineEdit.kind == "\(kind)", inlineEdit.key == entry.key {
+            if let inlineEdit, inlineEdit.kind == kind, inlineEdit.key == entry.key {
                 column.addArrangedSubview(buildInlineEditor(kind: kind))
                 continue
             }
@@ -1954,7 +1940,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         // One editor at a time: while an entry is being edited inline,
         // its fields are the add inputs, and a second bar would steal
         // them back.
-        if inlineEdit?.kind != "\(kind)" {
+        if inlineEdit?.kind != kind {
             if let last = column.arrangedSubviews.last {
                 column.setCustomSpacing(Grid.close, after: last)
             }
@@ -1969,13 +1955,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let bar = buildAddBar(kind: kind, inline: true)
         switch kind {
         case .links:
-            if let link = config.webLinks.first(where: { $0.name == editing["links"] }) {
+            if let link = config.webLinks.first(where: { $0.name == editing(.links) }) {
                 (addInputs["links"] as? NSTextField)?.stringValue = link.name
                 (addInputs["links.url"] as? NSTextField)?.stringValue = link.url
                 selectToken(popup: "links.profile", key: link.profileKey)
             }
         case .routes:
-            if let original = editing["routes"], let profile = config.webRoutes[original] {
+            if let original = editing(.routes), let profile = config.webRoutes[original] {
                 (addInputs["routes"] as? NSTextField)?.stringValue = original
                 selectToken(popup: "routes.profile", key: profile)
             }
@@ -1994,8 +1980,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     @objc private func cancelInlinePressed(_ sender: NSButton) {
-        inlineEdit = nil
-        editing = [:]
+        send(.browse)
         render()
     }
 
@@ -2166,18 +2151,16 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             // and a render that still believes in the editor redraws it.
             // A rename removes the old entry and sets the new in the same
             // write — one reload, no window where the link is gone.
-            let replacing = editing["links"]
-            editing["links"] = nil
-            inlineEdit = nil
+            let replacing = editing(.links)
+            if inlineEdit != nil { send(.browse) }
             writeEntries(
                 remove: replacing.flatMap { $0 == name ? nil : [entryPath(.links, $0)] } ?? [],
                 set: [(entryPath(.links, name), linkValue(url: url, profile: profileKey))])
         case "routes":
             let pattern = fieldText("routes").lowercased()
             guard !pattern.isEmpty, let profile = chosenToken("routes.profile") else { return }
-            let original = editing["routes"]
-            editing["routes"] = nil
-            inlineEdit = nil
+            let original = editing(.routes)
+            if inlineEdit != nil { send(.browse) }
             writeEntries(
                 remove: original.flatMap { $0 == pattern ? nil : [entryPath(.routes, $0)] } ?? [],
                 set: [(entryPath(.routes, pattern), .string(reference(profile)))])
@@ -2274,7 +2257,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     @objc private func searchBackPressed() {
-        layer = .browsing
+        send(.browse)
         suggestion = nil
         render()
     }
@@ -2507,7 +2490,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             state.isDark = Tone.systemDark
             return state
         }
-        controller.place = index < 0 ? nil : index
+        controller.nav = SettingsModel.Navigation(location: index < 0 ? .overview : .place(index))
         DispatchQueue.main.async {
             controller.open(place: index < 0 ? nil : index)
             let env = ProcessInfo.processInfo.environment
@@ -2572,6 +2555,14 @@ extension SettingsController {
     }
     /// For the tests: is a landing border on screen, and on which row?
     var landingForTesting: Int? { landing?.superview == nil ? nil : landedRow }
+    /// For the tests: whether a list has the keys.
+    var inListForTesting: Bool { listFocus != nil }
+    /// For the tests: words typed into the search field, as typing tells it.
+    func typeSearchForTesting(_ query: String) {
+        guard let searchField else { return }
+        searchField.stringValue = query
+        controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchField))
+    }
     /// For the tests: the place open, nil on the overview.
     var placeForTesting: Int? { place }
     /// For the tests: the page open, by name.
@@ -2607,8 +2598,7 @@ extension SettingsController {
     func rerender() { render() }
     /// For the tests: a place drawn without the window ever being shown.
     func renderForTesting(place index: Int?) {
-        place = index
-        openPage = nil
+        nav.location = index.map { .place($0) } ?? .overview
         render()
     }
     /// For the tests: a search with a query typed and its first result

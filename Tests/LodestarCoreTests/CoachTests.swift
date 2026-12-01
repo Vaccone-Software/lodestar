@@ -357,7 +357,7 @@ final class ClosedRoadTests: XCTestCase {
         o.ledger = [Observations.LedgerEntry(
             id: "nudge:\(app)", kind: "nudge", target: app, chain: chain,
             predictedSecondsPerWeek: 60, firstOfferedWeek: acceptedWeek,
-            lastOfferedWeek: acceptedWeek, offers: 1, status: "accepted",
+            lastOfferedWeek: acceptedWeek, offers: 1, status: .accepted,
             acceptedWeek: acceptedWeek)]
         return o
     }

@@ -95,3 +95,13 @@ and a record key it fixes, so the same bytes come out every time.
   this file. A state or an event the older build does not know makes it keep
   the record untouched and unreadable (never overwritten); one it does know
   must mean what it meant.
+
+## observations (`observations.json`, the coach's ledger in the view)
+
+- `0.59.0`: the last release whose ledger status was a plain string. The
+  sample is the view as 0.59.0's own encoder wrote it (1ae1feaf, pretty
+  printed with sorted keys, the store's settings), made from coach events
+  that leave one entry in each status: offered, accepted and never.
+  `CoachLedgerStatusTests` reads it as the store reads its view, writes it
+  back byte for byte, and reads it with a status word no build has written,
+  which must load with everything else.

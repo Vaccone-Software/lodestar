@@ -197,7 +197,7 @@ final class ObservationsTests: XCTestCase {
         offered.seconds = 20
         o.apply(offered)
         XCTAssertEqual(o.ledger.first?.offers, 1)
-        XCTAssertEqual(o.ledger.first?.status, "offered")
+        XCTAssertEqual(o.ledger.first?.status, .offered)
         // The user writes lode F by hand instead of tapping — adopted all
         // the same.
         var event = ObservationEvent(t: later(1), kind: .epoch)
@@ -225,7 +225,7 @@ final class ObservationsTests: XCTestCase {
         let entry = o.ledger.first
         XCTAssertEqual(o.ledger.count, 1, "one identity, one entry")
         XCTAssertEqual(entry?.offers, 2)
-        XCTAssertEqual(entry?.status, "accepted")
+        XCTAssertEqual(entry?.status, .accepted)
         XCTAssertEqual(entry?.acceptedWeek, Observations.week(start))
 
         var never = ObservationEvent(t: start, kind: .coach)
@@ -234,7 +234,7 @@ final class ObservationsTests: XCTestCase {
         never.app = "music"
         never.seconds = 8
         o.apply(never)
-        XCTAssertEqual(o.ledger.first { $0.target == "music" }?.status, "never",
+        XCTAssertEqual(o.ledger.first { $0.target == "music" }?.status, .never,
                        "a no is remembered, which is what makes it safe to give")
     }
 

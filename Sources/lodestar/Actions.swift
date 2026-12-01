@@ -86,11 +86,20 @@ final class Actions {
             // whether the switch had to bring the window into view — a
             // summon that placed a hidden one, or this unpark — because a
             // pair already side by side has nothing a breath can save.
+            //
+            // The focus can go unknown and come back to the window it left
+            // (an app with no window in front between, Finder over the
+            // desktop): that is no transition, and recording it would put
+            // A after A in the matrix.
+            let returned = self.lastFocusRecorded == id
+            self.lastFocusRecorded = id
             if let window = self.model.windows[id] {
                 let now = Moment.now.date
-                self.observations?.focused(app: window.appName,
-                                           road: self.roads?.road(at: now),
-                                           pulled: unparked || (self.roads?.pulled(at: now) ?? false))
+                if !returned {
+                    self.observations?.focused(app: window.appName,
+                                               road: self.roads?.road(at: now),
+                                               pulled: unparked || (self.roads?.pulled(at: now) ?? false))
+                }
                 // Wake the app's accessibility tree the moment it first
                 // matters — hints and select both harvest warmer for it.
                 AXWarmer.warm(window.pid)
@@ -126,6 +135,9 @@ final class Actions {
     /// the split it makes is counted until a replace collapses it — the
     /// number that says whether composing became a habit or a churn.
     private var chordAt: AnyClock.Instant?
+    /// The window the last focus record was for: a return to it is not a
+    /// transition.
+    private var lastFocusRecorded: CGWindowID?
     private var chordSummons: Int?
 
     func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph,

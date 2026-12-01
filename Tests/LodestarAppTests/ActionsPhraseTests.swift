@@ -3,27 +3,26 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A chord phrase's undo, through the real `Actions` and layout: a letter
-/// joins the step of its own phrase's first letter and of no other. The
-/// windows are stand-ins nobody can move (the mover records), on the
-/// stage's display off every real one.
-final class ActionsPhraseTests: XCTestCase {
-    private let display = Displays.DisplayInfo(id: 5_050_505, bounds: Stage.screen)
-    private var model: WindowModel!
-    private var layout: LayoutController!
-    private var actions: Actions!
-    private var directory: URL!
-    private var ids: [CGWindowID] = []
+/// The real `Actions` and layout over stand-in windows nobody can move (the
+/// mover records), on the stage's display off every real one.
+final class StandInActionsWorld {
+    let display = Displays.DisplayInfo(id: 5_050_505, bounds: Stage.screen)
+    let model: WindowModel
+    let layout: LayoutController
+    let actions: Actions
+    let observations: ObservationStore
+    let directory: URL
+    /// Ghostty, Brave and Slack, in that order.
+    let ids: [CGWindowID]
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    init() throws {
         _ = NSApplication.shared
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("lodestar-phrase-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("lodestar-standin-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let display = self.display
         let oracle = DisplayOracle(ordered: { [display] }, visibleFrame: { _ in display.bounds },
-                                   displayContaining: { _ in display }, uuid: { _ in "phrase-display" })
+                                   displayContaining: { _ in display }, uuid: { _ in "standin-display" })
         model = WindowModel(watchesApps: false)
         let mover = RecordingMover()
         let parking = ParkingLot(mover: mover, bounds: { [display.bounds] })
@@ -32,25 +31,50 @@ final class ActionsPhraseTests: XCTestCase {
         actions = Actions(model: model, parking: parking, layout: layout, appIndex: AppIndex(),
                           store: SealedFixture.stateStore(directory.appendingPathComponent("state.json")),
                           hud: HUD())
+        observations = ObservationStore(file: directory.appendingPathComponent("observations.json"),
+                                        vault: SealedFixture.vault(directory),
+                                        log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+        actions.observations = observations
         // Ids the window server lists, so the liveness sweep keeps the
         // stand-ins; any ids when it lists none, since then it keeps all.
         let listed = CGWindows.liveIDs(onScreenOnly: false).sorted()
         ids = listed.count >= 3 ? Array(listed.prefix(3)) : [71, 72, 73]
         for (index, (id, name)) in zip(ids, ["Ghostty", "Brave", "Slack"]).enumerated() {
-            model.stand(WindowModel.Window(
-                id: id, element: AXUIElementCreateApplication(990_000 + pid_t(index)), pid: 990_000 + pid_t(index),
-                appName: name, bundleID: nil, title: name,
-                frame: CGRect(x: display.bounds.minX + 40, y: display.bounds.minY + 40, width: 600, height: 400),
-                isMinimized: false, isAlive: true, lastFocused: nil, deadAt: nil))
+            model.stand(window(id, name: name, pid: 990_000 + pid_t(index)))
         }
     }
 
-    override func tearDown() {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
-        super.tearDown()
+    func window(_ id: CGWindowID, name: String, pid: pid_t) -> WindowModel.Window {
+        WindowModel.Window(
+            id: id, element: AXUIElementCreateApplication(pid), pid: pid,
+            appName: name, bundleID: nil, title: name,
+            frame: CGRect(x: display.bounds.minX + 40, y: display.bounds.minY + 40, width: 600, height: 400),
+            isMinimized: false, isAlive: true, lastFocused: nil, deadAt: nil)
     }
 
-    private var members: [CGWindowID] { layout.members(on: display.id) }
+    var members: [CGWindowID] { layout.members(on: display.id) }
+
+    func close() { try? FileManager.default.removeItem(at: directory) }
+}
+
+/// A chord phrase's undo, through the real `Actions` and layout: a letter
+/// joins the step of its own phrase's first letter and of no other.
+final class ActionsPhraseTests: XCTestCase {
+    private var world: StandInActionsWorld!
+    private var actions: Actions { world.actions }
+    private var ids: [CGWindowID] { world.ids }
+    private var members: [CGWindowID] { world.members }
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        world = try StandInActionsWorld()
+    }
+
+    override func tearDown() {
+        world?.close()
+        world = nil
+        super.tearDown()
+    }
 
     /// `lode G B` with B not there to place, lode lifted, then `lode S`:
     /// S is a phrase of its own, and one undo takes back S alone.
@@ -95,7 +119,7 @@ final class ActionsPhraseTests: XCTestCase {
 }
 
 /// Moves nothing and says every move landed.
-private final class RecordingMover: WindowMoving, @unchecked Sendable {
+final class RecordingMover: WindowMoving, @unchecked Sendable {
     func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool { true }
     func setPosition(_ window: WindowModel.Window, _ point: CGPoint) -> Bool { true }
     func raise(_ window: WindowModel.Window) {}

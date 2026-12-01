@@ -23,6 +23,7 @@ final class SettingsNavigationModelTests: XCTestCase {
     // MARK: - The graph
 
     func testEveryPlaceAndFocusIsReachedAndNoneIsADeadEnd() {
+        // graph: SettingsModel
         let graph = StateGraph<Nav, Event>.explore(from: Nav(), events: events, transition: SettingsModel.transition)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)

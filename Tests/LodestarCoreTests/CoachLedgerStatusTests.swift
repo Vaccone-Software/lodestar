@@ -44,6 +44,7 @@ final class CoachLedgerStatusTests: XCTestCase {
     // MARK: - The graph
 
     func testTheGraphReachesEveryStatusAndLeavesEach() {
+        // graph: LedgerEntry
         let graph = StateGraph<Entry.Status?, Entry.Answer>.explore(
             from: nil, events: Entry.Answer.allCases, transition: Entry.transition)
         XCTAssertTrue(graph.isComplete)

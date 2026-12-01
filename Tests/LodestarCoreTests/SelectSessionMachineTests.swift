@@ -88,4 +88,79 @@ final class SelectSessionMachineTests: XCTestCase {
             }
         }
     }
+    /// The same rule, on the real machine: a Stoic `StateMachine` running
+    /// this transition, with work in every state that has work in the app,
+    /// each piece keeping its visit's sender. Random moves from outside, and
+    /// at random a word from a sender whose visit has ended: that word
+    /// never moves the session, and the standing visit's own word does.
+    func testASenderKeptFromAnEndedVisitNeverMovesTheSession() async throws {
+        typealias Machine = StateMachine<Session.State, Session.Event>
+        final class Kept: @unchecked Sendable {
+            private let lock = NSLock()
+            private var senders: [Machine.Sender] = []
+            var count: Int { lock.withLock { senders.count } }
+            func keep(_ sender: Machine.Sender) { lock.withLock { senders.append(sender) } }
+            subscript(index: Int) -> Machine.Sender { lock.withLock { senders[index] } }
+        }
+        let worked: Set<Session.State> = [.reading, .rescanning, .relooking]
+        let outside: [Session.Event] = [.read, .letter, .fired, .close]
+        for seed in [1, 7, 42] as [UInt64] {
+            var random = seed
+            func next(_ bound: Int) -> Int {
+                random = random &* 6364136223846793005 &+ 1442695040888963407
+                return Int((random >> 33) % UInt64(bound))
+            }
+            let machine = Machine(initial: .closed, label: "test.select", historyLimit: 1_000_000) {
+                Session.transition(from: $0, on: $1)
+            }
+            let kept = Kept()
+            for state in worked {
+                machine.whileIn(state, label: "\(state)") { sender in
+                    kept.keep(sender)
+                    for await _ in AsyncStream<Never>(bufferingPolicy: .bufferingNewest(0), { _ in }) {}
+                }
+            }
+            /// After a move into a state with work, wait for that visit's
+            /// work to keep its sender: it is then the newest kept.
+            func settle(_ moves: Int, _ before: Int) async throws {
+                guard machine.history.count > moves, worked.contains(machine.state) else { return }
+                let deadline = ContinuousClock.now + .seconds(10)
+                while kept.count == before {
+                    guard ContinuousClock.now < deadline else { return XCTFail("seed \(seed): the visit's work never began") }
+                    try await Task.sleep(for: .milliseconds(1))
+                }
+            }
+            // The standing visit's sender, when it has work: the newest kept.
+            // Every one kept before it belongs to a visit that has ended.
+            var current: Int?
+            for step in 0..<1_500 {
+                let moves = machine.history.count
+                let before = kept.count
+                let ended = current ?? before
+                if ended > 0, next(3) == 0 {
+                    let state = machine.state
+                    kept[next(ended)].send(outside[next(outside.count)])
+                    XCTAssertEqual(machine.history.count, moves, "seed \(seed) step \(step): an ended visit's sender moved the session")
+                    XCTAssertEqual(machine.state, state)
+                    continue
+                }
+                if let current, next(4) == 0 {
+                    let own: Session.Event = switch machine.state {
+                    case .relooking: .looked
+                    case .rescanning: .nothingToRead
+                    default: .close
+                    }
+                    kept[current].send(own)
+                    XCTAssertEqual(machine.history.count, moves + 1, "seed \(seed) step \(step): the standing visit's own word was dropped")
+                } else {
+                    machine.send(outside[next(outside.count)])
+                }
+                try await settle(moves, before)
+                if machine.history.count > moves {
+                    current = worked.contains(machine.state) ? kept.count - 1 : nil
+                }
+            }
+            await machine.shutdown()
+        }
+    }
 }

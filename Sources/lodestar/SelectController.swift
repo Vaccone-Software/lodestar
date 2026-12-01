@@ -97,9 +97,19 @@ final class SelectController {
     /// Pixels answered: accessibility passes stop adopting and serve only
     /// as grounding for commits.
     private var ocrAdopted = false
-    /// Which sense the standing core was built from — `ax`, `ocr-fast`,
-    /// `ocr` — so an auto-fire's log line says what world it trusted.
-    private var world = "none"
+    /// Which sense the standing core was built from, so an auto-fire's log
+    /// line says what world it trusted. The raw values are the log's words.
+    enum World: String {
+        /// Nothing read yet.
+        case none
+        /// The accessibility walk.
+        case ax
+        /// The recognizer's fast pass: a sketch, a few lines short.
+        case ocrFast = "ocr-fast"
+        /// The recognizer's accurate pass: the last shape the screen takes.
+        case ocr
+    }
+    private var world = World.none
     /// The one polite ask per session, when the permission is absent.
     private var screenAccessPrompted = false
     private var focusedPid: pid_t = 0
@@ -483,7 +493,7 @@ final class SelectController {
         grounding = OCRSense.Grounding([])
         lastPassLeaves = -1
         ocrAdopted = false
-        world = "none"
+        world = .none
         capturedAt = nil
         entryTargets = []
         entryLabeled = []
@@ -579,12 +589,12 @@ final class SelectController {
             }
             return
         }
-        let settled = world == "ocr" || (world == "ax" && frozen == nil)
+        let settled = world == .ocr || (world == .ax && frozen == nil)
         let effect = core!.seed(query: core!.query + query, settled: settled)
         typedInMode += query.count
         lastMatchCount = core!.totalMatches
         if case .anchored = effect {
-            Log.info("select", ["auto": "anchor", "query": query.count, "world": world,
+            Log.info("select", ["auto": "anchor", "query": query.count, "world": world.rawValue,
                                 "pasted": true])
             if aimIfAnchored() { return }
         }
@@ -678,10 +688,10 @@ final class SelectController {
                 typedInMode += 1
             case .anchored:
                 typedInMode += 1
-                Log.info("select", ["auto": "anchor", "query": queryBefore + 1, "world": world])
+                Log.info("select", ["auto": "anchor", "query": queryBefore + 1, "world": world.rawValue])
             case .selected:
                 typedInMode += 1
-                Log.info("select", ["auto": "span", "query": queryBefore + 1, "world": world])
+                Log.info("select", ["auto": "span", "query": queryBefore + 1, "world": world.rawValue])
             case .none:
                 break
             }
@@ -1289,7 +1299,7 @@ final class SelectController {
         committedOutcome = "aimed"
         let text = unit.run.text as NSString
         let label = NSMaxRange(range) <= text.length ? text.substring(with: range) : nil
-        Log.info("select", ["outcome": "aimed", "chars": range.length, "world": world])
+        Log.info("select", ["outcome": "aimed", "chars": range.length, "world": world.rawValue])
         let frame = windowFrame
         let land: (CGRect) -> Void = { [weak self] rect in
             DispatchQueue.main.async {
@@ -1955,7 +1965,7 @@ final class SelectController {
         // the screen takes, so a query already typed that is unique there
         // lands the anchor its next keystroke would have.
         let settled = level == .accurate
-        world = settled ? "ocr" : "ocr-fast"
+        world = settled ? .ocr : .ocrFast
         var rebuilt = SelectCore(
             elements: units.enumerated().map {
                 SelectCore.Element(id: $0.offset, text: $0.element.run.text,
@@ -1967,7 +1977,7 @@ final class SelectController {
         core = rebuilt
         if case .anchored = seeded {
             Log.info("select", ["auto": "anchor", "query": (query as NSString).length,
-                                "world": world, "seeded": true])
+                                "world": world.rawValue, "seeded": true])
             if aimIfAnchored() { return }
         }
         replayPendingKeys()
@@ -2224,7 +2234,7 @@ final class SelectController {
         // sensor. With a capture in hand the accurate pass is the settled
         // world, and a tree pass — adopted a beat before the pixels land,
         // seven units where the page has fifty — commits nothing.
-        world = "ax"
+        world = .ax
         var rebuilt = SelectCore(
             elements: units.enumerated().map {
                 SelectCore.Element(id: $0.offset, text: $0.element.run.text,

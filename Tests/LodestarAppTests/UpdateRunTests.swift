@@ -185,6 +185,41 @@ final class UpdateRunTests: XCTestCase {
                                      "download 2", "stage 2 began", "stage 2 ended, wanted true"])
     }
 
+    /// The folder's clearing for a run stopped while staging is queued on
+    /// the worker at that moment, not when main next turns: held here until
+    /// the next run has staged, a clearing sent by way of main would land
+    /// after it and remove the build it staged.
+    func testTheClearingOfAStoppedRunNeverRemovesWhatTheNextRunStaged() throws {
+        let calls = Calls(), blocker = DispatchSemaphore(value: 0)
+        let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") })
+        let staged = Paths.update.appendingPathComponent("staged/lodestar.app", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
+        let stages = Mutex(0)
+        updater.stageRelease = { _, _ in
+            let count = stages.withLock { $0 += 1; return $0 }
+            if count == 1 { blocker.wait() }
+            Log.attempt("test: could not make the staged bundle") {
+                try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
+            }
+            return .staged(version: "99.1.0", bundle: staged)
+        }
+        updater.check(force: false)
+        settle("the first stage runs") { stages.withLock { $0 } == 1 }
+        // From here main is held: nothing queued on it runs until the new
+        // run has staged.
+        updater.enabled = false
+        updater.enabled = true
+        updater.check(force: false)
+        let limit = Date().addingTimeInterval(5)
+        while calls.feeds.count < 2, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        Thread.sleep(forTimeInterval: 0.1)
+        blocker.signal()
+        while stages.withLock({ $0 }) < 2 || updater.readyVersion == nil, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        XCTAssertEqual(updater.readyVersion, "99.1.0")
+        pump(0.3)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path), "the new run's staged build is where it was put")
+    }
+
     /// A stage whose run stopped takes no step it has not begun: the zip
     /// and the folder are left to the clearing queued behind it.
     func testAStageNoLongerWantedTakesNoFurtherStep() throws {

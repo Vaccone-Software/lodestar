@@ -2219,6 +2219,8 @@ final class DraftController {
         let step = Draft.Lifecycle.transition(from: from, on: event)
         lifecycle.send(event)
         guard case .to(let next, let timeout) = step else { return }
+        // A take's marks changing inside a phase leave its wait running.
+        if Draft.Lifecycle.keepsWait(from: from, to: next, on: event) { return entered(next, from: from, by: event) }
         lifecycleWait?.cancel()
         lifecycleWait = nil
         if let timeout {

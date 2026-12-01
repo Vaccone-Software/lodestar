@@ -146,6 +146,37 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 3, "and asked again")
     }
 
+    /// The watchdog runs from the ask: a microphone that comes alive late
+    /// in the wait and still never says it is listening is stopped when
+    /// the wait the start began runs out, not a whole wait after the sound.
+    func testSoundLateInTheWatchdogsWaitDoesNotPutItOff() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.clock.advance(by: DraftController.listenWatchdogSeconds - 1)
+        stage.speech.alive()
+        stage.speech.hear("a word")
+        XCTAssertEqual(stage.speech.stops, 0)
+        stage.clock.advance(by: 1)
+        XCTAssertEqual(stage.speech.stops, 1, "stopped at the watchdog's own bound")
+        XCTAssertEqual(stage.draft.speechState, .failed("the microphone did not start"))
+    }
+
+    /// The retry runs from the failure: a failed session's first signal or
+    /// word does not put the asking off.
+    func testSoundAfterAFailureDoesNotPutTheRetryOff() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.speech.fail()
+        stage.clock.advance(by: DraftController.retrySeconds[0] - 0.1)
+        stage.speech.alive()
+        stage.speech.hear("a word")
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.clock.advance(by: 0.1)
+        XCTAssertEqual(stage.speech.listens, 2, "asked again at the schedule's first wait")
+    }
+
     /// A retried session still starting is left to land: `lode .` while
     /// the line still shows the old failure does not start it over.
     func testTheDoorLeavesARetryThatIsStillStarting() {

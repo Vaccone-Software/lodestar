@@ -68,6 +68,11 @@ final class DraftLifecycleTests: XCTestCase {
         return nil
     }
 
+    private func ignored(_ transition: Transition<Life.State, Life.Event>) -> Bool {
+        if case .ignore = transition { return true }
+        return false
+    }
+
     private func isFailure(_ event: Life.Event) -> Bool {
         if case .said(let said, _) = event { return said == .failed || said == .wedged || said == .refused }
         return false
@@ -123,9 +128,31 @@ final class DraftLifecycleTests: XCTestCase {
         }
 
         // Every way into a state arms that state's own wait, and the wait
-        // moves it on.
+        // moves it on. The controller keeps the wait already running where
+        // only a take's marks changed (`keepsWait`): there the wait it keeps
+        // is the very one the state would arm.
         for edge in graph.edges {
             XCTAssertEqual(edge.timeout, wait(of: edge.to)?.after, "\(edge.from) --\(edge.event)--> \(edge.to)")
+        }
+        for state in graph.states {
+            for event in all {
+                guard case .to(let next, _) = Life.transition(from: state, on: event) else { continue }
+                let at = "\(state) --\(event)--> \(next)"
+                guard Life.keepsWait(from: state, to: next, on: event) else {
+                    // A first signal or word inside a waiting phase always
+                    // keeps its wait.
+                    if case .open(_, _, let was) = state, case .open(_, _, let now) = next,
+                       Life.wait(of: was) != nil, Life.wait(of: now) != nil {
+                        switch event {
+                        case .alive, .delivered: XCTFail("\(at) puts its wait off")
+                        default: break
+                        }
+                    }
+                    continue
+                }
+                XCTAssertEqual(wait(of: state)?.event, wait(of: next)?.event, at)
+                XCTAssertEqual(wait(of: state)?.after, wait(of: next)?.after, at)
+            }
         }
         for state in graph.states {
             guard let wait = wait(of: state) else { continue }
@@ -252,6 +279,29 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(send(.unanswered(session: session))?.after, .seconds(4))
     }
 
+    /// A session's first signal or word, while asking or failed, keeps
+    /// the watchdog or the retry it was running; a new input saying it is
+    /// listening starts the silence wait over.
+    func testMarksOnATakeKeepTheWaitRunning() {
+        let asking = Life.State.open(.speak, draft: 0, mic: .asking(Take(session: 1), attempt: 0))
+        let failed = Life.State.open(.speak, draft: 0, mic: .failed(Take(session: 1), attempt: 1))
+        for state in [asking, failed] {
+            for event in [Life.Event.alive(session: 1), .delivered(session: 1)] {
+                guard case .to(let next, _) = Life.transition(from: state, on: event) else {
+                    XCTFail("\(state) --\(event)--> marks the take"); continue
+                }
+                XCTAssertTrue(Life.keepsWait(from: state, to: next, on: event), "\(state) --\(event)-->")
+            }
+        }
+        let listening = Life.State.open(.speak, draft: 0, mic: .listening(Take(session: 1, owes: true, listened: true)))
+        guard case .to(let again, let timeout) = Life.transition(from: listening, on: .said(.listening, session: 1)) else {
+            return XCTFail("a new input listening starts the silence wait over")
+        }
+        XCTAssertEqual(again, listening)
+        XCTAssertEqual(timeout?.after, Life.duration(Life.silenceSeconds))
+        XCTAssertFalse(Life.keepsWait(from: listening, to: again, on: .said(.listening, session: 1)))
+    }
+
     // MARK: - Walks
 
     /// What a timeout or a callback could deliver: every kind of answer and
@@ -352,7 +402,9 @@ final class DraftLifecycleTests: XCTestCase {
                 switch Life.transition(from: state, on: event) {
                 case .to(let next, let timeout):
                     XCTAssertEqual(timeout?.after, wait(of: next)?.after, "seed \(seed) step \(step)")
-                    armed = timeout
+                    // The controller keeps the wait running where only a
+                    // take's marks changed.
+                    if !Life.keepsWait(from: state, to: next, on: event) { armed = timeout }
                     state = next
                 case .stay, .ignore:
                     break

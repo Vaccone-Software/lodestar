@@ -27,10 +27,11 @@ extension Draft {
     /// recognizer's callbacks are events stamped with the session's number,
     /// so one for a session already let go never moves it, and the listen
     /// watchdog and the retry schedule are the phases' waits. A wait is
-    /// armed on every entry to its phase, so a session that comes alive or
-    /// gives its first word while asking, or after a failure, is given the
-    /// whole wait again from then. A listening session that hears nothing
-    /// but zeros is said silent after its own wait.
+    /// armed on every entry to its phase, except where only the take's
+    /// marks change (`keepsWait`): a session that comes alive or gives its
+    /// first word while asking, or after a failure, keeps the wait it was
+    /// running. A listening session that hears nothing but zeros is said
+    /// silent after its own wait.
     public enum Lifecycle {
         public enum State: Hashable, Sendable {
             case closed
@@ -285,6 +286,22 @@ extension Draft {
             case .probing: probeSeconds
             case .closing: nil
             }
+        }
+
+        /// Whether the wait already running goes on across this move rather
+        /// than starting over: a session's first signal or first word only
+        /// marks its take, inside the same phase, session and attempt, and
+        /// must not put off the watchdog or the retry that phase is running.
+        /// Anything else that moves the state starts its wait afresh (a
+        /// new input saying it is listening is given the whole silence wait).
+        public static func keepsWait(from: State, to: State, on event: Event) -> Bool {
+            switch event {
+            case .alive, .delivered: break
+            default: return false
+            }
+            guard case .open(_, let before, let was) = from, case .open(_, let after, let now) = to, before == after,
+                  let running = wait(of: was), let next = wait(of: now) else { return false }
+            return running.event == next.event && running.after == next.after
         }
 
         /// The state a stage is entered as, with its wait.

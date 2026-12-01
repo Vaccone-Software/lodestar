@@ -48,7 +48,7 @@ final class CoachLedgerStatusTests: XCTestCase {
             from: nil, events: Entry.Answer.allCases, transition: Entry.transition)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)
-        XCTAssertEqual(graph.unreachable(of: [nil] + Entry.Status.allCases.map { $0 }), [])
+        XCTAssertEqual(graph.unreachable(of: [nil] + Entry.Status.known.map { $0 }), [])
         XCTAssertEqual(graph.deadEnds, [], "a fresh offer reopens any answer, and any answer closes an offer")
         XCTAssertFalse(graph.edges.contains { $0.to == .offered && $0.event != "offered" },
                        "only an offer puts an entry on offer")
@@ -88,7 +88,47 @@ final class CoachLedgerStatusTests: XCTestCase {
         for word in ["offered", "accepted", "never"] {
             let old = json.replacingOccurrences(of: #""status":"never""#, with: #""status":"\#(word)""#)
             let read = try JSONDecoder().decode(Entry.self, from: Data(old.utf8))
-            XCTAssertEqual(read.status.rawValue, word)
+            XCTAssertEqual(read.status.word, word)
+        }
+    }
+
+    // MARK: - What older builds wrote, and words this one does not know
+
+    private static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("Compatibility/observations/0.59.0/ledger.json")
+
+    /// The observations 0.59.0 (1ae1feaf) wrote, by its own encoder, when the
+    /// status was a plain string: an entry in each status. Read as the store
+    /// reads its view.
+    func testTheLedgerTheStringEraWroteStillLoads() throws {
+        let data = try Data(contentsOf: Self.fixture)
+        let read = try JSONDecoder().decode(Observations.self, from: data)
+        XCTAssertEqual(read.version, Observations.currentVersion)
+        XCTAssertEqual(read.ledger.map(\.status), [.offered, .accepted, .never])
+        XCTAssertEqual(read.ledger.first?.ignores, 1)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        XCTAssertEqual(String(data: try encoder.encode(read), encoding: .utf8),
+                       String(data: data, encoding: .utf8), "written back byte for byte")
+    }
+
+    /// A status word this build does not know (a later build's) costs
+    /// nothing: the observations load, the entry keeps its word and writes
+    /// it back, and it reads as the string did, neither answered nor on offer.
+    func testAStatusThisBuildDoesNotKnowLosesNothing() throws {
+        let text = try String(contentsOf: Self.fixture, encoding: .utf8)
+            .replacingOccurrences(of: #""status" : "never""#, with: #""status" : "parked""#)
+        let read = try JSONDecoder().decode(Observations.self, from: Data(text.utf8))
+        XCTAssertEqual(read.ledger.count, 3, "every entry loads")
+        XCTAssertEqual(read.ledger.last?.status, .other("parked"))
+        XCTAssertEqual(read.addresses, try JSONDecoder().decode(Observations.self, from: Data(contentsOf: Self.fixture)).addresses)
+        let written = try XCTUnwrap(String(data: JSONEncoder().encode(read.ledger.last), encoding: .utf8))
+        XCTAssertTrue(written.contains(#""status":"parked""#), "the word is kept")
+        // An offer moves it on offer, and an answer answers it, as for any status.
+        guard case .to(.some(.offered), _) = Entry.transition(from: .other("parked"), on: .offered),
+              case .stay = Entry.transition(from: .other("parked"), on: .ignored),
+              case .to(.some(.never), _) = Entry.transition(from: .other("parked"), on: .never) else {
+            return XCTFail("an unknown status moves as any status does")
         }
     }
 }

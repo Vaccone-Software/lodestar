@@ -408,7 +408,7 @@ public enum Coach {
                 }
             case .never:
                 trials += 1
-            case .offered:
+            case .offered, .other:
                 break
             }
         }

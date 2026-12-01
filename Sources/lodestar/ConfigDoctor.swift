@@ -1235,7 +1235,7 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("coach")
         for entry in o.ledger.sorted(by: { $0.lastOfferedWeek > $1.lastOfferedWeek })
             .prefix(10) {
-            var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status.rawValue, 10)
+            var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status.word, 10)
             line += pad("\(entry.offers) offer\(entry.offers == 1 ? "" : "s")", 10)
             // Stood its whole minute and got no answer: the one thing that
             // separates passed over from never readable, so it is worth a

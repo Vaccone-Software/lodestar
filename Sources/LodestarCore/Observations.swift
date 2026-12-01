@@ -333,10 +333,40 @@ public struct Observations: Codable, Equatable, Sendable {
             self.ignores = ignores
         }
 
-        /// Where a suggestion stands: on offer, taken, or declined. The raw
-        /// values are the words the ledger has always been written with.
-        public enum Status: String, Codable, Sendable, CaseIterable {
+        /// Where a suggestion stands: on offer, taken, or declined, saved as
+        /// the words the ledger has always been written with.
+        public enum Status: Hashable, Sendable, Codable {
             case offered, accepted, never
+            /// A word this build does not know, a later build's perhaps. When
+            /// the status was a plain string any word loaded, and one entry
+            /// must never cost the rest of the observations: it is kept as
+            /// written, saved back unchanged, and read as the string was,
+            /// neither answered nor counted on offer.
+            case other(String)
+
+            public static let known: [Status] = [.offered, .accepted, .never]
+
+            public init(word: String) {
+                self = Self.known.first { $0.word == word } ?? .other(word)
+            }
+
+            public var word: String {
+                switch self {
+                case .offered: return "offered"
+                case .accepted: return "accepted"
+                case .never: return "never"
+                case .other(let word): return word
+                }
+            }
+
+            public init(from decoder: any Decoder) throws {
+                self.init(word: try decoder.singleValueContainer().decode(String.self))
+            }
+
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(word)
+            }
         }
 
         /// What the coach recorded about a suggestion: the `action` of a

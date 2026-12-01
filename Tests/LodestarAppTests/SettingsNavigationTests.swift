@@ -60,7 +60,9 @@ final class SettingsNavigationTests: XCTestCase {
         settings.typeSearchForTesting("where do sounds live")
         XCTAssertTrue(settings.shownTextsForTesting.contains("Reading the question"))
         settings.keyForTesting("escape")
-        settings.searchForTesting("")
+        // Opened again by its key, as the hand does: the keycap's own
+        // press would start the search afresh whatever escape left.
+        settings.keyForTesting("/")
         settings.typeSearchForTesting("zqxj")
         XCTAssertFalse(settings.shownTextsForTesting.contains("Reading the question"), "nothing is being read")
         XCTAssertTrue(settings.shownTextsForTesting.contains("Nothing matches"))

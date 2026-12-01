@@ -47,6 +47,25 @@ final class DraftEndingScenarioTests: XCTestCase {
                       "words said into a committed draft land in it: \(stage.pasteboard)")
     }
 
+    /// A stop that never completes, and no second ⏎: the stopping stage's
+    /// own wait lands what the draft has, ghost included, at its bound and
+    /// not before, and the late completion lands nothing twice.
+    func testAStopThatNeverCompletesLandsAtItsBound() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("send this")
+        stage.speech.hear("and this")
+        stage.press("return")
+        stage.clock.advance(by: DraftController.landBackstopSeconds - 0.1)
+        XCTAssertTrue(stage.draft.isOpen, "still waiting for the stop")
+        stage.clock.advance(by: 0.2)
+        XCTAssertFalse(stage.draft.isOpen, "the stage's wait ran out")
+        XCTAssertEqual(stage.pasteboard, ["send this and this."])
+        stage.speech.finish()
+        XCTAssertEqual(stage.posted.map(\.key), ["v"], "landed once")
+    }
+
     // MARK: - ⏎ keeps what esc keeps
 
     /// A ghost stands while the session is not listening: the input was

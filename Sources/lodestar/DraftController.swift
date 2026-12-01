@@ -157,10 +157,9 @@ final class DraftController {
     /// Phrases still being heard again: the one running and the one
     /// waiting, and what waits for them.
     private var earPending: Int { (earRunning ? 1 : 0) + (earNext == nil ? 0 : 1) }
-    private var earWaiters: [() -> Void] = []
     /// How long ⏎ waits for the last phrase to be heard again before it
     /// lands what it has.
-    static let earWaitSeconds: TimeInterval = 1.0
+    static var earWaitSeconds: TimeInterval { Draft.Lifecycle.earSeconds }
     /// The slower, better ear that hears the run again behind the quick
     /// one, when this Mac has room for it: Parakeet hears each run in a
     /// tenth of a second and ⏎ waits for it alone; Qwen3-ASR hears the run
@@ -204,7 +203,6 @@ final class DraftController {
         let verdict: IntentChecker.Verdict?
         let seconds: Double
     }
-    private var intentWaiters: [() -> Void] = []
     /// The pass never reaches before where the hand last wrote: what was
     /// typed is the hand's.
     private var intentFloor = 0
@@ -214,7 +212,7 @@ final class DraftController {
     /// undone is never offered again.
     private var intentSent: Set<String> = []
     /// How long ⏎ waits, after the ear, for a rewrite under way.
-    static let intentWaitSeconds: TimeInterval = 0.6
+    static var intentWaitSeconds: TimeInterval { Draft.Lifecycle.intentSeconds }
     /// How long the asks this process has made took to be answered, the
     /// last twenty, in memory only. ⏎ waits for an ask under way only if
     /// this record says it can finish inside the wait: the median ask
@@ -257,7 +255,7 @@ final class DraftController {
     /// the main thread; a stub on the stage.
     var probeTarget: (pid_t, @escaping (Draft.Target) -> Void) -> Void
     /// How long ⏎ waits for that answer before pasting as it always did.
-    static let targetWaitSeconds: TimeInterval = 0.5
+    static var targetWaitSeconds: TimeInterval { Draft.Lifecycle.probeSeconds }
     /// What `p` pastes: the pasteboard's text.
     var readPasteboard: () -> String?
     /// Settled speech is activity too, for the engine's idle clock.
@@ -404,7 +402,30 @@ final class DraftController {
     func toggleKeys(_ sections: [CheatSheet.Section]) { panel.toggleKeys(sections) }
     func hideKeys() { panel.hideKeys() }
     private let speech: SpeechSession
-    private(set) var isOpen = false
+    /// Where the draft is in its life: closed, open through a door, or
+    /// landing, stage by stage (`Draft.Lifecycle`). The waits the stages
+    /// declare are armed on the draft's own clock (`lifecycleWait`), so the
+    /// scenarios turn them by hand; the machine keeps the state and its
+    /// history.
+    private let lifecycle = StateMachine<Draft.Lifecycle.State, Draft.Lifecycle.Event>(
+        initial: .closed, label: "lodestar.draft"
+    ) { state, event in
+        switch Draft.Lifecycle.transition(from: state, on: event) {
+        case .to(let next, _): .to(next)
+        case let other: other
+        }
+    }
+    /// The running stage's wait, cancelled whenever the state moves.
+    private var lifecycleWait: DispatchWorkItem?
+    var isOpen: Bool { lifecycle.state != .closed }
+    /// Between ⏎ (or esc) and the panel closing: every key is swallowed,
+    /// and nothing new is started.
+    private var isLanding: Bool {
+        if case .landing = lifecycle.state { return true }
+        return false
+    }
+    /// What the paste stage will land, worked out once as it begins.
+    private var pendingLanding: (text: String, destination: Destination?, ending: Draft.Ending)?
     private(set) var buffer = Draft.Buffer()
     private(set) var mode: Draft.Mode = .insert
     /// The editor behind normal and visual mode.
@@ -435,16 +456,12 @@ final class DraftController {
     /// and what the panel stands above (the strip's row of recents).
     private var doorWidth: CGFloat?
     private var standsAbove: CGFloat = 0
-    private var closing = false
     /// ⏎ has been waiting longer than it takes to notice: the foot says
     /// the draft is finishing, so the keys swallowed meanwhile are not a
     /// freeze.
     private var finishing = false
     private var finishingWork: DispatchWorkItem?
     static let finishingShownSeconds: TimeInterval = 0.15
-    /// What a second ⏎ runs while the first waits: the ghost settles as
-    /// seen and the draft lands with what stands.
-    private var landNow: (() -> Void)?
     /// Whether the panel shows the whole text or its last three lines:
     /// `zo` and `zc`, and the voice folds it.
     private var expanded = false
@@ -464,10 +481,6 @@ final class DraftController {
     /// with their settles come to 11.8 seconds. `SpeechStartBudgetTests`
     /// holds the arithmetic.
     static let listenWatchdogSeconds: TimeInterval = 13
-    /// The landing that runs if the recognizer never says it stopped:
-    /// while `closing` stands every key is swallowed, so a stop that
-    /// hangs would take the keyboard with it.
-    private var landBackstop: DispatchWorkItem?
     /// Drafts esc has closed that are waiting out of sight for their last
     /// words, by session number: the clipboard is written when the stop
     /// completes, or at the bound. A draft opened again meanwhile has its
@@ -482,8 +495,9 @@ final class DraftController {
     private var endings = 0
     /// How long `⏎` waits for the recognizer's last words before landing
     /// what it has. The session's own finalize is bounded at 0.7s; this
-    /// is the bound on the bound.
-    static let landBackstopSeconds: TimeInterval = 2.0
+    /// is the bound on the bound: while landing every key is swallowed, so
+    /// a stop that hangs would take the keyboard with it.
+    static var landBackstopSeconds: TimeInterval { Draft.Lifecycle.stopSeconds }
     /// Where the next final belongs when the hand cut in while words were
     /// in flight (`Draft.Reservation`): words that were still a ghost,
     /// settled on the spot as seen, which the recognizer's final replaces
@@ -766,8 +780,7 @@ final class DraftController {
 
     func open(door: Draft.Door) {
         guard !isOpen else { posture(door: door); return }
-        isOpen = true
-        closing = false
+        send(.opened(door, draft: endings))
         self.door = door
         sessionStyle = editingStyle
         buffer = Draft.Buffer()
@@ -850,8 +863,7 @@ final class DraftController {
     /// back to the strip, and neither touches the pasteboard.
     func openClip(_ clip: Clipboard.Clip, text: String, standsAbove: CGFloat) {
         guard !isOpen else { return }
-        isOpen = true
-        closing = false
+        send(.opened(.clip, draft: endings))
         door = .clip
         sessionStyle = editingStyle
         clipOrigin = (clip, text)
@@ -890,7 +902,7 @@ final class DraftController {
     /// panel, and a mute would drop the finals the stop still owes.
     func posture(door: Draft.Door) {
         guard isOpen else { open(door: door); return }
-        guard !closing else { return }
+        guard !isLanding else { return }
         // The clip door has no microphone to set: `lode .` says so, and
         // `lode ⇧.` asks for the silence it already has.
         if self.door == .clip {
@@ -1014,7 +1026,7 @@ final class DraftController {
     /// selection in the editor, which is visual mode and wakes it as any
     /// selection does.
     func pointerDown(at point: NSPoint, clicks: Int, shift: Bool) {
-        guard isOpen, !closing else { return }
+        guard isOpen, !isLanding else { return }
         pointerActs += 1
         layoutTyper.reset()
         settleGhostAsSeen()
@@ -1082,7 +1094,7 @@ final class DraftController {
     /// The pointer moved with the button down: the selection follows it,
     /// and past the text box above or below, the autoscroll takes over.
     func pointerDragged(to point: NSPoint) {
-        guard isOpen, !closing, press != nil else { return }
+        guard isOpen, !isLanding, press != nil else { return }
         dragPoint = point
         if panel.edge(atWindowPoint: point) != nil, autoscroll != nil { return }
         let hit = panel.hit(atWindowPoint: point)
@@ -1163,7 +1175,7 @@ final class DraftController {
     /// One line toward the edge the pointer is past, from where the last
     /// step left the selection.
     func autoscrollStep() {
-        guard isOpen, !closing, press != nil, let point = dragPoint,
+        guard isOpen, !isLanding, press != nil, let point = dragPoint,
               let edge = panel.edge(atWindowPoint: point), let from = dragHit else {
             stopAutoscroll()
             return
@@ -1201,7 +1213,7 @@ final class DraftController {
         inputDevice = name
         chooseInput?(name)
         refreshInputs()
-        guard isOpen, !closing, sessionStarted else { render(); return }
+        guard isOpen, !isLanding, sessionStarted else { render(); return }
         speechState = nil
         inputName = nil
         listenAgain(evenMuted: true)
@@ -1468,13 +1480,13 @@ final class DraftController {
     /// still wants it then. A failure only ever schedules: the asking is
     /// `listenAgain`, which waits for the failed session's last words.
     private func scheduleRetry(session mine: Int) {
-        guard isOpen, !closing, door != .clip, retryWork == nil else { return }
+        guard isOpen, !isLanding, door != .clip, retryWork == nil else { return }
         let wait = Self.retrySeconds[min(retries, Self.retrySeconds.count - 1)]
         retries += 1
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.retryWork = nil
-            guard self.isOpen, !self.closing, self.session == mine else { return }
+            guard self.isOpen, !self.isLanding, self.session == mine else { return }
             // Muted meanwhile: the failure stands, and `lode .` asks.
             guard self.micWanted else { self.render(); return }
             Log.info("draft", ["speech": "trying the microphone again", "attempt": self.retries])
@@ -1499,7 +1511,7 @@ final class DraftController {
         sessionStarted = false
         listening = false
         speech.stop { [weak self] in
-            guard let self, self.isOpen, !self.closing, self.session == mine, !self.sessionStarted else { return }
+            guard let self, self.isOpen, !self.isLanding, self.session == mine, !self.sessionStarted else { return }
             // Muted while the old session stopped: the door asks.
             guard self.micWanted || evenMuted else { self.render(); return }
             self.startListening()
@@ -1789,8 +1801,15 @@ final class DraftController {
         // held ⏎ would reach the app ahead of the paste and send. A second
         // ⏎, struck afresh and not repeated by a held key, lands now with
         // what stands.
-        if closing {
-            if key == "return", !shift, !repeating, !command, !option, !control, let landNow { landNow() }
+        if case .landing(let stage, let draft) = lifecycle.state {
+            if key == "return", !shift, !repeating, !command, !option, !control,
+               [.stopping, .ears, .intent].contains(stage) {
+                // The ghost lands as seen, and so does whatever the ear and
+                // the pass have not yet answered.
+                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+                Log.info("draft", ["commit": "landed by a second return"])
+                send(.landNow(draft: draft))
+            }
             return true
         }
         pasteRefused = false
@@ -2131,64 +2150,34 @@ final class DraftController {
     /// if that is still the origin, pasting anywhere else, staying on
     /// the pasteboard when there is nowhere to paste.
     func commit() {
-        guard isOpen, !closing else { return }
-        closing = true
-        if clipOrigin != nil { landClip(exit: "return", commit: true); return }
+        guard case .open(_, let draft) = lifecycle.state else { return }
+        if clipOrigin != nil {
+            send(.end(draft: draft))
+            landClip(exit: "return", commit: true)
+            return
+        }
         // The wait is named once it is long enough to be noticed.
         let showing = DispatchWorkItem { [weak self] in
-            guard let self, self.isOpen, self.closing else { return }
+            guard let self, self.isLanding else { return }
             self.finishing = true
             self.render()
         }
         finishingWork = showing
         clock.after(Self.finishingShownSeconds, showing)
-        // Every path ends in one landing, once: the waits that outlive it
-        // find it done.
-        var landedOnce = false
-        let land = { [weak self] in
-            guard !landedOnce else { return }
-            landedOnce = true
-            self?.land()
-        }
-        let finish = { [weak self] in self?.afterEars { self?.afterIntent { land() } } }
-        // A second ⏎ ends every wait: the ghost lands as seen, and so does
-        // whatever the ear and the pass have not yet answered.
-        var stopped = false
-        landNow = { [weak self] in
-            guard let self else { return }
-            if !stopped {
-                stopped = true
-                if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-            }
-            Log.info("draft", ["commit": "landed by a second return"])
-            land()
-        }
-        if sessionStarted, listening, mode == .insert, micWanted {
+        let stopping = sessionStarted && listening && mode == .insert && micWanted
+        send(.commit(draft: draft))
+        if stopping {
             // ⏎ lands when the stop completes, not on the first final: the
             // stop drains the finals the recognizer still owes before it
             // reports done, so each has settled by then. Landing on the
-            // first one left a second, outstanding, to be dropped.
-            var landed = false
+            // first one left a second, outstanding, to be dropped. The
+            // stage's own wait is the backstop for a stop that never ends.
             speech.stop { [weak self] in
-                guard let self, !landed, !stopped else { return }
-                landed = true
+                guard let self, self.lifecycle.state == .landing(.stopping, draft: draft) else { return }
                 // A ghost with no final behind it settles as what it was.
                 if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-                finish()
+                self.send(.stopped(draft: draft))
             }
-            // The recognizer's stop is bounded, but a bound that is never
-            // reached — a wedged analyzer, a task that never resumes —
-            // would leave `closing` standing and every key swallowed.
-            // Past this, the ghost lands as seen and the draft closes.
-            let backstop = DispatchWorkItem { [weak self] in
-                guard let self, !landed, !stopped else { return }
-                landed = true
-                Log.info("draft", ["commit": "landed by backstop", "ghost": !self.buffer.ghost.isEmpty])
-                if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-                finish()
-            }
-            landBackstop = backstop
-            clock.after(Self.landBackstopSeconds, backstop)
         } else {
             if sessionStarted { speech.stop {} }
             // A ghost standing between sessions (a new input not yet
@@ -2197,7 +2186,66 @@ final class DraftController {
             // or in normal mode) may yet deliver the final for those words,
             // and settling them here as well would land them twice.
             if !listening, !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
-            finish()
+            send(.stopped(draft: draft))
+        }
+    }
+
+    // MARK: - The lifecycle
+
+    private func send(_ event: Draft.Lifecycle.Event) {
+        let from = lifecycle.state
+        let step = Draft.Lifecycle.transition(from: from, on: event)
+        lifecycle.send(event)
+        guard case .to(let next, let timeout) = step else { return }
+        lifecycleWait?.cancel()
+        lifecycleWait = nil
+        if let timeout {
+            let wait = DispatchWorkItem { [weak self] in self?.send(timeout.event) }
+            lifecycleWait = wait
+            let parts = timeout.after.components
+            clock.after(Double(parts.seconds) + Double(parts.attoseconds) / 1e18, wait)
+        }
+        entered(next, by: event)
+    }
+
+    /// What entering a stage starts. Each wait it begins answers with an
+    /// event for this draft; one that has nothing to wait for answers at
+    /// once.
+    private func entered(_ state: Draft.Lifecycle.State, by event: Draft.Lifecycle.Event) {
+        guard case .landing(let stage, let draft) = state else { return }
+        switch stage {
+        case .stopping, .closing:
+            break
+        case .ears:
+            if case .timedOut(.stopping, _) = event {
+                Log.info("draft", ["commit": "landed by backstop", "ghost": !buffer.ghost.isEmpty])
+                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+            }
+            // ⏎ waits for the phrases still being heard again.
+            if earPending == 0 { send(.earsHeard(draft: draft)) }
+        case .intent:
+            // ⏎ waits for a rewrite under way, a little: only when the
+            // record of answers says it can finish inside the wait.
+            // Otherwise it lands now, and the answer, if it comes, finds
+            // the draft gone. With no record yet, it waits as it always did.
+            guard intentInFlight else { return send(.intentAnswered(draft: draft)) }
+            if let median = Self.median(intentTimes) {
+                let elapsed = intentSentAt.map { clock.now().timeIntervalSince($0) } ?? 0
+                if median - elapsed > Self.intentWaitSeconds {
+                    Log.info("draft", ["intent wait": "skipped", "median ms": Int(median * 1000),
+                                       "elapsed ms": Int(elapsed * 1000)])
+                    send(.intentAnswered(draft: draft))
+                }
+            }
+        case .probing:
+            land(draft: draft)
+        }
+        if stage == .closing, let landing = pendingLanding {
+            pendingLanding = nil
+            var target: Draft.Target?
+            if case .probed(let answer, _) = event { target = answer }
+            if case .timedOut = event { target = .unknown }
+            finishLanding(text: landing.text, destination: landing.destination, ending: landing.ending, target: target)
         }
     }
 
@@ -2274,7 +2322,7 @@ final class DraftController {
     /// The run heard again by the ear behind, from the words the quick ear
     /// left. Not once ⏎ is landing: the draft would be gone before it answers.
     private func hearRunBehind() {
-        guard !closing, let ear = backgroundEar, ear.isLoaded,
+        guard !isLanding, let ear = backgroundEar, ear.isLoaded,
               let job = runJob(for: ear, generation: backgroundGeneration + 1) else { return }
         backgroundGeneration += 1
         if backgroundRunning { backgroundNext = job } else { launchBehind(job) }
@@ -2327,9 +2375,7 @@ final class DraftController {
                 // The ear is done: the pass reads its words, and starts
                 // before ⏎'s wait for the ear lets go.
                 startIntentIfReady()
-                let waiters = earWaiters
-                earWaiters = []
-                waiters.forEach { $0() }
+                if case .landing(.ears, let draft) = lifecycle.state { send(.earsHeard(draft: draft)) }
                 // The ink dries whether or not the ear changed a word.
                 render()
             }
@@ -2447,19 +2493,6 @@ final class DraftController {
         render()
     }
 
-    /// ⏎ waits for the phrases still being heard again, at most a second.
-    private func afterEars(_ then: @escaping () -> Void) {
-        guard earPending > 0 else { then(); return }
-        var done = false
-        let go = {
-            guard !done else { return }
-            done = true
-            then()
-        }
-        earWaiters.append(go)
-        clock.after(Self.earWaitSeconds, DispatchWorkItem { go() })
-    }
-
     // MARK: - The intent pass
 
     private func resetIntent() {
@@ -2470,9 +2503,6 @@ final class DraftController {
         intentFrom = nil
         intentFloor = 0
         intentSent = []
-        let waiters = intentWaiters
-        intentWaiters = []
-        waiters.forEach { $0() }
     }
 
     /// A result landed at `from`: once the ear has heard it again, the
@@ -2507,7 +2537,7 @@ final class DraftController {
     private func startIntentIfReady() {
         // The ear behind is waited for while the draft is open (its words
         // would refuse the pass's), not once ⏎ is landing it.
-        guard intentWanted, earPending == 0, backgroundPending == 0 || closing, let intend, isOpen, settler.removesFillers,
+        guard intentWanted, earPending == 0, backgroundPending == 0 || isLanding, let intend, isOpen, settler.removesFillers,
               mode == .insert, reservation.isNone,
               let last = lastSpoken, last.range.upperBound <= buffer.count, buffer.slice(last.range) == last.text
         else { return }
@@ -2608,10 +2638,8 @@ final class DraftController {
         intentAsking = nil
         defer {
             startIntentIfReady()
-            if !intentInFlight {
-                let waiters = intentWaiters
-                intentWaiters = []
-                waiters.forEach { $0() }
+            if !intentInFlight, case .landing(.intent, let draft) = lifecycle.state {
+                send(.intentAnswered(draft: draft))
             }
             // Dry, changed or not.
             render()
@@ -2651,31 +2679,6 @@ final class DraftController {
         render()
     }
 
-    /// ⏎ waits for a rewrite under way, a little: only when the record of
-    /// answers says it can finish inside the wait. Otherwise it lands now,
-    /// and the answer, if it comes, finds the draft gone. With no record
-    /// yet, it waits as it always did.
-    private func afterIntent(_ then: @escaping () -> Void) {
-        guard intentInFlight else { then(); return }
-        if let median = Self.median(intentTimes) {
-            let elapsed = intentSentAt.map { clock.now().timeIntervalSince($0) } ?? 0
-            if median - elapsed > Self.intentWaitSeconds {
-                Log.info("draft", ["intent wait": "skipped", "median ms": Int(median * 1000),
-                                   "elapsed ms": Int(elapsed * 1000)])
-                then()
-                return
-            }
-        }
-        var done = false
-        let go = {
-            guard !done else { return }
-            done = true
-            then()
-        }
-        intentWaiters.append(go)
-        clock.after(Self.intentWaitSeconds, DispatchWorkItem { go() })
-    }
-
     static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
@@ -2683,8 +2686,9 @@ final class DraftController {
         return sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
     }
 
-    private func land() {
-        guard isOpen else { return }
+    /// The paste stage: what lands and where, and, for a plain paste into
+    /// another app, the question of what has the focus there.
+    private func land(draft: Int) {
         learnFromTheHand()
         let text = Draft.ended(buffer.text, endedBySpeech: spokenText == buffer.text)
         let destination = frontmost()
@@ -2696,19 +2700,13 @@ final class DraftController {
         // on nothing: the app may have no focused element, or a list. It is
         // asked off the main thread before the key is posted; a replace
         // goes back into the field the words came from and needs no asking.
+        pendingLanding = (text, destination, ending)
         if !text.isEmpty, ending == .paste, let pid = destination?.pid {
-            var answered = false
-            let answer: (Draft.Target) -> Void = { [weak self] target in
-                guard !answered else { return }
-                answered = true
-                self?.finishLanding(text: text, destination: destination, ending: ending, target: target)
-            }
-            probeTarget(pid, answer)
-            // An answer that never comes is an uncertain one.
-            clock.after(Self.targetWaitSeconds, DispatchWorkItem { answer(.unknown) })
+            // An answer that never comes is an uncertain one: the stage's wait.
+            probeTarget(pid) { [weak self] target in self?.send(.probed(target, draft: draft)) }
             return
         }
-        finishLanding(text: text, destination: destination, ending: ending, target: nil)
+        send(.probed(nil, draft: draft))
     }
 
     private func finishLanding(text: String, destination: Destination?, ending: Draft.Ending,
@@ -2773,8 +2771,8 @@ final class DraftController {
         if reason == "quit" {
             for mine in departing.keys.sorted() { departing[mine]?.keep() }
         }
-        guard isOpen, !closing else { return }
-        closing = true
+        guard case .open(_, let draft) = lifecycle.state else { return }
+        send(.end(draft: draft))
         learnFromTheHand()
         if clipOrigin != nil { landClip(exit: reason, commit: false); return }
         let text = buffer.text + (buffer.ghost.isEmpty ? "" : Draft.separator(after: buffer.characters, before: buffer.ghost) + buffer.ghost)
@@ -2850,16 +2848,14 @@ final class DraftController {
     private func close() {
         defer { onClosed?() }
         endings += 1
-        isOpen = false
+        send(.closed)
+        pendingLanding = nil
         finishing = false
         finishingWork?.cancel()
         finishingWork = nil
-        landNow = nil
         clipOrigin = nil
         doorWidth = nil
         standsAbove = 0
-        landBackstop?.cancel()
-        landBackstop = nil
         listenWatchdog?.cancel()
         listenWatchdog = nil
         silenceWatch?.cancel()

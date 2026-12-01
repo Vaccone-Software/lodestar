@@ -3,7 +3,7 @@ import Foundation
 extension Draft {
     /// What the app in front showed when asked what has the focus, as far
     /// as a paste is concerned.
-    public enum Target: Equatable, Sendable {
+    public enum Target: Hashable, Sendable {
         /// The app answered and positively has no focused element.
         case noFocus
         /// A focused element: its Accessibility role, and whether it

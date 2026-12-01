@@ -216,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         BrowserProfiles.observeActivations()
         BrowserProfiles.readSafariIfRunning()
+        // Every browser on this Mac, for Open in: asked off this thread.
+        InstalledBrowsers.shared.refresh()
         launchStages.enter("keys")
         // Layout first, overrides second: both layers live in Keys, and
         // the config's `keys:` stays the user's last word over either.
@@ -406,6 +408,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         webBar.config = config
         webBar.mostRecentProfile = { [weak self] in self?.mostRecentBrowserProfile() }
         webBar.recentProfile = { [weak self] browser in self?.mostRecentBrowserProfile(in: browser) }
+        webBar.performApp = { [weak self] url, bundleID, name, beside, row in
+            self?.actions.openWeb(url: url, app: bundleID, name: name, beside: beside, row: row)
+        }
+        webBar.browsers = {
+            // A browser whose profiles cannot be read right now is offered
+            // as it is, rather than as profiles that would not open.
+            let filled = BrowserProfiles.withBrowsers(WebContext())
+            return (filled.installed, filled.unreadable, filled.browserKeys)
+        }
+        webBar.refreshBrowsers = { InstalledBrowsers.shared.refresh() }
         webBar.perform = { [weak self] url, profile, beside, row in
             self?.actions.openWeb(url: url, profile: profile, beside: beside, row: row)
         }
@@ -1433,9 +1445,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         meetings.resolveWeb = { [weak self] url in
             guard let self else { return nil }
-            let context = WebContext(config: self.config,
-                                     mostRecent: self.mostRecentBrowserProfile())
-            let resolution = context.resolve(pinned: nil, routedOn: url)
+            let context = BrowserProfiles.withBrowsers(WebContext(config: self.config,
+                                                                  mostRecent: self.mostRecentBrowserProfile()))
+            // A default with no profile to open goes to the browser as a
+            // clicked link does: no profile, and the join takes that road.
+            guard case .profile(let resolution) = context.destination(pinned: nil, routedOn: url) else { return nil }
             return (resolution.profile, resolution.source.label)
         }
         meetings.setEnabled = { [weak self] enabled in self?.setMeetingsEnabled(enabled) }
@@ -1595,10 +1609,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }()
             state.browserRole = (self?.holdsBrowserRole() ?? false)
                 ? "Lodestar holds the role now." : "Your browser holds the role."
+            state.foundBrowsers = InstalledBrowsers.shared.browsers
             if case .app(let bundleID)? = self?.config.webDefault {
-                state.defaultAppName = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-                    .map { FileManager.default.displayName(atPath: $0.path)
-                        .replacingOccurrences(of: ".app", with: "") }
+                state.defaultAppName = state.foundBrowsers.first { $0.bundleID == bundleID }?.name
+                    ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+                        .map { FileManager.default.displayName(atPath: $0.path)
+                            .replacingOccurrences(of: ".app", with: "") }
             }
             var detected: [SettingsModel.DetectedProfile] = []
             for browser in Browser.allCases {
@@ -2765,6 +2781,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // reload is the one moment the world is being asked again, and the
         // doctor's ground truth below must not grade against stale caches.
         BrowserProfiles.invalidate()
+        InstalledBrowsers.shared.refresh()
         let problems = loadProblems
             + ConfigDoctor.groundTruthProblems(loaded)
             + ConfigDoctor.semanticWarnings(loaded, appIndex: appIndex)

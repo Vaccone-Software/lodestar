@@ -357,14 +357,15 @@ final class WebMenuTests: XCTestCase {
     /// there once. Nothing is written.
     func testOpenInChoosesABrowserThenAProfileOnce() {
         var menu = WebMenu()
-        let context = WebContext(profiles: ["brave:work": brave("Work"),
+        var context = WebContext(profiles: ["brave:work": brave("Work"),
                                             "safari:stevens": BrowserProfile(browser: .safari, display: "Stevens")],
                                  defaultBrowser: .browser(.brave, profileKey: nil))
+        context.browserKeys = ["com.brave.Browser": "a", "com.apple.Safari": "s"]
         menu.toggle(on: domain, in: context)
         XCTAssertEqual(menu.handle(.character("o"), in: context), .nothing)
         guard case .openIn = menu.state else { return XCTFail("\(menu.state)") }
         let browsers = menu.rendering(in: context).profiles
-        XCTAssertEqual(browsers?.items.map(\.key), ["b", "s"])
+        XCTAssertEqual(browsers?.items.map(\.key), ["a", "s"])
         XCTAssertEqual(browsers?.header, "Open in, once")
         XCTAssertNotNil(menu.rendering(in: context).options, "the row's options stay beside it")
         XCTAssertEqual(menu.handle(.character("s"), in: context), .nothing)
@@ -395,19 +396,61 @@ final class WebMenuTests: XCTestCase {
         var profiles: [String: BrowserProfile] = [:]
         for index in 1...11 { profiles["brave:p\(index)"] = brave(String(format: "P%02d", index)) }
         profiles["firefox:test"] = BrowserProfile(browser: .firefox, display: "Test")
-        let context = WebContext(profiles: profiles)
+        var context = WebContext(profiles: profiles)
+        context.browserKeys = ["com.brave.Browser": "a", "org.mozilla.firefox": "d"]
+        // Mullvad is on the Mac, but a rule has to name a profile.
+        context.installed = [InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser")]
         var menu = WebMenu()
         menu.toggle(on: domain, in: context)
         _ = menu.handle(.character("r"), in: context)
         _ = menu.handle(.tab, in: context)
-        _ = menu.handle(.character("b"), in: context)
+        XCTAssertEqual(menu.rendering(in: context).profiles?.items.map(\.title), ["Brave", "Firefox"],
+                       "no browser without profiles in a rule's list")
+        _ = menu.handle(.character("a"), in: context)
         _ = menu.handle(.character("b"), in: context)
         guard case .compose(let draft) = menu.state else { return XCTFail("\(menu.state)") }
         XCTAssertEqual(draft.profileKey, "brave:p11", "the eleventh Brave profile, on b")
         _ = menu.handle(.tab, in: context)
-        _ = menu.handle(.character("f"), in: context)
+        _ = menu.handle(.character("d"), in: context)
         _ = menu.handle(.character("1"), in: context)
         guard case .compose(let firefox) = menu.state else { return XCTFail() }
         XCTAssertEqual(firefox.profileKey, "firefox:test")
+    }
+
+    /// Open in reaches a browser with no profiles to choose: one key, and
+    /// the destination opens there as it is.
+    func testOpenInReachesABrowserWithoutProfiles() {
+        var context = WebContext(profiles: ["brave:work": brave("Work")],
+                                 defaultBrowser: .browser(.brave, profileKey: nil))
+        context.installed = [InstalledBrowser(bundleID: "com.brave.Browser", name: "Brave Browser"),
+                             InstalledBrowser(bundleID: "org.torproject.torbrowser", name: "Tor Browser")]
+        context.browserKeys = ["com.brave.Browser": "a", "org.torproject.torbrowser": "g"]
+        var menu = WebMenu()
+        menu.toggle(on: domain, in: context)
+        _ = menu.handle(.character("o"), in: context)
+        XCTAssertEqual(menu.rendering(in: context).profiles?.items.map(\.title), ["Brave", "Tor Browser"])
+        XCTAssertEqual(menu.handle(.character("g"), in: context),
+                       .openOnce(.app(bundleID: "org.torproject.torbrowser", name: "Tor Browser")))
+        XCTAssertFalse(menu.isOpen)
+    }
+
+    /// With a default no profile of which can be read, a row goes to the
+    /// browser as it is, and Open in marks it.
+    func testADefaultWithoutProfilesIsWhereRowsGo() {
+        var context = WebContext(profiles: ["brave:work": brave("Work")],
+                                 defaultBrowser: .app(bundleID: "net.mullvad.mullvadbrowser"),
+                                 mostRecent: brave("Work"))
+        context.installed = [InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser")]
+        XCTAssertEqual(context.destination(pinned: nil, routedOn: "example.com"),
+                       .app(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser"),
+                       "the Brave window you were in last does not stand in for Mullvad")
+        XCTAssertEqual(context.destination(pinned: "brave:work", routedOn: "example.com"),
+                       .profile(ProfileResolution(profile: brave("Work"), source: .pinned)), "a pin still wins")
+        var refused = WebContext(profiles: ["firefox:a": BrowserProfile(browser: .firefox, display: "A")],
+                                 defaultBrowser: .browser(.firefox, profileKey: nil))
+        refused.unreadable = [.firefox]
+        XCTAssertEqual(refused.destination(pinned: nil, routedOn: "x.com"),
+                       .app(bundleID: "org.mozilla.firefox", name: "Firefox"),
+                       "a Firefox whose profiles macOS keeps from Lodestar opens as it is")
     }
 }

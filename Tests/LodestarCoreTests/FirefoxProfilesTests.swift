@@ -193,4 +193,45 @@ final class FirefoxProfilesTests: XCTestCase {
         let directory = FirefoxProfiles.profileDirectory(lockPaths: held, known: [profile.standardizedFileURL.path])
         XCTAssertNotNil(directory, "held: \(held)")
     }
+
+    // MARK: - Zen
+
+    /// Zen keeps Firefox's layout in a folder of its own, and its first
+    /// launch writes the older profiles.ini with no profile group, two
+    /// profiles in it (measured on Zen 1.25b, 2026-11-30). Its folder names
+    /// carry spaces and parentheses.
+    func testZenListsItsProfilesFromItsOwnFolder() throws {
+        let home = try scratch()
+        let root = FirefoxProfiles.root(home: home, for: .zen)
+        XCTAssertEqual(root.lastPathComponent, "zen")
+        XCTAssertEqual(FirefoxProfiles.root(home: home).lastPathComponent, "Firefox")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try """
+        [General]
+        StartWithLastProfile=1
+        Version=2
+
+        [Profile0]
+        Name=Default (release)
+        IsRelative=1
+        Path=Profiles/9vmzu1e5.Default (release)
+
+        [Profile1]
+        Name=Default Profile
+        IsRelative=1
+        Path=Profiles/4xxlg1ft.Default Profile
+        Default=1
+
+        [Install6ED35B3CA1B5D3AF]
+        Default=Profiles/9vmzu1e5.Default (release)
+        Locked=1
+        """.write(to: root.appendingPathComponent("profiles.ini"), atomically: true, encoding: .utf8)
+        let listing = FirefoxProfiles.listing(root: root)
+        XCTAssertEqual(listing.profiles.map(\.name), ["Default (release)", "Default Profile"])
+        XCTAssertTrue(listing.profiles[1].locator.hasSuffix("/zen/Profiles/4xxlg1ft.Default Profile"),
+                      listing.profiles[1].locator)
+        XCTAssertEqual(Browser.zen.family, .firefox)
+        XCTAssertEqual(Browser(bundleID: "app.zen-browser.zen"), .zen)
+        XCTAssertEqual(BrowserProfile.parse(reference: "zen:Default Profile")?.browser, .zen)
+    }
 }

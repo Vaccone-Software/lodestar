@@ -32,6 +32,7 @@ final class HandoverFolderTests: XCTestCase {
     private func controller() -> ClipboardController {
         let controller = ClipboardController(
             store: SealedFixture.clipboardStore(parent.appendingPathComponent("clipboard")))
+        controller.frontmost = { (nil, nil) }
         controller.handover = folder
         return controller
     }

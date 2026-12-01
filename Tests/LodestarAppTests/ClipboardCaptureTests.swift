@@ -15,6 +15,7 @@ final class ClipboardCaptureTests: XCTestCase {
             .appendingPathComponent("lodestar-capture-\(UUID().uuidString)", isDirectory: true)
         store = SealedFixture.clipboardStore(directory)
         controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
     }
 
     override func tearDown() {
@@ -181,6 +182,7 @@ final class ClipboardUnfilledCopyTests: XCTestCase {
             .appendingPathComponent("lodestar-unfilled-\(UUID().uuidString)", isDirectory: true)
         store = SealedFixture.clipboardStore(directory)
         controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
     }
 
     override func tearDown() {

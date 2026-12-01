@@ -71,6 +71,21 @@ public struct ProfileResolution: Equatable {
     }
 }
 
+/// Where a destination opens: a profile, or a browser with none to choose,
+/// which is handed the link as it is.
+public enum WebDestination: Equatable {
+    case profile(ProfileResolution)
+    case app(bundleID: String, name: String)
+
+    /// The words a chip shows for it.
+    public var label: String {
+        switch self {
+        case .profile(let resolution): return resolution.profile.display
+        case .app(_, let name): return name
+        }
+    }
+}
+
 /// Everything the web bar's resolution and its ⌘K card need from the config,
 /// gathered explicitly. Smaller than `Config`, and buildable in a test
 /// without a config file.
@@ -87,6 +102,14 @@ public struct WebContext {
     public let mostRecent: BrowserProfile?
     /// Whether clicked links are ours to route at all.
     public let handlesClicks: Bool
+    /// The browsers on this Mac (`InstalledBrowser`), for Open in and for a
+    /// default that is a browser with no profiles to read.
+    public var installed: [InstalledBrowser] = []
+    /// Browsers whose profiles cannot be read right now (macOS keeps them
+    /// from Lodestar, or Safari has not been seen): opened as they are.
+    public var unreadable: Set<Browser> = []
+    /// Each browser's key on this Mac, by bundle id (`BrowserKeys`).
+    public var browserKeys: [String: Character] = [:]
 
     public init(links: [Config.WebLink] = [], routes: [String: String] = [:],
                 profiles: [String: BrowserProfile] = [:], defaultBrowser: DefaultBrowser = .unset,
@@ -108,6 +131,36 @@ public struct WebContext {
     /// Canonical references, sorted — the digit list's order, stable
     /// across opens.
     public var profileKeys: [String] { profiles.keys.sorted() }
+
+    /// Where a destination opens. A pin, a rule or a chosen default profile
+    /// names a profile, always. Otherwise the default browser decides: one
+    /// whose profiles Lodestar reads gives the profile you were last in, one
+    /// it cannot read (another browser, or one macOS keeps from Lodestar) is
+    /// handed the link as it is, rather than guessing a profile it may not
+    /// have.
+    public func destination(pinned: String?, routedOn text: String) -> WebDestination {
+        let resolved = resolve(pinned: pinned, routedOn: text)
+        switch resolved.source {
+        case .chosen, .pinned, .route, .defaultProfile:
+            return .profile(resolved)
+        case .recent, .none:
+            break
+        }
+        switch defaultBrowser {
+        case .app(let bundleID):
+            return .app(bundleID: bundleID, name: appName(bundleID))
+        case .browser(let browser, nil) where unreadable.contains(browser):
+            return .app(bundleID: browser.bundleID, name: browser.label)
+        default:
+            return .profile(resolved)
+        }
+    }
+
+    /// A browser's name as this Mac shows it.
+    public func appName(_ bundleID: String) -> String {
+        if let browser = Browser(bundleID: bundleID) { return browser.label }
+        return installed.first { $0.bundleID == bundleID }?.name ?? bundleID
+    }
 
     /// The profile a destination opens in: explicit pin, then rules (longest
     /// substring match), then the default profile, then the one you were

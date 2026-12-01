@@ -28,15 +28,28 @@ final class OnMainAfterTests: XCTestCase {
     /// The wait ends while the main thread is busy, and the main thread
     /// cancels before it gets to the task: the work must not run, as a
     /// cancelled work item already sitting in the main queue did not.
+    ///
+    /// On a test clock, woken from off the main thread while this turn holds
+    /// it, so the wait is over and the rest of the task is queued behind this
+    /// turn when the cancel comes, however slow the Mac is. It once ran on
+    /// real time, a 20 ms timer against five yields: on a loaded desk (the
+    /// 0.60.0 ship's suite took 810 s) the yields took longer than the timer,
+    /// the work ran before the test cancelled, and the test failed with
+    /// nothing wrong in the code.
     func testACancelAfterTheWaitEndedButBeforeMainRanItRunsNothing() async {
         let ran = Mutex(false)
-        let task = onMain(after: .milliseconds(20)) { ran.withLock { $0 = true } }
-        // Let the task start its wait (it starts on the main actor, so only
-        // once this turn gives it up), then hold the main thread past the
-        // delay, so the wait is over and the rest of the task is queued
-        // behind this turn when the cancel comes.
-        await startedWaiting()
-        usleep(150_000)
+        let clock = TestClock()
+        let task = onMain(after: .milliseconds(20), clock: clock.erased) { ran.withLock { $0 = true } }
+        await clock.waitForSleepers(count: 1)
+        // The wait ends off the main thread, which this turn keeps: the
+        // task's rest can only queue behind it.
+        let woken = DispatchSemaphore(value: 0)
+        Task.detached {
+            await clock.advance(by: .milliseconds(20))
+            woken.signal()
+        }
+        woken.wait()
+        XCTAssertEqual(clock.sleeperCount, 0, "the wait is over")
         task.cancel()
         await task.value
         XCTAssertFalse(ran.withLock { $0 }, "a cancelled timer ran its work")

@@ -393,6 +393,7 @@ final class ClipboardBenchTests: XCTestCase {
 
     private func capture(store: ClipboardStore, reps: Int) throws {
         let controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         let board = SystemEvents.pasteboard
         controller.pasteboard = board
         var serial = 0
@@ -503,6 +504,7 @@ final class ClipboardBenchTests: XCTestCase {
     private func paste(store: ClipboardStore, reps: Int) throws {
         var rng = SplitMix(state: 5)
         let controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         // The test run's own board, never the general one.
         controller.pasteboard = SystemEvents.pasteboard
         controller.postPaste = {}

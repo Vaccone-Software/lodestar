@@ -1,13 +1,72 @@
 import Foundation
 
-/// Choosing a profile in two steps: the browser, then one of its profiles.
+/// A browser on this Mac, found the way macOS's own Default web browser
+/// list finds them: an app LaunchServices says opens both https links and
+/// HTML (measured 2026-11-30: the list in System Settings is exactly that
+/// set, an Electron app such as T3 Code among them). Apple documents no rule
+/// and vets none of it, so a browser here is what the app declares.
+public struct InstalledBrowser: Equatable, Sendable {
+    public let bundleID: String
+    /// The app's name as Finder shows it, `.app` dropped.
+    public let name: String
+
+    public init(bundleID: String, name: String) {
+        self.bundleID = bundleID
+        self.name = name
+    }
+
+    /// The browser, when it is one whose profiles Lodestar can read.
+    public var browser: Browser? { Browser(bundleID: bundleID) }
+}
+
+/// A browser's key on the picker's first step: the home row, then the rows
+/// above and below, given to a browser the first time it is seen and kept
+/// (the shell remembers them), so a key never moves when another browser is
+/// installed. Not a mnemonic: a name's first letter collides as soon as two
+/// browsers share it, and the home row is where the hand already is.
+public enum BrowserKeys {
+    public static let order: [Character] = Array("asdfghjklqwertyuiopzxcvbnm")
+
+    /// `existing` with a key for every one of `bundleIDs` that has none yet,
+    /// each the first not taken, in the order given. A key once given is
+    /// never taken back, even from a browser no longer installed, so the
+    /// browser keeps it when it returns.
+    /// The order new keys are given in: the browsers whose profiles
+    /// Lodestar reads, in their own order, then every other by name.
+    public static func rankOrder(_ browsers: [InstalledBrowser]) -> [String] {
+        let rank: (InstalledBrowser) -> Int = { found in
+            found.browser.flatMap { Browser.allCases.firstIndex(of: $0) } ?? Browser.allCases.count
+        }
+        return browsers
+            .sorted { (rank($0), $0.name.lowercased()) < (rank($1), $1.name.lowercased()) }
+            .map(\.bundleID)
+    }
+
+    public static func assign(_ existing: [String: Character], to bundleIDs: [String]) -> [String: Character] {
+        var keys = existing
+        var taken = Set(keys.values)
+        for id in bundleIDs where keys[id] == nil {
+            guard let free = order.first(where: { !taken.contains($0) }) else { break }
+            keys[id] = free
+            taken.insert(free)
+        }
+        return keys
+    }
+}
+
+/// Choosing where a link opens in two steps: the browser, then one of its
+/// profiles.
 ///
 /// One flat list ran out of keys at nine, and a Mac with Brave, Safari and
 /// Firefox has more profiles than that; past nine they could not be reached
-/// at all. Split by browser, each list is short, and both steps are keys the
-/// hand keeps: a browser's letter is the same on every Mac (b Brave, c
-/// Chrome, e Edge, f Firefox, s Safari), and a profile's key is its place in
-/// its browser's own list. The default browser comes first and takes ⏎.
+/// at all. Split by browser, each list is short. A browser's key is the one
+/// it was given on this Mac (`BrowserKeys`), and a profile's key is its place
+/// in its browser's own list. The default browser comes first and takes ⏎.
+///
+/// Open in also lists browsers whose profiles Lodestar cannot read (Mullvad,
+/// Tor, a browser whose profiles macOS keeps from Lodestar): choosing one is
+/// choosing it, at once, and the link opens there as it is. A rule or a pin
+/// has to name a profile, so their pickers never list those.
 ///
 /// A state machine with no AppKit in it: the card above translates keys and
 /// draws what `rendering` returns.
@@ -30,6 +89,9 @@ public struct ProfilePicker: Equatable {
         case inherit
         /// The profile last used in this browser (`Blank.lastUsed`).
         case lastUsed(Browser)
+        /// A browser with no profiles to choose, by bundle id: the link
+        /// opens in it as it is.
+        case app(String)
     }
 
     public enum Stage: Equatable {
@@ -54,14 +116,21 @@ public struct ProfilePicker: Equatable {
         case chose(Choice)
     }
 
-    /// One browser and its profiles, the default browser first.
+    /// One browser: its profiles, or none (an app).
     public struct Shelf: Equatable {
-        public let browser: Browser
-        /// Canonical reference → profile, in the list's order.
+        public let bundleID: String
+        public let name: String
+        /// The browser, for a shelf of profiles; nil for an app.
+        public let browser: Browser?
+        /// Canonical reference → profile, in the list's order; empty for an app.
         public let profiles: [(key: String, profile: BrowserProfile)]
+        public let key: Character?
+
+        public var isApp: Bool { browser == nil }
 
         public static func == (lhs: Shelf, rhs: Shelf) -> Bool {
-            lhs.browser == rhs.browser && lhs.profiles.map(\.key) == rhs.profiles.map(\.key)
+            lhs.bundleID == rhs.bundleID && lhs.key == rhs.key && lhs.browser == rhs.browser
+                && lhs.profiles.map(\.key) == rhs.profiles.map(\.key)
         }
     }
 
@@ -82,58 +151,79 @@ public struct ProfilePicker: Equatable {
     /// The keys a profile takes, in order: digits first, then letters.
     public static let profileKeys: [Character] = Array("123456789abcdefghijklmnopqrstuvwxyz")
 
-    /// The browser's own key, the same on every Mac.
-    public static func key(of browser: Browser) -> Character {
-        switch browser {
-        case .brave: return "b"
-        case .chrome: return "c"
-        case .edge: return "e"
-        case .firefox: return "f"
-        case .safari: return "s"
-        }
-    }
-
     public private(set) var stage: Stage
     public let shelves: [Shelf]
     public let blank: Blank
-    /// The default browser, which ⏎ takes on the first step.
-    public let defaultBrowser: Browser?
+    /// The default browser's bundle id, which ⏎ takes on the first step.
+    public let defaultBundleID: String?
     /// What is chosen now, to mark it in the lists.
     public let current: Choice?
     /// What Inherit resolves to today.
     public let inheritDetail: String?
 
-    /// Every browser with at least one profile, the default first, then in
-    /// a fixed order; each browser's profiles by name.
-    public init(profiles: [String: BrowserProfile], defaultBrowser: Browser?,
-                blank: Blank, current: Choice? = nil, inheritDetail: String? = nil) {
+    /// - Parameters:
+    ///   - profiles: every profile Lodestar knows, by canonical reference.
+    ///   - apps: the browsers on this Mac, for Open in; empty where a
+    ///     profile must be chosen.
+    ///   - unreadable: browsers whose profiles cannot be read right now;
+    ///     their profiles are not offered, and the browser is an app.
+    ///   - keys: each browser's key on this Mac, by bundle id.
+    public init(profiles: [String: BrowserProfile], apps: [InstalledBrowser] = [],
+                unreadable: Set<Browser> = [], defaultBundleID: String?,
+                keys: [String: Character] = [:], blank: Blank, current: Choice? = nil,
+                inheritDetail: String? = nil) {
         var shelves: [Shelf] = []
-        for browser in Browser.allCases {
+        var profileShelves = Set<String>()
+        for browser in Browser.allCases where !unreadable.contains(browser) {
             let listed = profiles
                 .filter { $0.value.browser == browser }
                 .sorted { ($0.value.display.lowercased(), $0.key) < ($1.value.display.lowercased(), $1.key) }
                 .map { (key: $0.key, profile: $0.value) }
             guard !listed.isEmpty else { continue }
-            shelves.append(Shelf(browser: browser, profiles: listed))
+            shelves.append(Shelf(bundleID: browser.bundleID, name: browser.label, browser: browser,
+                                 profiles: listed, key: nil))
+            profileShelves.insert(browser.bundleID)
         }
-        if let defaultBrowser, let index = shelves.firstIndex(where: { $0.browser == defaultBrowser }) {
+        for app in apps.sorted(by: { $0.name.lowercased() < $1.name.lowercased() })
+        where !profileShelves.contains(app.bundleID) && !shelves.contains(where: { $0.bundleID == app.bundleID }) {
+            shelves.append(Shelf(bundleID: app.bundleID, name: app.browser?.label ?? app.name,
+                                 browser: nil, profiles: [], key: nil))
+        }
+        if let defaultBundleID, let index = shelves.firstIndex(where: { $0.bundleID == defaultBundleID }) {
             shelves.insert(shelves.remove(at: index), at: 0)
         }
-        self.shelves = shelves
+        // A browser this Mac has not given a key yet takes the next free one
+        // in the order the shell gives them (the browsers Lodestar reads, in
+        // their own order, then the rest by name), so the key shown now is
+        // the key it keeps.
+        let given = BrowserKeys.assign(keys, to: BrowserKeys.rankOrder(shelves.map {
+            InstalledBrowser(bundleID: $0.bundleID, name: $0.name)
+        }))
+        self.shelves = shelves.map {
+            Shelf(bundleID: $0.bundleID, name: $0.name, browser: $0.browser, profiles: $0.profiles,
+                  key: given[$0.bundleID])
+        }
         self.blank = blank
-        self.defaultBrowser = defaultBrowser
+        self.defaultBundleID = defaultBundleID
         self.current = current
         self.inheritDetail = inheritDetail
-        // With one browser there is nothing to choose between: its
-        // profiles are the first thing shown.
-        stage = shelves.count == 1 ? .profiles(shelves[0].browser) : .browsers
+        // With one browser and nothing else there is nothing to choose
+        // between: its profiles are the first thing shown.
+        if self.shelves.count == 1, let only = self.shelves.first?.browser {
+            stage = .profiles(only)
+        } else {
+            stage = .browsers
+        }
     }
 
     public var isEmpty: Bool { shelves.isEmpty }
 
-    /// The browser ⏎ takes on the first step.
-    private var enterBrowser: Browser? {
-        shelves.first.map(\.browser)
+    /// What choosing a shelf does: an app is chosen, a browser shows its
+    /// profiles.
+    private mutating func take(_ shelf: Shelf) -> Outcome {
+        guard let browser = shelf.browser else { return .chose(.app(shelf.bundleID)) }
+        stage = .profiles(browser)
+        return .stay
     }
 
     public mutating func handle(_ key: Key) -> Outcome {
@@ -145,16 +235,13 @@ public struct ProfilePicker: Equatable {
             case .delete:
                 return .stay
             case .enter:
-                if let browser = enterBrowser { stage = .profiles(browser) }
-                return .stay
+                guard let first = shelves.first else { return .stay }
+                return take(first)
             case .character(let typed):
                 let lowered = Character(typed.lowercased())
                 if lowered == "0", blank == .inherit { return .chose(.inherit) }
-                guard let shelf = shelves.first(where: { Self.key(of: $0.browser) == lowered }) else {
-                    return .stay
-                }
-                stage = .profiles(shelf.browser)
-                return .stay
+                guard let shelf = shelves.first(where: { $0.key == lowered }) else { return .stay }
+                return take(shelf)
             }
         case .profiles(let browser):
             switch key {
@@ -189,13 +276,18 @@ public struct ProfilePicker: Equatable {
                                   selected: current == .inherit))
             }
             for (index, shelf) in shelves.enumerated() {
-                let count = shelf.profiles.count == 1 ? "1 profile" : "\(shelf.profiles.count) profiles"
-                let isDefault = shelf.browser == defaultBrowser || (defaultBrowser == nil && index == 0)
-                items.append(Item(key: String(Self.key(of: shelf.browser)), title: shelf.browser.label,
-                                  detail: isDefault ? "default · \(count)" : count,
-                                  selected: chosenBrowser == shelf.browser))
+                let isDefault = shelf.bundleID == defaultBundleID || (defaultBundleID == nil && index == 0)
+                var detail: String?
+                if !shelf.isApp {
+                    detail = shelf.profiles.count == 1 ? "1 profile" : "\(shelf.profiles.count) profiles"
+                }
+                if isDefault { detail = detail.map { "default · \($0)" } ?? "default" }
+                let selected = shelf.isApp ? current == .app(shelf.bundleID) : chosenBrowser == shelf.browser
+                items.append(Item(key: shelf.key.map(String.init) ?? "", title: shelf.name, detail: detail,
+                                  selected: selected))
             }
-            return Rendering(header: header, items: items, footer: "⏎ \(enterBrowser?.label ?? "")    esc back")
+            return Rendering(header: header, items: items,
+                             footer: "⏎ \(shelves.first?.name ?? "")    esc back")
         case .profiles(let browser):
             var items: [Item] = []
             switch blank {

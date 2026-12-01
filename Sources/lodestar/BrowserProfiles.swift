@@ -50,12 +50,32 @@ enum BrowserProfiles {
     /// Browsers group: a refusal is the one a person can fix, and Settings
     /// is where they look.
     static func access() -> [SettingsModel.BrowserAccess] {
-        Browser.allCases.compactMap { browser in
-            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil else {
-                return nil
-            }
+        // The found browsers, asked off the main thread; LaunchServices
+        // itself only before the first answer has come.
+        let found = InstalledBrowsers.shared.browsers
+        return Browser.allCases.compactMap { browser in
+            let installed = found.isEmpty
+                ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil
+                : found.contains { $0.bundleID == browser.bundleID }
+            guard installed else { return nil }
             return SettingsModel.BrowserAccess(browser: browser, listing: listing(for: browser))
         }
+    }
+
+    /// A context told what this Mac has: every browser found, those whose
+    /// profiles cannot be read right now, and each one's key. Ask, the
+    /// control verb and a meeting's join all decide from the same answer, so
+    /// one url lands in one place however it was asked for.
+    static func withBrowsers(_ context: WebContext) -> WebContext {
+        var context = context
+        let installed = InstalledBrowsers.shared.browsers
+        context.installed = installed
+        context.unreadable = Set(installed.compactMap(\.browser).filter {
+            if case .profiles = listing(for: $0) { return false }
+            return true
+        })
+        context.browserKeys = InstalledBrowsers.shared.browserKeys
+        return context
     }
 
     /// What the browser lists right now.
@@ -91,7 +111,7 @@ enum BrowserProfiles {
             return .chromium(localState: Paths.userHome
                 .appendingPathComponent("Library/Application Support/\(subpath)"))
         case .firefox:
-            return FirefoxProfiles.listing(root: FirefoxProfiles.root(home: Paths.userHome))
+            return FirefoxProfiles.listing(root: FirefoxProfiles.root(home: Paths.userHome, for: browser))
         case .safari:
             return SafariDriver.shared.listing()
         }
@@ -187,7 +207,7 @@ enum BrowserProfiles {
                 == profile.display.lowercased()
         case .firefox:
             guard let directory = locator(for: profile) else { return false }
-            return FirefoxLocks.directory(of: window.pid) == directory
+            return FirefoxLocks.directory(of: window.pid, browser: profile.browser) == directory
         }
     }
 
@@ -293,12 +313,15 @@ enum FirefoxLocks {
         missed = [:]
     }
 
-    static func directory(of pid: pid_t) -> String? {
+    /// The listed profile of `browser` that this process holds: Firefox's
+    /// and Zen's lists are their own, so a Zen process is only ever matched
+    /// against Zen's profiles.
+    static func directory(of pid: pid_t, browser: Browser) -> String? {
         let started = SystemProcesses().identity(of: pid)?.started
         if let hit = held[pid], hit.started == started { return hit.directory }
         let now = Ambient.current.clock.now
         if let at = missed[pid], at.duration(to: now) < missPatience { return nil }
-        let known = Set(BrowserProfiles.listing(for: .firefox).profiles.map(\.locator))
+        let known = Set(BrowserProfiles.listing(for: browser).profiles.map(\.locator))
         guard !known.isEmpty,
               let directory = FirefoxProfiles.profileDirectory(lockPaths: FirefoxProfiles.lockPaths(pid: pid),
                                                                known: known) else {

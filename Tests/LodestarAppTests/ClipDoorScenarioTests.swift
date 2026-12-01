@@ -680,6 +680,7 @@ final class ClipboardStoreEditTests: XCTestCase {
     /// a file on disk no index named. Quit writes it and waits.
     func testQuitWritesTheIndexItHasNotSavedYet() {
         let controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         let data = Data("copied just before quit".utf8)
         let id = ClipboardStore.identity(for: data)
         store.record(id: id, kind: .text, items: [.init(plain: data, natives: [])],

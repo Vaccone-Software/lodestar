@@ -256,6 +256,8 @@ public enum SettingsModel {
         /// `web.default`'s app by its human name, when it is a browser
         /// Lodestar cannot address (`Arc`).
         public var defaultAppName: String?
+        /// Every browser on this Mac (the Default web browser list's rule).
+        public var foundBrowsers: [InstalledBrowser] = []
         /// Every profile the installed browsers actually have.
         public var detectedProfiles: [DetectedProfile]
         /// What reading each installed browser's profiles came to.
@@ -356,13 +358,23 @@ public enum SettingsModel {
             options.append(browser.rawValue)
             labels.append(browser.label)
         }
+        // Every other browser on this Mac, by name: links open in it as
+        // they are, with no profiles to choose.
+        for found in machine.foundBrowsers.sorted(by: { $0.name.lowercased() < $1.name.lowercased() })
+        where found.browser == nil && !options.contains(found.bundleID) {
+            options.append(found.bundleID)
+            labels.append(found.name)
+        }
         switch config.webDefault {
         case .browser(let browser, _) where !installed.contains(browser):
             options.append(browser.rawValue)
             labels.append("\(browser.label) (not installed)")
-        case .app(let bundleID):
+        case .app(let bundleID) where !options.contains(bundleID):
+            // Installed but outside the found list (it opens links but not
+            // pages, or lives elsewhere): its name. Not on the Mac at all:
+            // said so.
             options.append(bundleID)
-            labels.append("\(machine.defaultAppName ?? bundleID) · links only")
+            labels.append(machine.defaultAppName ?? "\(bundleID) (not installed)")
         default:
             break
         }
@@ -409,7 +421,7 @@ public enum SettingsModel {
         case .app(let bundleID):
             profileRow = Row(title: "Default profile",
                              control: .readout("None", sub: nil),
-                             detail: "\(machine.defaultAppName ?? bundleID) has no profiles Lodestar can read",
+                             detail: "\(machine.defaultAppName ?? bundleID) has no profiles Lodestar can read. Links open in it as they are",
                              group: "Default", problem: problem)
         case .unset:
             profileRow = Row(title: "Default profile",
@@ -1046,7 +1058,7 @@ public enum SettingsModel {
         "Keep": "clipboard copy paste history clips",
         "Speak": "dictation draft voice microphone mic speech vim editing style keys",
         "Operate": "click hints scroll select commands menus interactions screen recording",
-        "Routing": "web browser default ask open in links routes rules profile profiles search engine calendar meeting meetings join zoom safari firefox brave chrome edge",
+        "Routing": "web browser default ask open in links routes rules profile profiles search engine calendar meeting meetings join zoom safari firefox zen brave chrome edge mullvad tor",
         "Input": "keyboard mouse wheel scroll reverse direction lode trigger remap keycode",
         "Wellbeing": "observations coach health logbook privacy data delete record reduce loud audio headphones volume hearing ears walk break stand",
     ]

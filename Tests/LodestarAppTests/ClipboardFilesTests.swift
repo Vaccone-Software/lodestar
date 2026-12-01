@@ -53,6 +53,7 @@ final class ClipboardFilesTests: XCTestCase {
         try? FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
         store = SealedFixture.clipboardStore(directory.appendingPathComponent("history", isDirectory: true))
         controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         // A paste goes to the sealed test board, never to the one in use.
         controller.pasteboard = board
         // Secure input is the machine's, not the test's: a locked screen
@@ -742,6 +743,7 @@ final class ClipboardFilesTests: XCTestCase {
             store.close()
             store = SealedFixture.clipboardStore(directory.appendingPathComponent("planned", isDirectory: true))
             controller = ClipboardController(store: store)
+            controller.frontmost = { (nil, nil) }
             controller.pasteboard = board
             controller.secureInput = { false }
             let gone = try make("gone.txt")

@@ -258,6 +258,7 @@ final class PasteboardReaderTests: XCTestCase {
             let (controller, store) = await MainActor.run { () -> (ClipboardController, ClipboardStore) in
                 let store = SealedFixture.clipboardStore(directory)
                 let controller = ClipboardController(store: store)
+                controller.frontmost = { (nil, nil) }
                 controller.reader = reader
                 SystemEvents.pasteboard.clearContents()
                 SystemEvents.pasteboard.setString("read by the service", forType: .string)
@@ -302,6 +303,7 @@ final class PasteboardReaderTests: XCTestCase {
         let store = SealedFixture.clipboardStore(directory)
         defer { store.close() }
         let controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         let held = HeldReader()
         controller.reader = held
         let board = SystemEvents.pasteboard

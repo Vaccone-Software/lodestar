@@ -61,4 +61,28 @@ final class WebBarChipTests: XCTestCase {
         XCTAssertTrue(ProfileResolution.Source.recent.isInferred)
         XCTAssertFalse(ProfileResolution.Source.route("x").isInferred)
     }
+
+    /// A default with no profiles to read: every row goes to it as it is,
+    /// the field names it, and no row repeats it.
+    func testADefaultWithoutProfilesIsWhereEveryRowGoes() {
+        let json = """
+        { "web": { "routes": { "github.com": "brave:Work" }, "default": "net.mullvad.mullvadbrowser" } }
+        """
+        var problems: [String] = []
+        let config = Config.build(from: (try? Json.parse(json)) ?? [:], problems: &problems)
+        XCTAssertEqual(problems, [])
+        let bar = WebBarController()
+        bar.config = config
+        bar.browsers = {
+            ([InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser")], [], [:])
+        }
+        let shown = WebBarController.preview(bar: bar, query: "example.com")
+        defer { shown.hide() }
+        XCTAssertEqual(shown.shownInferred, "Mullvad Browser")
+        XCTAssertEqual(shown.shownSources, ["app", "app"])
+        XCTAssertEqual(shown.shownExceptions, [false, false])
+        let routed = WebBarController.preview(bar: bar, query: "github.com/x")
+        XCTAssertEqual(routed.shownSources, ["route", "route"], "a rule still names its profile")
+        XCTAssertEqual(routed.shownExceptions, [true, true], "and says so, since it is not where the field points")
+    }
 }

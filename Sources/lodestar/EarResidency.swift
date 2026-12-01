@@ -38,9 +38,10 @@ enum EarResidency: Lifecycle {
         /// a warning too.
         var modelPressed = false
 
-        /// A memory signal waits: a dictation never loses its ear
-        /// mid-sentence to a signal that may have passed.
-        var busy: Bool { draft || loading != nil }
+        /// Something hears with the ears or loads them, so a memory signal
+        /// waits: neither a dictation nor a phrase loses its ear mid-sentence
+        /// to a signal that may have passed.
+        var busy: Bool { draft || loading != nil || phrases > 0 }
     }
 
     enum Event: Hashable, Sendable, Codable {
@@ -84,23 +85,26 @@ enum EarResidency: Lifecycle {
         var next = state
         var effects: [Effect] = []
 
+        // Called only with no draft open. What a phrase outside the draft
+        // hears with, or a load is bringing in, is not let go under it: the
+        // signal stays held, and is answered when the phrase or the load is
+        // over.
+        func held() -> Bool { next.loading != nil || next.phrases > 0 }
         // The ear behind goes with the language model: it is a gigabyte or
         // more, and the quick ear still hears. The model's idle span is left
-        // to run: it finds nothing to do. Under a load the model goes now
-        // (its lane waits the load out) and the ear behind, which the load
-        // may be bringing in, once the load is over: the signal stays held
-        // until then.
+        // to run: it finds nothing to do. The model goes at once (no phrase
+        // uses it, and its lane waits a load out); the ear behind once
+        // nothing holds it.
         func letModelGo() {
             effects.append(.releaseModel)
-            next.modelPressed = next.loading != nil
-            if next.loading == nil { effects.append(.unloadBehind) }
+            next.modelPressed = held()
+            if !next.modelPressed { effects.append(.unloadBehind) }
         }
         // Critical: the live recognizer too. The next draft hears with
-        // Apple's while it warms again. Under a load, nothing is unloaded:
-        // the signal stays held, and is answered when the load is over.
+        // Apple's while it warms again.
         func letGo() {
-            next.pressed = next.loading != nil
-            if next.loading == nil { effects += [.keepEars, .unloadEars, .unloadLive] }
+            next.pressed = held()
+            if !next.pressed { effects += [.keepEars, .unloadEars, .unloadLive] }
         }
 
         switch event {
@@ -137,6 +141,7 @@ enum EarResidency: Lifecycle {
             next.phrases -= 1
             guard !state.draft, next.phrases == 0 else { break }
             // As when a draft closes; the language model's span is not touched.
+            if state.modelPressed { letModelGo() }
             if state.pressed { letGo() } else { effects.append(.restEars) }
         case .loadEnded(let loaded):
             guard let load = state.loading else { return .invalid("a load ended that never began") }
@@ -153,12 +158,14 @@ enum EarResidency: Lifecycle {
             }
             // Memory ran short while it loaded, and nothing is using what it
             // brought.
-            if state.pressed, !state.draft, state.phrases == 0 { letGo() }
-            if state.modelPressed, !state.draft { letModelGo() }
+            if !state.draft, state.phrases == 0 {
+                if state.modelPressed { letModelGo() }
+                if state.pressed { letGo() }
+            }
         case .warning:
-            if state.busy { next.modelPressed = true } else { letModelGo() }
+            if state.draft { next.modelPressed = true } else { letModelGo() }
         case .critical:
-            if state.busy {
+            if state.draft {
                 next.pressed = true
                 next.modelPressed = true
             } else {

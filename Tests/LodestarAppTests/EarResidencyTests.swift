@@ -180,10 +180,11 @@ final class EarResidencyTests: XCTestCase {
         let idle = !state.draft && state.phrases == 0 && state.loading == nil
         if idle, host.earsIn, !host.counting { return "the ears are kept with no idle span" }
         if idle, host.owedEars { return "critical memory left the ears in" }
-        if !state.draft, state.loading == nil, host.owedModel || host.owedBehind {
-            return "a memory signal left the language model or the ear behind in"
-        }
+        if idle, host.owedBehind { return "a memory signal left the ear behind in" }
+        if !state.draft, state.loading == nil, host.owedModel { return "a memory signal left the language model in" }
         if effects.contains(.loadModel), !state.draft { return "the language model was asked for with no draft open" }
+        let unloads = effects.contains(.unloadEars) || effects.contains(.unloadBehind) || effects.contains(.unloadLive)
+        if unloads, state.draft || state.phrases > 0 { return "an ear was let go while a draft or a phrase heard with it" }
         return nil
     }
 
@@ -217,6 +218,22 @@ final class EarResidencyTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// A phrase outside the draft loads the ear behind, and a warning comes
+    /// while it loads: the ear the phrase waited for is not let go before
+    /// the phrase is heard with it, and goes once the phrase ends.
+    func testAWarningDuringAPhrasesLoadWaitsForThePhrase() {
+        var state = Ears.State()
+        var host = Host()
+        for event: Ears.Event in [.phraseBegan(cold: true), .warning, .loadEnded(loaded: true), .phraseEnded] {
+            guard let (next, effects) = step(state, event) else { return XCTFail("\(event) was not taken") }
+            host.heard(event)
+            effects.forEach { host.did($0) }
+            state = next
+            XCTAssertNil(wrong(state, host, effects), "after \(event)")
+        }
+        XCTAssertFalse(host.owedBehind || host.owedModel, "answered once the phrase ended")
     }
 
     /// The walk the audit traced, by hand.
@@ -275,9 +292,8 @@ final class EarResidencyTests: XCTestCase {
     }
 
     /// The states the residency can be in: a memory signal is held only
-    /// while something uses the ears or loads them (a phrase outside the
-    /// draft does not hold off a warning, nor a critical signal, but one
-    /// held for a load waits for its phrases to end).
+    /// while a draft, a phrase or a load holds the ears, and a critical
+    /// signal held is a warning held too.
     private static var declared: Set<Ears.State> {
         var states: Set<Ears.State> = []
         for draft in [false, true] {
@@ -287,8 +303,8 @@ final class EarResidencyTests: XCTestCase {
                         for modelPressed in [false, true] {
                             let state = Ears.State(draft: draft, phrases: phrases, loading: loading,
                                                    pressed: pressed, modelPressed: modelPressed)
-                            if modelPressed, !state.busy { continue }
-                            if pressed, !state.busy, phrases == 0 { continue }
+                            if pressed, !modelPressed { continue }
+                            if pressed || modelPressed, !state.busy { continue }
                             states.insert(state)
                         }
                     }

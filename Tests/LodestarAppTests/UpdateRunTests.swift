@@ -1,0 +1,195 @@
+import Foundation
+import Synchronization
+import XCTest
+@testable import lodestar
+@testable import LodestarCore
+
+/// The update run in this process, driven through its seams: a feed, a
+/// download, staging and a swap of the test's own, so nothing reaches the
+/// network, the install or the person's markers. What each test holds is a
+/// promise the controller's comments make: updates turned off stop the run,
+/// a failing download walks the retry schedule, a channel switch never
+/// installs the old channel's build, and a press joins the run in flight.
+final class UpdateRunTests: XCTestCase {
+    private var root: URL!
+    private var install: URL { root.appendingPathComponent("Applications/lodestar.app", isDirectory: true) }
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("update-run-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+
+    // MARK: Fixtures
+
+    /// What the run asked of the world, in order, from any thread.
+    final class Calls: Sendable {
+        private let state = Mutex<(feeds: [URL], downloads: Int, staged: [String], swapped: [String])>(([], 0, [], []))
+        func feed(_ url: URL) -> Int { state.withLock { $0.feeds.append(url); return $0.feeds.count } }
+        func download() -> Int { state.withLock { $0.downloads += 1; return $0.downloads } }
+        func stage(_ tag: String) { state.withLock { $0.staged.append(tag) } }
+        func swap(_ version: String) { state.withLock { $0.swapped.append(version) } }
+        var feeds: [URL] { state.withLock { $0.feeds } }
+        var downloads: Int { state.withLock { $0.downloads } }
+        var staged: [String] { state.withLock { $0.staged } }
+        var swapped: [String] { state.withLock { $0.swapped } }
+    }
+
+    /// Holds a feed answer back until the test lets it go.
+    final class Gate: Sendable {
+        private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                let go = state.withLock { state -> Bool in
+                    if state.open { return true }
+                    state.waiting.append(continuation)
+                    return false
+                }
+                if go { continuation.resume() }
+            }
+        }
+        func open() {
+            let waiting = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+                state.open = true
+                defer { state.waiting = [] }
+                return state.waiting
+            }
+            for continuation in waiting { continuation.resume() }
+        }
+    }
+
+    final class Said {
+        var flashes: [String] = []
+        var voices: [String] = []
+    }
+
+    static func stableAnswer(_ version: String) -> Data {
+        let tag = "v" + version, name = "lodestar-\(version).zip"
+        let url = Updater.downloads + tag + "/" + name
+        return Data(#"{"tag":"\#(tag)","version":"\#(version)","zip":{"name":"\#(name)","url":"\#(url)"}}"#.utf8)
+    }
+
+    static func previewAnswer(_ version: String) -> Data {
+        let tag = "v" + version
+        return Data(#"[{"tag_name":"\#(tag)","assets":[{"name":"lodestar-\#(version).zip","browser_download_url":"https://example.com/\#(version).zip"}]}]"#.utf8)
+    }
+
+    /// A controller whose run reaches only `calls`: the feed answers what
+    /// `answer` says for the URL asked, the download does what `download`
+    /// does, staging verifies whatever arrives, and the swap is noted.
+    private func controller(_ calls: Calls, said: Said = Said(),
+                            answer: @escaping @Sendable (URL, Int) async throws -> Data,
+                            download: @escaping @Sendable (Int) throws -> Void = { _ in }) -> UpdateController {
+        let controller = UpdateController(installURL: install, records: nil)
+        let staging = root!
+        controller.readFeed = { url, _ in try await answer(url, calls.feed(url)) }
+        controller.fetchZip = { _, _ in try download(calls.download()) }
+        controller.stageRelease = { release in
+            calls.stage(release.tag)
+            let version = release.tag.hasPrefix("v") ? String(release.tag.dropFirst()) : release.tag
+            return .staged(version: version, bundle: staging.appendingPathComponent("staged-\(version)/lodestar.app"))
+        }
+        controller.swapBundles = { _, _, _ in }
+        controller.handOver = { _, _, version in calls.swap(version) }
+        controller.flash = { said.flashes.append($0) }
+        controller.voice = { sentence, _, _, _ in said.voices.append(sentence) }
+        controller.engineQuiet = { false }
+        return controller
+    }
+
+    /// Turns the main run loop until `condition` holds, or fails after five seconds.
+    private func settle(_ what: String, file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
+        let limit = Date().addingTimeInterval(5)
+        while !condition() {
+            guard Date() < limit else { return XCTFail("never settled: \(what)", file: file, line: line) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
+    /// Turns the main run loop for `seconds`, for something that must not happen.
+    private func pump(_ seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    }
+
+    // MARK: Updates turned off
+
+    /// The `enabled` comment's promise: a build is not left staged by a run
+    /// the switch stopped, for a forced check to install stale later.
+    func testUpdatesTurnedOffDuringACheckStageNothingAndAForcedCheckAsksTheFeedAgain() {
+        let calls = Calls(), gate = Gate()
+        let updater = controller(calls, answer: { _, count in
+            if count == 1 { await gate.wait() }
+            return Self.stableAnswer("99.1.0")
+        })
+        updater.check(force: false)
+        settle("the feed is asked") { calls.feeds.count == 1 }
+        updater.enabled = false
+        gate.open()
+        pump(0.5)
+        XCTAssertEqual(calls.staged, [], "a run stopped by the switch stages nothing")
+        XCTAssertNil(updater.readyVersion)
+
+        updater.check(force: true)
+        settle("the forced check installs") { !calls.swapped.isEmpty }
+        XCTAssertEqual(calls.feeds.count, 2, "what is installed is what the feed says now")
+        XCTAssertEqual(calls.swapped, ["99.1.0"])
+    }
+
+    // MARK: The retry schedule
+
+    /// A feed that answers and a download that fails: each failure is one
+    /// more step along the schedule, never its first step again.
+    func testADownloadThatKeepsFailingWalksTheRetryScheduleToItsEnd() {
+        let calls = Calls()
+        let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
+                                 download: { _ in throw URLError(.networkConnectionLost) })
+        for attempt in 1...2 {
+            updater.check(force: false)
+            settle("download \(attempt) fails") { calls.downloads == attempt && !updater.running }
+            XCTAssertEqual(updater.failuresInARow, attempt)
+            XCTAssertTrue(updater.retryPending, "after failure \(attempt)")
+        }
+        updater.check(force: false)
+        settle("download 3 fails") { calls.downloads == 3 && !updater.running }
+        XCTAssertFalse(updater.retryPending, "the schedule is spent: the daily check has it")
+    }
+
+    // MARK: The channel
+
+    /// A preview build staged, then the Mac switched to stable: the press
+    /// installs what stable says, never the preview build.
+    func testAChannelSwitchWhileReadyNeverInstallsTheOldChannelsBuild() {
+        let calls = Calls()
+        let updater = controller(calls, answer: { url, _ in
+            url == Updater.stableURL ? Self.stableAnswer("99.1.0") : Self.previewAnswer("99.2.0")
+        })
+        updater.channel = .preview
+        updater.check(force: false)
+        settle("the preview build is ready") { updater.readyVersion == "99.2.0" }
+        updater.channel = .stable
+        updater.check(force: true)
+        settle("the press installs") { !calls.swapped.isEmpty }
+        XCTAssertEqual(calls.swapped, ["99.1.0"])
+    }
+
+    // MARK: A press joins the run
+
+    /// The doc on `check`: a repeated press joins the run in flight. A press
+    /// during the periodic check is told how it ends.
+    func testAPressDuringThePeriodicCheckJoinsItAndHearsTheAnswer() {
+        let calls = Calls(), gate = Gate(), said = Said()
+        let updater = controller(calls, said: said, answer: { _, _ in
+            await gate.wait()
+            return Self.stableAnswer(Lodestar.version)
+        })
+        updater.check(force: false)
+        settle("the feed is asked") { calls.feeds.count == 1 }
+        updater.check(force: true)
+        gate.open()
+        settle("the check ends") { !updater.running && calls.feeds.count >= 1 && !said.voices.isEmpty }
+        XCTAssertEqual(said.voices, [UpdateController.Voice.newest(Lodestar.version).0])
+        XCTAssertEqual(said.flashes, [], "joined, not refused")
+    }
+}

@@ -1,4 +1,5 @@
 import StoicStore
+import Synchronization
 import XCTest
 @testable import lodestar
 @testable import LodestarCore
@@ -516,24 +517,56 @@ final class RollbackMarkerTests: XCTestCase {
 
     // MARK: - What the controller tells the record
 
-    func testAStagedBuildThatIsStoodDownIsOfferedAgainAndADownloadThatFailedIsToo() async throws {
+    /// Driven through a real run: a build staged and then turned off, and a
+    /// download that failed, each leave the release on offer, saying why.
+    func testAStagedBuildThatIsStoodDownIsOfferedAgainAndADownloadThatFailedIsToo() throws {
         let records = records()
-        let controller = instance(Said(), records: records)
-        records.offered("v9.9.9", because: "the stable feed offered it")
-        records.record(.verified, of: "v9.9.9", because: "checked")
-        records.offered("v9.9.10", because: "the stable feed offered it")
-        controller.standDown(releasing: "9.9.9", as: .abandon, because: "updates were turned off")
-        controller.downloadFailed(
-            Updater.Release(tag: "v9.9.10", version: [9, 9, 10], zipName: "z", zipURL: "https://example.com/z"),
-            URLError(.notConnectedToInternet), force: false)
-        await records.settled()
-        let all = await rows(records)
+        let install = folder.appendingPathComponent("Applications/lodestar.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
+        let controller = UpdateController(installURL: install, records: records)
+        let offering = Mutex("9.9.9")
+        controller.readFeed = { _, _ in UpdateRunTests.stableAnswer(offering.withLock { $0 }) }
+        controller.fetchZip = { release, _ in
+            if release.tag == "v9.9.10" { throw URLError(.notConnectedToInternet) }
+        }
+        let staged = folder.appendingPathComponent("staged/lodestar.app")
+        controller.stageRelease = { _ in .staged(version: "9.9.9", bundle: staged) }
+        controller.engineQuiet = { false }
+
+        controller.check(force: false)
+        pump { controller.readyVersion == "9.9.9" }
+        controller.enabled = false
+        offering.withLock { $0 = "9.9.10" }
+        controller.enabled = true
+        controller.check(force: false)
+        pump { controller.retryPending }
+
+        let settled = expectation(description: "the records settled")
+        Task { await records.settled(); settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+        let all = rowsNow(records)
+        let download = Updater.Release(tag: "v9.9.10", version: [9, 9, 10], zipName: "lodestar-9.9.10.zip",
+                                       zipURL: Updater.downloads + "v9.9.10/lodestar-9.9.10.zip")
         XCTAssertEqual(all.map(\.state), [.offered, .offered])
         XCTAssertEqual(all.map(\.because), ["updates were turned off",
                                             "the download failed: " + UpdateDownload.problem(
-                                                URLError(.notConnectedToInternet),
-                                                release: Updater.Release(tag: "v9.9.10", version: [9, 9, 10],
-                                                                         zipName: "z", zipURL: "https://example.com/z"))])
+                                                URLError(.notConnectedToInternet), release: download)])
         withExtendedLifetime(controller) {}
+    }
+
+    private func pump(file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
+        let limit = Date().addingTimeInterval(5)
+        while !condition() {
+            guard Date() < limit else { return XCTFail("never settled", file: file, line: line) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
+    private func rowsNow(_ records: ReleaseRecords) -> [ReleaseRecords.Row] {
+        let read = expectation(description: "the rows")
+        let box = Mutex<[ReleaseRecords.Row]>([])
+        Task { let rows = await records.rows() ?? []; box.withLock { $0 = rows }; read.fulfill() }
+        wait(for: [read], timeout: 5)
+        return box.withLock { $0 }
     }
 }

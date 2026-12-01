@@ -148,9 +148,22 @@ private struct Quiet: EditorBackend {
 @MainActor final class EarHostTests: XCTestCase {
     private let clock = TestClock()
 
-    private func host(ear: SlowEar, loads: Loads) -> (EarHost, DraftModel) {
+    /// The wall clock a warning's hold reads (`ModelHold`), moved by the test.
+    private final class Wall: @unchecked Sendable {
+        private let lock = NSLock()
+        private var now = Date(timeIntervalSince1970: 1_767_225_600)
+        /// Each reading this much after the last: by the next draft a
+        /// warning's hold is over, for tests about something else.
+        private let step: TimeInterval
+        init(step: TimeInterval = 0) { self.step = step }
+        func read() -> Date { lock.withLock { now += step; return now } }
+        func pass(_ seconds: TimeInterval) { lock.withLock { now += seconds } }
+    }
+
+    private func host(ear: SlowEar, loads: Loads, wall: Wall = Wall(step: 600)) -> (EarHost, DraftModel) {
         let host = EarHost(clock: clock.erased)
-        let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {})
+        let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {},
+                               holdClock: wall.read, memoryLevel: { .normal })
         host.hasCleanup = { _ in true }
         host.install(ear: ear, tier: .max, model: model)
         return (host, model)
@@ -512,6 +525,33 @@ private struct Quiet: EditorBackend {
         XCTAssertTrue(after, "this draft's close is not the warning's")
     }
 
+    /// A warning sent the draft's own model away: the next draft, a minute
+    /// on, does not bring it straight back (`ModelHold`), as the editor's
+    /// model does not. Before, it loaded again at the next dictation, and
+    /// the warning came back with it.
+    func testAWarningKeepsTheDraftsModelAwayFromTheNextDraft() async {
+        let ear = SlowEar(loaded: true)
+        let loads = Loads()
+        let wall = Wall()
+        let (host, model) = host(ear: ear, loads: loads, wall: wall)
+        host.warm()
+        await settleLoaded(model)
+        host.memoryWarning()
+        host.rest()
+        await settleReleased(model)
+        wall.pass(60)
+        host.warm()
+        await host.settled()
+        let loaded = await model.isLoaded
+        XCTAssertFalse(loaded, "held away a minute after the warning")
+        XCTAssertEqual(loads.count, 1)
+        host.rest()
+        wall.pass(ModelHold.quiet)
+        host.warm()
+        await settleLoaded(model)
+        XCTAssertEqual(loads.count, 2, "back once the quiet has lasted")
+    }
+
     // MARK: - The order of loading
 
     func testTheModelLoadsOnlyAfterTheEar() {
@@ -558,7 +598,7 @@ private struct Quiet: EditorBackend {
         let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in
             await door.wait()
             return weights.make()
-        }, clearCache: {})
+        }, clearCache: {}, holdClock: Wall(step: 600).read, memoryLevel: { .normal })
         host.hasCleanup = { _ in true }
         host.install(ear: SlowEar(loaded: true), tier: .max, model: model)
         return host

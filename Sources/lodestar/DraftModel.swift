@@ -1,6 +1,7 @@
 import Foundation
 import LodestarCore
 import LodestarEars
+import Stoic
 
 /// The language model dictation asks what was meant (`IntentPass`), one
 /// per Speak tier, chosen there and nowhere else: what Write runs never
@@ -78,12 +79,21 @@ actor DraftModel {
     private let calls: ModelCalls
     /// A load's own deadline and wait for the GPU, as the editor's.
     let loadDeadline: TimeInterval
+    /// A warning sent the weights away: the next dictation does not bring
+    /// them straight back (`ModelHold`), as the editor's do not.
+    nonisolated let memoryHold = EditorHold(subsystem: "intent")
+    private let holdClock: @Sendable () -> Date
+    private let memoryLevel: @Sendable () -> MemoryLevel
 
     init(model: CleanupModel, loadDeadline: TimeInterval = 60, stuckAfter: TimeInterval = ModelCalls.defaultStuckAfter,
          gate: MLXGate = .shared, loader: @escaping Loader = DraftModel.load,
          // The service clears MLX's cache itself when it lets a model go.
-         clearCache: @escaping @Sendable () -> Void = {}) {
+         clearCache: @escaping @Sendable () -> Void = {},
+         holdClock: @escaping @Sendable () -> Date = { Moment.now.date },
+         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current }) {
         self.model = model
+        self.holdClock = holdClock
+        self.memoryLevel = memoryLevel
         self.loadDeadline = loadDeadline
         self.calls = ModelCalls(name: "intent.model", gate: gate, stuckAfter: stuckAfter)
         self.loader = loader
@@ -100,11 +110,18 @@ actor DraftModel {
 
     var isLoaded: Bool { backend.map { !$0.isLost } ?? false }
 
-    /// Dictation started: the weights load now, once.
+    /// macOS said memory is short or critical: the hold starts now.
+    nonisolated func memoryPressed() {
+        memoryHold.pressed(at: holdClock())
+    }
+
+    /// Dictation started: the weights load now, once, unless a warning
+    /// holds them away.
     func load() async {
         recoverIfStuck()
         dropIfLost()
         if backend != nil { return }
+        if memoryHold.holds(at: holdClock(), level: memoryLevel()) { return }
         if let loading { await loading.value; return }
         let began = ContinuousClock.now
         let model = self.model

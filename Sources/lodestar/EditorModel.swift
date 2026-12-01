@@ -225,8 +225,12 @@ final class EditorHold: Sendable {
         var announced = false
     }
     private let state = Mutex(State())
+    /// Whose log line says when the wait starts and ends.
+    private let subsystem: String
 
-    init() {}
+    init(subsystem: String = "editor") {
+        self.subsystem = subsystem
+    }
 
     func pressed(at now: Date) {
         state.withLock { $0.hold.pressed(at: now) }
@@ -240,7 +244,7 @@ final class EditorHold: Sendable {
             defer { state.announced = held }
             return (held, held != state.announced)
         }
-        if changed { Log.info("editor", ["held": held ? "memory pressure" : "over"]) }
+        if changed { Log.info(subsystem, ["held": held ? "memory pressure" : "over"]) }
         return held
     }
 }

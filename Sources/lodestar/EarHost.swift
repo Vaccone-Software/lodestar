@@ -345,6 +345,7 @@ final class EarHost {
     /// its ear mid-sentence to a signal that may have passed.
     func memoryPressure() {
         Log.info("draft", ["memory pressure": true, "ear in use": residency.state.busy])
+        draftModel?.memoryPressed()
         residency.send(.critical)
     }
 
@@ -353,6 +354,7 @@ final class EarHost {
     /// draft closes if one is open. The quick ear stays. See `init`.
     func memoryWarning() {
         Log.info("draft", ["memory warning": true, "in use": residency.state.busy])
+        draftModel?.memoryPressed()
         residency.send(.warning)
     }
 

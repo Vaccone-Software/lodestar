@@ -59,10 +59,12 @@ final class FakeActions: EngineActions {
     var coachBoundary: ((String?) -> Void)?
 
     func focusedAppInfo() -> (pid: pid_t, name: String)? { focused }
-    private(set) var joins = 0
-    func joinNextPlacement() { joins += 1 }
-    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route) {
+    /// Every phrase a graph summon carried, in order.
+    private(set) var phrases: [LodePhase.Phrase?] = []
+    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
+                phrase: LodePhase.Phrase?) {
         summoned.append((target: target, beside: beside))
+        phrases.append(phrase)
         coachBoundary?(target.label.lowercased())
     }
     func maximizeFocused(beside: Bool) { maximized += 1 }
@@ -602,11 +604,13 @@ final class Stage {
     }
 
     /// The lode key goes down (or, held already, shift joins it).
-    func hold(shift: Bool = false, posted: Bool = false) {
+    /// `keycode`: the key the flags change names, right ⌘ by default; a
+    /// remapper or a hyper-key shim posts lode under codes of its own.
+    func hold(shift: Bool = false, posted: Bool = false, keycode: CGKeyCode? = nil) {
         lodeHeld = true
         var flags = Self.lodeFlags
         if shift { flags.insert(.maskShift) }
-        send(event(type: .flagsChanged, keycode: Self.rightCommandKeycode,
+        send(event(type: .flagsChanged, keycode: keycode ?? Self.rightCommandKeycode,
                    flags: flags, posted: posted))
     }
 
@@ -615,6 +619,12 @@ final class Stage {
         lodeHeld = false
         send(event(type: .flagsChanged, keycode: Self.rightCommandKeycode,
                    flags: [], posted: posted))
+    }
+
+    /// Lode comes up and the tap never hears it: no event, the next key
+    /// simply arrives without lode in its flags.
+    func releaseUnheard() {
+        lodeHeld = false
     }
 
     /// One key, down then up, under whatever lode is doing. Returns whether

@@ -1831,6 +1831,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let focus = model.onFocus, created = model.onCreated, destroyed = model.onDestroyed
         let changed = layout.onChange
         model.onFocus = { id in focus?(id); outline.refresh() }
+        // The focus no longer known: the outline leaves the window it was on.
+        model.onFocusLost = { outline.refresh() }
         model.onCreated = { id in created?(id); outline.refresh() }
         model.onDestroyed = { id in destroyed?(id); outline.refresh() }
         model.onFrameChanged = { _ in outline.refresh() }

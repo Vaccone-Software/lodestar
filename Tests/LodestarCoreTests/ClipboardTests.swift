@@ -536,7 +536,7 @@ final class PasteModeTests: XCTestCase {
         world.graph = ["s": .leaf]
         let effects = press("s", held: true)
         XCTAssertEqual(effects.first, .exitPaste)
-        XCTAssertTrue(effects.contains(.summonGraph(letters: ["s"], beside: false)))
+        XCTAssertTrue(effects.contains(.summonGraph(letters: ["s"], beside: false, phrase: .opens(1))))
         XCTAssertEqual(core.state, .idle)
     }
 

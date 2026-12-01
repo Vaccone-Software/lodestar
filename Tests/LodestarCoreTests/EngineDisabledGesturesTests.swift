@@ -63,7 +63,7 @@ final class EngineDisabledGesturesTests: XCTestCase {
         _ = press("e")
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
         core.disabledGestures = ["p"]
-        XCTAssertEqual(press("p"), [.hideGuide, .summonGraph(letters: ["e", "p"], beside: false)])
+        XCTAssertEqual(press("p"), [.hideGuide, .summonGraph(letters: ["e", "p"], beside: false, phrase: .opens(1))])
     }
 
     func testScrollLensKeysIgnoreTheToggles() {

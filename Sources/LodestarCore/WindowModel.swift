@@ -14,6 +14,26 @@ public protocol WindowAXReader: AnyObject, Sendable {
     func frame(of element: AXUIElement) -> CGRect?
     func windows(of pid: pid_t) -> [AXUIElement]?
     func focusedWindow(of pid: pid_t) -> AXUIElement?
+    /// The app's focused window, telling "it has none" apart from "it did
+    /// not answer" (a busy app, a cold Chromium tree, a timeout).
+    func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer
+}
+
+/// What an app said when asked for its focused window.
+public enum FocusedWindowAnswer: Sendable {
+    case window(AXUIElement)
+    /// The app answered, and has no focused window.
+    case none
+    /// The app did not answer: an error or a timeout, which says nothing
+    /// about its windows.
+    case unanswered
+}
+
+public extension WindowAXReader {
+    /// For a reader that cannot tell the two apart: nothing is "none".
+    func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+        focusedWindow(of: pid).map { .window($0) } ?? .none
+    }
 }
 
 /// The real reader: the accessibility API itself.
@@ -35,6 +55,27 @@ public final class LiveWindowAXReader: WindowAXReader {
     }
     public func focusedWindow(of pid: pid_t) -> AXUIElement? {
         AX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute)
+    }
+    public func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid),
+                                                  kAXFocusedWindowAttribute as CFString, &value)
+        return Self.answer(error, value)
+    }
+
+    /// Only the app's own word is "none": no value, or an attribute it does
+    /// not have. Anything else (cannot complete, a timeout, a failure, an
+    /// element gone mid-question) is no answer at all.
+    static func answer(_ error: AXError, _ value: CFTypeRef?) -> FocusedWindowAnswer {
+        switch error {
+        case .success:
+            guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .none }
+            return .window(value as! AXUIElement)
+        case .noValue, .attributeUnsupported:
+            return .none
+        default:
+            return .unanswered
+        }
     }
 }
 
@@ -117,11 +158,17 @@ public final class WindowModel {
     }
 
     public private(set) var windows: [CGWindowID: Window] = [:]
-    public private(set) var focusedID: CGWindowID?
+    /// The focus as last heard (see `Focus`), moved only by `move`.
+    public private(set) var focus: Focus = .unknown(pid: nil)
+    /// The focused window's id, while one is known.
+    public var focusedID: CGWindowID? { focus.id }
 
     public var onCreated: ((CGWindowID) -> Void)?
     public var onDestroyed: ((CGWindowID) -> Void)?
     public var onFocus: ((CGWindowID) -> Void)?
+    /// The focused window stopped being known: the app in front named none,
+    /// or another app came to the front, or the window died.
+    public var onFocusLost: (() -> Void)?
     public var onTitleChanged: ((CGWindowID) -> Void)?
     /// A window's frame or minimized state changed by the world, read from
     /// its app's own notice: a drag, a resize, an app moving itself. Not
@@ -256,10 +303,10 @@ public final class WindowModel {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            model.value.object?.syncFocus(of: app)
+            model.value.object?.syncFocus(of: AppInfo(app))
         })
         if let frontmost = NSWorkspace.shared.frontmostApplication {
-            syncFocus(of: frontmost)
+            syncFocus(of: AppInfo(frontmost))
         }
     }
 
@@ -357,7 +404,7 @@ public final class WindowModel {
     /// watched.
     public func stand(_ window: Window) {
         windows[window.id] = window
-        setFocus(window.id)
+        setFocus(window.id, pid: window.pid)
     }
 
     /// The focused window for an action about to use it: the model's, if
@@ -382,7 +429,7 @@ public final class WindowModel {
         let ax = AXApplication(running)
         if let focused = ax.focusedWindow(), let id = trackNow(element: focused.element, app: app), verify(id) {
             onTrace?("refocus id=\(id) \(windows[id]?.appName ?? "?") via=focused")
-            setFocus(id)
+            setFocus(id, pid: app.pid)
             return windows[id]
         }
         guard let axWindows = ax.windows(), !axWindows.isEmpty else { return nil }
@@ -393,7 +440,7 @@ public final class WindowModel {
             guard let (_, element) = bridged.first(where: { $0.0 == id }),
                   let tracked = trackNow(element: element, app: app), verify(tracked) else { continue }
             onTrace?("refocus id=\(tracked) \(windows[tracked]?.appName ?? "?") via=top")
-            setFocus(tracked)
+            setFocus(tracked, pid: pid)
             return windows[tracked]
         }
         return nil
@@ -550,7 +597,7 @@ public final class WindowModel {
             }
         }
         idByElement.removeValue(forKey: ElementKey(element: w.element))
-        if focusedID == id { focusedID = nil }
+        move(.buried(id))
         onDestroyed?(id)
     }
 
@@ -679,7 +726,7 @@ public final class WindowModel {
         onTrace?("pruned \(expired.count) dead record\(expired.count == 1 ? "" : "s")")
     }
 
-    private func syncFocus(of app: NSRunningApplication) {
+    private func syncFocus(of info: AppInfo) {
         pruneDead()
         sweepAgainstWindowServer()
         // No `.regular` filter here, unlike every other attach path, and
@@ -698,31 +745,72 @@ public final class WindowModel {
         // `swift build` binary has no bundle identifier at all, and an
         // identity check that answers nil for half the runs we make is the
         // shape of bug that put a loop in the click path.
-        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        let info = AppInfo(app)
-        let reader = self.reader
+        guard info.pid != ProcessInfo.processInfo.processIdentifier else { return }
         focusSerial += 1
-        let serial = focusSerial
-        read(on: info.pid, { reader.focusedWindow(of: info.pid) }) { model, focused in
-            guard let focused else { return }
-            model.track(element: focused, app: info) { [weak model] id in
-                // Still the app in front, and still the latest word on
-                // focus, when the answer lands.
-                guard let model, serial == model.focusSerial,
-                      model.frontmostPid() == info.pid else { return }
-                model.setFocus(id)
+        move(.activated(info.pid))
+        askFocus(of: info, serial: focusSerial, again: true)
+    }
+
+    /// How long after an app gave no answer it is asked once more: a cold
+    /// Chromium or Electron tree answers a beat later.
+    var reaskDelay: Duration = .seconds(1)
+
+    /// Ask the app in front for its focused window, on its queue. `again`:
+    /// an app that does not answer is asked once more after `reaskDelay`,
+    /// if nothing has spoken on focus meanwhile.
+    private func askFocus(of info: AppInfo, serial: Int, again: Bool) {
+        let reader = self.reader
+        read(on: info.pid, { reader.focusedWindowAnswer(of: info.pid) }) { model, answer in
+            switch answer {
+            case .window(let focused):
+                model.track(element: focused, app: info) { [weak model] id in
+                    // Still the latest word on focus when the answer lands,
+                    // and the app still in front.
+                    guard let model, serial == model.focusSerial else { return }
+                    model.hear(.focused(id, pid: info.pid))
+                }
+            case .none:
+                // The app names no focused window: the same two checks.
+                guard serial == model.focusSerial else { return }
+                model.hear(.namesNone(info.pid))
+            case .unanswered:
+                // Says nothing about its windows. The focus stays as the
+                // activation left it; the app is asked once more, and its
+                // own focus notice, when it comes, is an answer too.
+                model.onTrace?("focus pid=\(info.pid) did not answer")
+                guard again else { return }
+                let box = MainQueueOnly(value: WeakRef(model))
+                onMain(after: model.reaskDelay) {
+                    guard let model = box.value.object, serial == model.focusSerial,
+                          model.frontmostPid() == info.pid else { return }
+                    model.askFocus(of: info, serial: serial, again: false)
+                }
             }
         }
     }
 
-    private func setFocus(_ id: CGWindowID) {
+    private func setFocus(_ id: CGWindowID, pid: pid_t) {
         if var w = windows[id] {
             w.lastFocused = Moment.now.date
             windows[id] = w
         }
-        guard focusedID != id else { return }
-        focusedID = id
-        onFocus?(id)
+        move(.focused(id, pid: pid))
+    }
+
+    /// An app's word about focus, taken only if `Focus.admits` it: only the
+    /// app in front speaks for the focus.
+    private func hear(_ event: Focus.Event) {
+        guard Focus.admits(event, front: frontmostPid()) else { return }
+        if case .focused(let id, let pid) = event { setFocus(id, pid: pid) } else { move(event) }
+    }
+
+    /// The one place the focus changes, by `Focus.transition`, and the
+    /// news of it: a window newly focused, or the focus no longer known.
+    private func move(_ event: Focus.Event) {
+        guard case .to(let next, _) = Focus.transition(from: focus, on: event) else { return }
+        let was = focus
+        focus = next
+        if let id = next.id { onFocus?(id) } else if was.id != nil { onFocusLost?() }
     }
 
     // MARK: - Notification handling
@@ -741,9 +829,8 @@ public final class WindowModel {
             focusSerial += 1
             let serial = focusSerial
             track(element: element, app: app) { [weak self] id in
-                guard let self, serial == self.focusSerial,
-                      self.frontmostPid() == pid else { return }
-                self.setFocus(id)
+                guard let self, serial == self.focusSerial else { return }
+                self.hear(.focused(id, pid: pid))
             }
         case kAXUIElementDestroyedNotification:
             let key = ElementKey(element: element)
@@ -792,6 +879,11 @@ public final class WindowModel {
             }
             if dirty, model.windows[id]?.isAlive == true { model.readFrame(id, element: element, pid: pid) }
         }
+    }
+
+    /// Tests: an app came to the front, as the workspace would announce it.
+    public func activatedForTesting(_ app: AppInfo) {
+        syncFocus(of: app)
     }
 
     /// Tests: a notification as the observer would deliver it.

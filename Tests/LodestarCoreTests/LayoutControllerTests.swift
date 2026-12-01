@@ -594,8 +594,11 @@ final class LayoutControllerTests: XCTestCase {
 
     /// A placement as `Actions.place` makes it: the layout verb between the
     /// scope's begin and end.
+    private var phrase = 0
+
     private func placement(joining: Bool = false, _ verb: () -> Void) {
-        layout.beginPlacement(joining: joining)
+        if !joining { phrase += 1 }
+        layout.beginPlacement(phrase: joining ? .joins(phrase) : .opens(phrase))
         defer { layout.endPlacement() }
         verb()
     }

@@ -55,16 +55,19 @@ public final class LayoutController {
     /// was left at and never by the stack's depth, which stays the same
     /// at the cap while the top changes.
     private var undoEdits = 0
-    /// Set while one placement runs: whether it is a letter joining a chord
-    /// phrase. Nothing outside a placement joins or starts a phrase.
-    private var joiningPlacement: Bool?
-    /// The count the stack stood at when the phrase's own step was last
-    /// recorded or folded into. A joining letter folds into the top step
-    /// only while the stack still stands at this count: the phrase's step is
-    /// on top and nothing, undo and other gestures included, has touched the
-    /// stack since. Otherwise the letter records a step of its own, which
-    /// becomes the phrase's.
-    private var phraseEdits: Int?
+    /// Set while one placement runs, with the chord phrase its summon
+    /// belongs to, if any. Nothing outside a placement joins or starts a
+    /// phrase.
+    private var placing = false
+    private var placingPhrase: LodePhase.Phrase?
+    /// The phrase whose own step is on top, and the count the stack stood
+    /// at when that step was last recorded or folded into. A letter joining
+    /// that same phrase folds into the top step only while the stack still
+    /// stands at this count: the phrase's step is on top and nothing, undo
+    /// and other gestures included, has touched the stack since. Otherwise
+    /// the letter records a step of its own, which becomes the phrase's. A
+    /// letter of another phrase never folds, however soon it lands.
+    private var phraseStep: (id: Int, edits: Int)?
     private var retileGenerations: [CGDirectDisplayID: Int] = [:]
     private var dormant: [String: DormantLayout] = [:]
     private var knownUUIDs: [CGDirectDisplayID: String] = [:]
@@ -404,13 +407,15 @@ public final class LayoutController {
     /// between this and `endPlacement`. A letter that joins a chord phrase
     /// rides the phrase's step, so one `lode ←` restores the whole stage
     /// the phrase changed; any other placement begins a phrase of its own.
-    public func beginPlacement(joining: Bool) {
-        joiningPlacement = joining
-        if !joining { phraseEdits = nil }
+    public func beginPlacement(phrase: LodePhase.Phrase?) {
+        placing = true
+        placingPhrase = phrase
+        if !(phrase?.joins ?? false) { phraseStep = nil }
     }
 
     public func endPlacement() {
-        joiningPlacement = nil
+        placing = false
+        placingPhrase = nil
     }
 
     private func recordUndo(_ display: CGDirectDisplayID) {
@@ -433,7 +438,8 @@ public final class LayoutController {
     private func recordUndo(_ displays: [CGDirectDisplayID],
                             unparking: [CGWindowID] = []) {
         let step = Step(snapshots: displays.map(current), unpark: unparking)
-        if joiningPlacement == true, let mark = phraseEdits, mark == undoEdits {
+        if let phrase = placingPhrase, phrase.joins, let mark = phraseStep,
+           mark.id == phrase.id, mark.edits == undoEdits {
             // The phrase's own step already holds the stage as it stood
             // before the phrase; a display this letter touches that the
             // step did not is snapshotted now, which is still before it.
@@ -444,7 +450,7 @@ public final class LayoutController {
             }
             joined.unpark += unparking
             undoStack.append(joined)
-            phraseEdits = undoEdits
+            phraseStep = (phrase.id, undoEdits)
             redoStack.removeAll()
             return
         }
@@ -452,7 +458,7 @@ public final class LayoutController {
         undoStack.append(step)
         if undoStack.count > 20 { undoStack.removeFirst() }
         redoStack.removeAll()
-        if joiningPlacement != nil { phraseEdits = undoEdits }
+        if placing { phraseStep = placingPhrase.map { ($0.id, undoEdits) } }
     }
 
     private func apply(_ snapshot: Snapshot, keeping: Set<CGWindowID> = []) {

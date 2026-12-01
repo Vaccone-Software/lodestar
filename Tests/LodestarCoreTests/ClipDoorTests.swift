@@ -89,7 +89,7 @@ final class ClipDoorGrammarTests: XCTestCase {
         openDoor()
         let effects = press("s", held: true)
         XCTAssertEqual(Array(effects.prefix(2)), [.pasteDoorClose(reason: "lode"), .exitPaste])
-        XCTAssertTrue(effects.contains(.summonGraph(letters: ["s"], beside: false)),
+        XCTAssertTrue(effects.contains(.summonGraph(letters: ["s"], beside: false, phrase: .opens(1))),
                       "and the summon runs: \(effects)")
         XCTAssertEqual(core.state, .idle)
     }

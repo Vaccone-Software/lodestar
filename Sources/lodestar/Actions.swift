@@ -86,11 +86,21 @@ final class Actions {
             // whether the switch had to bring the window into view — a
             // summon that placed a hidden one, or this unpark — because a
             // pair already side by side has nothing a breath can save.
+            //
+            // The focus can go unknown and come back to the window it left
+            // (an app with no window in front between, Finder over the
+            // desktop): that is no transition, and recording it would put
+            // A after A in the matrix. Unless the return pulled it back
+            // from parking: that is a pull the record must keep.
+            let returned = self.lastFocusRecorded == id && !unparked
+            self.lastFocusRecorded = id
             if let window = self.model.windows[id] {
                 let now = Moment.now.date
-                self.observations?.focused(app: window.appName,
-                                           road: self.roads?.road(at: now),
-                                           pulled: unparked || (self.roads?.pulled(at: now) ?? false))
+                if !returned {
+                    self.observations?.focused(app: window.appName,
+                                               road: self.roads?.road(at: now),
+                                               pulled: unparked || (self.roads?.pulled(at: now) ?? false))
+                }
                 // Wake the app's accessibility tree the moment it first
                 // matters — hints and select both harvest warmer for it.
                 AXWarmer.warm(window.pid)
@@ -120,29 +130,27 @@ final class Actions {
     /// taken with lode lode never counts as a chain the fingers walked —
     /// the coach reads this table to decide what is worth binding, and a
     /// reach nobody navigated would argue for a shortcut nobody uses.
-    /// The next placement is a letter joining a chord phrase: its undo
-    /// rides the step the phrase's first letter made, so one `lode ←`
-    /// restores the whole stage, and the split it makes is counted until
-    /// a replace collapses it — the number that says whether composing
-    /// became a habit or a churn.
-    private var joiningUntil: AnyClock.Instant?
+    /// A placement whose summon joined a chord phrase (`LodePhase.Phrase`)
+    /// rides the undo step its own phrase's first letter made, so one
+    /// `lode ←` restores the whole stage, whenever its window lands; and
+    /// the split it makes is counted until a replace collapses it — the
+    /// number that says whether composing became a habit or a churn.
     private var chordAt: AnyClock.Instant?
+    /// The window the last focus record was for: a return to it is not a
+    /// transition.
+    private var lastFocusRecorded: CGWindowID?
     private var chordSummons: Int?
 
-    /// Good for a few seconds: a summon that launches places when the
-    /// window appears, and one that fails must not fold the next
-    /// unrelated gesture's undo into a phrase that never happened.
-    func joinNextPlacement() { joiningUntil = Ambient.current.clock.now.advanced(by: .seconds(3)) }
-
-    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph) {
+    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph,
+                phrase: LodePhase.Phrase? = nil) {
         roads?.summoned(via: route)
         observations?.reached(target.label, via: route)
         coachBoundary?(target.label.lowercased())
         switch target {
         case .app(let name):
-            summonApp(named: name, beside: beside)
+            summonApp(named: name, beside: beside, phrase: phrase)
         case .browserProfile(let profile):
-            summonBrowser(profile, beside: beside)
+            summonBrowser(profile, beside: beside, phrase: phrase)
         }
     }
 
@@ -182,13 +190,13 @@ final class Actions {
 
     /// A window of the profile is on its way: say so after a moment, and
     /// place it when it comes.
-    private func awaitWindow(of profile: BrowserProfile, beside: Bool) {
+    private func awaitWindow(of profile: BrowserProfile, beside: Bool, phrase: LodePhase.Phrase? = nil) {
         beginOpening("\(profile.browser.label) · \(profile.display)",
                      icon: icon(forAppNamed: profile.browser.appName), seconds: 12)
         expect(seconds: 12, matches: { window in
             BrowserProfiles.matches(window, profile)
         }, action: { [weak self] window in
-            self?.place(window, beside: beside)
+            self?.place(window, beside: beside, phrase: phrase)
         })
     }
 
@@ -354,7 +362,7 @@ final class Actions {
         launch(entry, beside: beside)
     }
 
-    private func summonApp(named name: String, beside: Bool) {
+    private func summonApp(named name: String, beside: Bool, phrase: LodePhase.Phrase?) {
         let entry = appIndex.entry(named: name)
         // Asked once, and the answer used for both the record and the
         // decision. The log line and the placement used to ask separately,
@@ -377,19 +385,19 @@ final class Actions {
             return
         }
         if let window = bestAliveWindow(among: candidates) {
-            place(window, beside: beside)
+            place(window, beside: beside, phrase: phrase)
             return
         }
         guard let entry else {
             hud.flash("✕ No app is named \(name)")
             return
         }
-        launch(entry, beside: beside)
+        launch(entry, beside: beside, phrase: phrase)
     }
 
-    private func summonBrowser(_ profile: BrowserProfile, beside: Bool) {
+    private func summonBrowser(_ profile: BrowserProfile, beside: Bool, phrase: LodePhase.Phrase?) {
         if let window = BrowserProfiles.window(for: profile, in: model) {
-            place(window, beside: beside)
+            place(window, beside: beside, phrase: phrase)
             return
         }
         // No window of the profile by the titles the model holds. Those can
@@ -397,21 +405,21 @@ final class Actions {
         // reporting its title), so the browser's windows are read again
         // before a new one is opened beside one that already exists.
         guard !model.aliveWindows(bundleID: profile.browser.bundleID).isEmpty else {
-            openBrowserWindow(profile, beside: beside)
+            openBrowserWindow(profile, beside: beside, phrase: phrase)
             return
         }
         model.refreshWindows(bundleID: profile.browser.bundleID) { [weak self] in
             guard let self else { return }
             if let window = BrowserProfiles.window(for: profile, in: self.model) {
                 Log.info("summon", ["target": "\(profile.browser.rawValue):\(profile.display)", "found": "after-refresh"])
-                self.place(window, beside: beside)
+                self.place(window, beside: beside, phrase: phrase)
             } else {
-                self.openBrowserWindow(profile, beside: beside)
+                self.openBrowserWindow(profile, beside: beside, phrase: phrase)
             }
         }
     }
 
-    private func openBrowserWindow(_ profile: BrowserProfile, beside: Bool) {
+    private func openBrowserWindow(_ profile: BrowserProfile, beside: Bool, phrase: LodePhase.Phrase?) {
         Log.info("summon", ["target": "\(profile.browser.rawValue):\(profile.display)", "found": "none", "opening": true])
         // Open first, arm the intent on its answer — the guard openWeb has
         // always kept: a failed open with a 12-second intent standing would
@@ -425,14 +433,14 @@ final class Actions {
             // Safari answers once its window is there; it may be in the
             // model already.
             if let window = BrowserProfiles.window(for: profile, in: self.model) {
-                self.place(window, beside: beside)
+                self.place(window, beside: beside, phrase: phrase)
                 return
             }
-            self.awaitWindow(of: profile, beside: beside)
+            self.awaitWindow(of: profile, beside: beside, phrase: phrase)
         }
     }
 
-    private func launch(_ entry: AppIndex.Entry, beside: Bool) {
+    private func launch(_ entry: AppIndex.Entry, beside: Bool, phrase: LodePhase.Phrase? = nil) {
         let appIcon = NSWorkspace.shared.icon(forFile: entry.url.path)
         beginOpening(entry.name, icon: appIcon, seconds: 12)
         let bundleID = entry.bundleID
@@ -441,7 +449,7 @@ final class Actions {
             (bundleID != nil && window.bundleID == bundleID)
                 || window.appName.lowercased() == name.lowercased()
         }, action: { [weak self] window in
-            self?.place(window, beside: beside)
+            self?.place(window, beside: beside, phrase: phrase)
         })
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -965,7 +973,7 @@ final class Actions {
         }, action: action, expires: Moment.now.date.addingTimeInterval(seconds)))
     }
 
-    private func place(_ window: WindowModel.Window, beside: Bool) {
+    private func place(_ window: WindowModel.Window, beside: Bool, phrase: LodePhase.Phrase? = nil) {
         // Backstop for every path that hands an id straight here: a window
         // that died without telling anyone must not become a layout member.
         guard model.verify(window.id) else {
@@ -1008,9 +1016,8 @@ final class Actions {
         Log.info("place", ["window": window.id, "app": window.appName,
                            "action": "\(action)", "display": active.id])
         let now = Ambient.current.clock.now
-        let joining = joiningUntil.map { now < $0 } ?? false
-        joiningUntil = nil
-        layout.beginPlacement(joining: joining)
+        let joining = phrase?.joins ?? false
+        layout.beginPlacement(phrase: phrase)
         defer { layout.endPlacement() }
         if joining {
             chordAt = now

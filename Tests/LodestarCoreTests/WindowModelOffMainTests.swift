@@ -71,6 +71,24 @@ final class WindowModelOffMainTests: XCTestCase {
         var appWindows: [pid_t: [AXUIElement]] = [:]   // app pid → its windows' elements
         func windows(of pid: pid_t) -> [AXUIElement]? { lock.withLock { appWindows[pid] ?? [] } }
         func focusedWindow(of pid: pid_t) -> AXUIElement? { lock.withLock { focused[pid] } }
+        /// Apps that do not answer for their focused window (busy, a cold
+        /// tree, a timeout). An app pid in `held` keeps its answer back.
+        var unanswering = Set<pid_t>()
+        /// Apps that give no answer to their first this-many asks only.
+        var unansweredAsks: [pid_t: Int] = [:]
+        /// How many times each app was asked for its focused window.
+        var focusAsks: [pid_t: Int] = [:]
+        func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+            let asked = lock.withLock { () -> Int in
+                focusAsks[pid, default: 0] += 1
+                return focusAsks[pid]!
+            }
+            holdIfAsked(pid)
+            if lock.withLock({ unanswering.contains(pid) || asked <= (unansweredAsks[pid] ?? 0) }) {
+                return .unanswered
+            }
+            return focusedWindow(of: pid).map { .window($0) } ?? .none
+        }
     }
 
     private let appPid: pid_t = 424_242

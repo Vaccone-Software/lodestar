@@ -16,8 +16,12 @@ final class HotkeyEngine {
     weak var appEditor: EditorLens?
     weak var draftEditor: EditorLens?
 
-    /// Fires when a chain starts or ends — the menu bar wears the state.
+    /// Fires when the engine leaves idle or comes back to it — the menu
+    /// bar wears the state. Sent from one place, the end of the outermost
+    /// `apply`, read off the grammar itself, and only on a change.
     var onChainActive: ((Bool) -> Void)?
+    /// What the lamp was last told.
+    private var lampLit = false
     /// Where observations land. Nil until the app wires one, so the engine
     /// works identically with nobody watching.
     var observations: ObservationStore?
@@ -170,10 +174,6 @@ final class HotkeyEngine {
     /// its chance before reading does. A stumble brings it back at once.
     private var guideFade = GuideFade()
     private var guideWork: DispatchWorkItem?
-    /// The physical lode key, tracked across modes: flagsChanged fires for
-    /// every modifier transition, and only the down edge may start the
-    /// chain clock.
-    private var lodeWasHeld = false
     /// A tapped lode, waiting for the key it arms: when it was tapped,
     /// and the expiry that ends it in silence.
     private var armedAt: Date?
@@ -603,6 +603,11 @@ final class HotkeyEngine {
 
     /// Drop any chain, peek, or mode in flight and go quiet.
     private func resetToIdle(reason: String) {
+        // Whatever lode did while the tap was off is not known: its release
+        // may have fallen in the dark, so the phrase is over and the next
+        // hold is a new one. Before the early return below, which an idle
+        // engine takes, and a phrase stands on an idle engine.
+        core.lodeLost()
         // A merely *scheduled* peek counts too: with the release event lost
         // to a tap outage, the pending work would fire into an idle world
         // and stand a phantom guide with lode already up.
@@ -610,9 +615,14 @@ final class HotkeyEngine {
         guard !core.isIdle || isPeeking || peekWork != nil else { return }
         Log.info("hotkeys: engine reset", ["reason": reason])
         cancelPeek(hideGuide: true)
-        _ = apply(core.reset(), event: nil)
-        hud.hide()
-        onChainActive?(false)
+        // The guide of what was reset, and nothing else: a flash or a chip
+        // standing beside it is not the reset's. So the grammar's own
+        // `hideGuide`, which takes the glass from whoever holds it, is
+        // done here for the guide alone.
+        _ = apply(core.reset().filter { $0 != .hideGuide }, event: nil)
+        guideWork?.cancel()
+        guideWork = nil
+        hud.hide(.guide)
     }
 
     // MARK: - Trigger classification
@@ -783,6 +793,13 @@ final class HotkeyEngine {
         // table cannot name. One key, then the hand is on its own again.
         let armed = armedAt != nil
         if armed { disarm() }
+        // Every key says where lode is, whichever road it takes from here
+        // (the draft's, the strip's, one the grammar never sees): a key
+        // without lode ends the phrase even when lode's release never
+        // reached the tap. The thumb's own state: a tapped lode's key is
+        // under lode for the grammar's call alone, and lode is up again
+        // after it (below).
+        core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
         if isPeeking { chainSawPeek = true }
 
@@ -989,7 +1006,7 @@ final class HotkeyEngine {
             // A graph chain with lode already up, over an open draft, is a
             // chain the hand abandoned: unheld letters here are text, so
             // the chain ends (guide down) and the draft takes the key.
-            if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide() }
+            if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide(.guide) }
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, draft.justOpened(clock.now()) {
                 return nil
             }
@@ -1014,7 +1031,6 @@ final class HotkeyEngine {
             if actingInputWasHuman { onHumanGesture?() }
         }
 
-        let wasIdle = core.isIdle
         select.keyFlags = keepFlags
         stripClosing = held ? "lode" : key == "escape" ? "escape" : nil
         defer { stripClosing = nil }
@@ -1027,9 +1043,8 @@ final class HotkeyEngine {
         let verdict = dispatch(effects, event: event)
         // The thumb was never down: the phrase a hold would have kept open
         // ends with the key, the way it ends when lode lifts.
-        if armed, !physicallyHeld { core.lodeReleased() }
+        if armed, !physicallyHeld { core.lode(held: false) }
         observeChain(effects, key: key, at: arrived)
-        if wasIdle != core.isIdle { onChainActive?(!core.isIdle) }
         return verdict
     }
 
@@ -1183,6 +1198,16 @@ final class HotkeyEngine {
     private var pendingEntry: (() -> Void)?
     private var applyDepth = 0
 
+    /// The lamp follows the grammar: lit anywhere but idle. Asked once
+    /// every effect of a call has run, so whatever ended a lens (a key, a
+    /// click, the wheel, a lens closing itself) is the same one place.
+    private func showLamp() {
+        let lit = !core.isIdle
+        guard lit != lampLit else { return }
+        lampLit = lit
+        onChainActive?(lit)
+    }
+
     private func runPendingEntry() {
         guard let entry = pendingEntry else { return }
         pendingEntry = nil
@@ -1301,7 +1326,10 @@ final class HotkeyEngine {
         applyDepth += 1
         defer {
             applyDepth -= 1
-            if applyDepth == 0 { runPendingEntry() }
+            if applyDepth == 0 {
+                runPendingEntry()
+                showLamp()
+            }
         }
         let scopeAtKey = settingsScope
         var pass = false
@@ -1716,16 +1744,15 @@ final class HotkeyEngine {
                 actions.reorderFocused(toDigit: digit)
             case .moveDisplay(let direction, let beside):
                 actions.moveFocusedDisplay(direction: direction, beside: beside)
-            case .summonGraph(let letters, let beside, let chord):
+            case .summonGraph(let letters, let beside, let phrase):
                 if case .leaf(let target) = config.graph.resolve(letters) {
-                    if chord {
-                        // A letter joining a phrase: counted, logged, and
-                        // its undo ridden on the phrase's first step.
+                    if phrase.joins {
+                        // A letter joining a phrase: counted and logged. Its
+                        // placement rides its phrase's first step, by id.
                         observations?.verbUsed("chord", at: clock.now())
                         Log.info("chord", ["letters": letters.joined()])
-                        actions.joinNextPlacement()
                     }
-                    actions.summon(target, beside: beside, via: .graph)
+                    actions.summon(target, beside: beside, via: .graph, phrase: phrase)
                     walkSignal?(.graphSummon)
                 }
             case .flash(let text):
@@ -1769,14 +1796,16 @@ final class HotkeyEngine {
 
     private func handleFlagsChanged(_ event: CGEvent) {
         let (held, _) = classify(event.flags)
-        let wasHeld = lodeWasHeld
-        lodeWasHeld = held
+        // The phrase ends with the thumb: letters after this are single
+        // summons again. Lode is the grammar's to keep, read here from
+        // every flags change, so a release lost to an outage heals here.
+        let keycode = event.getIntegerValueField(.keyboardEventKeycode)
+        let freshHold = LodePhase.isFreshHold(from: core.lode, held: held,
+                                              shiftChanged: Keys.modifier(for: keycode) == .shift)
+        core.lode(held: held)
         // The thumb going down is the hold taking over from any tap
         // before it; a tap is armed only on the way up.
-        if held, !wasHeld { disarm() }
-        // The phrase ends with the thumb: letters after this are single
-        // summons again.
-        if !held, wasHeld { core.lodeReleased() }
+        if freshHold { disarm() }
         // Shift is live while a direction key is held: pressing it mid-glide
         // sprints, releasing it settles, without lifting the key.
         if case .scroll = core.state {
@@ -1811,7 +1840,7 @@ final class HotkeyEngine {
             // enormous pause.
             let chaining: Bool
             if case .chain = core.state { chaining = true } else { chaining = false }
-            if held, !wasHeld, !chaining {
+            if freshHold, !chaining {
                 chainStamps = []
                 chainLetters = []
                 chainSawPeek = false
@@ -1823,7 +1852,7 @@ final class HotkeyEngine {
             // first letter arrives — and only when it goes *down*: a shift
             // pressed mid-hold lands here too, and restamping on it
             // under-measured exactly the shifted gestures.
-            if !wasHeld {
+            if freshHold {
                 chainStamps = [clock.now()]
                 chainLetters = []
                 chainSawPeek = false
@@ -1852,7 +1881,9 @@ final class HotkeyEngine {
         if isPeeking {
             isPeeking = false
             badges.hide()
-            if hideGuide { hud.hide() }
+            // The peek's own guide: a flash that arrived while lode was
+            // down is not the peek's to take with it.
+            if hideGuide { hud.hide(.guide) }
         }
     }
 

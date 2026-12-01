@@ -489,6 +489,10 @@ final class EarHost {
     }
 
     #if DEBUG
+    /// The ears' load is on its way: what follows it (the language model)
+    /// has not been asked for yet.
+    var earsLoading: Bool { residency.state.loading != nil }
+
     /// Every load and release asked so far is over.
     func settled() async {
         await modelLane.settled()

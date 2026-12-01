@@ -160,10 +160,19 @@ private struct Quiet: EditorBackend {
         func pass(_ seconds: TimeInterval) { lock.withLock { now += seconds } }
     }
 
-    private func host(ear: SlowEar, loads: Loads, wall: Wall = Wall(step: 600)) -> (EarHost, DraftModel) {
+    /// The memory level macOS reports, set by the test.
+    private final class Level: @unchecked Sendable {
+        private let lock = NSLock()
+        private var level = MemoryLevel.normal
+        func read() -> MemoryLevel { lock.withLock { level } }
+        func set(_ new: MemoryLevel) { lock.withLock { level = new } }
+    }
+
+    private func host(ear: SlowEar, loads: Loads, wall: Wall = Wall(step: 600),
+                      level: Level = Level()) -> (EarHost, DraftModel) {
         let host = EarHost(clock: clock.erased)
         let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {},
-                               holdClock: wall.read, memoryLevel: { .normal })
+                               holdClock: wall.read, memoryLevel: level.read)
         host.hasCleanup = { _ in true }
         host.install(ear: ear, tier: .max, model: model)
         return (host, model)
@@ -530,26 +539,68 @@ private struct Quiet: EditorBackend {
     /// model does not. Before, it loaded again at the next dictation, and
     /// the warning came back with it.
     func testAWarningKeepsTheDraftsModelAwayFromTheNextDraft() async {
+        await heldAway(by: { $0.memoryWarning() })
+    }
+
+    /// The same for a critical signal, which takes the ear too.
+    func testCriticalMemoryKeepsTheDraftsModelAwayFromTheNextDraft() async {
+        await heldAway(by: { $0.memoryPressure() })
+    }
+
+    /// A draft open when the signal came, closed, a minute's wait, and the
+    /// next draft finds the model held away; once the quiet has lasted, it
+    /// loads.
+    private func heldAway(by signal: (EarHost) -> Void, file: StaticString = #filePath, line: UInt = #line) async {
         let ear = SlowEar(loaded: true)
+        ear.finishLoading()
         let loads = Loads()
         let wall = Wall()
         let (host, model) = host(ear: ear, loads: loads, wall: wall)
         host.warm()
         await settleLoaded(model)
-        host.memoryWarning()
+        signal(host)
         host.rest()
         await settleReleased(model)
         wall.pass(60)
         host.warm()
+        // A critical signal took the ear: the model is asked for only once
+        // it is in again.
+        await eventually("the ears are in", file: file, line: line) { !host.earsLoading }
         await host.settled()
         let loaded = await model.isLoaded
-        XCTAssertFalse(loaded, "held away a minute after the warning")
-        XCTAssertEqual(loads.count, 1)
+        XCTAssertFalse(loaded, "held away a minute after the signal", file: file, line: line)
+        XCTAssertEqual(loads.count, 1, file: file, line: line)
         host.rest()
         wall.pass(ModelHold.quiet)
         host.warm()
         await settleLoaded(model)
-        XCTAssertEqual(loads.count, 2, "back once the quiet has lasted")
+        XCTAssertEqual(loads.count, 2, "back once the quiet has lasted", file: file, line: line)
+    }
+
+    /// Past the quiet, the hold lasts as long as macOS still says memory is
+    /// short, and ends when it no longer does.
+    func testTheHoldLastsWhileMemoryIsStillShort() async {
+        let ear = SlowEar(loaded: true)
+        let loads = Loads()
+        let wall = Wall()
+        let level = Level()
+        let (host, model) = host(ear: ear, loads: loads, wall: wall, level: level)
+        host.warm()
+        await settleLoaded(model)
+        host.memoryWarning()
+        host.rest()
+        await settleReleased(model)
+        level.set(.warning)
+        wall.pass(ModelHold.quiet + 60)
+        host.warm()
+        await eventually("the ears are in") { !host.earsLoading }
+        await host.settled()
+        XCTAssertEqual(loads.count, 1, "memory is still short")
+        host.rest()
+        level.set(.normal)
+        host.warm()
+        await settleLoaded(model)
+        XCTAssertEqual(loads.count, 2, "and the model is back once it is not")
     }
 
     // MARK: - The order of loading

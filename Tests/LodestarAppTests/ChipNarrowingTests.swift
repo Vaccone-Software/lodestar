@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import XCTest
 @testable import lodestar
 @testable import LodestarCore
@@ -36,6 +37,32 @@ final class ChipNarrowingTests: XCTestCase {
 
     /// A hint is a name to type, not a key to find: its letters share one key.
     private func keys(_ mark: NSView) -> [Key] { mark.subviews.compactMap { $0 as? Key } }
+
+    /// The capital I on a hint is SF Pro's seriffed alternate (cv05). The
+    /// plain stem reads as an L at this size. L itself is unchanged, and a
+    /// key that is not a hint keeps the plain I.
+    func testAHintsCapitalIWearsSerifs() {
+        XCTAssertEqual(glyphNames(of: keys(KeyMark.key("IL"))[0]), ["I.1", "L"])
+        XCTAssertEqual(glyphNames(of: Key("IL")), ["I", "L"])
+        XCTAssertEqual(glyphNames(of: keys(KeyMark.key("i"))[0]), ["i"], "the lowercase i is not the capital")
+        for night in [false, true] {
+            let font = KeyLegend.font(for: "IL", size: .standard, night: night, seriffedI: true)
+            let plain = KeyLegend.font(for: "IL", size: .standard, night: night)
+            XCTAssertEqual(glyphNames("IL", font: font), ["I.1", "L"], night ? "night" : "day")
+            XCTAssertEqual(glyphNames("L", font: font), glyphNames("L", font: plain))
+        }
+    }
+
+    private func glyphNames(of key: Key) -> [String] { glyphNames(key.legend, font: key.legendFont) }
+
+    private func glyphNames(_ text: String, font: NSFont) -> [String] {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        guard let run = (CTLineGetGlyphRuns(line) as? [CTRun])?.first else { return [] }
+        let count = CTRunGetGlyphCount(run)
+        var glyphs = [CGGlyph](repeating: 0, count: count)
+        CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+        return glyphs.map { CTFontCopyNameForGlyph(font, $0) as String? ?? "" }
+    }
 
     func testAHintIsOneKeyHoldingItsLettersSetTight() {
         let mark = KeyMark.key("afg")

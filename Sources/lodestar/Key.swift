@@ -79,9 +79,23 @@ enum KeyLegend {
     private static func ink(_ line: CTLine) -> CGRect { CTLineGetImageBounds(line, nil) }
 
     /// The font a legend is drawn in: the key's role in the look, and for a
-    /// punctuation legend the title step of the type scale (18).
-    static func font(for legend: String, size: KeySize, night: Bool) -> NSFont {
-        measure(legend, size: size, night: night).font
+    /// punctuation legend the title step of the type scale (18). A hint asks
+    /// for the seriffed capital I.
+    static func font(for legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> NSFont {
+        measure(legend, size: size, night: night, seriffedI: seriffedI).font
+    }
+
+    /// SF Pro's seriffed capital I, OpenType cv05. At a key's size the plain
+    /// capital is a stem, and it reads as an L.
+    private static func withSeriffedI(_ font: NSFont) -> NSFont {
+        let settings: [[CFString: Any]] = [[
+            kCTFontOpenTypeFeatureTag: "cv05" as CFString,
+            kCTFontOpenTypeFeatureValue: 1,
+        ]]
+        let descriptor = CTFontDescriptorCreateCopyWithAttributes(CTFontCopyFontDescriptor(font), [
+            kCTFontFeatureSettingsAttribute: settings,
+        ] as CFDictionary)
+        return CTFontCreateWithFontDescriptor(descriptor, font.pointSize, nil)
     }
 
     struct Measure {
@@ -93,8 +107,9 @@ enum KeyLegend {
     private static var cache: [String: Measure] = [:]
     private static let lock = NSLock()
 
-    static func measure(_ legend: String, size: KeySize, night: Bool) -> Measure {
-        let id = "\(legend)|\(size == .standard ? "s" : "l")|\(night ? "n" : "d")"
+    static func measure(_ legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> Measure {
+        let eye = seriffedI && legend.contains("I")
+        let id = "\(legend)|\(size == .standard ? "s" : "l")|\(night ? "n" : "d")\(eye ? "|cv05" : "")"
         lock.lock()
         if let hit = cache[id] { lock.unlock(); return hit }
         lock.unlock()
@@ -104,6 +119,7 @@ enum KeyLegend {
         if isSpeck(legend), size == .standard {
             font = NSFont.systemFont(ofSize: BarTheme.Scale.title, weight: size.role.weight(night: night))
         }
+        if eye { font = withSeriffedI(font) }
         let made = Measure(font: font, ink: ink(line(legend, font: font)))
         lock.lock()
         cache[id] = made
@@ -113,8 +129,8 @@ enum KeyLegend {
 
     /// A key's width: its legend's ink and a grid step at each side, never
     /// narrower than the key is tall, rounded up to a whole point.
-    static func width(of legend: String, size: KeySize, night: Bool) -> CGFloat {
-        let inkWidth = measure(legend, size: size, night: night).ink.width
+    static func width(of legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> CGFloat {
+        let inkWidth = measure(legend, size: size, night: night, seriffedI: seriffedI).ink.width
         return max(size.height, ceil(inkWidth) + Grid.close * 2)
     }
 
@@ -135,8 +151,8 @@ enum KeyLegend {
     /// keys shares a baseline. `scale` is the pixels to a point, so the
     /// baseline stands on a pixel and the letters stay crisp.
     static func place(_ legend: String, size: KeySize, night: Bool, in face: CGRect,
-                      scale: CGFloat = 2) -> Placement {
-        let font = measure(legend, size: size, night: night).font
+                      scale: CGFloat = 2, seriffedI: Bool = false) -> Placement {
+        let font = measure(legend, size: size, night: night, seriffedI: seriffedI).font
         let line = line(legend, font: font)
         let ink = ink(line)
         func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
@@ -196,6 +212,8 @@ final class Key: NSView, CeramicDepth {
     /// A key laid over another app's window: opaque, hairlined, so it reads
     /// over any content. A hint is one.
     let overContent: Bool
+    /// A hint. Its capital I wears SF Pro's seriffed alternate (cv05).
+    let seriffedI: Bool
     var state: KeyState { didSet { if state != oldValue { refresh() } } }
     /// What a pointer is doing to a key that can be clicked: it brightens
     /// under the pointer and stands down onto its side when pressed.
@@ -208,13 +226,15 @@ final class Key: NSView, CeramicDepth {
         didSet { if quietPrefix != oldValue { legendView.quietPrefix = quietPrefix } }
     }
 
-    init(_ legend: String, size: KeySize = .standard, state: KeyState = .resting, overContent: Bool = false) {
+    init(_ legend: String, size: KeySize = .standard, state: KeyState = .resting, overContent: Bool = false,
+         seriffedI: Bool = false) {
         self.size = size
         self.legend = legend
         self.state = state
         self.overContent = overContent
+        self.seriffedI = seriffedI
         standing = Standing(rest: size.side)
-        legendView = KeyLegendView(legend: legend, size: size)
+        legendView = KeyLegendView(legend: legend, size: size, seriffedI: seriffedI)
         super.init(frame: NSRect(x: 0, y: 0, width: 0, height: size.height))
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
@@ -257,7 +277,7 @@ final class Key: NSView, CeramicDepth {
 
     /// The key's width in the look it is drawn in.
     var width: CGFloat {
-        KeyLegend.width(of: legend, size: size, night: BarTheme.isNight(effectiveAppearance))
+        KeyLegend.width(of: legend, size: size, night: BarTheme.isNight(effectiveAppearance), seriffedI: seriffedI)
     }
 
     /// Layout sees the whole key, face and side: the frame is `size.height`
@@ -270,7 +290,7 @@ final class Key: NSView, CeramicDepth {
     var placement: KeyLegend.Placement {
         let face = standing.faceFrame
         return KeyLegend.place(legend, size: size, night: BarTheme.isNight(effectiveAppearance), in: face,
-                               scale: window?.backingScaleFactor ?? 2)
+                               scale: window?.backingScaleFactor ?? 2, seriffedI: seriffedI)
     }
 
     /// The baseline lowercase legends share on this key's face, in its own
@@ -357,12 +377,15 @@ final class Key: NSView, CeramicDepth {
 private final class KeyLegendView: NSView {
     var legend: String { didSet { needsDisplay = true } }
     let size: KeySize
+    /// The capital I is drawn seriffed (cv05). A hint sets this.
+    let seriffedI: Bool
     var color: NSColor = BarTheme.ink { didSet { needsDisplay = true } }
     var quietPrefix = 0 { didSet { needsDisplay = true } }
 
-    init(legend: String, size: KeySize) {
+    init(legend: String, size: KeySize, seriffedI: Bool = false) {
         self.legend = legend
         self.size = size
+        self.seriffedI = seriffedI
         super.init(frame: .zero)
         wantsLayer = true
     }
@@ -379,7 +402,7 @@ private final class KeyLegendView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext, !legend.isEmpty else { return }
         let placement = KeyLegend.place(legend, size: size, night: BarTheme.isNight(effectiveAppearance), in: bounds,
-                                        scale: window?.backingScaleFactor ?? 2)
+                                        scale: window?.backingScaleFactor ?? 2, seriffedI: seriffedI)
         context.saveGState()
         context.textMatrix = .identity
         context.setFillColor(Ceramic.resolved(color, in: self))
@@ -590,7 +613,7 @@ enum KeyMark {
     /// targets against 6); the letters the hand has typed so far go quiet
     /// inside it. A view of plain frames, no layout.
     static func key(_ text: String, typed: String = "") -> NSView {
-        let key = Key(text, overContent: true)
+        let key = Key(text, overContent: true, seriffedI: true)
         key.quietPrefix = done(text, typed: typed)
         return run([key])
     }

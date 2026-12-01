@@ -30,9 +30,9 @@ final class SelectOverlay {
 
         /// The letters the chip's key wears: what picks it, as typed. A
         /// match or a target is picked with Shift, which opens the pick and
-        /// may stay held through it, so it wears capitals (and a capital
-        /// `L` is never read as an `I`). The editor's lens picks with the
-        /// bare letter, so its tag wears the letter lowercase.
+        /// may stay held through it, so it wears capitals, and the capital I
+        /// wears the seriffed alternate (cv05). The editor's lens picks with
+        /// the bare letter, so its tag wears the letter lowercase.
         var legend: String {
             if case .tag = style { return label }
             return label.uppercased()

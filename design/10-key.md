@@ -36,17 +36,17 @@ A key is as wide as its legend plus 8 at each side (a grid step), and never narr
 - **A bare keystroke is shown as typed:** lowercase. A capital appears only where Shift is actually pressed.
 - **A chord with modifiers** follows macOS: the modifiers' glyphs, then the letter as a capital, on one key (`⌘K`, `⌥J`, `⌥⇧⌘V`).
 - **Named keys** are words where macOS uses words (`esc`, `tab`, `space`, and Lodestar's own `lode`) and glyphs where it uses glyphs (`⏎`, `⌫`, `⇧`, `⌘`, `⌥`, `⌃`, `↑ ↓ ← →`).
-- **A sequence** (keys pressed one after another) is one key per keystroke, 4 apart: `e` `p`, never a chip reading "e p". The one exception is a click hint: a hint is a name to type, not a key to find, so its letters share one key, set tight (`JK`), and the letters already typed go quiet inside it (see Decided in review). A hint in select, the click door or the aim band is picked with Shift, which opens the pick and may stay held through it, so its letters are capitals: what the hand presses, and a capital `L` is never read as an `I`. A tag in the editor's lens is picked with the bare letter and stays lowercase.
+- **A sequence** (keys pressed one after another) is one key per keystroke, 4 apart: `e` `p`, never a chip reading "e p". The one exception is a click hint: a hint is a name to type, not a key to find, so its letters share one key, set tight (`JK`), and the letters already typed go quiet inside it (see Decided in review). A hint in select, the click door or the aim band is picked with Shift, which opens the pick and may stay held through it, so its letters are capitals: what the hand presses. The capital `I` wears SF Pro's seriffed alternate (cv05), so it is not read as an `L`. A tag in the editor's lens is picked with the bare letter and stays lowercase.
 - **A double tap** is one key followed by `×2` in quiet ink at the meta size, 4 after it: `lode` ×2.
 - **A key named in a sentence** (a flash, a caption, the coach) is drawn as a key, inline, or written as typed; never capitalised to stand out.
 
 ### States
 
-| State   | Face                | Side                     | Legend        | When                                     |
-| ------- | ------------------- | ------------------------ | ------------- | ---------------------------------------- |
-| resting | the look's key step | the look's side, 3 (5)   | ink           | a key you can press                      |
-| lit     | the orange          | the orange, darkened     | ink on orange | the one key to press next                |
-| quiet   | none, a hairline    | the hairline's tone      | quiet ink     | shown but not pressable now, or disabled |
+| State   | Face                | Side                   | Legend        | When                                     |
+| ------- | ------------------- | ---------------------- | ------------- | ---------------------------------------- |
+| resting | the look's key step | the look's side, 3 (5) | ink           | a key you can press                      |
+| lit     | the orange          | the orange, darkened   | ink on orange | the one key to press next                |
+| quiet   | none, a hairline    | the hairline's tone    | quiet ink     | shown but not pressable now, or disabled |
 
 **Pressed is not a state.** No surface draws a key pressed. It is the pointer's response: while the mouse is down on a key that can be clicked, the side gives up the rest (to 1 point) and the face goes down by it, at once; on release the key stands again. The frame does not move. A key that cannot be clicked never does it.
 
@@ -123,5 +123,5 @@ Click hints: `hints-dense-{day,night}` lays 55 hints over a busy page (nav, side
 
 - **Keys are centred as one object, and pressed is not a state** (24 October 2026). The owner approved both.
   - A key is laid out by its whole frame, face and side. Face-centring (the side hanging beneath, `alignmentRectInsets`) made keys look low, because the side is a solid, hard-edged band and the eye reads it as part of the key; a soft shadow is not, and layout still leaves a shadow out. The legend stays centred on the face. Words beside a key still stand on the key's legend baseline (`KeyWords`), so key and words move together. Beside a larger title, a key's letters now sit 1.5 points higher relative to the title than they did.
-  - The night side colour is unchanged. Measured: the side is 5.0 in L* below the pane at night against 11.3 by day. It cannot go stronger without near-black, and a warmer side tested weaker.
+  - The night side colour is unchanged. Measured: the side is 5.0 in L\* below the pane at night against 11.3 by day. It cannot go stronger without near-black, and a warmer side tested weaker.
   - `KeyState.pressed` is gone: it was never set in production, only in tests and the gallery. The pointer's press stays: `Keycaps.CapGroup` and `Key.fill` take the key to a 1-point side (a 4-point drop on a large key) while the mouse is down, with the frame unchanged. `Standing.pressed` stays for the things that are not keys (the room's buttons, popups, slab rows, the object surface, the walk's tiles). The gallery no longer draws a pressed row of keys.

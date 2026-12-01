@@ -746,10 +746,20 @@ public final class WindowModel {
         // identity check that answers nil for half the runs we make is the
         // shape of bug that put a loop in the click path.
         guard info.pid != ProcessInfo.processInfo.processIdentifier else { return }
-        let reader = self.reader
         focusSerial += 1
-        let serial = focusSerial
         move(.activated(info.pid))
+        askFocus(of: info, serial: focusSerial, again: true)
+    }
+
+    /// How long after an app gave no answer it is asked once more: a cold
+    /// Chromium or Electron tree answers a beat later.
+    var reaskDelay: Duration = .seconds(1)
+
+    /// Ask the app in front for its focused window, on its queue. `again`:
+    /// an app that does not answer is asked once more after `reaskDelay`,
+    /// if nothing has spoken on focus meanwhile.
+    private func askFocus(of info: AppInfo, serial: Int, again: Bool) {
+        let reader = self.reader
         read(on: info.pid, { reader.focusedWindowAnswer(of: info.pid) }) { model, answer in
             switch answer {
             case .window(let focused):
@@ -765,9 +775,16 @@ public final class WindowModel {
                 model.hear(.namesNone(info.pid))
             case .unanswered:
                 // Says nothing about its windows. The focus stays as the
-                // activation left it, and the app's own focus notice, when
-                // it comes, is the answer.
+                // activation left it; the app is asked once more, and its
+                // own focus notice, when it comes, is an answer too.
                 model.onTrace?("focus pid=\(info.pid) did not answer")
+                guard again else { return }
+                let box = MainQueueOnly(value: WeakRef(model))
+                onMain(after: model.reaskDelay) {
+                    guard let model = box.value.object, serial == model.focusSerial,
+                          model.frontmostPid() == info.pid else { return }
+                    model.askFocus(of: info, serial: serial, again: false)
+                }
             }
         }
     }

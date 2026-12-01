@@ -261,6 +261,78 @@ final class WindowFocusTests: XCTestCase {
         XCTAssertEqual(model.focus, .known(id, pid: finderPid))
     }
 
+    /// An app that did not answer (a cold browser tree) is asked once more
+    /// a moment later, and its answer then is taken.
+    func testAnAppThatDidNotAnswerIsAskedOnceMore() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_049] = id
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.reaskDelay = .milliseconds(100)
+        let front = finderPid
+        model.frontmostPid = { front }
+        // No answer the first time, its window the second.
+        reader.unansweredAsks[finderPid] = 1
+        reader.focused[finderPid] = window(49)
+        model.activatedForTesting(app(finderPid))
+        XCTAssertEqual(model.focus, .unknown(pid: finderPid))
+        pump { model.focusedID == id }
+        XCTAssertEqual(model.focus, .known(id, pid: finderPid), "the second answer is taken")
+        XCTAssertEqual(reader.lock.withLock { reader.focusAsks[finderPid] }, 2)
+    }
+
+    /// Asked once more and no more: an app that never answers is not asked
+    /// in a loop.
+    func testAnAppIsAskedAgainOnlyOnce() {
+        let reader = ScriptedReader()
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.reaskDelay = .milliseconds(50)
+        let front = finderPid
+        model.frontmostPid = { front }
+        reader.lock.withLock { reader.unanswering = [finderPid] }
+        model.activatedForTesting(app(finderPid))
+        pump(until: { false }, within: 0.6)
+        drain(model, finderPid)
+        XCTAssertEqual(reader.lock.withLock { reader.focusAsks[finderPid] }, 2)
+    }
+
+    /// A later word on focus meanwhile (the app's own focus notice) and the
+    /// question is not asked again.
+    func testNoSecondAskOnceFocusHasMovedOn() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_050] = id
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.reaskDelay = .milliseconds(150)
+        let front = finderPid
+        model.frontmostPid = { front }
+        reader.lock.withLock { reader.unanswering = [finderPid] }
+        model.activatedForTesting(app(finderPid))
+        drain(model, finderPid)
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(50), pid: finderPid)
+        pump { model.focusedID == id }
+        pump(until: { false }, within: 0.4)
+        drain(model, finderPid)
+        XCTAssertEqual(reader.lock.withLock { reader.focusAsks[finderPid] }, 1)
+        XCTAssertEqual(model.focus, .known(id, pid: finderPid))
+    }
+
+    /// The app is no longer in front when the moment comes: not asked again.
+    func testNoSecondAskOnceTheAppIsNoLongerInFront() {
+        let reader = ScriptedReader()
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        model.reaskDelay = .milliseconds(150)
+        var front = finderPid
+        model.frontmostPid = { front }
+        reader.lock.withLock { reader.unanswering = [finderPid] }
+        model.activatedForTesting(app(finderPid))
+        drain(model, finderPid)
+        front = editorPid
+        pump(until: { false }, within: 0.4)
+        drain(model, finderPid)
+        XCTAssertEqual(reader.lock.withLock { reader.focusAsks[finderPid] }, 1)
+    }
+
     /// The live reader's reading of accessibility's answer: only the app's
     /// own "no value" or "no such attribute" is none.
     func testOnlyTheAppsOwnWordIsNone() {

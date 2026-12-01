@@ -75,6 +75,41 @@ final class ClipboardTests: XCTestCase {
                                                     excludedApps: []))
     }
 
+    /// A copy names its writer in `org.nspasteboard.source`: a password
+    /// manager's menu-bar item copies while another app is in front, and the
+    /// name it gives is judged like the app in front, the user's exclusions
+    /// included. A plain copy that names an ordinary app is still kept.
+    func testTheAppACopyNamesIsJudgedLikeTheAppInFront() {
+        XCTAssertEqual(Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
+                                                      sourceBundleID: "com.apple.Safari",
+                                                      declaredSource: "com.Bitwarden.Desktop\n",
+                                                      excludedApps: []),
+                       .excludedApp("com.bitwarden.desktop"))
+        XCTAssertEqual(Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
+                                                      sourceBundleID: "com.apple.Notes",
+                                                      declaredSource: "com.example.bank",
+                                                      excludedApps: ["com.example.bank"]),
+                       .excludedApp("com.example.bank"))
+        XCTAssertNil(Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
+                                                    sourceBundleID: "com.apple.Notes",
+                                                    declaredSource: "com.apple.Safari",
+                                                    excludedApps: []))
+    }
+
+    /// The managers the list was missing, each by the id its Mac build
+    /// carries, and LastPass by its desktop app's id rather than only the
+    /// older one.
+    func testThePasswordManagersTheListNamesAreRefused() {
+        for id in ["com.lastpass.lastpassmacdesktop", "com.nordsec.nordpass", "com.sibersystems.roboformmac",
+                   "com.markmcguill.strongbox.mac", "com.outercorner.secrets", "com.hicknhacksoftware.macpass",
+                   "com.apple.passwords.menubarextra", "com.keepersecurity.passwordmanager"] {
+            XCTAssertEqual(Clipboard.refusalBeforeReading(types: [], sourceBundleID: id, excludedApps: []),
+                           .excludedApp(id), id)
+        }
+        XCTAssertTrue(Clipboard.passwordApps.allSatisfy { $0 == $0.lowercased() },
+                      "ids are matched lowercased, so the list is written lowercased")
+    }
+
     // MARK: - Keepsakes are places, not a list
 
     /// Four places, filled from 4 down: the first thing kept sits under

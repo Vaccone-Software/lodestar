@@ -280,6 +280,9 @@ final class EditorRecordScenarioTests: XCTestCase {
                                 bundleID: first.bundleID, text: first.text, caret: first.caret,
                                 frame: first.frame, windowFrame: first.windowFrame)
         rig.clock.advance(by: 60)
+        // The minute ran the pause's read of the other field: home first,
+        // or it answers after the first field is back and takes its place.
+        rig.drain()
         rig.source.field = again
         rig.controller.receive(again)
         rig.settle("the mark is back") { rig.controller.lensMarks.count == 1 }
@@ -322,6 +325,11 @@ final class EditorRecordScenarioTests: XCTestCase {
         let rig = standing()
         leave(rig)
         rig.clock.advance(by: 30)
+        // The half minute ran the pause's read of the field the hand left,
+        // and that read comes home on its own time: home before the text
+        // comes back, or it lands on top of it, a late answer about a field
+        // nobody is in (a loaded run saw it, 60 s with no mark).
+        rig.drain()
         let words = "Meeting notes: please recieve the parcel before noon."
         let fresh = EditorField(element: AXUIElementCreateSystemWide(), pid: 4242, appName: "TextEdit",
                                 bundleID: "com.apple.TextEdit", text: words, caret: words.utf16.count,

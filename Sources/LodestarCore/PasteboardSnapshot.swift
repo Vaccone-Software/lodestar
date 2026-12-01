@@ -102,7 +102,7 @@ public enum PasteboardRead {
                 .map { String($0.prefix(200)) }
             : nil
         if let refusal = Clipboard.refusalBeforeReading(
-            types: types.flatMap { $0 }, sourceBundleID: sourceBundleID,
+            types: types.flatMap { $0 }, sourceBundleID: sourceBundleID, declaredSource: declared,
             excludedApps: excludedApps, itemCount: boardItems.count
         ) {
             return PasteboardSnapshot(changeCount: changeCount,

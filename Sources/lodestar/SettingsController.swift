@@ -1645,17 +1645,22 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             text.addArrangedSubview(flaggedRow)
             inTrack.append(flagged)
         }
+        // The presets are the words' own, under them in their column, but
+        // below the line the control at the trailing edge stands on: they may
+        // run the row's whole width, where the words stop short of it.
+        var presetRow: NSStackView?
         if !row.presets.isEmpty {
-            let presetRow = NSStackView()
-            presetRow.orientation = .horizontal
-            presetRow.spacing = Grid.close
+            let stack = NSStackView()
+            stack.orientation = .horizontal
+            stack.spacing = Grid.close
             for preset in row.presets {
                 let button = RoomButton(title: preset.label, target: self, action: #selector(presetPressed(_:)))
                 button.identifier = NSUserInterfaceItemIdentifier("preset|\(row.path)|\(preset.value)")
-                presetRow.addArrangedSubview(button)
+                stack.addArrangedSubview(button)
             }
             text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
-            text.addArrangedSubview(presetRow)
+            text.addArrangedSubview(stack)
+            presetRow = stack
         }
         if case .table(let kind, let entries) = row.control {
             text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
@@ -1748,7 +1753,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             // Trailing parts are 8 apart.
             edge = Grid.close
         }
-        constraints.append(text.trailingAnchor.constraint(lessThanOrEqualTo: next, constant: -Grid.part))
+        // The words stop short of the trailing control; the presets, under
+        // it, only short of the row's edge.
+        for part in text.arrangedSubviews where part !== presetRow {
+            constraints.append(part.trailingAnchor.constraint(lessThanOrEqualTo: next, constant: -Grid.part))
+        }
+        constraints.append(text.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor, constant: -padding))
         NSLayoutConstraint.activate(constraints)
         line.setAccessibilityElement(true)
         line.setAccessibilityLabel([row.title, row.detail].compactMap { $0 }.joined(separator: ". "))

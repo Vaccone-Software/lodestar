@@ -157,7 +157,9 @@ enum EarResidency: Lifecycle {
                 if loaded, state.draft { effects.append(.loadModel) }
             }
             // Memory ran short while it loaded, and nothing is using what it
-            // brought.
+            // brought. (With a phrase still heard, `held()` would keep the
+            // ears anyway: the phrase check says so here, and spares the
+            // model a second release before the phrase ends.)
             if !state.draft, state.phrases == 0 {
                 if state.modelPressed { letModelGo() }
                 if state.pressed { letGo() }

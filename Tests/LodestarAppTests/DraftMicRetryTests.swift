@@ -1,5 +1,6 @@
 import XCTest
 @testable import lodestar
+import LodestarCore
 
 /// A microphone that would not start, or stopped mid-take, is asked for
 /// again by the draft itself. Closing the draft and opening it again was
@@ -86,6 +87,21 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2)
     }
 
+    /// The wait running out while muted asks nothing and stops nothing:
+    /// the failed session stands, and the door's press is the next ask.
+    func testAWaitThatRunsOutMutedLeavesTheSessionStanding() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.speech.fail()
+        stage.lode(".", shift: true)
+        stage.clock.advance(by: DraftController.retrySeconds[0])
+        XCTAssertEqual(stage.speech.stops, 0, "nothing is let go while muted")
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.lode(".")
+        XCTAssertEqual(stage.speech.stops, 1, "the door lets the failed session go")
+        XCTAssertEqual(stage.speech.listens, 2, "and asks")
+    }
+
     func testClosingTheDraftEndsTheAsking() {
         let stage = Stage()
         stage.lode(".")
@@ -129,6 +145,120 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.stops, 2, "the silent retry was stopped")
         stage.clock.advance(by: DraftController.retrySeconds[1])
         XCTAssertEqual(stage.speech.listens, 3, "and asked again")
+    }
+
+    /// The watchdog runs from the ask: a microphone that comes alive late
+    /// in the wait and still never says it is listening is stopped when
+    /// the wait the start began runs out, not a whole wait after the sound.
+    func testSoundLateInTheWatchdogsWaitDoesNotPutItOff() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.clock.advance(by: DraftController.listenWatchdogSeconds - 1)
+        stage.speech.alive()
+        stage.speech.hear("a word")
+        XCTAssertEqual(stage.speech.stops, 0)
+        stage.clock.advance(by: 1)
+        XCTAssertEqual(stage.speech.stops, 1, "stopped at the watchdog's own bound")
+        XCTAssertEqual(stage.draft.speechState, .failed("the microphone did not start"))
+    }
+
+    /// The retry runs from the failure: a failed session's first signal or
+    /// word does not put the asking off.
+    func testSoundAfterAFailureDoesNotPutTheRetryOff() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.speech.fail()
+        stage.clock.advance(by: DraftController.retrySeconds[0] - 0.1)
+        stage.speech.alive()
+        stage.speech.hear("a word")
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.clock.advance(by: 0.1)
+        XCTAssertEqual(stage.speech.listens, 2, "asked again at the schedule's first wait")
+    }
+
+    /// A second failure while the retry waits is the same failure: one ask,
+    /// at the first wait.
+    func testASecondFailureWhileTheRetryWaitsChangesNothing() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.speech.fail()
+        stage.clock.advance(by: 0.5)
+        stage.speech.fail("the microphone stopped")
+        stage.clock.advance(by: DraftController.retrySeconds[0] - 0.5)
+        XCTAssertEqual(stage.speech.listens, 2, "asked at the first failure's wait")
+        stage.speech.fail()
+        stage.clock.advance(by: DraftController.retrySeconds[1])
+        XCTAssertEqual(stage.speech.listens, 3, "the next wait is the schedule's second, not its third")
+    }
+
+    /// What a session being let go says is not the draft's mic any more:
+    /// its failure schedules nothing and its listening starts nothing, and
+    /// the next session starts when its stop is done.
+    func testReportsFromASessionBeingLetGoAreIgnored() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.slowToStop = true
+        stage.draft.selectInput("Other Microphone")
+        stage.speech.fail()
+        XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false)
+        stage.speech.ready()
+        stage.speech.alive()
+        XCTAssertEqual(stage.draft.state["listening"] as? Bool, false)
+        stage.clock.advance(by: 0.5)
+        XCTAssertEqual(stage.speech.listens, 1, "nothing starts over the stop")
+        stage.speech.finish()
+        XCTAssertEqual(stage.speech.listens, 2, "the next session starts once the stop is done")
+        XCTAssertEqual(stage.speech.openSessions, 1)
+        XCTAssertEqual(stage.draft.state["listening"] as? Bool, true)
+        stage.clock.advance(by: 30)
+        XCTAssertEqual(stage.speech.listens, 2, "no stray retry")
+    }
+
+    /// A session the watchdog stopped is not brought back by a late word
+    /// of its own: the retry it is resting for still comes.
+    func testALateAnswerFromASessionTheWatchdogStoppedIsIgnored() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        stage.clock.advance(by: DraftController.listenWatchdogSeconds)
+        XCTAssertEqual(stage.speech.stops, 1)
+        let retrying = stage.draft.state["retrying"] as? Bool
+        stage.speech.ready()
+        XCTAssertEqual(stage.draft.state["listening"] as? Bool, false, "a stopped session is not listening")
+        stage.speech.alive()
+        stage.speech.fail()
+        XCTAssertEqual(stage.draft.state["retrying"] as? Bool, retrying)
+        stage.clock.advance(by: DraftController.retrySeconds[0])
+        XCTAssertEqual(stage.speech.listens, 2, "the rest's retry came at its wait")
+        XCTAssertEqual(stage.speech.stops, 1, "straight to the next session: the stopped one is not stopped again")
+        stage.clock.advance(by: DraftController.retrySeconds[1])
+        XCTAssertEqual(stage.speech.listens, 2, "and only it")
+    }
+
+    /// ⏎ freezes the mic as it stood: a failure while the last words
+    /// drain does not turn the foot into a retry, and nothing is asked for
+    /// after the draft has gone.
+    func testAFailureDuringTheDrainKeepsTheLandingFoot() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.finalsOnStop = [Heard("and the rest")]
+        stage.press("return")
+        stage.speech.fail("the microphone stopped")
+        XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false)
+        XCTAssertEqual(stage.draft.state["listening"] as? Bool, true, "as it stood at ⏎")
+        stage.clock.advance(by: DraftController.retrySeconds[0])
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("and the rest"), "\(stage.pasteboard)")
+        stage.clock.advance(by: 30)
+        XCTAssertEqual(stage.speech.listens, 1)
     }
 
     /// A retried session still starting is left to land: `lode .` while

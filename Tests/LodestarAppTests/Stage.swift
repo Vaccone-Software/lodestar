@@ -119,6 +119,10 @@ final class FakeSpeech: SpeechSession {
     /// releases it.
     var slowToStop = false
     private var pendingStop: (() -> Void)?
+    /// The closure of the session a slow stop is finishing: its last words
+    /// go to the session that was stopped, as the real recognizer's box
+    /// delivers them, even after a new session has begun.
+    private var stoppingSettled: ((Heard) -> Void)?
     private var ghost: String?
 
     func warm(input: String?) {}
@@ -151,22 +155,25 @@ final class FakeSpeech: SpeechSession {
         if slowToStop {
             // Finalization takes a moment: the ghost settles when it ends.
             pendingStop = completion
+            stoppingSettled = onSettled
             return
         }
         if settlesOnStop, let ghost { onSettled?(Heard(ghost)) }
         ghost = nil
-        drain()
+        drain(to: onSettled)
         completion()
     }
-    private func drain() {
+    private func drain(to deliver: ((Heard) -> Void)?) {
         let owed = finalsOnStop
         finalsOnStop = []
-        for heard in owed { onSettled?(heard) }
+        for heard in owed { deliver?(heard) }
     }
     func finish() {
-        if settlesOnStop, let ghost { onSettled?(Heard(ghost)) }
+        let deliver = stoppingSettled ?? onSettled
+        stoppingSettled = nil
+        if settlesOnStop, let ghost { deliver?(Heard(ghost)) }
         ghost = nil
-        drain()
+        drain(to: deliver)
         pendingStop?()
         pendingStop = nil
     }

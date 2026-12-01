@@ -157,10 +157,9 @@ final class DraftController {
     /// Phrases still being heard again: the one running and the one
     /// waiting, and what waits for them.
     private var earPending: Int { (earRunning ? 1 : 0) + (earNext == nil ? 0 : 1) }
-    private var earWaiters: [() -> Void] = []
     /// How long ⏎ waits for the last phrase to be heard again before it
     /// lands what it has.
-    static let earWaitSeconds: TimeInterval = 1.0
+    static var earWaitSeconds: TimeInterval { Draft.Lifecycle.earSeconds }
     /// The slower, better ear that hears the run again behind the quick
     /// one, when this Mac has room for it: Parakeet hears each run in a
     /// tenth of a second and ⏎ waits for it alone; Qwen3-ASR hears the run
@@ -204,7 +203,6 @@ final class DraftController {
         let verdict: IntentChecker.Verdict?
         let seconds: Double
     }
-    private var intentWaiters: [() -> Void] = []
     /// The pass never reaches before where the hand last wrote: what was
     /// typed is the hand's.
     private var intentFloor = 0
@@ -214,7 +212,7 @@ final class DraftController {
     /// undone is never offered again.
     private var intentSent: Set<String> = []
     /// How long ⏎ waits, after the ear, for a rewrite under way.
-    static let intentWaitSeconds: TimeInterval = 0.6
+    static var intentWaitSeconds: TimeInterval { Draft.Lifecycle.intentSeconds }
     /// How long the asks this process has made took to be answered, the
     /// last twenty, in memory only. ⏎ waits for an ask under way only if
     /// this record says it can finish inside the wait: the median ask
@@ -257,7 +255,7 @@ final class DraftController {
     /// the main thread; a stub on the stage.
     var probeTarget: (pid_t, @escaping (Draft.Target) -> Void) -> Void
     /// How long ⏎ waits for that answer before pasting as it always did.
-    static let targetWaitSeconds: TimeInterval = 0.5
+    static var targetWaitSeconds: TimeInterval { Draft.Lifecycle.probeSeconds }
     /// What `p` pastes: the pasteboard's text.
     var readPasteboard: () -> String?
     /// Settled speech is activity too, for the engine's idle clock.
@@ -371,6 +369,7 @@ final class DraftController {
         let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
         let upper = settled.distance(from: settled.startIndex, to: span.upperBound)
         vim.replaceKeepingCursor(lower..<upper, with: text, buffer: &buffer)
+        rewrote(lower..<upper, with: text)
         render()
         return true
     }
@@ -391,6 +390,8 @@ final class DraftController {
         }
         guard !spans.isEmpty else { return landed }
         vim.replaceKeepingCursor(spans, buffer: &buffer)
+        // Last in the text first, so each range is where the others left it.
+        for span in spans.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) { rewrote(span.range, with: span.text) }
         render()
         return landed
     }
@@ -401,7 +402,78 @@ final class DraftController {
     func toggleKeys(_ sections: [CheatSheet.Section]) { panel.toggleKeys(sections) }
     func hideKeys() { panel.hideKeys() }
     private let speech: SpeechSession
-    private(set) var isOpen = false
+    /// Where the draft is in its life: closed, open through a door with its
+    /// mic in a phase, or landing, stage by stage (`Draft.Lifecycle`). The
+    /// waits the stages and the mic's phases declare (the stop, the ears,
+    /// the listen watchdog, the retry schedule, the silence note) are armed
+    /// on the draft's own clock (`lifecycleWait`), so the scenarios turn
+    /// them by hand; the machine keeps the state and its history.
+    ///
+    /// The machine is handed the transitions with their timeouts taken off,
+    /// so it never arms a timer of its own, and nothing the draft sends
+    /// comes through a `whileIn` sender: Stoic's per-visit drop of stale
+    /// events does not apply here. Staleness is kept out instead by the
+    /// controller cancelling the wait on every `.to` (`send`), and by the
+    /// draft number (and the session, for everything the recognizer says
+    /// and every mic wait) that every timeout and callback event carries,
+    /// which the transition compares.
+    private let lifecycle = StateMachine<Draft.Lifecycle.State, Draft.Lifecycle.Event>(
+        initial: .closed, label: "lodestar.draft"
+    ) { state, event in
+        switch Draft.Lifecycle.transition(from: state, on: event) {
+        case .to(let next, _): .to(next)
+        case let other: other
+        }
+    }
+    /// The running stage's wait, cancelled whenever the state moves.
+    private var lifecycleWait: DispatchWorkItem?
+    var isOpen: Bool { lifecycle.state != .closed }
+    /// Between ⏎ (or esc) and the panel closing: every key is swallowed,
+    /// and nothing new is started.
+    private var isLanding: Bool {
+        if case .landing = lifecycle.state { return true }
+        return false
+    }
+    /// A session is being let go for the next one, and its stop is draining
+    /// the words it still owes.
+    private var isRestarting: Bool {
+        if case .open(_, _, .restarting) = lifecycle.state { return true }
+        return false
+    }
+    /// The draft's recognizer session, phase by phase (`Draft.Lifecycle.Mic`),
+    /// as it stands while open and as it stood at ⏎ or esc while landing.
+    private var mic: Draft.Lifecycle.Mic? {
+        switch lifecycle.state {
+        case .open(_, _, let mic), .landing(_, _, let mic): mic
+        case .closed: nil
+        }
+    }
+    /// A recognizer session was asked for; it must be stopped whatever
+    /// state it reached, or a draft closed mid-preparation leaves the
+    /// microphone running with nothing on screen.
+    private var sessionStarted: Bool { mic?.started ?? false }
+    private var listening: Bool {
+        if case .listening = mic { return true }
+        return false
+    }
+    /// Whether this session has said anything about itself. The last
+    /// session's failure stays on the line while the next one starts, so
+    /// the door asks this rather than whether a state is set.
+    private var sessionSpoke: Bool {
+        guard let mic, mic.started else { return false }
+        if case .asking = mic { return false }
+        return true
+    }
+    /// Whether this session's microphone delivered signal: the listening
+    /// note plays once on it, and the landing note only after it.
+    private var heardAlive: Bool { mic?.take?.heard ?? false }
+    /// A running session that may owe words when it stops (`Take.owes`).
+    private var sessionOwesWords: Bool { sessionStarted && (mic?.take?.owes ?? false) }
+    /// How many times the draft has asked again on its own since a session
+    /// last listened.
+    private var retries: Int { mic?.attempt ?? 0 }
+    /// What the paste stage will land, worked out once as it begins.
+    private var pendingLanding: (text: String, destination: Destination?, ending: Draft.Ending)?
     private(set) var buffer = Draft.Buffer()
     private(set) var mode: Draft.Mode = .insert
     /// The editor behind normal and visual mode.
@@ -413,11 +485,6 @@ final class DraftController {
     /// What the recognizer last said about itself; nil until it says
     /// anything, which is the state the watchdog exists to end.
     private(set) var speechState: SpeechState?
-    /// A recognizer session was asked for; it must be stopped whatever
-    /// state it reached, or a draft closed mid-preparation leaves the
-    /// microphone running with nothing on screen.
-    private var sessionStarted = false
-    private var listening = false
     /// The input the session reads, by name, and how loud it is.
     private(set) var inputName: String?
     private var level: Float = 0
@@ -432,39 +499,20 @@ final class DraftController {
     /// and what the panel stands above (the strip's row of recents).
     private var doorWidth: CGFloat?
     private var standsAbove: CGFloat = 0
-    private var closing = false
     /// ⏎ has been waiting longer than it takes to notice: the foot says
     /// the draft is finishing, so the keys swallowed meanwhile are not a
     /// freeze.
     private var finishing = false
     private var finishingWork: DispatchWorkItem?
     static let finishingShownSeconds: TimeInterval = 0.15
-    /// What a second ⏎ runs while the first waits: the ghost settles as
-    /// seen and the draft lands with what stands.
-    private var landNow: (() -> Void)?
     /// Whether the panel shows the whole text or its last three lines:
     /// `zo` and `zc`, and the voice folds it.
     private var expanded = false
-    /// The word that runs if the recognizer never says it is listening:
-    /// the light would otherwise stay out forever, and the hand would
-    /// talk into nothing. Past this the session is stopped and named
-    /// failed, and `lode .` starts a fresh one.
-    private var listenWatchdog: DispatchWorkItem?
-    /// A backstop, and only that.
-    ///
-    /// Every step of the start now reports its own failure on its own
-    /// deadline — the recognizer's preparation, its start, and each
-    /// attempt at the microphone — so a wedge is named in three to nine
-    /// seconds by the step that wedged. This has to outlast all of them
-    /// put together or it would kill a start that was going to land:
-    /// two preparation deadlines and three bounded microphone attempts
-    /// with their settles come to 11.8 seconds. `SpeechStartBudgetTests`
-    /// holds the arithmetic.
-    static let listenWatchdogSeconds: TimeInterval = 13
-    /// The landing that runs if the recognizer never says it stopped:
-    /// while `closing` stands every key is swallowed, so a stop that
-    /// hangs would take the keyboard with it.
-    private var landBackstop: DispatchWorkItem?
+    /// How long a session may say nothing before it is stopped, named
+    /// failed and asked for again (`Draft.Lifecycle.listenSeconds`): the
+    /// light would otherwise stay out forever, and the hand would talk
+    /// into nothing.
+    static var listenWatchdogSeconds: TimeInterval { Draft.Lifecycle.listenSeconds }
     /// Drafts esc has closed that are waiting out of sight for their last
     /// words, by session number: the clipboard is written when the stop
     /// completes, or at the bound. A draft opened again meanwhile has its
@@ -479,35 +527,33 @@ final class DraftController {
     private var endings = 0
     /// How long `⏎` waits for the recognizer's last words before landing
     /// what it has. The session's own finalize is bounded at 0.7s; this
-    /// is the bound on the bound.
-    static let landBackstopSeconds: TimeInterval = 2.0
-    /// Words that were still a ghost when insert mode ended were settled
-    /// on the spot, as seen; the recognizer's final for them, if it still
-    /// comes, replaces exactly that text and nothing else.
-    ///
-    /// `base` is the page as it stood when they were reserved, so the end
-    /// of the reservation can be found again after the hand has edited it.
-    private var provisional: (range: Range<Int>, text: String, base: [Character])?
+    /// is the bound on the bound: while landing every key is swallowed, so
+    /// a stop that hangs would take the keyboard with it.
+    static var landBackstopSeconds: TimeInterval { Draft.Lifecycle.stopSeconds }
+    /// Where the next final belongs when the hand cut in while words were
+    /// in flight (`Draft.Reservation`): words that were still a ghost,
+    /// settled on the spot as seen, which the recognizer's final replaces
+    /// exactly; or, with nothing drawn yet, the place the hand cut in while
+    /// the microphone was hearing a voice. Stamped with the session that
+    /// owes the final, and moved by every pass that rewrites the page.
+    private var reservation = Draft.Reservation.none
+    /// The session whose volatile drew the ghost standing now: a ghost an
+    /// earlier session left behind has no final coming, and is settled
+    /// without a reservation.
+    private var ghostSession = 0
     /// The last moment the microphone heard something louder than a
     /// quiet room, and the level that counts as something.
     private var lastVoiceAt: Date?
     static let voiceFloor: Float = 0.08
-    /// Where the cursor stood when the hand cut in while words were
-    /// still in flight.
-    ///
-    /// The recognizer runs seconds behind the voice. Speak, then start
-    /// typing before the first volatile lands, and there is no ghost to
-    /// reserve — so the words arrive later and go in at the cursor,
-    /// which is now past what was typed. The order comes out backwards.
-    /// This is that reservation, made from the only evidence available
-    /// at the time: the microphone was hearing a voice when the key
-    /// came down, so whatever it is still chewing on was said first.
-    private var speechAnchor: (at: Int, since: Date)?
     /// How recently the voice must have been heard for a key to mean
-    /// "I am still finishing what I said".
+    /// "I am still finishing what I said". The recognizer runs seconds
+    /// behind the voice: speak, then start typing before the first
+    /// volatile lands, and there is no ghost to reserve, so the place the
+    /// hand cut in is held instead (`Draft.Reservation.anchor`), on the
+    /// only evidence there is: the microphone was hearing a voice.
     static let voiceRecencySeconds: TimeInterval = 1.5
     /// How long an anchor waits for the words it is holding a place for.
-    static let speechAnchorSeconds: TimeInterval = 4
+    static var speechAnchorSeconds: TimeInterval { Draft.Reservation.anchorSeconds }
 
     private struct Origin {
         let pid: pid_t
@@ -766,8 +812,7 @@ final class DraftController {
 
     func open(door: Draft.Door) {
         guard !isOpen else { posture(door: door); return }
-        isOpen = true
-        closing = false
+        send(.opened(door, draft: endings))
         self.door = door
         sessionStyle = editingStyle
         buffer = Draft.Buffer()
@@ -787,11 +832,10 @@ final class DraftController {
             self?.panel.visualMove(from: index, down: down, in: buffer)
         }
         speechState = nil
-        listening = false
-        provisional = nil
+        reservation = .none
         openedAt = clock.now()
         typedCharacters = 0; spokenWords = 0; spokenText = nil; backspaces = 0; modeSwitches = 0; pointerActs = 0
-        firstKeyAt = nil; firstWordAt = nil; peakDb = nil; inputsHeard = []; listens = 0; retries = 0
+        firstKeyAt = nil; firstWordAt = nil; peakDb = nil; inputsHeard = []; listens = 0
         resetMicrophoneRecord()
         resetPointer()
         layoutTyper.reset()
@@ -850,8 +894,7 @@ final class DraftController {
     /// back to the strip, and neither touches the pasteboard.
     func openClip(_ clip: Clipboard.Clip, text: String, standsAbove: CGFloat) {
         guard !isOpen else { return }
-        isOpen = true
-        closing = false
+        send(.opened(.clip, draft: endings))
         door = .clip
         sessionStyle = editingStyle
         clipOrigin = (clip, text)
@@ -865,8 +908,7 @@ final class DraftController {
             self?.panel.visualMove(from: index, down: down, in: buffer)
         }
         speechState = nil
-        listening = false
-        provisional = nil
+        reservation = .none
         origin = nil
         micWanted = false
         self.standsAbove = standsAbove
@@ -890,7 +932,7 @@ final class DraftController {
     /// panel, and a mute would drop the finals the stop still owes.
     func posture(door: Draft.Door) {
         guard isOpen else { open(door: door); return }
-        guard !closing else { return }
+        guard !isLanding else { return }
         // The clip door has no microphone to set: `lode .` says so, and
         // `lode ⇧.` asks for the silence it already has.
         if self.door == .clip {
@@ -931,7 +973,11 @@ final class DraftController {
         let start = buffer.cursor
         buffer.settle(ghost)
         let text = buffer.slice(start..<buffer.cursor)
-        provisional = (start..<buffer.cursor, text, buffer.characters)
+        // A ghost an earlier session left has no final coming: it is text.
+        if ghostSession == session {
+            reservation = reservation.after(.reserve(range: start..<buffer.cursor, text: text,
+                                                     base: buffer.characters, session: session))
+        }
         vim.typed(text)
     }
 
@@ -1010,7 +1056,7 @@ final class DraftController {
     /// selection in the editor, which is visual mode and wakes it as any
     /// selection does.
     func pointerDown(at point: NSPoint, clicks: Int, shift: Bool) {
-        guard isOpen, !closing else { return }
+        guard isOpen, !isLanding else { return }
         pointerActs += 1
         layoutTyper.reset()
         settleGhostAsSeen()
@@ -1078,7 +1124,7 @@ final class DraftController {
     /// The pointer moved with the button down: the selection follows it,
     /// and past the text box above or below, the autoscroll takes over.
     func pointerDragged(to point: NSPoint) {
-        guard isOpen, !closing, press != nil else { return }
+        guard isOpen, !isLanding, press != nil else { return }
         dragPoint = point
         if panel.edge(atWindowPoint: point) != nil, autoscroll != nil { return }
         let hit = panel.hit(atWindowPoint: point)
@@ -1159,7 +1205,7 @@ final class DraftController {
     /// One line toward the edge the pointer is past, from where the last
     /// step left the selection.
     func autoscrollStep() {
-        guard isOpen, !closing, press != nil, let point = dragPoint,
+        guard isOpen, !isLanding, press != nil, let point = dragPoint,
               let edge = panel.edge(atWindowPoint: point), let from = dragHit else {
             stopAutoscroll()
             return
@@ -1190,17 +1236,17 @@ final class DraftController {
     }
 
     /// An input was chosen on the foot. The config line is the
-    /// app's to write; the session restarts on the new device at once.
+    /// app's to write; the session restarts on the new device as soon as
+    /// the old one has stopped, so the words it was still settling land
+    /// in this draft (`listenAgain`), muted or not.
     func selectInput(_ name: String?) {
         inputDevice = name
         chooseInput?(name)
         refreshInputs()
-        guard isOpen, !closing, sessionStarted else { render(); return }
-        speech.stop {}
-        listening = false
+        guard isOpen, !isLanding, sessionStarted else { render(); return }
         speechState = nil
         inputName = nil
-        startListening()
+        listenAgain(evenMuted: true)
         render()
     }
 
@@ -1218,9 +1264,6 @@ final class DraftController {
     /// The dictation pair, under `app.sounds`: a note when the microphone
     /// is live, another when the words land. Not the alert.
     var sounds = true
-    /// Whether this session's microphone delivered signal: the listening
-    /// note plays once on it, and the landing note only after it.
-    private var heardAlive = false
     /// The loudest the microphone read this draft, in dBFS: kept past
     /// `close()` for the record, so an empty draft can say whether the
     /// device was deaf (-140) or the room was only quiet.
@@ -1254,28 +1297,22 @@ final class DraftController {
     var classifyInput: @Sendable (String) -> String? = { AudioInput.transportClass(named: $0) }
     private static let classQueue = DispatchQueue(label: "lodestar.draft.input-class", qos: .utility)
     /// Listening this long with nothing but zeros is said on the register
-    /// line: "hearing nothing on <input>". Three seconds is past the
-    /// engine's own watch on a wired input and inside a hand's patience;
-    /// the sessions that ended in nothing waited five at the median.
-    static let silenceNoteSeconds: TimeInterval = 3
-    private(set) var hearsNothing = false
-    private var silenceWatch: DispatchWorkItem?
+    /// line: "hearing nothing on <input>" (`Draft.Lifecycle.silenceSeconds`).
+    static var silenceNoteSeconds: TimeInterval { Draft.Lifecycle.silenceSeconds }
+    /// The session listening now has heard nothing but zeros for that long.
+    private var hearsNothing: Bool {
+        if case .listening(let take) = mic { return take.silent }
+        return false
+    }
     /// A microphone that would not start, or stopped, is asked for again
-    /// while the draft wants it, without a hand doing anything: soon at
-    /// first, since most failures are a radio changing profile, then
-    /// every few seconds for as long as the draft stays open. The words
-    /// already in the draft stay where they are. `lode .` asks at once.
-    static let retrySeconds: [TimeInterval] = [1, 2, 4, 5]
-    private var retries = 0
-    private var retryWork: DispatchWorkItem?
+    /// while the draft wants it, without a hand doing anything, on this
+    /// schedule (`Draft.Lifecycle.retrySeconds`). The words already in the
+    /// draft stay where they are. `lode .` asks at once.
+    static var retrySeconds: [TimeInterval] { Draft.Lifecycle.retrySeconds }
     /// Whether the line says the draft is asking again: a failure the
     /// draft retries, while the mic is wanted, from the first failure
     /// until a session listens.
     private var retrying: Bool { retries > 0 && micWanted && speechState?.retries == true }
-    /// Whether this session has said anything about itself. The last
-    /// session's failure stays on the line while the next one starts, so
-    /// the watchdog asks this rather than whether a state is set.
-    private var sessionSpoke = false
 
     // MARK: - Speech
 
@@ -1319,14 +1356,15 @@ final class DraftController {
         wasWarm = AVCaptureDevicePermission.granted
         session += 1
         let mine = session
-        sessionStarted = true
-        retryWork?.cancel()
-        retryWork = nil
-        sessionSpoke = false
-        listening = false
-        heardAlive = false
-        hearsNothing = false
-        silenceWatch?.cancel()
+        // Words reserved for the session before are not this one's to land.
+        reservation = reservation.after(.sessionBegan(mine))
+        // Only over no session: the phase would ignore the ask and the
+        // recognizer would run a session the draft does not know of.
+        if sessionStarted || isRestarting {
+            Log.error("draft", ["speech": "a session was asked for over a running one", "listens": listens])
+        }
+        // Before the recognizer is asked: it may answer at once.
+        send(.asked(session: mine))
         onListen?()
         // Once a draft: a session started again inside it, on a new input
         // or after a failure, keeps what the journal has so far.
@@ -1351,36 +1389,30 @@ final class DraftController {
         speech.listen(input: inputDevice, onState: { [weak self] state in
             guard let self, self.isOpen, self.session == mine else { return }
             let was = self.speechState
+            let listenedBefore = self.mic?.take?.listened ?? false
             self.speechState = state
-            self.sessionSpoke = true
             if case .failed(let why) = state { self.lastStartFailure = why }
             if state == .wedged { self.lastStartFailure = "the audio system is not answering" }
-            if state.retries { self.scheduleRetry(session: mine) }
-            if state == .wedged {
-                // The timer must not rebuild the recognizer against it: a
-                // retry already waiting is let go, and the door asks.
-                self.retryWork?.cancel()
-                self.retryWork = nil
-                if was != .wedged {
-                    Log.error("draft", ["speech": "audio is wedged, not asking again on a timer",
-                                        "retries": self.retries, "listens": self.listens])
-                }
+            // A session that failed, wedged or was refused is not listening,
+            // whatever it said before; a failure asking again may cure is
+            // asked for again after the schedule's wait, and a wedge lets a
+            // retry already waiting go: the timer must not rebuild the
+            // recognizer against it, the door asks.
+            self.send(.said(Self.said(state), session: mine))
+            if state == .wedged, was != .wedged {
+                Log.error("draft", ["speech": "audio is wedged, not asking again on a timer",
+                                    "retries": self.retries, "listens": self.listens])
             }
             if case .listening(let input) = state {
-                self.retries = 0
-                self.retryWork?.cancel()
-                self.retryWork = nil
                 // Said twice when the Mac's microphone stands in for a
                 // waking headset: first for the bridge, then for the
                 // headset. The wait the hand felt is the first.
-                let first = !self.listening
-                self.listening = true
+                let first = !listenedBefore && (self.mic?.take?.listened ?? false)
                 self.inputName = input
                 if let input {
                     self.inputsHeard.insert(input)
                     self.classify(input)
                 }
-                self.watchForSilence(session: mine)
                 // The device actually read, when the session named it:
                 // a pinned input that fell back gates on what is open.
                 self.playback?.dictationBegan(input: input ?? self.inputDevice)
@@ -1405,19 +1437,20 @@ final class DraftController {
             self.lastLevelAt = now
             self.panel.setLevel(level)
         }, onAlive: { [weak self] in
-            guard let self, self.isOpen, self.session == mine, !self.heardAlive else { return }
-            self.heardAlive = true
+            guard let self, self.isOpen, self.session == mine else { return }
+            let heardBefore = self.heardAlive
+            let silentBefore = self.hearsNothing
+            self.send(.alive(session: mine))
+            guard !heardBefore, self.heardAlive else { return }
             Log.info("draft", ["microphone": "alive"])
             if self.sounds && self.micWanted { Sounds.play(.listening) }
-            if self.hearsNothing {
-                self.hearsNothing = false
-                self.render()
-            }
+            if silentBefore { self.render() }
         }, onVolatile: { [weak self] text in
+            if let self, self.isOpen, self.session == mine { self.send(.delivered(session: mine)) }
             guard let self, self.isOpen, self.session == mine, self.mode == .insert, self.micWanted,
                   // Reserved words await their final; a cumulative volatile
                   // would show them twice. The final revises them in place.
-                  self.provisional == nil,
+                  !self.reservation.isReserved,
                   // A selection waits for the final that replaces it: a ghost
                   // at the cursor would hide the highlight it is about to take.
                   self.buffer.selection == nil else { return }
@@ -1427,6 +1460,7 @@ final class DraftController {
                                            seconds: self.firstWordAt!.timeIntervalSince(self.openedAt))
             }
             self.buffer.showGhost(text)
+            self.ghostSession = mine
             self.onActivity?()
             self.render()
         }, onSettled: { [weak self] heard in
@@ -1435,85 +1469,51 @@ final class DraftController {
             // that waits for them.
             if let leaving = self.departing[mine] { leaving.copy.take(heard); return }
             guard self.isOpen, self.session == mine else { return }
+            self.send(.delivered(session: mine))
             self.settle(heard)
         })
-        listenWatchdog?.cancel()
-        let watchdog = DispatchWorkItem { [weak self] in
-            // Preparing (a model download) reports itself and is not a
-            // silence; anything else this long is a session that will
-            // never speak — v0.28.0's wedged audio queue looked exactly
-            // like this from the foot.
-            guard let self, self.isOpen, self.session == mine, !self.listening,
-                  !self.sessionSpoke else { return }
-            Log.info("draft", ["speech": "no listening state", "seconds": Int(Self.listenWatchdogSeconds)])
-            self.speechState = .failed("the microphone did not start")
-            self.lastStartFailure = "the microphone did not start"
-            self.speech.stop {}
-            self.sessionStarted = false
-            self.scheduleRetry(session: mine)
-            self.render()
-        }
-        listenWatchdog = watchdog
-        clock.after(Self.listenWatchdogSeconds, watchdog)
     }
 
-    /// Ask for the microphone again after the next wait, if the draft
-    /// still wants it then. A failure only ever schedules: the asking is
-    /// `listenAgain`, which waits for the failed session's last words.
-    private func scheduleRetry(session mine: Int) {
-        guard isOpen, !closing, door != .clip, retryWork == nil else { return }
-        let wait = Self.retrySeconds[min(retries, Self.retrySeconds.count - 1)]
-        retries += 1
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.retryWork = nil
-            guard self.isOpen, !self.closing, self.session == mine else { return }
-            // Muted meanwhile: the failure stands, and `lode .` asks.
-            guard self.micWanted else { self.render(); return }
-            Log.info("draft", ["speech": "trying the microphone again", "attempt": self.retries])
-            self.listenAgain()
+    /// What a session said, as its phase reads it.
+    private static func said(_ state: SpeechState) -> Draft.Lifecycle.Said {
+        switch state {
+        case .listening: .listening
+        case .wedged: .wedged
+        case .failed where state.retries: .failed
+        case .failed, .denied, .unavailable: .refused
+        case .preparing, .paused: .other
         }
-        retryWork = work
-        Log.info("draft", ["speech": "retry scheduled", "seconds": wait])
-        clock.after(wait, work)
     }
 
     /// A fresh session in the same draft. The old one is stopped first
     /// and the new one starts when it has, so words the recognizer was
     /// still settling when the microphone went land in this draft rather
-    /// than being dropped as a previous session's.
-    private func listenAgain() {
-        retryWork?.cancel()
-        retryWork = nil
+    /// than being dropped as a previous session's. `evenMuted` restarts a
+    /// muted draft's session too: a new input is listened to at once, and
+    /// stays paused until the mic is wanted.
+    private func listenAgain(evenMuted: Bool = false) {
+        guard !isRestarting else { return }
         guard sessionStarted else { startListening(); return }
         let mine = session
-        sessionStarted = false
-        listening = false
-        speech.stop { [weak self] in
-            guard let self, self.isOpen, !self.closing, self.session == mine, !self.sessionStarted else { return }
-            // Muted while the old session stopped: the door asks.
-            guard self.micWanted else { self.render(); return }
-            self.startListening()
-            self.render()
-        }
+        // Leaving the phase lets go of its wait: a retry, the watchdog.
+        send(.restart(session: mine, evenMuted: evenMuted))
+        speech.stop { [weak self] in self?.restartStopped(mine) }
     }
 
-    /// The foot says when the microphone has been open this
-    /// long and delivered nothing but zeros. A deaf device reports
-    /// listening as happily as a live one, and the only other cue was
-    /// the meter not moving, which is what a quiet room looks like too.
-    private func watchForSilence(session mine: Int) {
-        silenceWatch?.cancel()
-        let watch = DispatchWorkItem { [weak self] in
-            guard let self, self.isOpen, self.session == mine, self.listening,
-                  !self.heardAlive, !self.hearsNothing else { return }
-            self.hearsNothing = true
-            Log.info("draft", ["microphone": "hearing nothing", "input": self.inputName ?? "unknown",
-                               "seconds": Int(Self.silenceNoteSeconds)])
-            self.render()
+    /// The session let go has stopped, its last words drained: into the
+    /// copy esc left waiting, into a landing ⏎ began meanwhile, or into the
+    /// draft, which starts the next session (`entered`).
+    private func restartStopped(_ mine: Int) {
+        departing[mine]?.keep()
+        switch lifecycle.state {
+        case .open(_, _, .restarting(let take, _, _)) where take.session == mine:
+            send(.restarted(session: mine))
+        case .landing(.stopping, let draft, _) where session == mine:
+            if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+            send(.stopped(draft: draft))
+        default:
+            break
         }
-        silenceWatch = watch
-        clock.after(Self.silenceNoteSeconds, watch)
     }
 
     /// Where the matcher is built: off the main thread in the app, since
@@ -1579,14 +1579,15 @@ final class DraftController {
         // back as it stood. Not while words are reserved: that final is
         // theirs, and revises them in place below, taking any selection
         // with it.
-        if micWanted, listening, provisional == nil, !beyondEdit,
+        let reserved = reservation.reserved(for: session)
+        if micWanted, listening, reserved == nil, !beyondEdit,
            let range = vim.selection(in: buffer), !heard.text.trimmingCharacters(in: .whitespaces).isEmpty {
             settler.handInterrupted()
             let repaired = settler.land(heard, after: "", canReachBack: false).text
             spokenWords += repaired.split(whereSeparator: \.isWhitespace).count
             if firstWordAt == nil { firstWordAt = clock.now() }
             onActivity?()
-            provisional = nil
+            spendReservation()
             lastSpoken = nil
             vim.speakOver(range, with: repaired, buffer: &buffer)
             // Speech that takes the selection a drag is still making ends
@@ -1604,14 +1605,13 @@ final class DraftController {
         // What the final carries past the reserved words was never drawn,
         // and lands after the edit's end, through the settler like any
         // landing; a final that does not begin with them is dropped.
-        if let standing = provisional, buffer.slice(standing.range) != standing.text {
+        if let standing = reserved, buffer.slice(standing.range) != standing.text {
             buffer.clearGhost()
-            provisional = nil
-            speechAnchor = nil
+            spendReservation()
             if writing, let rest = Draft.Reserved.remainder(of: heard, after: standing.text) {
                 let end = Draft.Reserved.end(of: standing.range, was: standing.base, now: buffer.characters)
                 Log.info("draft", ["speech": "final kept past the edit", "words": rest.text.split(whereSeparator: \.isWhitespace).count])
-                speechAnchor = (end, clock.now())
+                reservation = reservation.after(.pastEdit(at: end, now: clock.now(), session: session))
                 settle(rest, beyondEdit: true)
                 return
             }
@@ -1619,7 +1619,7 @@ final class DraftController {
             render()
             return
         }
-        if let standing = provisional, buffer.slice(standing.range) == standing.text {
+        if let standing = reserved, buffer.slice(standing.range) == standing.text {
             // The final for words settled early: it replaces them in place,
             // cased for where it lands, if they are still there untouched.
             let landing = self.landing(heard, at: standing.range.lowerBound)
@@ -1645,7 +1645,7 @@ final class DraftController {
                 buffer.setCursor(range.lowerBound + replacement.count)
             }
             if mode == .normal { vim.enterNormal(&buffer) }
-            provisional = nil
+            spendReservation()
             lastSpoken = (range.lowerBound..<(range.lowerBound + replacement.count), replacement)
             noteSpeech(endingAt: range.lowerBound + replacement.count)
             handSinceSpeech = false
@@ -1655,7 +1655,6 @@ final class DraftController {
                 wantIntent(from: landed.range.lowerBound, handActed: true)
             }
         } else if writing {
-            provisional = nil
             let handActed = handSinceSpeech
             if firstWordAt == nil { firstWordAt = clock.now() }
             onActivity?()
@@ -1665,7 +1664,7 @@ final class DraftController {
             vim.markInsertBoundary(buffer)
             // Words said before the hand cut in go where the hand cut in,
             // not at the cursor it has since moved.
-            let anchor = freshSpeechAnchor()
+            let anchor = reservation.anchor(for: session, now: clock.now(), count: buffer.count)
             var resume = buffer.cursor
             var point = anchor ?? buffer.cursor
             let cursorAfterPoint = resume >= point
@@ -1711,13 +1710,12 @@ final class DraftController {
                 lastSpoken = nil
             }
             handSinceSpeech = false
-            speechAnchor = nil
+            spendReservation()
         } else {
             // Spoken while silent and never shown, or shown and since edited
             // away: it does not write.
             buffer.clearGhost()
-            provisional = nil
-            speechAnchor = nil
+            spendReservation()
         }
         render()
     }
@@ -1727,17 +1725,16 @@ final class DraftController {
     /// leaves the selection standing.
     private var micRunning = false
 
-    /// The standing anchor, if it is still worth honouring: a reservation
-    /// older than the words it waits for is a reservation for words that
-    /// are not coming.
-    private func freshSpeechAnchor() -> Int? {
-        guard let anchor = speechAnchor else { return nil }
-        guard clock.now().timeIntervalSince(anchor.since) <= Self.speechAnchorSeconds,
-              anchor.at <= buffer.count else {
-            speechAnchor = nil
-            return nil
-        }
-        return anchor.at
+    /// A final of this session was placed: whatever was reserved for it,
+    /// words or a place, is spent.
+    private func spendReservation() {
+        reservation = reservation.after(.landed(session: session))
+    }
+
+    /// A pass (an ear, the intent pass, the editor) replaced `range` with
+    /// `text`: a reservation after it moves with it.
+    private func rewrote(_ range: Range<Int>, with text: String) {
+        reservation = reservation.after(.rewrote(range, with: Array(text)))
     }
 
     private func pauseSpeech() {
@@ -1783,8 +1780,15 @@ final class DraftController {
         // held ⏎ would reach the app ahead of the paste and send. A second
         // ⏎, struck afresh and not repeated by a held key, lands now with
         // what stands.
-        if closing {
-            if key == "return", !shift, !repeating, !command, !option, !control, let landNow { landNow() }
+        if case .landing(let stage, let draft, _) = lifecycle.state {
+            if key == "return", !shift, !repeating, !command, !option, !control,
+               [.stopping, .ears, .intent].contains(stage) {
+                // The ghost lands as seen, and so does whatever the ear and
+                // the pass have not yet answered.
+                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+                Log.info("draft", ["commit": "landed by a second return"])
+                send(.landNow(draft: draft))
+            }
             return true
         }
         pasteRefused = false
@@ -1963,7 +1967,7 @@ final class DraftController {
         // Words still a ghost when the hand starts writing become text
         // on the spot, reserved where they stand: dictate, type, dictate
         // lands in the order it happened, and the final that arrives
-        // later revises the reserved words in place (`provisional`), not
+        // later revises the reserved words in place (`reservation`), not
         // at the cursor. Moves and the commit leave the ghost to its own
         // rules.
         let moves = ["escape", "left", "right", "up", "down", "home", "end", "pageup", "pagedown"]
@@ -1973,13 +1977,13 @@ final class DraftController {
             markSelectionStep()
             if !buffer.ghost.isEmpty {
                 settleGhostAsSeen()
-            } else if speechAnchor == nil, provisional == nil, micWanted, listening,
+            } else if reservation.isNone, micWanted, listening,
                       let heard = lastVoiceAt,
                       clock.now().timeIntervalSince(heard) <= Self.voiceRecencySeconds {
                 // Nothing shown yet, but the microphone was hearing a
                 // voice a moment ago: whatever it is still working on
                 // was said before this key, and belongs before it.
-                speechAnchor = (buffer.cursor, clock.now())
+                reservation = reservation.after(.cutIn(at: buffer.cursor, now: clock.now(), session: session))
             }
         }
         // The control chords every macOS field answers: line ends, a
@@ -2125,64 +2129,42 @@ final class DraftController {
     /// if that is still the origin, pasting anywhere else, staying on
     /// the pasteboard when there is nowhere to paste.
     func commit() {
-        guard isOpen, !closing else { return }
-        closing = true
-        if clipOrigin != nil { landClip(exit: "return", commit: true); return }
+        guard case .open(_, let draft, _) = lifecycle.state else { return }
+        if clipOrigin != nil {
+            send(.end(draft: draft))
+            landClip(exit: "return", commit: true)
+            return
+        }
         // The wait is named once it is long enough to be noticed.
         let showing = DispatchWorkItem { [weak self] in
-            guard let self, self.isOpen, self.closing else { return }
+            guard let self, self.isLanding else { return }
             self.finishing = true
             self.render()
         }
         finishingWork = showing
         clock.after(Self.finishingShownSeconds, showing)
-        // Every path ends in one landing, once: the waits that outlive it
-        // find it done.
-        var landedOnce = false
-        let land = { [weak self] in
-            guard !landedOnce else { return }
-            landedOnce = true
-            self?.land()
-        }
-        let finish = { [weak self] in self?.afterEars { self?.afterIntent { land() } } }
-        // A second ⏎ ends every wait: the ghost lands as seen, and so does
-        // whatever the ear and the pass have not yet answered.
-        var stopped = false
-        landNow = { [weak self] in
-            guard let self else { return }
-            if !stopped {
-                stopped = true
-                if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-            }
-            Log.info("draft", ["commit": "landed by a second return"])
-            land()
-        }
-        if sessionStarted, listening, mode == .insert, micWanted {
+        // A session that listened may still owe finals, listening still or
+        // failed since; one being let go is already stopping, and its stop
+        // lands this (`restartStopped`). Only words the draft would write
+        // are worth the wait: muted or in normal mode they are discarded.
+        let writing = mode == .insert && micWanted
+        let restarting = isRestarting && writing
+        let stopping = sessionOwesWords && writing
+        // The mic stands as it was now while the draft lands.
+        send(.commit(draft: draft))
+        if restarting { return }
+        if stopping {
             // ⏎ lands when the stop completes, not on the first final: the
             // stop drains the finals the recognizer still owes before it
             // reports done, so each has settled by then. Landing on the
-            // first one left a second, outstanding, to be dropped.
-            var landed = false
+            // first one left a second, outstanding, to be dropped. The
+            // stage's own wait is the backstop for a stop that never ends.
             speech.stop { [weak self] in
-                guard let self, !landed, !stopped else { return }
-                landed = true
+                guard let self, case .landing(.stopping, draft, _) = self.lifecycle.state else { return }
                 // A ghost with no final behind it settles as what it was.
                 if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-                finish()
+                self.send(.stopped(draft: draft))
             }
-            // The recognizer's stop is bounded, but a bound that is never
-            // reached — a wedged analyzer, a task that never resumes —
-            // would leave `closing` standing and every key swallowed.
-            // Past this, the ghost lands as seen and the draft closes.
-            let backstop = DispatchWorkItem { [weak self] in
-                guard let self, !landed, !stopped else { return }
-                landed = true
-                Log.info("draft", ["commit": "landed by backstop", "ghost": !self.buffer.ghost.isEmpty])
-                if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-                finish()
-            }
-            landBackstop = backstop
-            clock.after(Self.landBackstopSeconds, backstop)
         } else {
             if sessionStarted { speech.stop {} }
             // A ghost standing between sessions (a new input not yet
@@ -2191,7 +2173,111 @@ final class DraftController {
             // or in normal mode) may yet deliver the final for those words,
             // and settling them here as well would land them twice.
             if !listening, !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
-            finish()
+            send(.stopped(draft: draft))
+        }
+    }
+
+    // MARK: - The lifecycle
+
+    /// What a mic phase starts. Its wait is already armed (`send`).
+    private func micEntered(_ mic: Draft.Lifecycle.Mic, from was: Draft.Lifecycle.Mic, by event: Draft.Lifecycle.Event) {
+        switch (mic, event) {
+        case (.off, .restarted):
+            // Muted while the old session stopped: the door asks.
+            guard case .restarting(_, let evenMuted, _) = was, micWanted || evenMuted else { return render() }
+            startListening()
+            render()
+        case (.resting, .unanswered):
+            // Preparing (a model download) reports itself and is not a
+            // silence; anything else this long is a session that will
+            // never speak — v0.28.0's wedged audio queue looked exactly
+            // like this from the foot.
+            Log.info("draft", ["speech": "no listening state", "seconds": Int(Self.listenWatchdogSeconds)])
+            speechState = .failed("the microphone did not start")
+            lastStartFailure = "the microphone did not start"
+            speech.stop {}
+            Log.info("draft", ["speech": "retry scheduled", "seconds": Draft.Lifecycle.retryWait(attempt: mic.attempt)])
+            render()
+        case (.listening(let take), .unheard) where take.silent:
+            // A deaf device reports listening as happily as a live one,
+            // and the only other cue was the meter not moving, which is
+            // what a quiet room looks like too.
+            Log.info("draft", ["microphone": "hearing nothing", "input": inputName ?? "unknown",
+                               "seconds": Int(Self.silenceNoteSeconds)])
+            render()
+        case (.failed, .said):
+            Log.info("draft", ["speech": "retry scheduled", "seconds": Draft.Lifecycle.retryWait(attempt: mic.attempt)])
+        case (.stalled, .retryDue), (.off, .retryDue):
+            // The wait ran out. Muted meanwhile: the failure stands, and
+            // `lode .` asks. A failure only ever waits: the asking is
+            // `listenAgain`, which waits for the failed session's last words.
+            guard micWanted else { return render() }
+            Log.info("draft", ["speech": "trying the microphone again", "attempt": mic.attempt])
+            listenAgain()
+        default:
+            break
+        }
+    }
+
+    private func send(_ event: Draft.Lifecycle.Event) {
+        let from = lifecycle.state
+        let step = Draft.Lifecycle.transition(from: from, on: event)
+        lifecycle.send(event)
+        guard case .to(let next, let timeout) = step else { return }
+        // A take's marks changing inside a phase leave its wait running.
+        if Draft.Lifecycle.keepsWait(from: from, to: next, on: event) { return entered(next, from: from, by: event) }
+        lifecycleWait?.cancel()
+        lifecycleWait = nil
+        if let timeout {
+            let wait = DispatchWorkItem { [weak self] in self?.send(timeout.event) }
+            lifecycleWait = wait
+            let parts = timeout.after.components
+            clock.after(Double(parts.seconds) + Double(parts.attoseconds) / 1e18, wait)
+        }
+        entered(next, from: from, by: event)
+    }
+
+    /// What entering a stage starts. Each wait it begins answers with an
+    /// event for this draft; one that has nothing to wait for answers at
+    /// once.
+    private func entered(_ state: Draft.Lifecycle.State, from: Draft.Lifecycle.State, by event: Draft.Lifecycle.Event) {
+        if case .open(_, _, let mic) = state, case .open(_, _, let was) = from {
+            return micEntered(mic, from: was, by: event)
+        }
+        guard case .landing(let stage, let draft, _) = state else { return }
+        switch stage {
+        case .stopping, .closing:
+            break
+        case .ears:
+            if case .timedOut(.stopping, _) = event {
+                Log.info("draft", ["commit": "landed by backstop", "ghost": !buffer.ghost.isEmpty])
+                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+            }
+            // ⏎ waits for the phrases still being heard again.
+            if earPending == 0 { send(.earsHeard(draft: draft)) }
+        case .intent:
+            // ⏎ waits for a rewrite under way, a little: only when the
+            // record of answers says it can finish inside the wait.
+            // Otherwise it lands now, and the answer, if it comes, finds
+            // the draft gone. With no record yet, it waits as it always did.
+            guard intentInFlight else { return send(.intentAnswered(draft: draft)) }
+            if let median = Self.median(intentTimes) {
+                let elapsed = intentSentAt.map { clock.now().timeIntervalSince($0) } ?? 0
+                if median - elapsed > Self.intentWaitSeconds {
+                    Log.info("draft", ["intent wait": "skipped", "median ms": Int(median * 1000),
+                                       "elapsed ms": Int(elapsed * 1000)])
+                    send(.intentAnswered(draft: draft))
+                }
+            }
+        case .probing:
+            land(draft: draft)
+        }
+        if stage == .closing, let landing = pendingLanding {
+            pendingLanding = nil
+            var target: Draft.Target?
+            if case .probed(let answer, _) = event { target = answer }
+            if case .timedOut = event { target = .unknown }
+            finishLanding(text: landing.text, destination: landing.destination, ending: landing.ending, target: target)
         }
     }
 
@@ -2268,7 +2354,7 @@ final class DraftController {
     /// The run heard again by the ear behind, from the words the quick ear
     /// left. Not once ⏎ is landing: the draft would be gone before it answers.
     private func hearRunBehind() {
-        guard !closing, let ear = backgroundEar, ear.isLoaded,
+        guard !isLanding, let ear = backgroundEar, ear.isLoaded,
               let job = runJob(for: ear, generation: backgroundGeneration + 1) else { return }
         backgroundGeneration += 1
         if backgroundRunning { backgroundNext = job } else { launchBehind(job) }
@@ -2321,9 +2407,7 @@ final class DraftController {
                 // The ear is done: the pass reads its words, and starts
                 // before ⏎'s wait for the ear lets go.
                 startIntentIfReady()
-                let waiters = earWaiters
-                earWaiters = []
-                waiters.forEach { $0() }
+                if case .landing(.ears, let draft, _) = lifecycle.state { send(.earsHeard(draft: draft)) }
                 // The ink dries whether or not the ear changed a word.
                 render()
             }
@@ -2370,6 +2454,7 @@ final class DraftController {
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(landed.range, with: replacement, buffer: &buffer)
+        rewrote(landed.range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: landed.range.lowerBound, old: landed.text, new: replacement)
         earChanged += 1
@@ -2423,6 +2508,7 @@ final class DraftController {
         let spokenEnd = spokenText == buffer.text
         let range = markStart..<landed.range.upperBound
         vim.replaceKeepingCursor(range, with: replacement, buffer: &buffer)
+        rewrote(range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: markStart, old: old, new: replacement)
         earChanged += 1
@@ -2439,19 +2525,6 @@ final class DraftController {
         render()
     }
 
-    /// ⏎ waits for the phrases still being heard again, at most a second.
-    private func afterEars(_ then: @escaping () -> Void) {
-        guard earPending > 0 else { then(); return }
-        var done = false
-        let go = {
-            guard !done else { return }
-            done = true
-            then()
-        }
-        earWaiters.append(go)
-        clock.after(Self.earWaitSeconds, DispatchWorkItem { go() })
-    }
-
     // MARK: - The intent pass
 
     private func resetIntent() {
@@ -2462,9 +2535,6 @@ final class DraftController {
         intentFrom = nil
         intentFloor = 0
         intentSent = []
-        let waiters = intentWaiters
-        intentWaiters = []
-        waiters.forEach { $0() }
     }
 
     /// A result landed at `from`: once the ear has heard it again, the
@@ -2499,8 +2569,8 @@ final class DraftController {
     private func startIntentIfReady() {
         // The ear behind is waited for while the draft is open (its words
         // would refuse the pass's), not once ⏎ is landing it.
-        guard intentWanted, earPending == 0, backgroundPending == 0 || closing, let intend, isOpen, settler.removesFillers,
-              mode == .insert, provisional == nil, speechAnchor == nil,
+        guard intentWanted, earPending == 0, backgroundPending == 0 || isLanding, let intend, isOpen, settler.removesFillers,
+              mode == .insert, reservation.isNone,
               let last = lastSpoken, last.range.upperBound <= buffer.count, buffer.slice(last.range) == last.text
         else { return }
         let end = last.range.upperBound
@@ -2600,10 +2670,8 @@ final class DraftController {
         intentAsking = nil
         defer {
             startIntentIfReady()
-            if !intentInFlight {
-                let waiters = intentWaiters
-                intentWaiters = []
-                waiters.forEach { $0() }
+            if !intentInFlight, case .landing(.intent, let draft, _) = lifecycle.state {
+                send(.intentAnswered(draft: draft))
             }
             // Dry, changed or not.
             render()
@@ -2612,7 +2680,7 @@ final class DraftController {
         // Applied only to the words as they were sent: nothing typed,
         // heard again or reserved since.
         let stands = session == mine && isOpen && ears == earGeneration && earPending == 0 && mode == .insert
-            && provisional == nil && speechAnchor == nil && sent.range.upperBound <= buffer.count
+            && reservation.isNone && sent.range.upperBound <= buffer.count
             && buffer.slice(sent.range) == sent.text
         let refused = judged.verdict.flatMap { $0.ok ? nil : $0.reason }
         guard stands, let meant = judged.text else {
@@ -2627,6 +2695,7 @@ final class DraftController {
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(sent.range, with: replacement, buffer: &buffer)
+        rewrote(sent.range, with: replacement)
         if spokenEnd { spokenText = buffer.text }
         markRevision(at: sent.range.lowerBound, old: sent.text, new: replacement)
         intentChanged += 1
@@ -2642,31 +2711,6 @@ final class DraftController {
         render()
     }
 
-    /// ⏎ waits for a rewrite under way, a little: only when the record of
-    /// answers says it can finish inside the wait. Otherwise it lands now,
-    /// and the answer, if it comes, finds the draft gone. With no record
-    /// yet, it waits as it always did.
-    private func afterIntent(_ then: @escaping () -> Void) {
-        guard intentInFlight else { then(); return }
-        if let median = Self.median(intentTimes) {
-            let elapsed = intentSentAt.map { clock.now().timeIntervalSince($0) } ?? 0
-            if median - elapsed > Self.intentWaitSeconds {
-                Log.info("draft", ["intent wait": "skipped", "median ms": Int(median * 1000),
-                                   "elapsed ms": Int(elapsed * 1000)])
-                then()
-                return
-            }
-        }
-        var done = false
-        let go = {
-            guard !done else { return }
-            done = true
-            then()
-        }
-        intentWaiters.append(go)
-        clock.after(Self.intentWaitSeconds, DispatchWorkItem { go() })
-    }
-
     static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
@@ -2674,8 +2718,9 @@ final class DraftController {
         return sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
     }
 
-    private func land() {
-        guard isOpen else { return }
+    /// The paste stage: what lands and where, and, for a plain paste into
+    /// another app, the question of what has the focus there.
+    private func land(draft: Int) {
         learnFromTheHand()
         let text = Draft.ended(buffer.text, endedBySpeech: spokenText == buffer.text)
         let destination = frontmost()
@@ -2687,19 +2732,13 @@ final class DraftController {
         // on nothing: the app may have no focused element, or a list. It is
         // asked off the main thread before the key is posted; a replace
         // goes back into the field the words came from and needs no asking.
+        pendingLanding = (text, destination, ending)
         if !text.isEmpty, ending == .paste, let pid = destination?.pid {
-            var answered = false
-            let answer: (Draft.Target) -> Void = { [weak self] target in
-                guard !answered else { return }
-                answered = true
-                self?.finishLanding(text: text, destination: destination, ending: ending, target: target)
-            }
-            probeTarget(pid, answer)
-            // An answer that never comes is an uncertain one.
-            clock.after(Self.targetWaitSeconds, DispatchWorkItem { answer(.unknown) })
+            // An answer that never comes is an uncertain one: the stage's wait.
+            probeTarget(pid) { [weak self] target in self?.send(.probed(target, draft: draft)) }
             return
         }
-        finishLanding(text: text, destination: destination, ending: ending, target: nil)
+        send(.probed(nil, draft: draft))
     }
 
     private func finishLanding(text: String, destination: Destination?, ending: Draft.Ending,
@@ -2764,21 +2803,28 @@ final class DraftController {
         if reason == "quit" {
             for mine in departing.keys.sorted() { departing[mine]?.keep() }
         }
-        guard isOpen, !closing else { return }
-        closing = true
+        guard case .open(_, let draft, _) = lifecycle.state else { return }
+        let restarting = isRestarting
+        send(.end(draft: draft))
         learnFromTheHand()
         if clipOrigin != nil { landClip(exit: reason, commit: false); return }
         let text = buffer.text + (buffer.ghost.isEmpty ? "" : Draft.separator(after: buffer.characters, before: buffer.ghost) + buffer.ghost)
         let destination = frontmost()
         // A quit waits for nothing: the process is going.
-        if sessionStarted, listening, mode == .insert, micWanted, reason != "quit" {
+        // A session that listened may still owe finals, listening still or
+        // failed since, and so does one being let go.
+        if sessionOwesWords || restarting, mode == .insert, micWanted, reason != "quit" {
             // The panel closes now; the last second of speech is still in
             // the recognizer, and the clip is written once the stop has
             // delivered it, into a copy of the text.
             let mine = session
             let endedBefore = endings
-            let leaving = Departure(buffer: buffer, settler: settler, provisional: provisional,
-                                    anchor: freshSpeechAnchor())
+            // An anchor past its wait is for words that are not coming.
+            var leftWith = reservation
+            if case .anchor = leftWith, leftWith.anchor(for: mine, now: clock.now(), count: buffer.count) == nil {
+                leftWith = .none
+            }
+            let leaving = Departure(buffer: buffer, settler: settler, reservation: leftWith, session: mine)
             var kept = false
             let keep = { [weak self] in
                 guard let self, !kept else { return }
@@ -2787,7 +2833,9 @@ final class DraftController {
                 self.keepDeparted(leaving.text, reason: reason, endedBefore: endedBefore)
             }
             departing[mine] = (leaving, keep)
-            speech.stop { keep() }
+            // A session being let go is already stopping: its stop keeps
+            // this (`restartStopped`).
+            if !restarting { speech.stop { keep() } }
             clock.after(Self.departBackstopSeconds, DispatchWorkItem { keep() })
         } else {
             if sessionStarted { speech.stop {} }
@@ -2837,34 +2885,21 @@ final class DraftController {
     private func close() {
         defer { onClosed?() }
         endings += 1
-        isOpen = false
+        send(.closed)
+        pendingLanding = nil
         finishing = false
         finishingWork?.cancel()
         finishingWork = nil
-        landNow = nil
         clipOrigin = nil
         doorWidth = nil
         standsAbove = 0
-        landBackstop?.cancel()
-        landBackstop = nil
-        listenWatchdog?.cancel()
-        listenWatchdog = nil
-        silenceWatch?.cancel()
-        silenceWatch = nil
-        hearsNothing = false
-        retryWork?.cancel()
-        retryWork = nil
-        retries = 0
         stashWork?.cancel()
         stashWork = nil
         stash?(nil)
         playback?.dictationEnded()
-        listening = false
-        sessionStarted = false
         inputName = nil
         level = 0
-        provisional = nil
-        speechAnchor = nil
+        reservation = reservation.after(.closed)
         lastVoiceAt = nil
         session += 1
         earNext = nil

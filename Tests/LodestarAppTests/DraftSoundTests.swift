@@ -26,6 +26,24 @@ final class DraftSoundTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
     }
 
+    /// ⏎ freezes the mic as it stood: a first signal that only arrives
+    /// while the last words drain plays no listening note over the landing,
+    /// and the landing note answers only a microphone heard before ⏎.
+    func testAFirstSignalDuringTheDrainPlaysNothing() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("Hello")
+        stage.press("return")
+        XCTAssertTrue(stage.draft.isOpen, "draining")
+        stage.speech.alive()
+        XCTAssertEqual(heard, [], "no listening note over the landing")
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertEqual(stage.pasteboard, ["Hello."])
+        XCTAssertEqual(heard, [])
+    }
+
     func testADeafMicrophonePlaysNothing() {
         let stage = Stage()
         stage.lode(".")

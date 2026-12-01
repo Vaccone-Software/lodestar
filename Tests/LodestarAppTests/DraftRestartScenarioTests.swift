@@ -72,4 +72,72 @@ final class DraftRestartScenarioTests: XCTestCase {
         stage.speech.wedge()
         XCTAssertEqual(stage.draft.state["listening"] as? Bool, false)
     }
+
+    // MARK: - Which sessions ⏎ and esc wait for
+
+    /// A session that never said it was listening (a headset still waking)
+    /// owes no words: ⏎ lands what was typed at once.
+    func testReturnBeforeTheMicIsUpLandsAtOnce() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.press("h"); stage.press("i")
+        stage.press("return")
+        XCTAssertFalse(stage.draft.isOpen, "nothing was heard, nothing to wait for")
+        XCTAssertEqual(stage.pasteboard, ["hi"])
+    }
+
+    func testEscBeforeTheMicIsUpKeepsTheTextAtOnce() {
+        let stage = Stage()
+        stage.speech.slowToListen = true
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.press("h"); stage.press("i")
+        stage.draft.cancel(reason: "escape")
+        XCTAssertEqual(stage.pasteboard, ["hi"], "written now, not after a stop that owes nothing")
+    }
+
+    /// A session that listened and then failed may still owe its last
+    /// words: ⏎ waits for its stop, though it no longer reads as listening.
+    func testReturnAfterAListeningSessionFailedWaitsForItsWords() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.finalsOnStop = [Heard("and the rest")]
+        stage.speech.fail()
+        stage.press("return")
+        XCTAssertTrue(stage.draft.isOpen, "waiting for the failed session's stop")
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("the rest"), "\(stage.pasteboard)")
+    }
+
+    func testEscAfterAListeningSessionFailedKeepsItsWords() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.finalsOnStop = [Heard("and the rest")]
+        stage.speech.fail()
+        stage.draft.cancel(reason: "escape")
+        XCTAssertTrue(stage.pasteboard.isEmpty, "esc waits for the stop")
+        stage.speech.finish()
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("the rest"), "\(stage.pasteboard)")
+    }
+
+    /// Muted, the drained words would be discarded: ⏎ does not wait for a
+    /// restart's stop it has no use for.
+    func testReturnWhileMutedDuringARestartLandsAtOnce() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.lode(".", shift: true)
+        stage.draft.selectInput("Other Microphone")
+        stage.press("return")
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertEqual(stage.pasteboard, ["first part."])
+    }
 }

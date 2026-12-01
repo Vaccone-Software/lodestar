@@ -1301,6 +1301,11 @@ final class DraftController {
     /// session's failure stays on the line while the next one starts, so
     /// the watchdog asks this rather than whether a state is set.
     private var sessionSpoke = false
+    /// The last session that said it was listening, by number: one that
+    /// did may owe words when it stops, even after a failure has since
+    /// cleared `listening`; one that never did owes nothing.
+    private var listenedSession: Int?
+    private var sessionListened: Bool { sessionStarted && listenedSession == session }
 
     // MARK: - Speech
 
@@ -1406,7 +1411,8 @@ final class DraftController {
                 // Said twice when the Mac's microphone stands in for a
                 // waking headset: first for the bridge, then for the
                 // headset. The wait the hand felt is the first.
-                let first = !self.listening
+                let first = self.listenedSession != mine
+                self.listenedSession = mine
                 self.listening = true
                 self.inputName = input
                 if let input {
@@ -2194,11 +2200,13 @@ final class DraftController {
         }
         finishingWork = showing
         clock.after(Self.finishingShownSeconds, showing)
-        // A session that was started may still owe finals, listening or
+        // A session that listened may still owe finals, listening still or
         // failed since; one being let go is already stopping, and its stop
-        // lands this (`restartStopped`).
-        let restarting = isRestarting
-        let stopping = sessionStarted && mode == .insert && micWanted
+        // lands this (`restartStopped`). Only words the draft would write
+        // are worth the wait: muted or in normal mode they are discarded.
+        let writing = mode == .insert && micWanted
+        let restarting = isRestarting && writing
+        let stopping = sessionListened && writing
         send(.commit(draft: draft))
         if restarting { return }
         if stopping {
@@ -2820,9 +2828,9 @@ final class DraftController {
         let text = buffer.text + (buffer.ghost.isEmpty ? "" : Draft.separator(after: buffer.characters, before: buffer.ghost) + buffer.ghost)
         let destination = frontmost()
         // A quit waits for nothing: the process is going.
-        // A session that was started may still owe finals, listening or
+        // A session that listened may still owe finals, listening still or
         // failed since, and so does one being let go.
-        if (sessionStarted || restarting), mode == .insert, micWanted, reason != "quit" {
+        if sessionListened || restarting, mode == .insert, micWanted, reason != "quit" {
             // The panel closes now; the last second of speech is still in
             // the recognizer, and the clip is written once the stop has
             // delivered it, into a copy of the text.

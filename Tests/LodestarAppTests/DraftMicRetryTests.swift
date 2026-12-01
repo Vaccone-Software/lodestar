@@ -86,6 +86,21 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2)
     }
 
+    /// The wait running out while muted asks nothing and stops nothing:
+    /// the failed session stands, and the door's press is the next ask.
+    func testAWaitThatRunsOutMutedLeavesTheSessionStanding() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.speech.fail()
+        stage.lode(".", shift: true)
+        stage.clock.advance(by: DraftController.retrySeconds[0])
+        XCTAssertEqual(stage.speech.stops, 0, "nothing is let go while muted")
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.lode(".")
+        XCTAssertEqual(stage.speech.stops, 1, "the door lets the failed session go")
+        XCTAssertEqual(stage.speech.listens, 2, "and asks")
+    }
+
     func testClosingTheDraftEndsTheAsking() {
         let stage = Stage()
         stage.lode(".")

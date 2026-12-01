@@ -530,7 +530,7 @@ final class RollbackMarkerTests: XCTestCase {
             if release.tag == "v9.9.10" { throw URLError(.notConnectedToInternet) }
         }
         let staged = folder.appendingPathComponent("staged/lodestar.app")
-        controller.stageRelease = { _ in .staged(version: "9.9.9", bundle: staged) }
+        controller.stageRelease = { _, _ in .staged(version: "9.9.9", bundle: staged) }
         controller.engineQuiet = { false }
 
         controller.check(force: false)

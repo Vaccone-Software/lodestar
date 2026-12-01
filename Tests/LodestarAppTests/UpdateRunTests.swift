@@ -85,7 +85,7 @@ final class UpdateRunTests: XCTestCase {
         let staging = root!
         controller.readFeed = { url, _ in try await answer(url, calls.feed(url)) }
         controller.fetchZip = { _, _ in try download(calls.download()) }
-        controller.stageRelease = { release in
+        controller.stageRelease = { release, _ in
             calls.stage(release.tag)
             let version = release.tag.hasPrefix("v") ? String(release.tag.dropFirst()) : release.tag
             return .staged(version: version, bundle: staging.appendingPathComponent("staged-\(version)/lodestar.app"))
@@ -135,6 +135,61 @@ final class UpdateRunTests: XCTestCase {
         settle("the forced check installs") { !calls.swapped.isEmpty }
         XCTAssertEqual(calls.feeds.count, 2, "what is installed is what the feed says now")
         XCTAssertEqual(calls.swapped, ["99.1.0"])
+    }
+
+    // MARK: A run stopped while staging
+
+    /// What happened, in order, from any thread.
+    final class Order: Sendable {
+        private let state = Mutex<[String]>([])
+        func note(_ line: String) { state.withLock { $0.append(line) } }
+        var lines: [String] { state.withLock { $0 } }
+    }
+
+    /// Updates turned off and on while a stage runs, and a new run at once:
+    /// the old stage stops taking steps, and the new run's zip is fetched
+    /// only once it has finished, so neither it nor the folder's clearing
+    /// can remove what the new run put there.
+    func testARunStoppedWhileStagingFinishesItsStageBeforeTheNextRunDownloads() {
+        let calls = Calls(), order = Order(), blocker = DispatchSemaphore(value: 0)
+        let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
+                                 download: { count in order.note("download \(count)") })
+        let staging = root!
+        let stages = Mutex(0)
+        updater.stageRelease = { _, wanted in
+            let count = stages.withLock { $0 += 1; return $0 }
+            order.note("stage \(count) began")
+            if count == 1 { blocker.wait() }
+            order.note("stage \(count) ended, wanted \(wanted())")
+            return .staged(version: "99.1.0", bundle: staging.appendingPathComponent("staged/lodestar.app"))
+        }
+        updater.check(force: false)
+        settle("the first stage runs") { order.lines.contains("stage 1 began") }
+        updater.enabled = false
+        updater.enabled = true
+        updater.check(force: false)
+        settle("the new run reads the feed") { calls.feeds.count == 2 }
+        pump(0.3)
+        blocker.signal()
+        settle("the new run is ready") { updater.readyVersion == "99.1.0" }
+        XCTAssertEqual(order.lines, ["download 1", "stage 1 began", "stage 1 ended, wanted false",
+                                     "download 2", "stage 2 began", "stage 2 ended, wanted true"])
+    }
+
+    /// A stage whose run stopped takes no step it has not begun: the zip
+    /// and the folder are left to the clearing queued behind it.
+    func testAStageNoLongerWantedTakesNoFurtherStep() throws {
+        let release = Updater.Release(tag: "v99.1.0", version: [99, 1, 0], zipName: "lodestar-99.1.0.zip", zipURL: "https://example.com/z")
+        try FileManager.default.createDirectory(at: UpdateController.zipPath.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a zip".utf8).write(to: UpdateController.zipPath)
+        defer { try? FileManager.default.removeItem(at: UpdateController.zipPath) }
+        XCTAssertEqual(UpdateController.unpackAndVerify(release, ambient: .current, wanted: { false }),
+                       .failed("the run stopped before staging finished"))
+        let asked = Mutex(0)
+        let thenStopped: @Sendable () -> Bool = { asked.withLock { $0 += 1; return $0 == 1 } }
+        XCTAssertEqual(UpdateController.unpackAndVerify(release, ambient: .current, wanted: thenStopped),
+                       .failed("the run stopped before unpack"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: UpdateController.zipPath.path), "the zip is left where it was")
     }
 
     // MARK: The retry schedule

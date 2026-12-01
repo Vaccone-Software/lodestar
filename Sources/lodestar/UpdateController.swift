@@ -211,8 +211,12 @@ final class UpdateController {
     var fetchZip: @Sendable (Updater.Release, (@Sendable (Double) -> Void)?) async throws -> Void = { _, _ in
         throw URLError(.notConnectedToInternet)
     }
-    /// The zip unpacked and judged. On the worker queue, which it blocks.
-    var stageRelease: @Sendable (Updater.Release) -> StageOutcome = { _ in .failed("not wired") }
+    /// The zip unpacked and judged. On the worker queue, which it blocks;
+    /// `wanted` turns false once the run that asked has stopped, and the
+    /// steps left are not taken.
+    var stageRelease: @Sendable (_ release: Updater.Release, _ wanted: @Sendable () -> Bool) -> StageOutcome = { _, _ in
+        .failed("not wired")
+    }
     /// The new build into the install's place, the old one kept at the third URL.
     var swapBundles: (_ bundle: URL, _ install: URL, _ previous: URL) throws -> Void = UpdateController.swapIn
     /// After the swap: the marker, the watchdog and the successor's launch.
@@ -238,7 +242,7 @@ final class UpdateController {
         fetchZip = { release, progress in
             try await UpdateDownload.fetch(release, to: UpdateController.zipPath, client: downloads, progress: progress)
         }
-        stageRelease = { release in UpdateController.unpackAndVerify(release, ambient: ambient) }
+        stageRelease = { release, wanted in UpdateController.unpackAndVerify(release, ambient: ambient, wanted: wanted) }
         handOver = { [weak self] install, previous, version in self?.handOverForReal(install, previous: previous, version: version) }
     }
 
@@ -273,7 +277,7 @@ final class UpdateController {
         // What this launch clears has nothing behind it: a record still
         // showing a download or a staged build is told so.
         records?.abandonInFlight()
-        worker.async { self.clearStaging() }
+        worker.async { Self.clearStaging() }
         // First check well clear of the login rush; the leftover .previous
         // bundle from the last swap is long past its watchdog by then.
         firstCheck = onMain(after: .seconds(180), clock: Ambient.current.livenessClock) { [weak self] in
@@ -547,7 +551,14 @@ final class UpdateController {
 
     private func makeRun() -> Machine {
         let machine = Machine(UpdateRun.self, initial: .idle, label: UpdateRun.name,
-                              clock: Ambient.current.livenessClock) { [weak self] effect in
+                              clock: Ambient.current.livenessClock) { [weak self, worker] effect in
+            // The folder is the worker's: its clearing is queued there at
+            // once, behind a stage the run left and ahead of anything a
+            // later run puts there (`download` waits for the queue).
+            if case .clearStaging = effect {
+                worker.async { Self.clearStaging() }
+                return
+            }
             DispatchQueue.main.async { self?.perform(effect) }
         }
         // Each state's work holds the controller weakly and never the
@@ -633,6 +644,12 @@ final class UpdateController {
     /// to light, and a press that joins the download lights it from then on.
     private func download(_ sender: Machine.Sender) async {
         guard case .downloading(let release, _) = run.state else { return }
+        // A stage an earlier run left is still finishing on the worker, and
+        // the folder's clearing queued behind it: both go before this run
+        // writes a zip either would remove.
+        let worker = worker
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in worker.async { done.resume() } }
+        if Task.isCancelled { return }
         Log.info("update", ["phase": "downloading", "asset": release.zipName,
                             "digest": UpdateDownload.digest(of: release) == nil ? "none" : "sha256"])
         let light = MarkLight(self)
@@ -682,7 +699,7 @@ final class UpdateController {
         let outcome = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<StageOutcome?, Never>) in
                 answer.wait(continuation)
-                worker.async { answer.give(stageRelease(release)) }
+                worker.async { answer.give(stageRelease(release, { answer.wanted })) }
             }
         } onCancel: {
             answer.give(nil)
@@ -703,13 +720,19 @@ final class UpdateController {
     }
 
     /// Unpack the zip and judge what it holds. Worker queue.
-    static func unpackAndVerify(_ release: Updater.Release, ambient: Ambient) -> StageOutcome {
+    static func unpackAndVerify(_ release: Updater.Release, ambient: Ambient,
+                                wanted: @Sendable () -> Bool = { true }) -> StageOutcome {
         let zip = zipPath
+        let abandoned = StageOutcome.failed("the run stopped before staging finished")
+        guard wanted() else { return abandoned }
         let staging = directory.appendingPathComponent("staged", isDirectory: true)
         Log.attemptUnlessAbsent("update: could not clear the staging folder") {
             try FileManager.default.removeItem(at: staging)
         }
         func step(_ what: String, _ launchPath: String, _ arguments: String...) -> String? {
+            // A run that stopped takes no more steps, and leaves the zip and
+            // the folder to the clearing queued behind it.
+            guard wanted() else { return "the run stopped before \(what)" }
             switch run(launchPath, arguments, ambient: ambient) {
             case .succeeded: return nil
             case .failed: return "\(what) failed"
@@ -717,6 +740,7 @@ final class UpdateController {
             }
         }
         if let failed = step("unpack", "/usr/bin/ditto", "-x", "-k", zip.path, staging.path) { return .failed(failed) }
+        guard wanted() else { return abandoned }
         Log.attemptUnlessAbsent("update: could not remove the downloaded zip") { try FileManager.default.removeItem(at: zip) }
         let bundle = staging.appendingPathComponent("lodestar.app")
 
@@ -757,6 +781,9 @@ final class UpdateController {
             if early { continuation.resume(returning: nil) }
         }
 
+        /// Nobody has had an answer yet: the run still waits for one.
+        var wanted: Bool { !state.withLock { $0.given } }
+
         func give(_ outcome: StageOutcome?) {
             let continuation = state.withLock { state -> CheckedContinuation<StageOutcome?, Never>? in
                 guard !state.given else { return nil }
@@ -779,7 +806,8 @@ final class UpdateController {
             Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
                              consequence: "this release will be downloaded and refused again at the next check")
         case .clearStaging:
-            worker.async { self.clearStaging() }
+            // Queued on the worker where the run made the step (`makeRun`).
+            break
         case .say(let note):
             if note.always || asking.withLock({ $0 }) { say(note) }
         case .retrying(let delay, let failures):
@@ -831,7 +859,7 @@ final class UpdateController {
         return sysctlbyname("hw.optional.arm64", &value, &size, nil, 0) == 0 && value == 1
     }
 
-    private func clearStaging() {
+    private static func clearStaging() {
         Log.attemptUnlessAbsent("update: could not clear the downloaded zip") {
             try FileManager.default.removeItem(at: Self.directory.appendingPathComponent("download.zip"))
         }

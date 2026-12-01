@@ -312,7 +312,11 @@ final class SelectController {
     /// from inside a visit's work belongs to that visit, so after it every
     /// later one from the same work is dropped as stale. (A pick that ends
     /// the mode from inside a landing, an aim that lands, makes one move,
-    /// the close, and that one stands.)
+    /// the close, and that one stands.) The same holds for anything a
+    /// visit's work starts: a `Task`, or an `onMain(after:)` timer, begun
+    /// inside a landing inherits the visit, and its moves are dropped as
+    /// stale once that visit ends. Nothing a landing does starts one today;
+    /// a timer that must move the session belongs to the key that wants it.
     private func move(_ event: SelectSession.Event) {
         assert(Thread.isMainThread, "select's session moves on the main thread")
         session.send(event)
@@ -2382,6 +2386,14 @@ extension SelectController {
         /// rescan opened the next, finds itself cancelled here and lands
         /// nothing: the machine has dropped it, and no answer carries a
         /// number to compare.
+        ///
+        /// One window is left, and it is Stoic's: a visit's work runs inside
+        /// a wrapper task that passes the cancellation on, and a wrapper not
+        /// yet scheduled when its visit ends passes it on only once it runs.
+        /// Only the first hop of `read()` comes early enough to meet that;
+        /// by any later one the wrapper has run. At worst a session that has
+        /// just ended starts one reading of the window standing, which is
+        /// cancelled at its next hop and lands nothing.
         @discardableResult
         func inVisit<T>(_ body: @escaping (SelectController) -> T) async -> T? {
             await MainActor.run {

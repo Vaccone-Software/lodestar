@@ -206,7 +206,7 @@ final class SettingsModelTests: XCTestCase {
     /// a query goes into.
     func testTheSearchEnginesOnOffer() throws {
         let row = try XCTUnwrap(sections.flatMap(\.rows).first { $0.path == "web.search-url" })
-        XCTAssertEqual(row.presets.map(\.label), ["Brave", "Google", "Startpage"])
+        XCTAssertEqual(row.presets.map(\.label), ["Brave", "DuckDuckGo", "Google", "Kagi", "Startpage"])
         XCTAssertEqual(row.presets.last?.value, "https://www.startpage.com/sp/search?query=%s")
         XCTAssertTrue(row.presets.allSatisfy { $0.value.contains("%s") })
     }

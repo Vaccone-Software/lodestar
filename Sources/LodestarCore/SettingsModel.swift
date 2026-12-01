@@ -722,7 +722,9 @@ public enum SettingsModel {
                 isDefault: isDefault(["web", "search-url"], .string(config.webSearchURL)), group: "Ask",
                 presets: [
                     Preset(label: "Brave", value: "https://search.brave.com/search?q=%s"),
+                    Preset(label: "DuckDuckGo", value: "https://duckduckgo.com/?q=%s"),
                     Preset(label: "Google", value: "https://www.google.com/search?q=%s"),
+                    Preset(label: "Kagi", value: "https://kagi.com/search?q=%s"),
                     // Startpage's own template, from its OpenSearch file.
                     Preset(label: "Startpage", value: "https://www.startpage.com/sp/search?query=%s"),
                 ]),

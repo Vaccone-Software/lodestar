@@ -1659,17 +1659,20 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             text.addArrangedSubview(flaggedRow)
             inTrack.append(flagged)
         }
+        // The presets stand under the words, not in their column: the column
+        // stops short of the control at the trailing edge, and the presets are
+        // below it, so they may run the row's whole width.
+        var presetRow: NSStackView?
         if !row.presets.isEmpty {
-            let presetRow = NSStackView()
-            presetRow.orientation = .horizontal
-            presetRow.spacing = Grid.close
+            let stack = NSStackView()
+            stack.orientation = .horizontal
+            stack.spacing = Grid.close
             for preset in row.presets {
                 let button = RoomButton(title: preset.label, target: self, action: #selector(presetPressed(_:)))
                 button.identifier = NSUserInterfaceItemIdentifier("preset|\(row.path)|\(preset.value)")
-                presetRow.addArrangedSubview(button)
+                stack.addArrangedSubview(button)
             }
-            text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
-            text.addArrangedSubview(presetRow)
+            presetRow = stack
         }
         if case .table(let kind, let entries) = row.control {
             text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
@@ -1722,10 +1725,24 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         // short one is centred in the 48 and a tall one has 12 above and below.
         var constraints = [
             line.heightAnchor.constraint(greaterThanOrEqualToConstant: BarTheme.settingMinimumHeight),
-            text.centerYAnchor.constraint(equalTo: line.centerYAnchor),
             text.topAnchor.constraint(greaterThanOrEqualTo: line.topAnchor, constant: padding),
             text.bottomAnchor.constraint(lessThanOrEqualTo: line.bottomAnchor, constant: -padding),
         ]
+        if let presetRow {
+            // A row with presets is always taller than the 48, so its words
+            // start at the padding and the presets end at it.
+            presetRow.translatesAutoresizingMaskIntoConstraints = false
+            line.addSubview(presetRow)
+            constraints += [
+                text.topAnchor.constraint(equalTo: line.topAnchor, constant: padding),
+                presetRow.topAnchor.constraint(equalTo: text.bottomAnchor, constant: Grid.close),
+                presetRow.leadingAnchor.constraint(equalTo: text.leadingAnchor),
+                presetRow.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor, constant: -padding),
+                presetRow.bottomAnchor.constraint(equalTo: line.bottomAnchor, constant: -padding),
+            ]
+        } else {
+            constraints.append(text.centerYAnchor.constraint(equalTo: line.centerYAnchor))
+        }
         // The letter is a key at rest, in a column as wide as the widest key of
         // the place and no wider; the column holds no room when no row in the
         // place has one.

@@ -30,15 +30,15 @@ final class LodePhaseTests: XCTestCase {
         XCTAssertEqual(LodePhase.phrase(1).after(.grammarReset), .down, "the hand is as it was")
     }
 
-    /// A fresh hold is lode going down from up, or, after an outage, lode's
-    /// own key changing; shift read under a thumb kept down is not one.
+    /// A fresh hold is lode going down from up, or, after an outage, any
+    /// change but shift's; shift read under a thumb kept down is not one.
     func testAFreshHold() {
-        XCTAssertTrue(LodePhase.isFreshHold(from: .up, held: true, lodeKey: false))
-        XCTAssertTrue(LodePhase.isFreshHold(from: .unsure, held: true, lodeKey: true))
-        XCTAssertFalse(LodePhase.isFreshHold(from: .unsure, held: true, lodeKey: false))
-        XCTAssertFalse(LodePhase.isFreshHold(from: .down, held: true, lodeKey: true))
-        XCTAssertFalse(LodePhase.isFreshHold(from: .phrase(1), held: true, lodeKey: true))
-        XCTAssertFalse(LodePhase.isFreshHold(from: .up, held: false, lodeKey: true))
+        XCTAssertTrue(LodePhase.isFreshHold(from: .up, held: true, shiftChanged: true))
+        XCTAssertTrue(LodePhase.isFreshHold(from: .unsure, held: true, shiftChanged: false))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .unsure, held: true, shiftChanged: true))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .down, held: true, shiftChanged: false))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .phrase(1), held: true, shiftChanged: false))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .up, held: false, shiftChanged: false))
     }
 
     // MARK: - Through the grammar

@@ -1800,8 +1800,8 @@ final class HotkeyEngine {
         // summons again. Lode is the grammar's to keep, read here from
         // every flags change, so a release lost to an outage heals here.
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
-        let lodeKey = Keys.modifier(for: keycode).map { !$0.isDisjoint(with: [.command, .control, .option]) } ?? false
-        let freshHold = LodePhase.isFreshHold(from: core.lode, held: held, lodeKey: lodeKey)
+        let freshHold = LodePhase.isFreshHold(from: core.lode, held: held,
+                                              shiftChanged: Keys.modifier(for: keycode) == .shift)
         core.lode(held: held)
         // The thumb going down is the hold taking over from any tap
         // before it; a tap is armed only on the way up.

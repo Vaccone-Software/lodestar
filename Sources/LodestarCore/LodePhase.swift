@@ -64,16 +64,17 @@ public enum LodePhase: Hashable, Sendable {
     }
 
     /// Whether lode reading down on a flags change is the thumb starting a
-    /// hold, the edge the chain clock, the peek and a tapped lode's arm
-    /// answer to. From `up`, any reading of lode down is. From `unsure`
-    /// only a change of lode's own keys (⌘ ⌃ ⌥, `lodeKey`) is: a thumb kept
-    /// on lode through an outage, read again when shift comes down, is the
-    /// same hold going on, while lode itself pressed again is a new one.
-    public static func isFreshHold(from state: LodePhase, held: Bool, lodeKey: Bool) -> Bool {
+    /// hold, the edge the chain clock and a tapped lode's arm answer to.
+    /// From `up`, any reading of lode down is. From `unsure`, any but a
+    /// change of shift (`shiftChanged`): a thumb kept on lode through an
+    /// outage, read again when shift comes down, is the same hold going on,
+    /// while lode pressed again is a new one, under whatever key code it
+    /// arrives with (a remapper's or a hyper-key shim's included).
+    public static func isFreshHold(from state: LodePhase, held: Bool, shiftChanged: Bool) -> Bool {
         guard held else { return false }
         switch state {
         case .up: return true
-        case .unsure: return lodeKey
+        case .unsure: return !shiftChanged
         case .down, .phrase: return false
         }
     }

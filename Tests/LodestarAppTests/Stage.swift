@@ -604,11 +604,13 @@ final class Stage {
     }
 
     /// The lode key goes down (or, held already, shift joins it).
-    func hold(shift: Bool = false, posted: Bool = false) {
+    /// `keycode`: the key the flags change names, right ⌘ by default; a
+    /// remapper or a hyper-key shim posts lode under codes of its own.
+    func hold(shift: Bool = false, posted: Bool = false, keycode: CGKeyCode? = nil) {
         lodeHeld = true
         var flags = Self.lodeFlags
         if shift { flags.insert(.maskShift) }
-        send(event(type: .flagsChanged, keycode: Self.rightCommandKeycode,
+        send(event(type: .flagsChanged, keycode: keycode ?? Self.rightCommandKeycode,
                    flags: flags, posted: posted))
     }
 

@@ -94,6 +94,31 @@ final class LodePhraseScenarioTests: XCTestCase {
         XCTAssertEqual(gap ?? 0, 2.0, accuracy: 0.01, "timed from lode going down, not from the shift")
     }
 
+    /// The recall gap of the last completed chain.
+    private func lastGap(_ stage: Stage) -> Double? {
+        stage.observations.flush()
+        return stage.observations.log.recent(days: 30, now: stage.clock.now.addingTimeInterval(1))
+            .last { $0.kind == .chain }?.gaps?.first
+    }
+
+    /// Lode let go in the dark and pressed again after an outage, under any
+    /// key code it arrives with (right ⌘, left ⌘, fn, or a shim's own): a
+    /// new hold, and the chain's clock starts at this press.
+    func testLodePressedAgainAfterAnOutageRestartsTheChainClock() {
+        for keycode: CGKeyCode in [54, 55, 63, 0, 0x6F] {
+            let stage = Stage()
+            stage.hold()
+            stage.clock.advance(by: 1.0)
+            stage.tapDisabled()
+            stage.clock.advance(by: 0.5)
+            stage.hold(keycode: keycode)
+            stage.clock.advance(by: 0.4)
+            _ = stage.press("s")
+            stage.release()
+            XCTAssertEqual(lastGap(stage) ?? 0, 0.4, accuracy: 0.01, "keycode \(keycode): timed from the second press")
+        }
+    }
+
     /// Lode itself pressed after an outage is a fresh hold: the peek rises.
     func testLodePressedAfterAnOutageIsAFreshHold() {
         let stage = Stage()

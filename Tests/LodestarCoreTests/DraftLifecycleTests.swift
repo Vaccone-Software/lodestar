@@ -110,6 +110,10 @@ final class DraftLifecycleTests: XCTestCase {
         let declared: [Life.State] = [.closed] + doors.flatMap { door in mics.map { .open(door, draft: 0, mic: $0) } }
             + Life.Stage.allCases.flatMap { stage in mics.map { .landing(stage, draft: 0, mic: $0) } }
         XCTAssertEqual(graph.unreachable(of: declared), [])
+        // No "nothing beyond the declared states" here: with a take and an
+        // attempt in every phase the reached states run to the thousands,
+        // so the declared list is representative, and what every reached
+        // state must satisfy is asserted of each below instead.
 
         for state in graph.states {
             guard let mic = mic(of: state) else { continue }

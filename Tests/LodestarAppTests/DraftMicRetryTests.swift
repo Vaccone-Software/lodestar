@@ -1,5 +1,6 @@
 import XCTest
 @testable import lodestar
+import LodestarCore
 
 /// A microphone that would not start, or stopped mid-take, is asked for
 /// again by the draft itself. Closing the draft and opening it again was
@@ -236,6 +237,28 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.stops, 1, "straight to the next session: the stopped one is not stopped again")
         stage.clock.advance(by: DraftController.retrySeconds[1])
         XCTAssertEqual(stage.speech.listens, 2, "and only it")
+    }
+
+    /// ⏎ freezes the mic as it stood: a failure while the last words
+    /// drain does not turn the foot into a retry, and nothing is asked for
+    /// after the draft has gone.
+    func testAFailureDuringTheDrainKeepsTheLandingFoot() {
+        let stage = Stage()
+        stage.speech.slowToStop = true
+        stage.lode(".")
+        stage.speech.settle("first part")
+        stage.speech.finalsOnStop = [Heard("and the rest")]
+        stage.press("return")
+        stage.speech.fail("the microphone stopped")
+        XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false)
+        XCTAssertEqual(stage.draft.state["listening"] as? Bool, true, "as it stood at ⏎")
+        stage.clock.advance(by: DraftController.retrySeconds[0])
+        XCTAssertEqual(stage.speech.listens, 1)
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertTrue((stage.pasteboard.last ?? "").contains("and the rest"), "\(stage.pasteboard)")
+        stage.clock.advance(by: 30)
+        XCTAssertEqual(stage.speech.listens, 1)
     }
 
     /// A retried session still starting is left to land: `lode .` while

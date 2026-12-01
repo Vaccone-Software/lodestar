@@ -1358,6 +1358,11 @@ final class DraftController {
         let mine = session
         // Words reserved for the session before are not this one's to land.
         reservation = reservation.after(.sessionBegan(mine))
+        // Only over no session: the phase would ignore the ask and the
+        // recognizer would run a session the draft does not know of.
+        if sessionStarted || isRestarting {
+            Log.error("draft", ["speech": "a session was asked for over a running one", "listens": listens])
+        }
         // Before the recognizer is asked: it may answer at once.
         send(.asked(session: mine))
         onListen?()

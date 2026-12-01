@@ -236,6 +236,29 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: UpdateController.zipPath.path), "the zip is left where it was")
     }
 
+    /// Stopped while the unpack ran: the zip it unpacked is not removed.
+    func testAStageStoppedDuringTheUnpackLeavesTheZip() throws {
+        let release = Updater.Release(tag: "v99.1.0", version: [99, 1, 0], zipName: "lodestar-99.1.0.zip", zipURL: "https://example.com/z")
+        let source = root.appendingPathComponent("zipped/lodestar.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data("a build".utf8).write(to: source.appendingPathComponent("Info.plist"))
+        try FileManager.default.createDirectory(at: UpdateController.zipPath.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: UpdateController.zipPath)
+            try? FileManager.default.removeItem(at: Paths.update.appendingPathComponent("staged"))
+        }
+        XCTAssertEqual(UpdateController.run("/usr/bin/ditto", ["-c", "-k", "--keepParent", source.path, UpdateController.zipPath.path]),
+                       .succeeded)
+        // Wanted at the start and before the unpack, not once it is done.
+        let asked = Mutex(0)
+        let stopsAfterUnpack: @Sendable () -> Bool = { asked.withLock { $0 += 1; return $0 <= 2 } }
+        XCTAssertEqual(UpdateController.unpackAndVerify(release, ambient: .current, wanted: stopsAfterUnpack),
+                       .failed("the run stopped before staging finished"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: Paths.update.appendingPathComponent("staged/lodestar.app").path),
+                      "the unpack ran")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: UpdateController.zipPath.path), "the zip is left for the clearing")
+    }
+
     // MARK: The retry schedule
 
     /// A feed that answers and a download that fails: each failure is one

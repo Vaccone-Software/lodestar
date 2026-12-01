@@ -1795,11 +1795,13 @@ final class HotkeyEngine {
         // The phrase ends with the thumb: letters after this are single
         // summons again. Lode is the grammar's to keep, read here from
         // every flags change, so a release lost to an outage heals here.
-        let wasHeld = core.lode.isDown
+        let keycode = event.getIntegerValueField(.keyboardEventKeycode)
+        let lodeKey = Keys.modifier(for: keycode).map { !$0.isDisjoint(with: [.command, .control, .option]) } ?? false
+        let freshHold = LodePhase.isFreshHold(from: core.lode, held: held, lodeKey: lodeKey)
         core.lode(held: held)
         // The thumb going down is the hold taking over from any tap
         // before it; a tap is armed only on the way up.
-        if held, !wasHeld { disarm() }
+        if freshHold { disarm() }
         // Shift is live while a direction key is held: pressing it mid-glide
         // sprints, releasing it settles, without lifting the key.
         if case .scroll = core.state {
@@ -1834,7 +1836,7 @@ final class HotkeyEngine {
             // enormous pause.
             let chaining: Bool
             if case .chain = core.state { chaining = true } else { chaining = false }
-            if held, !wasHeld, !chaining {
+            if freshHold, !chaining {
                 chainStamps = []
                 chainLetters = []
                 chainSawPeek = false
@@ -1846,7 +1848,7 @@ final class HotkeyEngine {
             // first letter arrives — and only when it goes *down*: a shift
             // pressed mid-hold lands here too, and restamping on it
             // under-measured exactly the shifted gestures.
-            if !wasHeld {
+            if freshHold {
                 chainStamps = [clock.now()]
                 chainLetters = []
                 chainSawPeek = false

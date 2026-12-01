@@ -12,7 +12,7 @@ final class LodePhaseTests: XCTestCase {
         let graph = StateGraph.explore(from: LodePhase.up, events: Self.events, transition: LodePhase.transition)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)
-        let declared: [LodePhase] = [.up, .down, .phrase(1), .phrase(2)]
+        let declared: [LodePhase] = [.up, .down, .phrase(1), .phrase(2), .unsure]
         XCTAssertEqual(graph.unreachable(of: declared), [])
         XCTAssertEqual(Set(graph.states), Set(declared))
         XCTAssertEqual(graph.deadEnds, [], "lode can always be let go and held again")
@@ -23,8 +23,21 @@ final class LodePhaseTests: XCTestCase {
         XCTAssertEqual(LodePhase.phrase(summoningIn: .up, fresh: 3), .opens(3))
         XCTAssertEqual(LodePhase.phrase(summoningIn: .phrase(1), fresh: 3), .joins(1))
         XCTAssertEqual(LodePhase.up.after(.summon(fresh: 3)), .up, "a letter after the lift starts no phrase")
-        XCTAssertEqual(LodePhase.phrase(1).after(.lost), .up)
+        XCTAssertEqual(LodePhase.phrase(1).after(.lost), .unsure)
+        XCTAssertEqual(LodePhase.unsure.after(.held(true)), .down)
+        XCTAssertEqual(LodePhase.phrase(summoningIn: .unsure, fresh: 4), .opens(4), "no phrase stands after an outage")
         XCTAssertEqual(LodePhase.phrase(1).after(.grammarReset), .down, "the hand is as it was")
+    }
+
+    /// A fresh hold is lode going down from up, or, after an outage, lode's
+    /// own key changing; shift read under a thumb kept down is not one.
+    func testAFreshHold() {
+        XCTAssertTrue(LodePhase.isFreshHold(from: .up, held: true, lodeKey: false))
+        XCTAssertTrue(LodePhase.isFreshHold(from: .unsure, held: true, lodeKey: true))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .unsure, held: true, lodeKey: false))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .down, held: true, lodeKey: true))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .phrase(1), held: true, lodeKey: true))
+        XCTAssertFalse(LodePhase.isFreshHold(from: .up, held: false, lodeKey: true))
     }
 
     // MARK: - Through the grammar

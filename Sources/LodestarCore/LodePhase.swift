@@ -15,7 +15,8 @@ import Stoic
 /// release that never arrived heals on the next event. An outage that may
 /// have swallowed the release (`lost`) ends it too, even with lode down
 /// again by the next event, because the hold cannot be known to have been
-/// unbroken.
+/// unbroken. What lode is after an outage is `unsure` until an event says;
+/// see `isFreshHold` for what that changes.
 ///
 /// Pure and synchronous, on purpose: the tap reads it inside its callback.
 public enum LodePhase: Hashable, Sendable {
@@ -25,6 +26,8 @@ public enum LodePhase: Hashable, Sendable {
     case down
     /// Lode is down, and the phrase with this id has summoned under it.
     case phrase(Int)
+    /// The tap was off: lode may be up or still down. No phrase stands.
+    case unsure
 
     public enum Event: Hashable, Sendable {
         /// An event's flags say whether lode is down: a flags change, or a
@@ -60,7 +63,20 @@ public enum LodePhase: Hashable, Sendable {
         }
     }
 
-    public var isDown: Bool { self != .up }
+    /// Whether lode reading down on a flags change is the thumb starting a
+    /// hold, the edge the chain clock, the peek and a tapped lode's arm
+    /// answer to. From `up`, any reading of lode down is. From `unsure`
+    /// only a change of lode's own keys (⌘ ⌃ ⌥, `lodeKey`) is: a thumb kept
+    /// on lode through an outage, read again when shift comes down, is the
+    /// same hold going on, while lode itself pressed again is a new one.
+    public static func isFreshHold(from state: LodePhase, held: Bool, lodeKey: Bool) -> Bool {
+        guard held else { return false }
+        switch state {
+        case .up: return true
+        case .unsure: return lodeKey
+        case .down, .phrase: return false
+        }
+    }
 
     public static func transition(from state: LodePhase, on event: Event) -> Transition<LodePhase, Event> {
         switch (state, event) {
@@ -70,21 +86,23 @@ public enum LodePhase: Hashable, Sendable {
             return .stay
         case (.up, .held(false)):
             return .stay
+        case (.unsure, .held(let held)):
+            return .to(held ? .down : .up)
         case (.down, .held(false)), (.phrase, .held(false)):
             return .to(.up)
         case (.down, .summon(let fresh)):
             return .to(.phrase(fresh))
         // A later letter of the phrase standing, or a letter with lode up
         // (a sticky chain finished after the lift): no phrase to start.
-        case (.phrase, .summon), (.up, .summon):
+        case (.phrase, .summon), (.up, .summon), (.unsure, .summon):
             return .stay
         case (.phrase, .grammarReset):
             return .to(.down)
-        case (.down, .grammarReset), (.up, .grammarReset):
+        case (.down, .grammarReset), (.up, .grammarReset), (.unsure, .grammarReset):
             return .stay
-        case (.down, .lost), (.phrase, .lost):
-            return .to(.up)
-        case (.up, .lost):
+        case (.down, .lost), (.phrase, .lost), (.up, .lost):
+            return .to(.unsure)
+        case (.unsure, .lost):
             return .stay
         }
     }

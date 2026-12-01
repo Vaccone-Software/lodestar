@@ -69,4 +69,53 @@ final class LodePhraseScenarioTests: XCTestCase {
         XCTAssertEqual(stage.actions.summoned.count, 2)
         XCTAssertEqual(stage.actions.summoned.last?.beside, false)
     }
+
+    // MARK: - The hold across an outage
+
+    /// The thumb stays on lode through an outage and shift comes down: that
+    /// is the same hold going on, not a fresh lode, so the chain's clock
+    /// keeps the moment lode went down, and the recall gap is measured from
+    /// there rather than from the shift.
+    func testShiftAfterAnOutageWithLodeStillDownKeepsTheHoldsClock() {
+        let stage = Stage()
+        stage.hold()
+        stage.clock.advance(by: 1.0)
+        stage.tapDisabled(lodeStillDown: true)
+        stage.clock.advance(by: 0.5)
+        stage.shift(true)
+        stage.shift(false)
+        stage.clock.advance(by: 0.5)
+        _ = stage.press("s")
+        stage.release()
+        stage.observations.flush()
+        let chain = stage.observations.log.recent(days: 30, now: stage.clock.now.addingTimeInterval(1))
+            .last { $0.kind == .chain }
+        let gap = try? XCTUnwrap(chain?.gaps?.first)
+        XCTAssertEqual(gap ?? 0, 2.0, accuracy: 0.01, "timed from lode going down, not from the shift")
+    }
+
+    /// Lode itself pressed after an outage is a fresh hold: the peek rises.
+    func testLodePressedAfterAnOutageIsAFreshHold() {
+        let stage = Stage()
+        stage.hold()
+        stage.tapDisabled()
+        stage.hold()
+        stage.clock.advance(by: 0.6)
+        XCTAssertTrue(stage.engine.isPeeking, "a new hold peeks as ever")
+        stage.release()
+        XCTAssertFalse(stage.engine.isPeeking)
+    }
+
+    /// Lode held through the outage, then let go and pressed again: the
+    /// press is a fresh hold.
+    func testLodeLetGoAndPressedAgainAfterAnOutagePeeks() {
+        let stage = Stage()
+        stage.hold()
+        stage.tapDisabled(lodeStillDown: true)
+        stage.release()
+        stage.hold()
+        stage.clock.advance(by: 0.6)
+        XCTAssertTrue(stage.engine.isPeeking)
+        stage.release()
+    }
 }

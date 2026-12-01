@@ -38,4 +38,41 @@ final class GlassOwnerScenarioTests: XCTestCase {
         stage.hud.hide(.flash)
         XCTAssertEqual(stage.hud.owner, SurfaceOwner.none)
     }
+
+    /// A chain in flight, a flash beside it, and the tap goes off: the reset
+    /// takes the chain's guide, not the flash.
+    func testAnOutageResetLeavesAFlash() {
+        let stage = Stage()
+        stage.hold()
+        _ = stage.press("b")
+        stage.release()
+        XCTAssertTrue(stage.engine.grammarState != .idle, "the chain waits for its letter")
+        stage.hud.flash("✕ That disk did not answer in time")
+        stage.tapDisabled()
+        XCTAssertEqual(stage.engine.grammarState, .idle)
+        XCTAssertEqual(stage.hud.owner, .flash, "the flash is not the reset's to take down")
+    }
+
+    /// The outage reset still takes the chain's guide down.
+    func testAnOutageResetTakesTheGuideDown() {
+        let stage = Stage()
+        stage.hold()
+        _ = stage.press("b")
+        stage.release()
+        stage.clock.advance(by: 3)
+        XCTAssertEqual(stage.hud.owner, .guide, "the chain's guide is up")
+        stage.tapDisabled()
+        XCTAssertEqual(stage.hud.owner, SurfaceOwner.none)
+    }
+
+    /// The coach takes down only its own chip.
+    func testTheCoachHidesOnlyItsChip() {
+        let stage = Stage()
+        stage.hud.flash("✕ That disk did not answer in time")
+        stage.coach.hideChip()
+        XCTAssertEqual(stage.hud.owner, .flash)
+        stage.raiseChip()
+        stage.coach.hideChip()
+        XCTAssertEqual(stage.hud.owner, SurfaceOwner.none)
+    }
 }

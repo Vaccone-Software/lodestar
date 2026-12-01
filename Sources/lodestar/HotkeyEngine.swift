@@ -615,9 +615,13 @@ final class HotkeyEngine {
         guard !core.isIdle || isPeeking || peekWork != nil else { return }
         Log.info("hotkeys: engine reset", ["reason": reason])
         cancelPeek(hideGuide: true)
-        _ = apply(core.reset(), event: nil)
         // The guide of what was reset, and nothing else: a flash or a chip
-        // standing beside it is not the reset's.
+        // standing beside it is not the reset's. So the grammar's own
+        // `hideGuide`, which takes the glass from whoever holds it, is
+        // done here for the guide alone.
+        _ = apply(core.reset().filter { $0 != .hideGuide }, event: nil)
+        guideWork?.cancel()
+        guideWork = nil
         hud.hide(.guide)
     }
 

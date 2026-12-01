@@ -18,6 +18,7 @@ final class ReleaseLifecycleTests: XCTestCase {
     /// Explored from where a record can be made: offered (the feed), applying (an earlier build's
     /// marker) and refused (a tombstone). Every wait is a written list.
     func testTheDefinitionHasNoWaitWithoutAnEndAndNoStateItCannotLeave() {
+        // graph: ReleaseOnThisMac
         let graph = Graph.explore(Release.self, from: [.offered, .applying, .refused], events: events)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(Set(graph.waitingForever), [.offered, .running],

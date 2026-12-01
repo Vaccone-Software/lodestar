@@ -284,6 +284,19 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(buffer.text, "abc")
     }
 
+    /// A half-typed `d`, then insert from a door (`lode .`, the speak door):
+    /// back in normal mode, `w` is a motion, not the end of `dw`.
+    func testInsertFromADoorDropsAHalfTypedCommand() {
+        load("one two three")
+        type("d")
+        vim.startInsert(buffer)
+        XCTAssertFalse(vim.isPending)
+        vim.leaveInsert(&buffer)
+        type("w")
+        XCTAssertEqual(buffer.text, "one two three")
+        XCTAssertEqual(buffer.cursor, 4)
+    }
+
     func testPasteWithEmptyBoardFlashes() {
         load("x")
         XCTAssertEqual(type("p"), [.flash("⌂ nothing to paste")])

@@ -179,6 +179,9 @@ final class ModelCalls: Sendable {
     /// The ledger label for the backend now loaded.
     var label: String { state.withLock { "\(name).\($0.generation)" } }
 
+    /// Which backend is loaded: a release or a new load makes another.
+    var generation: Int { state.withLock { $0.generation } }
+
     /// A new backend: its generations are counted on their own label.
     func backendReplaced() {
         state.withLock { $0.generation += 1 }

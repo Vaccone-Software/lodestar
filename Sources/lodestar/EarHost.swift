@@ -146,11 +146,7 @@ final class EarHost {
                 self.fetchIfMissing()
                 return
             }
-            // Loaded once now, in the background: Parakeet's first load
-            // compiles it for the Neural Engine (about 30 s, cached after),
-            // and the first dictation must not be the one that pays.
-            self.warm()
-            self.rest()
+            self.arrived()
             self.ready(self.tier)
             // The next ear, or the model for what was meant, follows.
             self.fetchIfMissing()
@@ -331,6 +327,13 @@ final class EarHost {
         residency.send(.opened)
     }
 
+    /// An ear's files are whole: it is loaded once now, in the background.
+    /// Parakeet's first load compiles it for the Neural Engine (about 30 s,
+    /// cached after), and the first dictation must not be the one that pays.
+    func arrived() {
+        residency.send(.arrived)
+    }
+
     /// The draft closed: the ear lets its memory go after a while, and the
     /// language model, which is far larger, sooner.
     func rest() {
@@ -342,6 +345,7 @@ final class EarHost {
     /// its ear mid-sentence to a signal that may have passed.
     func memoryPressure() {
         Log.info("draft", ["memory pressure": true, "ear in use": residency.state.busy])
+        draftModel?.memoryPressed()
         residency.send(.critical)
     }
 
@@ -350,6 +354,7 @@ final class EarHost {
     /// draft closes if one is open. The quick ear stays. See `init`.
     func memoryWarning() {
         Log.info("draft", ["memory warning": true, "in use": residency.state.busy])
+        draftModel?.memoryPressed()
         residency.send(.warning)
     }
 
@@ -484,6 +489,10 @@ final class EarHost {
     }
 
     #if DEBUG
+    /// The ears' load is on its way: what follows it (the language model)
+    /// has not been asked for yet.
+    var earsLoading: Bool { residency.state.loading != nil }
+
     /// Every load and release asked so far is over.
     func settled() async {
         await modelLane.settled()

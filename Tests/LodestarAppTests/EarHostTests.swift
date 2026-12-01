@@ -148,9 +148,31 @@ private struct Quiet: EditorBackend {
 @MainActor final class EarHostTests: XCTestCase {
     private let clock = TestClock()
 
-    private func host(ear: SlowEar, loads: Loads) -> (EarHost, DraftModel) {
+    /// The wall clock a warning's hold reads (`ModelHold`), moved by the test.
+    private final class Wall: @unchecked Sendable {
+        private let lock = NSLock()
+        private var now = Date(timeIntervalSince1970: 1_767_225_600)
+        /// Each reading this much after the last: by the next draft a
+        /// warning's hold is over, for tests about something else.
+        private let step: TimeInterval
+        init(step: TimeInterval = 0) { self.step = step }
+        func read() -> Date { lock.withLock { now += step; return now } }
+        func pass(_ seconds: TimeInterval) { lock.withLock { now += seconds } }
+    }
+
+    /// The memory level macOS reports, set by the test.
+    private final class Level: @unchecked Sendable {
+        private let lock = NSLock()
+        private var level = MemoryLevel.normal
+        func read() -> MemoryLevel { lock.withLock { level } }
+        func set(_ new: MemoryLevel) { lock.withLock { level = new } }
+    }
+
+    private func host(ear: SlowEar, loads: Loads, wall: Wall = Wall(step: 600),
+                      level: Level = Level()) -> (EarHost, DraftModel) {
         let host = EarHost(clock: clock.erased)
-        let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {})
+        let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {},
+                               holdClock: wall.read, memoryLevel: level.read)
         host.hasCleanup = { _ in true }
         host.install(ear: ear, tier: .max, model: model)
         return (host, model)
@@ -327,6 +349,51 @@ private struct Quiet: EditorBackend {
         XCTAssertFalse(ear.isLoaded, "the moment the draft closes")
     }
 
+    /// An ear's download finished while a draft was open: it loads for that
+    /// draft, and the draft keeps it. Before, its warming closed the draft
+    /// in the residency's eyes, so its idle span counted mid-sentence and a
+    /// critical signal took the ear from the draft still speaking.
+    func testAnEarArrivingMidDraftLeavesTheDraftItsEar() async {
+        let ear = SlowEar(loaded: true)
+        let (host, _) = host(ear: ear, loads: Loads())
+        host.warm()
+        host.arrived()
+        host.memoryPressure()
+        XCTAssertTrue(ear.isLoaded, "not mid-sentence")
+        await eventually("no span counts while the draft is open") { clock.sleeperCount == 0 }
+        host.rest()
+        XCTAssertFalse(ear.isLoaded, "the moment the draft closes")
+    }
+
+    /// With no draft open, the ear that arrived rests as after one.
+    func testAnEarArrivingWithNoDraftRestsAsAfterOne() async {
+        let ear = SlowEar(loaded: true)
+        let (host, _) = host(ear: ear, loads: Loads())
+        host.arrived()
+        await pass(.seconds(29 * 60))
+        XCTAssertTrue(ear.isLoaded)
+        await pass(.seconds(2 * 60))
+        await eventually("gone after thirty minutes") { !ear.isLoaded }
+    }
+
+    /// The draft closed while its ear still loaded, under critical memory:
+    /// what the load brings goes when it is in, and no language model
+    /// follows it. Before, the close found the load and let nothing go, the
+    /// ear stayed with no idle span, and the model loaded for no draft.
+    func testMemoryPressureAsADraftClosesMidLoadLetsTheEarGoOnceItIsIn() {
+        let ear = SlowEar()
+        let loads = Loads()
+        let (host, _) = host(ear: ear, loads: loads)
+        host.warm()
+        host.memoryPressure()
+        host.rest()
+        ear.finishLoading()
+        pump(until: { ear.unloads == 1 })
+        XCTAssertFalse(ear.isLoaded)
+        for _ in 0..<50 { Stage.pump() }
+        XCTAssertEqual(loads.count, 0, "no draft wants the language model")
+    }
+
     // MARK: - Memory and the language model
 
     /// Is the model let go? The release runs on the model's actor, so a
@@ -467,6 +534,75 @@ private struct Quiet: EditorBackend {
         XCTAssertTrue(after, "this draft's close is not the warning's")
     }
 
+    /// A warning sent the draft's own model away: the next draft, a minute
+    /// on, does not bring it straight back (`ModelHold`), as the editor's
+    /// model does not. Before, it loaded again at the next dictation, and
+    /// the warning came back with it.
+    func testAWarningKeepsTheDraftsModelAwayFromTheNextDraft() async {
+        await heldAway(by: { $0.memoryWarning() })
+    }
+
+    /// The same for a critical signal, which takes the ear too.
+    func testCriticalMemoryKeepsTheDraftsModelAwayFromTheNextDraft() async {
+        await heldAway(by: { $0.memoryPressure() })
+    }
+
+    /// A draft open when the signal came, closed, a minute's wait, and the
+    /// next draft finds the model held away; once the quiet has lasted, it
+    /// loads.
+    private func heldAway(by signal: (EarHost) -> Void, file: StaticString = #filePath, line: UInt = #line) async {
+        let ear = SlowEar(loaded: true)
+        ear.finishLoading()
+        let loads = Loads()
+        let wall = Wall()
+        let (host, model) = host(ear: ear, loads: loads, wall: wall)
+        host.warm()
+        await settleLoaded(model)
+        signal(host)
+        host.rest()
+        await settleReleased(model)
+        wall.pass(60)
+        host.warm()
+        // A critical signal took the ear: the model is asked for only once
+        // it is in again.
+        await eventually("the ears are in", file: file, line: line) { !host.earsLoading }
+        await host.settled()
+        let loaded = await model.isLoaded
+        XCTAssertFalse(loaded, "held away a minute after the signal", file: file, line: line)
+        XCTAssertEqual(loads.count, 1, file: file, line: line)
+        host.rest()
+        wall.pass(ModelHold.quiet)
+        host.warm()
+        await settleLoaded(model)
+        XCTAssertEqual(loads.count, 2, "back once the quiet has lasted", file: file, line: line)
+    }
+
+    /// Past the quiet, the hold lasts as long as macOS still says memory is
+    /// short, and ends when it no longer does.
+    func testTheHoldLastsWhileMemoryIsStillShort() async {
+        let ear = SlowEar(loaded: true)
+        let loads = Loads()
+        let wall = Wall()
+        let level = Level()
+        let (host, model) = host(ear: ear, loads: loads, wall: wall, level: level)
+        host.warm()
+        await settleLoaded(model)
+        host.memoryWarning()
+        host.rest()
+        await settleReleased(model)
+        level.set(.warning)
+        wall.pass(ModelHold.quiet + 60)
+        host.warm()
+        await eventually("the ears are in") { !host.earsLoading }
+        await host.settled()
+        XCTAssertEqual(loads.count, 1, "memory is still short")
+        host.rest()
+        level.set(.normal)
+        host.warm()
+        await settleLoaded(model)
+        XCTAssertEqual(loads.count, 2, "and the model is back once it is not")
+    }
+
     // MARK: - The order of loading
 
     func testTheModelLoadsOnlyAfterTheEar() {
@@ -513,7 +649,7 @@ private struct Quiet: EditorBackend {
         let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in
             await door.wait()
             return weights.make()
-        }, clearCache: {})
+        }, clearCache: {}, holdClock: Wall(step: 600).read, memoryLevel: { .normal })
         host.hasCleanup = { _ in true }
         host.install(ear: SlowEar(loaded: true), tier: .max, model: model)
         return host

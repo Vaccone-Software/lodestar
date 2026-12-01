@@ -38,9 +38,10 @@ enum EarResidency: Lifecycle {
         /// a warning too.
         var modelPressed = false
 
-        /// A memory signal waits: a dictation never loses its ear
-        /// mid-sentence to a signal that may have passed.
-        var busy: Bool { draft || loading != nil }
+        /// Something hears with the ears or loads them, so a memory signal
+        /// waits: neither a dictation nor a phrase loses its ear mid-sentence
+        /// to a signal that may have passed.
+        var busy: Bool { draft || loading != nil || phrases > 0 }
     }
 
     enum Event: Hashable, Sendable, Codable {
@@ -48,6 +49,9 @@ enum EarResidency: Lifecycle {
         case opened
         /// The draft closed.
         case closed
+        /// An ear's files are whole: loaded once now, so the first draft is
+        /// not the one that pays for its first load.
+        case arrived
         /// A phrase outside the draft begins, by an ear that is not loaded
         /// (`cold`) or is.
         case phraseBegan(cold: Bool)
@@ -81,20 +85,26 @@ enum EarResidency: Lifecycle {
         var next = state
         var effects: [Effect] = []
 
+        // Called only with no draft open. What a phrase outside the draft
+        // hears with, or a load is bringing in, is not let go under it: the
+        // signal stays held, and is answered when the phrase or the load is
+        // over.
+        func held() -> Bool { next.loading != nil || next.phrases > 0 }
         // The ear behind goes with the language model: it is a gigabyte or
         // more, and the quick ear still hears. The model's idle span is left
-        // to run: it finds nothing to do.
+        // to run: it finds nothing to do. The model goes at once (no phrase
+        // uses it, and its lane waits a load out); the ear behind once
+        // nothing holds it.
         func letModelGo() {
-            next.modelPressed = false
-            if next.loading == nil { effects.append(.unloadBehind) }
             effects.append(.releaseModel)
+            next.modelPressed = held()
+            if !next.modelPressed { effects.append(.unloadBehind) }
         }
         // Critical: the live recognizer too. The next draft hears with
         // Apple's while it warms again.
         func letGo() {
-            next.pressed = false
-            effects.append(.keepEars)
-            if next.loading == nil { effects += [.unloadEars, .unloadLive] }
+            next.pressed = held()
+            if !next.pressed { effects += [.keepEars, .unloadEars, .unloadLive] }
         }
 
         switch event {
@@ -111,6 +121,14 @@ enum EarResidency: Lifecycle {
             effects.append(.restModel)
             if state.modelPressed { letModelGo() }
             if state.pressed { letGo() } else { effects.append(.restEars) }
+        case .arrived:
+            if state.loading == nil {
+                next.loading = .draft
+                effects.append(.load(.draft))
+            }
+            // Held by an open draft or a phrase as its own; otherwise it
+            // rests as after a draft. It opens and closes no draft.
+            if !state.draft, state.phrases == 0 { effects.append(.restEars) }
         case .phraseBegan(let cold):
             next.phrases += 1
             effects.append(.keepEars)
@@ -123,6 +141,7 @@ enum EarResidency: Lifecycle {
             next.phrases -= 1
             guard !state.draft, next.phrases == 0 else { break }
             // As when a draft closes; the language model's span is not touched.
+            if state.modelPressed { letModelGo() }
             if state.pressed { letGo() } else { effects.append(.restEars) }
         case .loadEnded(let loaded):
             guard let load = state.loading else { return .invalid("a load ended that never began") }
@@ -130,19 +149,25 @@ enum EarResidency: Lifecycle {
             switch load {
             case .draft:
                 // Only once the ears are in, or have failed: loaded together
-                // they fight for the same disk and the same GPU.
-                effects.append(.loadModel)
-                // Memory ran short while it loaded and nothing is using it.
-                if state.pressed, !state.draft { letGo() }
-                if state.modelPressed, !state.draft { letModelGo() }
+                // they fight for the same disk and the same GPU. A draft
+                // that closed while they loaded wants no model.
+                if state.draft { effects.append(.loadModel) }
             case .phrase:
                 // A draft that opened while this loaded asked for its models.
                 if loaded, state.draft { effects.append(.loadModel) }
             }
+            // Memory ran short while it loaded, and nothing is using what it
+            // brought. (With a phrase still heard, `held()` would keep the
+            // ears anyway: the phrase check says so here, and spares the
+            // model a second release before the phrase ends.)
+            if !state.draft, state.phrases == 0 {
+                if state.modelPressed { letModelGo() }
+                if state.pressed { letGo() }
+            }
         case .warning:
-            if state.busy { next.modelPressed = true } else { letModelGo() }
+            if state.draft { next.modelPressed = true } else { letModelGo() }
         case .critical:
-            if state.busy {
+            if state.draft {
                 next.pressed = true
                 next.modelPressed = true
             } else {

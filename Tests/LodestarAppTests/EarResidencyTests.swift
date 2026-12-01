@@ -23,7 +23,7 @@ final class EarResidencyTests: XCTestCase {
     /// The events that can happen in `state`: a load ends only if one is on
     /// its way, and a phrase only if one is heard (at most two at once).
     private func possible(in state: Ears.State) -> [Ears.Event] {
-        var events: [Ears.Event] = [.opened, .closed, .warning, .critical]
+        var events: [Ears.Event] = [.opened, .closed, .arrived, .warning, .critical]
         if state.phrases < 2 { events += [.phraseBegan(cold: true), .phraseBegan(cold: false)] }
         if state.phrases > 0 { events.append(.phraseEnded) }
         if state.loading != nil { events += [.loadEnded(loaded: true), .loadEnded(loaded: false)] }
@@ -126,6 +126,241 @@ final class EarResidencyTests: XCTestCase {
         for event: Ears.Event in [.phraseEnded, .loadEnded(loaded: true)] {
             guard case .invalid = Ears.transition(from: Ears.State(), on: event) else {
                 return XCTFail("\(event) was taken with nothing begun")
+            }
+        }
+    }
+
+    // MARK: - Walks
+
+    /// What `EarHost` holds after doing what each step owes: the ears in
+    /// memory, whether their idle span counts, and the memory signals not
+    /// yet answered.
+    private struct Host {
+        var earsIn = false
+        var counting = false
+        /// Critical said, and the ears not yet let go.
+        var owedEars = false
+        /// A warning or critical said, and the ear behind or the language
+        /// model not yet let go.
+        var owedBehind = false
+        var owedModel = false
+
+        mutating func heard(_ event: Ears.Event) {
+            switch event {
+            case .loadEnded(loaded: true): earsIn = true
+            case .critical: owedEars = true; owedBehind = true; owedModel = true
+            case .warning: owedBehind = true; owedModel = true
+            default: break
+            }
+        }
+
+        mutating func did(_ effect: Ears.Effect) {
+            switch effect {
+            case .keepEars: counting = false
+            case .restEars: counting = true
+            case .unloadEars: earsIn = false; owedEars = false; owedBehind = false
+            case .unloadBehind: owedBehind = false
+            case .releaseModel: owedModel = false
+            case .load, .loadModel, .prepareLive, .keepModel, .restModel, .unloadLive: break
+            }
+        }
+
+        /// The ears' thirty minutes ran out: they go.
+        mutating func spanRanOut() {
+            counting = false
+            earsIn = false
+        }
+    }
+
+    /// What must hold after every step: the ears are never kept with no
+    /// idle span once nothing uses them, memory pressure is answered as
+    /// soon as nothing uses what it asked for, and the language model is
+    /// asked for only for a draft that is open.
+    private func wrong(_ state: Ears.State, _ host: Host, _ effects: [Ears.Effect]) -> String? {
+        let idle = !state.draft && state.phrases == 0 && state.loading == nil
+        if idle, host.earsIn, !host.counting { return "the ears are kept with no idle span" }
+        if idle, host.owedEars { return "critical memory left the ears in" }
+        if idle, host.owedBehind { return "a memory signal left the ear behind in" }
+        if !state.draft, state.loading == nil, host.owedModel { return "a memory signal left the language model in" }
+        if effects.contains(.loadModel), !state.draft { return "the language model was asked for with no draft open" }
+        let unloads = effects.contains(.unloadEars) || effects.contains(.unloadBehind) || effects.contains(.unloadLive)
+        if unloads, state.draft || state.phrases > 0 { return "an ear was let go while a draft or a phrase heard with it" }
+        return nil
+    }
+
+    /// Seeded random walks of every event that can happen, the ears' span
+    /// running out among them (only with nothing loading: its thirty
+    /// minutes are longer than any load).
+    func testNoWalkKeepsTheEarsUnwatchedOrLeavesAMemorySignalUnanswered() {
+        for seed: UInt64 in [1, 2, 3] {
+            var random = RandomSource.seeded(seed).generator()
+            for _ in 0..<100 {
+                var state = Ears.State()
+                var host = Host()
+                var seen: [String] = []
+                for _ in 0..<50 {
+                    var choices = possible(in: state).map(Optional.some)
+                    if host.counting, state.loading == nil { choices.append(nil) }
+                    guard let choice = choices.randomElement(using: &random) else { break }
+                    guard let event = choice else {
+                        seen.append("span ran out")
+                        host.spanRanOut()
+                        continue
+                    }
+                    seen.append("\(event)")
+                    guard let (next, effects) = step(state, event) else { continue }
+                    host.heard(event)
+                    effects.forEach { host.did($0) }
+                    state = next
+                    if let wrong = wrong(state, host, effects) {
+                        return XCTFail("seed \(seed): \(wrong) after \(seen.joined(separator: ", "))")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A phrase outside the draft loads the ear behind, and a warning comes
+    /// while it loads: the ear the phrase waited for is not let go before
+    /// the phrase is heard with it, and goes once the phrase ends.
+    func testAWarningDuringAPhrasesLoadWaitsForThePhrase() {
+        var state = Ears.State()
+        var host = Host()
+        for event: Ears.Event in [.phraseBegan(cold: true), .warning, .loadEnded(loaded: true), .phraseEnded] {
+            guard let (next, effects) = step(state, event) else { return XCTFail("\(event) was not taken") }
+            host.heard(event)
+            effects.forEach { host.did($0) }
+            state = next
+            XCTAssertNil(wrong(state, host, effects), "after \(event)")
+        }
+        XCTAssertFalse(host.owedBehind || host.owedModel, "answered once the phrase ended")
+    }
+
+    /// The walk the audit traced, by hand.
+    func testCriticalWhileTheDraftsEarsLoadIsAnsweredWhenTheLoadEnds() {
+        var state = Ears.State()
+        var host = Host()
+        for event: Ears.Event in [.opened, .critical, .closed, .loadEnded(loaded: true)] {
+            guard let (next, effects) = step(state, event) else { return XCTFail("\(event) was not taken") }
+            host.heard(event)
+            effects.forEach { host.did($0) }
+            state = next
+            XCTAssertNil(wrong(state, host, effects), "after \(event)")
+        }
+        XCTAssertFalse(host.earsIn, "critical: the ears go once the load is over")
+    }
+
+    // MARK: - The graph
+
+    private static let events: [Ears.Event] = [
+        .opened, .closed, .arrived, .phraseBegan(cold: true), .phraseBegan(cold: false), .phraseEnded,
+        .loadEnded(loaded: true), .loadEnded(loaded: false), .warning, .critical,
+    ]
+
+    /// The definition as a transition function, with phrases heard at once
+    /// bounded at two so the graph is finite: no step treats a third phrase
+    /// unlike a second.
+    private static func bounded(_ state: Ears.State, _ event: Ears.Event) -> Transition<Ears.State, Ears.Event> {
+        if case .phraseBegan = event, state.phrases >= 2 { return .ignore }
+        switch Ears.transition(from: state, on: event) {
+        case .to(let next, _): return .to(next)
+        case .stay: return .stay
+        case .refuse, .ignore: return .ignore
+        case .invalid(let why): return .invalid(why)
+        }
+    }
+
+    /// Every state is reached and can be left, and the only pairs the
+    /// definition calls impossible are an end with nothing begun: a phrase
+    /// that never began, a load that never started.
+    func testTheGraphIsCompleteAndOnlyAnEndWithNothingBegunIsInvalid() {
+        // graph: EarResidency
+        let graph = StateGraph.explore(from: Ears.State(), events: Self.events, transition: Self.bounded)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.deadEnds, [])
+        XCTAssertEqual(graph.undeclaredDeadEnds, [])
+        var expected: Set<String> = []
+        for state in graph.states {
+            if state.phrases == 0 { expected.insert("\(state) \(Ears.Event.phraseEnded)") }
+            if state.loading == nil {
+                expected.insert("\(state) \(Ears.Event.loadEnded(loaded: true))")
+                expected.insert("\(state) \(Ears.Event.loadEnded(loaded: false))")
+            }
+        }
+        XCTAssertEqual(Set(graph.invalid.map { "\($0.state) \($0.event)" }), expected)
+        XCTAssertEqual(Set(graph.states), Self.declared, "the states the definition can be in")
+        XCTAssertEqual(graph.unreachable(of: Self.declared), [])
+    }
+
+    /// The states the residency can be in: a memory signal is held only
+    /// while a draft, a phrase or a load holds the ears, and a critical
+    /// signal held is a warning held too.
+    private static var declared: Set<Ears.State> {
+        var states: Set<Ears.State> = []
+        for draft in [false, true] {
+            for phrases in 0...2 {
+                for loading in [nil, Ears.Load.draft, .phrase] {
+                    for pressed in [false, true] {
+                        for modelPressed in [false, true] {
+                            let state = Ears.State(draft: draft, phrases: phrases, loading: loading,
+                                                   pressed: pressed, modelPressed: modelPressed)
+                            if pressed, !modelPressed { continue }
+                            if pressed || modelPressed, !state.busy { continue }
+                            states.insert(state)
+                        }
+                    }
+                }
+            }
+        }
+        return states
+    }
+
+    func testTheIdleSpansGraphCountsLetsGoOnceAndIsLeftByUse() {
+        // graph: IdleSpan
+        let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
+        let graph = StateGraph.explore(IdleSpan.self, from: [.kept], events: events)
+        XCTAssertTrue(graph.isComplete)
+        XCTAssertEqual(graph.invalid, [])
+        XCTAssertEqual(Set(graph.states), [.kept, .counting(.seconds(300)), .counting(.seconds(1800)), .over])
+        XCTAssertEqual(Set(graph.waitingForever), [.kept, .over], "in use, or let go: nothing counts down")
+        XCTAssertEqual(graph.undeclaredDeadEnds, [])
+        XCTAssertEqual(graph.stuckTimeouts, [], "running out always moves a count to over")
+        XCTAssertEqual(graph.timedCycles, [])
+        for edge in graph.edges {
+            XCTAssertEqual(edge.effects.isEmpty, edge.to != .over, "\(edge)")
+        }
+    }
+
+    /// Seeded walks of every event, a stale running out included: a span
+    /// lets go only from a count, once per count, and never after a use
+    /// until it is counted again.
+    func testNoWalkLetsGoTwiceOrAfterAUse() {
+        let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
+        for seed: UInt64 in [1, 2, 3] {
+            var random = RandomSource.seeded(seed).generator()
+            var state = IdleSpan.State.kept
+            var counted = false
+            for index in 0..<3_000 {
+                let event = events.randomElement(using: &random)!
+                let from = state
+                let effects: [IdleSpan.Effect]
+                switch IdleSpan.transition(from: state, on: event) {
+                case .to(let next, let owed): state = next; effects = owed
+                case .stay(let owed): effects = owed
+                case .ignore, .refuse: effects = []
+                case .invalid(let why): return XCTFail("seed \(seed) step \(index): \(from) on \(event): \(why)")
+                }
+                if !effects.isEmpty {
+                    guard counted, case .counting = from else {
+                        return XCTFail("seed \(seed) step \(index): let go from \(from) on \(event) uncounted")
+                    }
+                    counted = false
+                }
+                switch event {
+                case .count: counted = true
+                case .keep: counted = false
+                case .elapsed: break
+                }
             }
         }
     }

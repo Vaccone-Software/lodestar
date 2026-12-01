@@ -91,7 +91,15 @@ final class SelectController {
     /// Chips are settled once. They may not move under a hand that has
     /// begun to read them, so the accurate pass never re-spends them.
     private var entryChipsSettled = false
-    private var generation = 0
+    /// The session, as the machine its work belongs to: the sensors, the
+    /// walk and the click door's pressables run while it reads, the sticky
+    /// rescan while it rescans, the lens's look while it relooks. Each
+    /// opening and each close is a new visit, and leaving one ends its
+    /// work, so nothing found for one session lands in the next.
+    private let session = StateMachine<SelectSession.State, SelectSession.Event>(
+        initial: .closed, label: "lodestar.select") { SelectSession.transition(from: $0, on: $1) }
+    /// The window a reading session reads, for its work to start from.
+    private var readWindow: WindowModel.Window?
     private var boundsGeneration = 0
     private var lastPassLeaves = -1
     /// Pixels answered: accessibility passes stop adopting and serve only
@@ -109,7 +117,7 @@ final class SelectController {
         /// The recognizer's accurate pass: the last shape the screen takes.
         case ocr
     }
-    private var world = World.none
+    private(set) var world = World.none
     /// The one polite ask per session, when the permission is absent.
     private var screenAccessPrompted = false
     private var focusedPid: pid_t = 0
@@ -290,14 +298,34 @@ final class SelectController {
 
     init(model: WindowModel) {
         self.model = model
+        let visit = Visit(controller: self)
+        session.whileIn(.reading, label: "read") { _ in await visit.read() }
+        session.whileIn(.rescanning, label: "rescan") { sender in await visit.rescan(sender) }
+        session.whileIn(.relooking, label: "relook") { sender in await visit.relook(sender) }
+    }
+
+    /// Every move of the session is made on the main thread. That is what
+    /// lets a visit's work, back on the main thread, read its own
+    /// cancellation as the truth about whether its visit still stands.
+    ///
+    /// Work moves the session through its own sender, once: a move made
+    /// from inside a visit's work belongs to that visit, so after it every
+    /// later one from the same work is dropped as stale. (A pick that ends
+    /// the mode from inside a landing, an aim that lands, makes one move,
+    /// the close, and that one stands.)
+    private func move(_ event: SelectSession.Event) {
+        assert(Thread.isMainThread, "select's session moves on the main thread")
+        session.send(event)
     }
 
     // MARK: - Lifecycle
 
-    /// What runs off the tap once a session is entered: the capture and
-    /// the reads, given the window and the session's generation. Nil is
-    /// the real sensing. A seam for the scenarios, which have no screen.
-    var sensing: ((WindowModel.Window, Int) -> Void)?
+    /// What a reading session reads in place of the screen: given the
+    /// window, the words it finds, or nil for none. Asked on the main
+    /// thread by the session's work, and adopted only if that session
+    /// still stands when they come. Nil is the real sensing. A seam for
+    /// the scenarios, which have no screen.
+    var sensing: (@MainActor (WindowModel.Window) async -> [Found]?)?
     /// The second reading of a copied span: asked on the main thread for
     /// the span's rectangles, it answers their lines, one per rectangle,
     /// when it has them, on any thread. Nil is the real one, a close read
@@ -346,6 +374,18 @@ final class SelectController {
     }
 
     func start(_ opening: Opening) {
+        guard let event = open(opening) else { return }
+        move(event)
+    }
+
+    /// A session set up over `opening`: the door, the frame, the counters,
+    /// and the editor's marks lettered. Returns what opens its visit; the
+    /// reading itself is the visit's work. Everything here is bookkeeping
+    /// in memory, because the keys that follow read it: `key` refuses to
+    /// act while `core` is nil, and that has to be true the instant the
+    /// mode is entered. What talks to the focused app and to the window
+    /// server waits for the work, off the event tap.
+    private func open(_ opening: Opening) -> SelectSession.Event? {
         let door = opening.door
         let sticky = opening.sticky
         // A new aim, or another door, replaces the last aim's line.
@@ -359,89 +399,58 @@ final class SelectController {
             }
             // The marks are already placed: the lens only letters them.
             labelEditor(opening.marks)
-            return
+            return .letter
         }
-        guard let window = opening.window else { return }
+        guard let window = opening.window else { return nil }
         begin(door: door, sticky: sticky, frame: window.frame, appName: window.appName, pid: window.pid)
-        if door == .click {
-            let expected = generation
-            harvesting(window, HintLabels.capacity(alphabet: letters)) { [weak self] found in
-                guard let self, self.generation == expected, self.door == .click else { return }
-                self.entryTargets = found
-                self.entryHarvest = found
-                // The walk's second answer brings owners for a typed pick,
-                // never chips: once spent, the chips stand, whatever words
-                // have landed since. Relabeling here shifted every label
-                // after one that a new word made reachable, so a capital
-                // read off the glass fired a different target.
-                guard !self.entryChipsSettled else { return }
-                self.labelEntry()
-            }
-            // The words decide the chips, and a window may have none to
-            // read — an image, a canvas, a tree that never answers. The
-            // chips are not held hostage to a world that is not coming.
-            onMain(after: .milliseconds(400)) { [weak self] in
-                guard let self, self.generation == expected, self.door == .click,
-                      !self.entryChipsSettled else { return }
-                self.labelEntry(force: true)
-            }
-        }
+        readWindow = window
+        return .read
+    }
 
-        // Everything above is bookkeeping in memory and stays here, because
-        // the keys that follow read it: `key` refuses to act while `core` is
-        // nil, and that has to be true the instant the mode is entered.
-        //
-        // Everything below talks to the focused app and to the window
-        // server, and this runs inside the event tap. Warming is an
-        // accessibility write into an app that may be wedged; the capture is
-        // a full-display composite bounded only by the compositor. Until
-        // they return, every key on the machine is waiting — and the mode's
-        // answer does not depend on either of them, because there is a
-        // focused window and that is the whole question.
-        let expected = generation
-        OffTap.run { [weak self] in
-            guard let self, self.generation == expected else { return }
-            if let sensing = self.sensing { sensing(window, expected); return }
-            AXWarmer.warm(window.pid)
-            // The scope is the whole active display: pixels do not care which
-            // window has focus, and neither do the eyes — a reference window
-            // beside the one being typed in is equally selectable. The
-            // display's composited image also contains only what is visible,
-            // so a chip can never label text hidden behind another window.
-            let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
-            // Pixels are the primary sensor — identical in every kind of
-            // window — with the accessibility walk running alongside for
-            // grounding and as the no-permission fallback. The capture happens
-            // before any overlay exists: our own scanning band, captured,
-            // would become matchable text.
-            var captured: CGImage?
-            var stack: [CGRect] = []
-            if CGPreflightScreenCaptureAccess() {
-                captured = WindowCapture.image(display, .optionOnScreenOnly,
-                                                   kCGNullWindowID, [.bestResolution])
-                // The same instant as the frame: which window owns each
-                // pixel of it, so a line is stitched only with lines of
-                // its own window.
-                stack = Self.windowStack()
-            } else if !self.screenAccessPrompted {
-                self.screenAccessPrompted = true
-                DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
-                self.flash("⚠ Select reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
-            }
-            if captured != nil { self.windowFrame = display }
-            self.frozen = captured
-            self.overlay.showScanning(over: self.windowFrame)
-            self.showPill(text: nil)
-            if let captured {
-                self.senseOCR(image: captured, frame: display, windows: stack,
-                              generation: expected)
-            }
-            self.harvest(window: window, generation: expected, attempt: 1)
+    /// The reading's first step, on the main thread: the focused app
+    /// warmed and the whole active display captured. Pixels do not care
+    /// which window has focus, and neither do the eyes: a reference window
+    /// beside the one being typed in is equally selectable. The display's
+    /// composited image also contains only what is visible, so a chip can
+    /// never label text hidden behind another window. Pixels are the
+    /// primary sensor, identical in every kind of window, with the
+    /// accessibility walk running alongside for grounding and as the
+    /// no-permission fallback. The capture happens before any overlay
+    /// exists: our own scanning band, captured, would become matchable text.
+    fileprivate func capture(_ window: WindowModel.Window) -> Capture {
+        AXWarmer.warm(window.pid)
+        let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
+        var captured: CGImage?
+        var stack: [CGRect] = []
+        if CGPreflightScreenCaptureAccess() {
+            captured = WindowCapture.image(display, .optionOnScreenOnly,
+                                               kCGNullWindowID, [.bestResolution])
+            // The same instant as the frame: which window owns each
+            // pixel of it, so a line is stitched only with lines of
+            // its own window.
+            stack = Self.windowStack()
+        } else if !screenAccessPrompted {
+            screenAccessPrompted = true
+            DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
+            flash("⚠ Select reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
         }
+        if captured != nil { windowFrame = display }
+        frozen = captured
+        overlay.showScanning(over: windowFrame)
+        showPill(text: nil)
+        return Capture(image: captured, display: display, windows: stack)
+    }
+
+    /// A captured display: its frame, and which window owns each part.
+    fileprivate struct Capture {
+        let image: CGImage?
+        let display: CGRect
+        let windows: [CGRect]
     }
 
     func exit() {
         close()
+        move(.close)
         // The ghost outlives the mode by design — exit runs a beat AFTER a
         // committing pick (the engine's exitSelect follows the .done), so
         // hiding unconditionally here wiped the highlight the commit had
@@ -485,8 +494,8 @@ final class SelectController {
     /// in those first beats would be "repaired" against whatever window the
     /// mode last visited.
     private func clearSession() {
-        generation += 1
         boundsGeneration += 1
+        readWindow = nil
         core = nil
         live = nil
         units = []
@@ -766,10 +775,9 @@ final class SelectController {
     /// new mark.
     private var answered: [EditorIssue] = []
 
-    /// Looks scheduled after a fix that have not run yet. For the tests,
-    /// which wait on the look rather than on the clock.
-    private var pendingRelabels = 0
-    var rescansSettled: Bool { pendingRelabels == 0 }
+    /// No look after a fix is still to run. For the tests, which wait on
+    /// the look rather than on the clock.
+    var rescansSettled: Bool { session.state != .relooking }
 
     private func labelEditor(_ marks: [EditorController.Mark]) {
         editorMarks = marks
@@ -793,31 +801,29 @@ final class SelectController {
     }
 
     /// After a fix the text moves: the marks are read again once the field
-    /// has settled, and lettered afresh.
-    private func relabelEditor(after delay: Double) {
-        let expected = generation
-        pendingRelabels += 1
-        onMain(after: .seconds(delay)) { [weak self] in
-            guard let self else { return }
-            self.pendingRelabels -= 1
-            guard self.generation == expected, self.door == .editor, let editor = self.editor else { return }
-            // The editor reads the field again only at its beat; until then
-            // it holds its marks where they stood before the fixes picked
-            // since, and the lens's own moved marks are the true ones.
-            let moved = Dictionary(self.editorMarks.map { (self.shiftedFrom[$0.issue] ?? $0.issue, $0) },
-                                   uniquingKeysWith: { first, _ in first })
-            let marks = editor.lensMarks.filter { !self.answered.contains($0.issue) }.map { moved[$0.issue] ?? $0 }
-            if marks.isEmpty {
-                // Nothing to letter: the lens hands the next key back.
-                self.editorMarks = []
-                self.overlay.hide()
-                return
-            }
-            let kept = self.shiftedFrom.filter { shifted, _ in marks.contains { $0.issue == shifted } }
-            self.labelEditor(marks)
-            self.shiftedFrom = kept
+    /// has settled (`relooking`'s work waits for that), and lettered afresh.
+    fileprivate func relabelEditor() {
+        guard door == .editor, let editor else { return }
+        // The editor reads the field again only at its beat; until then
+        // it holds its marks where they stood before the fixes picked
+        // since, and the lens's own moved marks are the true ones.
+        let moved = Dictionary(editorMarks.map { (shiftedFrom[$0.issue] ?? $0.issue, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        let marks = editor.lensMarks.filter { !answered.contains($0.issue) }.map { moved[$0.issue] ?? $0 }
+        if marks.isEmpty {
+            // Nothing to letter: the lens hands the next key back.
+            editorMarks = []
+            overlay.hide()
+            return
         }
+        let kept = shiftedFrom.filter { shifted, _ in marks.contains { $0.issue == shifted } }
+        labelEditor(marks)
+        shiftedFrom = kept
     }
+
+    /// How long a field is given to settle after a fix before its marks are
+    /// read again.
+    static let relookAfter: Duration = .milliseconds(350)
 
     /// Where each mark moved by `shift(past:)` stood when the editor made
     /// it, so what was answered is remembered by the words the editor
@@ -1324,18 +1330,27 @@ final class SelectController {
     }
 
     /// Sticky `lode ⇧;` after a fire: the app may have changed — a beat,
-    /// then the whole capture again, entry chips and all. The fired session
-    /// closes as every session does, record and all, and the next opens
-    /// over the glass it leaves: one session, one verb counted, one record.
+    /// then the whole capture again, entry chips and all (`rescanning`'s
+    /// work). The fired session closes as every session does, record and
+    /// all, and the next opens over the glass it leaves: one session, one
+    /// verb counted, one record. At the editor's door a fire is a fix, and
+    /// the lens looks at its marks again once the field settles.
     func rescanClick() {
-        if door == .editor { relabelEditor(after: 0.35); return }
-        let expected = generation
-        onMain(after: .milliseconds(500)) { [weak self] in
-            guard let self, self.generation == expected,
-                  let opening = self.opening(door: .click, sticky: true) else { return }
-            self.close()
-            self.start(opening)
-        }
+        move(.fired)
+    }
+
+    /// How long the app is given to answer a sticky click before the next
+    /// session reads it.
+    static let rescanAfter: Duration = .milliseconds(500)
+
+    /// The rescan's beat is over: the fired session closes and the next one
+    /// opens. Returns what opens its visit, for the rescanning visit's own
+    /// sender, or nil when no window is focused to read and the fired
+    /// session stands as it is.
+    fileprivate func rescanned() -> SelectSession.Event? {
+        guard let opening = opening(door: .click, sticky: true) else { return nil }
+        close()
+        return open(opening)
     }
 
     // MARK: - The ghost highlight
@@ -1851,7 +1866,8 @@ final class SelectController {
 
     // MARK: - The pixel sensor
 
-    /// Recognize the frozen frame twice: fast to be present within about
+    /// A recognizer pass, landed. The frozen frame is recognized twice
+    /// (`Visit.recognize`): fast to be present within about
     /// a hundred milliseconds, accurate to be right a few hundred later,
     /// the second replacing the first through the same adoption that
     /// already lets richer passes replace poorer ones — unless an anchor
@@ -1859,37 +1875,25 @@ final class SelectController {
     /// A copy made that early is served from the fast pass, with the AX
     /// grounding as its only repair — the price of never yanking a
     /// half-placed span out from under the hand.
-    private func senseOCR(image: CGImage, frame: CGRect, windows: [CGRect],
-                          generation expected: Int) {
-        let began = ContinuousClock.now
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            for level in [OCRSense.Level.fast, .accurate] {
-                let lines = OCRSense.recognize(image: image, windowFrame: frame,
-                                               level: level)
-                let elapsed = Int(began.secondsElapsed * 1000)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.generation == expected else { return }
-                    guard !lines.isEmpty else {
-                        Log.info("select", ["sense": "ocr-empty", "ms": elapsed])
-                        return
-                    }
-                    guard self.core?.anchor == nil else { return }
-                    self.adoptOCR(lines, windows: windows, level: level)
-                    if level == .accurate {
-                        self.observations?.latency(surface: "select-ocr",
-                                                   seconds: Double(elapsed) / 1000)
-                    }
-                    // `windows` is new in this line on purpose: its presence
-                    // in a log is what says the build that stitches by
-                    // window is the one running.
-                    Log.info("select", ["sense": level == .fast ? "ocr-fast" : "ocr",
-                                        "lines": lines.count,
-                                        "units": self.units.count, "ms": elapsed,
-                                        "windows": windows.count,
-                                        "app": self.appName])
-                }
-            }
+    fileprivate func landOCR(_ lines: [OCRSense.Line], windows: [CGRect],
+                             level: OCRSense.Level, ms elapsed: Int) {
+        guard !lines.isEmpty else {
+            Log.info("select", ["sense": "ocr-empty", "ms": elapsed])
+            return
         }
+        guard core?.anchor == nil else { return }
+        adoptOCR(lines, windows: windows, level: level)
+        if level == .accurate {
+            observations?.latency(surface: "select-ocr", seconds: Double(elapsed) / 1000)
+        }
+        // `windows` is new in this line on purpose: its presence
+        // in a log is what says the build that stitches by
+        // window is the one running.
+        Log.info("select", ["sense": level == .fast ? "ocr-fast" : "ocr",
+                            "lines": lines.count,
+                            "units": units.count, "ms": elapsed,
+                            "windows": windows.count,
+                            "app": appName])
     }
 
     /// The on-screen windows, front to back, as the window server draws
@@ -1986,6 +1990,23 @@ final class SelectController {
 
     // MARK: - Harvest
 
+    /// What one pass of the walk found: the text-bearing elements in
+    /// reading order, how many it visited, and the grounding built from them.
+    fileprivate struct HarvestPass {
+        let found: [Found]
+        let visited: Int
+        let ms: Int
+        let grounding: OCRSense.Grounding
+    }
+
+    /// One text-bearing element the walk found, as the tree's world adopts it.
+    typealias Found = (element: AXUIElement, frame: CGRect, text: String,
+                       settable: Bool, bounded: Bool, lineTier: Bool)
+
+    /// How many passes the walk takes, at most, before it stops waiting for
+    /// two to agree.
+    static let harvestPasses = 5
+
     /// Bounded walk for text-bearing elements, off the main thread, with
     /// three lessons the browser taught the hard way. **Batched reads**:
     /// role, position, size, and children come back in one AX round trip
@@ -1998,175 +2019,152 @@ final class SelectController {
     /// mode is usable immediately and complete moments later. (Warming
     /// happens at focus time — `AXWarmer` — so by the time anyone enters
     /// the mode, the tree has usually been building for minutes.)
-    private func harvest(window: WindowModel.Window, generation expected: Int,
-                         attempt: Int) {
+    fileprivate static func walk(_ window: WindowModel.Window) -> HarvestPass {
         let windowElement = window.element
         let windowFrame = window.frame
         let pid = window.pid
         let began = ContinuousClock.now
+        let app = AXUIElementCreateApplication(pid)
+        AXWarmer.ask(app, pid: pid)
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let app = AXUIElementCreateApplication(pid)
-            AXWarmer.ask(app, pid: pid)
+        var found: [Found] = []
+        var visited = 0
+        var totalChars = 0
+        let deadline = ContinuousClock.now + .seconds(2.5)
+        let batch = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute,
+                     kAXChildrenAttribute] as CFArray
 
-            struct Harvested {
-                let element: AXUIElement
-                let frame: CGRect
-                let text: String
-                let settable: Bool
-                let boundsWork: Bool
-                let lineTier: Bool
-            }
-            var found: [Harvested] = []
-            var visited = 0
-            var totalChars = 0
-            let deadline = ContinuousClock.now + .seconds(2.5)
-            let batch = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute,
-                         kAXChildrenAttribute] as CFArray
+        func boundsWork(_ element: AXUIElement, _ length: Int) -> Bool {
+            var range = CFRange(location: 0, length: min(2, max(1, length)))
+            guard let parameter = AXValueCreate(.cfRange, &range) else { return false }
+            var out: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(
+                element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                parameter, &out) == .success,
+                let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return false }
+            var rect = CGRect.zero
+            guard AXValueGetValue(raw as! AXValue, .cgRect, &rect) else { return false }
+            return rect.width > 0 && rect.height > 0
+        }
 
-            func boundsWork(_ element: AXUIElement, _ length: Int) -> Bool {
-                var range = CFRange(location: 0, length: min(2, max(1, length)))
-                guard let parameter = AXValueCreate(.cfRange, &range) else { return false }
-                var out: CFTypeRef?
-                guard AXUIElementCopyParameterizedAttributeValue(
-                    element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                    parameter, &out) == .success,
-                    let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return false }
-                var rect = CGRect.zero
-                guard AXValueGetValue(raw as! AXValue, .cgRect, &rect) else { return false }
-                return rect.width > 0 && rect.height > 0
-            }
+        func settable(_ element: AXUIElement) -> Bool {
+            var flag: DarwinBoolean = false
+            guard AXUIElementIsAttributeSettable(
+                element, kAXSelectedTextRangeAttribute as CFString, &flag) == .success
+            else { return false }
+            return flag.boolValue
+        }
 
-            func settable(_ element: AXUIElement) -> Bool {
-                var flag: DarwinBoolean = false
-                guard AXUIElementIsAttributeSettable(
-                    element, kAXSelectedTextRangeAttribute as CFString, &flag) == .success
-                else { return false }
-                return flag.boolValue
-            }
+        func walk(_ element: AXUIElement, depth: Int) {
+            guard depth < 50, visited < 40_000, found.count < 600,
+                  totalChars < 200_000, ContinuousClock.now < deadline else { return }
+            visited += 1
 
-            func walk(_ element: AXUIElement, depth: Int) {
-                guard depth < 50, visited < 40_000, found.count < 600,
-                      totalChars < 200_000, ContinuousClock.now < deadline else { return }
-                visited += 1
+            var values: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(
+                element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
+                &values) == .success,
+                let array = values as? [CFTypeRef], array.count == 4 else { return }
 
-                var values: CFArray?
-                guard AXUIElementCopyMultipleAttributeValues(
-                    element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
-                    &values) == .success,
-                    let array = values as? [CFTypeRef], array.count == 4 else { return }
-
-                let role = array[0] as? String
-                if let role, Self.skipRoles.contains(role) { return }
-                var frame: CGRect?
-                if CFGetTypeID(array[1]) == AXValueGetTypeID(),
-                   CFGetTypeID(array[2]) == AXValueGetTypeID() {
-                    var point = CGPoint.zero
-                    var size = CGSize.zero
-                    if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-                       AXValueGetValue(array[2] as! AXValue, .cgSize, &size) {
-                        frame = CGRect(origin: point, size: size)
-                    }
-                }
-                // The pruning that makes depth affordable.
-                if let frame, frame.width > 1, frame.height > 1,
-                   !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close)) {
-                    return
-                }
-
-                if let role, Self.textRoles.contains(role), role != "AXWebArea",
-                   let frame, frame.width >= 4, frame.height >= 4,
-                   frame.intersects(windowFrame),
-                   let text = AX.string(element, kAXValueAttribute),
-                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    let editable = settable(element)
-                    let bounded = boundsWork(element, (text as NSString).length)
-                    // A terminal grid: readable multi-line text with no
-                    // per-range geometry. Line arithmetic places rows
-                    // honestly when the implied cell height is plausible;
-                    // a scrollback-sized value fails the sanity check and
-                    // stays excluded rather than guessed at.
-                    var lineTier = false
-                    if !bounded, !editable, role == "AXTextArea" {
-                        // Counted the way the renderer counts rows —
-                        // .byLines, one terminator of any spelling per
-                        // line, no phantom row for a trailing newline —
-                        // so the cell this check approves is the cell
-                        // that gets drawn.
-                        var lines = 0
-                        (text as NSString).enumerateSubstrings(
-                            in: NSRange(location: 0, length: (text as NSString).length),
-                            options: [.byLines, .substringNotRequired]
-                        ) { _, _, _, _ in lines += 1 }
-                        let cell = frame.height / CGFloat(max(1, lines))
-                        lineTier = lines >= 3 && cell >= 8 && cell <= 40
-                    }
-                    // Read-only text with no geometry at all cannot wear
-                    // chips — excluded. An *editable* field without
-                    // geometry keeps its place: its frame interpolates
-                    // well enough, and a URL bar that vanished from the
-                    // mode was a hole users hit immediately.
-                    if bounded || editable || lineTier {
-                        totalChars += (text as NSString).length
-                        found.append(Harvested(element: element, frame: frame,
-                                               text: text, settable: editable,
-                                               boundsWork: bounded, lineTier: lineTier))
-                    }
-                }
-                guard CFGetTypeID(array[3]) == CFArrayGetTypeID(),
-                      let children = array[3] as? [AXUIElement] else { return }
-                for child in children {
-                    walk(child, depth: depth + 1)
+            let role = array[0] as? String
+            if let role, Self.skipRoles.contains(role) { return }
+            var frame: CGRect?
+            if CFGetTypeID(array[1]) == AXValueGetTypeID(),
+               CFGetTypeID(array[2]) == AXValueGetTypeID() {
+                var point = CGPoint.zero
+                var size = CGSize.zero
+                if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
+                   AXValueGetValue(array[2] as! AXValue, .cgSize, &size) {
+                    frame = CGRect(origin: point, size: size)
                 }
             }
-
-            walk(windowElement, depth: 0)
-            // Reading order before stitching: top to bottom, then left to
-            // right — what the merge relies on.
-            found.sort { (a: Harvested, b: Harvested) -> Bool in
-                let dy: CGFloat = a.frame.minY - b.frame.minY
-                if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
-                return a.frame.minX < b.frame.minX
+            // The pruning that makes depth affordable.
+            if let frame, frame.width > 1, frame.height > 1,
+               !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close)) {
+                return
             }
-            let elapsed = Int(began.secondsElapsed * 1000)
-            let grounding = OCRSense.Grounding(found.map(\.text))
 
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == expected else { return }
-                self.grounding = grounding
-
-                // Present what this pass found — unless the pixel sensor
-                // already answered (accessibility then serves only as
-                // grounding), or a span is already half-placed, in which
-                // case coverage is frozen: swapping the world out from
-                // under an anchor breaks its promise.
-                let grew = found.count > self.lastPassLeaves
-                if !self.ocrAdopted, self.core?.anchor == nil, grew || self.core == nil {
-                    if !found.isEmpty { self.noteCaptured() }
-                    self.adopt(found.map { item in
-                        (element: item.element, frame: item.frame, text: item.text,
-                         settable: item.settable, bounded: item.boundsWork,
-                         lineTier: item.lineTier)
-                    })
+            if let role, Self.textRoles.contains(role), role != "AXWebArea",
+               let frame, frame.width >= 4, frame.height >= 4,
+               frame.intersects(windowFrame),
+               let text = AX.string(element, kAXValueAttribute),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let editable = settable(element)
+                let bounded = boundsWork(element, (text as NSString).length)
+                // A terminal grid: readable multi-line text with no
+                // per-range geometry. Line arithmetic places rows
+                // honestly when the implied cell height is plausible;
+                // a scrollback-sized value fails the sanity check and
+                // stays excluded rather than guessed at.
+                var lineTier = false
+                if !bounded, !editable, role == "AXTextArea" {
+                    // Counted the way the renderer counts rows —
+                    // .byLines, one terminator of any spelling per
+                    // line, no phantom row for a trailing newline —
+                    // so the cell this check approves is the cell
+                    // that gets drawn.
+                    var lines = 0
+                    (text as NSString).enumerateSubstrings(
+                        in: NSRange(location: 0, length: (text as NSString).length),
+                        options: [.byLines, .substringNotRequired]
+                    ) { _, _, _, _ in lines += 1 }
+                    let cell = frame.height / CGFloat(max(1, lines))
+                    lineTier = lines >= 3 && cell >= 8 && cell <= 40
                 }
-                Log.info("select", ["leaves": found.count, "units": self.units.count,
-                                    "visited": visited, "ms": elapsed,
-                                    "attempt": attempt, "app": self.appName])
-
-                // Convergence: another beat, another pass, until two agree
-                // or patience runs out.
-                let unsettled = attempt < 5 && found.count != self.lastPassLeaves
-                self.lastPassLeaves = found.count
-                if unsettled {
-                    onMain(after: .milliseconds(350)) { [weak self] in
-                        guard let self, self.generation == expected else { return }
-                        guard let window = self.model.focusedWindow, window.isAlive else { return }
-                        self.harvest(window: window, generation: expected,
-                                     attempt: attempt + 1)
-                    }
+                // Read-only text with no geometry at all cannot wear
+                // chips — excluded. An *editable* field without
+                // geometry keeps its place: its frame interpolates
+                // well enough, and a URL bar that vanished from the
+                // mode was a hole users hit immediately.
+                if bounded || editable || lineTier {
+                    totalChars += (text as NSString).length
+                    found.append((element: element, frame: frame, text: text,
+                                  settable: editable, bounded: bounded, lineTier: lineTier))
                 }
+            }
+            guard CFGetTypeID(array[3]) == CFArrayGetTypeID(),
+                  let children = array[3] as? [AXUIElement] else { return }
+            for child in children {
+                walk(child, depth: depth + 1)
             }
         }
+
+        walk(windowElement, depth: 0)
+        // Reading order before stitching: top to bottom, then left to
+        // right — what the merge relies on.
+        found.sort { (a: Found, b: Found) -> Bool in
+            let dy: CGFloat = a.frame.minY - b.frame.minY
+            if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+            return a.frame.minX < b.frame.minX
+        }
+        let elapsed = Int(began.secondsElapsed * 1000)
+        return HarvestPass(found: found, visited: visited, ms: elapsed,
+                           grounding: OCRSense.Grounding(found.map(\.text)))
+    }
+
+    /// A pass of the walk, landed. Returns whether another is due: the tree
+    /// is still growing, and patience has not run out.
+    fileprivate func landHarvest(_ pass: HarvestPass, attempt: Int) -> Bool {
+        let found = pass.found
+        grounding = pass.grounding
+        // Present what this pass found — unless the pixel sensor
+        // already answered (accessibility then serves only as
+        // grounding), or a span is already half-placed, in which
+        // case coverage is frozen: swapping the world out from
+        // under an anchor breaks its promise.
+        let grew = found.count > lastPassLeaves
+        if !ocrAdopted, core?.anchor == nil, grew || core == nil {
+            if !found.isEmpty { noteCaptured() }
+            adopt(found)
+        }
+        Log.info("select", ["leaves": found.count, "units": units.count,
+                            "visited": pass.visited, "ms": pass.ms,
+                            "attempt": attempt, "app": appName])
+        // Convergence: another beat, another pass, until two agree
+        // or patience runs out.
+        let unsettled = attempt < Self.harvestPasses && found.count != lastPassLeaves
+        lastPassLeaves = found.count
+        return unsettled
     }
 
     /// Rebuild units and the core from a harvest pass, carrying the
@@ -2174,11 +2172,8 @@ final class SelectController {
     /// mid-thought instead of resetting it.
     /// The tree's world adopted. Internal so a scenario can hand the
     /// session words without a screen.
-    func adopt(_ found: [(element: AXUIElement, frame: CGRect, text: String,
-                          settable: Bool, bounded: Bool, lineTier: Bool)]) {
-        func standalone(_ item: (element: AXUIElement, frame: CGRect, text: String,
-                                 settable: Bool, bounded: Bool, lineTier: Bool),
-                        editable: Bool, geometry: Unit.Geometry) -> Unit {
+    func adopt(_ found: [Found]) {
+        func standalone(_ item: Found, editable: Bool, geometry: Unit.Geometry) -> Unit {
             let length = (item.text as NSString).length
             return Unit(
                 run: SelectRuns.Run(
@@ -2367,5 +2362,171 @@ final class SelectController {
                                   over: self.windowFrame, typed: typed)
             }
         }
+    }
+}
+
+// MARK: - The session's work
+
+extension SelectController {
+    /// What a visit's work holds of the controller: a weak reach to it, so
+    /// work still winding down keeps nothing alive, and one way back in.
+    fileprivate struct Visit {
+        weak var controller: SelectController?
+
+        /// `body` on the main thread, with the controller, if the visit
+        /// whose work this is still stands there; nil if it does not.
+        ///
+        /// Every move of the session is made on the main thread, and leaving
+        /// a visit cancels its work as the move is made. So work that comes
+        /// back to the main thread after its session ended, or after a
+        /// rescan opened the next, finds itself cancelled here and lands
+        /// nothing: the machine has dropped it, and no answer carries a
+        /// number to compare.
+        @discardableResult
+        func inVisit<T>(_ body: @escaping (SelectController) -> T) async -> T? {
+            await MainActor.run {
+                guard !Task.isCancelled, let controller else { return nil }
+                return body(controller)
+            }
+        }
+
+        /// Blocking work (a recognizer pass, an accessibility walk) on a
+        /// global queue, waited for by the visit's work. The wait ends with
+        /// nil the moment the visit does: the work finishes on its own and
+        /// its answer is dropped, and the next visit's work, which starts
+        /// only once this one has stopped, never waits behind it.
+        func offMain<T>(_ work: @escaping () -> T) async -> T? {
+            guard !Task.isCancelled else { return nil }
+            let (answers, answer) = AsyncStream<T>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            DispatchQueue.global(qos: .userInitiated).async {
+                answer.yield(work())
+                answer.finish()
+            }
+            for await value in answers { return value }
+            return nil
+        }
+
+        /// `reading`'s work: the screen read for the session that stands,
+        /// and at the click door the tree's pressables and their chips.
+        func read() async {
+            let opened = await inVisit { controller -> (window: WindowModel.Window, door: Door)? in
+                controller.readWindow.map { ($0, controller.door) }
+            }
+            guard let opened, let (window, door) = opened else { return }
+            await withDiscardingTaskGroup { group in
+                if door == .click {
+                    group.addTask { await pressables(window) }
+                    group.addTask { await chipsWithoutWords() }
+                }
+                group.addTask { await sense(window) }
+            }
+        }
+
+        /// The pixels and the tree, side by side; or what a scenario reads
+        /// in their place.
+        private func sense(_ window: WindowModel.Window) async {
+            guard let seam = await inVisit({ $0.sensing }) else { return }
+            if let seam {
+                guard let found = await seam(window) else { return }
+                await inVisit { $0.adopt(found) }
+                return
+            }
+            guard let capture = await inVisit({ $0.capture(window) }) else { return }
+            await withDiscardingTaskGroup { group in
+                if let image = capture.image {
+                    group.addTask { await recognize(image, capture) }
+                }
+                group.addTask { await harvest(window) }
+            }
+        }
+
+        /// The frozen frame, recognized fast and then accurately; each pass
+        /// lands as it comes.
+        private func recognize(_ image: CGImage, _ capture: Capture) async {
+            let began = ContinuousClock.now
+            for level in [OCRSense.Level.fast, .accurate] {
+                guard let lines = await offMain({
+                    OCRSense.recognize(image: image, windowFrame: capture.display, level: level)
+                }) else { return }
+                let elapsed = Int(began.secondsElapsed * 1000)
+                await inVisit { $0.landOCR(lines, windows: capture.windows, level: level, ms: elapsed) }
+            }
+        }
+
+        /// The walk, again every beat while the tree is still growing
+        /// (`SelectController.walk`).
+        private func harvest(_ window: WindowModel.Window) async {
+            var window = window
+            for attempt in 1...SelectController.harvestPasses {
+                let reading = window
+                guard let pass = await offMain({ SelectController.walk(reading) }),
+                      await inVisit({ $0.landHarvest(pass, attempt: attempt) }) == true else { return }
+                do { try await Ambient.sleep(for: .milliseconds(350)) } catch { return }
+                let next = await inVisit { controller -> WindowModel.Window? in
+                    guard let focused = controller.model.focusedWindow, focused.isAlive else { return nil }
+                    return focused
+                }
+                guard let next, let next else { return }
+                window = next
+            }
+        }
+
+        /// The click door's harvest of the tree, which answers twice: the
+        /// chips, then the owners its walk found past them.
+        private func pressables(_ window: WindowModel.Window) async {
+            let (answers, answer) = AsyncStream<[HintTargets.Target]>.makeStream(bufferingPolicy: .bufferingNewest(2))
+            let asked: Bool? = await inVisit { controller in
+                controller.harvesting(window, HintLabels.capacity(alphabet: controller.letters)) { answer.yield($0) }
+                return true
+            }
+            guard asked != nil else { return }
+            for await found in answers {
+                await inVisit { $0.landPressables(found) }
+            }
+        }
+
+        /// The words decide the chips, and a window may have none to read —
+        /// an image, a canvas, a tree that never answers. The chips are not
+        /// held hostage to a world that is not coming.
+        private func chipsWithoutWords() async {
+            do { try await Ambient.sleep(for: .milliseconds(400)) } catch { return }
+            await inVisit { controller in
+                guard controller.door == .click, !controller.entryChipsSettled else { return }
+                controller.labelEntry(force: true)
+            }
+        }
+
+        /// `rescanning`'s work: the beat, then the next session.
+        func rescan(_ sender: StateMachine<SelectSession.State, SelectSession.Event>.Sender) async {
+            do { try await Ambient.sleep(for: SelectController.rescanAfter) } catch { return }
+            await inVisit { controller in
+                guard let opening = controller.rescanned() else { return }
+                sender.send(opening)
+            }
+        }
+
+        /// `relooking`'s work: the field settles, then the marks are read again.
+        func relook(_ sender: StateMachine<SelectSession.State, SelectSession.Event>.Sender) async {
+            do { try await Ambient.sleep(for: SelectController.relookAfter) } catch { return }
+            await inVisit { controller in
+                controller.relabelEditor()
+                sender.send(.looked)
+            }
+        }
+    }
+
+    /// The click door's harvest answered: the targets a typed pick can land
+    /// on, and the chips if they are not spent yet.
+    fileprivate func landPressables(_ found: [HintTargets.Target]) {
+        guard door == .click else { return }
+        entryTargets = found
+        entryHarvest = found
+        // The walk's second answer brings owners for a typed pick,
+        // never chips: once spent, the chips stand, whatever words
+        // have landed since. Relabeling here shifted every label
+        // after one that a new word made reachable, so a capital
+        // read off the glass fired a different target.
+        guard !entryChipsSettled else { return }
+        labelEntry()
     }
 }

@@ -18,7 +18,7 @@ final class SelectSessionTests: XCTestCase {
             bundleID: "com.brave.Browser", title: "page",
             frame: CGRect(x: 0, y: 0, width: 1600, height: 1000),
             isMinimized: false, isAlive: true, lastFocused: Date()))
-        stage.engine.select.sensing = { _, _ in }
+        stage.engine.select.sensing = { _ in nil }
         stage.engine.select.harvesting = { _, _, completion in completion([]) }
         stage.engine.select.copyOnComplete = false
         directory = FileManager.default.temporaryDirectory
@@ -59,6 +59,66 @@ final class SelectSessionTests: XCTestCase {
         let sessions = store.observations.selects.values.reduce(0) { $0 + $1.completed + $1.abandoned }
         XCTAssertEqual(store.observations.verbs["hints"], 4)
         XCTAssertEqual(sessions, 4, "one record for each session counted")
+    }
+
+    /// What a session's reading finds, handed in when the test says: the
+    /// readings asked for, in order, each still waiting for its words.
+    private final class Reader {
+        private(set) var asked: [CheckedContinuation<[SelectController.Found]?, Never>] = []
+        @MainActor func read() async -> [SelectController.Found]? {
+            await withCheckedContinuation { asked.append($0) }
+        }
+        func answer(_ index: Int, _ text: String) {
+            asked[index].resume(returning: [(element: AXUIElementCreateSystemWide(),
+                                             frame: CGRect(x: 20, y: 20, width: 200, height: 20),
+                                             text: text, settable: false, bounded: false, lineTier: true)])
+        }
+    }
+
+    /// Spin until `condition`, and at every turn hold that no words have
+    /// landed in the session standing.
+    private func settleReadingNothing(_ what: String, file: StaticString = #filePath, line: UInt = #line,
+                                      until condition: () -> Bool) {
+        settle(what, file: file, line: line) {
+            XCTAssertEqual(stage.engine.select.world, .none, "words landed while waiting for \(what)", file: file, line: line)
+            return condition()
+        }
+    }
+
+    /// The reading of a session that has ended answers late: its words land
+    /// nowhere, and the next session reads only its own. The session's
+    /// machine ends the reading's work when the session ends; that the
+    /// words come back to the main thread after it must not matter.
+    func testWordsReadForASessionThatEndedLandNowhere() {
+        let select = stage.engine.select
+        let reader = Reader()
+        select.sensing = { _ in await reader.read() }
+        XCTAssertTrue(select.enter(door: .anchor))
+        settle("the first session asked") { reader.asked.count == 1 }
+        select.exit()
+        reader.answer(0, "stale harbor")
+        XCTAssertTrue(select.enter(door: .anchor))
+        // The next session's reading starts only once the last one's work
+        // has stopped, so by its ask the late words have come and gone.
+        settleReadingNothing("the second session asked") { reader.asked.count == 2 }
+        reader.answer(1, "fresh quartz")
+        settle("the second session's words landed") { select.world == .ax }
+    }
+
+    /// A sticky click door's rescan ends the fired session's reading. Its
+    /// words arriving during the beat before the next session, or after,
+    /// land in neither.
+    func testWordsReadForASessionARescanEndedLandNowhere() {
+        let select = stage.engine.select
+        let reader = Reader()
+        select.sensing = { _ in await reader.read() }
+        XCTAssertTrue(select.enter(door: .click, sticky: true))
+        settle("the first session asked") { reader.asked.count == 1 }
+        select.rescanClick()
+        reader.answer(0, "stale harbor")
+        settleReadingNothing("the rescan's session asked") { reader.asked.count == 2 }
+        reader.answer(1, "fresh quartz")
+        settle("the rescan's session's words landed") { select.world == .ax }
     }
 
     /// A pick that uniqueness made mid-word leaves the word's tail to be

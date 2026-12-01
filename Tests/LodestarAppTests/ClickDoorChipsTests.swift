@@ -18,7 +18,7 @@ final class ClickDoorChipsTests: XCTestCase {
             bundleID: "com.brave.Browser", title: "page",
             frame: CGRect(x: 0, y: 0, width: 1600, height: 1000),
             isMinimized: false, isAlive: true, lastFocused: Date()))
-        stage.engine.select.sensing = { _, _ in }
+        stage.engine.select.sensing = { _ in nil }
         stage.engine.select.harvesting = { [weak self] _, _, completion in self?.answer = completion }
     }
 
@@ -64,6 +64,8 @@ final class ClickDoorChipsTests: XCTestCase {
                                        width: 60, height: 30), viaAction: true))
         }
         XCTAssertTrue(stage.engine.select.enter(door: .click))
+        // The tree is asked by the session's work, off the key that opened it.
+        settle("the door asked the tree") { answer != nil }
         let deliver = try XCTUnwrap(answer, "the door asked the tree")
         deliver(first)
         settle("the chips are spent") { !stage.engine.select.entryLabels.isEmpty }

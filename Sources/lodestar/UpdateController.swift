@@ -172,6 +172,12 @@ final class UpdateController {
     /// exits within a second, so it never says it.
     var announcementDelay: Duration = .seconds(4)
 
+    /// How long a download waits for a stage an earlier run left on the
+    /// worker: past the staging tools' own deadlines (`toolDeadline`), so
+    /// only a tool that will not stop is waited out, and the run then fails
+    /// the way a download does rather than waiting silently for ever.
+    var workerWait: Duration = .seconds(150)
+
     /// How long after a delivery that failed it is tried once more, before
     /// the marker's words are said instead.
     var deliveryRetryDelay: Duration = .seconds(10)
@@ -647,9 +653,17 @@ final class UpdateController {
         // A stage an earlier run left is still finishing on the worker, and
         // the folder's clearing queued behind it: both go before this run
         // writes a zip either would remove.
-        let worker = worker
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in worker.async { done.resume() } }
-        if Task.isCancelled { return }
+        switch await workerDrained() {
+        case .drained:
+            break
+        case .cancelled:
+            return
+        case .late:
+            let problem = "an earlier update's checks did not finish in \(Int(workerWait.components.seconds)) s"
+            Log.error("update check: download failed (\(problem))")
+            sender.send(.downloadFailed(problem: problem, seed: Self.seed()))
+            return
+        }
         Log.info("update", ["phase": "downloading", "asset": release.zipName,
                             "digest": UpdateDownload.digest(of: release) == nil ? "none" : "sha256"])
         let light = MarkLight(self)
@@ -667,6 +681,53 @@ final class UpdateController {
             return
         }
         sender.send(.downloaded)
+    }
+
+    enum Drain: Sendable { case drained, late, cancelled }
+
+    /// Whether the worker came free: what was queued on it before has run,
+    /// or `workerWait` passed first, or the run stopped.
+    private func workerDrained() async -> Drain {
+        let answer = DrainAnswer()
+        let wait = workerWait
+        let timer = Task {
+            do { try await Ambient.sleep(for: wait) } catch { return }
+            answer.give(.late)
+        }
+        defer { timer.cancel() }
+        let worker = worker
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Drain, Never>) in
+                answer.wait(continuation)
+                worker.async { answer.give(.drained) }
+            }
+        } onCancel: {
+            answer.give(.cancelled)
+        }
+    }
+
+    /// The first of the worker, the deadline and a stop, taken once.
+    private final class DrainAnswer: Sendable {
+        private let state = Mutex<(continuation: CheckedContinuation<Drain, Never>?, given: Drain?)>((nil, nil))
+
+        func wait(_ continuation: CheckedContinuation<Drain, Never>) {
+            let early = state.withLock { state -> Drain? in
+                if let given = state.given { return given }
+                state.continuation = continuation
+                return nil
+            }
+            if let early { continuation.resume(returning: early) }
+        }
+
+        func give(_ drain: Drain) {
+            let continuation = state.withLock { state -> CheckedContinuation<Drain, Never>? in
+                guard state.given == nil else { return nil }
+                state.given = drain
+                defer { state.continuation = nil }
+                return state.continuation
+            }
+            continuation?.resume(returning: drain)
+        }
     }
 
     /// Lights the mark as far as the download has come, from the downloading

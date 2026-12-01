@@ -185,6 +185,29 @@ final class UpdateRunTests: XCTestCase {
                                      "download 2", "stage 2 began", "stage 2 ended, wanted true"])
     }
 
+    /// A stage an earlier run left that will not stop does not hold the next
+    /// run's download for ever: past the wait it fails as a download does,
+    /// and is asked again on the schedule.
+    func testADownloadWaitsForAWedgedStageOnlySoLong() {
+        let calls = Calls(), blocker = DispatchSemaphore(value: 0)
+        let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") })
+        updater.workerWait = .milliseconds(200)
+        let stages = Mutex(0)
+        updater.stageRelease = { _, _ in
+            if stages.withLock({ $0 += 1; return $0 }) == 1 { blocker.wait() }
+            return .failed("unpack failed")
+        }
+        defer { blocker.signal() }
+        updater.check(force: false)
+        settle("the first stage runs") { stages.withLock { $0 } == 1 }
+        updater.enabled = false
+        updater.enabled = true
+        updater.check(force: false)
+        settle("the download gives up waiting") { updater.retryPending }
+        XCTAssertEqual(calls.downloads, 1, "the second zip was never fetched over a stage still running")
+        XCTAssertEqual(updater.failuresInARow, 1)
+    }
+
     /// The folder's clearing for a run stopped while staging is queued on
     /// the worker at that moment, not when main next turns: held here until
     /// the next run has staged, a clearing sent by way of main would land

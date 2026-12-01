@@ -1145,6 +1145,30 @@ final class DraftHearsNothingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["silent"] as? Bool, false, "and it stays taken back")
     }
 
+    /// A bridge handing over to the headset says listening again: the
+    /// headset is given the whole wait for its signal.
+    func testANewInputIsGivenTheWholeWait() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.clock.advance(by: DraftController.silenceNoteSeconds - 1)
+        stage.speech.ready()
+        stage.clock.advance(by: DraftController.silenceNoteSeconds - 0.5)
+        XCTAssertEqual(stage.draft.state["silent"] as? Bool, false, "the headset's wait began when it said so")
+        stage.clock.advance(by: 0.5)
+        XCTAssertEqual(stage.draft.state["silent"] as? Bool, true)
+    }
+
+    /// A session already said silent stays said when it fails and listens
+    /// again: nothing has been heard since.
+    func testSilenceIsKeptThroughAFailureTheSessionRecoversFrom() {
+        let stage = Stage()
+        stage.lode(".")
+        stage.clock.advance(by: DraftController.silenceNoteSeconds)
+        stage.speech.fail("the microphone stopped")
+        stage.speech.ready()
+        XCTAssertEqual(stage.draft.state["silent"] as? Bool, true)
+    }
+
     func testAMicrophoneThatSpokeInTimeIsNeverCalledSilent() {
         let stage = Stage()
         stage.lode(".")

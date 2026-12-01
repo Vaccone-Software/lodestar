@@ -29,7 +29,8 @@ extension Draft {
     /// watchdog and the retry schedule are the phases' waits. A wait is
     /// armed on every entry to its phase, so a session that comes alive or
     /// gives its first word while asking, or after a failure, is given the
-    /// whole wait again from then.
+    /// whole wait again from then. A listening session that hears nothing
+    /// but zeros is said silent after its own wait.
     public enum Lifecycle {
         public enum State: Hashable, Sendable {
             case closed
@@ -57,12 +58,17 @@ extension Draft {
             /// It said it was listening at some point: the wait the hand
             /// felt is recorded once per session.
             public var listened: Bool
+            /// It has listened `silenceSeconds` with nothing but zeros: the
+            /// line says it hears nothing, until the first signal.
+            public var silent: Bool
 
-            public init(session: Int, heard: Bool = false, owes: Bool = false, listened: Bool = false) {
+            public init(session: Int, heard: Bool = false, owes: Bool = false, listened: Bool = false,
+                        silent: Bool = false) {
                 self.session = session
                 self.heard = heard
                 self.owes = owes
                 self.listened = listened
+                self.silent = silent
             }
         }
 
@@ -197,6 +203,8 @@ extension Draft {
             case delivered(session: Int)
             /// The session said nothing for `listenSeconds`.
             case unanswered(session: Int)
+            /// The session listened `silenceSeconds` and heard only zeros.
+            case unheard(session: Int)
             /// The schedule's wait after a failure ran out.
             case retryDue(session: Int)
             /// The recognizer's stop completed.
@@ -236,6 +244,14 @@ extension Draft {
         /// soon at first, since most failures are a radio changing profile,
         /// then every few seconds for as long as the draft stays open.
         public static let retrySeconds: [TimeInterval] = [1, 2, 4, 5]
+        /// Listening this long with nothing but zeros is said on the
+        /// register line: "hearing nothing on <input>". A deaf device
+        /// reports listening as happily as a live one, and the meter not
+        /// moving is what a quiet room looks like too. Three seconds is
+        /// past the engine's own watch on a wired input and inside a hand's
+        /// patience; the sessions that ended in nothing waited five at the
+        /// median.
+        public static let silenceSeconds: TimeInterval = 3
 
         /// The wait the `attempt`th ask on the draft's own runs after.
         public static func retryWait(attempt: Int) -> TimeInterval {
@@ -254,6 +270,8 @@ extension Draft {
                 StateTimeout(after: duration(retryWait(attempt: attempt)), send: .retryDue(session: take.session))
             case .restarting(let take, _, _):
                 StateTimeout(after: duration(stopSeconds), send: .restarted(session: take.session))
+            case .listening(let take) where !take.heard && !take.silent:
+                StateTimeout(after: duration(silenceSeconds), send: .unheard(session: take.session))
             case .off, .stalled, .listening, .wedged:
                 nil
             }
@@ -318,6 +336,9 @@ extension Draft {
                 return .off(last: take, attempt: attempt)
             case (.asking(let take, let attempt), .unanswered(let session)) where session == take.session:
                 return .resting(take, attempt: next(attempt))
+            case (.listening(var take), .unheard(let session)) where session == take.session && !take.heard:
+                take.silent = true
+                return .listening(take)
             case (.failed(let take, let attempt), .retryDue(let session)) where session == take.session:
                 // The draft asks again if it still wants the mic; muted,
                 // the failure stands and the door asks.
@@ -336,6 +357,7 @@ extension Draft {
             case .alive:
                 now.heard = true
                 now.owes = true
+                now.silent = false
                 return now == take ? nil : mic.with(now)
             case .delivered:
                 now.owes = true
@@ -343,7 +365,9 @@ extension Draft {
             case .said(let said, _):
                 switch (said, mic) {
                 case (.listening, .listening):
-                    return nil
+                    // Said again (a bridge handing over to the headset): a
+                    // new input is given the whole wait for its signal.
+                    return Self.wait(of: mic) == nil ? nil : mic
                 case (.listening, _):
                     now.owes = true
                     now.listened = true
@@ -372,7 +396,8 @@ extension Draft {
         static func sessionOf(_ event: Event) -> Int? {
             switch event {
             case .restart(let session, _), .restarted(let session), .asked(let session), .said(_, let session),
-                 .alive(let session), .delivered(let session), .unanswered(let session), .retryDue(let session):
+                 .alive(let session), .delivered(let session), .unanswered(let session), .unheard(let session),
+                 .retryDue(let session):
                 session
             case .opened, .commit, .end, .stopped, .earsHeard, .intentAnswered, .probed, .landNow, .timedOut, .closed:
                 nil

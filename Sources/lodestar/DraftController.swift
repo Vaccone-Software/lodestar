@@ -1295,12 +1295,13 @@ final class DraftController {
     var classifyInput: @Sendable (String) -> String? = { AudioInput.transportClass(named: $0) }
     private static let classQueue = DispatchQueue(label: "lodestar.draft.input-class", qos: .utility)
     /// Listening this long with nothing but zeros is said on the register
-    /// line: "hearing nothing on <input>". Three seconds is past the
-    /// engine's own watch on a wired input and inside a hand's patience;
-    /// the sessions that ended in nothing waited five at the median.
-    static let silenceNoteSeconds: TimeInterval = 3
-    private(set) var hearsNothing = false
-    private var silenceWatch: DispatchWorkItem?
+    /// line: "hearing nothing on <input>" (`Draft.Lifecycle.silenceSeconds`).
+    static var silenceNoteSeconds: TimeInterval { Draft.Lifecycle.silenceSeconds }
+    /// The session listening now has heard nothing but zeros for that long.
+    private var hearsNothing: Bool {
+        if case .listening(let take) = mic { return take.silent }
+        return false
+    }
     /// A microphone that would not start, or stopped, is asked for again
     /// while the draft wants it, without a hand doing anything, on this
     /// schedule (`Draft.Lifecycle.retrySeconds`). The words already in the
@@ -1357,8 +1358,6 @@ final class DraftController {
         reservation = reservation.after(.sessionBegan(mine))
         // Before the recognizer is asked: it may answer at once.
         send(.asked(session: mine))
-        hearsNothing = false
-        silenceWatch?.cancel()
         onListen?()
         // Once a draft: a session started again inside it, on a new input
         // or after a failure, keeps what the journal has so far.
@@ -1407,7 +1406,6 @@ final class DraftController {
                     self.inputsHeard.insert(input)
                     self.classify(input)
                 }
-                self.watchForSilence(session: mine)
                 // The device actually read, when the session named it:
                 // a pinned input that fell back gates on what is open.
                 self.playback?.dictationBegan(input: input ?? self.inputDevice)
@@ -1434,14 +1432,12 @@ final class DraftController {
         }, onAlive: { [weak self] in
             guard let self, self.isOpen, self.session == mine else { return }
             let heardBefore = self.heardAlive
+            let silentBefore = self.hearsNothing
             self.send(.alive(session: mine))
             guard !heardBefore, self.heardAlive else { return }
             Log.info("draft", ["microphone": "alive"])
             if self.sounds && self.micWanted { Sounds.play(.listening) }
-            if self.hearsNothing {
-                self.hearsNothing = false
-                self.render()
-            }
+            if silentBefore { self.render() }
         }, onVolatile: { [weak self] text in
             if let self, self.isOpen, self.session == mine { self.send(.delivered(session: mine)) }
             guard let self, self.isOpen, self.session == mine, self.mode == .insert, self.micWanted,
@@ -1511,24 +1507,6 @@ final class DraftController {
         default:
             break
         }
-    }
-
-    /// The foot says when the microphone has been open this
-    /// long and delivered nothing but zeros. A deaf device reports
-    /// listening as happily as a live one, and the only other cue was
-    /// the meter not moving, which is what a quiet room looks like too.
-    private func watchForSilence(session mine: Int) {
-        silenceWatch?.cancel()
-        let watch = DispatchWorkItem { [weak self] in
-            guard let self, self.isOpen, self.session == mine, self.listening,
-                  !self.heardAlive, !self.hearsNothing else { return }
-            self.hearsNothing = true
-            Log.info("draft", ["microphone": "hearing nothing", "input": self.inputName ?? "unknown",
-                               "seconds": Int(Self.silenceNoteSeconds)])
-            self.render()
-        }
-        silenceWatch = watch
-        clock.after(Self.silenceNoteSeconds, watch)
     }
 
     /// Where the matcher is built: off the main thread in the app, since
@@ -2212,6 +2190,13 @@ final class DraftController {
             lastStartFailure = "the microphone did not start"
             speech.stop {}
             Log.info("draft", ["speech": "retry scheduled", "seconds": Draft.Lifecycle.retryWait(attempt: mic.attempt)])
+            render()
+        case (.listening(let take), .unheard) where take.silent:
+            // A deaf device reports listening as happily as a live one,
+            // and the only other cue was the meter not moving, which is
+            // what a quiet room looks like too.
+            Log.info("draft", ["microphone": "hearing nothing", "input": inputName ?? "unknown",
+                               "seconds": Int(Self.silenceNoteSeconds)])
             render()
         case (.failed, .said):
             Log.info("draft", ["speech": "retry scheduled", "seconds": Draft.Lifecycle.retryWait(attempt: mic.attempt)])
@@ -2899,9 +2884,6 @@ final class DraftController {
         clipOrigin = nil
         doorWidth = nil
         standsAbove = 0
-        silenceWatch?.cancel()
-        silenceWatch = nil
-        hearsNothing = false
         stashWork?.cancel()
         stashWork = nil
         stash?(nil)

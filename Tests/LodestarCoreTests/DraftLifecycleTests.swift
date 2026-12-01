@@ -23,7 +23,7 @@ final class DraftLifecycleTests: XCTestCase {
     private func micEvents(_ sessions: [Int]) -> [Life.Event] {
         sessions.flatMap { session -> [Life.Event] in
             [.asked(session: session), .alive(session: session), .delivered(session: session),
-             .unanswered(session: session), .retryDue(session: session),
+             .unanswered(session: session), .unheard(session: session), .retryDue(session: session),
              .restart(session: session, evenMuted: false), .restart(session: session, evenMuted: true),
              .restarted(session: session)]
                 + Life.Said.allCases.map { .said($0, session: session) }
@@ -95,6 +95,8 @@ final class DraftLifecycleTests: XCTestCase {
             .asking(fresh, attempt: 0), .asking(fresh, attempt: 2), .asking(Take(session: 5, heard: true, owes: true), attempt: 0),
             .stalled(fresh, attempt: 0), .stalled(spoken, attempt: 1),
             .listening(Take(session: 5, owes: true, listened: true)), .listening(spoken),
+            .listening(Take(session: 5, owes: true, listened: true, silent: true)),
+            .failed(Take(session: 5, owes: true, listened: true, silent: true), attempt: 1),
             .failed(fresh, attempt: 1), .failed(spoken, attempt: 1), .failed(fresh, attempt: Life.retrySeconds.count),
             .wedged(fresh, attempt: 0), .wedged(spoken, attempt: 2),
             .resting(fresh, attempt: 1),
@@ -115,6 +117,9 @@ final class DraftLifecycleTests: XCTestCase {
             default: break
             }
             if let take = mic.take, take.heard || take.listened { XCTAssertTrue(take.owes, "\(state)") }
+            // Silence is said only of a session that listened and never
+            // heard a signal.
+            if let take = mic.take, take.silent { XCTAssertTrue(take.listened && !take.heard, "\(state)") }
         }
 
         // Every way into a state arms that state's own wait, and the wait
@@ -197,6 +202,10 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(Life.seconds(of: .probing), 0.5)
         XCTAssertNil(Life.seconds(of: .closing))
         XCTAssertEqual(Life.listenSeconds, 13)
+        XCTAssertEqual(Life.silenceSeconds, 3)
+        let listening = Take(session: 1, owes: true, listened: true)
+        XCTAssertEqual(Life.wait(of: .listening(listening))?.after, .seconds(3))
+        XCTAssertEqual(Life.wait(of: .listening(listening))?.event, .unheard(session: 1))
         XCTAssertEqual(Life.retrySeconds, [1, 2, 4, 5])
         let take = Take(session: 1)
         guard case .to(_, let timeout) = Life.transition(from: .open(.speak, draft: 0, mic: .asking(take, attempt: 0)),
@@ -271,7 +280,8 @@ final class DraftLifecycleTests: XCTestCase {
             return .said(Life.Said.allCases[random.below(Life.Said.allCases.count)], session: near)
         case 23, 24: return .alive(session: near)
         case 25, 26: return .delivered(session: near)
-        case 27, 28: return .unanswered(session: near)
+        case 27: return .unanswered(session: near)
+        case 28: return .unheard(session: near)
         case 29, 30: return .retryDue(session: near)
         default: return .said(random.below(2) == 0 ? .listening : .failed, session: near)
         }
@@ -362,6 +372,9 @@ final class DraftLifecycleTests: XCTestCase {
                         if isFailure(event), Life.sessionOf(event) == was.take?.session, was.started {
                             failures += 1
                             if case .listening = now { XCTFail("\(at) a session that failed is listening") }
+                        }
+                        if case .alive(let sent) = event, sent == was.take?.session, was.started {
+                            XCTAssertEqual(now.take?.silent, false, "\(at) a session that heard a signal is said silent")
                         }
                         if let old = was.take, let new = now.take, old.session == new.session {
                             XCTAssertFalse(old.heard && !new.heard, at)

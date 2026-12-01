@@ -272,10 +272,10 @@ final class SelectController {
     private struct Ghost {
         var text: String
         var rects: [CGRect]
-        /// The verified copy serving this highlight, while it reads.
+        /// The verified copy serving this highlight. While it is the
+        /// latest copy, it is reading or has settled `text`, and ⌘C serves
+        /// what stands and leaves the reading to it.
         var copy: Int?
-        /// The verified copy has settled `text`: ⌘C serves it as it is.
-        var settled = false
     }
     private var ghostClickMonitor: Any?
 
@@ -298,11 +298,12 @@ final class SelectController {
     /// the reads, given the window and the session's generation. Nil is
     /// the real sensing. A seam for the scenarios, which have no screen.
     var sensing: ((WindowModel.Window, Int) -> Void)?
-    /// The second reading of a copied span: its lines read again, one per
-    /// rectangle. Nil is the real one, a close read of the frozen frame
-    /// (and none without a frame). A seam for the scenarios, which have
-    /// no screen to read.
-    var rereading: (([CGRect]) -> [String])?
+    /// The second reading of a copied span: asked on the main thread for
+    /// the span's rectangles, it answers their lines, one per rectangle,
+    /// when it has them, on any thread. Nil is the real one, a close read
+    /// of the frozen frame off the main thread (and none without a frame).
+    /// A seam for the scenarios, which have no screen to read.
+    var rereading: (([CGRect], @escaping @Sendable ([String]) -> Void) -> Void)?
 
     /// A session the world agreed to start: the door, the window or canvas
     /// it reads, and for the editor's door the marks it letters. Decided
@@ -1393,7 +1394,7 @@ final class SelectController {
             // Verified already, or being verified: what stands is served
             // and the reading under way finishes it. Read again from
             // nothing, the pixels went back over the corrected text.
-            if ghost.settled || ghost.copy == copyGeneration {
+            if ghost.copy == copyGeneration {
                 serve(span.text)
             } else {
                 serveVerified(span)
@@ -1578,12 +1579,14 @@ final class SelectController {
         // highlight made is the text that lands.
         let frameRect = windowFrame
         let reading = rereading ?? frozen.map { frame in
-            { rects in rects.compactMap { OCRSense.reread(image: frame, rect: $0, windowFrame: frameRect) } }
+            { rects, answer in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    answer(rects.compactMap { OCRSense.reread(image: frame, rect: $0, windowFrame: frameRect) })
+                }
+            }
         }
         if let reading {
-            let rects = span.rects
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let lines = reading(rects)
+            reading(span.rects) { [weak self] lines in
                 let text = lines.joined(separator: "\n")
                 // Glyphs may change; the shape may not. The reading is
                 // laid over the pixels' own spacing, and refused when it
@@ -1685,10 +1688,7 @@ final class SelectController {
         guard attempt.appDone, attempt.rereadDone else { return }
         attempt.settled = true
         let final = attempt.reread ?? attempt.pixel
-        if ghost?.copy == token {
-            ghost?.text = final
-            ghost?.settled = true
-        }
+        if ghost?.copy == token { ghost?.text = final }
         if final != attempt.pixel
             || SystemEvents.pasteboard.string(forType: .string) != SelectCore.trimmedForCopy(final) {
             serve(final)

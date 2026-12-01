@@ -87,16 +87,27 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// A held span's copy is read twice, and the second reading corrects
-    /// what the pixels said. ⌘C on the highlight still standing served the
-    /// raw pixels again, over the corrected text it had already put on the
-    /// pasteboard.
-    func testCommandCOnAStandingHighlightServesTheCorrectedText() throws {
+    /// The second reading, counted: the first answer corrects the pixels,
+    /// and any later one would not, so a reading asked for again shows. The
+    /// first may be held, to press ⌘C while it is still reading.
+    private final class Reading {
+        private(set) var count = 0
+        var holdsFirst = false
+        private var held: (() -> Void)?
+        func read(_ rects: [CGRect], _ answer: @escaping @Sendable ([String]) -> Void) {
+            count += 1
+            let lines = rects.map { _ in count == 1 ? "hello" : "jello" }
+            if count == 1, holdsFirst { held = { answer(lines) } } else { answer(lines) }
+        }
+        func release() { held?(); held = nil }
+    }
+
+    /// A pick on "he1lo" copied, the mode ended, the highlight standing.
+    private func holdCopied(_ reading: Reading) {
         let select = stage.engine.select
         select.copyOnComplete = true
         select.commitOnUnique = true
-        select.rereading = { rects in rects.map { _ in "hello" } }
-        let board = SystemEvents.pasteboard
+        select.rereading = { reading.read($0, $1) }
         XCTAssertTrue(select.enter(door: .anchor))
         // Beyond the focused window's edge, so the app is never asked to
         // drag over it: the second reading is the only one.
@@ -106,8 +117,35 @@ final class SelectSessionTests: XCTestCase {
         _ = select.key("e", shift: false)
         XCTAssertEqual(select.copySelection(), .done)
         select.exit()
+    }
+
+    /// A held span's copy is read twice, and the second reading corrects
+    /// what the pixels said. ⌘C on the highlight still standing served the
+    /// raw pixels again over the corrected text, and asked for the readings
+    /// again with nothing left to read them from.
+    func testCommandCOnAStandingHighlightServesTheCorrectedText() throws {
+        let reading = Reading()
+        let board = SystemEvents.pasteboard
+        holdCopied(reading)
         settle("the second reading corrected the copy") { board.string(forType: .string) == "hello" }
-        XCTAssertTrue(select.ghostHandleKey(key: "c", held: false, flags: .maskCommand), "⌘C on the highlight")
+        XCTAssertTrue(stage.engine.select.ghostHandleKey(key: "c", held: false, flags: .maskCommand), "⌘C on the highlight")
         XCTAssertEqual(board.string(forType: .string), "hello", "the corrected text, not the pixels again")
+        XCTAssertEqual(reading.count, 1, "the settled copy is served as it is, never read again")
+    }
+
+    /// ⌘C while the copy is still being read: what stands is served, and
+    /// the reading under way finishes it, rather than starting over from
+    /// the pixels with nothing to read them from.
+    func testCommandCWhileTheCopyIsStillReadingLetsThatReadingFinishIt() throws {
+        let reading = Reading()
+        reading.holdsFirst = true
+        let board = SystemEvents.pasteboard
+        holdCopied(reading)
+        XCTAssertEqual(reading.count, 1, "the reading has begun")
+        XCTAssertEqual(board.string(forType: .string), "he1lo", "the pixels at once, so a paste is never early")
+        XCTAssertTrue(stage.engine.select.ghostHandleKey(key: "c", held: false, flags: .maskCommand), "⌘C on the highlight")
+        XCTAssertEqual(reading.count, 1, "no reading started over")
+        reading.release()
+        settle("the reading under way corrected the copy") { board.string(forType: .string) == "hello" }
     }
 }

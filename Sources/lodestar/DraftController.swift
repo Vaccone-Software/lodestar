@@ -424,6 +424,12 @@ final class DraftController {
         if case .landing = lifecycle.state { return true }
         return false
     }
+    /// A session is being let go for the next one, and its stop is draining
+    /// the words it still owes.
+    private var isRestarting: Bool {
+        if case .open(_, _, .restarting) = lifecycle.state { return true }
+        return false
+    }
     /// What the paste stage will land, worked out once as it begins.
     private var pendingLanding: (text: String, destination: Destination?, ending: Draft.Ending)?
     private(set) var buffer = Draft.Buffer()
@@ -920,6 +926,9 @@ final class DraftController {
             // been switched on the same key listens.
             if speechState == .denied, !microphoneGranted() {
                 openSettings(Self.microphoneSettings)
+            } else if isRestarting {
+                // The session being let go is still draining its words; the
+                // next starts when it has, and the mic is wanted now.
             } else if !sessionStarted || speechState == .denied || (sessionSpoke && speechState?.asksAgain == true) {
                 listenAgain()
             }
@@ -1372,6 +1381,12 @@ final class DraftController {
             self.speechState = state
             self.sessionSpoke = true
             if case .failed(let why) = state { self.lastStartFailure = why }
+            // A session that failed, wedged or was refused is not listening,
+            // whatever it said before.
+            switch state {
+            case .failed, .wedged, .denied, .unavailable: self.listening = false
+            default: break
+            }
             if state == .wedged { self.lastStartFailure = "the audio system is not answering" }
             if state.retries { self.scheduleRetry(session: mine) }
             if state == .wedged {
@@ -1506,16 +1521,31 @@ final class DraftController {
     private func listenAgain(evenMuted: Bool = false) {
         retryWork?.cancel()
         retryWork = nil
+        guard !isRestarting else { return }
         guard sessionStarted else { startListening(); return }
         let mine = session
         sessionStarted = false
         listening = false
-        speech.stop { [weak self] in
-            guard let self, self.isOpen, !self.isLanding, self.session == mine, !self.sessionStarted else { return }
-            // Muted while the old session stopped: the door asks.
-            guard self.micWanted || evenMuted else { self.render(); return }
-            self.startListening()
-            self.render()
+        // The watch is for a session that is being let go.
+        listenWatchdog?.cancel()
+        listenWatchdog = nil
+        send(.restart(session: mine, evenMuted: evenMuted))
+        speech.stop { [weak self] in self?.restartStopped(mine) }
+    }
+
+    /// The session let go has stopped, its last words drained: into the
+    /// copy esc left waiting, into a landing ⏎ began meanwhile, or into the
+    /// draft, which starts the next session (`entered`).
+    private func restartStopped(_ mine: Int) {
+        departing[mine]?.keep()
+        switch lifecycle.state {
+        case .open(_, _, .restarting(session: mine, evenMuted: _)):
+            send(.restarted(session: mine))
+        case .landing(.stopping, let draft) where session == mine:
+            if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+            send(.stopped(draft: draft))
+        default:
+            break
         }
     }
 
@@ -2150,7 +2180,7 @@ final class DraftController {
     /// if that is still the origin, pasting anywhere else, staying on
     /// the pasteboard when there is nowhere to paste.
     func commit() {
-        guard case .open(_, let draft) = lifecycle.state else { return }
+        guard case .open(_, let draft, _) = lifecycle.state else { return }
         if clipOrigin != nil {
             send(.end(draft: draft))
             landClip(exit: "return", commit: true)
@@ -2164,8 +2194,13 @@ final class DraftController {
         }
         finishingWork = showing
         clock.after(Self.finishingShownSeconds, showing)
-        let stopping = sessionStarted && listening && mode == .insert && micWanted
+        // A session that was started may still owe finals, listening or
+        // failed since; one being let go is already stopping, and its stop
+        // lands this (`restartStopped`).
+        let restarting = isRestarting
+        let stopping = sessionStarted && mode == .insert && micWanted
         send(.commit(draft: draft))
+        if restarting { return }
         if stopping {
             // ⏎ lands when the stop completes, not on the first final: the
             // stop drains the finals the recognizer still owes before it
@@ -2205,13 +2240,19 @@ final class DraftController {
             let parts = timeout.after.components
             clock.after(Double(parts.seconds) + Double(parts.attoseconds) / 1e18, wait)
         }
-        entered(next, by: event)
+        entered(next, from: from, by: event)
     }
 
     /// What entering a stage starts. Each wait it begins answers with an
     /// event for this draft; one that has nothing to wait for answers at
     /// once.
-    private func entered(_ state: Draft.Lifecycle.State, by event: Draft.Lifecycle.Event) {
+    private func entered(_ state: Draft.Lifecycle.State, from: Draft.Lifecycle.State, by event: Draft.Lifecycle.Event) {
+        if case .open(_, _, .idle) = state, case .open(_, _, .restarting(_, let evenMuted)) = from {
+            // Muted while the old session stopped: the door asks.
+            guard micWanted || evenMuted else { return render() }
+            startListening()
+            return render()
+        }
         guard case .landing(let stage, let draft) = state else { return }
         switch stage {
         case .stopping, .closing:
@@ -2771,14 +2812,17 @@ final class DraftController {
         if reason == "quit" {
             for mine in departing.keys.sorted() { departing[mine]?.keep() }
         }
-        guard case .open(_, let draft) = lifecycle.state else { return }
+        guard case .open(_, let draft, _) = lifecycle.state else { return }
+        let restarting = isRestarting
         send(.end(draft: draft))
         learnFromTheHand()
         if clipOrigin != nil { landClip(exit: reason, commit: false); return }
         let text = buffer.text + (buffer.ghost.isEmpty ? "" : Draft.separator(after: buffer.characters, before: buffer.ghost) + buffer.ghost)
         let destination = frontmost()
         // A quit waits for nothing: the process is going.
-        if sessionStarted, listening, mode == .insert, micWanted, reason != "quit" {
+        // A session that was started may still owe finals, listening or
+        // failed since, and so does one being let go.
+        if (sessionStarted || restarting), mode == .insert, micWanted, reason != "quit" {
             // The panel closes now; the last second of speech is still in
             // the recognizer, and the clip is written once the stop has
             // delivered it, into a copy of the text.
@@ -2798,7 +2842,9 @@ final class DraftController {
                 self.keepDeparted(leaving.text, reason: reason, endedBefore: endedBefore)
             }
             departing[mine] = (leaving, keep)
-            speech.stop { keep() }
+            // A session being let go is already stopping: its stop keeps
+            // this (`restartStopped`).
+            if !restarting { speech.stop { keep() } }
             clock.after(Self.departBackstopSeconds, DispatchWorkItem { keep() })
         } else {
             if sessionStarted { speech.stop {} }

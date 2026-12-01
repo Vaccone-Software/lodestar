@@ -24,8 +24,19 @@ extension Draft {
     public enum Lifecycle {
         public enum State: Hashable, Sendable {
             case closed
-            case open(Door, draft: Int)
+            case open(Door, draft: Int, mic: Mic)
             case landing(Stage, draft: Int)
+        }
+
+        /// The open draft's recognizer session, as far as its ending cares:
+        /// one being let go for the next (a new input, a retry) still owes
+        /// the words it was settling, so nothing starts a session over it,
+        /// and `⏎` and `esc` wait for its stop as they wait for their own.
+        public enum Mic: Hashable, Sendable {
+            case idle
+            /// Session `session` is stopping; the next starts when it has
+            /// (`evenMuted`: whether or not the mic is wanted then).
+            case restarting(session: Int, evenMuted: Bool)
         }
 
         public enum Stage: Hashable, Sendable, CaseIterable {
@@ -52,6 +63,10 @@ extension Draft {
             case commit(draft: Int)
             /// Any ending that does not wait: `esc`, a quit, the clip door.
             case end(draft: Int)
+            /// The session is let go for a new one.
+            case restart(session: Int, evenMuted: Bool)
+            /// The session let go has stopped, or its stop's wait ran out.
+            case restarted(session: Int)
             /// The recognizer's stop completed.
             case stopped(draft: Int)
             /// No phrase is left being heard again.
@@ -95,16 +110,21 @@ extension Draft {
         public static func transition(from state: State, on event: Event) -> Transition<State, Event> {
             switch (state, event) {
             case (.closed, .opened(let door, let draft)):
-                return .to(.open(door, draft: draft))
+                return .to(.open(door, draft: draft, mic: .idle))
             case (.closed, _):
                 return .ignore
             case (.open, .opened):
                 // The door keys inside an open draft set its posture.
                 return .ignore
-            case (.open(_, let mine), .commit(let draft)) where draft == mine:
+            case (.open(_, let mine, _), .commit(let draft)) where draft == mine:
                 return enter(.stopping, draft: mine)
-            case (.open(_, let mine), .end(let draft)) where draft == mine:
+            case (.open(_, let mine, _), .end(let draft)) where draft == mine:
                 return enter(.closing, draft: mine)
+            case (.open(let door, let mine, .idle), .restart(let session, let evenMuted)):
+                return .to(.open(door, draft: mine, mic: .restarting(session: session, evenMuted: evenMuted)),
+                           timeout: StateTimeout(after: .seconds(2), send: .restarted(session: session)))
+            case (.open(let door, let mine, .restarting(let session, _)), .restarted(let stopped)) where stopped == session:
+                return .to(.open(door, draft: mine, mic: .idle))
             case (.open, .closed), (.landing, .closed):
                 return .to(.closed)
             case (.open, _):

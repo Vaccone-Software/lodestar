@@ -13,7 +13,9 @@ final class DraftLifecycleTests: XCTestCase {
         [.opened(.speak, draft: draft), .opened(.edit, draft: draft), .opened(.clip, draft: draft),
          .commit(draft: draft), .end(draft: draft),
          .stopped(draft: draft), .earsHeard(draft: draft), .intentAnswered(draft: draft),
-         .probed(nil, draft: draft), .probed(.noFocus, draft: draft), .landNow(draft: draft), .closed]
+         .probed(nil, draft: draft), .probed(.noFocus, draft: draft), .landNow(draft: draft), .closed,
+         .restart(session: 5, evenMuted: false), .restart(session: 5, evenMuted: true), .restarted(session: 5),
+         .restarted(session: 4)]
     }
 
     // MARK: - The graph
@@ -25,7 +27,9 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.map(\.event), [])
         XCTAssertEqual(graph.deadEnds, [])
-        let declared: [Life.State] = [.closed, .open(.speak, draft: 0), .open(.edit, draft: 0), .open(.clip, draft: 0)]
+        let doors: [Draft.Door] = [.speak, .edit, .clip]
+        let mics: [Life.Mic] = [.idle, .restarting(session: 5, evenMuted: false), .restarting(session: 5, evenMuted: true)]
+        let declared: [Life.State] = [.closed] + doors.flatMap { door in mics.map { .open(door, draft: 0, mic: $0) } }
             + Life.Stage.allCases.map { .landing($0, draft: 0) }
         XCTAssertEqual(graph.unreachable(of: declared), [])
         XCTAssertEqual(Set(graph.states), Set(declared), "nothing beyond the declared states")
@@ -40,6 +44,18 @@ final class DraftLifecycleTests: XCTestCase {
         }
         // The last stage waits for nothing but the panel closing, at once.
         XCTAssertEqual(graph.edges.filter { $0.from == .landing(.closing, draft: 0) }.map(\.to), [.closed])
+        // A restart waits for its stop a stated time, and ⏎ or esc meanwhile
+        // land the draft rather than wait behind it.
+        for door in doors {
+            let restarting = Life.State.open(door, draft: 0, mic: .restarting(session: 5, evenMuted: false))
+            XCTAssertTrue(graph.edges.contains { $0.to == restarting && $0.timeout != nil }, "\(door)")
+            XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.event == "restarted(session: 5)"
+                && $0.to == .open(door, draft: 0, mic: .idle) })
+            XCTAssertFalse(graph.edges.contains { $0.from == restarting && $0.event == "restarted(session: 4)" },
+                           "another session's stop is not this one's")
+            XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.to == .landing(.stopping, draft: 0) })
+            XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.to == .landing(.closing, draft: 0) })
+        }
         // Answers for another draft never move a landing.
         for edge in graph.edges where edge.event.contains("draft: 1") {
             XCTFail("\(edge.from) --\(edge.event)--> \(edge.to)")
@@ -59,7 +75,8 @@ final class DraftLifecycleTests: XCTestCase {
     /// Random walks of keys, callbacks and timers, each callback sometimes
     /// for the draft before, each armed wait sometimes running out. After
     /// every step: a landing is always this draft's, a draft lands at most
-    /// once, and while landing a wait is always armed until the last stage.
+    /// once, and while landing or restarting a wait is always armed until the
+    /// last stage.
     func testADraftLandsOnceAndNeverWaitsWithoutABound() {
         for seed in [3, 17, 256, 8_191, 65_537] as [UInt64] {
             var random = SeededRandom(seed)
@@ -90,10 +107,12 @@ final class DraftLifecycleTests: XCTestCase {
                 case .invalid(let reason):
                     XCTFail("seed \(seed) step \(step): \(reason)")
                 }
-                if case .open(_, let mine) = state { XCTAssertEqual(mine, draft) }
+                if case .open(_, let mine, _) = state { XCTAssertEqual(mine, draft) }
                 if case .landing(let stage, let mine) = state {
                     XCTAssertEqual(mine, draft, "seed \(seed) step \(step): a landing for another draft")
                     XCTAssertEqual(armed == nil, stage == .closing, "seed \(seed) step \(step): \(stage) waits unbounded")
+                } else if case .open(_, _, .restarting) = state {
+                    XCTAssertNotNil(armed, "seed \(seed) step \(step): a restart waits unbounded")
                 } else {
                     armed = nil
                 }

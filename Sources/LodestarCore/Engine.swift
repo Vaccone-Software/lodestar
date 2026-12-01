@@ -90,10 +90,11 @@ public enum EngineEffect: Equatable {
     case indexJump(Int)
     case reorder(Int)
     case moveDisplay(direction: Int, beside: Bool)
-    /// `chord`: this summon joined a phrase — a second or later letter
-    /// under one lode hold — so the shell can count it and ride its undo
-    /// on the phrase's first step.
-    case summonGraph(letters: [String], beside: Bool, chord: Bool = false)
+    /// `phrase`: the chord phrase the summon belongs to (`LodePhase`). A
+    /// letter that joins one (a second or later letter under one lode
+    /// hold) is counted by the shell, and its placement rides the undo
+    /// step of its own phrase's first letter, whenever its window lands.
+    case summonGraph(letters: [String], beside: Bool, phrase: LodePhase.Phrase)
     case flash(String)
     case showGuide(kind: ChainKind, letters: [String], deleting: Bool, note: String?)
     case hideGuide
@@ -553,15 +554,22 @@ public struct EngineCore {
     /// phrase. The state it reads is the hand's own thumb, the way shift
     /// is, so nothing about it depends on what is on screen. Digits and
     /// breaths keep their meaning under a hold; only graph summons join.
-    private var lodeHeld = false
-    private var phraseSummoned = false
+    /// The one account of lode the engine keeps: see `LodePhase`.
+    public private(set) var lode: LodePhase = .up
+    /// The last phrase id handed out.
+    private var phrases = 0
 
-    /// Lode came up: the phrase, if one was open, is over. The shell
-    /// stamps this from the flags change; a sticky chain finishing after
-    /// the lift is a plain summon.
-    public mutating func lodeReleased() {
-        lodeHeld = false
-        phraseSummoned = false
+    /// What an event's flags say of lode: a flags change, from the shell.
+    /// (A key says it through `keyDown`'s `held`.) A lift ends the phrase;
+    /// a sticky chain finishing after it is a plain summon.
+    public mutating func lode(held: Bool) {
+        lode = lode.after(.held(held))
+    }
+
+    /// The tap was off: lode's release may have fallen in the dark, so the
+    /// phrase is over and the next hold is a new one.
+    public mutating func lodeLost() {
+        lode = lode.after(.lost)
     }
     /// A graph or breath chain is in flight.
     public var isChain: Bool { if case .chain = state { return true } else { return false } }
@@ -576,7 +584,7 @@ public struct EngineCore {
     /// the engine waits forever and swallows everything after it.
     public mutating func reset() -> [EngineEffect] {
         var effects: [EngineEffect] = []
-        phraseSummoned = false
+        lode = lode.after(.grammarReset)
         switch state {
         case .idle: return []
         case .chain, .scroll, .scrollAim, .hints, .select: effects = endingEffects(scroll: .reset)
@@ -646,8 +654,7 @@ public struct EngineCore {
                                  command: Bool = false, option: Bool = false,
                                  control: Bool = false,
                                  world: EngineWorld) -> [EngineEffect] {
-        lodeHeld = held
-        if !held { phraseSummoned = false }
+        lode = lode.after(.held(held))
         switch state {
         case .idle:
             // Escape closes a visible cheat sheet, lode or not — the
@@ -881,10 +888,12 @@ public struct EngineCore {
         switch world.resolveGraph(letters) {
         case .leaf:
             state = .idle
-            let joining = lodeHeld && phraseSummoned
-            if lodeHeld { phraseSummoned = true }
-            effects.append(contentsOf: [.hideGuide, .summonGraph(letters: letters, beside: shift || joining,
-                                                                 chord: joining)])
+            let fresh = phrases + 1
+            let phrase = LodePhase.phrase(summoningIn: lode, fresh: fresh)
+            if phrase == .opens(fresh) { phrases = fresh }
+            lode = lode.after(.summon(fresh: fresh))
+            effects.append(contentsOf: [.hideGuide, .summonGraph(letters: letters, beside: shift || phrase.joins,
+                                                                 phrase: phrase)])
         case .deeper:
             state = .chain(kind: .graph, letters: letters, deleting: false)
             effects.append(.showGuide(kind: .graph, letters: letters, deleting: false, note: nil))

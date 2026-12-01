@@ -276,7 +276,7 @@ final class EngineHintsTests: XCTestCase {
         world.graph = ["s": .leaf]
         _ = press(";")
         XCTAssertEqual(press("s"),
-                       [.exitHints, .hideGuide, .summonGraph(letters: ["s"], beside: false)])
+                       [.exitHints, .hideGuide, .summonGraph(letters: ["s"], beside: false, phrase: .opens(1))])
         XCTAssertEqual(core.state, .idle)
     }
 

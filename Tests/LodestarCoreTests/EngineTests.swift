@@ -372,20 +372,20 @@ final class EngineTests: XCTestCase {
 
     func testGraphLeafSummonsImmediately() {
         world.graph = ["s": .leaf]
-        XCTAssertEqual(press("s"), [.hideGuide, .summonGraph(letters: ["s"], beside: false)])
+        XCTAssertEqual(press("s"), [.hideGuide, .summonGraph(letters: ["s"], beside: false, phrase: .opens(1))])
         XCTAssertEqual(core.state, .idle)
     }
 
     func testGraphShiftMeansBeside() {
         world.graph = ["s": .leaf]
-        XCTAssertEqual(press("s", shift: true), [.hideGuide, .summonGraph(letters: ["s"], beside: true)])
+        XCTAssertEqual(press("s", shift: true), [.hideGuide, .summonGraph(letters: ["s"], beside: true, phrase: .opens(1))])
     }
 
     func testGraphWalksDeeperThenResolves() {
         world.graph = ["e": .deeper, "eo": .leaf]
         XCTAssertEqual(press("e"), [.showGuide(kind: .graph, letters: ["e"], deleting: false, note: nil)])
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
-        XCTAssertEqual(press("o"), [.hideGuide, .summonGraph(letters: ["e", "o"], beside: false)])
+        XCTAssertEqual(press("o"), [.hideGuide, .summonGraph(letters: ["e", "o"], beside: false, phrase: .opens(1))])
         XCTAssertEqual(core.state, .idle)
     }
 
@@ -762,7 +762,7 @@ final class EngineTests: XCTestCase {
         enterAim()
         XCTAssertEqual(press("s"),
                        [.scrollAimEnd, .scrollExit(reason: .verb), .hideGuide, .hideGuide,
-                        .summonGraph(letters: ["s"], beside: false)])
+                        .summonGraph(letters: ["s"], beside: false, phrase: .opens(1))])
         XCTAssertEqual(core.state, .idle)
     }
 
@@ -807,7 +807,7 @@ final class EngineTests: XCTestCase {
         world.graph = ["s": .leaf]
         enterScrollMode()
         XCTAssertEqual(press("s"),
-                       [.scrollExit(reason: .verb), .hideGuide, .hideGuide, .summonGraph(letters: ["s"], beside: false)],
+                       [.scrollExit(reason: .verb), .hideGuide, .hideGuide, .summonGraph(letters: ["s"], beside: false, phrase: .opens(1))],
                        "any other lode verb exits and executes immediately")
         XCTAssertEqual(core.state, .idle)
     }
@@ -829,13 +829,13 @@ final class EngineTests: XCTestCase {
 
     func testLettersUnderOneHoldJoinBeside() {
         world.graph = ["g": .leaf, "b": .leaf, "s": .leaf]
-        XCTAssertEqual(press("g"), [.hideGuide, .summonGraph(letters: ["g"], beside: false)])
-        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: true, chord: true)],
+        XCTAssertEqual(press("g"), [.hideGuide, .summonGraph(letters: ["g"], beside: false, phrase: .opens(1))])
+        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: true, phrase: .joins(1))],
                        "the second letter under the same hold joins beside")
-        XCTAssertEqual(press("s"), [.hideGuide, .summonGraph(letters: ["s"], beside: true, chord: true)],
+        XCTAssertEqual(press("s"), [.hideGuide, .summonGraph(letters: ["s"], beside: true, phrase: .joins(1))],
                        "and a third makes a third column")
-        core.lodeReleased()
-        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: false)],
+        core.lode(held: false)
+        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: false, phrase: .opens(2))],
                        "lifting lode ends the phrase")
     }
 
@@ -843,16 +843,16 @@ final class EngineTests: XCTestCase {
         world.graph = ["g": .leaf, "e": .deeper, "eo": .leaf]
         _ = press("g")
         XCTAssertEqual(press("e"), [.showGuide(kind: .graph, letters: ["e"], deleting: false, note: nil)])
-        XCTAssertEqual(press("o"), [.hideGuide, .summonGraph(letters: ["e", "o"], beside: true, chord: true)])
+        XCTAssertEqual(press("o"), [.hideGuide, .summonGraph(letters: ["e", "o"], beside: true, phrase: .joins(1))])
     }
 
     func testAStickyChainAfterTheLiftIsASingleSummon() {
         world.graph = ["g": .leaf, "e": .deeper, "eo": .leaf]
         _ = press("g")
         _ = press("e")
-        core.lodeReleased()
+        core.lode(held: false)
         let effects = core.keyDown(key: "o", held: false, shift: false, world: world)
-        XCTAssertEqual(effects, [.hideGuide, .summonGraph(letters: ["e", "o"], beside: false)],
+        XCTAssertEqual(effects, [.hideGuide, .summonGraph(letters: ["e", "o"], beside: false, phrase: .opens(2))],
                        "the phrase never crosses a lift")
     }
 
@@ -860,7 +860,7 @@ final class EngineTests: XCTestCase {
         world.graph = ["g": .leaf]
         _ = press("g")
         XCTAssertEqual(press("2"), [.indexJump(2)], "moving inside the split is the digits' job")
-        XCTAssertEqual(press("g"), [.hideGuide, .summonGraph(letters: ["g"], beside: true, chord: true)],
+        XCTAssertEqual(press("g"), [.hideGuide, .summonGraph(letters: ["g"], beside: true, phrase: .joins(1))],
                        "a digit does not end the phrase")
     }
 
@@ -868,6 +868,6 @@ final class EngineTests: XCTestCase {
         world.graph = ["g": .leaf, "b": .leaf]
         _ = press("g")
         _ = core.reset()
-        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: false)])
+        XCTAssertEqual(press("b"), [.hideGuide, .summonGraph(letters: ["b"], beside: false, phrase: .opens(2))])
     }
 }

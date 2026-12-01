@@ -52,7 +52,7 @@ final class CoachSurfaceTests: XCTestCase {
     /// window move would never survive to be read.
     func testWindowWorkDoesNotClaimTheSurface() {
         let quiet: [EngineEffect] = [
-            .summonGraph(letters: ["b", "x"], beside: false),
+            .summonGraph(letters: ["b", "x"], beside: false, phrase: .opens(1)),
             .maximizeFocused(beside: false),
             .undoLayout,
             .redoLayout,

@@ -174,10 +174,6 @@ final class HotkeyEngine {
     /// its chance before reading does. A stumble brings it back at once.
     private var guideFade = GuideFade()
     private var guideWork: DispatchWorkItem?
-    /// The physical lode key, tracked across modes: flagsChanged fires for
-    /// every modifier transition, and only the down edge may start the
-    /// chain clock.
-    private var lodeWasHeld = false
     /// A tapped lode, waiting for the key it arms: when it was tapped,
     /// and the expiry that ends it in silence.
     private var armedAt: Date?
@@ -607,6 +603,11 @@ final class HotkeyEngine {
 
     /// Drop any chain, peek, or mode in flight and go quiet.
     private func resetToIdle(reason: String) {
+        // Whatever lode did while the tap was off is not known: its release
+        // may have fallen in the dark, so the phrase is over and the next
+        // hold is a new one. Before the early return below, which an idle
+        // engine takes, and a phrase stands on an idle engine.
+        core.lodeLost()
         // A merely *scheduled* peek counts too: with the release event lost
         // to a tap outage, the pending work would fire into an idle world
         // and stand a phantom guide with lode already up.
@@ -788,6 +789,13 @@ final class HotkeyEngine {
         // table cannot name. One key, then the hand is on its own again.
         let armed = armedAt != nil
         if armed { disarm() }
+        // Every key says where lode is, whichever road it takes from here
+        // (the draft's, the strip's, one the grammar never sees): a key
+        // without lode ends the phrase even when lode's release never
+        // reached the tap. The thumb's own state: a tapped lode's key is
+        // under lode for the grammar's call alone, and lode is up again
+        // after it (below).
+        core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
         if isPeeking { chainSawPeek = true }
 
@@ -1031,7 +1039,7 @@ final class HotkeyEngine {
         let verdict = dispatch(effects, event: event)
         // The thumb was never down: the phrase a hold would have kept open
         // ends with the key, the way it ends when lode lifts.
-        if armed, !physicallyHeld { core.lodeReleased() }
+        if armed, !physicallyHeld { core.lode(held: false) }
         observeChain(effects, key: key, at: arrived)
         return verdict
     }
@@ -1732,16 +1740,15 @@ final class HotkeyEngine {
                 actions.reorderFocused(toDigit: digit)
             case .moveDisplay(let direction, let beside):
                 actions.moveFocusedDisplay(direction: direction, beside: beside)
-            case .summonGraph(let letters, let beside, let chord):
+            case .summonGraph(let letters, let beside, let phrase):
                 if case .leaf(let target) = config.graph.resolve(letters) {
-                    if chord {
-                        // A letter joining a phrase: counted, logged, and
-                        // its undo ridden on the phrase's first step.
+                    if phrase.joins {
+                        // A letter joining a phrase: counted and logged. Its
+                        // placement rides its phrase's first step, by id.
                         observations?.verbUsed("chord", at: clock.now())
                         Log.info("chord", ["letters": letters.joined()])
-                        actions.joinNextPlacement()
                     }
-                    actions.summon(target, beside: beside, via: .graph)
+                    actions.summon(target, beside: beside, via: .graph, phrase: phrase)
                     walkSignal?(.graphSummon)
                 }
             case .flash(let text):
@@ -1785,14 +1792,14 @@ final class HotkeyEngine {
 
     private func handleFlagsChanged(_ event: CGEvent) {
         let (held, _) = classify(event.flags)
-        let wasHeld = lodeWasHeld
-        lodeWasHeld = held
+        // The phrase ends with the thumb: letters after this are single
+        // summons again. Lode is the grammar's to keep, read here from
+        // every flags change, so a release lost to an outage heals here.
+        let wasHeld = core.lode.isDown
+        core.lode(held: held)
         // The thumb going down is the hold taking over from any tap
         // before it; a tap is armed only on the way up.
         if held, !wasHeld { disarm() }
-        // The phrase ends with the thumb: letters after this are single
-        // summons again.
-        if !held, wasHeld { core.lodeReleased() }
         // Shift is live while a direction key is held: pressing it mid-glide
         // sprints, releasing it settles, without lifting the key.
         if case .scroll = core.state {

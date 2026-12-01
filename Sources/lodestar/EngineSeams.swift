@@ -12,10 +12,10 @@ import LodestarCore
 /// what the app does — it names what the engine was already asking for.
 protocol EngineActions: AnyObject {
     func focusedAppInfo() -> (pid: pid_t, name: String)?
-    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route)
-    /// The next placement is a chord's later letter: its undo rides the
-    /// phrase's first step.
-    func joinNextPlacement()
+    /// `phrase`: the chord phrase a graph letter's summon belongs to; its
+    /// placement rides that phrase's undo step when it joins one.
+    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
+                phrase: LodePhase.Phrase?)
     func maximizeFocused(beside: Bool)
     func flipOrientation()
     func undoLayout()

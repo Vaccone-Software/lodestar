@@ -26,18 +26,22 @@ final class LayoutUndoPhraseTests: XCTestCase {
         for id in 10...60 { model.addWindow(CGWindowID(id)) }
     }
 
+    /// The phrase the letters belong to: each `letter` opens the next.
+    private var phrase = 0
+
     /// A placement as `Actions.place` makes it: the layout verb between the
     /// scope's begin and end. A phrase's first letter, and any placement
     /// outside a phrase, is not joining.
     private func letter(_ verb: () -> Void) {
-        layout.beginPlacement(joining: false)
+        phrase += 1
+        layout.beginPlacement(phrase: .opens(phrase))
         defer { layout.endPlacement() }
         verb()
     }
 
     /// A phrase's later letter.
     private func joiningLetter(_ verb: () -> Void) {
-        layout.beginPlacement(joining: true)
+        layout.beginPlacement(phrase: .joins(phrase))
         defer { layout.endPlacement() }
         verb()
     }

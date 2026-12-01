@@ -1,4 +1,6 @@
 import AppKit
+import Stoic
+import StoicTesting
 import XCTest
 @testable import lodestar
 @testable import LodestarCore
@@ -57,5 +59,31 @@ final class SelectSessionTests: XCTestCase {
         let sessions = store.observations.selects.values.reduce(0) { $0 + $1.completed + $1.abandoned }
         XCTAssertEqual(store.observations.verbs["hints"], 4)
         XCTAssertEqual(sessions, 4, "one record for each session counted")
+    }
+
+    /// A pick that uniqueness made mid-word leaves the word's tail to be
+    /// absorbed, so the hand finishing the word it planned types nothing
+    /// into the app. Where no highlight stands (an aim, a native
+    /// selection) nothing ended the tail, and a letter long after was
+    /// swallowed. The tail lasts while the hand is still spelling.
+    func testTheWordsTailIsLetGoOnceTheHandHasMovedOn() throws {
+        let time = TestClock()
+        let select = stage.engine.select
+        select.commitOnUnique = true
+        var aimed: [String?] = []
+        select.aim = { _, word in aimed.append(word) }
+        try withAmbient({ $0.clock = time.erased }) {
+            XCTAssertTrue(select.enter(door: .aim))
+            select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 20, y: 20, width: 200, height: 20),
+                           text: "quartz harbor", settable: false, bounded: false, lineTier: true)])
+            _ = select.key("q", shift: false)
+            XCTAssertEqual(select.key("u", shift: false), .done, "one word starts so: the pick is made")
+            XCTAssertTrue(select.ghostHandleKey(key: "a", held: false, flags: []), "the hand finishing the word")
+            let later = expectation(description: "the clock moved")
+            Task { await time.advance(by: .seconds(30)); later.fulfill() }
+            wait(for: [later], timeout: 60)
+            XCTAssertFalse(select.ghostHandleKey(key: "r", held: false, flags: []),
+                           "half a minute on, a letter is the hand's next thought, not the word")
+        }
     }
 }

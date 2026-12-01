@@ -162,8 +162,17 @@ final class SelectController {
     /// The mode is over, but the hand may still be finishing the word it
     /// planned — those letters are confirmation, absorbed here so they
     /// cannot land in the app beneath the highlight. The first letter
-    /// that is not the word's next one flows through untouched.
-    private var ghostContinuation: SelectCore.Continuation?
+    /// that is not the word's next one flows through untouched, and so
+    /// does any letter once the hand has paused past `tailPatience`: where
+    /// no highlight stands (an aim, a native selection) nothing else ends
+    /// the tail, and a letter minutes later was swallowed.
+    private var ghostContinuation: (rest: SelectCore.Continuation, fedAt: AnyClock.Instant)?
+    /// How long the hand may pause inside the word it is finishing.
+    static let tailPatience: Duration = .milliseconds(1500)
+
+    private func startTail(_ rest: SelectCore.Continuation?) {
+        ghostContinuation = rest.map { ($0, Ambient.current.clock.now) }
+    }
 
     /// Which door the mode was entered through: `lode /` anchors on a
     /// pick, `lode ;` clicks on one, scroll mode's `/` aims the pointer
@@ -573,7 +582,7 @@ final class SelectController {
     @discardableResult
     private func aimIfAnchored() -> Bool {
         guard door == .aim, let anchor = core?.anchor else { return false }
-        ghostContinuation = core?.anchorContinuation
+        startTail(core?.anchorContinuation)
         performAim(on: anchor)
         onAimLanded?()
         return true
@@ -668,7 +677,7 @@ final class SelectController {
             // A span that completed itself may have been committed
             // mid-word; the end word's tail is absorbed while the
             // highlight stands, so it cannot type into the app beneath.
-            ghostContinuation = core?.lastAutoContinuation
+            startTail(core?.lastAutoContinuation)
             commit(pieces: pieces)
             return .done
         case .anchored:
@@ -685,7 +694,7 @@ final class SelectController {
             // a completed span's is, because the hand is still spelling
             // a word whose letters would otherwise be scroll keys.
             if door == .aim, let anchor = core!.anchor {
-                ghostContinuation = core?.anchorContinuation
+                startTail(core?.anchorContinuation)
                 performAim(on: anchor)
                 return .done
             }
@@ -1316,13 +1325,18 @@ final class SelectController {
         // selection holds no ghost, and there the stray letters would
         // replace the selected text itself. A chord, a held key, or a
         // capital is intent and ends the absorption on the spot.
+        if let tail = ghostContinuation,
+           Ambient.current.clock.now >= tail.fedAt.advanced(by: Self.tailPatience) {
+            ghostContinuation = nil
+        }
         if ghostContinuation != nil {
             let chord = flags.contains(.maskCommand) || flags.contains(.maskControl)
                 || flags.contains(.maskAlternate)
             let shifted = flags.contains(.maskShift)
             if !held, !chord, let character = SelectCore.searchCharacter(for: key) {
-                if !shifted, ghostContinuation!.consume(character) {
-                    if ghostContinuation!.exhausted { ghostContinuation = nil }
+                if !shifted, ghostContinuation!.rest.consume(character) {
+                    ghostContinuation!.fedAt = Ambient.current.clock.now
+                    if ghostContinuation!.rest.exhausted { ghostContinuation = nil }
                     return true
                 }
                 // A capital while the tail is still pending is the pick
@@ -1331,7 +1345,7 @@ final class SelectController {
                 // just made, or typed into the page beneath the highlight.
                 // Swallowed once; the absorption ends with it.
                 if shifted, key.count == 1, key.first?.isLetter == true,
-                   ghostContinuation!.consumePlannedPick() {
+                   ghostContinuation!.rest.consumePlannedPick() {
                     ghostContinuation = nil
                     Log.info("select", ["auto": "planned-pick", "swallowed": true])
                     return true

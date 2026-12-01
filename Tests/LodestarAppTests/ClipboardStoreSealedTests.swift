@@ -132,6 +132,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
 
         // The controller does not even read the pasteboard.
         let controller = ClipboardController(store: store)
+        controller.frontmost = { (nil, nil) }
         let board = NSPasteboard(name: NSPasteboard.Name("lodestar-paused-\(UUID().uuidString)"))
         controller.pasteboard = board
         SystemEvents.pasteboard.clearContents()

@@ -42,6 +42,14 @@ final class ClipboardController {
     lazy var postMove: () -> Void = { [weak self] in self?.synthesizePaste(flags: [.maskCommand, .maskAlternate]) }
     var excludedApps: Set<String> = []
     var excludedPatterns: [String] = []
+    /// The app in front, which a copy is credited to and a paste is aimed
+    /// at: the workspace's answer, and the tests' own, so what the person
+    /// has open while the suite runs (a password manager, whose copies are
+    /// never kept) does not decide what a test sees.
+    var frontmost: () -> (bundleID: String?, name: String?) = {
+        let app = NSWorkspace.shared.frontmostApplication
+        return (app?.bundleIdentifier, app?.localizedName)
+    }
     var maxBytes = 500_000_000
     /// Where a saved image lands unless the typed name says otherwise.
     var saveFolder = "~/Downloads"
@@ -190,8 +198,8 @@ final class ClipboardController {
         // and on main that wait held the key tap. A slow one says so, by
         // its shape, wherever it happened.
         let captureStarted = ContinuousClock.now
-        let source = NSWorkspace.shared.frontmostApplication
-        reader.read(sourceBundleID: source?.bundleIdentifier, excludedApps: excludedApps) { [weak self] snapshot in
+        let source = frontmost()
+        reader.read(sourceBundleID: source.bundleID, excludedApps: excludedApps) { [weak self] snapshot in
             guard let self, let snapshot else { return }
             let ms = Int(captureStarted.secondsElapsed * 1000)
             if ms >= 250 {
@@ -224,7 +232,7 @@ final class ClipboardController {
     lazy var reader: PasteboardReading = InProcessPasteboardReader()
 
     /// A copy, read: judged, and kept or refused, on main.
-    private func file(_ snapshot: PasteboardSnapshot, source: NSRunningApplication?) {
+    private func file(_ snapshot: PasteboardSnapshot, source: (bundleID: String?, name: String?)) {
         // The board moved on while the reader read it: what it read is the
         // newer copy, and its count is the one now seen. A paste of our own
         // is never a copy, however late the reader says so.
@@ -242,7 +250,7 @@ final class ClipboardController {
             if unfilled?.count != snapshot.changeCount { unfilled = (snapshot.changeCount, 0) }
             if unfilled!.rereads >= Self.unfilledRereads {
                 Log.info("clipboard", ["unread": boardItems.isEmpty ? "empty board" : "no data",
-                                       "types": Self.typeList(boardItems), "source": source?.bundleIdentifier ?? "none"])
+                                       "types": Self.typeList(boardItems), "source": source.bundleID ?? "none"])
             }
             return
         }
@@ -255,7 +263,7 @@ final class ClipboardController {
         // so one concealed item conceals the whole copy.
         if let refusal = snapshot.refusal {
             Log.info("clipboard", ["refused": refusal, "types": Self.typeList(boardItems),
-                                   "source": source?.bundleIdentifier ?? "none",
+                                   "source": source.bundleID ?? "none",
                                    "declared": snapshot.declaredSource ?? "none"])
             return
         }
@@ -290,14 +298,14 @@ final class ClipboardController {
 
         let readable = readableTexts.compactMap { $0 }.joined(separator: "\n")
         if let refusal = Clipboard.refusal(
-            types: types, sourceBundleID: source?.bundleIdentifier,
+            types: types, sourceBundleID: source.bundleID,
             text: readableTexts.contains(where: { $0 != nil }) ? readable : nil, bytes: bytes,
             excludedApps: excludedApps, excludedPatterns: excludedPatterns,
             maxItemBytes: maxItemBytes
         ) {
             // Never log the content — only why it was refused.
             Log.info("clipboard", ["refused": "\(refusal)", "types": Self.typeList(boardItems),
-                                   "source": source?.bundleIdentifier ?? "none"])
+                                   "source": source.bundleID ?? "none"])
             return
         }
 
@@ -348,15 +356,15 @@ final class ClipboardController {
         store.record(id: id, kind: kind,
                      items: items, imageData: imageData,
                      preview: preview,
-                     sourceBundleID: source?.bundleIdentifier,
-                     sourceAppName: source?.localizedName,
+                     sourceBundleID: source.bundleID,
+                     sourceAppName: source.name,
                      sourceHost: sourceHost,
                      lines: counted?.lines, characters: counted?.characters)
         // Every copy leaves one line, kept or refused or unread, so a copy
         // that never reached Keep says why. What the copy was, never what
         // it said: the kind, its types and the app it came from.
         Log.info("clipboard", ["kept": "\(kind)", "items": boardItems.count, "types": Self.typeList(boardItems),
-                               "source": source?.bundleIdentifier ?? "none"])
+                               "source": source.bundleID ?? "none"])
         if long { store.count(id: id, text: readable) }
         store.trim(maxBytes: maxBytes, maxItems: maxItems)
         // A copy is a moment the files of older cards may have been deleted.
@@ -479,7 +487,7 @@ final class ClipboardController {
         var handedOverAsFile = false
         if items.count == 1, let content = stored.first, Clipboard.pastesAsFilePath(
             kind: clip.kind,
-            frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            frontmostBundleID: frontmost().bundleID
         ), let file = imageFileForPasting(clip, natives: content.natives) {
             items[0].setString(file.path, forType: .string)
             items[0].setString(file.absoluteString, forType: .fileURL)
@@ -518,7 +526,7 @@ final class ClipboardController {
         // image off the pasteboard itself.
         if Clipboard.pastesAsFilePath(
             kind: clip.kind,
-            frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            frontmostBundleID: frontmost().bundleID
         ), !handedOverAsFile {
             flash("⌂ That image could not be saved as a file\n[⌃][V] pastes it as an image")
             return

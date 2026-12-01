@@ -360,6 +360,7 @@ final class Stage {
         SystemEvents.pasteboard.clearContents()
         let clipboard = ClipboardController(
             store: SealedFixture.clipboardStore(directory.appendingPathComponent("clipboard")))
+        clipboard.frontmost = { (nil, nil) }
         // Secure Keyboard Entry is the machine's: a locked screen turns it
         // on (loginwindow holds it) and every paste scenario would read
         // "secure". The stage answers for itself; a test that wants the

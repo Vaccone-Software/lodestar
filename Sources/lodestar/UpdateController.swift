@@ -812,8 +812,9 @@ final class UpdateController {
             if note.always || asking.withLock({ $0 }) { say(note) }
         case .retrying(let delay, let failures):
             Log.info("update", ["retry-in-minutes": Int(delay.inSeconds / 60), "failures": failures])
-            // A retry is nobody's press.
-            asking.withLock { $0 = false }
+            // A retry is nobody's press. A press that landed between the
+            // failure and this (the run already checking again) is kept.
+            if case .retryWait = run.state { asking.withLock { $0 = false } }
         case .reachedReady:
             tryApply(force: asking.withLock { $0 })
         }

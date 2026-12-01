@@ -220,6 +220,25 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertFalse(updater.retryPending, "the schedule is spent: the daily check has it")
     }
 
+    /// A press that lands after a check failed but before what the failure
+    /// owes is done (main is busy) starts the next check, and hears its
+    /// answer: the retry's "nobody asked" does not reach it.
+    func testAPressBetweenAFailureAndItsEffectsIsStillAnswered() {
+        let calls = Calls(), said = Said()
+        let updater = controller(calls, said: said, answer: { _, count in
+            if count == 1 { throw URLError(.timedOut) }
+            return Self.stableAnswer(Lodestar.version)
+        })
+        updater.check(force: false)
+        // Main is not turned: the failure's effects wait for it.
+        let limit = Date().addingTimeInterval(5)
+        while !updater.retryPending, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        XCTAssertTrue(updater.retryPending)
+        updater.check(force: true)
+        settle("the pressed check ends") { calls.feeds.count == 2 && !updater.running && !said.voices.isEmpty }
+        XCTAssertEqual(said.voices, [UpdateController.Voice.newest(Lodestar.version).0])
+    }
+
     // MARK: The channel
 
     /// A preview build staged, then the Mac switched to stable: the press

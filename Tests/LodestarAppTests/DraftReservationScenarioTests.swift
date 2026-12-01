@@ -87,4 +87,37 @@ final class DraftReservationScenarioTests: XCTestCase {
         XCTAssertTrue(text.contains("and these"), "the old ghost stands as text: \(text)")
         XCTAssertTrue(text.contains("fresh words"), "\(text)")
     }
+
+    /// Words reserved in a session whose final never came, and the session
+    /// started again: the stale reservation must not hold the new session
+    /// back. Its words draw a ghost as any session's do.
+    func testAnOldReservationDoesNotStopTheNewSessionsGhost() {
+        let stage = reservedThenRestarted()
+        stage.speech.hear("new words")
+        XCTAssertEqual(stage.draft.buffer.ghost, "new words")
+    }
+
+    /// And a key over the new session's voice holds its place, as in any session.
+    func testAnOldReservationDoesNotStopTheNewSessionsAnchor() {
+        let stage = reservedThenRestarted()
+        stage.speech.level(0.6)
+        stage.press("y")
+        stage.speech.settle("spoken first")
+        let text = stage.draft.buffer.text
+        guard let spoken = text.range(of: "spoken first"), let typed = text.range(of: "y", options: .backwards) else {
+            return XCTFail(text)
+        }
+        XCTAssertLessThan(spoken.lowerBound, typed.lowerBound, "said before the key, lands before it: \(text)")
+    }
+
+    private func reservedThenRestarted() -> Stage {
+        let stage = Stage()
+        stage.speech.settlesOnStop = false
+        stage.lode(".")
+        stage.speech.hear("these words")
+        stage.press("x")
+        stage.draft.selectInput("Other Microphone")
+        XCTAssertEqual(stage.speech.listens, 2)
+        return stage
+    }
 }

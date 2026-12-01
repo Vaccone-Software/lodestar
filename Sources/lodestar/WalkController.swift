@@ -294,17 +294,23 @@ final class WalkController: NSObject {
                 .sorted { ($0.chain.count, $0.target.label) < ($1.chain.count, $1.target.label) }
                 .prefix(4)
                 .map { Walk.GraphChoice(path: $0.chain.joined(separator: " "), label: $0.target.label) }
-            walk = Walk(door: .switcher, proposals: proposals, existing: Array(existing), resumeAt: index)
+            adopt(Walk(door: .switcher, proposals: proposals, existing: Array(existing), resumeAt: index))
         case .write:
-            walk = Walk(door: .write, grammar: grammarOffer(), resumeAt: index)
+            adopt(Walk(door: .write, grammar: grammarOffer(), resumeAt: index))
         case .keep, .speak:
-            walk = Walk(door: chosenDoor, resumeAt: index)
+            adopt(Walk(door: chosenDoor, resumeAt: index))
         }
-        persistStep?(walk!.stepIndex)
-        Log.info("walk", ["door": chosenDoor.rawValue, "step": walk!.stepIndex])
-        // A saved place past this door's steps is a walk already complete.
-        perform(walk!.owedOnResume)
         renderCard()
+    }
+
+    /// The walk begun at its place: the place is kept, and what beginning
+    /// there owes is done. A saved place past the door's steps is a walk
+    /// already complete. Draws nothing.
+    func adopt(_ begun: Walk) {
+        walk = begun
+        persistStep?(begun.stepIndex)
+        Log.info("walk", ["door": begun.door.rawValue, "step": begun.stepIndex])
+        perform(begun.owedOnResume)
     }
 
     /// Lode ⌫, routed here by the app while the walk is up: the coach's

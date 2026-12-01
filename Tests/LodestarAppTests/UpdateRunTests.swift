@@ -14,12 +14,20 @@ final class UpdateRunTests: XCTestCase {
     private var root: URL!
     private var install: URL { root.appendingPathComponent("Applications/lodestar.app", isDirectory: true) }
 
+    private var refused: URL { Paths.update.appendingPathComponent("refused") }
+
     override func setUpWithError() throws {
+        XCTAssertTrue(Paths.update.standardizedFileURL.path.hasPrefix(TestRun.home.standardizedFileURL.path),
+                      "the update directory is the test run's own, not the person's")
+        try? FileManager.default.removeItem(at: refused)
         root = FileManager.default.temporaryDirectory.appendingPathComponent("update-run-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: refused)
+        try? FileManager.default.removeItem(at: root)
+    }
 
     // MARK: Fixtures
 
@@ -80,8 +88,9 @@ final class UpdateRunTests: XCTestCase {
     /// does, staging verifies whatever arrives, and the swap is noted.
     private func controller(_ calls: Calls, said: Said = Said(),
                             answer: @escaping @Sendable (URL, Int) async throws -> Data,
-                            download: @escaping @Sendable (Int) throws -> Void = { _ in }) -> UpdateController {
-        let controller = UpdateController(installURL: install, records: nil)
+                            download: @escaping @Sendable (Int) throws -> Void = { _ in },
+                            records: ReleaseRecords? = nil) -> UpdateController {
+        let controller = UpdateController(installURL: install, records: records)
         let staging = root!
         controller.readFeed = { url, _ in try await answer(url, calls.feed(url)) }
         controller.fetchZip = { _, _ in try download(calls.download()) }
@@ -246,5 +255,113 @@ final class UpdateRunTests: XCTestCase {
         settle("the check ends") { !updater.running && calls.feeds.count >= 1 && !said.voices.isEmpty }
         XCTAssertEqual(said.voices, [UpdateController.Voice.newest(Lodestar.version).0])
         XCTAssertEqual(said.flashes, [], "joined, not refused")
+    }
+
+    // MARK: Where a run ends, told to the record
+
+    private func records() -> ReleaseRecords {
+        ReleaseRecords(path: root.appendingPathComponent("releases").path, lockWait: .seconds(4))
+    }
+
+    /// Every record once the store has done what it was asked.
+    private func rows(_ records: ReleaseRecords) -> [ReleaseRecords.Row] {
+        let read = expectation(description: "the rows")
+        let box = Mutex<[ReleaseRecords.Row]>([])
+        Task {
+            await records.settled()
+            let rows = await records.rows() ?? []
+            box.withLock { $0 = rows }
+            read.fulfill()
+        }
+        wait(for: [read], timeout: 5)
+        return box.withLock { $0 }
+    }
+
+    func testASwapThatFailsSaysSoAndLeavesTheReleaseOnOffer() {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.swapBundles = { _, _, _ in throw CocoaError(.fileWriteNoPermission) }
+        updater.check(force: true)
+        settle("the swap fails") { said.flashes.contains("✕ The update did not install") }
+        XCTAssertFalse(updater.running)
+        XCTAssertNil(updater.readyVersion, "the staged build goes with the failed swap")
+        XCTAssertEqual(calls.swapped, [], "nothing was handed over")
+        let all = rows(records)
+        XCTAssertEqual(all.map(\.state), [.offered])
+        XCTAssertTrue(all.first?.because?.hasPrefix("the swap failed: ") == true, "\(all)")
+    }
+
+    func testAnInstallThatCanNoLongerBeSwappedDropsTheStagedBuild() throws {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.check(force: false)
+        settle("the build is ready") { updater.readyVersion == "99.1.0" }
+        try FileManager.default.removeItem(at: install)
+        updater.check(force: true)
+        XCTAssertEqual(said.flashes, ["✕ The installed Lodestar is missing\nDownload it again from the site"])
+        XCTAssertNil(updater.readyVersion)
+        XCTAssertEqual(calls.swapped, [])
+        let all = rows(records)
+        XCTAssertEqual(all.map(\.state), [.offered])
+        XCTAssertEqual(all.map(\.because), ["the install can no longer be swapped"])
+    }
+
+    func testAStageThatFailsItsCheckIsRecordedAndNotRetried() {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.stageRelease = { _, _ in .failed("codesign integrity check failed") }
+        updater.check(force: true)
+        settle("the stage fails") { !said.flashes.isEmpty && !updater.running }
+        XCTAssertEqual(said.flashes, ["✕ The update failed its check and was not installed"])
+        XCTAssertFalse(updater.retryPending, "a build that fails its check is not fetched again within the hour")
+        let all = rows(records)
+        XCTAssertEqual(all.map(\.state), [.offered])
+        XCTAssertEqual(all.map(\.because), ["codesign integrity check failed"])
+    }
+
+    /// Said whoever is waiting, refused by its tag in the tombstone and the
+    /// record, and not fetched again.
+    func testABuildThisMacCannotRunIsRefusedForGood() {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.stageRelease = { _, _ in .incompatible(version: "99.1.0", why: "needs macOS 28") }
+        updater.check(force: false)
+        settle("the build is refused") { !said.flashes.isEmpty && !updater.running }
+        XCTAssertEqual(said.flashes, ["⚠ Lodestar 99.1.0 needs macOS 28, so this Mac stays on \(Lodestar.version)"])
+        XCTAssertEqual(try? String(contentsOf: refused, encoding: .utf8), "v99.1.0")
+        XCTAssertEqual(rows(records).map(\.state), [.refused])
+        updater.check(force: false)
+        settle("the next check ends") { calls.feeds.count == 2 && !updater.running }
+        XCTAssertEqual(calls.downloads, 1, "a refused build is not downloaded again")
+    }
+
+    /// A build waiting for a quiet moment is swapped in at once by a press.
+    func testAPressOnAWaitingBuildSwapsItInAtOnce() {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.check(force: false)
+        settle("the build is ready") { updater.readyVersion == "99.1.0" }
+        XCTAssertEqual(calls.swapped, [], "not quiet: it waits")
+        updater.check(force: true)
+        XCTAssertEqual(calls.swapped, ["99.1.0"])
+        settle("the takeover is said") { !said.voices.isEmpty }
+        XCTAssertEqual(said.voices, [UpdateController.Voice.takingOver("99.1.0").0])
+        XCTAssertEqual(rows(records).map(\.state), [.applying])
+    }
+
+    /// A check mid-swap refuses and names the version: a second pipeline
+    /// once destroyed the install.
+    func testACheckDuringTheSwapRefusesAndNamesTheVersion() {
+        let calls = Calls(), said = Said()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") })
+        updater.check(force: true)
+        settle("the swap is made") { calls.swapped == ["99.1.0"] }
+        XCTAssertTrue(updater.running)
+        said.flashes = []
+        updater.check(force: true)
+        updater.check(force: false)
+        XCTAssertEqual(said.flashes, ["⟲ Already updating to 99.1.0\nThe new build takes over on its own"])
+        XCTAssertEqual(calls.feeds.count, 1)
+        XCTAssertEqual(calls.swapped, ["99.1.0"])
     }
 }

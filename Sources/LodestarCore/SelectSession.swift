@@ -27,7 +27,12 @@ public enum SelectSession {
         case lettering
         /// The sticky click door fired: a beat for the app to answer the
         /// click, then the next session over the glass this one leaves.
+        /// The beat is the first fire's: fires inside it wait for the same
+        /// rescan rather than putting it off.
         case rescanning
+        /// The beat ended with no window focused to read: the fired session
+        /// stands as it was, and the next fire begins a beat again.
+        case standing
         /// The lens fixed a mark: once the field settles its marks are read
         /// again and lettered afresh.
         case relooking
@@ -38,6 +43,7 @@ public enum SelectSession {
             case .reading: "reading"
             case .lettering: "lettering"
             case .rescanning: "rescanning"
+            case .standing: "standing"
             case .relooking: "relooking"
             }
         }
@@ -52,6 +58,8 @@ public enum SelectSession {
         case fired
         /// The lens has read its marks again.
         case looked
+        /// A rescan's beat ended and no window was focused to read.
+        case nothingToRead
         /// The session ends.
         case close
 
@@ -61,6 +69,7 @@ public enum SelectSession {
             case .letter: "letter"
             case .fired: "fired"
             case .looked: "looked"
+            case .nothingToRead: "nothing to read"
             case .close: "close"
             }
         }
@@ -69,9 +78,10 @@ public enum SelectSession {
     /// Pure: what `event` does to the session in `state`.
     ///
     /// Opening is always a new visit, from wherever the session stood, so
-    /// nothing a session before it started can land in it. A fire waits a
-    /// fresh beat each time, so the next session reads the app as the last
-    /// click left it.
+    /// nothing a session before it started can land in it. A rescan comes a
+    /// beat after the fire that asked for it, however many fires follow
+    /// inside the beat: the chips stay standing until it comes, and a hand
+    /// that kept firing must not keep them standing.
     public static func transition(from state: State, on event: Event) -> Transition<State, Event> {
         switch (state, event) {
         case (_, .read):
@@ -82,8 +92,16 @@ public enum SelectSession {
             return .ignore
         case (_, .close):
             return .to(.closed)
-        case (.reading, .fired), (.rescanning, .fired):
+        case (.reading, .fired), (.standing, .fired):
             return .to(.rescanning)
+        case (.rescanning, .fired):
+            return .stay
+        case (.rescanning, .nothingToRead):
+            return .to(.standing)
+        case (_, .nothingToRead):
+            // Only a rescanning visit's work finds nothing to read, and its
+            // sender drops the word once that visit is over.
+            return .invalid("nothing to read is the rescanning visit's own")
         case (.lettering, .fired), (.relooking, .fired):
             return .to(.relooking)
         case (.closed, .fired):

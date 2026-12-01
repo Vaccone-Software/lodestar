@@ -121,6 +121,38 @@ final class SelectSessionTests: XCTestCase {
         settle("the rescan's session's words landed") { select.world == .ax }
     }
 
+    /// Sticky fires closer together than the beat: the session the first
+    /// one fired from rescans once, a beat after that first fire. Each fire
+    /// restarting the beat left the old chips standing for as long as the
+    /// hand kept firing, every pick landing on a screen read before it.
+    func testFiresInsideTheBeatRescanOnceABeatAfterTheFirst() throws {
+        let time = TestClock()
+        let store = ObservationStore(file: directory.appendingPathComponent("observations.json"),
+                                     vault: SealedFixture.vault(directory))
+        let select = stage.engine.select
+        select.observations = store
+        func advance(_ duration: Duration) {
+            let moved = expectation(description: "the clock moved")
+            Task { await time.advance(by: duration); moved.fulfill() }
+            wait(for: [moved], timeout: 60)
+        }
+        try withAmbient({ $0.clock = time.erased }) {
+            XCTAssertTrue(select.enter(door: .click, sticky: true))
+            let first = time.now
+            select.rescanClick()
+            let beat = first.advanced(by: SelectController.rescanAfter)
+            settle("the beat began") { time.pendingDeadlines.contains(beat) }
+            advance(.milliseconds(300))
+            select.rescanClick()
+            stage.settle(turns: 5)
+            advance(.milliseconds(200))
+            settle("the rescan a beat after the first fire") { store.observations.verbs["hints"] == 2 }
+            advance(.milliseconds(600))
+            stage.settle(turns: 5)
+            XCTAssertEqual(store.observations.verbs["hints"], 2, "one rescan for the two fires")
+        }
+    }
+
     /// A pick that uniqueness made mid-word leaves the word's tail to be
     /// absorbed, so the hand finishing the word it planned types nothing
     /// into the app. Where no highlight stands (an aim, a native

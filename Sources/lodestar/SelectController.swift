@@ -1346,7 +1346,7 @@ final class SelectController {
     /// The rescan's beat is over: the fired session closes and the next one
     /// opens. Returns what opens its visit, for the rescanning visit's own
     /// sender, or nil when no window is focused to read and the fired
-    /// session stands as it is.
+    /// session stands as it is until the next fire.
     fileprivate func rescanned() -> SelectSession.Event? {
         guard let opening = opening(door: .click, sticky: true) else { return nil }
         close()
@@ -2500,8 +2500,7 @@ extension SelectController {
         func rescan(_ sender: StateMachine<SelectSession.State, SelectSession.Event>.Sender) async {
             do { try await Ambient.sleep(for: SelectController.rescanAfter) } catch { return }
             await inVisit { controller in
-                guard let opening = controller.rescanned() else { return }
-                sender.send(opening)
+                sender.send(controller.rescanned() ?? .nothingToRead)
             }
         }
 

@@ -7,16 +7,17 @@ import XCTest
 final class SelectSessionMachineTests: XCTestCase {
     typealias Session = SelectSession
 
-    func testEveryStateIsReachedAndLeftAndOnlyAStrayLookIsInvalid() {
+    func testEveryStateIsReachedAndLeftAndOnlyStrayWorkWordsAreInvalid() {
         // graph: SelectSession
         let graph = StateGraph<Session.State, Session.Event>.explore(
             from: .closed, events: Session.Event.allCases, transition: Session.transition)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.unreachable(of: Session.State.allCases), [])
         XCTAssertEqual(graph.deadEnds, [], "every session can close, and a closed one can open")
-        XCTAssertEqual(Set(graph.invalid.map { "\($0.state) \($0.event)" }),
-                       ["closed looked", "reading looked", "lettering looked", "rescanning looked"],
-                       "a look is sent only by a relooking visit's work, and a stale one is dropped before it")
+        let lookedElsewhere = Session.State.allCases.filter { $0 != .relooking }.map { "\($0) looked" }
+        let nothingElsewhere = Session.State.allCases.filter { $0 != .rescanning }.map { "\($0) nothing to read" }
+        XCTAssertEqual(Set(graph.invalid.map { "\($0.state) \($0.event)" }), Set(lookedElsewhere + nothingElsewhere),
+                       "a look and a beat with nothing to read are sent only by their own visit's work, and a stale one is dropped before it")
         for state in Session.State.allCases {
             if case .to(let next, _) = Session.transition(from: state, on: .close) {
                 XCTAssertEqual(next, .closed)
@@ -29,8 +30,11 @@ final class SelectSessionMachineTests: XCTestCase {
                 }
             }
         }
-        XCTAssertFalse(graph.edges.contains { $0.to == .rescanning && $0.from != .reading && $0.from != .rescanning },
-                       "only a reading session rescans")
+        XCTAssertFalse(graph.edges.contains { $0.to == .rescanning && $0.from != .reading && $0.from != .standing },
+                       "only a fired session rescans, and a fire inside the beat does not start it again")
+        guard case .stay = Session.transition(from: .rescanning, on: .fired) else {
+            return XCTFail("a fire inside the beat must keep the first fire's beat")
+        }
     }
 
     /// Stoic's rule for state work, modelled: every `.to` is a new visit,

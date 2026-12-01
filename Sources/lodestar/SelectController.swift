@@ -406,11 +406,7 @@ final class SelectController {
     }
 
     func exit() {
-        generation += 1
-        boundsGeneration += 1
-        core = nil
-        // A fix still landing keeps its hold, which finishes on its own.
-        live = nil
+        close()
         // The ghost outlives the mode by design — exit runs a beat AFTER a
         // committing pick (the engine's exitSelect follows the .done), so
         // hiding unconditionally here wiped the highlight the commit had
@@ -418,22 +414,12 @@ final class SelectController {
         // exactly as long as the ghost stands.
         if ghost == nil, aimMark == nil { overlay.hide() }
         pill?.hide()
-        // A harvest is up to 600 units, each carrying its OCR-recognized
-        // lines; none of it means anything once the mode is over, and
-        // holding it is pure resident-set for an app that lives for weeks.
-        // The grounding goes with them: kept, it would stand in for the
-        // NEXT session's truth until that window's own harvest lands, and
-        // a commit in those first beats would be "repaired" against
-        // whatever window the mode last visited.
-        units = []
-        frozen = nil
-        grounding = OCRSense.Grounding([])
-        entryTargets = []
-        entryLabeled = []
-        entryHarvest = nil
-        entryChipsSettled = false
-        entryLabels = []
-        entryTyped = ""
+    }
+
+    /// A session ends: its record written, then everything it owned gone.
+    /// What stands on the glass is the caller's: exit takes it down, a
+    /// sticky rescan draws the next session over it.
+    private func close() {
         // The aim door leaves no select record: its sessions would read
         // as selections in the copy ledger, and the verb count is what
         // its verdict rests on.
@@ -447,7 +433,52 @@ final class SelectController {
                 entryChips: door == .click ? entryChipsAtEntry : nil,
                 pointerOn: pointerOnWindow)
         }
+        clearSession()
+    }
+
+    /// Everything a session owns, gone: the one list both its end and the
+    /// next one's beginning clear, so neither can leave what the other
+    /// forgot. A fix still landing keeps its hold, which finishes on its
+    /// own; the ghost and a verified copy outlive the mode by design and
+    /// are not the session's.
+    ///
+    /// A harvest is up to 600 units, each carrying its OCR-recognized
+    /// lines; none of it means anything once the mode is over, and holding
+    /// it is pure resident-set for an app that lives for weeks. The
+    /// grounding goes with them: kept, it would stand in for the NEXT
+    /// session's truth until that window's own harvest lands, and a commit
+    /// in those first beats would be "repaired" against whatever window the
+    /// mode last visited.
+    private func clearSession() {
+        generation += 1
+        boundsGeneration += 1
+        core = nil
+        live = nil
+        units = []
+        frozen = nil
+        grounding = OCRSense.Grounding([])
+        lastPassLeaves = -1
+        ocrAdopted = false
+        world = "none"
+        capturedAt = nil
+        entryTargets = []
+        entryLabeled = []
+        entryHarvest = nil
+        entryChipsSettled = false
+        entryLabels = []
+        entryTyped = ""
+        entryChipsAtEntry = 0
+        answered = []
+        shiftedFrom = [:]
+        editorMarks = []
+        handingBack = false
+        firstKeyAt = nil
+        pendingKeys = []
         modeEnteredAt = nil
+        typedInMode = 0
+        lastMatchCount = 0
+        committedOutcome = nil
+        pointerOnWindow = nil
     }
 
     private static func verbName(for door: Door) -> String {
@@ -671,25 +702,10 @@ final class SelectController {
     /// Every door starts here: the typing, the chips and the counters
     /// cleared, and the frame the chips are drawn over.
     private func begin(door: Door, sticky: Bool, frame: CGRect, appName: String, pid: pid_t) {
+        clearSession()
         self.door = door
         self.sticky = sticky
-        entryTargets = []
-        entryLabeled = []
-        entryHarvest = nil
-        entryChipsSettled = false
-        entryLabels = []
-        entryTyped = ""
-        answered = []
-        shiftedFrom = [:]
-        live = nil
-        editorMarks = []
-        handingBack = false
-        entryChipsAtEntry = 0
-        firstKeyAt = nil
-        pendingKeys = []
         dissolveGhost()
-        core = nil
-        units = []
         windowFrame = frame
         focusedFrame = frame
         self.appName = appName
@@ -697,17 +713,10 @@ final class SelectController {
         let primaryHeight = Screens.primaryHeight
         let read = Displays.display(containing: frame)?.bounds ?? frame
         pointerOnWindow = read.contains(CGPoint(x: mouse.x, y: primaryHeight - mouse.y))
-        generation += 1
+        // A new session ends the watch for the last one's copy.
         copyGeneration += 1
-        frozen = nil
-        lastPassLeaves = -1
-        ocrAdopted = false
-        world = "none"
         focusedPid = pid
         modeEnteredAt = ContinuousClock.now
-        capturedAt = nil
-        typedInMode = 0
-        committedOutcome = nil
         observations?.verbUsed(Self.verbName(for: door))
     }
 
@@ -1280,13 +1289,17 @@ final class SelectController {
     }
 
     /// Sticky `lode ⇧;` after a fire: the app may have changed — a beat,
-    /// then the whole capture again, entry chips and all.
+    /// then the whole capture again, entry chips and all. The fired session
+    /// closes as every session does, record and all, and the next opens
+    /// over the glass it leaves: one session, one verb counted, one record.
     func rescanClick() {
         if door == .editor { relabelEditor(after: 0.35); return }
         let expected = generation
         onMain(after: .milliseconds(500)) { [weak self] in
-            guard let self, self.generation == expected else { return }
-            _ = self.enter(door: .click, sticky: true)
+            guard let self, self.generation == expected,
+                  let opening = self.opening(door: .click, sticky: true) else { return }
+            self.close()
+            self.start(opening)
         }
     }
 

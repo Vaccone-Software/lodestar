@@ -243,6 +243,12 @@ final class WalkController: NSObject {
         guard cardVisible, walk != nil, walk?.isDone != true else { return }
         let effects = walk!.handle(signal)
         guard !effects.isEmpty else { return }
+        perform(effects)
+        renderCard()
+    }
+
+    /// What the walk's step owes the world, in order.
+    private func perform(_ effects: [Walk.Effect]) {
         for effect in effects {
             switch effect {
             case .acceptProposals(let proposals):
@@ -261,7 +267,6 @@ final class WalkController: NSObject {
                 Log.info("walk", ["completed": Lodestar.version, "door": walk!.door.rawValue])
             }
         }
-        renderCard()
     }
 
     // MARK: - The walk itself
@@ -289,15 +294,23 @@ final class WalkController: NSObject {
                 .sorted { ($0.chain.count, $0.target.label) < ($1.chain.count, $1.target.label) }
                 .prefix(4)
                 .map { Walk.GraphChoice(path: $0.chain.joined(separator: " "), label: $0.target.label) }
-            walk = Walk(door: .switcher, proposals: proposals, existing: Array(existing), resumeAt: index)
+            adopt(Walk(door: .switcher, proposals: proposals, existing: Array(existing), resumeAt: index))
         case .write:
-            walk = Walk(door: .write, grammar: grammarOffer(), resumeAt: index)
+            adopt(Walk(door: .write, grammar: grammarOffer(), resumeAt: index))
         case .keep, .speak:
-            walk = Walk(door: chosenDoor, resumeAt: index)
+            adopt(Walk(door: chosenDoor, resumeAt: index))
         }
-        persistStep?(walk!.stepIndex)
-        Log.info("walk", ["door": chosenDoor.rawValue, "step": walk!.stepIndex])
         renderCard()
+    }
+
+    /// The walk begun at its place: the place is kept, and what beginning
+    /// there owes is done. A saved place past the door's steps is a walk
+    /// already complete. Draws nothing.
+    func adopt(_ begun: Walk) {
+        walk = begun
+        persistStep?(begun.stepIndex)
+        Log.info("walk", ["door": begun.door.rawValue, "step": begun.stepIndex])
+        perform(begun.owedOnResume)
     }
 
     /// Lode ⌫, routed here by the app while the walk is up: the coach's

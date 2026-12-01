@@ -7,7 +7,7 @@ import StoicStore
 /// swaps — is UpdateController in the app target; everything here is
 /// deterministic and tested.
 public enum Updater {
-    public struct Release: Equatable, Sendable {
+    public struct Release: Hashable, Sendable, Codable {
         public let tag: String
         public let version: [Int]
         public let zipName: String
@@ -32,7 +32,7 @@ public enum Updater {
     /// else, so fixing it or changing its timings is a site deploy and never
     /// waits on every installed copy updating. One stream, two distances
     /// behind its head.
-    public enum Channel: String, CaseIterable, Equatable, Sendable {
+    public enum Channel: String, CaseIterable, Hashable, Sendable, Codable {
         case stable, preview
     }
 
@@ -138,6 +138,21 @@ public enum Updater {
     public static let retrySchedule: BoundedSchedule =
         Schedule.delays([.seconds(15 * 60), .seconds(60 * 60)]).jittered(.equal)
 
+    /// The wait after the `failures`-th check failed in a row, drawn from
+    /// `seed` (the same seed, the same wait), or nil once the schedule is
+    /// spent. A value, so the run's transition stays a function of what it
+    /// is given (`UpdateRun`): the controller draws the seed.
+    public static func retryDelay(afterFailures failures: Int, seed: UInt64) -> Duration? {
+        guard failures >= 1 else { return nil }
+        var stepper = retrySchedule.makeStepper(random: RandomSource.seeded(seed).generator())
+        var delay: Duration?
+        for _ in 0..<failures {
+            delay = stepper.next(elapsed: .zero)
+            if delay == nil { return nil }
+        }
+        return delay
+    }
+
     /// Write a marker the updater, the watchdog script or the next boot
     /// reads: the same bytes `write(atomically:)` left, but through
     /// Stoic's `AtomicFile`, so a power cut leaves the old marker or the
@@ -222,55 +237,6 @@ public enum Updater {
     public static func mayApply(engineQuiet: Bool, secondsSinceActivity: TimeInterval,
                                 minimumQuiet: TimeInterval = 600) -> Bool {
         engineQuiet && secondsSinceActivity >= minimumQuiet
-    }
-
-    /// Where an update run stands. One run at a time, ever: a repeated
-    /// "Check for Updates" must join the run in flight, never start a
-    /// second — two pipelines moving the same bundle destroyed an install
-    /// once. `applying` is terminal for the process (the successor's boot
-    /// SIGTERMs it); only a failed swap returns to `idle`.
-    ///
-    /// The version rides on the phase rather than beside it: a run's state
-    /// is one value, so no edit can set half of it.
-    public enum Phase: Equatable {
-        case idle
-        case checking
-        case ready(version: String)
-        case applying(version: String)
-
-        public var version: String? {
-            switch self {
-            case .ready(let version), .applying(let version): return version
-            case .idle, .checking: return nil
-            }
-        }
-    }
-
-    /// What a check request may do in each phase — the single-flight rule.
-    public enum CheckDecision: Equatable {
-        case startCheck
-        case applyStaged
-        case refuse(note: String)
-    }
-
-    public static func checkDecision(in phase: Phase) -> CheckDecision {
-        switch phase {
-        case .idle:
-            return .startCheck
-        case .checking:
-            return .refuse(note: "⟲ Already checking for updates")
-        case .ready:
-            return .applyStaged
-        case .applying(let version):
-            return .refuse(note: "⟲ Already updating to \(version)\nThe new build takes over on its own")
-        }
-    }
-
-    /// A swap may begin only with a verified staged build and no swap in
-    /// flight — never from `applying`, whatever else happens.
-    public static func canBeginApply(in phase: Phase) -> Bool {
-        if case .ready = phase { return true }
-        return false
     }
 
     /// A release that already failed its handover once is refused until a

@@ -159,6 +159,16 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(Walk(door: .write, resumeAt: 2).isDone, "no engine to offer, nothing after the fix")
     }
 
+    /// A walk whose saved place is past its door's steps now (the engine it
+    /// would have offered is gone) is finished, and owes what finishing owes:
+    /// unmarked, it came back at every boot.
+    func testAResumeThatLandsOnTheCloseOwesTheCompletion() {
+        XCTAssertEqual(Walk(door: .write, resumeAt: 2).owedOnResume, [.completed])
+        XCTAssertEqual(Walk(door: .switcher, existing: ownGraph, resumeAt: 3).owedOnResume, [.completed])
+        XCTAssertEqual(Walk(door: .write, grammar: "standard", resumeAt: 2).owedOnResume, [], "a step still to take owes nothing")
+        XCTAssertEqual(Walk(door: .keep).owedOnResume, [])
+    }
+
     func testStepIndexRoundTrips() {
         for door in Walk.Door.allCases {
             var walk = Walk(door: door, proposals: drafted, grammar: "standard")

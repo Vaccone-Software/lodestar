@@ -106,6 +106,20 @@ final class VaultTests: XCTestCase {
         }
     }
 
+    func testAnUnlockAsksEveryPausedRingAgain() {
+        let custody = InMemoryKeyCustody()
+        let vault = Vault(custody: custody, directory: directory)
+        for name in [Vault.RingName.health, .logbook] {
+            custody.failNext(with: .unavailable(.locked), on: .load)
+            XCTAssertNil(vault.ring(name).keyring(), "\(name)")
+            XCTAssertEqual(vault.ring(name).availability, .paused(.custody(.unavailable(.locked))), "\(name)")
+        }
+        XCTAssertTrue(vault.retry([.health, .logbook]))
+        XCTAssertEqual(vault.ring(.health).availability, .unopened)
+        XCTAssertEqual(vault.ring(.logbook).availability, .unopened,
+                       "the logbook is asked again even when the health ring already was")
+    }
+
     func testADamagedRingIsLeftAsItIsAndPauses() {
         let custody = InMemoryKeyCustody(["lodestar.ring.health": [1, 2, 3]])
         let ring = Vault(custody: custody, directory: directory).ring(.health)

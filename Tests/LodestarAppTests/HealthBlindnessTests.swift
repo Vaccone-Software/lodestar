@@ -174,4 +174,28 @@ final class HealthBlindnessTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: blindFile), sealedLedger, "the ledger is written again, under the key")
         second.setEnabled(false)
     }
+    /// Health switched off while the key was away, and the key back after:
+    /// the switch's stop stands. The unlock read the stored ledger and saved
+    /// it running, so the time health was off read later as a crash.
+    func testHealthSwitchedOffDuringAKeyPauseIsNotSavedRunningByTheUnlock() throws {
+        let custody = InMemoryKeyCustody()
+        _ = SealedFixture.vault(directory, custody: custody)
+        let first = monitor(store())
+        first.setEnabled(true)
+        first.quitting()
+        let blindFile = directory.appendingPathComponent("blind.json")
+        let sealedLedger = try Data(contentsOf: blindFile)
+
+        let keychain = LockedCustody(copying: custody)
+        let vault = SealedFixture.vault(directory, custody: keychain)
+        let second = monitor(store())
+        second.setEnabled(true)
+        second.setEnabled(false)
+        keychain.unlock()
+        XCTAssertTrue(vault.ring(.health).retry())
+        second.resume()
+        let ledger = second.ledgerForTesting()
+        XCTAssertNotNil(ledger.stopped, "the switch's stop stands: \(ledger)")
+        XCTAssertEqual(try Data(contentsOf: blindFile), sealedLedger, "no running ledger is written while health is off")
+    }
 }

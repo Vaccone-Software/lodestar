@@ -722,21 +722,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         coach.applyEdit = { [weak self] edit in
             guard let self else { return "lodestar is shutting down" }
-            self.configSource = "The coach"
+            // Who wrote it, for the config's history: named on each write
+            // the coach makes, so nothing it leaves behind names the next.
+            let coach = "The coach"
             switch edit {
             case .bindTarget(let chain, let target):
-                return self.addTargetToGraph(chain, target: target)
+                return self.addTargetToGraph(chain, target: target, source: coach)
             case .removeChain(let chain):
-                return self.removeChainFromGraph(chain)
+                return self.removeChainFromGraph(chain, source: coach)
             case .supersede(let old, let new, let target):
-                return self.supersedeInGraph(old: old, new: new, target: target)
+                return self.supersedeInGraph(old: old, new: new, target: target, source: coach)
             case .addRoute(let pattern, let profileKey):
-                return self.addWebRoute(pattern: pattern, profileKey: profileKey)
+                return self.addWebRoute(pattern: pattern, profileKey: profileKey, source: coach)
             case .enableMeetings:
                 // Exactly one config line, honoring the coach's contract.
                 // The meetings controller notices enabled-but-unauthorized
                 // on the reload and runs its own prime-then-prompt.
-                return self.setMeetingsEnabled(true)
+                return self.setMeetingsEnabled(true, source: coach)
             case .composeBreath(let apps, let path):
                 // State, not config: the pair arranges side by side and
                 // the layout saves at the address. The flash it earns is
@@ -960,6 +962,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installSettings()
         settleEditingStyle()
 
+        // Logged before the trust gate: a boot that waits for the grant
+        // returns below, and its log should still say what the config and
+        // the stores found.
+        let allProblems = problems
+            + ConfigDoctor.groundTruthProblems(config)
+            + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
+        for problem in allProblems {
+            Log.error("config", ["problem": problem])
+        }
+        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap({ $0 }) {
+            Log.warning("boot", ["warning": warning])
+        }
+
         launchStages.enter("key tap")
         guard Permissions.isTrusted else {
             // A freshly installed bundle has its own TCC identity. Prompt,
@@ -1008,12 +1023,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onMain(after: .seconds(3)) { [hud] in
                 hud?.flash("⚠ \(warning)")
             }
-        }
-        let allProblems = problems
-            + ConfigDoctor.groundTruthProblems(config)
-            + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
-        for problem in allProblems {
-            Log.error("config", ["problem": problem])
         }
         if !allProblems.isEmpty {
             hud.flash("⚠ \(allProblems[0])" + (allProblems.count > 1 ? "\n\(allProblems.count - 1) more, listed by lodestar check" : ""))
@@ -1437,9 +1446,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The one config line both doors write. The controller reconciles
     /// intent with authorization on the reload this triggers.
-    private func setMeetingsEnabled(_ enabled: Bool) -> String? {
+    private func setMeetingsEnabled(_ enabled: Bool, source: String = "Lodestar") -> String? {
         rewriteConfig(flash: enabled ? "✓ meetings on" : "✓ meetings off",
-                      logged: "meetings.enabled \(enabled)") { tree in
+                      logged: "meetings.enabled \(enabled)", source: source) { tree in
             guard let updated = Json.setting(tree, path: ["meetings", "enabled"],
                                              to: .bool(enabled)) else {
                 throw Config.EditError.unparsed("meetings.enabled")
@@ -1836,8 +1845,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stashKeyMayHaveReturned?()
         // The state file's own ring: a state paused for a locked keychain asks again.
         store?.retryIfPaused()
-        let rings = [Vault.RingName.health, .logbook].map { vault.ring($0) }
-        guard rings.contains(where: { $0.retry() }) else { return }
+        guard vault.retry([.health, .logbook]) else { return }
         DispatchQueue.global(qos: .utility).async { [weak self, vault, observationStore, health] in
             vault.settle()
             DispatchQueue.main.async {
@@ -2393,13 +2401,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                    label: GraphTarget.browserProfile(profile).label)
     }
 
-    private func addTargetToGraph(_ letters: [String], target: String) -> String? {
+    private func addTargetToGraph(_ letters: [String], target: String, source: String = "Lodestar") -> String? {
         switch resolveGraphTarget(target) {
         case .problem(let problem): return problem
         case .ok(let value, let label):
             if let problem = chainProblem(letters) { return problem }
             let shown = letters.joined(separator: " ")
-            return rewriteConfig(flash: "✓ lode \(shown) → \(label)") {
+            return rewriteConfig(flash: "✓ lode \(shown) → \(label)", source: source) {
                 try GraphJsonEditor.addingPath(letters, target: value, in: $0)
             }
         }
@@ -2417,7 +2425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// failure between them cannot leave the graph holding both or
     /// neither. The flash names the move rather than the addition: what
     /// the user agreed to was a replacement.
-    private func supersedeInGraph(old: [String], new: [String], target: String) -> String? {
+    private func supersedeInGraph(old: [String], new: [String], target: String, source: String = "Lodestar") -> String? {
         let value: String, label: String
         switch resolveGraphTarget(target) {
         case .problem(let problem): return problem
@@ -2426,7 +2434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem = chainProblem(new) { return problem }
         let from = old.joined(separator: " ")
         let to = new.joined(separator: " ")
-        return rewriteConfig(flash: "✓ lode \(from) → lode \(to) · \(label)") {
+        return rewriteConfig(flash: "✓ lode \(from) → lode \(to) · \(label)", source: source) {
             // Old out first. A replacement is not required to be shorter,
             // so the two addresses can share a prefix — superseding X with
             // X Y, say — and adding first would then bind the new address
@@ -2438,9 +2446,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func removeChainFromGraph(_ letters: [String]) -> String? {
+    private func removeChainFromGraph(_ letters: [String], source: String = "Lodestar") -> String? {
         let shown = letters.joined(separator: " ")
-        return rewriteConfig(flash: "✓ removed lode \(shown)") {
+        return rewriteConfig(flash: "✓ removed lode \(shown)", source: source) {
             try GraphJsonEditor.deletingPath(letters, in: $0)
         }
     }
@@ -2471,7 +2479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The other promotion: not this site by name, but every link that
     /// matches a pattern, wherever it came from.
-    private func addWebRoute(pattern: String, profileKey: String) -> String? {
+    private func addWebRoute(pattern: String, profileKey: String, source: String = "Lodestar") -> String? {
         let key = WebJsonEditor.normalizePattern(pattern)
         if let problem = WebJsonEditor.patternProblem(key, profileKey: profileKey,
                                                       existing: config.webRoutes) {
@@ -2480,7 +2488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A pattern is a host, so it stays out of the log for the same
         // reason a URL does — the profile it chose is the part worth keeping.
         return rewriteConfig(flash: "✓ \(key) → \(profileKey)",
-                             logged: "route → \(profileKey)") {
+                             logged: "route → \(profileKey)", source: source) {
             try WebJsonEditor.addingRoute(pattern: key, profileKey: profileKey, in: $0)
         }
     }
@@ -2502,10 +2510,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rewriteConfig(flash: String, logged: String? = nil, source: String = "Lodestar",
                                edit: ([String: ConfigValue]) throws -> [String: ConfigValue]) -> String? {
         // Who wrote it, for the history the store's stream records.
-        let writer = configSource ?? source
-        configSource = nil
         do {
-            try Config.edit(source: writer, edit)
+            try Config.edit(source: source, edit)
         } catch {
             return FailureWords.sentence(forEdit: error, doing: "config-edit: could not write the config")
         }
@@ -2897,9 +2903,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Auto-reload watcher
 
-    /// A writer that calls through someone else's path names itself here
-    /// first: the coach's accept arrives through ⌘K's graph edits.
-    private var configSource: String?
     private var undoneGroups: Set<Int> = []
     private var redoGroups: [[ConfigHistory.Entry]] = []
     /// The store's watch on the config's directory, and what it tells us.

@@ -191,41 +191,6 @@ final class UpdaterTests: XCTestCase {
         XCTAssertFalse(Updater.mayApply(engineQuiet: true, secondsSinceActivity: 4, minimumQuiet: 5))
     }
 
-    // MARK: - Single flight
-
-    func testCheckStartsOnlyFromIdle() {
-        XCTAssertEqual(Updater.checkDecision(in: .idle), .startCheck)
-    }
-
-    func testRepeatedCheckJoinsTheRunInFlight() {
-        XCTAssertEqual(Updater.checkDecision(in: .checking),
-                       .refuse(note: "⟲ Already checking for updates"))
-        XCTAssertEqual(Updater.checkDecision(in: .ready(version: "0.9.12")), .applyStaged)
-    }
-
-    func testCheckDuringApplyRefusesAndNamesTheVersion() {
-        guard case .refuse(let note) = Updater.checkDecision(in: .applying(version: "0.9.12")) else {
-            return XCTFail("a check mid-apply must refuse — a second pipeline once destroyed the install")
-        }
-        XCTAssertTrue(note.contains("0.9.12"))
-    }
-
-    func testApplyBeginsOnlyFromReady() {
-        XCTAssertTrue(Updater.canBeginApply(in: .ready(version: "0.9.12")))
-        XCTAssertFalse(Updater.canBeginApply(in: .idle))
-        XCTAssertFalse(Updater.canBeginApply(in: .checking))
-        XCTAssertFalse(Updater.canBeginApply(in: .applying(version: "0.9.12")))
-    }
-
-    /// The version travels with the phase, so no edit can set one without
-    /// the other — the split that used to need two fields kept in step.
-    func testPhaseCarriesItsOwnVersion() {
-        XCTAssertNil(Updater.Phase.idle.version)
-        XCTAssertNil(Updater.Phase.checking.version)
-        XCTAssertEqual(Updater.Phase.ready(version: "0.9.12").version, "0.9.12")
-        XCTAssertEqual(Updater.Phase.applying(version: "0.9.12").version, "0.9.12")
-    }
-
     // MARK: - The rollback tombstone
 
     func testARolledBackReleaseIsNotOfferedAgain() {

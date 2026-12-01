@@ -125,6 +125,15 @@ public final class Vault: Sendable {
         RingName.allCases.map { Erasure(ring: $0, failure: ring($0).erase()) }
     }
 
+    /// Ask every named ring again after a pause that can lift (`Ring.retry`),
+    /// each whatever the others answered. True when any went back to unopened.
+    @discardableResult
+    public func retry(_ names: [RingName]) -> Bool {
+        // Every ring is asked: `contains(where:)` would stop at the first that
+        // answered, and leave the rest paused for the launch.
+        names.map { ring($0).retry() }.contains(true)
+    }
+
     /// Decide every ring's state, off the main thread (`Ring.settle`).
     public func settle() {
         for name in RingName.allCases where name != .clipboard { ring(name).settle() }

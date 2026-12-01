@@ -114,6 +114,7 @@ final class WindowFocusTests: XCTestCase {
     }
 
     func testTheFocusGraph() {
+        // graph: Focus
         let graph = StateGraph.explore(from: Focus.unknown(pid: nil), events: Self.events,
                                        transition: Focus.transition)
         XCTAssertTrue(graph.isComplete)

@@ -9,6 +9,7 @@ final class LodePhaseTests: XCTestCase {
     ]
 
     func testTheGraph() {
+        // graph: LodePhase
         let graph = StateGraph.explore(from: LodePhase.up, events: Self.events, transition: LodePhase.transition)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)

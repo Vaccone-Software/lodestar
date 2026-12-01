@@ -926,9 +926,6 @@ final class DraftController {
             // been switched on the same key listens.
             if speechState == .denied, !microphoneGranted() {
                 openSettings(Self.microphoneSettings)
-            } else if isRestarting {
-                // The session being let go is still draining its words; the
-                // next starts when it has, and the mic is wanted now.
             } else if !sessionStarted || speechState == .denied || (sessionSpoke && speechState?.asksAgain == true) {
                 listenAgain()
             }

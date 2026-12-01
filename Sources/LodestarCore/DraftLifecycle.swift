@@ -100,9 +100,11 @@ extension Draft {
         }
 
         /// The state a stage is entered as, with its wait.
+        static func duration(_ seconds: TimeInterval) -> Duration { .milliseconds(Int((seconds * 1000).rounded())) }
+
         static func enter(_ stage: Stage, draft: Int) -> Transition<State, Event> {
             let timeout = seconds(of: stage).map {
-                StateTimeout(after: .milliseconds(Int(($0 * 1000).rounded())), send: Event.timedOut(stage, draft: draft))
+                StateTimeout(after: duration($0), send: Event.timedOut(stage, draft: draft))
             }
             return .to(.landing(stage, draft: draft), timeout: timeout)
         }
@@ -122,7 +124,7 @@ extension Draft {
                 return enter(.closing, draft: mine)
             case (.open(let door, let mine, .idle), .restart(let session, let evenMuted)):
                 return .to(.open(door, draft: mine, mic: .restarting(session: session, evenMuted: evenMuted)),
-                           timeout: StateTimeout(after: .seconds(2), send: .restarted(session: session)))
+                           timeout: StateTimeout(after: duration(stopSeconds), send: .restarted(session: session)))
             case (.open(let door, let mine, .restarting(let session, _)), .restarted(let stopped)) where stopped == session:
                 return .to(.open(door, draft: mine, mic: .idle))
             case (.open, .closed), (.landing, .closed):

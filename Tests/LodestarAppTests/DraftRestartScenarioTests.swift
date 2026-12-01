@@ -73,6 +73,22 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["listening"] as? Bool, false)
     }
 
+    /// A restart whose stop never completes does not leave the draft deaf:
+    /// at the stop's bound the next session starts, and the old session's
+    /// finals, if they come after all, are its own and are dropped.
+    func testARestartWhoseStopNeverCompletesStartsTheNextSessionAtTheBound() {
+        let stage = restarting()
+        stage.clock.advance(by: Draft.Lifecycle.stopSeconds - 0.1)
+        XCTAssertEqual(stage.speech.listens, 1, "still waiting for the stop")
+        stage.clock.advance(by: 0.2)
+        XCTAssertEqual(stage.speech.listens, 2, "the next session starts at the bound")
+        XCTAssertEqual(stage.speech.lastInput, "Other Microphone")
+        stage.speech.finish()
+        XCTAssertFalse(stage.draft.buffer.text.contains("the rest"), stage.draft.buffer.text)
+        stage.speech.settle("new words")
+        XCTAssertTrue(stage.draft.buffer.text.contains("new words"), stage.draft.buffer.text)
+    }
+
     // MARK: - Which sessions ⏎ and esc wait for
 
     /// A session that never said it was listening (a headset still waking)

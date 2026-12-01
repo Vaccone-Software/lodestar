@@ -68,6 +68,12 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(Life.seconds(of: .intent), 0.6)
         XCTAssertEqual(Life.seconds(of: .probing), 0.5)
         XCTAssertNil(Life.seconds(of: .closing))
+        guard case .to(_, let timeout) = Life.transition(from: .open(.speak, draft: 0, mic: .idle),
+                                                         on: .restart(session: 1, evenMuted: false)) else {
+            return XCTFail("a restart moves the mic")
+        }
+        XCTAssertEqual(timeout?.after, .seconds(2), "a restart waits for its stop as long as ⏎ does")
+        XCTAssertEqual(timeout?.event, .restarted(session: 1))
     }
 
     // MARK: - Walks

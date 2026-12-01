@@ -86,4 +86,28 @@ final class SelectSessionTests: XCTestCase {
                            "half a minute on, a letter is the hand's next thought, not the word")
         }
     }
+
+    /// A held span's copy is read twice, and the second reading corrects
+    /// what the pixels said. ⌘C on the highlight still standing served the
+    /// raw pixels again, over the corrected text it had already put on the
+    /// pasteboard.
+    func testCommandCOnAStandingHighlightServesTheCorrectedText() throws {
+        let select = stage.engine.select
+        select.copyOnComplete = true
+        select.commitOnUnique = true
+        select.rereading = { rects in rects.map { _ in "hello" } }
+        let board = SystemEvents.pasteboard
+        XCTAssertTrue(select.enter(door: .anchor))
+        // Beyond the focused window's edge, so the app is never asked to
+        // drag over it: the second reading is the only one.
+        select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 1700, y: 20, width: 200, height: 20),
+                       text: "he1lo", settable: false, bounded: false, lineTier: true)])
+        _ = select.key("h", shift: false)
+        _ = select.key("e", shift: false)
+        XCTAssertEqual(select.copySelection(), .done)
+        select.exit()
+        settle("the second reading corrected the copy") { board.string(forType: .string) == "hello" }
+        XCTAssertTrue(select.ghostHandleKey(key: "c", held: false, flags: .maskCommand), "⌘C on the highlight")
+        XCTAssertEqual(board.string(forType: .string), "hello", "the corrected text, not the pixels again")
+    }
 }

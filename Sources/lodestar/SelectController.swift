@@ -256,7 +256,17 @@ final class SelectController {
     private var appName = ""
 
     /// The held highlight that outlives the mode on read-only text.
-    private var ghost: (text: String, rects: [CGRect])?
+    private var ghost: Ghost?
+    /// What a held highlight copies: its text, made right by the reading
+    /// that verified it, and the copy doing so.
+    private struct Ghost {
+        var text: String
+        var rects: [CGRect]
+        /// The verified copy serving this highlight, while it reads.
+        var copy: Int?
+        /// The verified copy has settled `text`: ⌘C serves it as it is.
+        var settled = false
+    }
     private var ghostClickMonitor: Any?
 
     private static let textRoles: Set<String> = [
@@ -278,6 +288,11 @@ final class SelectController {
     /// the reads, given the window and the session's generation. Nil is
     /// the real sensing. A seam for the scenarios, which have no screen.
     var sensing: ((WindowModel.Window, Int) -> Void)?
+    /// The second reading of a copied span: its lines read again, one per
+    /// rectangle. Nil is the real one, a close read of the frozen frame
+    /// (and none without a frame). A seam for the scenarios, which have
+    /// no screen to read.
+    var rereading: (([CGRect]) -> [String])?
 
     /// A session the world agreed to start: the door, the window or canvas
     /// it reads, and for the editor's door the marks it letters. Decided
@@ -1365,7 +1380,14 @@ final class SelectController {
             Log.info("select", ["outcome": "ghost-copied", "chars": (ghost.text as NSString).length])
             let span = (text: ghost.text, rects: ghost.rects)
             dissolveGhost()
-            serveVerified(span)
+            // Verified already, or being verified: what stands is served
+            // and the reading under way finishes it. Read again from
+            // nothing, the pixels went back over the corrected text.
+            if ghost.settled || ghost.copy == copyGeneration {
+                serve(span.text)
+            } else {
+                serveVerified(span)
+            }
             return true
         }
         if key == "escape" {
@@ -1377,7 +1399,7 @@ final class SelectController {
     }
 
     private func holdGhost(text: String, rects: [CGRect], note: String? = nil) {
-        ghost = (text, rects)
+        ghost = Ghost(text: text, rects: rects)
         overlay.hold(spans: rects, over: windowFrame)
         // The auto-copy receipt: a copy is invisible and the highlight
         // alone does not announce it. It rode the band once; the band is
@@ -1537,16 +1559,21 @@ final class SelectController {
         serve(pixel)
         copyGeneration += 1
         let token = copyGeneration
+        if ghost?.text == pixel { ghost?.copy = token }
         let began = ContinuousClock.now
         let attempt = VerifiedCopy(pixel: pixel)
 
         // The second reading, off the main thread, structure-preserving:
         // it may fix glyphs and never line breaks, so the promise the
         // highlight made is the text that lands.
-        if let frame = frozen {
-            let rects = span.rects, frameRect = windowFrame
+        let frameRect = windowFrame
+        let reading = rereading ?? frozen.map { frame in
+            { rects in rects.compactMap { OCRSense.reread(image: frame, rect: $0, windowFrame: frameRect) } }
+        }
+        if let reading {
+            let rects = span.rects
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let lines = rects.compactMap { OCRSense.reread(image: frame, rect: $0, windowFrame: frameRect) }
+                let lines = reading(rects)
                 let text = lines.joined(separator: "\n")
                 // Glyphs may change; the shape may not. The reading is
                 // laid over the pixels' own spacing, and refused when it
@@ -1648,6 +1675,10 @@ final class SelectController {
         guard attempt.appDone, attempt.rereadDone else { return }
         attempt.settled = true
         let final = attempt.reread ?? attempt.pixel
+        if ghost?.copy == token {
+            ghost?.text = final
+            ghost?.settled = true
+        }
         if final != attempt.pixel
             || SystemEvents.pasteboard.string(forType: .string) != SelectCore.trimmedForCopy(final) {
             serve(final)

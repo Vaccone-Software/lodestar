@@ -28,6 +28,7 @@ final class UpdateRunMachineTests: XCTestCase {
     // MARK: - The graph
 
     func testTheGraphIsCompleteHasNoDeadEndAndEveryWaitEnds() {
+        // graph: UpdateRun
         let graph = Graph.explore(Run.self, from: [.idle], events: Self.events())
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)

@@ -302,6 +302,28 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertFalse(Life.keepsWait(from: listening, to: again, on: .said(.listening, session: 1)))
     }
 
+    /// A second failure while the retry waits is the same failure: the
+    /// state and its wait stand.
+    func testASecondFailureLeavesTheRetryAsItWas() {
+        let failed = Life.State.open(.speak, draft: 0, mic: .failed(Take(session: 1), attempt: 1))
+        XCTAssertTrue(ignored(Life.transition(from: failed, on: .said(.failed, session: 1))))
+    }
+
+    /// A session stopped or being stopped is not the draft's mic any more:
+    /// nothing it says moves the phase.
+    func testASessionLetGoIsNotListenedTo() {
+        let take = Take(session: 1, heard: false, owes: true, listened: true)
+        let mics: [Mic] = [.restarting(take, evenMuted: false, attempt: 0), .restarting(take, evenMuted: true, attempt: 2),
+                           .resting(Take(session: 1), attempt: 1), .off(last: take, attempt: 1)]
+        for mic in mics {
+            let state = Life.State.open(.speak, draft: 0, mic: mic)
+            for event in Life.Said.allCases.map({ Life.Event.said($0, session: 1) })
+                + [.alive(session: 1), .delivered(session: 1), .unanswered(session: 1), .unheard(session: 1)] {
+                XCTAssertTrue(ignored(Life.transition(from: state, on: event)), "\(mic) --\(event)-->")
+            }
+        }
+    }
+
     // MARK: - Walks
 
     /// What a timeout or a callback could deliver: every kind of answer and

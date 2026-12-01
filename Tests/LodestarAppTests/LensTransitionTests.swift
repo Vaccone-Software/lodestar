@@ -75,11 +75,17 @@ final class LensTransitionTests: XCTestCase {
     }
 
     /// The readings are the session's work, which runs off the key that
-    /// opened it: wait for the count, then hold it to exactly that.
+    /// opened it: wait for the count, then a few turns more, so a reading
+    /// run twice would show in the count held to exactly that after.
     private func reads(_ stage: Stage, _ sensor: Sensor, _ count: Int,
                        file: StaticString = #filePath, line: UInt = #line) {
         stage.pump(until: { sensor.runs >= count }, file: file, line: line)
+        stage.settle(turns: Self.afterReading)
     }
+
+    /// Turns enough for a session's work to have read, had it read: the
+    /// work answers within two hops of the main queue.
+    private static let afterReading = 20
 
     private func scrolls(_ stage: Stage) -> [ObservationEvent] {
         stage.observations.flush()
@@ -104,6 +110,7 @@ final class LensTransitionTests: XCTestCase {
         withExtendedLifetime(lens) {
             stage.lode("tab")
             XCTAssertTrue(state(stage).contains("hints"))
+            stage.settle(turns: Self.afterReading)
             XCTAssertEqual(sensor.runs, 0, "the editor's lens reads no screen")
             stage.lode("/")
             stage.settle(turns: 5)

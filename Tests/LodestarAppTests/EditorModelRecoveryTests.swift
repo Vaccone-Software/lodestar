@@ -442,6 +442,28 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertEqual(warms.count, 2, "the new weights read the prompt themselves")
     }
 
+    /// Let go and loaded again while the prompt is read: the weights there
+    /// now are others than the ones that read it, so the reading is not
+    /// theirs and the answer is not asked of the weights let go. (The
+    /// minimal engine loads without the lane, so its load can land while
+    /// the reading holds it; the draft's model has no such load.)
+    func testTheEditorsModelReloadedMidReadingGivesNoAnswerFromTheWeightsLetGo() async {
+        let warms = Warms()
+        let model = EditorModel(engine: .standard, idleRelease: 3600, gate: MLXGate(),
+                                loader: { _ in Warming(warms: warms) }, clearCache: {})
+        let prompt = IntentPass.Prompt(instructions: "x", examples: [])
+        await model.prepare()
+        let first = Task { await model.rewrite("hello", prompt: prompt) }
+        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await model.setEngine(.minimal)
+        await model.prepare()
+        let state = await model.state
+        XCTAssertEqual(state, .ready, "loaded again while the reading holds the lane")
+        warms.letThrough()
+        let answer = await first.value
+        XCTAssertNil(answer, "not the answer of weights let go")
+    }
+
     // MARK: - Clearing MLX's cache takes the lane too
 
     /// What happened, in order, with whether the lane was held at the time.

@@ -3,17 +3,11 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The prewarmer reads the ring for what it needs, a time and an app, and
-/// never holds an event: these tests pin that the answers are the ones the
-/// whole read gave.
 final class FocusStreamTests: XCTestCase {
     static let now = SyntheticLogbook.utc("2026-11-09T12:00:00Z")
     private static var directory: URL!
     private static var log: EventLog!
 
-    /// About a hundred and forty days over six months: sparse for the first
-    /// stretch, then dense enough that more than the scoring window's worth
-    /// of switches sit inside ninety days, so the window's edge is crossed.
     override class func setUp() {
         super.setUp()
         directory = FileManager.default.temporaryDirectory
@@ -38,8 +32,6 @@ final class FocusStreamTests: XCTestCase {
         super.tearDown()
     }
 
-    /// What the whole read gives: every event of the window decoded, the
-    /// focus ones kept. The old path, as the warmer ran it.
     private var wholeRead: [ObservationEvent] { Self.log.snapshot(days: 90, now: Self.now) }
 
     private var stream: [FocusStamp] { Self.log.focusStream(days: 90, now: Self.now) }
@@ -56,8 +48,6 @@ final class FocusStreamTests: XCTestCase {
         XCTAssertTrue(expected.contains { $0.app == "" })
     }
 
-    /// Captured from the code before the warmer read a stream, on this
-    /// synthetic ring: the answers it gave from the whole read.
     func testTunedAndEvaluatedAreWhatTheWholeReadGave() {
         let focuses = stream
         let tuning = NextApp.tune(focuses: focuses)
@@ -77,8 +67,6 @@ final class FocusStreamTests: XCTestCase {
         XCTAssertEqual(NextApp.best(scores), .tuned)
     }
 
-    /// The events path (a report holding a whole ring) and the stream path
-    /// are one computation.
     func testTheEventsEntryPointsAnswerAsTheStreamDoes() {
         let events = wholeRead
         let tuning = NextApp.tune(events: events)
@@ -88,7 +76,6 @@ final class FocusStreamTests: XCTestCase {
     }
 
     func testTheSeededModelIsTheOneEveryFocusTeaches() {
-        // The warmer's old loop: filter focus, sort by time, observe each app.
         var oracle = NextApp(tuning: NextApp.Tuning(weight: 0.7, decay: 0.5, secondOrder: true))
         let whole = wholeRead
         for event in whole.filter({ $0.kind == .focus }).sorted(by: { $0.t < $1.t }) {
@@ -107,8 +94,6 @@ final class FocusStreamTests: XCTestCase {
         XCTAssertEqual(retuned.scores, NextApp.evaluate(events: whole, tuning: retuned.tuning))
     }
 
-    /// The window's edge is the old one: a month is opened if any of it can
-    /// be inside, and a line is kept if it is at the cutoff or after.
     func testTheWindowEdgeAndAnUnflushedFocusAreTheOldOnes() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-focus-edge-\(UUID().uuidString)", isDirectory: true)
@@ -135,9 +120,6 @@ final class FocusStreamTests: XCTestCase {
         log.close()
     }
 
-    /// Two switches stamped at one instant are learned in the order the ring
-    /// holds them, as the old sort kept them: the model's history, and so its
-    /// next prediction, depends on it.
     func testFocusesAtOneInstantKeepTheOrderTheRingHoldsThem() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-focus-ties-\(UUID().uuidString)", isDirectory: true)

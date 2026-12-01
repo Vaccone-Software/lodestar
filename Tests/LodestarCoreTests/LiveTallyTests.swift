@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The live recognizer's count for a draft's log line: which step lost the
-/// words when a draft stays empty with the meter moving.
 final class LiveTallyTests: XCTestCase {
     private func value(_ tally: LiveTally, _ key: String) -> Any? {
         tally.fields.first { $0.key == key }?.value
@@ -24,8 +22,6 @@ final class LiveTallyTests: XCTestCase {
         XCTAssertEqual(value(tally, "phrases") as? Int, 1)
     }
 
-    /// Audio the model heard and wrote nothing for: the empty draft of
-    /// 2026-11-17, now told apart from the others.
     func testAudioHeardWithNoWordsIsPlain() {
         var tally = LiveTally()
         tally.gave([Float](repeating: 0.05, count: 32_000))
@@ -34,8 +30,6 @@ final class LiveTallyTests: XCTestCase {
         XCTAssertEqual(value(tally, "pieces") as? Int, 0)
     }
 
-    /// A session the stream no longer served, and a model that threw, say
-    /// so, with the first error.
     func testRefusalsAndFailuresAreCounted() {
         var tally = LiveTally()
         tally.notCurrent()

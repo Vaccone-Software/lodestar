@@ -1,21 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Replacing one address with another, and what the old one says
-/// afterwards.
-///
-/// The coach exists to make a hand faster, and it cannot do that while the
-/// habit it argued against still works. Grossman et al. (CHI 2007) put
-/// numbers on it: with both paths open, 28.9% of users reached expert use
-/// and half of them never transitioned at all; with the old path closed,
-/// 72.8%, and every participant learned. So an accepted supersede removes
-/// the old address in the same write that binds the new one.
-///
-/// What the old address then says is a separate question with a separate
-/// answer. It is not missing, it moved, and telling the user that is not
-/// about teaching — the block does the teaching — but about an intended
-/// change not being indistinguishable from a bug, at the exact moment the
-/// user has just extended trust.
 final class SupersedeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -30,14 +15,10 @@ final class SupersedeTests: XCTestCase {
         return o
     }
 
-    /// The week the fixtures accept in, so age is stated rather than
-    /// inherited from whenever the suite happens to run.
     private var acceptedAt: Date { weekStart(2955) }
     private func weekStart(_ week: Int) -> Date {
         Date(timeIntervalSince1970: Double(week) * 604_800)
     }
-
-    // MARK: - The ledger is the tombstone
 
     func testAnAcceptedSupersedeNamesWhereTheAddressWent() {
         let o = accepted(old: "b x", new: "x")
@@ -49,8 +30,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["q", "z"], now: acceptedAt))
     }
 
-    /// An offer that was made and not taken leaves the old address exactly
-    /// where it was, so there is nothing to redirect to.
     func testAnUnansweredOfferIsNotARedirect() {
         var o = accepted(old: "b x", new: "x")
         o.ledger[0].status = .offered
@@ -63,18 +42,12 @@ final class SupersedeTests: XCTestCase {
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["b", "x"], now: acceptedAt))
     }
 
-    /// A bind adds an address without replacing one, so its accepted entry
-    /// must never be read as a redirect — its `target` is an app name, not
-    /// a chain, and the two could collide.
     func testAPlainBindIsNotARedirect() {
         var o = accepted(old: "b x", new: "x", kind: .bind)
         o.ledger[0].kind = Recommendation.Kind.bind.rawValue
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["b", "x"], now: acceptedAt))
     }
 
-    /// The generalisation the whole shape exists for: a replacement need
-    /// not be shorter. A same-length swap that stops fighting the hand
-    /// supersedes exactly as much.
     func testASameLengthRebindAlsoSupersedes() {
         let o = accepted(old: "v", new: "x", kind: .rebind)
         XCTAssertEqual(Coach.supersededBy(observations: o, letters: ["v"], now: acceptedAt), "x")
@@ -89,11 +62,6 @@ final class SupersedeTests: XCTestCase {
         }
     }
 
-    // MARK: - When it stops saying so
-
-    /// The primary gate, and the honest one: the hand arrived. Same bent
-    /// curve the learning slot waits on, so "learned" means one thing in
-    /// this codebase rather than two.
     func testTheRedirectRetiresOnceTheNewAddressCurveBends() {
         var o = accepted(old: "b x", new: "x")
         var record = Observations.AddressRecord()
@@ -103,7 +71,6 @@ final class SupersedeTests: XCTestCase {
                                         now: acceptedAt))
     }
 
-    /// One short of bent is still mid-transition.
     func testTheRedirectStandsWhileTheCurveIsStillBending() {
         var o = accepted(old: "b x", new: "x")
         var record = Observations.AddressRecord()
@@ -113,8 +80,6 @@ final class SupersedeTests: XCTestCase {
                                           now: acceptedAt), "x")
     }
 
-    /// The backstop, for an address so rarely used the curve never bends.
-    /// Past it the redirect outlives anyone's memory of agreeing to it.
     func testTheRedirectExpiresOnTheCutoffEvenIfTheCurveNeverBent() {
         let o = accepted(old: "b x", new: "x")
         let justInside = weekStart(2955 + Coach.supersedeCutoffWeeks - 1)
@@ -125,16 +90,12 @@ final class SupersedeTests: XCTestCase {
                                         now: past))
     }
 
-    /// An accept with no date cannot be aged, and that is not grounds for
-    /// going quiet — the curve still governs it.
     func testAnUndatedAcceptIsGovernedByTheCurveAlone() {
         var o = accepted(old: "b x", new: "x")
         o.ledger[0].acceptedWeek = nil
         XCTAssertEqual(Coach.supersededBy(observations: o, letters: ["b", "x"],
                                           now: weekStart(2955 + 200)), "x")
     }
-
-    // MARK: - What the old address does when it is pressed
 
     private func core(graph: [String: GraphResolution],
                       superseded: [String: String] = [:])
@@ -145,10 +106,6 @@ final class SupersedeTests: XCTestCase {
         return (EngineCore(), world)
     }
 
-    /// The case that actually happens. `lode B X` with `b x` removed is a
-    /// *mid-traversal* miss, not a first-letter one: `b` still resolves,
-    /// so without this the user is left sitting inside the `b` chain,
-    /// waiting to type a letter that is never coming back.
     func testASupersededAddressLeavesTheChainInsteadOfStranding() {
         var (engine, world) = core(graph: ["b": .deeper, "bx": .miss],
                                    superseded: ["bx": "x"])
@@ -160,8 +117,6 @@ final class SupersedeTests: XCTestCase {
                        "a moved address ends the gesture, it does not park you in a mode")
     }
 
-    /// An address that was never bound still reports honestly, and still
-    /// keeps the user in the chain so a typo can be corrected.
     func testAnOrdinaryMissIsUnchanged() {
         var (engine, world) = core(graph: ["b": .deeper, "bq": .miss])
         _ = engine.keyDown(key: "b", held: true, shift: false, world: world)
@@ -173,8 +128,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertEqual(engine.state, .chain(kind: .graph, letters: ["b"], deleting: false))
     }
 
-    /// A first-letter miss on a superseded address redirects too — the
-    /// same fact, reached by a shorter road.
     func testAFirstLetterMissRedirectsAsWell() {
         var (engine, world) = core(graph: ["v": .miss], superseded: ["v": "x"])
         let effects = engine.keyDown(key: "v", held: true, shift: false, world: world)
@@ -183,12 +136,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertEqual(engine.state, .idle)
     }
 
-    // MARK: - The write
-
-    /// The ordering hazard. A replacement need not be shorter, so the two
-    /// addresses can share a prefix. Binding the new one first would put
-    /// it inside a branch the delete then takes with it, and the accept
-    /// would silently leave the user with neither address.
     func testSupersedingIntoAPrefixOfTheOldAddressKeepsTheNewOne() throws {
         let root: [String: ConfigValue] = ["graph": .table(["x": .string("Brave")])]
         let pruned = try GraphJsonEditor.deletingPath(["x"], in: root)
@@ -198,9 +145,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertEqual(branch["y"]?.string, "Brave")
     }
 
-    /// Proof the ordering matters rather than being a precaution: with the
-    /// add first, the new address is either refused outright or swallowed
-    /// by the delete that follows it.
     func testTheOtherOrderLosesTheNewAddress() {
         let root: [String: ConfigValue] = ["graph": .table(["x": .string("Brave")])]
         var survived = false
@@ -211,8 +155,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertFalse(survived, "add-then-delete must not be what ships")
     }
 
-    /// The plain case, and the reason the delete never orphans a stub:
-    /// removing the last child takes the parent with it.
     func testSupersedingADeepAddressPrunesAnEmptyParent() throws {
         let root: [String: ConfigValue] = [
             "graph": .table(["b": .table(["x": .string("brave:xonar")])]),
@@ -224,7 +166,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertEqual(graph["x"]?.string, "brave:xonar")
     }
 
-    /// Siblings are untouched: superseding `b x` must not disturb `b d`.
     func testSupersedingLeavesSiblingsAlone() throws {
         let root: [String: ConfigValue] = [
             "graph": .table(["b": .table(["x": .string("brave:xonar"),
@@ -238,11 +179,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertEqual(graph["x"]?.string, "brave:xonar")
     }
 
-    // MARK: - What the chip promises
-
-    /// The user is agreeing to lose an address, and the chip has to say
-    /// so. "Bind it" describes an addition, which is what a supersede is
-    /// not.
     func testTheChipSaysTheAddressMovesRatherThanIsAdded() {
         let rec = Recommendation(
             kind: .shorten, target: "b x", detail: "earned a letter",
@@ -257,7 +193,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertFalse(chip.footer.contains("binds it"))
     }
 
-    /// A plain bind adds and takes nothing, so it keeps the old verb.
     func testAPlainBindStillSaysBind() {
         let rec = Recommendation(
             kind: .bind, target: "facetime", detail: "searched often",
@@ -267,11 +202,6 @@ final class SupersedeTests: XCTestCase {
         XCTAssertTrue(chip.footer.contains("binds it"), "got \(chip.footer)")
     }
 
-    // MARK: - The ledger records the address being learned
-
-    /// `slotBusy` watches the new address's curve bend, and `supersededBy`
-    /// reads the same field to know where the old one went. Both break if
-    /// a supersede stamps the address being given up.
     func testTheLedgerKeepsTheNewAddressNotTheOldOne() {
         let rec = Recommendation(
             kind: .shorten, target: "b x", detail: "earned a letter",
@@ -290,10 +220,6 @@ final class SupersedeTests: XCTestCase {
                        "the chain is the address being learned, never the one retired")
     }
 
-    // MARK: - The universal redirect
-
-    /// The user moved the binding by hand — a config edit, a ⌘K retarget,
-    /// a settings change — and the epoch diff saw a move.
     private func handMoved(old: String, new: String, at date: Date) -> Observations {
         var o = Observations()
         var event = ObservationEvent(t: date, kind: .epoch)

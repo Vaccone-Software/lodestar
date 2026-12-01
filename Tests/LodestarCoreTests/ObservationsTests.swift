@@ -1,16 +1,11 @@
 import XCTest
 @testable import LodestarCore
 
-/// The materialized view over the event log. Every recommendation the app
-/// will ever make rests on these numbers, so the caps, the tagging, and the
-/// one-entry-point rule are as much the contract as the maths.
 final class ObservationsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
     private func later(_ weeks: Int = 0, _ seconds: TimeInterval = 0) -> Date {
         start.addingTimeInterval(Double(weeks) * 604_800 + seconds)
     }
-
-    // MARK: - Event helpers
 
     private func chain(_ letters: [String], gaps: [Double], peeked: Bool = false,
                        at date: Date? = nil) -> ObservationEvent {
@@ -36,8 +31,6 @@ final class ObservationsTests: XCTestCase {
         return event
     }
 
-    // MARK: - Recording
-
     func testAChainKeepsEveryGapTaggedByPosition() {
         var o = Observations()
         o.apply(chain(["e", "p"], gaps: [0.2, 0.4]))
@@ -58,8 +51,6 @@ final class ObservationsTests: XCTestCase {
     }
 
     func testAnInterruptedChainContributesNoTiming() {
-        // Chains wait indefinitely on purpose, so a phone call mid chain would
-        // otherwise put minutes into every statistic here.
         var o = Observations()
         o.apply(chain(["g"], gaps: [412.0]))
         XCTAssertEqual(o.addresses["g"]?.completions, 1, "the completion still counts")
@@ -198,8 +189,6 @@ final class ObservationsTests: XCTestCase {
         o.apply(offered)
         XCTAssertEqual(o.ledger.first?.offers, 1)
         XCTAssertEqual(o.ledger.first?.status, .offered)
-        // The user writes lode F by hand instead of tapping — adopted all
-        // the same.
         var event = ObservationEvent(t: later(1), kind: .epoch)
         event.address = "f"
         event.change = "added"
@@ -263,16 +252,11 @@ final class ObservationsTests: XCTestCase {
         XCTAssertEqual(record?.ax, 1)
         XCTAssertEqual(record?.held, 1)
         XCTAssertEqual(record?.typed.mean ?? 0, 4, accuracy: 0.001)
-        // Recommendation-engine grade: the same shapes every other record
-        // carries, so the engine can gate on habit, weight by recency,
-        // and price by cost.
         XCTAssertEqual(record?.weeks.values.reduce(0, +), 2, "weeks histogram")
         XCTAssertGreaterThan(record?.usage.values.first ?? 0, 0, "multi-scale usage")
         XCTAssertEqual(record?.lastUsed, start)
         XCTAssertEqual(record?.matches.n, 1, "screen ambiguity sampled")
     }
-
-    // MARK: - The view is a view
 
     func testRebuildFromEventsEqualsIncrementalApplication() {
         var events: [ObservationEvent] = []
@@ -293,8 +277,6 @@ final class ObservationsTests: XCTestCase {
                        "one entry point, so the live view and a replay cannot disagree")
     }
 
-    // MARK: - Silence rules
-
     func testNothingIsConcludedFromTooFewSamples() {
         var o = Observations()
         for _ in 0..<4 { o.apply(chain(["e", "p"], gaps: [0.9])) }
@@ -304,8 +286,6 @@ final class ObservationsTests: XCTestCase {
     }
 
     func testAbandonsAggregateOverTheSubtree() {
-        // Escapes attach to the prefix where the hand stalled; v1 asked each
-        // leaf and heard silence. The subtree view is the fix.
         var o = Observations()
         for _ in 0..<3 {
             var event = ObservationEvent(t: start, kind: .abandon)
@@ -327,8 +307,6 @@ final class ObservationsTests: XCTestCase {
         XCTAssertEqual(o.activeWeeks(address: ["a"]), 2)
     }
 
-    // MARK: - Reading
-
     func testFluencyIsPositionScopedSoChainLengthCannotMasquerade() {
         var o = Observations()
         for _ in 0..<6 { o.apply(chain(["b", "d"], gaps: [0.2, 0.6])) }
@@ -346,7 +324,6 @@ final class ObservationsTests: XCTestCase {
     }
 
     func testTypicalPauseIsThisPersonsOwnBaseline() {
-        // A fixed threshold would insult fast typists and flatter slow ones.
         var o = Observations()
         for _ in 0..<5 { o.apply(chain(["a"], gaps: [0.2])) }
         for _ in 0..<5 { o.apply(chain(["b"], gaps: [0.4])) }
@@ -370,8 +347,6 @@ final class ObservationsTests: XCTestCase {
         XCTAssertEqual(usage.value(scale: 0, at: later(0, 86_400)), 1.5, accuracy: 0.001)
     }
 
-    // MARK: - Shape
-
     func testItRoundTripsThroughJSON() throws {
         var o = Observations()
         o.apply(chain(["e", "p"], gaps: [0.3, 0.2], peeked: true))
@@ -391,10 +366,6 @@ final class ObservationsTests: XCTestCase {
     }
 
     func testItRecordsHowYouGotPlacesNeverWhatYouWereDoing() throws {
-        // The v2 guard rail. The file now deliberately carries hosts, app
-        // names, and timings — the routing facts. What it must never carry:
-        // a window title, a clipboard, a URL path, or a query beyond its
-        // first two characters.
         var o = Observations()
         o.apply(chain(["e", "p"], gaps: [0.3]))
         o.apply(reach("Proton Mail", route: "searcher", typed: 6, prefix: "pr"))
@@ -415,8 +386,6 @@ final class ObservationsTests: XCTestCase {
             }
         }
     }
-
-    // MARK: - Roads and redirects
 
     func testFocusRoadsAreTallied() {
         var o = Observations()
@@ -482,7 +451,6 @@ final class ObservationsTests: XCTestCase {
             o.apply(event)
         }
         XCTAssertNil(o.composed("ghostty", "brave"), "nothing seen yet")
-        // A chord of three: brave joins ghostty, then slack joins both.
         compose("brave", beside: ["ghostty"])
         compose("slack", beside: ["ghostty", "brave"])
         XCTAssertEqual(o.composed("ghostty", "brave") ?? 0, 1, accuracy: 0.0001,

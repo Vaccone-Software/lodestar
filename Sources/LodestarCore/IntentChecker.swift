@@ -1,70 +1,9 @@
 import Foundation
 
-/// The intent pass's checker: a model's rewrite of a dictated text is taken
-/// only when every change is one these rules allow. No model, a few
-/// milliseconds. A faithful port of the probe's `checker.py`, measured on
-/// 2,065 outputs from seven models with no accepted output adding or
-/// substituting a content word, and on 8,826 arbitrary deletions from
-/// ordinary speech with under 1% let through.
-///
-/// What may change (anything else rejects the whole output):
-///
-///   * case, spacing and punctuation (. , ; : ? ! quotes, line breaks);
-///   * a separator word becomes its character inside a token: dot -> ".",
-///     slash -> "/", underscore -> "_", dash/hyphen -> "-" (a leading "/" or
-///     "--" too: "slash compact" -> "/compact"); the words around it may be
-///     joined and re-cased ("draft controller dot swift" ->
-///     "DraftController.swift"), but no separator may appear that was not
-///     spoken, except "-" inside a joined token ("row-level"); "_" must be
-///     spoken, and a written token may not hold both a separator and a
-///     separator word ("Lodestar_dot_log"). "." only before a known
-///     extension or domain ending, a digit, or after an already-dotted token
-///     (so "dot product" can never become "dot.product" or ".product");
-///   * words joined or split with no letters changed ("read me" -> "README",
-///     spelled letters "M E H" -> "meh"); number words <-> digits;
-///   * a list layout ("1. ", "- " at a line start) only when the input
-///     enumerates (two or more of first/second/third/one/two/three...), and
-///     then those enumerating words (and an "and" before the last) may go;
-///   * deleted words, but only in runs of these shapes:
-///       filler     um, uh, er, hmm ... anywhere
-///       discourse  so / well / okay / oh at a sentence start, like / you know
-///                  between commas or fillers
-///       restart    a short abandoned start the speaker begins again: the run
-///                  is <= 4 words, has no and/or/but, and is said again right
-///                  after it ("the thing the thing"), or ends at a break
-///                  (comma, sentence end, filler) and the words after repeat
-///                  its first two words, or its first word when it is two
-///                  words or fewer ("to send, to explain" -> "to explain");
-///                  a word said twice in a row ("keeps keeps")
-///       takeback   the run holds a take-back cue and words follow the run.
-///                  After the cue, at most 3 words, each a pronoun-like word
-///                  ("I didn't mean him", "actually let's") or a word kept
-///                  just before the run (the repair re-saying it). Before the
-///                  cue, 1-8 words (up to 30 back to the sentence start after
-///                  "scratch that"), and either the repair echoes one of them
-///                  within its first 3 words ("the red one, actually no, the
-///                  blue one") or they are <= 3 words with no function word
-///                  after the first ("three, sorry, four"). Weak cues
-///                  (actually, no, hmm) need the echo. A cue right after
-///                  what/you/not/that's is talk about meaning ("not what I
-///                  meant"), never a take-back.
-///       cue        a strong cue alone, only mid-clause with no break before
-///                  it ("for I mean Tuesday"); at a boundary never ("make it
-///                  bigger, wait, no, make it smaller" must not become "make
-///                  it bigger. Make it smaller.")
-///       spelled    "capital"/"cap" before a spelled letter or an all-caps word
-///       instead    "instead" after a take-back in the same sentence
-///   * no more than half of the input's non-filler words may go outside
-///     take-backs, and no more than 80% in all.
-///
-/// Any added or substituted word rejects the output: the caller keeps the
-/// input.
 public enum IntentChecker {
     public struct Verdict: Equatable, Sendable {
         public let ok: Bool
-        /// Why it was rejected, empty when it was not.
         public let reason: String
-        /// What was deleted, by class, for the record.
         public let edits: [Edit]
         public let listItems: Int
     }
@@ -83,7 +22,6 @@ public enum IntentChecker {
         }
         let words = I.map(\.w)
         let dset = Set(deleted)
-        // Separators: "." only where a file, domain, version or path is plausible.
         for match in matches {
             let (i, j) = (match.i, match.j)
             if O[j].sep, O[j].w == ".", !I[i].sep {
@@ -99,8 +37,6 @@ public enum IntentChecker {
                 return Verdict(ok: false, reason: "separator with nothing after it", edits: [], listItems: 0)
             }
         }
-        // A written token holding a separator must not also hold a spoken
-        // separator word ("Lodestar_dot_log").
         var byRaw: [Int: [Piece]] = [:]
         for p in O { byRaw[p.raw, default: []].append(p) }
         if byRaw.values.contains(where: { ps in
@@ -108,12 +44,10 @@ public enum IntentChecker {
         }) {
             return Verdict(ok: false, reason: "separator word left inside a written token", edits: [], listItems: 0)
         }
-        // List layout.
         if markers >= 2, I.filter({ enumStrong.contains($0.w) }).count < 2 {
             return Verdict(ok: false, reason: "list layout without a dictated list", edits: [], listItems: 0)
         }
         let listMode = markers >= 2
-        // Deleted runs; a gap of free hyphens does not break one.
         var runs: [[Int]] = []
         var cur: [Int] = []
         for i in deleted.sorted() {
@@ -135,8 +69,6 @@ public enum IntentChecker {
             }
             edits += got
         }
-        // A cap on what goes outside take-backs, which may replace most of a
-        // short text.
         let loose = edits.filter { !["takeback", "cue", "filler"].contains($0.kind) }
             .flatMap(\.words).filter { !fillers.contains($0) }.count
         let every = edits.flatMap(\.words).filter { !fillers.contains($0) }.count
@@ -147,13 +79,10 @@ public enum IntentChecker {
         return Verdict(ok: true, reason: "", edits: edits, listItems: markers)
     }
 
-    // MARK: - Words
-
     static let fillers: Set<String> = ["um", "uh", "uhm", "umm", "uhh", "erm", "er", "ah", "hmm", "hm", "mm", "mhm", "eh"]
     static let discourseStart: Set<String> = ["so", "well", "okay", "ok", "oh", "yeah", "alright"]
     static let discourseComma: Set<String> = ["like"]
     static let conjunctions: Set<String> = ["and", "or", "but"]
-    /// Take-back cues, as words after tokenizing (lowercase, numbers as digits).
     static let strongCues: [[String]] = [
         ["no", "wait"], ["wait", "no"], ["wait", "wait"], ["no", "no"], ["i", "mean"], ["i", "meant"],
         ["sorry"], ["or", "rather"], ["rather"], ["i", "didn't", "mean"], ["didn't", "mean"],
@@ -177,7 +106,6 @@ public enum IntentChecker {
         "+": ["plus"], "@": ["at"], "~": ["tilde"], ":": ["colon"],
     ]
     static let spokenSeps: Set<String> = sepWords.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-    /// A hyphen may join words nobody said "dash" between; "_" must be spoken.
     static let optionalSeps: Set<String> = ["-"]
     static let units: [String: Int] = Dictionary(uniqueKeysWithValues:
         "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen"
@@ -192,7 +120,6 @@ public enum IntentChecker {
         "sixteenth": "sixteen", "seventeenth": "seventeen", "eighteenth": "eighteen", "nineteenth": "nineteen",
         "twentieth": "twenty", "thirtieth": "thirty",
     ]
-    /// Words a take-back may carry after its cue: "I didn't mean him", "actually let's".
     static let afterCue: Set<String> = ["him", "her", "it", "them", "that", "this", "those", "these", "one", "let's",
                                         "lets", "i", "we", "said", "say", "meant", "mean", "to", "use"]
     static let function = Set("""
@@ -201,25 +128,16 @@ public enum IntentChecker {
         """.split(whereSeparator: \.isWhitespace).map(String.init))
     static let midclauseCues: [[String]] = [["i", "mean"], ["no", "wait"], ["wait", "no"], ["sorry"], ["or", "rather"],
                                             ["actually", "no"], ["no", "actually"]]
-    /// "not what I meant": talk about meaning.
     static let metaBefore: Set<String> = ["what", "you", "they", "he", "she", "that's", "not"]
 
-    // MARK: - Tokens
-
     struct Piece {
-        /// Lowercased word, digits for numbers, or the separator character.
         var w: String
-        /// A separator character inside a token.
         var sep = false
-        /// A separator that may stand for no spoken word ("-").
         var optional = false
-        /// Index of the whitespace token it came from.
         var raw = 0
-        /// First piece of a sentence.
         var start = false
         var commaBefore = false
         var commaAfter = false
-        /// Written in capitals in the input: a spelled word the recognizer joined.
         var caps = false
     }
 
@@ -251,16 +169,14 @@ public enum IntentChecker {
         re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }
     }
 
-    /// A token's core, outer punctuation gone, as words and separators.
     private static func splitCore(_ core: String) -> [(String, Bool)] {
         var s = core.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
         s = replace(meridiem, in: s, with: "$1m")
-        if firstMatch(initials, in: s) != nil { s = s.replacingOccurrences(of: ".", with: "") }   // U.S. -> US
+        if firstMatch(initials, in: s) != nil { s = s.replacingOccurrences(of: ".", with: "") }
         s = s.replacingOccurrences(of: "&", with: " and ").replacingOccurrences(of: "%", with: " percent ")
         var out: [(String, Bit)] = []
         let separators: Set<Character> = [".", "/", "_", "-", "+", "@", "~", ":"]
         for part in s.split(whereSeparator: \.isWhitespace) {
-            // re.split with a capturing group: text, separator, text, ...
             var bits: [String] = []
             var text = ""
             for c in part {
@@ -278,8 +194,8 @@ public enum IntentChecker {
                     let prev = k > 0 ? bits[k - 1] : ""
                     let next = k + 1 < bits.count ? bits[k + 1] : ""
                     let between = (prev.last.map(isDigit) ?? false) && (next.first.map(isDigit) ?? false)
-                    if b == ".", between { out.append((".", .numdot)); continue }   // 0.39 stays one number
-                    if b == ":", between { continue }                               // 10:30 -> 10 30
+                    if b == ".", between { out.append((".", .numdot)); continue }
+                    if b == ":", between { continue }
                     out.append((b, .sep))
                     continue
                 }
@@ -289,7 +205,6 @@ public enum IntentChecker {
                 }
             }
         }
-        // Glue digit.digit back together.
         var glued: [(String, Bit)] = []
         for t in out {
             if let last = glued.last, t.1 == .numdot || last.1 == .numdot {
@@ -301,7 +216,6 @@ public enum IntentChecker {
         return glued.map { ($0.0, $0.1 == .sep) }
     }
 
-    /// Number words to digits, and "X point Y" to "X.Y", on plain pieces.
     private static func numbers(_ pieces: [Piece]) -> [Piece] {
         var out: [Piece] = []
         var i = 0
@@ -357,8 +271,6 @@ public enum IntentChecker {
         return merged
     }
 
-    /// The pieces of a text, and on the output side the list markers taken
-    /// off line starts and counted.
     static func tokenize(_ text: String, output: Bool = false) -> ([Piece], Int) {
         var markers = 0
         var raws: [(String, Bool)] = []
@@ -383,7 +295,6 @@ public enum IntentChecker {
                 tail = String(core[m.lowerBound...])
                 core = String(core[..<m.lowerBound])
             }
-            // A token that was only punctuation (", --").
             if core.isEmpty {
                 if tail.contains(",") || tail.contains(";") { prevComma = true }
                 if firstMatch(sentenceStop, in: tail) != nil { prevEnd = "." }
@@ -412,24 +323,17 @@ public enum IntentChecker {
         return (numbers(pieces), markers)
     }
 
-    // MARK: - Alignment
-
     struct Match { let i: Int, di: Int, j: Int, dj: Int }
 
-    /// Deletion-only alignment of the output's pieces onto the input's,
-    /// where a group of output words may match a group of input words with
-    /// the same letters. The input pieces deleted, or nil when an output
-    /// piece has no source.
     static func align(_ I: [Piece], _ O: [Piece]) -> (deleted: [Int], matches: [Match])? {
         let n = I.count, m = O.count
         let inf = Int.max / 4
         let width = m + 1
         var dp = [Int](repeating: inf, count: (n + 1) * width)
-        var back = [(Int, Int, Int)](repeating: (0, 0, 0), count: (n + 1) * width)   // kind 0 none, 1 del, 2 skip, 3 match
+        var back = [(Int, Int, Int)](repeating: (0, 0, 0), count: (n + 1) * width)
         dp[n * width + m] = 0
         let outLetters = O.map { $0.w.replacingOccurrences(of: "'", with: "") }
         let inLetters = I.map { $0.w.replacingOccurrences(of: "'", with: "") }
-        // Lengths as the original counts them, in code points.
         let outLength = outLetters.map(\.unicodeScalars.count)
         let inLength = inLetters.map(\.unicodeScalars.count)
         for i in stride(from: n, through: 0, by: -1) {
@@ -437,20 +341,16 @@ public enum IntentChecker {
                 if i == n, j == m { continue }
                 var best = inf
                 var how = (0, 0, 0)
-                // Delete an input piece; deletion wins ties, so earlier copies go.
                 if i < n {
                     let c = dp[(i + 1) * width + j] + (I[i].sep && I[i].optional ? 0 : 1)
                     if c < best { best = c; how = (1, 1, 0) }
                 }
-                // An optional output separator stands for no spoken word.
                 if j < m, O[j].sep, O[j].optional {
                     let c = dp[i * width + j + 1]
                     if c < best { best = c; how = (2, 0, 1) }
                 }
                 if i < n, j < m {
                     if O[j].sep || I[i].sep {
-                        // Separators: character to character, or character to
-                        // its spoken word, either side.
                         let ok = (O[j].sep && I[i].sep && O[j].w == I[i].w)
                             || (O[j].sep && !I[i].sep && (sepWords[O[j].w]?.contains(I[i].w) ?? false))
                             || (I[i].sep && !O[j].sep && (sepWords[I[i].w]?.contains(O[j].w) ?? false))
@@ -458,7 +358,6 @@ public enum IntentChecker {
                             best = dp[(i + 1) * width + j + 1]; how = (3, 1, 1)
                         }
                     } else {
-                        // Groups with the same letters.
                         var ostr = "", olen = 0
                         for a in 1...4 {
                             if j + a > m || O[j + a - 1].sep { break }
@@ -468,7 +367,7 @@ public enum IntentChecker {
                             for b in 1..<24 {
                                 if i + b > n { break }
                                 if I[i + b - 1].sep {
-                                    if I[i + b - 1].optional, b > 1 { continue }   // spelled with hyphens: C-O-N-T-R-O-L
+                                    if I[i + b - 1].optional, b > 1 { continue }
                                     break
                                 }
                                 istr += inLetters[i + b - 1]
@@ -499,9 +398,6 @@ public enum IntentChecker {
         return (deleted, matches)
     }
 
-    // MARK: - Deleted runs
-
-    /// A run is fine whole, or as two adjacent fine runs ("so | the thing").
     private static func classifySplit(_ run: [Int], _ I: [Piece], _ words: [String], _ dset: Set<Int>,
                                       _ listMode: Bool, _ takebacks: inout [Int]) -> [Edit]? {
         let ws = run.map { words[$0] }
@@ -539,12 +435,10 @@ public enum IntentChecker {
         let n = I.count
         let first = run[0], last = run[run.count - 1]
         let next = ((last + 1)..<max(last + 1, n)).first { !dset.contains($0) && !I[$0].sep }
-        // Spelled letters: "capital" before a single letter.
         if core.allSatisfy({ ["capital", "cap", "uppercase"].contains($0) }), let next,
            words[next].unicodeScalars.count == 1 || I[next].caps {
             return "spelled"
         }
-        // Discourse markers.
         if core.count == 1 {
             let w = core[0]
             let k = run[ws.firstIndex(of: w)!]
@@ -560,42 +454,30 @@ public enum IntentChecker {
         }
         if core == ["you", "know"], I[run[0]].commaBefore || I[run[run.count - 1]].commaAfter { return "discourse" }
         if core.count == 2, discourseStart.contains(core[0]), discourseComma.contains(core[1]) { return "discourse" }
-        // List enumerators.
         if listMode, core.allSatisfy({ enumerators.contains($0) }) { return "list" }
-        // "instead" after a take-back in this sentence.
         if core == ["instead"] {
             let s = sentence(of: I, first)
             if takebacks.contains(where: { s <= $0 && $0 < first }) { return "instead" }
         }
-        // A cue alone is never deleted at a boundary: "make it bigger, wait,
-        // no, make it smaller" would say both things and lose the sign that
-        // one was withdrawn. Mid-clause, with no break before it ("for I mean
-        // Tuesday"), its reparandum is already gone and the cue may go too.
         if next != nil, !I[first].start, !I[first].commaBefore, first == 0 || !I[first - 1].commaAfter,
            midclauseCues.contains(core), first == 0 || !metaBefore.contains(words[first - 1]) {
             return "cue"
         }
-        // Take-back: the run ends in a cue (<= 3 words after it), a repair follows.
         if let next {
             for k in 0..<ws.count {
                 for (group, limit) in [(0, 30), (1, 8), (2, 8)] {
                     let cues = group == 0 ? scratchCues : group == 1 ? strongCues : weakCues
                     let length = cue(at: k, in: ws, cues)
                     if length == 0 { continue }
-                    if k > 0, metaBefore.contains(ws[k - 1]) { continue }   // "not what I meant", "you mean"
+                    if k > 0, metaBefore.contains(ws[k - 1]) { continue }
                     let after = ws[(k + length)...].filter { !fillers.contains($0) }
                     let before = ws[..<k].filter { !fillers.contains($0) }
-                    // Words the run carries after its cue: a pronoun ("I didn't
-                    // mean him"), or the repair re-saying words kept just before
-                    // the run.
                     let keptBefore = Set((max(0, first - 8)..<first).filter { !dset.contains($0) }.map { words[$0] })
                     if after.count > 3 || after.contains(where: { !afterCue.contains($0) && !keptBefore.contains($0) })
                         || before.isEmpty || before.count > limit {
                         continue
                     }
                     if group != 0 {
-                        // The repair echoes the words it replaces, or replaces a
-                        // short phrase with no function word inside it.
                         let keptAfter = ((last + 1)..<max(last + 1, n)).filter { !dset.contains($0) && !I[$0].sep }
                             .prefix(3).map { words[$0] }
                         let echo = !Set(before).isDisjoint(with: keptAfter)
@@ -603,8 +485,6 @@ public enum IntentChecker {
                         if !(echo || short) { continue }
                     }
                     if group == 2 {
-                        // A weak cue needs the repair to echo the reparandum
-                        // within the next 6 kept words, or the run restarts.
                         let keptAfter = ((last + 1)..<max(last + 1, min(n, last + 12))).filter { !dset.contains($0) }
                             .prefix(6).map { words[$0] }
                         if Set(before).isDisjoint(with: keptAfter), words[next] != ws[0] { continue }
@@ -615,11 +495,8 @@ public enum IntentChecker {
             }
         }
         if !Set(core).isDisjoint(with: spokenSeps) { return nil }
-        // Restart: a short abandoned start begun again. An exact repeat needs
-        // nothing more; a start that changes after its first word must be at
-        // most two words and end at an audible break.
         if core.contains(where: { $0.unicodeScalars.count == 1 && $0.allSatisfy(\.isLetter) && $0 != "a" && $0 != "i" }) {
-            return nil   // spelled letters are never stutters ("S E E N")
+            return nil
         }
         if let next, core.count <= 4, Set(core).isDisjoint(with: conjunctions) {
             let keptAfter = (next..<n).filter { !dset.contains($0) && !I[$0].sep }.prefix(core.count).map { words[$0] }
@@ -629,7 +506,6 @@ public enum IntentChecker {
             if core.count <= 2, words[next] == core[0], pause { return "restart" }
             if core.count >= 2, Array(keptAfter.prefix(2)) == Array(core.prefix(2)), pause { return "restart" }
         }
-        // A stutter of the word just before the run ("keeps keeps").
         if let prev = stride(from: first - 1, through: 0, by: -1).first(where: { !dset.contains($0) && !I[$0].sep }),
            core.count <= 3 {
             let from = prev - core.count + 1

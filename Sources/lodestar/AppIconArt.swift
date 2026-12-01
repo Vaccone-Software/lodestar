@@ -3,19 +3,9 @@ import AppKit
 import LodestarCore
 #endif
 
-/// The app's icon, in the language the rest of Lodestar speaks: the mark
-/// in the accent, floating on its own soft, warm shadow over a flat plate
-/// of the palette in force, Slip at night and clay by day, with a hairline
-/// edge. No gradient, no sheen, no wash: objects in one light.
-///
-/// One drawing for every icon: the running app's (which follows the
-/// appearance), and the files `make-icon.sh` writes for the
-/// bundle and the site, compiled beside `Mark.swift`.
 enum AppIconArt {
     enum Ground { case night, clay }
 
-    /// Each palette's plate: its pane, its hairline edge, and the colour
-    /// and weight of the shadow the mark casts on it.
     static func plate(_ ground: Ground) -> (fill: Mark.RGB, edge: (Mark.RGB, Double), shadow: (Mark.RGB, Double)) {
         switch ground {
         case .night:
@@ -33,8 +23,6 @@ enum AppIconArt {
         NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: alpha)
     }
 
-    /// The icon on macOS's grid: the plate inset on the 1024 canvas, the
-    /// mark a little above its middle.
     static func image(canvas: CGFloat, ground: Ground, accent: Mark.RGB) -> NSImage {
         NSImage(size: NSSize(width: canvas, height: canvas), flipped: false) { _ in
             let scale = canvas / 1024
@@ -54,9 +42,6 @@ enum AppIconArt {
         }
     }
 
-    /// The mark alone, full bleed on a 1024 canvas with nothing behind it:
-    /// the one layer of the bundle's icon, which macOS sets on the plate
-    /// of whichever appearance is in force. Its shadow is its own.
     static func star(canvas: CGFloat, accent: Mark.RGB) -> NSImage {
         NSImage(size: NSSize(width: canvas, height: canvas), flipped: false) { _ in
             let scale = canvas / 1024
@@ -66,8 +51,6 @@ enum AppIconArt {
         }
     }
 
-    /// The faces, lit as the mark is everywhere, cast as one piece onto
-    /// what is beneath with one long soft shadow.
     static func drawStar(center: CGPoint, radius: CGFloat, accent: Mark.RGB,
                          shadow: (Mark.RGB, Double), scale: CGFloat) {
         NSGraphicsContext.current?.saveGraphicsState()
@@ -97,8 +80,6 @@ enum AppIconArt {
         NSGraphicsContext.current?.restoreGraphicsState()
     }
 
-    /// The running app's icon for the appearance in force, the mark in
-    /// the accent (International Orange).
     static func current(dark: Bool, accent: NSColor) -> NSImage {
         let rgb = accent.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 1, green: 0.31, blue: 0, alpha: 1)
         return image(canvas: 1024, ground: dark ? .night : .clay,

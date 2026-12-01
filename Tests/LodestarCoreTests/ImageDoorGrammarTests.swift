@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The image door and the save band as the grammar sees them: `E` on an
-/// image card opens it large above the strip, `esc` and `⏎` step back,
-/// `S` goes on to a name for the file, and every way out of either
-/// returns to the strip or takes it down — never a paste.
 final class ImageDoorGrammarTests: XCTestCase {
     private var core = EngineCore()
     private var world = WorldStub()
@@ -35,8 +31,6 @@ final class ImageDoorGrammarTests: XCTestCase {
         openPanel(searching: searching)
         _ = press("e")
     }
-
-    // MARK: - The door
 
     func testEOnAnImageOpensTheImageDoorNotTheDraft() {
         openPanel()
@@ -154,8 +148,6 @@ final class ImageDoorGrammarTests: XCTestCase {
         core.doorClosed()
         XCTAssertEqual(core.state, .paste(searching: true))
     }
-
-    // MARK: - The save band
 
     func testSOnTheCardOpensTheSaveBand() {
         openPanel()

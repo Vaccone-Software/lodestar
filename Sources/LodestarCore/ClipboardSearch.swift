@@ -1,38 +1,11 @@
 import Foundation
 
-/// What a strip search reads of each clip, folded once and kept, so that a
-/// keystroke only compares bytes.
-///
-/// The search had been folding case on every keystroke: Foundation's
-/// case-insensitive `range(of:)` folds the whole preview by Unicode rules
-/// each time it looks, and the fuzzy tier built an array of characters
-/// from every preview that survived the gate. Over a real history of 2,780
-/// clips (832 thousand characters) a two-letter query cost about 120 ms,
-/// 88 of them in that one call. Here each clip is folded the first time it
-/// is searched — ASCII capitals to lowercase, every other byte as it is —
-/// and every stage of a query in ASCII (nearly every query typed) runs on
-/// those bytes: the in-order gate, the literal hit by `memmem`, and the
-/// letters-in-order score. A query outside ASCII keeps the Unicode path,
-/// which folds what bytes cannot.
-///
-/// A clip's key is found by its id and kept while its text is the same,
-/// so a clip edited in the door is folded again, and keys for clips the
-/// history has dropped are cleared as the cache outgrows the history.
 public final class ClipboardSearchIndex {
     struct Key {
         let preview: String
-        /// The preview's bytes, ASCII capitals folded. The bytes as copied
-        /// are read from the preview itself when the letters-in-order
-        /// score wants a capital, so the index holds one copy, not two:
-        /// a full history is twenty megabytes of text.
         let folded: [UInt8]
         let ascii: Bool
-        /// A color's name, folded: a search for "orange" finds the orange
-        /// that was copied as a hex.
         let name: [UInt8]?
-        /// A card of files' words beyond its text (`Clipboard.searchTerms`),
-        /// and the facts they were made from: the facts arrive a beat after
-        /// the card, so the key is made again when they do.
         let files: [UInt8]?
         let facts: [Clipboard.FileFact]?
     }
@@ -63,9 +36,6 @@ public final class ClipboardSearchIndex {
         search(recents: Clipboard.recents(clips), query: query)
     }
 
-    /// The same search over clips already known to hold no keepsake, for
-    /// a caller that has the recents in hand and would otherwise have them
-    /// filtered out of the history again at every keystroke.
     public func search(recents: [Clipboard.Clip], query: String) -> [Clipboard.Clip] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return recents }
@@ -83,9 +53,6 @@ public final class ClipboardSearchIndex {
             .map(\.0)
     }
 
-    /// `Clipboard.relevance(of:to:)` on the folded bytes, with the same
-    /// scores: a literal hit by its position, the page it came from and a
-    /// color's name under every literal hit, letters in order under those.
     func relevance(of clip: Clipboard.Clip, to needle: [UInt8], needle text: String) -> Double? {
         let key = key(for: clip)
         var score = Self.textRelevance(key, needle)
@@ -108,9 +75,6 @@ public final class ClipboardSearchIndex {
         return lettersInOrder(needle, key)
     }
 
-    /// The literal hit's place in characters, as the scorer has always
-    /// counted it: the byte offset itself for ASCII text, which is nearly
-    /// all of it.
     private static func characterPosition(_ offset: Int, in key: Key) -> Int {
         if key.ascii { return offset }
         let preview = key.preview
@@ -118,9 +82,6 @@ public final class ClipboardSearchIndex {
         return preview.distance(from: preview.startIndex, to: index)
     }
 
-    /// `Fuzzy.score` with no length penalty, walked over bytes: the same
-    /// gains, for the start, for a word's start after a space, dash, dot or
-    /// underscore, for a capital after a lowercase letter, and for a run.
     static func lettersInOrder(_ needle: [UInt8], _ key: Key) -> Double? {
         var preview = key.preview
         if let score = preview.utf8.withContiguousStorageIfAvailable({ lettersInOrder(needle, key.folded, $0) }) {
@@ -155,9 +116,6 @@ public final class ClipboardSearchIndex {
         return score
     }
 
-    /// Each of the needle's bytes found after the last by `memchr`, which
-    /// skips to the next occurrence at the speed of memory: the gate that
-    /// turns away most of the history reads it once, fast in any build.
     private static func containsInOrder(_ needle: [UInt8], in hay: [UInt8]) -> Bool {
         hay.withUnsafeBufferPointer { (buffer: UnsafeBufferPointer<UInt8>) -> Bool in
             guard let start = buffer.baseAddress else { return false }
@@ -171,7 +129,6 @@ public final class ClipboardSearchIndex {
         }
     }
 
-    /// The first place `needle` stands in `hay`, by the C library's search.
     static func find(_ needle: [UInt8], in hay: [UInt8]) -> Int? {
         guard !needle.isEmpty, hay.count >= needle.count else { return nil }
         return hay.withUnsafeBytes { h in

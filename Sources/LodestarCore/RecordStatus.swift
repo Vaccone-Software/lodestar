@@ -1,36 +1,23 @@
 import Foundation
 import StoicStore
 
-/// What `lodestar diagnose` and Settings say about the sealed records: the
-/// state of each key, how much is sealed, how much is still plaintext and
-/// being migrated, and whether everything that is sealed opens. Counts and
-/// words only, never a path inside a record or a byte of content.
 public enum RecordStatus {
     public struct Report: Equatable {
         public enum Key: Equatable {
-            /// The ring is held (or can be read) and works.
             case ready
-            /// Nothing is sealed yet and no ring has been needed.
             case none
             case paused(String)
-            /// No ring, sealed files need it. For the health record: refused until the person starts a new one.
             case lost
         }
 
         public var key: Key
-        /// Days (health) or log months and files (logbook) that are sealed.
         public var sealedFiles: Int
-        /// Plaintext files an earlier build left, not yet sealed.
         public var plaintextFiles: Int
-        /// Sealed values that did not open when checked (-1 when not checked).
         public var unreadable: Int
-        /// A folder where unreadable files were moved aside, if one is there.
         public var movedAside: [String]
         public var days: Int?
     }
 
-    /// The health record's report. `verify` opens everything sealed (the
-    /// whole record is read: seconds for years of it).
     public static func health(vault: Vault, directory: URL, verify: Bool = true,
                               fileSystem: any FileSystem = PosixFileSystem()) -> Report {
         let ring = vault.ring(.health)
@@ -81,8 +68,6 @@ public enum RecordStatus {
                       movedAside: movedAside("logbook-unreadable-", in: directory, fileSystem: fileSystem), days: nil)
     }
 
-    /// The state file's report (breaths, parked windows, frecency). Which of
-    /// those it holds is `StateStore.read`'s to say; this is the key and the files.
     public static func state(vault: Vault, directory: URL, fileSystem: any FileSystem = PosixFileSystem()) -> Report {
         let ring = vault.ring(.state)
         let sealed = RecordFiles.sealed(of: .state, in: directory.path, fileSystem: fileSystem)
@@ -99,7 +84,6 @@ public enum RecordStatus {
         case .paused(let why): return .paused(why.words)
         case .keyLost: return .lost
         case .unopened:
-            // Not yet settled (a command-line process): ask, read-only.
             if ring.existing() != nil { return .ready }
             switch ring.availability {
             case .paused(let why): return .paused(why.words)
@@ -127,9 +111,6 @@ public enum RecordStatus {
         RecordFiles.names(in: directory.path, fileSystem: fileSystem).filter { $0.hasPrefix(prefix) }.sorted()
     }
 
-    // MARK: - Words
-
-    /// The lines `diagnose` prints for the health record.
     public static func healthLines(_ report: Report) -> [String] {
         var lines: [String] = []
         let unit = report.days.map { "\($0) day\($0 == 1 ? "" : "s")" } ?? "\(report.sealedFiles) files"
@@ -150,7 +131,6 @@ public enum RecordStatus {
         return lines
     }
 
-    /// The lines `diagnose` prints under the state's own line.
     public static func stateLines(_ report: Report) -> [String] {
         var lines: [String] = []
         switch report.key {
@@ -188,28 +168,18 @@ public enum RecordStatus {
     }
 }
 
-// MARK: - The clipboard history
-
 extension RecordStatus {
     public struct ClipboardReport: Equatable {
         public var key: Report.Key
-        /// Clips the sealed index holds (nil when it could not be read).
         public var clips: Int?
-        /// Sealed values (and records) that did not open when checked.
         public var unreadable: Int
-        /// Files an older build wrote in the clear that are still there.
         public var plaintextFiles: Int
-        /// A migration was cut short: its folder is still there.
         public var migrationInterrupted: Bool
-        /// `clipboard-unreadable-*` folders: history moved aside because its key was gone or it was damaged.
         public var movedAside: [String]
-        /// An index an older build could not decode, set aside, with the files beside it.
         public var quarantined: [String]
         public var blobs: Int
     }
 
-    /// The clipboard history's report. Read-only: a report never makes a key,
-    /// moves a file or opens a journal for writing.
     public static func clipboard(vault: Vault, root: URL, fileSystem: any FileSystem = PosixFileSystem()) -> ClipboardReport {
         let ring = vault.ring(.clipboard)
         let files = ClipboardFiles(root: root)

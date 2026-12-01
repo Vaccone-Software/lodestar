@@ -2,29 +2,14 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// The health record as rows for analysis (`lodestar health`): periods
-/// described with the same read-time views the printout uses, and the
-/// record's own events one per row, every row saying how it was measured
-/// (`HealthMeasurement`). A period is never summed across a change in
-/// measurement; it is cut there, and each piece says so. What was not
-/// measured is null, never zero.
-///
-/// Times are Unix seconds, as the record keeps them; days are health days,
-/// from four in the morning (`DayFile`).
 public enum HealthQuery {
-    /// Bumped when a row's shape changes in a way a reader must know.
     public static let schema = 1
 
     public enum Grain: String, CaseIterable, Sendable {
         case summary, day, week, month
         case pulse, window, bout, blind, voice, click, era
-        /// The raw press record: hand, finger, kind and timing of every
-        /// press. Not key identity, but a partial transcript (DESIGN, the
-        /// health pulse), so it is only ever read when asked for by name
-        /// and by flag.
         case press
 
-        /// The event kind behind a one-event-per-row grain.
         var eventKind: ObservationEvent.Kind? {
             switch self {
             case .pulse: .pulse
@@ -38,7 +23,6 @@ public enum HealthQuery {
         }
     }
 
-    /// Which health days to read, both ends inclusive; nil is open.
     public struct Days: Equatable, Sendable {
         public var since: String?
         public var until: String?
@@ -48,8 +32,6 @@ public enum HealthQuery {
             self.until = until
         }
 
-        /// Whether `text` names a real day, written YYYY-MM-DD: a month 13
-        /// is refused, not rolled into the next year.
         public static func isDay(_ text: String, calendar: Calendar) -> Bool {
             guard text.count == 10, let start = DayFile.dayStart(of: text, calendar: calendar) else { return false }
             return DayFile.day(of: start, calendar: calendar) == text
@@ -67,9 +49,6 @@ public enum HealthQuery {
         }
     }
 
-    // MARK: - Rows
-
-    /// The first line of every answer: what was read and how to read it.
     public struct Header: Encodable {
         public let row = "header"
         public let schema = HealthQuery.schema
@@ -77,13 +56,8 @@ public enum HealthQuery {
         @Nullable public var since: String? = nil
         @Nullable public var until: String? = nil
         public var timeZone: String
-        /// Files that did not open. Nonempty: the rows are not the whole record.
         public var problems: [String]
-        /// Each change in anything a period reads, oldest first, with the
-        /// build that began it (the `era` grain has every build).
         public var measurements: [Stretch]
-        /// Each keyboard's report interval in microseconds, or "unknown":
-        /// holds from it are quantised to this grain.
         public var reportIntervals: [String: ReportInterval]
 
         public struct Stretch: Encodable {
@@ -92,9 +66,6 @@ public enum HealthQuery {
         }
     }
 
-    /// The last line of every answer: how many rows came before it, and
-    /// everything that did not open, found before the header or after it.
-    /// An answer without one was cut short.
     public struct Trailer: Encodable {
         public let row = "end"
         public var rows: Int
@@ -106,15 +77,12 @@ public enum HealthQuery {
         }
     }
 
-    /// One period: a day, a week, a month, or the whole span, or the part of
-    /// one on one side of a change in measurement (`split`).
     public struct Period: Encodable {
         public var row: String
         public var firstDay: String
         public var lastDay: String
         public var start: Date
         public var end: Date
-        /// The period was cut by a change in measurement: this row is a part of it.
         public var split: Bool
         public var measurement: HealthMeasurement.Period
         public var builds: [String]
@@ -126,10 +94,6 @@ public enum HealthQuery {
         @Nullable public var rhythm: Rhythm? = nil
         @Nullable public var pointer: Pointer? = nil
         @Nullable public var voice: Voice? = nil
-        /// Seconds unseen by kind, in the part of the period whose builds
-        /// recorded blind spans (`measurement.recorded.blindSpans`). Null when
-        /// none did: an unseen hour then looks like a quiet one, so it is
-        /// unknown, never zero.
         @Nullable public var blind: [String: Double]? = nil
         @Nullable public var quality: Quality? = nil
     }
@@ -138,19 +102,15 @@ public enum HealthQuery {
         public var keys: Int
         public var backspaces: Int
         @Nullable public var correctionRate: Double? = nil
-        /// Backspaces by the run they came in: single, two to four, five or more.
         public var backspaceRunKeys: [Int]
         public var activeMinutes: Int
         public var longestStretchMinutes: Int
-        /// Gaps under the two-second motor ceiling.
         @Nullable public var interKeyMeanMs: Double? = nil
         @Nullable public var interKeySDMs: Double? = nil
         @Nullable public var interKeyMedianMs: Double? = nil
-        /// Gaps past the ceiling, inside a bout.
         public var pauses: Int
         @Nullable public var pauseMeanSeconds: Double? = nil
         @Nullable public var pauseShare: Double? = nil
-        /// Last key to the first backspace of a run.
         @Nullable public var fixMeanMs: Double? = nil
         public var minutesByHour: [Int]
     }
@@ -160,11 +120,9 @@ public enum HealthQuery {
         @Nullable public var meanMs: Double? = nil
         @Nullable public var sdMs: Double? = nil
         @Nullable public var cv: Double? = nil
-        /// Read off the pulse histogram, to its bin (four to an octave).
         @Nullable public var p10Ms: Double? = nil
         @Nullable public var medianMs: Double? = nil
         @Nullable public var p90Ms: Double? = nil
-        /// Holds per keystroke counted, in pulses that carry holds at all.
         @Nullable public var coverage: Double? = nil
     }
 
@@ -178,7 +136,6 @@ public enum HealthQuery {
         @Nullable public var vIQRMedian: Double? = nil
         @Nullable public var vOutMedian: Double? = nil
         @Nullable public var overlapShare: Double? = nil
-        /// Left hand minus right, median of the windows'.
         @Nullable public var asymmetryMedianMs: Double? = nil
     }
 
@@ -191,9 +148,6 @@ public enum HealthQuery {
         public var holdDrift: Drift
     }
 
-    /// Change per hour into a bout, fitted within bouts, with its error and
-    /// no verdict: a row is one test among many, and whether a slope is real
-    /// is the reader's question, asked across rows.
     public struct Drift: Encodable {
         @Nullable public var perHour: Double? = nil
         @Nullable public var standardError: Double? = nil
@@ -206,7 +160,6 @@ public enum HealthQuery {
         }
     }
 
-    /// The actigraphy measures, on two or more active days.
     public struct Rhythm: Encodable {
         @Nullable public var interdailyStability: Double? = nil
         @Nullable public var intradailyVariability: Double? = nil
@@ -223,7 +176,6 @@ public enum HealthQuery {
 
     public struct Pointer: Encodable {
         public var clicks: Int
-        /// From the pulses: null in a period that has click events but none.
         @Nullable public var clicksPosted: Int? = nil
         public var scrolls: Int
         public var scrollSeconds: Double
@@ -242,7 +194,6 @@ public enum HealthQuery {
         @Nullable public var dragSeconds: Double? = nil
     }
 
-    /// Medians across the period's spoken drafts.
     public struct Voice: Encodable {
         public var drafts: Int
         @Nullable public var f0Hz: Double? = nil
@@ -250,21 +201,15 @@ public enum HealthQuery {
         @Nullable public var shimmer: Double? = nil
         @Nullable public var hnrDb: Double? = nil
         @Nullable public var wordsPerSecond: Double? = nil
-        /// Drafts by the microphone they were spoken into: a headset's codec
-        /// alone moves jitter, shimmer and harmonics, so a change of mic can
-        /// read as a change of voice.
         public var mics: [String: Int]
     }
 
     public struct Quality: Encodable {
-        /// How late the tap ran behind the event stamps.
         @Nullable public var tapLateMs: Double? = nil
         public var tapResets: Int
-        /// The keyboards the pulses name, with each one's report interval.
         public var keyboards: [String: ReportInterval]
     }
 
-    /// One of the record's events as it was stored.
     public struct Event: Encodable {
         public var row: String
         public var day: String
@@ -272,7 +217,6 @@ public enum HealthQuery {
         public var event: ObservationEvent
     }
 
-    /// One bout of continuous work.
     public struct BoutRow: Encodable {
         public let row = "bout"
         public var day: String
@@ -282,18 +226,14 @@ public enum HealthQuery {
         public var keys: Int
         @Nullable public var correctionRate: Double? = nil
         @Nullable public var holdMeanMs: Double? = nil
-        /// It began before this row: the record, `--since` or a change in
-        /// measurement cut it, and `minutes` counts only this row's part.
         public var joined: Bool
         public var measurement: HealthMeasurement.Period
     }
 
-    /// One raw press. No key identity: the hand, the finger and the class.
     public struct Press: Encodable {
         public let row = "press"
         public var day: String
         public var down: Date
-        /// Null: no release was seen (stranded past five seconds, or the tap reset).
         @Nullable public var holdMs: Double? = nil
         public var hand: String
         public var finger: String
@@ -307,10 +247,7 @@ public enum HealthQuery {
         public var armed: Bool
         public var modifiers: [String]
         public var struck: Int
-        /// 91 the built-in keyboard, 40 an external one: the reliable field
-        /// where `keyboard` was decided by the lid.
         public var keyboardType: Int
-        /// The roster id the press was charged to; null when nobody could say.
         @Nullable public var keyboard: String? = nil
         public var lid: Bool
         public var measurement: HealthMeasurement
@@ -340,8 +277,6 @@ public enum HealthQuery {
         }
     }
 
-    // MARK: - Building
-
     public static func header(grain: Grain, days: Days, timeline: HealthMeasurement.Timeline,
                               problems: [String], calendar: Calendar) -> Header {
         Header(grain: grain.rawValue, since: days.since, until: days.until,
@@ -353,7 +288,6 @@ public enum HealthQuery {
                reportIntervals: timeline.intervals)
     }
 
-    /// One row per event of the grain's kind, in time order.
     public static func events(_ grain: Grain, events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
                               days: Days, calendar: Calendar) -> [Event] {
         guard let kind = grain.eventKind else { return [] }
@@ -365,7 +299,6 @@ public enum HealthQuery {
         }
     }
 
-    /// The bouts, cut where the measurement changed.
     public static func bouts(events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
                              days: Days, calendar: Calendar) -> [BoutRow] {
         let (from, to) = days.bounds(calendar: calendar)
@@ -387,14 +320,9 @@ public enum HealthQuery {
         rows.map { Press($0.press, keyboard: $0.keyboard, day: day, measurement: timeline.at($0.press.down)) }
     }
 
-    /// The periods of a grain that hold any of the record, each cut where
-    /// the measurement changed.
     public static func periods(_ grain: Grain, events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
                                days: Days, calendar: Calendar, now: Date = Moment.now.date) -> [Period] {
         let blind = events.filter { $0.kind == .blind }
-        // A day is in the record if anything happened in it, or if the
-        // instrument said it could not see it: a day asleep from end to end
-        // is a day of blind time, not a missing day.
         var touched = Set(events.map { DayFile.day(of: $0.t, calendar: calendar) })
         for span in blind.compactMap({ event in event.blind.map { (event.t, $0.end) } }) {
             var day = span.0
@@ -425,8 +353,6 @@ public enum HealthQuery {
             return []
         }
         return groups.flatMap { group -> [Period] in
-            // A period still running ends now: its shares are of time that
-            // has passed.
             guard let start = DayFile.dayStart(of: group.first, calendar: calendar),
                   let lastStart = DayFile.dayStart(of: group.last, calendar: calendar),
                   let periodEnd = calendar.date(byAdding: .day, value: 1, to: lastStart), start < now else { return [] }
@@ -435,8 +361,6 @@ public enum HealthQuery {
             let pieces = timeline.pieces(from: start, to: end)
             return pieces.compactMap { piece in
                 let slice = inside.filter { $0.t >= piece.start && $0.t < piece.end }
-                // An era alone is the instrument starting, not a period of
-                // the record; a span it could not see is.
                 let unseen = blind.contains { ($0.blind?.end ?? $0.t) > piece.start && $0.t < piece.end }
                 guard unseen || slice.contains(where: { $0.kind != .era }) else { return nil }
                 return period(grain.rawValue, slice: slice, blind: blind, piece: piece,
@@ -445,7 +369,6 @@ public enum HealthQuery {
         }
     }
 
-    /// The health days of the week (Monday first) or month a day falls in.
     static func enclosing(_ grain: Grain, day: String, calendar: Calendar) -> (first: String, last: String)? {
         guard let date = DayFile.dayStart(of: day, calendar: calendar) else { return nil }
         func name(_ date: Date) -> String {
@@ -470,8 +393,6 @@ public enum HealthQuery {
     private static func period(_ row: String, slice: [ObservationEvent], blind: [ObservationEvent],
                                piece: (start: Date, end: Date, measurement: HealthMeasurement.Period, builds: [String]),
                                split: Bool, timeline: HealthMeasurement.Timeline, calendar: Calendar) -> Period {
-        // The read-time views take a window ending now; the slice is already
-        // the window, so the span only has to reach past its start.
         let now = piece.end
         let span = Int(piece.end.timeIntervalSince(piece.start) / 86_400) + 2
         let measurement = piece.measurement
@@ -552,8 +473,6 @@ public enum HealthQuery {
     private static func ms(_ seconds: Double?) -> Double? { seconds.map { $0 * 1000 } }
 }
 
-/// An optional written as `null` when it is nil, rather than left out: a row
-/// keeps every column, and an absent measure reads as absent.
 @propertyWrapper
 public struct Nullable<Value: Encodable>: Encodable {
     public var wrappedValue: Value?

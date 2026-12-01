@@ -1,19 +1,4 @@
 #!/bin/bash
-# What CI says, read from GitHub in a second and never changed: the ci.yml
-# run for a commit, or how main stands.
-#
-#   ./scripts/ci-status.sh [sha]     the ci.yml run for sha (default HEAD)
-#   ./scripts/ci-status.sh --main    only how main stands
-#
-# Exit status: 0 green, 1 red, 2 pending, none, or GitHub could not be
-# asked. A commit with no run of its own (not pushed yet, or the run has
-# not appeared) says how main stands instead: the latest completed run
-# there and, when it failed, the commit since which main has been red —
-# the last success is walked back to. 0.53.0 cost an afternoon because
-# main had been red for two days and the first anyone heard of it was the
-# ship waiting for CI on top of it. ship.sh's preflight asks both.
-#
-# Environment: REPO (Vaccone-Software/lodestar).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,9 +15,6 @@ for arg in "$@"; do
     esac
 done
 
-# How main stands. Prints one line and returns 0 green, 1 red, 2 no
-# completed run to go by. A cancelled or skipped run says nothing either
-# way and is stepped over.
 main_status() {
     local runs verdict
     runs=$(gh run list --repo "$REPO" --workflow ci.yml --branch "$BRANCH" --event push --status completed \
@@ -40,9 +22,6 @@ main_status() {
         echo "→ cannot reach GitHub to read CI on $BRANCH"
         return 2
     }
-    # Newest first: the failing runs at the head of the list, the first
-    # success behind them (none when the whole list is red, and then the
-    # streak is "at least" as long as the list).
     verdict=$(jq -r '
         [.[] | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure")] as $r
         | if ($r | length) == 0 then "none"
@@ -74,7 +53,6 @@ fi
 SHA=$(git rev-parse --verify -q "${SHA_ARG:-HEAD}^{commit}") || { echo "✕ ${SHA_ARG:-HEAD} is not a commit here"; exit 64; }
 SHORT="${SHA:0:7}"
 
-# The newest push run for this commit, as: status conclusion url.
 RUN=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$SHA" --event push --limit 5 \
     --json status,conclusion,url -q '.[0] | if . == null then "" else "\(.status) \(if .conclusion == "" or .conclusion == null then "-" else .conclusion end) \(.url)" end') || {
     echo "→ cannot reach GitHub to read CI on $SHORT"

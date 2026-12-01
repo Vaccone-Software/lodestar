@@ -3,8 +3,6 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// The settings window's whereabouts as a definition: where it can be, who
-/// can have its keys there, and that no focus outlives the place it named.
 final class SettingsNavigationModelTests: XCTestCase {
     typealias Nav = SettingsModel.Navigation
     typealias Event = SettingsModel.NavigationEvent
@@ -19,8 +17,6 @@ final class SettingsNavigationModelTests: XCTestCase {
         .search, .ask, .answered, .browse, .focusList(row: 2, entry: 0), .moveList(entry: 1),
         .edit, .arm(action: 3), .editInline(kind: .links, key: "x"),
     ]
-
-    // MARK: - The graph
 
     func testEveryPlaceAndFocusIsReachedAndNoneIsADeadEnd() {
         // graph: SettingsModel
@@ -64,11 +60,6 @@ final class SettingsNavigationModelTests: XCTestCase {
         }
     }
 
-    // MARK: - The invariant
-
-    /// The rows each location shows in the walk, and which are tables. The
-    /// walk sends only what the window would: a list on a table of what is
-    /// showing, an arm on a row of it.
     private struct Rows {
         let count: Int
         let tables: [Int]
@@ -85,9 +76,6 @@ final class SettingsNavigationModelTests: XCTestCase {
         }
     }
 
-    /// Seeded walks of thousands of steps: after each, a list's focus
-    /// names a table of what is showing, an arm names a row of it, and
-    /// nothing but the search stands on the overview.
     func testAListAlwaysNamesATableOfWhatIsShowing() {
         for seed in [3, 11, 2026] as [UInt64] {
             var random = seed

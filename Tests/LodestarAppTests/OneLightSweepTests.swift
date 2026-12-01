@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The October sweep, held by behaviour rather than by reading sources:
-/// the mark's pool is the person's accent, every size read is on the
-/// scale, every card that asks lights its answer, and the pill says what
-/// ⏎ takes before it is pressed. Nothing here is put on screen.
 final class OneLightSweepTests: XCTestCase {
     private var savedAccent: (() -> NSColor)!
 
@@ -20,8 +16,6 @@ final class OneLightSweepTests: XCTestCase {
         super.tearDown()
     }
 
-    // MARK: - Every size read is on the scale
-
     func testTheMeetingStubReadsOnTheScale() {
         let scale: Set<CGFloat> = [BarTheme.Scale.meta, BarTheme.Scale.body, BarTheme.Scale.title]
         for (name, role) in [("count", BarTheme.Role.figure), ("word", .emphasis),
@@ -32,12 +26,7 @@ final class OneLightSweepTests: XCTestCase {
         XCTAssertEqual(BarTheme.Role.quietVoice.size, BarTheme.Scale.body)
     }
 
-    // MARK: - Grey matter in two steps
-
     func testWellIsAStepOfThePaneAndHairlineIsTheInkAtAShare() throws {
-        // Each look is put in force, not read off the Mac: a colour resolves
-        // in the look current when it is asked, which on a machine whose
-        // windows and application disagree is not the palette's.
         defer { GalleryLook.reset() }
         for look in GalleryLook.all {
             look.apply()
@@ -49,8 +38,6 @@ final class OneLightSweepTests: XCTestCase {
                            "\(look.name): a hairline is the ink at the look's own share: a tenth by day, 8 per cent at night")
         }
     }
-
-    // MARK: - Every card that asks lights its answer
 
     func testTheEditorsConsentLightsAccept() throws {
         let consent = EditorConsent()
@@ -80,8 +67,6 @@ final class OneLightSweepTests: XCTestCase {
         XCTAssertTrue(answered)
     }
 
-    // MARK: - Words, not glyphs
-
     func testTheWalksHeadingIsWords() {
         let heading = WalkController.heading(door: "Switch", position: 2, total: 5)
         XCTAssertEqual(heading, "Switch · 2 of 5")
@@ -91,8 +76,6 @@ final class OneLightSweepTests: XCTestCase {
     func testTheMenuOpensWithTheNameAndTheVersionOnly() {
         XCTAssertEqual(AppDelegate.menuHeader, "Lodestar \(Lodestar.version)")
     }
-
-    // MARK: - The pill says what ⏎ takes
 
     func testThePillSaysHowManyFixesReturnTakes() {
         XCTAssertNil(SelectController.fixAllOffer(count: 0), "nothing to offer, no key")

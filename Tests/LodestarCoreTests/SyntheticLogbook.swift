@@ -1,9 +1,6 @@
 import Foundation
 @testable import LodestarCore
 
-/// A logbook that is the same every run: the tests that prove a read or a
-/// roll unchanged compare its answers with the old path's, and a stream that
-/// moved between runs could hide a difference in the noise.
 struct SeededRandom {
     var state: UInt64
     init(_ seed: UInt64) { state = seed }
@@ -17,16 +14,11 @@ struct SeededRandom {
 }
 
 enum SyntheticLogbook {
-    /// Names that differ by case, an empty one and a missing one, because
-    /// the model lowercases and skips what has no name.
     static let apps = ["Brave Browser", "brave browser", "Ghostty", "Slack", "Mail", "Xcode",
                        "Finder", "Claude", "Messages", "Notes", "Zoom", "Preview"]
 
     static func utc(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
 
-    /// `perDay` events a day for `days` days from `start`, of every kind a
-    /// logbook holds, a tenth of them appended a place late (the writers
-    /// flush in batches, so a ring is nearly ordered and not quite).
     static func events(from start: Date, days: Int, perDay: Int, seed: UInt64 = 7) -> [ObservationEvent] {
         var random = SeededRandom(seed)
         var out: [ObservationEvent] = []
@@ -47,9 +39,6 @@ enum SyntheticLogbook {
         return out
     }
 
-    /// Where the hand goes next: mostly the usual successor of the app it is
-    /// on, often back to the one before, and now and then anywhere, so the
-    /// model has a stream to learn and the grid a best cell to find.
     struct Habit {
         var last = 0
         var before = 1
@@ -127,10 +116,6 @@ enum SyntheticLogbook {
         }
     }
 
-    /// The seconds either side of each month's turn, with what a month's
-    /// end and its next beginning do to a fold: focus that straddles it,
-    /// a pulse stretch that runs over it, a bout that is still open, and
-    /// two events at one instant.
     static func boundaryEvents(monthStarts: [Date]) -> [ObservationEvent] {
         var out: [ObservationEvent] = []
         for (offset, start) in monthStarts.enumerated() {
@@ -148,22 +133,13 @@ enum SyntheticLogbook {
             }
             out.append(focus("Boundary A\(offset % 2)", -2))
             out.append(focus("Boundary B\(offset % 2)", -1))
-            // The month's last two pulses, then a gap longer than a stretch
-            // allows before the next month's first: that first pulse closes a
-            // stretch that lives in the month before it.
             out.append(pulse(-3000, bout: 3))
             out.append(pulse(-2100, bout: 4))
-            // Two focuses at one instant, two apps: the order they were
-            // appended in is the order the fold sees.
             out.append(focus("Tie First", 0))
             out.append(focus("Tie Second", 0))
-            // The first pulse of the new month starts a bout, which ends the
-            // one the old month left open.
             out.append(pulse(60, bout: 0))
             out.append(pulse(2_400, bout: 0))
             out.append(focus("Boundary A\(offset % 2)", 3))
-            // Two pulses at one instant, the later bout first: a bout that
-            // closes at one and not the other depends on which is folded first.
             out.append(pulse(900, bout: 7))
             out.append(pulse(900, bout: 0))
         }

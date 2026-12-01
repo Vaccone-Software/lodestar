@@ -5,13 +5,7 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// What the instrument runs inside: the screens, the keyboard layout,
-/// and the system's input settings. Each is a fact that changes the
-/// measurement without the hand changing — a pixel's size, which key a
-/// position is, what a repeated press or a scroll is — so each is
-/// written down beside the record and kept when it changes.
 enum Environment {
-    /// Every screen, in the system's order, with what a point is on it.
     static func displays() -> [DisplayInfo] {
         NSScreen.screens.map { screen in
             let id = displayID(of: screen)
@@ -28,8 +22,6 @@ enum Environment {
             .map { CGDirectDisplayID($0.uint32Value) }
     }
 
-    /// The screen a point is on, as an index into `displays()`; zero
-    /// when no screen holds it.
     static func screenIndex(of point: CGPoint) -> Int {
         var id: CGDirectDisplayID = 0
         var count: UInt32 = 0
@@ -37,15 +29,12 @@ enum Environment {
         return NSScreen.screens.firstIndex { displayID(of: $0) == id } ?? 0
     }
 
-    /// The keyboard input source's system id.
     static func layoutID() -> String? {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
               let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
 
-    /// The settings that scale the measurement, from the global domain
-    /// and the trackpad's own.
     static func inputSettings() -> InputSettings {
         func global(_ key: String) -> Any? {
             CFPreferencesCopyAppValue(key as CFString, kCFPreferencesAnyApplication)
@@ -70,13 +59,8 @@ enum Environment {
     }
 }
 
-/// One `era` event whenever the instrument's own state differs from the
-/// last one written down. The fingerprint is kept in `era.json` beside
-/// the record, so the comparison survives a restart and the event fires
-/// once per change, not once per boot.
 final class EraTracker {
     let file: URL
-    /// `era.json`, sealed with the health record and read in either form.
     private let stored: SealedValueFile
 
     init(file: URL = Paths.data.appendingPathComponent("era.json"), ring: Vault.Ring) {
@@ -87,12 +71,9 @@ final class EraTracker {
     private struct Stored: Codable {
         var fingerprint: String
         var at: Date
-        /// Every keyboard's report interval written down so far, by id.
-        /// Absent in a file from before intervals were read.
         var intervals: [String: ReportInterval]?
     }
 
-    /// Seal an era file an earlier build left in the clear. Off main.
     func migrateLegacy() -> RecordMigration {
         var outcome = RecordMigration()
         switch stored.migrate() {
@@ -111,14 +92,6 @@ final class EraTracker {
         return outcome
     }
 
-    /// The event to record, or nil when nothing changed. A keyboard whose
-    /// interval has not been written down (attached for the first time, or
-    /// reporting differently) is a change too; one going away is not, for
-    /// the reason devices are not in the fingerprint.
-    ///
-    /// A fingerprint that is there and cannot be read (the key is unavailable,
-    /// or it will not open) is not "none yet": no era is recorded and nothing
-    /// is written over it.
     func check(_ info: EraInfo, now: Date = Moment.now.date) -> ObservationEvent? {
         let previous: Stored?
         switch stored.read() {
@@ -139,8 +112,6 @@ final class EraTracker {
         guard let data = try? JSONEncoder().encode(Stored(fingerprint: info.fingerprint, at: now, intervals: intervals)),
               stored.write([UInt8](data)) == .written
         else {
-            // Not written: the event would fire again at the next check, and
-            // the record would say "changed" twice for one change.
             return nil
         }
         var event = ObservationEvent(t: now, kind: .era)

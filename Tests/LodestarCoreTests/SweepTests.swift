@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The sweep's jurisdiction: only what this session was once asked to
-/// move may be moved unasked. Everything else in these tests is the
-/// boundary holding.
 final class SweepTests: XCTestCase {
     private let display = CGRect(x: 0, y: 0, width: 1600, height: 900)
 
@@ -36,16 +33,14 @@ final class SweepTests: XCTestCase {
         let swept = Sweep.windows(
             claimed: [1, 2, 3, 4, 5, 6], summoned: 99,
             members: [1], parked: [2], display: display,
-            among: [candidate(1),                       // an arrangement
-                    candidate(2),                       // already away
-                    candidate(3, minimized: true),      // already hidden
-                    candidate(4, alive: false),         // gone
-                    candidate(5, frame: offDisplay),    // someone else's stage
-                    candidate(6)])                      // the one honest stray
+            among: [candidate(1),
+                    candidate(2),
+                    candidate(3, minimized: true),
+                    candidate(4, alive: false),
+                    candidate(5, frame: offDisplay),
+                    candidate(6)])
         XCTAssertEqual(swept, [6])
     }
-
-    // MARK: - Through the layout, with its undo
 
     private var model: SweepFakeWindows!
     private var parking: ParkingLot!
@@ -92,8 +87,6 @@ final class SweepTests: XCTestCase {
     }
 }
 
-// Minimal fakes local to this suite; the layout tests' own live in their
-// file as private types.
 private final class SweepFakeWindows: WindowQuerying {
     var windows: [CGWindowID: WindowModel.Window] = [:]
     var focusedWindow: WindowModel.Window?
@@ -109,7 +102,6 @@ private final class SweepFakeWindows: WindowQuerying {
     }
 }
 
-// Unchecked: these tests run it inline, on the test thread alone.
 private final class SweepFakeMover: WindowMoving, @unchecked Sendable {
     let model: SweepFakeWindows
     init(model: SweepFakeWindows) { self.model = model }

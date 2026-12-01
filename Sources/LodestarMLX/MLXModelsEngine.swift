@@ -3,9 +3,6 @@ import LodestarCore
 import LodestarEars
 import MLX
 
-/// What the models service runs its requests on: MLX, in its process.
-/// `ModelsService` takes the lane (`MLXGate.shared`) before language-model
-/// work, `clearCache` and `check`; the ear takes the same lane itself.
 public struct MLXModelsEngine: ModelsEngine {
     public init() {}
 
@@ -30,9 +27,6 @@ public struct MLXModelsEngine: ModelsEngine {
         MLXCap.reading()
     }
 
-    /// Four squares summed on the GPU: the device made and a kernel found
-    /// in the bundle's `mlx-swift_Cmlx.bundle`. Without the kernels MLX
-    /// cannot evaluate and the service ends, which the asker hears.
     public func check() throws -> String {
         MLXCap.apply()
         let values = MLXArray([1, 2, 3, 4] as [Float])

@@ -7,8 +7,6 @@ import StoicTesting
 import XCTest
 @testable import LodestarCore
 
-/// The update's zip: the feeds' digest, and the download that checks it, on a
-/// scripted GitHub and a clock the test moves.
 final class UpdateDownloadTests: XCTestCase {
     private var directory: URL!
     private let zip = [UInt8]((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
@@ -50,11 +48,6 @@ final class UpdateDownloadTests: XCTestCase {
         try await withTestAmbient(clock: clock, events: events) { try await body(clock, events) }
     }
 
-    /// Moves the clock `step` whenever something is asleep for exactly that
-    /// long, until `finished`: a body that arrives a chunk at a time, each chunk
-    /// `step` after the last. A request's own timeout (thirty seconds, while the
-    /// answer is awaited) sleeps too, and a leap over it would end a request
-    /// that was about to be answered, so it is never what is advanced to.
     private func drive(_ clock: TestClock, chunks step: Duration, until finished: () -> Bool) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         while !finished(), ContinuousClock.now < limit {
@@ -63,15 +56,11 @@ final class UpdateDownloadTests: XCTestCase {
         }
     }
 
-    /// Waits for the downloader to say it is waiting out a failure: its request
-    /// is over, and what it sleeps on is the backoff.
     private func waitForRetry(_ events: RecordingInstrumentation, _ clock: TestClock) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         while events.events(named: "download.retry").isEmpty, ContinuousClock.now < limit { await Task.yield() }
         await clock.waitForSleepers()
     }
-
-    // MARK: - What the feeds say
 
     func testThePreviewFeedCarriesGitHubsDigestOfTheZip() throws {
         let hex = String(repeating: "ab", count: 32)
@@ -116,8 +105,6 @@ final class UpdateDownloadTests: XCTestCase {
         XCTAssertNotNil(UpdateDownload.digest(of: release(digest: "sha256:" + String(repeating: "A", count: 64))),
                         "hex is hex in either case")
     }
-
-    // MARK: - The download
 
     func testTheZipArrivesCheckedAgainstTheDigest() async throws {
         try await run { _, _ in
@@ -181,15 +168,12 @@ final class UpdateDownloadTests: XCTestCase {
         }
     }
 
-    /// An earlier try's partial, from a quit or a crash, is where the next
-    /// check picks up.
     func testAPartialFromAnEarlierTryIsResumedByTheNextCheck() async throws {
         try await run { clock, _ in
             let first = transport([.serving(resource, chunkSize: 10_000, chunkDelay: .seconds(1))])
             let shares = SharesBox()
             let done = FlagBox()
             let task = Task { defer { done.set() }; return try await fetch(release(digest: goodDigest), first, progress: { shares.add($0) }) }
-            // A quarter of it arrives, and the app is quit.
             await drive(clock, chunks: .seconds(1)) { (shares.values.max() ?? 0) >= 0.25 || done.value }
             task.cancel()
             _ = await task.result
@@ -218,8 +202,6 @@ final class UpdateDownloadTests: XCTestCase {
         }
     }
 
-    /// The three-minute cap on the whole transfer is gone: a zip that takes
-    /// more than three minutes to arrive, a chunk every twenty seconds, is a zip.
     func testASlowTransferThatIsMovingIsNotCutAtThreeMinutes() async throws {
         try await run { clock, _ in
             let slow = transport([.serving(resource, chunkSize: 20_000, chunkDelay: .seconds(20))])
@@ -236,8 +218,6 @@ final class UpdateDownloadTests: XCTestCase {
         }
     }
 
-    /// And a transfer that is stuck is not held for ever: the half hour ends
-    /// it, so a run does not stay `.checking` and refuse every later check.
     func testAStuckTransferIsEndedByTheDeadline() async throws {
         try await run { clock, _ in
             let stuck = transport([.serving(resource, fault: .hang(after: 10_000))])

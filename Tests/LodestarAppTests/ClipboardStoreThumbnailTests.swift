@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A strip of image cards must not read and decode pictures on the main
-/// thread, where the key tap is waiting: a redraw shows the pictures it has
-/// and the rest arrive, together, when they are ready.
 final class ClipboardStoreThumbnailTests: XCTestCase {
     private var directory: URL!
     private var seeding: ClipboardStore!
@@ -21,7 +18,6 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// An image card with its thumbnail on disk, `width` pixels wide.
     @discardableResult
     private func copyImage(width: Int, thumbnail: Bool = true) -> String {
         let png = Stage.pngData(width: width, height: 20)
@@ -34,7 +30,6 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         return id
     }
 
-    /// A store that has decoded nothing, over what the seeding store wrote.
     private func reopened() -> ClipboardStore {
         seeding.close()
         return SealedFixture.clipboardStore(directory)
@@ -75,8 +70,6 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         XCTAssertEqual(store.decodes, 1, "a card with no thumbnail is not read again at every redraw")
     }
 
-    /// The thumbnail of a copy is written a moment after its card exists,
-    /// so a redraw in between finds nothing — and must find it afterwards.
     func testACardThatWasAskedForBeforeItsThumbnailExistedStillGetsIt() {
         let png = Stage.pngData(width: 30, height: 20)
         let id = ClipboardStore.identity(for: png)

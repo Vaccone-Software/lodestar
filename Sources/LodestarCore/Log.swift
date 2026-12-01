@@ -3,10 +3,6 @@ import Stoic
 import StoicTime
 import Synchronization
 
-/// Structured, rotating file log at ~/.local/share/lodestar/lodestar.log,
-/// mirrored to stdout. logfmt shape — `HH:mm:ss.SSS INFO summon target=Slack
-/// chose=8688` — so humans tail it and tools parse it. Rotates at 5MB,
-/// keeping two predecessors (.1, .2): bounded at ~15MB, history preserved.
 public enum Log {
     public static let directory = Paths.data
     public static let file = directory.appendingPathComponent("lodestar.log")
@@ -20,43 +16,20 @@ public enum Log {
         return f
     }()
 
-    /// Everything that touches the appender runs under this lock.
-    ///
-    /// Most of the app logs on main, but the updater does not: its worker
-    /// queue and the URLSession completion queue both call straight into
-    /// `write`. Unsynchronized, two threads could open two handles for the
-    /// same file, lose bytes off the non-atomic counter (so the 15MB bound
-    /// stopped holding), or — with one thread inside `rotate` — write to a
-    /// handle the other had just closed, which raises
-    /// `NSFileHandleOperationException` and takes the process with it.
-    ///
-    /// Synchronous: a log line must still be on disk when a crash follows
-    /// it, which is exactly when the log matters most.
     private static let appender = Mutex(
         AppendingFile(url: file, maxBytes: UInt64(maxBytes), keptRotations: keptRotations))
 
-    /// What a line is written to, set at startup (a CLI verb owns stdout, a
-    /// test runner owns the file) and read by every thread that logs.
     private struct Switches {
         var stdoutEnabled = true
         var fileEnabled = !TestRun.active
     }
     private static let switches = Mutex(Switches())
 
-    /// Tests exercise the same classes; their log lines must never land in
-    /// the user's live file. Under XCTest, stdout only.
-    /// CLI commands print reports, not log streams.
     public static var stdoutEnabled: Bool {
         get { switches.withLock { $0.stdoutEnabled } }
         set { switches.withLock { $0.stdoutEnabled = newValue } }
     }
 
-    /// Every line as written — for a test that reads what the app said,
-    /// the editor's promise that no line carries the writer's words.
-    ///
-    /// A test hook: set before the code under test runs and cleared after.
-    /// It runs on whichever thread logged, so what it touches is the
-    /// test's to guard.
     public static var listener: ((String) -> Void)? {
         get { listenerSlot.withLock { $0 }.call }
         set { listenerSlot.withLock { $0 = Listener(call: newValue) } }
@@ -68,9 +41,6 @@ public enum Log {
     }
     private static let listenerSlot = Mutex(Listener(call: nil))
 
-    /// Off under any test runner. `swift test` says so in the environment;
-    /// `xcrun xctest` run directly (scripts/test.sh's shards) does not, so
-    /// the loaded XCTest framework is asked too — the app never links it.
     public static var fileEnabled: Bool {
         get { switches.withLock { $0.fileEnabled } }
         set { switches.withLock { $0.fileEnabled = newValue } }
@@ -88,8 +58,6 @@ public enum Log {
         write("ERR ", event, Array(fields))
     }
 
-    /// `warning` and `error` for a line whose fields are not known until it
-    /// is built, which a dictionary literal cannot say.
     public static func info(_ event: String, fields: [(key: String, value: Any)]) {
         write("INFO", event, fields)
     }
@@ -130,19 +98,6 @@ public enum Log {
     }
 }
 
-/// A text file more than one process appends to: the app, a successor
-/// taking over from it at an update, the CLI. It was a `FileHandle` opened
-/// once and sought to the end once, so each writer kept its own idea of
-/// where the end was and wrote over the other's bytes — the live log held
-/// lines like `NFO draft open=speak` and `24) did not exit in 5s`, and a
-/// writer whose file another had rotated away went on writing into `.1`.
-///
-/// Opened with `O_APPEND`, every write lands at the end as it is at that
-/// moment, whoever else is writing. The path is followed: when the file on
-/// disk is no longer the one open, it is opened afresh. A write that fails
-/// (a full disk) drops the line and never raises. The size that decides
-/// rotation is the file's, not this writer's count. Not thread-safe:
-/// callers serialize.
 public final class AppendingFile {
     public let url: URL
     private let maxBytes: UInt64
@@ -183,10 +138,6 @@ public final class AppendingFile {
         guard descriptor >= 0 else { return }
         var status = stat()
         inode = fstat(descriptor, &status) == 0 ? status.st_ino : 0
-        // A fresh file after a rotation does not inherit the flag the
-        // boot sweep set on the one before it.
-        // Not Paths.excludeFromBackup: that logs its failure, and a line
-        // from inside the appender's lock would take the lock again.
         if Paths.isBehavioral(url.lastPathComponent) {
             var file = url
             var values = URLResourceValues()
@@ -201,8 +152,6 @@ public final class AppendingFile {
         descriptor = -1
     }
 
-    /// `name` → `name.1` → … → `name.<kept>`, the oldest dropped. The next
-    /// append opens a fresh file at the path.
     private func rotate() {
         closeDescriptor()
         let fm = FileManager.default

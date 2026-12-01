@@ -4,20 +4,12 @@ import XCTest
 @testable import LodestarEars
 @testable import LodestarMLX
 
-/// The Qwen3-ASR ear's parts that need no weights: the front end's shape
-/// and numbers, the encoder's chunking, the prompt, the token cap, and
-/// the pinned files. The model itself is measured by `probe dictation ear`.
 final class QwenEarTests: XCTestCase {
     private func requireGPU() throws {
-        // MLX runs on the GPU, and a hosted runner's virtual machine has
-        // none: the first evaluation would take the whole shard down.
         try TimingLane.requireGPU()
     }
 
-    // MARK: - Front end
-
     func testFramesAndAudioTokensMatchTheProcessor() {
-        // Measured from transformers' WhisperFeatureExtractor and mlx-audio.
         XCTAssertEqual(QwenMel.frames(samples: 16_000), 100)
         XCTAssertEqual(QwenMel.frames(samples: 16_159), 100)
         XCTAssertEqual(QwenMel.frames(samples: 16_160), 101)
@@ -36,7 +28,6 @@ final class QwenEarTests: XCTestCase {
     }
 
     func testMelFiltersAreWhispersSlaneyTriangles() {
-        // transformers' mel_filter_bank(201, 128, 0, 8000, 16000, "slaney", "slaney").
         let f = QwenMel.filterValues
         XCTAssertEqual(f.count, 201 * 128)
         func at(_ bin: Int, _ mel: Int) -> Float { f[bin * 128 + mel] }
@@ -46,17 +37,15 @@ final class QwenEarTests: XCTestCase {
         XCTAssertEqual(at(195, 127), 0.005041602, accuracy: 1e-7)
         XCTAssertEqual(f.reduce(0, +), 3.1909855, accuracy: 1e-4)
         XCTAssertEqual(QwenMel.hann[0], 0)
-        XCTAssertEqual(QwenMel.hann[200], 1, accuracy: 1e-6)   // periodic: the peak is at N/2
+        XCTAssertEqual(QwenMel.hann[200], 1, accuracy: 1e-6)
     }
 
     func testFeaturesHaveTheProcessorsShapeAndScale() throws {
         try requireGPU()
-        // Silence: every bin floors at log10(1e-10), so (−10 + 4) / 4.
         let silence = QwenMel.features([Float](repeating: 0, count: 16_000))
         XCTAssertEqual(silence.shape, [128, 100])
         XCTAssertEqual(silence.min().item(Float.self), -1.5, accuracy: 1e-5)
         XCTAssertEqual(silence.max().item(Float.self), -1.5, accuracy: 1e-5)
-        // A 1 kHz tone peaks in mel bin 42 at 1.125, and the floor sits 8 below (2 scaled).
         let tone = (0 ..< 16_000).map { Float(0.1 * sin(2 * Double.pi * 1000 * Double($0) / 16_000)) }
         let features = QwenMel.features(tone)
         XCTAssertEqual(features.shape, [128, 100])
@@ -67,8 +56,6 @@ final class QwenEarTests: XCTestCase {
 
     func testEncoderEmitsOneVectorPerAudioTokenAcrossWindows() throws {
         try requireGPU()
-        // A tiny tower with random weights: 1000 frames are ten chunks,
-        // 130 tokens, two attention windows (104 + 26).
         var config = QwenAudioConfig(width: 8, layers: 1, heads: 2, ffn: 16, outputWidth: 6)
         config.downsampleWidth = 4
         let encoder = QwenAudioEncoder(config)
@@ -77,8 +64,6 @@ final class QwenEarTests: XCTestCase {
             XCTAssertEqual(out.shape, [qwenAudioTokens(frames: frames), 6], "\(frames) frames")
         }
     }
-
-    // MARK: - Prompt
 
     func testSystemTurnFramesTheTerms() {
         XCTAssertNil(QwenPrompt.system([]))
@@ -90,7 +75,6 @@ final class QwenEarTests: XCTestCase {
 
     func testPromptPutsSpecialTokensAroundTheTextAndTheAudio() {
         var asked: [String] = []
-        // Each text piece becomes one fake id, so the layout is visible.
         let ids = QwenPrompt.ids(audioTokens: 3, system: "Names") { text in
             asked.append(text)
             return [-asked.count]
@@ -104,9 +88,6 @@ final class QwenEarTests: XCTestCase {
         XCTAssertEqual(asked.first, "system\n", "no terms: an empty system turn")
     }
 
-    /// With a model folder named in QWEN_ASR_FOLDER (skipped otherwise):
-    /// the tokenizer built from vocab.json and merges.txt writes the ids
-    /// transformers wrote for the probe's framed 29-term prompt.
     func testTokenizerFromTheFolderMatchesTransformers() throws {
         guard let path = ProcessInfo.processInfo.environment["QWEN_ASR_FOLDER"] else {
             throw XCTSkip("set QWEN_ASR_FOLDER to a Qwen3-ASR model folder")
@@ -120,7 +101,6 @@ final class QwenEarTests: XCTestCase {
         let ids = QwenPrompt.ids(audioTokens: 239, system: QwenPrompt.system(terms)) {
             tokenizer.encode(text: $0, addSpecialTokens: false)
         }
-        // transformers' Qwen2TokenizerFast on the same prompt (n01, 18.3 s).
         let head = [151644, 8948, 198, 13448, 367, 553, 264, 3162, 15754, 13, 34875, 323, 3793, 429, 1231, 2525, 705,
                     25, 87940, 89327, 11, 25044, 1881, 11, 1599, 263, 277, 11, 16840, 6215, 11, 30526, 58082, 11, 6299,
                     370, 519, 11, 1634, 3362, 11, 45328, 11, 59580, 11, 547, 828, 11, 1298, 777, 9970, 11, 74330, 6119,
@@ -141,13 +121,9 @@ final class QwenEarTests: XCTestCase {
         XCTAssertEqual(QwenPrompt.tokenCap(seconds: 0), 32)
         XCTAssertEqual(QwenPrompt.tokenCap(seconds: 10), 152)
         XCTAssertEqual(QwenPrompt.tokenCap(seconds: -1), 32)
-        // The densest phrase in the maker's recordings: 38 tokens in 10.7 s.
         XCTAssertGreaterThan(QwenPrompt.tokenCap(seconds: 10.7), 38 * 3)
-        // A 30 s phrase cannot run away for long.
         XCTAssertLessThan(QwenPrompt.tokenCap(seconds: 30), 400)
     }
-
-    // MARK: - Files and names
 
     func testFactoryMakesBothSizes() {
         let folder = URL(fileURLWithPath: "/nonexistent")

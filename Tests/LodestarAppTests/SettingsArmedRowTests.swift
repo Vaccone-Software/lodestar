@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A search landing arms the row it lands on, and return works that row. The
-/// arm belongs to the place the landing was in: the hand that moves on by
-/// mouse (the back row, a place on the overview) has moved on from it, as
-/// one that moves on by a key has.
 final class SettingsArmedRowTests: XCTestCase {
     private struct Written: Equatable {
         var path: String
@@ -15,8 +11,6 @@ final class SettingsArmedRowTests: XCTestCase {
 
     private let general = 0, switchPlace = 2, speak = 4
 
-    /// The window with nothing wired to the person's config: every write is
-    /// kept here instead. It is never shown.
     private func window(_ written: @escaping (Written) -> Void) -> SettingsController {
         let settings = SettingsController()
         settings.apply = { path, value in written(Written(path: path, value: value)); return nil }
@@ -32,8 +26,6 @@ final class SettingsArmedRowTests: XCTestCase {
         try XCTUnwrap(settings.sectionsForTesting[place].rows.firstIndex { $0.path == path }, path)
     }
 
-    /// A search landing on a row, with the main queue let run: the arm is
-    /// set after the render that draws the landing.
     private func land(_ settings: SettingsController, place: Int, row: Int) {
         settings.renderForTesting(place: place)
         settings.landForTesting(place: place, row: row)
@@ -54,7 +46,6 @@ final class SettingsArmedRowTests: XCTestCase {
         }
     }
 
-    /// The row at the head of a place, whose esc key goes back.
     private func clickBack(_ settings: SettingsController) throws {
         let back = try XCTUnwrap(settings.viewsForTesting(of: Keycaps.CapGroup.self).first { group in
             (group.subviews.first as? KeyStrokes)?.caps.map(\.legend) == ["esc"]
@@ -62,7 +53,6 @@ final class SettingsArmedRowTests: XCTestCase {
         try click(back)
     }
 
-    /// A place on the overview, clicked.
     private func clickPlace(_ settings: SettingsController, _ place: Int) throws {
         let name = settings.sectionsForTesting[place].name
         let tile = try XCTUnwrap(settings.viewsForTesting(of: NSView.self).first {
@@ -101,7 +91,6 @@ final class SettingsArmedRowTests: XCTestCase {
         let settings = window { written.append($0) }
         settings.renderForTesting(place: general)
         let loud = try row(settings, place: general, path: "app.sounds")
-        // Switch has a toggle at the same row: Flip orientation.
         let move = try row(settings, place: switchPlace, path: "gestures.flip-orientation")
         XCTAssertEqual(loud, move, "the two places share the row's number")
         land(settings, place: general, row: loud)
@@ -170,13 +159,10 @@ final class SettingsArmedRowTests: XCTestCase {
         settings.close()
     }
 
-    // MARK: - A render that changed the rows
-
     private let inputPlace = SettingsModel.placeIndex("Input")!
     private let protoarc = SettingsModel.Wheel(id: "9639:64160:ab12cd34", name: "ProtoArc EM11 NL", present: true)
     private let tool = SettingsModel.Wheel(id: "app:com.example.mousetool", name: "Mouse Tool", present: true)
 
-    /// Input, with the mice the closure names heard: each is a switch row.
     private func input(heard: @escaping () -> [SettingsModel.Wheel],
                        _ written: @escaping (Written) -> Void) -> SettingsController {
         let settings = window(written)
@@ -213,7 +199,7 @@ final class SettingsArmedRowTests: XCTestCase {
         })
         land(settings, place: place, row: first)
 
-        heard = [tool] // the first mouse went; the second now stands at its index
+        heard = [tool]
         settings.rerender()
         let now = settings.sectionsForTesting[place].rows[first]
         XCTAssertTrue(now.path.hasSuffix(tool.id), "the row at the landed index is another mouse's")

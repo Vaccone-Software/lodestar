@@ -3,11 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The glass skips a draw that would change nothing, by remembering what it
-/// last drew. Whatever empties the glass must forget that too: a sticky
-/// rescan puts up the scanning glass, then the same harvest arrives, and
-/// the chips must stand again. Read from what is on the glass, never from
-/// the memo, which is what was wrong.
 final class SelectOverlayMemoTests: XCTestCase {
     private let frame = CGRect(x: 120, y: 140, width: 420, height: 300)
     private let chips = [SelectOverlay.Chip(label: "af", frames: [CGRect(x: 160, y: 200, width: 48, height: 14)]),

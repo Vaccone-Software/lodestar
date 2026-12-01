@@ -2,29 +2,10 @@ import Foundation
 import StoicSealed
 import StoicStore
 
-/// The blobs and thumbnails of a sealed history: each a file of its own under
-/// `<folder>/items/<storage>` and `<folder>/thumbs/<storage>`, **sealed under
-/// the clip's own key** and never under the ring, so that rotating the ring
-/// rewrites none of it and a clip stops existing when its key does.
-///
-/// A blob is a `SealedObjectFile` (StoicSealed): the sealed value alone, written
-/// to `0600` atomically, with `.standard` durability (a plain `fsync` and a
-/// rename, no `F_FULLFSYNC` and no directory sync), which is what a blob written
-/// beside every copy can afford, and what the history can lose the end of
-/// without anyone being worse off. A power cut may bring the old file, or none,
-/// back, and never a torn one. What it keeps: the file is a sealed value, opened
-/// with its context and the clip's own key and nothing else; it is replaced
-/// atomically; and the index record that names it is appended **after** it is
-/// complete.
-///
-/// Thread-safe: no state but the paths.
 public struct ClipboardFiles: Sendable {
     public let root: URL
-    /// `v2`, or `v2.migrating` while a migration is building one.
     public let folder: String
 
-    /// What every blob and thumbnail is written and read through: private files
-    /// (`OwnerOnly.fileSystem`), written with plain `fsync`.
     private let sealedFile: SealedObjectFile
 
     public init(root: URL, folder: String = "v2") {
@@ -47,12 +28,9 @@ public struct ClipboardFiles: Sendable {
         public let description: String
     }
 
-    /// The folders, `0700`.
     public func prepare(fileSystem: any FileSystem) {
         for directory in [base, items, thumbs] { SealedDirectory.ensure(directory.path, fileSystem: fileSystem) }
     }
-
-    // MARK: Blobs
 
     public func writeBlob(storage: String, key: SealingKey, items content: [ClipboardContent.Item]) throws {
         try write(ClipboardContent.encode(content), to: itemURL(storage), ClipboardSealed.blobContext(storage), key)
@@ -61,7 +39,6 @@ public struct ClipboardFiles: Sendable {
     public enum BlobRead {
         case items([ClipboardContent.Item])
         case missing
-        /// There, and would not open or decode.
         case unreadable(String)
     }
 
@@ -75,17 +52,11 @@ public struct ClipboardFiles: Sendable {
         }
     }
 
-    // MARK: Thumbnails
-
-    /// A clip has one thumbnail (an image's), or, for a copy of files, one
-    /// per file up to `Clipboard.thumbnailedFiles`, numbered from 0. The
-    /// first is where the single one always was.
     public func writeThumb(storage: String, key: SealingKey, png: Data, index: Int = 0) throws {
         try write([UInt8](png), to: thumbURL(storage, index: index),
                   ClipboardSealed.thumbContext(storage, index: index), key)
     }
 
-    /// The thumbnail's PNG bytes, or nil when there is none or it does not open.
     public func readThumb(storage: String, key: SealingKey, index: Int = 0) -> Data? {
         if case .bytes(let plain) = open(thumbURL(storage, index: index),
                                          ClipboardSealed.thumbContext(storage, index: index), key) { return Data(plain) }
@@ -96,11 +67,6 @@ public struct ClipboardFiles: Sendable {
         access(thumbURL(storage, index: index).path, F_OK) == 0
     }
 
-    // MARK: Removing
-
-    /// Unlink each storage's blob and thumbnails. What was in them stays on
-    /// the disk's blocks as ciphertext, and stops being readable when the
-    /// compaction after the deletion retires the key that was in the record.
     public func remove(storages: [String]) {
         for storage in storages where ClipboardSealed.isStorageName(storage) {
             unlink(itemURL(storage).path)
@@ -108,21 +74,15 @@ public struct ClipboardFiles: Sendable {
         }
     }
 
-    /// Remove every file under `items/` and `thumbs/` that no live clip names
-    /// (a blob whose record never landed, a half-written temporary). Names
-    /// that are not storage names are left alone: they are not ours.
     @discardableResult
     public func collectGarbage(keeping live: Set<String>) -> Int {
         var removed = 0
         for directory in [items, thumbs] {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
-                // A blob is named by its storage; a thumbnail by it too, or
-                // with the number of the file's picture after a hyphen.
                 let stem = name.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? name
                 let owner = directory == thumbs ? ClipboardSealed.storage(ofThumbName: name)
                     : (ClipboardSealed.isStorageName(stem) ? stem : nil)
                 guard let owner else { continue }
-                // `<storage>.<token>` is a write that was cut short.
                 guard name.contains(".") || !live.contains(owner) else { continue }
                 if unlink(directory.appendingPathComponent(name).path) == 0 { removed += 1 }
             }
@@ -130,7 +90,6 @@ public struct ClipboardFiles: Sendable {
         return removed
     }
 
-    /// The storage names present on disk, blobs and thumbnails together.
     public func storagesOnDisk() -> Set<String> {
         var found: Set<String> = []
         for directory in [items, thumbs] {
@@ -138,8 +97,6 @@ public struct ClipboardFiles: Sendable {
         }
         return found
     }
-
-    // MARK: Sealing, opening, writing
 
     private enum Opened {
         case bytes([UInt8])
@@ -157,9 +114,6 @@ public struct ClipboardFiles: Sendable {
     }
 
     private func write(_ plain: [UInt8], to url: URL, _ context: SealContext, _ key: SealingKey) throws {
-        // AtomicFile keeps the mode of a file it replaces, so one left wider
-        // (an older build's, or a hand chmod) is narrowed first: the new
-        // bytes are never written readable by anyone else.
         if let mode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int,
            mode & 0o077 != 0 {
             Log.attempt("clipboard: could not narrow a sealed file to owner-only before replacing it") {

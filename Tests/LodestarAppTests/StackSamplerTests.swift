@@ -2,16 +2,12 @@ import Foundation
 import XCTest
 @testable import lodestar
 
-/// Where the parked thread waits: a name the sample must find.
 @inline(never)
 func stackSamplerTestParksHere(ready: DispatchSemaphore, gate: DispatchSemaphore) {
     ready.signal()
     gate.wait()
 }
 
-/// The sampler reads a real thread that is stuck, by name, and leaves it
-/// running: a thread suspended and never resumed would be a freeze the
-/// watchdog itself made.
 final class StackSamplerTests: XCTestCase {
     func testAStuckThreadIsReadByNameAndKeepsRunning() throws {
         let ready = DispatchSemaphore(value: 0), gate = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)

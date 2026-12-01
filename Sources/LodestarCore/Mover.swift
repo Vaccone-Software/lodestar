@@ -1,8 +1,5 @@
 import CoreGraphics
 
-/// The one gate through which lodestar moves windows. Production goes to
-/// AX; tests substitute a recorder so layout logic is exercised without a
-/// window server.
 public protocol WindowMoving: AnyObject, Sendable {
     @discardableResult func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool
     @discardableResult func setPosition(_ window: WindowModel.Window, _ point: CGPoint) -> Bool
@@ -29,8 +26,6 @@ public final class AXMover: WindowMoving {
     }
 }
 
-/// Displays as layout logic sees them — injectable so tests can plug and
-/// unplug monitors at will.
 public struct DisplayOracle: Sendable {
     public var ordered: @Sendable () -> [Displays.DisplayInfo]
     public var visibleFrame: @Sendable (CGRect) -> CGRect
@@ -55,7 +50,6 @@ public struct DisplayOracle: Sendable {
     )
 }
 
-/// What layout logic needs to know about windows.
 public protocol WindowQuerying: AnyObject {
     func window(_ id: CGWindowID) -> WindowModel.Window?
     var focusedWindow: WindowModel.Window? { get }

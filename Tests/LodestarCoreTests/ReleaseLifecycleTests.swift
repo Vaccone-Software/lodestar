@@ -5,18 +5,12 @@ import StoicTesting
 import XCTest
 @testable import LodestarCore
 
-/// The release's lifecycle as a definition: what the graph says of it, what
-/// no walk through it may do, and the rules each of its transitions carries.
 final class ReleaseLifecycleTests: XCTestCase {
     typealias Release = ReleaseOnThisMac
     private typealias Graph = StateGraph<Release.State, Release.Event>
 
     private let events = Release.Event.allCases
 
-    // MARK: - The graph
-
-    /// Explored from where a record can be made: offered (the feed), applying (an earlier build's
-    /// marker) and refused (a tombstone). Every wait is a written list.
     func testTheDefinitionHasNoWaitWithoutAnEndAndNoStateItCannotLeave() {
         // graph: ReleaseOnThisMac
         let graph = Graph.explore(Release.self, from: [.offered, .applying, .refused], events: events)
@@ -37,8 +31,6 @@ final class ReleaseLifecycleTests: XCTestCase {
         for state in [Release.State.offered, .downloading, .staged, .applying] { XCTAssertFalse(Release.isFinal(state)) }
     }
 
-    // MARK: - Timeouts are data
-
     func testEachWaitingStateHasItsTimeout() {
         XCTAssertEqual(Release.timeout(in: .downloading), .after(.seconds(6 * 3_600), send: .stall))
         XCTAssertEqual(Release.timeout(in: .staged), .after(.seconds(7 * 24 * 3_600), send: .stall))
@@ -46,16 +38,12 @@ final class ReleaseLifecycleTests: XCTestCase {
         for state in [Release.State.offered, .running, .rolledBack, .refused] {
             XCTAssertNil(Release.timeout(in: state), "\(state)")
         }
-        // A wall-clock limit for a process that is gone, never one that is slow:
-        // well past the transfer's own deadline, the unpack and the checks.
         if case .after(let limit, _) = Release.timeout(in: .downloading) {
             XCTAssertGreaterThan(limit, UpdateDownload.deadline + .seconds(4 * 120))
         } else {
             XCTFail("a download waits a stated time")
         }
     }
-
-    // MARK: - Transitions, at rest
 
     private func record(in state: Release.State, at moment: Moment = Moment(sinceEpoch: .seconds(1_767_225_600)))
         -> Release.Record {
@@ -106,8 +94,6 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertEqual(change.effects.count, 0, "the v0.32.4 guard only logs")
     }
 
-    /// A day, on the wall clock: a Mac that slept through the handover is not a
-    /// successor that never came (one that did would be recorded as refused).
     func testAnApplyingThatNobodyConfirmedBecomesRefusedOnItsOwnAfterADay() throws {
         let start = Moment(sinceEpoch: .seconds(1_767_225_600))
         let applying = record(in: .applying, at: start)
@@ -117,9 +103,6 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertEqual(applying.read(at: start + .seconds(25 * 3_600)).pending.first?.by, .timeout)
     }
 
-    /// A release this Mac ran, offered again after the person went back to an
-    /// older build by hand: applied again from the start and said again,
-    /// where a running record ignored every step and the update went unsaid.
     func testAReleaseRunBeforeIsAppliedAgainAfterADowngradeAndSaidAgain() throws {
         let start = Moment(sinceEpoch: .seconds(1_767_225_600))
         var current = record(in: .running, at: start)
@@ -149,10 +132,6 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertEqual(try apply(.failed, to: .staged).get().record.written.state, .offered)
     }
 
-    // MARK: - Walks
-
-    /// Whatever happens, in whatever order: a rollback or a refusal is never left, an announcement is
-    /// said only on entering running or rolled back (one each), and the guards that only log say nothing.
     func testNoWalkLeavesAFailedHandoverOrSaysAnythingItShouldNot() {
         for start in Release.State.allCases {
             let violation = randomWalks(Release.self, from: start, by: .updater, events: events, seed: 7) { _, entries in
@@ -178,8 +157,6 @@ final class ReleaseLifecycleTests: XCTestCase {
             XCTAssertNil(violation.map(String.init(describing:)), "walks from \(start)")
         }
     }
-
-    // MARK: - The id
 
     func testAReleaseHasOneIdWhateverItIsCalled() {
         for text in ["v0.54.25", "0.54.25", "0.54.25.0", "v0.54.25.0.0"] {

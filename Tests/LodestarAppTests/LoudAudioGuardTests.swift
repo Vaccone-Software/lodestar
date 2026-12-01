@@ -4,11 +4,8 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The volume-key tap's callback, handed system-defined events the way the
-/// window server would. No real tap is made and no volume is touched under
-/// test: they would hold the volume of the person at the desk.
 final class LoudAudioGuardTests: XCTestCase {
-    private let ceiling: Float = 13.0 / 40 // −27 dB on a −40…0 headset
+    private let ceiling: Float = 13.0 / 40
 
     private func key(_ code: Int, down: Bool = true, fine: Bool = false) throws -> CGEvent {
         let state = down ? 0xA : 0xB
@@ -57,9 +54,6 @@ final class LoudAudioGuardTests: XCTestCase {
         XCTAssertFalse(swallowed(guardian, try key(7)), "mute")
     }
 
-    /// The first press a hold stops brings the note, saying the level, and
-    /// the presses after it bring nothing: someone at the ceiling presses
-    /// again and again.
     func testTheFirstStoppedPressSaysSoAndTheRestDoNot() throws {
         let guardian = LoudAudioGuard(live: false)
         let heard = Mutex<[LoudAudio.Level]>([])
@@ -72,8 +66,6 @@ final class LoudAudioGuardTests: XCTestCase {
         XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
     }
 
-    /// Config is read again (any setting saved) with the same level: the
-    /// note was said for this hold, and is not said again.
     func testAReloadOfTheSameLevelDoesNotSayItAgain() throws {
         let guardian = LoudAudioGuard(live: false)
         let heard = Mutex<[LoudAudio.Level]>([])
@@ -85,10 +77,6 @@ final class LoudAudioGuardTests: XCTestCase {
         XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
     }
 
-    /// A ceiling less than a step from silence (wired headphones on Strong
-    /// sit near it): the key is still stopped, so the count stays true, and
-    /// the guard lifts the volume to the ceiling itself, which a test run
-    /// never does to the person at the desk.
     func testAPressShortOfACeilingUnderOneStepIsStillStopped() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: 0.04, volume: 0)

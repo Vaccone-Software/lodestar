@@ -5,9 +5,6 @@ import StoicTesting
 import StoicTime
 @testable import lodestar
 
-/// The walk's controller on a clock the test turns: input from the tap's
-/// clock and the draft, stopping points from app switches, the cue shown
-/// only when due and quiet, and taken down off the tap.
 @MainActor final class StandCueControllerTests: XCTestCase {
     private let clock = TestClock()
     private var time: Date { clock.wallClockNow.date }
@@ -29,7 +26,6 @@ import StoicTime
         return stand
     }
 
-    /// The controller, on the test's time.
     private func held(_ body: (StandCueController) async -> Void) async {
         await withAmbient({ $0.clock = clock.erased; $0.wallClock = clock.wallClock }) {
             await body(controller())
@@ -38,8 +34,6 @@ import StoicTime
 
     private func pass(_ seconds: Double) async { await clock.advance(by: .seconds(seconds)) }
 
-    /// The settle that was scheduled is asleep, so the time that passes next
-    /// is the time it waits; and once that has passed, it has run.
     private func settle(after mark: Int) async {
         await clock.waitForSleepers(newerThan: mark)
         await pass(3)
@@ -47,7 +41,6 @@ import StoicTime
         XCTAssertEqual(clock.sleeperCount, 0, "the settle is still waiting")
     }
 
-    /// Typing every ten seconds for `minutes`, as the tap's clock reports it.
     private func type(_ stand: StandCueController, minutes: Double) async {
         let end = time.addingTimeInterval(minutes * 60)
         while time < end {
@@ -57,9 +50,6 @@ import StoicTime
         }
     }
 
-    /// The hand stops, another app comes to the front, and the settle the
-    /// controller scheduled, if it scheduled one, runs once the hand has
-    /// proved it stopped.
     private func switchApps(_ stand: StandCueController, to pid: pid_t, settles: Bool = true) async {
         await pass(1)
         let mark = clock.totalSleeps
@@ -182,8 +172,6 @@ import StoicTime
         await held { stand in
             stand.activated(pid: 101)
             await type(stand, minutes: 31)
-            // Over to another app and straight on typing: the settle finds the
-            // hand busy and lets it pass.
             let mark = clock.totalSleeps
             stand.activated(pid: 202)
             await clock.waitForSleepers(newerThan: mark)
@@ -191,7 +179,6 @@ import StoicTime
             lastKey = time
             await pass(2)
             await type(stand, minutes: 0.5)
-            // Back within the dwell: a glance at 202, not leaving work.
             await switchApps(stand, to: 101, settles: false)
             XCTAssertTrue(shown.isEmpty)
         }

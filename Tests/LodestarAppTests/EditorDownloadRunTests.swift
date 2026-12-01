@@ -9,10 +9,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The main thread's queue, held by the test: what the download hands to the
-/// main thread waits here until the test says. A report that is on its way to
-/// the main thread when a fetch is cancelled or replaced is then a thing a test
-/// can arrange, rather than a race it hopes to win.
 final class HeldMain: @unchecked Sendable {
     // stoic:allow(unchecked-sendable): a lock guards the queue
     private let lock = NSLock()
@@ -22,7 +18,6 @@ final class HeldMain: @unchecked Sendable {
 
     func hold(_ block: @escaping @Sendable () -> Void) { lock.withLock { blocks.append(block) } }
 
-    /// Runs the first `count` held blocks (all of them by default), in order.
     @MainActor func release(_ count: Int? = nil) {
         let run: [@Sendable () -> Void] = lock.withLock {
             let take = min(count ?? blocks.count, blocks.count)
@@ -33,12 +28,6 @@ final class HeldMain: @unchecked Sendable {
     }
 }
 
-/// The states a download passes through and what it tells its owner, as a
-/// download goes from one model to the next, is cancelled, fails and is asked
-/// again, with the reports that come late from a run that is over.
-///
-/// What a person sees in Settings, and when the editor takes a model up,
-/// follows from this order; each test pins one transition.
 @MainActor
 final class EditorDownloadRunTests: XCTestCase {
     private var root: URL!
@@ -60,7 +49,6 @@ final class EditorDownloadRunTests: XCTestCase {
                   sha256: SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()),
         ])
     }
-    /// The model the editor's Standard fetches here, and the one its Full does.
     private var tiny: EditorManifest { manifest("test/tiny-model", "abc123", weights) }
     private var other: EditorManifest { manifest("test/other-model", "def456", otherWeights) }
 
@@ -81,7 +69,6 @@ final class EditorDownloadRunTests: XCTestCase {
 
     private var weightsResource: ScriptedTransport.Resource { .init([UInt8](weights), etag: "\"w1\"") }
     private var otherResource: ScriptedTransport.Resource { .init([UInt8](otherWeights), etag: "\"o1\"") }
-    /// Ten kilobytes a second: thirty seconds of virtual time for the tiny model.
     private var slow: ScriptedTransport.Step { .serving(weightsResource, chunkSize: 10_000, chunkDelay: .seconds(1)) }
 
     private func transport(weights steps: [ScriptedTransport.Step]? = nil,
@@ -118,8 +105,6 @@ final class EditorDownloadRunTests: XCTestCase {
         try await withTestAmbient(clock: clock, events: events) { try await body(clock) }
     }
 
-    /// Lets the clock run on, a second a time, until `done`. Real time only
-    /// bounds a test that never gets there.
     private func drive(_ clock: TestClock, step: Duration = .seconds(1), until done: () -> Bool,
                        file: StaticString = #filePath, line: UInt = #line) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
@@ -155,7 +140,6 @@ final class EditorDownloadRunTests: XCTestCase {
 
     private func isFailed(_ state: EditorDownload.State) -> Bool { if case .failed = state { return true } else { return false } }
 
-    /// What the owner saw, in the order it saw it.
     private final class Seen {
         var log: [String] = []
         var states: [String] { log.filter { $0.hasPrefix("state ") } }
@@ -168,10 +152,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    // MARK: - Arriving
-
-    /// Ready is said once, after the state has moved to it, and asking again
-    /// for the model that is whole starts nothing.
     func testReadyIsSaidOnceAfterTheStateMovedAndAskingAgainChangesNothing() async throws {
         try await run { clock in
             let transport = transport()
@@ -205,7 +185,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// The model that arrived is told to the callback of its own kind.
     func testEachKindOfModelIsToldToItsOwnCallback() async throws {
         try await run { clock in
             for (id, expected) in [(ModelID.editor(.standard), "finished standard"),
@@ -223,10 +202,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    // MARK: - A second request
-
-    /// Asked for the model already on its way, the download carries on: it is
-    /// not started over, not told again, and the server is asked once.
     func testAskingAgainForTheModelOnItsWayChangesNothing() async throws {
         try await run { clock in
             let transport = transport(weights: [slow])
@@ -244,7 +219,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// Waiting for a connection is on its way too.
     func testAskingAgainWhileWaitingForAConnectionChangesNothing() async throws {
         try await run { clock in
             let download = download(transport(weights: [.hang]), grace: .seconds(3))
@@ -259,8 +233,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// Another model replaces it: the first is stopped and its partial files
-    /// go, the second starts from nothing, and only the second is ever done.
     func testAnotherModelReplacesTheOneOnItsWayAndItsPartialGoes() async throws {
         try await run { clock in
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -285,8 +257,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// A model it has no files for is not fetched; the one on its way is still
-    /// stopped, for another was asked for.
     func testAModelWithNoFilesStartsNothingAndStopsTheOneOnItsWay() async throws {
         try await run { clock in
             let idle = download(transport())
@@ -314,10 +284,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    // MARK: - Stopping
-
-    /// Cancelled while it downloads: idle at once, said once, no model, the
-    /// partial files deleted, and nothing more from the run.
     func testCancelDuringTheDownloadStopsItAndSaysNothingMore() async throws {
         try await run { clock in
             let transport = transport(weights: [slow])
@@ -341,8 +307,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// Cancelling a model that arrived forgets it was of that model, and
-    /// asking again says it arrived again: once for each time it was asked.
     func testCancelAfterReadyForgetsTheModelAndAskingAgainIsDoneAgain() async throws {
         try await run { clock in
             let transport = transport()
@@ -365,7 +329,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// A cancel with nothing on its way says nothing.
     func testCancelWithNothingOnItsWayChangesNothing() async throws {
         try await run { _ in
             let download = download(transport())
@@ -378,7 +341,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// A fetch cancelled before its work began asks the server for nothing.
     func testAFetchCancelledBeforeItsWorkBeganAsksForNothing() async throws {
         try await run { clock in
             let transport = transport()
@@ -394,10 +356,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    // MARK: - Failing, and again
-
-    /// A failure that cannot improve is said and kept; asking again begins from
-    /// downloading, at once, and goes on to the end.
     func testAFailureIsKeptUntilItIsAskedAgainAndThenItGoesOn() async throws {
         try await run { clock in
             let transport = transport(weights: [.status(404), .serving(weightsResource)])
@@ -425,10 +383,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    // MARK: - Reports that come late
-
-    /// What the downloader said just before the cancel is on its way to the
-    /// main thread when the cancel happens, and changes nothing there.
     func testProgressOnItsWayWhenTheFetchIsCancelledChangesNothing() async throws {
         try await run { clock in
             let held = HeldMain()
@@ -451,8 +405,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// A run that got to the end, its "ready" not yet heard, and was then
-    /// cancelled: the model was not turned on by it.
     func testADoneOnItsWayWhenTheFetchIsCancelledIsNotToldToTheOwner() async throws {
         try await run { clock in
             let held = HeldMain()
@@ -472,8 +424,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// The same, when another model was asked for instead: the first's "ready"
-    /// is not the second's, and the second is told once, when it is done.
     func testADoneOnItsWayWhenAnotherModelIsAskedForIsNotToldToTheOwner() async throws {
         try await run { clock in
             let held = HeldMain()
@@ -496,8 +446,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// A failure said by the run that was replaced, on its way when the same
-    /// model was asked for again, does not undo the new run's start.
     func testAReportOnItsWayWhenTheSameModelIsAskedAgainChangesNothing() async throws {
         try await run { clock in
             let held = HeldMain()
@@ -508,21 +456,12 @@ final class EditorDownloadRunTests: XCTestCase {
             await waitForRetries(1, clock)
             held.release()
             XCTAssertEqual(download.state, .failed("could not be downloaded (503)"))
-            // The wait is over: the run goes on, slowly, and says what it gets.
-            // A second at a time: one long advance also wakes every chunk the
-            // retried stream sleeps on inside it, when the stream is quick to
-            // start, and the whole file lands before it is asked for again.
             await drive(clock) { held.count >= 3 }
             XCTAssertFalse(EditorModels.isComplete(finalFolder, tiny), "still on its way when asked again")
-            // The first run's reports, on their way when it is asked again.
             let stale = held.count
             download.fetch(standard)
             XCTAssertEqual(download.state, downloading(), "asked again")
             let logged = seen.log.count
-            // The new run's file is served without a wait, so its own reports
-            // can join the queue before these are let through: CI saw them,
-            // released with the stale ones, take the state on to verifying.
-            // Wait for them, the worst order, and let only the stale through.
             let limit = ContinuousClock.now.advanced(by: .seconds(30))
             while held.count <= stale, ContinuousClock.now < limit { await Task.yield() }
             held.release(stale)
@@ -535,8 +474,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// "Waiting for a connection" is said after a grace; a grace that ends
-    /// after the fetch was cancelled does not say it.
     func testAGraceThatEndsAfterTheFetchWasCancelledSaysNothing() async throws {
         try await run { clock in
             let download = download(transport(weights: [.hang]), grace: .seconds(3))

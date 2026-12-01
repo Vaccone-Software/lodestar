@@ -2,34 +2,6 @@ import Foundation
 import StoicSealed
 import StoicStore
 
-/// A log of JSONL lines (the behavioral ring and the health log), sealed.
-///
-/// A log file `events.jsonl` is one `SealedJournal`, `events.sj`, sealed
-/// with the context `("lodestar.events", "events")` (the file's stem; a
-/// shard is `events-2026-08.sj` and says so in its context). What it holds:
-///
-/// ```text
-/// record  = kind:u8 | body
-/// 0x01    lines      body = the lines of one flush, each ending in "\\n"
-/// 0x02    imported   body = sha256(file as stored):32 | lines
-///                    a whole plaintext file taken in; its lines end in "\\n"
-///                    whether the file's last one did or not
-///
-/// snapshot (after a compaction) =
-///   version:u8 (1) | n:u32 | n × sha256:32 | the lines that remain
-/// ```
-///
-/// Reading is the lines in order: the snapshot's, then each record's.
-/// Lines are never decoded to be moved: a kind or a field this build does
-/// not know travels as the bytes it is, and a line that is not JSON is kept
-/// (the reader skips it, as it always did). A sealed *record* that fails to
-/// open is not a line that fails to decode: it is counted and logged
-/// (`SealedFailures`), and the reader says the log is not whole.
-///
-/// The digests are how a plaintext file taken in by migration is told from
-/// one an older build wrote afterwards: a file whose digest is already in
-/// the journal was taken in and only needs removing; any other is new, and
-/// is appended after what is there.
 enum LineCodec {
     static let batch: UInt8 = 1
     static let imported: UInt8 = 2
@@ -38,9 +10,6 @@ enum LineCodec {
 
     static let options = Journal.Options(maxRecordSize: 256 << 20)
 
-    /// Lines as bytes, each ending in a newline: an unterminated last line
-    /// (a write torn by a crash) is terminated, so what follows it in the
-    /// journal is a line of its own.
     static func terminated(_ bytes: [UInt8]) -> [UInt8] {
         guard let last = bytes.last, last != 0x0A else { return bytes }
         return bytes + [0x0A]
@@ -101,14 +70,9 @@ enum LineCodec {
     }
 }
 
-/// What a log holds, however it is stored.
 struct LineContents {
-    /// Every line, each ending in a newline: the sealed journal's, then the
-    /// plaintext remnants not yet taken in.
     var bytes = Data()
-    /// The journal exists and no key can be asked for it.
     var unavailable = false
-    /// Sealed values or files that would not open or decode; the log is not whole.
     var failures = 0
     var imported: Set<[UInt8]> = []
 
@@ -118,8 +82,6 @@ struct LineContents {
 enum LineStore {
     static let purpose = "lodestar.events"
 
-    /// `events.jsonl` and `events-2026-08.jsonl` name their sealed journal
-    /// `events.sj` and `events-2026-08.sj`; the stem is the context's id.
     static func journalPath(forPlaintext url: URL) -> String {
         url.deletingPathExtension().appendingPathExtension("sj").path
     }
@@ -128,9 +90,6 @@ enum LineStore {
         SealContext(purpose, url.deletingPathExtension().lastPathComponent)
     }
 
-    /// The log at `plaintext` (its legacy name): sealed lines, then the
-    /// plaintext remnants an older build wrote or migration has not taken
-    /// in yet, none counted twice.
     static func read(plaintext url: URL, ring: Vault.Ring?, fileSystem: any FileSystem) -> LineContents {
         var contents = LineContents()
         switch SealedRead.replay(
@@ -156,16 +115,10 @@ enum LineStore {
         return contents
     }
 
-    /// The lines of a buffer, as the reader sees them: split on newlines,
-    /// empty ones skipped.
     static func lines(_ bytes: Data) -> [Data] {
         bytes.split(separator: 0x0A).map { Data($0) }
     }
 
-    /// `lines`, one at a time: where each non-empty line sits in `bytes`
-    /// (index ranges of `bytes` itself), without a copy of any of them. A
-    /// reader that decodes a line and lets it go never holds the buffer's
-    /// lines twice, as an array of `Data` made from it does.
     static func forEachLine(_ bytes: Data, _ body: (Range<Int>) -> Void) {
         bytes.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
@@ -185,9 +138,6 @@ enum LineStore {
     }
 }
 
-/// One log file's sealed journal, held open by its writer.
-///
-/// Not thread-safe by itself: the owning log calls it on its own queue.
 final class LineJournal {
     let plaintext: URL
     let ring: Vault.Ring
@@ -224,23 +174,17 @@ final class LineJournal {
         journal = nil
     }
 
-    /// Append one flush's lines (each ending in a newline).
     func append(lines: Data) throws {
         do {
             try open().append(LineCodec.batchRecord([UInt8](lines)))
         } catch let failure as Failure {
             throw failure
         } catch {
-            // A journal that failed an append may or may not hold the record;
-            // it is reopened (and its end re-read) at the next flush.
             close()
             throw Failure.failed("\(error)")
         }
     }
 
-    /// Replace everything the journal holds with `lines`, keeping the
-    /// digests of the plaintext files already taken in. The caller has
-    /// read the journal whole (nothing failed to open) and appended nothing since.
     func replace(with lines: Data, digests: Set<[UInt8]>) throws {
         do {
             try open().compact(snapshot: LineCodec.encodeSnapshot(lines: [UInt8](lines), digests: digests))
@@ -252,13 +196,6 @@ final class LineJournal {
         }
     }
 
-    // MARK: Migrating
-
-    /// Take the plaintext file at `plaintext` into this journal: appended with
-    /// its digest, read back from disk and compared with what the file held,
-    /// and only then removed. Resumable: a crash leaves the file, or the file
-    /// and its sealed copy (found by digest, and only removed). Returns the
-    /// bytes taken in, or nil when there was no file.
     func migratePlaintext(decodedCount: (Data) -> Int) throws -> Int? {
         guard (try? fileSystem.exists(plaintext.path)) == true else { return nil }
         let stored = try fileSystem.readAll(plaintext.path)
@@ -306,9 +243,6 @@ final class LineJournal {
             let body = Data(record.bytes.dropFirst(1 + LineCodec.digestSize))
             return body == want && decodedCount(body) == decodedCount(want)
         }
-        // Folded into a snapshot by a compaction since, which may have moved
-        // its months to their shards: the digest is the proof that this very
-        // file was taken in whole, and the lines were checked when it was.
         return LineCodec.decode(replay).digests.contains(digest)
     }
 }

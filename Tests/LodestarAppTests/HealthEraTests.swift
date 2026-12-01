@@ -2,11 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The era check reads preferences, the IO registry and the device list,
-/// all of which wait on other processes. One of those reads hung a minute
-/// after launch and the watchdog ended the app. The main thread must come
-/// back from a check at once however long the reads take, and a hung
-/// read must not pile up a check a minute behind it.
 final class HealthEraTests: XCTestCase {
     private var directory: URL!
 
@@ -43,8 +38,6 @@ final class HealthEraTests: XCTestCase {
         let started = Date()
         health.setEnabled(true)
         for minute in 1...3 { health.tick(now: started.addingTimeInterval(Double(minute) * 60)) }
-        // Main came back while the read was still hung: had it waited, the
-        // read would have answered first.
         XCTAssertEqual(reads.withLock { answered }, 0, "main came straight back")
 
         hung.signal()

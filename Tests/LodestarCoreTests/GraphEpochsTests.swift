@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The graph diff the epoch log is written from — and the move it can now
-/// see, which is what the universal redirect rests on.
 final class GraphEpochsTests: XCTestCase {
     private func changes(_ out: [GraphEpochs.Change], _ change: String) -> [String] {
         out.filter { $0.change == change }.map { Observations.key($0.address) }
@@ -19,9 +17,6 @@ final class GraphEpochsTests: XCTestCase {
     }
 
     func testAHandMoveIsSeenAsOne() {
-        // The user edited the config: Brave (Xonar) left b x and appeared
-        // at x. Removed and added still fire — the curves and the retire
-        // logic need them — and the move rides beside them.
         let old = ["b x": "Brave (Xonar)", "g": "Ghostty"]
         let new = ["x": "Brave (Xonar)", "g": "Ghostty"]
         let out = GraphEpochs.diff(old: old, new: new)
@@ -33,9 +28,6 @@ final class GraphEpochsTests: XCTestCase {
     }
 
     func testAnAmbiguousMoveIsNotGuessed() {
-        // One target removed from one place and added at two: which is
-        // the signpost? Neither — an ambiguous signpost is worse than a
-        // plain miss.
         let old = ["b x": "Brave (Xonar)"]
         let new = ["x": "Brave (Xonar)", "w": "Brave (Xonar)"]
         XCTAssertEqual(changes(GraphEpochs.diff(old: old, new: new), "moved"), [])

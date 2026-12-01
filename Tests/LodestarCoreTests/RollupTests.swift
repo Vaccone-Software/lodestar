@@ -2,11 +2,7 @@ import StoicSealed
 import XCTest
 @testable import LodestarCore
 
-/// The monthly archive: what survives the ring. These tests pin the two
-/// promises the retrospective will one day stand on — the aggregation is
-/// faithful sufficient statistics, and a written month is never rewritten.
 final class RollupTests: XCTestCase {
-    // 2023-11-14 22:13:20 UTC.
     private let november = Date(timeIntervalSince1970: 1_700_000_000)
     private var december: Date { november.addingTimeInterval(30 * 86_400) }
     private var january: Date { november.addingTimeInterval(60 * 86_400) }
@@ -17,8 +13,6 @@ final class RollupTests: XCTestCase {
         shape(&event)
         return event
     }
-
-    // MARK: - Bucketing
 
     func testBucketsByUTCMonthAndSkipsTheOpenMonth() {
         XCTAssertEqual(Rollup.monthKey(Date(timeIntervalSince1970: 1_706_745_599)), "2024-01",
@@ -43,8 +37,6 @@ final class RollupTests: XCTestCase {
         XCTAssertEqual(months["2023-11"]?.days, 2)
         XCTAssertEqual(months["2023-11"]?.events, 3)
     }
-
-    // MARK: - Faithful aggregation
 
     func testAggregatesSufficientStatisticsNotModels() {
         let months = Rollup.build(events: [
@@ -114,8 +106,6 @@ final class RollupTests: XCTestCase {
         XCTAssertEqual(month.scrollAimsAway, 1)
     }
 
-    // MARK: - The archive's one law
-
     func testAdoptIsAddOnly() {
         var archive = Rollup()
         var full = Rollup.Month(firstEvent: november, lastEvent: november)
@@ -145,7 +135,6 @@ final class RollupTests: XCTestCase {
         let first = Rollup.roll(events: fullRing, file: file, ring: ring(file), now: january)
         XCTAssertEqual(first.added, ["2023-11"])
 
-        // The ring moved on: November thinned to one event, December new.
         let thinned = [fullRing.last!, event(.focus, at: december) { $0.app = "mail" }]
         let second = Rollup.roll(events: thinned, file: file, ring: ring(file), now: january)
         XCTAssertEqual(second.added, ["2023-12"])
@@ -153,7 +142,6 @@ final class RollupTests: XCTestCase {
         let third = Rollup.roll(events: thinned, file: file, ring: ring(file), now: january)
         XCTAssertTrue(third.added.isEmpty, "idempotent once every month is archived")
 
-        // Sealed on disk, and read through the same key.
         XCTAssertTrue(Sealing.isSealed(Array((try? Data(contentsOf: file))?.prefix(4) ?? Data())), "the archive is sealed")
         let archive = Rollup.load(file: file, ring: ring(file)).archive
         XCTAssertEqual(archive?.months["2023-11"]?.events, 10,
@@ -174,8 +162,6 @@ final class RollupTests: XCTestCase {
         XCTAssertTrue(outcome.added.isEmpty)
         XCTAssertEqual(try? Data(contentsOf: file), foreign, "byte-identical")
     }
-
-    // MARK: - The strip
 
     func testPastesRollUpAsCountsAndASum() {
         let months = Rollup.build(events: [

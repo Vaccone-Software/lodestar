@@ -1,21 +1,6 @@
 #!/bin/bash
-# Every surface, drawn offscreen to a PNG (2x) in day and night: the
-# launcher, the bars, Settings, Keep, the pill, the chips, the cards, the
-# controls and the keys, and the foundations (the palette's colours with
-# their contrast, the theme's type). No app launch and no screen recording:
-# the real views are laid out in windows that are never ordered in, and
-# AppKit draws them (layers, keys and shadows included) into bitmaps. The
-# glass material composites out of process and does not draw offscreen; see
-# the note on the index page.
-#
-#   scripts/render-gallery.sh [outdir]       default .build/gallery
-#   LODESTAR_RENDER_ONLY=launcher scripts/render-gallery.sh
-#                                            only the pictures whose name has that
-#                                            (a comma between several: launcher,keep-source)
-#
-# Files are <surface>-<state>-<look>.png (look: day, night);
-# gallery/index.html is the page to review them on.
-# Pictures already in outdir stay; the ones this makes are overwritten.
+# scripts/render-gallery.sh [outdir]
+# LODESTAR_RENDER_ONLY=launcher,keep-source scripts/render-gallery.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

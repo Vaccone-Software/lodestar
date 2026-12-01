@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The event log is the source of truth; these tests hold it to the two
-/// promises that make that claim real — nothing appended is lost, and the
-/// store's live view always equals a replay of the log.
 final class EventLogTests: XCTestCase {
     private var directory: URL!
 
@@ -32,14 +29,6 @@ final class EventLogTests: XCTestCase {
         return event
     }
 
-    /// A flush that cannot open the file must not replace the ring with
-    /// the batch it was holding.
-    ///
-    /// The fallback branch was written for "the file does not exist yet"
-    /// but fired on any open failure — a descriptor limit, a permission
-    /// change — and atomically wrote the last few seconds of events over
-    /// ninety days of them. The batch was also cleared before the write,
-    /// so a failure silently dropped it as well.
     func testFlushDoesNotTruncateAnExistingRingItCannotOpen() throws {
         let log = makeLog()
         let old = Date(timeIntervalSince1970: 1_700_000_000)
@@ -48,7 +37,6 @@ final class EventLogTests: XCTestCase {
         XCTAssertEqual(SealedFixture.eventLog(log.file).readAll().count, 5)
         log.close()
 
-        // Make the journal unopenable for writing, then try to add to it.
         let journal = LineStore.journalPath(forPlaintext: log.file)
         try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: journal)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal) }
@@ -58,7 +46,6 @@ final class EventLogTests: XCTestCase {
         XCTAssertEqual(SealedFixture.eventLog(log.file).readAll().count, 5,
                        "the existing ring must survive a failed write")
 
-        // The batch was held, not dropped, so it lands once writing works.
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal)
         log.flush()
         XCTAssertEqual(SealedFixture.eventLog(log.file).readAll().count, 6,
@@ -92,10 +79,6 @@ final class EventLogTests: XCTestCase {
         XCTAssertEqual(log.readAll().count, 1, "a reader must never miss the last few seconds")
     }
 
-    /// A date a line cannot hold exactly (written as seconds since 1970, a
-    /// `Date` counts from 2001) reads the same pending as flushed, the stamp
-    /// and a date inside the event alike: what a reader makes of one must not
-    /// turn on whether the flush has run.
     func testAPendingEventReadsTheDatesItsLineWillHold() {
         let log = makeLog()
         let t = Date(timeIntervalSinceReferenceDate: 810_691_200.673)
@@ -142,8 +125,6 @@ final class EventLogTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: LineStore.journalPath(forPlaintext: log.file)))
     }
 
-    // MARK: - The store keeps its books
-
     func testStoreViewEqualsReplayOfItsOwnLog() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
             log: makeLog())
@@ -185,13 +166,9 @@ final class EventLogTests: XCTestCase {
         let file = directory.appendingPathComponent("observations.json")
         let log = makeLog()
         let store = ObservationStore(file: file, vault: SealedFixture.vault(file.deletingLastPathComponent()), log: log)
-        // Recent, because load() compacts the ring first and a stale
-        // fixture would age out — which is itself correct behavior.
         let date = Date().addingTimeInterval(-3600)
         store.chainCompleted(["g"], gaps: [0.2], peeked: false, at: date)
         store.flush()
-        // No view file at all — a fresh install onto an existing log, or a
-        // schema bump: either way the log answers.
         try? FileManager.default.removeItem(at: file)
         let reloaded = ObservationStore(file: file, vault: SealedFixture.vault(file.deletingLastPathComponent()), log: SealedFixture.eventLog(log.file))
         reloaded.load()

@@ -1,7 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What the clipboard keeps is the owner's alone, from the first byte.
 final class PrivateFileTests: XCTestCase {
     private var directory: URL!
     private var previousMask: mode_t = 0
@@ -10,8 +9,6 @@ final class PrivateFileTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-private-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // The loosest umask there is: the mode must come from the file's
-        // own request, not from what the process happens to subtract.
         previousMask = umask(0)
     }
 
@@ -74,8 +71,6 @@ final class PrivateFileTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         XCTAssertThrowsError(try PrivateFile.write(Data("through the link".utf8), to: link))
         XCTAssertEqual(try Data(contentsOf: target), Data("untouched".utf8))
-        // An atomic write replaces the link itself, and leaves what it
-        // pointed at alone.
         try PrivateFile.write(Data("replaced".utf8), to: link, atomically: true)
         XCTAssertEqual(try Data(contentsOf: target), Data("untouched".utf8))
         XCTAssertEqual(try Data(contentsOf: link), Data("replaced".utf8))

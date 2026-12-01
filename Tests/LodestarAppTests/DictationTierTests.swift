@@ -4,9 +4,6 @@ import XCTest
 @testable import LodestarEars
 import LodestarCore
 
-/// Each dictation setup is the ears and the model for what was meant
-/// together, sized by the Mac's memory alone: nobody picks one, and Write's
-/// choice never decides it.
 final class DictationTierTests: XCTestCase {
     func testAutomaticFollowsTheMemory() {
         let all: (EarTier) -> Bool = { _ in true }
@@ -30,13 +27,11 @@ final class DictationTierTests: XCTestCase {
         XCTAssertEqual(EarTier.standard.cleanup, .gemma)
         XCTAssertEqual(EarTier.full.cleanup, .gemma)
         XCTAssertEqual(EarTier.max.cleanup, .qwen36)
-        // Parakeet in front of every setup but Apple's, Qwen3-ASR behind the larger.
         XCTAssertEqual(EarTier.apple.engines, [])
         XCTAssertEqual(EarTier.small.engines, ["parakeet-v2"])
         XCTAssertEqual(EarTier.standard.engines, ["parakeet-v2", "qwen3-asr-0.6b"])
         XCTAssertEqual(EarTier.full.engines, ["parakeet-v2", "qwen3-asr-1.7b"])
         XCTAssertEqual(EarTier.max.engines, ["parakeet-v2", "qwen3-asr-1.7b"])
-        // The same weights as the editor's, so one copy serves both.
         XCTAssertEqual(CleanupModel.gemma.manifest, EditorManifest.forEngine(.standard))
         XCTAssertEqual(CleanupModel.qwen36.manifest, EditorManifest.forEngine(.full))
     }

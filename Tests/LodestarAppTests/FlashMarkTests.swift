@@ -1,9 +1,6 @@
 import XCTest
 @testable import lodestar
 
-/// Every flash is one family with the pill: the glyph it opened with
-/// becomes a glyph at the pill's size, and the line opens with a capital.
-/// Breaths wear their panes.
 final class FlashMarkTests: XCTestCase {
     func testTheGlyphBecomesTheMarkAndTheLineOpensWithACapital() {
         let refused = FlashMark.parse("✕ no focused window")
@@ -41,8 +38,6 @@ final class FlashMarkTests: XCTestCase {
         hud.hide()
     }
 
-    /// The fact, then the way under it, its keys drawn: one string at the
-    /// call site, split at the newline.
     func testAFlashCarriesItsWayOnASecondLine() {
         let hud = HUD()
         hud.flash("⌂ This field only takes a paste you press\n[⌘][V] pastes it")
@@ -62,8 +57,6 @@ final class FlashMarkTests: XCTestCase {
     }
 }
 
-/// A breath may be saved at any letter. B was reserved while breaths lived
-/// on `lode B`; they moved to `lode '`, and the reservation outlived them.
 final class BreathPathTests: XCTestCase {
     func testEveryLetterIsABreathPathBIncluded() {
         XCTAssertNil(Actions.breathPathRefusal("b"))
@@ -72,7 +65,6 @@ final class BreathPathTests: XCTestCase {
     }
 }
 
-/// The coach's compact card: the names it shows and the record it whispers.
 final class CoachCardTests: XCTestCase {
     func testAppNamesGetTheirCapitalsBack() {
         XCTAssertEqual(CoachCard.displayName("brave browser"), "Brave Browser")
@@ -107,8 +99,6 @@ final class CoachCardTests: XCTestCase {
     }
 }
 
-/// A flash that needs you stays until your next key, not for a time chosen
-/// for you; every other flash goes after its words are read.
 final class HeldFlashTests: XCTestCase {
     func testAFlashThatNeedsYouWaitsForAKey() {
         let stage = Stage()

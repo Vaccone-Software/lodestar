@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The mark is one definition every picture of it is drawn from; these pin
-/// the definition so a change to it is a decision, not an accident.
 final class MarkTests: XCTestCase {
     func testTheStarIsTheChosenOne() {
         XCTAssertEqual(Mark.faces.count, 34, "the visible faces of the chosen construction")
@@ -17,7 +15,6 @@ final class MarkTests: XCTestCase {
         }
     }
 
-    /// Two faces that share an edge are always told apart.
     func testNeighboursAreSeparated() {
         let key = { (p: Mark.Point) in String(format: "%.4f,%.4f", p.x, p.y) }
         var edges: [String: [Double]] = [:]

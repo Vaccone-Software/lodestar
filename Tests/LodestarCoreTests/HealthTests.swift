@@ -1,15 +1,8 @@
 import XCTest
 @testable import LodestarCore
 
-/// The hands' pulse: counts and moments, and never anything else. The
-/// hard line — no key identities on general typing — is structural (the
-/// accumulator's API cannot be handed a key), so what these tests hold is
-/// the arithmetic: windows roll, gaps obey their ceiling, bursts coalesce,
-/// and the read-time summary tells the truth about what was folded.
 final class HealthTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
-
-    // MARK: - The pulse
 
     func testCountsAndCorrectionFlag() {
         var pulse = HealthPulse()
@@ -27,9 +20,9 @@ final class HealthTests: XCTestCase {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
         _ = pulse.key(at: start.addingTimeInterval(0.3), backspace: true)
-        _ = pulse.key(at: start.addingTimeInterval(0.4), backspace: true) // the run, not a new fix
+        _ = pulse.key(at: start.addingTimeInterval(0.4), backspace: true)
         _ = pulse.key(at: start.addingTimeInterval(1.0), backspace: false)
-        _ = pulse.key(at: start.addingTimeInterval(1.0 + HealthPulse.fixCeiling + 1), backspace: true) // too late
+        _ = pulse.key(at: start.addingTimeInterval(1.0 + HealthPulse.fixCeiling + 1), backspace: true)
         let event = pulse.flush(now: start.addingTimeInterval(10))
         XCTAssertEqual(event?.fixN, 1)
         XCTAssertEqual(event?.fixSum ?? 0, 0.3, accuracy: 1e-6)
@@ -83,20 +76,16 @@ final class HealthTests: XCTestCase {
         var pulse = HealthPulse()
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         _ = pulse.key(at: start, backspace: false)
-        // A key held down: forty repeats at the OS rate.
         for i in 1...40 {
             _ = pulse.key(at: start.addingTimeInterval(Double(i) * 0.03),
                           backspace: false, autorepeat: true)
         }
-        // A real key two seconds later, after the storm.
         _ = pulse.key(at: start.addingTimeInterval(3), backspace: false)
         let event = pulse.flush(now: start.addingTimeInterval(4))
         XCTAssertEqual(event?.keys, 2, "the two the hand pressed, not the forty the OS repeated")
         XCTAssertEqual(event?.ikN, 0, "no rhythm measured across a repeat storm or the gap after it")
         XCTAssertEqual(event?.activeMinutes, 1, "a held key still means someone is there")
     }
-
-    // MARK: - Hold time
 
     func testHoldTimesAreMomentsAndShape() throws {
         var pulse = HealthPulse()
@@ -111,10 +100,6 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(event?.holdHist?.median), 0.09, accuracy: 0.02)
     }
 
-    /// A key held down releases whole seconds after it went down. The
-    /// engine drops repeats before they reach here; the ceiling catches
-    /// the held key that never repeated, and either way the release
-    /// still means a hand is present.
     func testAHeldKeyIsNotAnImpossiblySlowKeystroke() throws {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
@@ -134,12 +119,6 @@ final class HealthTests: XCTestCase {
                      "a window with no keystroke, click or scroll in it is not an event")
     }
 
-    // MARK: - The tail
-
-    /// The moments keep the motor band and mean exactly what they always
-    /// did. What changed is that the pauses past the ceiling are now
-    /// kept censored instead of thrown away: a rhythm's lapses are a
-    /// measurement, not noise.
     func testPausesPastTheCeilingAreKeptNotDropped() throws {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
@@ -153,9 +132,6 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(event?.ikHist?.total, 2, "the shape carries both")
     }
 
-    /// A gap longer than a bout survives cannot be a typing pause. The
-    /// bout break clears the rhythm clock on its way through, so the
-    /// first key of the next bout starts fresh.
     func testNoRhythmReachesAcrossABoutBreak() {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
@@ -168,11 +144,6 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(event?.ikHist, "and it is not part of the rhythm's shape either")
     }
 
-    // MARK: - Bouts
-
-    /// A bout is continuous work. The break closes the window wherever
-    /// it fell: a pulse that straddled one would carry two bouts' worth
-    /// of position and describe neither.
     func testABoutBreakClosesTheWindow() throws {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
@@ -188,13 +159,9 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(second?.boutIndex, 0, "the new bout starts its own count")
     }
 
-    /// A window rolling is bookkeeping, not the hands stopping: the bout
-    /// runs on and the index counts up, which is the whole input a
-    /// decrement is fitted from.
     func testAWindowRollAdvancesThePositionInTheBout() throws {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
-        // Inside the bout gap the whole way, so only the window is due.
         _ = pulse.key(at: start.addingTimeInterval(500), backspace: false)
         let rolled = pulse.key(at: start.addingTimeInterval(950), backspace: false)
         XCTAssertEqual(rolled?.boutIndex, 0, "the window that closed was the bout's first")
@@ -220,7 +187,6 @@ final class HealthTests: XCTestCase {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
         _ = pulse.key(at: start.addingTimeInterval(0.5), backspace: false)
-        // Three seconds is a pause, not rhythm.
         _ = pulse.key(at: start.addingTimeInterval(3.5), backspace: false)
         let event = pulse.flush(now: start.addingTimeInterval(4))
         XCTAssertEqual(event?.ikN, 1)
@@ -264,8 +230,6 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(pulse.flush(now: start))
     }
 
-    // MARK: - The read-time summary
-
     private func pulseEvent(at t: Date, keys: Int = 100, backspaces: Int = 3,
                             clicks: Int = 10, scrolls: Int = 5,
                             active: Int = 12) -> ObservationEvent {
@@ -293,8 +257,6 @@ final class HealthTests: XCTestCase {
     }
 
     func testSummaryStretchesSplitAtTheGap() {
-        // Two pulses back to back, a long silence, then one more: the
-        // longest stretch is the first pair's minutes, not the day's sum.
         let events = [
             pulseEvent(at: start, active: 12),
             pulseEvent(at: start.addingTimeInterval(900), active: 10),
@@ -310,8 +272,6 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(Health.summary(events: events, days: 28,
                                     now: start))
     }
-
-    // MARK: - The store's gates
 
     private func scratch() -> URL {
         let directory = FileManager.default.temporaryDirectory
@@ -351,10 +311,6 @@ final class HealthTests: XCTestCase {
     }
 }
 
-/// The mouse, priced: per app, per role class, and never anything else.
-/// The line is structural — the accumulator takes an app name and a
-/// role string — so what these hold is the folding: trips are counted,
-/// roles are classed, windows roll, and the caps hold.
 final class ClickPulseTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -423,11 +379,6 @@ final class ClickPulseTests: XCTestCase {
                      "outside the window there is nothing to show")
     }
 
-    // MARK: - Backspace runs
-
-    /// Still only the one named key — counted in bursts. A single is a
-    /// typo, a run is a sentence being retaken, and they are different
-    /// budgets.
     func testBackspaceRunsAreBucketedByLength() {
         var pulse = HealthPulse()
         var t = start
@@ -435,10 +386,10 @@ final class ClickPulseTests: XCTestCase {
             _ = pulse.key(at: t, backspace: backspace)
             t = t.addingTimeInterval(0.2)
         }
-        key(false); key(true); key(false) // a single
+        key(false); key(true); key(false)
         for _ in 0..<3 { key(true) }
-        key(false) // a run of three
-        for _ in 0..<6 { key(true) } // six, still open at the flush
+        key(false)
+        for _ in 0..<6 { key(true) }
         let event = pulse.flush(now: t)
         XCTAssertEqual(event?.bsRuns, [1, 1, 1])
         XCTAssertEqual(event?.bsRunKeys, [1, 3, 6])

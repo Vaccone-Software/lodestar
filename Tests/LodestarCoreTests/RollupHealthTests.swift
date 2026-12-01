@@ -1,13 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// The v2 archive: the health pulse, the focus structure, the latency
-/// stats, and the weekly sub-rollups — everything the retrospective will
-/// one day need and the ring will long since have dropped. Plus the two
-/// compatibility laws: v1 files decode with the new columns empty, and
-/// nothing here disturbs add-only.
 final class RollupHealthTests: XCTestCase {
-    /// Mid-July 2026 UTC; `now` in September keeps July closed.
     private let july = Date(timeIntervalSince1970: 1_784_000_000)
     private var now: Date { july.addingTimeInterval(60 * 86_400) }
 
@@ -50,8 +44,6 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertEqual(month?.weeks[week]?.interKey.n, 40)
     }
 
-    /// The shape columns archive too, or the year that falls off the
-    /// ring takes the hold times and the pauses with it.
     func testHoldPausesAndShapeFoldIntoTheArchive() throws {
         var first = pulse(at: july)
         first.holdN = 400
@@ -106,8 +98,6 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertEqual(month.weeks[week]?.fix?.n, 6)
     }
 
-    /// A bout is archived when the pulse says it ended — the next window
-    /// at index zero — and not re-derived from timestamps here.
     func testBoutsArchiveWhenThePulseClosesThem() throws {
         var events: [ObservationEvent] = []
         for index in 0..<4 {
@@ -116,7 +106,6 @@ final class RollupHealthTests: XCTestCase {
             event.boutSeconds = Double(index) * 900
             events.append(event)
         }
-        // A second bout opens, which is what closes the first.
         var next = pulse(at: july.addingTimeInterval(5400), active: 15)
         next.boutIndex = 0
         next.boutSeconds = 0
@@ -127,8 +116,6 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(month.health.boutMinutes?.sum), 60, accuracy: 0.1)
     }
 
-    /// The compatibility law, for the new columns: an archive written
-    /// before any of this existed still decodes, with them empty.
     func testAnArchiveWithoutTheShapeColumnsDecodes() throws {
         let raw = """
         {"version": 2, "months": {"2026-07": {
@@ -156,7 +143,6 @@ final class RollupHealthTests: XCTestCase {
     }
 
     func testFocusStructureFolds() {
-        // a → b (40s) → a (5s: a checking loop) → c (30s).
         let events = [
             focus("a", at: july),
             focus("b", at: july.addingTimeInterval(40)),
@@ -177,9 +163,6 @@ final class RollupHealthTests: XCTestCase {
     }
 
     func testStretchesAndBreaksAcrossPulses() {
-        // Two adjacent pulses, a 90-minute silence, then one more: one
-        // completed 20-minute stretch, one 90-minute break, and the
-        // trailing stretch recorded at the fold's end.
         let events = [
             pulse(at: july, active: 12),
             pulse(at: july.addingTimeInterval(900), active: 8),
@@ -190,7 +173,6 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertEqual(health?.stretchMinutes.n, 2)
         XCTAssertEqual(health?.stretchMinutes.sum ?? 0, 25, accuracy: 0.01)
         XCTAssertEqual(health?.breakMinutes.n, 1)
-        // The break is measured from the previous window's end.
         XCTAssertEqual(health?.breakMinutes.sum ?? 0, 75, accuracy: 0.1)
     }
 
@@ -215,7 +197,6 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertEqual(record?.trips, 2)
         XCTAssertEqual(record?.roles, ["link": 4, "button": 1])
 
-        // A health column written before the click pulse existed.
         let old = #"{"keys": 5, "backspaces": 1, "clicks": 2, "scrolls": 0, "activeMinutes": 3}"#
         let health = try JSONDecoder().decode(Rollup.HealthMonth.self, from: Data(old.utf8))
         XCTAssertEqual(health.keys, 5)

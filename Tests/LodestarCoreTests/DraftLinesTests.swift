@@ -1,14 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// The keys a Mac field answers by the line, on the lines the eye sees: a
-/// dictated paragraph is one logical line, and these are the moves and the
-/// deletion that must not treat it as one. The layout is a fake that breaks
-/// the text where a panel would, so no panel is needed.
 final class DraftLinesTests: XCTestCase {
-    /// Lines of `width` characters, broken after a space the way a wrap
-    /// breaks, and at every newline. Each line is its characters, with the
-    /// wrap's space or the newline left off the end.
     private func lines(for text: String, width: Int = 10) -> Draft.Lines {
         let chars = Array(text)
         var starts: [Int] = [0]
@@ -39,7 +32,6 @@ final class DraftLinesTests: XCTestCase {
             bounds: { _, index in bounds(index) })
     }
 
-    /// "aaaa bbbb" / "cccc dddd" / "eeee" on screen, one logical line.
     private let paragraph = "aaaa bbbb cccc dddd eeee"
 
     func testUpAndDownWalkTheWrappedLinesOfOneParagraph() {

@@ -6,26 +6,17 @@ import Testing
 import XCTest
 @testable import lodestar
 
-/// The loop that opens the headset's microphone, with a start that throws
-/// what each test says. It needs no engine: the loop is handed the start,
-/// the bridge's re-arm, the session's stopped flag and the draft's voice.
-///
-/// Each catch has its own meaning, and the draft's state (listening, failed,
-/// wedged, or nothing said at all) follows from it. The audio start has a
-/// history of regressions, and these pin every outcome the loop can reach.
 final class SpeechStartLoopTests: XCTestCase {
     private struct Glitch: LocalizedError {
         var errorDescription: String? { "engine glitch" }
     }
 
-    /// What the loop did, in order, and what it was told.
     private final class Run: @unchecked Sendable {
         private let lock = NSLock()
         private var _steps: [String] = []
         private var _within: [TimeInterval] = []
         private var _said: [SpeechState] = []
         var stopped = false
-        /// Each call to the start throws the next of these, then succeeds.
         var script: [Error?] = []
         var steps: [String] { lock.withLock { _steps } }
         var within: [TimeInterval] { lock.withLock { _within } }
@@ -44,7 +35,6 @@ final class SpeechStartLoopTests: XCTestCase {
         func say(_ state: SpeechState) { lock.withLock { _said.append(state) } }
     }
 
-    /// The draft's log lines while a loop runs.
     private final class Lines: @unchecked Sendable {
         private let lock = NSLock()
         private var _all: [String] = []
@@ -74,9 +64,6 @@ final class SpeechStartLoopTests: XCTestCase {
             say: { run.say($0) })
     }
 
-    /// The loop run to its end on a clock the test owns: the settle between
-    /// two attempts is waited out in virtual time, so a test of a second
-    /// attempt takes no real 650 ms.
     private func loopThroughTheSettle(_ run: Run, began: ContinuousClock.Instant = .now) async -> SpeechStart.Outcome {
         let clock = TestClock()
         return await withTestAmbient(clock: clock) {
@@ -100,10 +87,6 @@ final class SpeechStartLoopTests: XCTestCase {
         guard case .ended = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
     }
 
-    // MARK: - A start that lands
-
-    /// The first attempt is given the whole budget, so a slow start is
-    /// waited for rather than abandoned at the first deadline.
     func testAStartThatLandsIsOneAttemptWithTheWholeBudget() async {
         let run = Run()
         assertStarted(await loop(run))
@@ -114,10 +97,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(speech(lines.all), [], "a start that lands logs nothing here")
     }
 
-    // MARK: - Ends the session
-
-    /// The caller went away (the draft closed during the start): the
-    /// session ends, its bridge is stopped, nothing is said, no second try.
     func testACancelledStartEndsTheSessionSilently() async {
         let run = Run()
         run.script = [CancellationError()]
@@ -127,7 +106,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(speech(lines.all), [])
     }
 
-    /// A newer session has the microphone and this draft is gone.
     func testASupersededStartEndsTheSessionSilently() async {
         let run = Run()
         run.script = [AudioInput.Superseded()]
@@ -137,8 +115,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(speech(lines.all), [])
     }
 
-    /// An input that is off is not a start that failed: it says why, once,
-    /// and does not try again.
     func testAnInputThatIsOffSaysWhyAndIsNotTriedAgain() async {
         let run = Run()
         run.script = [AudioInput.InputOff(why: "no microphone is connected")]
@@ -148,11 +124,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(speech(lines.all), [], "the caller's say() logs the state, not the loop")
     }
 
-    // MARK: - Ends the loop
-
-    /// Every slot of the audio start holds one that never came back:
-    /// another would be refused the same way. The loop ends, saying
-    /// nothing itself, and reports the wedge for the session to say.
     func testAWedgeEndsTheLoopAndIsReported() async {
         let run = Run()
         run.script = [SpeechStart.Wedged(label: "speech.start")]
@@ -164,8 +135,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertTrue(said[0].contains("ERR  draft speech=\"audio start is wedged\" label=speech.start attempt=1"), "\(said)")
     }
 
-    /// The start is still out on the engine's queue: another would queue
-    /// behind it and stop whatever it started. The budget is spent.
     func testAStartStillOutOnTheQueueEndsTheLoopWithoutAnotherAttempt() async {
         let run = Run()
         run.script = [SpeechStart.TimedOut()]
@@ -177,11 +146,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertTrue(said[0].contains("INFO draft speech=\"audio start timed out\" attempt=1 seconds=0"), "\(said)")
     }
 
-    // MARK: - Tried again
-
-    /// Any other failure is tried again once: the bridge is armed again
-    /// first, the radio has its settle, and the second attempt is given what
-    /// is left of the budget.
     func testAnyOtherFailureIsTriedAgainAfterTheBridgeIsArmed() async {
         let run = Run()
         run.script = [Glitch()]
@@ -200,9 +164,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertTrue(said[0].contains("INFO draft speech=\"audio start failed\" attempt=1 error=Glitch()"), "\(said)")
     }
 
-    /// The settle is waited on Stoic's clock, so a test moves it: no second
-    /// attempt begins until the whole settle has passed, and the bridge is
-    /// armed before it, not after.
     func testTheSettleIsWaitedOnStoicsClock() async {
         let clock = TestClock()
         let run = Run()
@@ -221,9 +182,6 @@ final class SpeechStartLoopTests: XCTestCase {
         }
     }
 
-    /// Two failures are the end: the bridge was armed once, before the
-    /// second attempt, and not after the last; the session says nothing
-    /// itself and reports an ordinary failure, not a wedge.
     func testTwoFailuresAreTheEndAndAreNotAWedge() async {
         let run = Run()
         run.script = [Glitch(), Glitch()]
@@ -236,7 +194,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertTrue(said[1].contains("attempt=2"), "\(said)")
     }
 
-    /// The attempt number the log says is the loop's own count.
     func testALaterAttemptSaysWhichAttemptItWas() async {
         let run = Run()
         run.script = [Glitch(), SpeechStart.TimedOut()]
@@ -254,7 +211,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
     }
 
-    /// The caller going away on the second attempt is the same silent end.
     func testACancelOnTheSecondAttemptEndsTheSessionSilently() async {
         let run = Run()
         run.script = [Glitch(), CancellationError()]
@@ -263,10 +219,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(run.said, [])
     }
 
-    // MARK: - Between the attempts
-
-    /// The session stopped while the radio settled: no second attempt, and
-    /// the session's bridge is stopped. The bridge had been armed first.
     func testASessionStoppedDuringTheSettleIsNotStartedAgain() async {
         let run = Run()
         run.script = [Glitch()]
@@ -290,10 +242,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(run.said, [])
     }
 
-    /// The budget is checked again after the settle: a second attempt that
-    /// cannot cover a start is not begun (it was begun with 0.9 s of 5.65
-    /// and abandoned at the deadline, four times of four). The bridge was
-    /// armed before the check.
     func testASecondAttemptTheBudgetCannotPayIsNotBegun() async {
         let run = Run()
         run.script = [Glitch()]
@@ -304,7 +252,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(run.within[0], 0.9, accuracy: 0.2)
     }
 
-    /// A budget already spent begins nothing, and says nothing.
     func testASpentBudgetBeginsNothing() async {
         let run = Run()
         assertUnstarted(await loop(run, began: ContinuousClock.now - .seconds(SpeechStart.startBudget)), wedged: false)
@@ -313,7 +260,6 @@ final class SpeechStartLoopTests: XCTestCase {
         XCTAssertEqual(speech(lines.all), [])
     }
 
-    /// The least a start can be given and still begin.
     func testTheLeastAStartIsGivenStillBegins() async {
         let run = Run()
         let began = ContinuousClock.now - .seconds(SpeechStart.startBudget - SpeechStart.minimumStart - 0.2)

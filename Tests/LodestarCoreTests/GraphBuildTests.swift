@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// GraphNode.build semantics, pinned: merging, sugar, shadowing, and the
-/// problems each malformation reports. The graph section is the config's
-/// most-edited surface; its failure modes must stay stable.
 final class GraphBuildTests: XCTestCase {
     private func build(_ json: String) throws -> (GraphNode, [String]) {
         var problems: [String] = []
@@ -19,8 +16,6 @@ final class GraphBuildTests: XCTestCase {
             return XCTFail("expected leaf \(app) at \(letters)", file: file, line: line)
         }
     }
-
-    // MARK: - Shapes
 
     func testLeavesBranchesAndResolution() throws {
         let (node, problems) = try build("""
@@ -47,8 +42,6 @@ final class GraphBuildTests: XCTestCase {
         let (node, _) = try build(#"{"graph": {"s": "app: Slack"}}"#)
         assertLeaf(node, ["s"], app: "Slack")
     }
-
-    // MARK: - Sugar
 
     func testSugarBindsAChain() throws {
         let (node, problems) = try build(#"{"graph": {"eo": "Outlook"}}"#)
@@ -93,10 +86,6 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertTrue(problems[0].contains("already bound"), "\(problems)")
     }
 
-    /// Sugar splices its intermediate letters in before the target is
-    /// resolved, so a target that does not resolve used to leave the
-    /// letters behind — the chain panel showed an "E →" row leading
-    /// nowhere, waiting for a letter that could never complete it.
     func testSugarWithAnUnresolvableTargetLeavesNoOrphanBranch() throws {
         let (node, problems) = try build(#"{"graph": {"eo": "brave:"}}"#)
         XCTAssertFalse(problems.isEmpty)
@@ -107,14 +96,12 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertEqual(node.leaves().count, 0)
     }
 
-    /// A deeper sugar chain prunes all the way back up.
     func testDeepSugarPrunesEveryIntermediateWhenTheTargetFails() throws {
         let (node, _) = try build(#"{"graph": {"abc": "", "s": "Slack"}}"#)
         guard case .miss = node.resolve(["a"]) else { return XCTFail("A survived") }
         XCTAssertEqual(node.leaves().map { $0.chain.joined() }, ["s"])
     }
 
-    /// An empty section is not a destination either.
     func testEmptyBranchIsPruned() throws {
         let (node, _) = try build(#"{"graph": {"e": {}, "s": "Slack"}}"#)
         guard case .miss = node.resolve(["e"]) else { return XCTFail("E survived empty") }
@@ -126,13 +113,7 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("take a target, not a table") }, "\(problems)")
     }
 
-    // MARK: - Malformations
-
     func testDoubleBindingIsDeterministic() throws {
-        // A duplicate can only arrive via case folding ("s" and "S" are the
-        // same letter; JSON keeps the first of two literally identical
-        // keys). The builder processes keys in sorted order, not file order
-        // — uppercase sorts first, so its binding wins, deterministically.
         let (node, problems) = try build("""
         {"graph": {
           "s": "First",
@@ -161,8 +142,6 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("empty target") }, "\(problems)")
     }
 
-    // MARK: - Browser profiles
-
     func testBrowserProfileParsesFromTheReferenceAlone() throws {
         let (node, problems) = try build(#"{"graph": {"p": "brave:Personal"}}"#)
         XCTAssertTrue(problems.isEmpty, "\(problems)")
@@ -188,8 +167,6 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertEqual(edge.label, "Edge (School)")
     }
 
-    /// Whether the browser actually has the profile is the doctor's
-    /// question; the graph binds what the line says.
     func testProfileExistenceIsNotTheParsersBusiness() throws {
         let (node, problems) = try build(#"{"graph": {"p": "brave:Nope"}}"#)
         XCTAssertTrue(problems.isEmpty, "\(problems)")
@@ -202,8 +179,6 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("no profile") }, "\(problems)")
     }
 
-    // MARK: - Guide
-
     func testGuideRowsNameLeavesAndBranchLetters() throws {
         let (node, _) = try build("""
         {"graph": {
@@ -214,8 +189,6 @@ final class GraphBuildTests: XCTestCase {
         let rows = node.guideRows().map { "\($0.0)=\($0.1)" }
         XCTAssertEqual(rows, ["e=→ o p", "s=Slack"])
     }
-
-    // MARK: - Leaf walk (the searcher's chips and the ⌘K card ride on this)
 
     func testLeavesWalkEveryDestinationDepthFirstAndSorted() throws {
         let (node, _) = try build("""
@@ -229,9 +202,6 @@ final class GraphBuildTests: XCTestCase {
         XCTAssertEqual(walked, ["abc=Deep App", "eo=Outlook", "ep=Proton Mail", "s=Slack"])
     }
 
-    /// Two equal-length chains to one app must resolve the same way every
-    /// run — the walk used to iterate the dictionary, so the teaching chip
-    /// could change between launches.
     func testLeafOrderIsStableAcrossWalks() throws {
         let (node, _) = try build("""
         {"graph": {
@@ -258,9 +228,6 @@ final class GraphBuildTests: XCTestCase {
     }
 
     func testChainsToBrowserGatherTheBareAppAndItsProfiles() throws {
-        // A browser row owns every binding that means it: the bare app
-        // (the inherit binding) and each profile-targeted chain — never
-        // another browser's, never another app's.
         let (node, problems) = try build("""
         {"graph": {
           "n": "Brave Browser",
@@ -285,8 +252,6 @@ final class GraphBuildTests: XCTestCase {
     }
 
     func testChainsToBrowserSeeAliasNamedBindings() throws {
-        // A hand-written "brave" fuzzy-resolves to Brave Browser at summon
-        // time; the card's dedupe must count it as the inherit binding.
         let (node, _) = try build(#"{"graph": {"b": "brave", "s": "Slack"}}"#)
         let bindings = node.chains(toBrowser: .brave, appNamed: "Brave Browser") {
             $0 == "brave"
@@ -297,10 +262,6 @@ final class GraphBuildTests: XCTestCase {
     }
 
     func testLeavesSkipBranchNodesThatAlsoCarryTargets() throws {
-        // The walk reports a branch node's children, never the letter
-        // itself — the guard that keeps a node carrying both a target and
-        // children honest, held even though the builder's bound-twice rule
-        // no longer produces one.
         let (node, _) = try build(#"{"graph": {"e": {"o": "Outlook"}}}"#)
         XCTAssertEqual(node.leaves().map(\.chain), [["e", "o"]])
     }

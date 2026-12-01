@@ -1,9 +1,6 @@
 import XCTest
 @testable import lodestar
 
-/// The pill's composition, read as pieces rather than pixels: two wings,
-/// a center that is empty, a caret, or the hand's words, and a fold that
-/// moves nothing.
 final class ModePillTests: XCTestCase {
     private let icon = NSImage(size: NSSize(width: 16, height: 16))
 
@@ -61,7 +58,6 @@ final class ModePillTests: XCTestCase {
         XCTAssertEqual(ModePill.layout(for: state).last, .appWord("Ghostty"))
     }
 
-    /// The pill is 44 tall and fully round, and its gaps are steps of the grid.
     func testThePillIsAStadiumAndItsGapsAreOnTheGrid() {
         XCTAssertEqual(ModePill.height, 44)
         XCTAssertEqual(BarTheme.surfaceRadius, ModePill.height / 2, "its ends are the surface radius")
@@ -70,8 +66,6 @@ final class ModePillTests: XCTestCase {
         }
     }
 
-    /// The typed echo was a point above the body in mono; it is the body's
-    /// size in the sans, set apart from the wings by its weight alone.
     func testTheHandsWordsAreUprightAndFirmerThanTheWings() {
         let font = ModePill.textRole.font(night: false)
         let traits = NSFontManager.shared.traits(of: font)

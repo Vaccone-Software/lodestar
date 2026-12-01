@@ -3,16 +3,7 @@ import CoreText
 import ImageIO
 @testable import LodestarCore
 
-/// The pixel sensor against images we control: text drawn with CoreText,
-/// recognized by Vision, mapped into screen space. What these lock down:
-/// the recognizer reads clean UI-sized text verbatim (identifiers
-/// included — language correction must stay off), the geometry lands
-/// where the text was drawn, and character-range rectangles are narrower
-/// than their lines. Terminal-style light-on-dark is tested because
-/// terminals are the tier this sensor exists to rescue.
 final class OCRSenseTests: XCTestCase {
-    /// Draw lines of text into a bitmap, top to bottom, and return the
-    /// image plus each line's drawn y-position (top-left origin, points).
     private func render(lines: [String], width: Int = 900, height: Int = 300,
                         dark: Bool = false) -> (CGImage, [(text: String, top: CGFloat)]) {
         let scale = 2
@@ -38,7 +29,6 @@ final class OCRSenseTests: XCTestCase {
                 .font: font, .foregroundColor: color,
             ])
             let line = CTLineCreateWithAttributedString(attributed)
-            // CG context origin is bottom-left; our bookkeeping is top-left.
             context.textPosition = CGPoint(x: 24, y: CGFloat(height) - top - 16)
             CTLineDraw(line, context)
             drawn.append((text, top))
@@ -46,10 +36,6 @@ final class OCRSenseTests: XCTestCase {
         return (context.makeImage()!, drawn)
     }
 
-    /// The accurate pass is Vision's own model, and a hosted runner's
-    /// macOS 27 image reads nothing with it (the fast pass still reads).
-    /// Skip only when plain drawn words come back empty; Tests/allowed-skips.txt
-    /// allows that on CI alone, so the desk must still run every reading test.
     private func requireTheAccuratePass() throws {
         let (image, _) = render(lines: ["the quick brown fox jumps here"])
         let lines = OCRSense.recognize(image: image, windowFrame: CGRect(x: 0, y: 0, width: 900, height: 300))
@@ -73,8 +59,6 @@ final class OCRSenseTests: XCTestCase {
             }) else {
                 return XCTFail("verbatim read failed for '\(expected)' — got \(lines.map(\.text))")
             }
-            // Geometry: the line's screen rect sits at the drawn height,
-            // inside the window.
             XCTAssertEqual(line.frame.minY, windowFrame.minY + top, accuracy: 14,
                            "line lands where it was drawn")
             XCTAssertTrue(windowFrame.insetBy(dx: -2, dy: -2).contains(line.frame.origin))
@@ -83,9 +67,6 @@ final class OCRSenseTests: XCTestCase {
 
     func testGroundingRepairsTheGlyphConfusionRecognitionActuallyMakes() throws {
         try requireTheAccuratePass()
-        // Reproduced live by this very suite: "7f3a9c1e" read as
-        // "7f3a9cle". The grounding layer must hand back the truth when
-        // accessibility read the same region.
         let truth = "deploy STAGING-7f3a9c1e now"
         let windowFrame = CGRect(x: 0, y: 0, width: 900, height: 300)
         let (image, _) = render(lines: [truth])
@@ -107,10 +88,6 @@ final class OCRSenseTests: XCTestCase {
     }
 
     func testGroundingDeclinesWhenTwoRepairsDisagree() {
-        // Two near-identical values share the window. Aligning on the
-        // anchor's first occurrence alone would confidently return the
-        // earlier one — the wrong one half the time. Ambiguity keeps the
-        // pixels.
         XCTAssertNil(OCRSense.ground("value: 4821",
                                      in: ["value: 4826 then value: 4829"]),
                      "two passing windows that disagree is a guess")
@@ -118,8 +95,6 @@ final class OCRSenseTests: XCTestCase {
 
     func testIdentifiersSurviveWithoutLanguageCorrection() throws {
         try requireTheAccuratePass()
-        // The copy path's whole fidelity case: an identifier must come out
-        // character-for-character, not "corrected" into a word.
         let windowFrame = CGRect(x: 0, y: 0, width: 900, height: 300)
         let (image, _) = render(lines: ["token: xK9-40Ilq-2026 end"])
         let lines = OCRSense.recognize(image: image, windowFrame: windowFrame)
@@ -142,9 +117,6 @@ final class OCRSenseTests: XCTestCase {
     }
 
     func testFastLevelStillReadsPlainWords() {
-        // The first of the two passes: present within ~100ms, replaced by
-        // the accurate pass moments later. It must be good enough to
-        // search against, not perfect.
         let windowFrame = CGRect(x: 0, y: 0, width: 900, height: 300)
         let (image, _) = render(lines: ["the quick brown fox jumps here"])
         let lines = OCRSense.recognize(image: image, windowFrame: windowFrame,
@@ -167,8 +139,6 @@ final class OCRSenseTests: XCTestCase {
                           "a word's rect is a word wide, not a line wide")
         XCTAssertTrue(line.frame.insetBy(dx: -4, dy: -4).contains(rects[0].origin))
     }
-
-    // MARK: - The copy's second readings
 
     func testAgreementIgnoresTheConfusablesAndNothingElse() {
         XCTAssertTrue(OCRSense.agrees("invoice 2291", "invoice 229l"), "l for 1 is the sensor's wobble")
@@ -234,8 +204,6 @@ final class OCRSenseTests: XCTestCase {
         let text = OCRSense.reread(image: image, rect: rect, windowFrame: frame)
         XCTAssertEqual(text, "SESSION_ID = 4c9f1b", "the crop reads the one line under it, identifiers intact")
     }
-
-    // MARK: - An image says what it shows
 
     func testAnImageSaysWhatItShows() throws {
         try requireTheAccuratePass()

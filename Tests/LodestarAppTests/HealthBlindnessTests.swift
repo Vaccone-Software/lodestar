@@ -4,9 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The live monitor records when it could not see: secure input sampled,
-/// sleep heard, a quit closed by the next launch, a tap outage reported by
-/// the engine. What lands in the health log is the kind and the edges.
 final class HealthBlindnessTests: XCTestCase {
     private var directory: URL!
 
@@ -32,16 +29,6 @@ final class HealthBlindnessTests: XCTestCase {
         return health
     }
 
-    /// Every blind span the store has, once the queue and main have run.
-    ///
-    /// Main is drained by turning the run loop (`Stage.pump`), not by waiting on
-    /// an expectation: XCTest ends the whole process, with the shard's other
-    /// tests unrun, when a wait on expectations sees the main thread stay in one
-    /// call for about sixteen seconds past its timeout, and a runner that stalled
-    /// that long did it twice (2026-10-25 and 2026-11-07, each time in the first
-    /// of these tests: "A stall was detected while waiting on expectations ...
-    /// aborting to break the apparent deadlock"). A turn of the run loop that
-    /// takes that long is only a slow test.
     private func spans(_ health: HealthMonitor, _ store: ObservationStore) -> [ObservationEvent] {
         _ = health.ledgerForTesting()
         Stage.pump()
@@ -64,8 +51,6 @@ final class HealthBlindnessTests: XCTestCase {
         let found = spans(health, store)
         XCTAssertEqual(found.count, 1)
         XCTAssertEqual(found.first?.blind?.blindKind, .secureInput)
-        // Dates as a line holds them (seconds since 1970), which can sit a
-        // hair off the `Date` sampled: what the log reads back, pending or not.
         XCTAssertEqual(found.first?.t.timeIntervalSince1970 ?? 0, t0.timeIntervalSince1970, accuracy: 1e-6,
                        "from the last sample that saw it off")
         XCTAssertEqual(found.first?.blind?.end.timeIntervalSince1970 ?? 0, t0.timeIntervalSince1970 + 6, accuracy: 1e-6,
@@ -74,8 +59,6 @@ final class HealthBlindnessTests: XCTestCase {
         health.setEnabled(false)
     }
 
-    /// A quit with secure input on: the next launch closes the span at the
-    /// quit and writes the time away, from the ledger on disk.
     func testAQuitIsWrittenDownByTheNextLaunch() {
         let store = store()
         let first = monitor(store)
@@ -108,8 +91,6 @@ final class HealthBlindnessTests: XCTestCase {
         health.setEnabled(false)
     }
 
-    /// With health off nothing is sampled and nothing is written; turned
-    /// back on, the time it was off is one span.
     func testTheSwitchOffIsWrittenDownWhenItComesBackOn() {
         let store = store()
         let health = monitor(store)
@@ -122,8 +103,6 @@ final class HealthBlindnessTests: XCTestCase {
         health.setEnabled(false)
     }
 
-    /// The engine reports a tap outage from the last moment the tap was
-    /// known to see to the moment it is back, the start marked a bound.
     func testATapOutageRunsFromTheLastEventTheTapSaw() {
         let stage = Stage()
         var outages: [(Date, Date)] = []
@@ -137,15 +116,12 @@ final class HealthBlindnessTests: XCTestCase {
         XCTAssertEqual(outages.first?.1, stage.clock.now)
     }
 
-    /// The keychain is locked at launch: the key cannot be asked for, so the
-    /// presses are dropped, nothing is written and nothing sealed is read or
-    /// replaced. When the key comes back the record says why it has a gap.
     func testAPausedKeyDropsPressesAndTheGapSaysWhy() throws {
         let custody = InMemoryKeyCustody()
         _ = SealedFixture.vault(directory, custody: custody)
         let first = monitor(store())
         first.setEnabled(true)
-        first.quitting() // a clean stop, in a ledger sealed under the real key
+        first.quitting()
         let blindFile = directory.appendingPathComponent("blind.json")
         let sealedLedger = try Data(contentsOf: blindFile)
         XCTAssertTrue(Sealing.isSealed(Array(sealedLedger.prefix(4))))
@@ -174,9 +150,6 @@ final class HealthBlindnessTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: blindFile), sealedLedger, "the ledger is written again, under the key")
         second.setEnabled(false)
     }
-    /// Health switched off while the key was away, and the key back after:
-    /// the switch's stop stands. The unlock read the stored ledger and saved
-    /// it running, so the time health was off read later as a crash.
     func testHealthSwitchedOffDuringAKeyPauseIsNotSavedRunningByTheUnlock() throws {
         let custody = InMemoryKeyCustody()
         _ = SealedFixture.vault(directory, custody: custody)

@@ -1,15 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What the coach is worth interrupting for, and how long it waits after
-/// being ignored.
-///
-/// Both of these were unmeasured corners of the curriculum. There was a
-/// floor on the debut and none afterwards, so a finding worth five minutes
-/// a year drew the same three chips as one worth three minutes a week. And
-/// the retry leash was priced on the assumption that an unanswered chip
-/// had probably never been readable — true while chips were being erased
-/// by the next chain, false the moment that was fixed.
 final class CoachPacingTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -28,10 +19,6 @@ final class CoachPacingTests: XCTestCase {
         return o
     }
 
-    // MARK: - The standing floor
-
-    /// The regression this exists to prevent: a statistically certain
-    /// finding worth six seconds a week is still not worth a chip.
     func testATrivialSuggestionIsNeverOffered() {
         let rec = shortenRec("e p", seconds: 6, probability: 1.0)
         XCTAssertNil(Coach.standingOffer(observations: observations([]),
@@ -39,8 +26,6 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testTheFloorAppliesLongAfterTheDebut() {
-        // A channel with offers behind it is past its debut, so only the
-        // standing floor is left to do the work.
         let spent = Observations.LedgerEntry(
             id: "shorten:v z", kind: "shorten", target: "v z",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 2950,
@@ -57,8 +42,6 @@ final class CoachPacingTests: XCTestCase {
                        "b x")
     }
 
-    /// The debut floor is the higher of the two and still governs the
-    /// first offer, so clearing the standing floor alone is not enough.
     func testTheDebutStillWantsMoreThanTheFloor() {
         let rec = shortenRec("v z", seconds: 20)
         XCTAssertGreaterThan(rec.secondsPerWeek, Coach.offerFloorSecondsPerWeek)
@@ -67,17 +50,12 @@ final class CoachPacingTests: XCTestCase {
                                          recommendations: [rec], now: start))
     }
 
-    /// A retirement carries `secondsPerWeek: 0` — not because it is
-    /// worthless but because its worth is a freed letter, which the
-    /// seconds floor cannot read. Judging it by that floor silenced every
-    /// retirement the advisor could ever make.
     func testARetirementIsNotJudgedByTheSecondsFloor() {
         let retire = Recommendation(
             kind: .retire, target: "q w",
             detail: "lode Q W has never been typed",
             secondsPerWeek: 0, probability: 0.95, evidence: [],
             edit: .removeChain(chain: ["q", "w"]))
-        // Past the debut, where the higher bar no longer applies.
         let spent = Observations.LedgerEntry(
             id: "shorten:v z", kind: "shorten", target: "v z",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 2950,
@@ -91,8 +69,6 @@ final class CoachPacingTests: XCTestCase {
         XCTAssertLessThan(Coach.offerFloorSecondsPerWeek, Coach.debutFloorSecondsPerWeek)
     }
 
-    // MARK: - The leash after a chip that stood
-
     func testAChipThatStoodItsWholeLifeGetsTheLongLeash() {
         XCTAssertEqual(Coach.retryDays(channelOffers: 4, thisOffers: 2, stoodFull: true),
                        Coach.ignoredRetryDays)
@@ -103,9 +79,6 @@ final class CoachPacingTests: XCTestCase {
                        Coach.retryCooldownDays)
     }
 
-    /// The debut's shortcut exists because a first chip is the one most
-    /// likely to be missed outright. A chip that held the glass for a full
-    /// minute was not missed, so the shortcut has nothing left to correct.
     func testAFullStandingOverridesTheDebutShortcut() {
         XCTAssertEqual(Coach.retryDays(channelOffers: 1, thisOffers: 1, stoodFull: true),
                        Coach.ignoredRetryDays)
@@ -118,7 +91,6 @@ final class CoachPacingTests: XCTestCase {
         XCTAssertGreaterThan(Coach.ignoredRetryDays, Coach.debutRetryDays)
     }
 
-    /// The gate has to read the flag, not just carry it.
     func testTheMomentGateHoldsAnIgnoredSuggestionLonger() {
         let twoAndAHalfDays: TimeInterval = 2.5 * 86_400
         let stood = Coach.Moment(sinceThisOffered: twoAndAHalfDays,
@@ -129,8 +101,6 @@ final class CoachPacingTests: XCTestCase {
                                   channelOffers: 4, thisOffers: 2, thisStoodFull: false)
         XCTAssertEqual(Coach.hold(missed), .speak)
     }
-
-    // MARK: - The ledger remembers which it was
 
     func testAFullStandingIsRecordedWithoutAnsweringTheOffer() {
         var o = Observations()
@@ -151,15 +121,11 @@ final class CoachPacingTests: XCTestCase {
         let entry = o.ledger.first { $0.id == "shorten:b x" }
         XCTAssertEqual(entry?.lastShowingStood, true)
         XCTAssertEqual(entry?.ignores, 1)
-        // Still on offer: being passed over is not a decline, and it must
-        // not spend an offer or stamp an answer.
         XCTAssertEqual(entry?.status, .offered)
         XCTAssertEqual(entry?.offers, 1)
         XCTAssertNil(entry?.lastAnsweredAt)
     }
 
-    /// The flag describes the most recent showing, never the history — a
-    /// new chip has not stood yet however the last one ended.
     func testANewShowingClearsTheFlag() {
         var o = Observations()
         for (offset, action) in [(0.0, "offered"), (60.0, "ignored"), (86_400.0, "offered")] {
@@ -176,11 +142,6 @@ final class CoachPacingTests: XCTestCase {
         XCTAssertEqual(entry?.offers, 2)
     }
 
-    // MARK: - Track record buying airtime
-
-    /// The two channel quiets scale with the kind's record. Only those
-    /// two: the evidence gates and the per-suggestion retry leash keep
-    /// the book rate, because they price different things.
     func testAProvenKindWaitsOutShorterQuiets() {
         var moment = Coach.Moment(sinceAnswered: 2 * 86_400)
         XCTAssertEqual(Coach.hold(moment), .answerQuiet, "book rate: three days of quiet")
@@ -198,17 +159,14 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testPacingScaleReadsTheLedger() {
-        // Untried: the two-trial prior alone, so the book rate holds.
         XCTAssertEqual(Coach.pacingScale(observations: observations([]),
                                          kind: .shorten, now: start), 1.0, accuracy: 0.001)
-        // A "never" is a loss; the kind waits longer for its next ask.
         let never = Observations.LedgerEntry(
             id: "shorten:b x", kind: "shorten", target: "b x",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
             lastOfferedWeek: 0, offers: 1, status: .never, neverWeek: 0)
         XCTAssertGreaterThan(Coach.pacingScale(observations: observations([never]),
                                                kind: .shorten, now: start), 1.0)
-        // An accept whose curve bent is a win; the kind earns airtime.
         var o = observations([Observations.LedgerEntry(
             id: "shorten:b x", kind: "shorten", target: "b x", chain: "x",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
@@ -225,17 +183,12 @@ final class CoachPacingTests: XCTestCase {
                           1.0)
     }
 
-    /// The report's clock and the moment gate read the same scale, so the
-    /// two can never disagree about when a proven kind may speak.
     func testShowingWaitScalesWithTheKindsRecord() {
         var o = observations([Observations.LedgerEntry(
             id: "shorten:b x", kind: "shorten", target: "b x", chain: "x",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
             lastOfferedWeek: 0, offers: 1, status: .accepted,
             acceptedWeek: Observations.week(start),
-            // A day ago, not two: that one accept also opens a run, which
-            // halves every quiet, and the proven kind's must still be
-            // running for the comparison to say anything.
             lastAnsweredAt: start.addingTimeInterval(-1 * 86_400))])
         for i in 0..<Coach.bentCompletions {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)),
@@ -255,8 +208,6 @@ final class CoachPacingTests: XCTestCase {
         XCTAssertLessThan(proven, untried,
                           "the kind with a bent curve behind it waits out less of the quiet")
     }
-
-    // MARK: - Acceptance buys airtime
 
     private func answered(_ id: String, kind: String, status: Observations.LedgerEntry.Status, at: Date) -> Observations.LedgerEntry {
         var entry = Observations.LedgerEntry(
@@ -296,8 +247,6 @@ final class CoachPacingTests: XCTestCase {
             answered("shorten:b x", kind: "shorten", status: .never, at: start.addingTimeInterval(-1 * day)),
         ])
         XCTAssertEqual(Coach.acceptStreak(observations: o), 0, "the newest answer was a no")
-        // The kind's own record still buys what it bought; only the run's
-        // halving is gone.
         XCTAssertEqual(Coach.pacingScale(observations: o, kind: .breath, now: start),
                        2.0 - Coach.kindWeight(observations: o, kind: .breath, now: start),
                        accuracy: 0.001)
@@ -312,8 +261,6 @@ final class CoachPacingTests: XCTestCase {
         XCTAssertEqual(Coach.acceptStreak(observations: observations([undated])), 0)
     }
 
-    // MARK: - A breath is judged by its use
-
     func testAnAcceptedBreathNobodyRecallsIsALoss() {
         let day = 86_400.0
         var o = observations([
@@ -321,7 +268,6 @@ final class CoachPacingTests: XCTestCase {
                      at: start.addingTimeInterval(-30 * day)),
         ])
         o.ledger[0].chain = "g"
-        // Before this, the accept alone was the win: 0.5 + 2/3.
         XCTAssertEqual(Coach.kindWeight(observations: o, kind: .breath, now: start),
                        0.5 + 1.0 / 3.0, accuracy: 0.001, "four weeks unrecalled: a loss")
         var recall = ObservationEvent(t: start.addingTimeInterval(-20 * day), kind: .reach)

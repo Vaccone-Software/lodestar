@@ -1,26 +1,12 @@
 import Foundation
 
 extension NemotronStream {
-    /// The variant the stream runs: 560 ms chunks, the lowest latency the
-    /// conversion offers.
     public static let variant = "nemotron_coreml_560ms"
 
-    /// The stream's folder inside the manifest's: the repo holds every
-    /// variant in a folder of its own, and the manifest's paths keep that
-    /// folder, so a download lands in `<models>/<manifest.folder>/<variant>`.
     public static func folder(inDownload folder: URL) -> URL {
         folder.appendingPathComponent(variant, isDirectory: true)
     }
 
-    /// Nemotron Speech Streaming 0.6B, FluidInference's Core ML conversion,
-    /// the 560 ms variant: the int8 encoder, the fused decoder and joint,
-    /// the shapes and the vocabulary, 608 MB. Checked 2026-11-15 against the
-    /// Hugging Face tree API at this revision: every size, LFS SHA-256 and
-    /// git blob id matches the files the hashes below were computed from.
-    ///
-    /// Not fetched: the separate `decoder.mlmodelc` and `joint.mlmodelc`
-    /// (the fused model replaces them, as it does in FluidAudio when both are
-    /// present) and `preprocessor.mlmodelc` (the mel is `NemotronMel`).
     public static let manifest = EarManifest(
         repo: "FluidInference/nemotron-speech-streaming-en-0.6b-coreml",
         revision: "e673531caa6d25ab7baf5a8c14c9b99ba1551838",

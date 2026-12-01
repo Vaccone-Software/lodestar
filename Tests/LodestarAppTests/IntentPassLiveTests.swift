@@ -2,20 +2,12 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The intent pass on the real model, over the probe's hand-written text
-/// set (in the checker's fixture): edits it should make, ordinary prompts
-/// and traps it must leave alone. Off by default — it loads gigabytes of
-/// weights — and on by environment:
-///
-///     LODESTAR_INTENT_LIVE=gemma swift test --filter IntentPassLiveTests
 final class IntentPassLiveTests: XCTestCase {
     private struct Fixture: Decodable {
         let textset: [Item]
         struct Item: Decodable { let id, kind, input, expected: String; let alt: [String] }
     }
 
-    /// Loose, as the probe compared: words and their case, line breaks, not
-    /// the closing mark.
     private func same(_ a: String, _ b: String) -> Bool {
         func norm(_ s: String) -> String {
             s.split(whereSeparator: { $0 == " " }).joined(separator: " ")
@@ -40,7 +32,6 @@ final class IntentPassLiveTests: XCTestCase {
             "MongoDB Compass", "Raycast", "Asana", "Brex", "Kagi", "Kinesis", "ZMK", "AeroSpace", "SwiftUI", "MLX",
             "UAT", "Proton Pass", "Vaccone",
         ])
-        // The pass never loads the weights itself: dictation starting has.
         let cold = await model.rewrite("Um, hi.", prompt: prompt)
         XCTAssertNil(cold, "not loaded, not asked")
         await model.load()
@@ -58,8 +49,6 @@ final class IntentPassLiveTests: XCTestCase {
                 edits += 1
                 if ([item.expected] + item.alt).contains(where: { same($0, landed) }) { exact += 1 }
             } else if !same(landed, item.input), !same(landed, item.expected) {
-                // A trap's answer may be a conversion ("like slash compact"
-                // is "/compact"); a miss is not damage, anything else is.
                 falseEdits += 1
             }
             if env["SHOW_INTENT"] != nil {
@@ -72,9 +61,6 @@ final class IntentPassLiveTests: XCTestCase {
         print(String(format: "intent · %@ · exact %d/%d · false edits %d/%d · gated %d/%d · p50 %.2fs p90 %.2fs",
                      engine.rawValue, exact, edits, falseEdits, items.count - edits, gated, items.count,
                      times[times.count / 2], times[times.count * 9 / 10]))
-        // The probe, checked: Gemma and Qwen3.6 26/28 exact, no false edit
-        // on the 19 plain and trap items. A little room for MLX in Swift
-        // against MLX in Python.
         XCTAssertGreaterThanOrEqual(exact, 23)
         XCTAssertEqual(falseEdits, 0)
     }

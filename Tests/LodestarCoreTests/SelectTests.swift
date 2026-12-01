@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The select grammar: lowercase searches, capitals pick, two anchors make
-/// a span, and the span is whatever lies between them — no direction
-/// exists to get wrong. These tests are the contract that keeps typed text
-/// meaning search and nothing else.
 final class SelectCoreTests: XCTestCase {
     private func core(_ texts: [String], alphabet: String = "asdfghjkl") -> SelectCore {
         SelectCore(elements: texts.enumerated().map {
@@ -12,20 +8,16 @@ final class SelectCoreTests: XCTestCase {
         }, alphabet: alphabet)
     }
 
-    /// Elements with a place on screen, for spans that must know their column.
     private func placed(_ elements: [(String, CGRect)]) -> SelectCore {
         SelectCore(elements: elements.enumerated().map {
             SelectCore.Element(id: $0.offset, text: $0.element.0, frame: $0.element.1)
         }, alphabet: "asdfghjkl")
     }
 
-    /// The pieces a landed span covers, or nil if the effect was not one.
     private func pieces(_ effect: SelectCore.Effect) -> [SelectCore.Match]? {
         guard case .selected(let pieces) = effect else { return nil }
         return pieces
     }
-
-    // MARK: - Searching
 
     func testLowercaseSearchesCaseInsensitively() {
         var c = core(["The Invoice total· the INVOICE again"])
@@ -36,8 +28,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testConfusionFoldFindsTheMisreadTheRecognizerStored() {
-        // You type the truth; OCR stored the twin. A quarter of real
-        // aims failed exactly here before the fold.
         var c = core(["deploy STAGING-7f3a9cle done", "va1ue 0lder l0gin"])
         for ch in "9c1e" { _ = c.key(String(ch), shift: false) }
         XCTAssertEqual(c.matches.count, 1, "typed 1 finds the stored l")
@@ -50,9 +40,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testConfusionFoldKeepsRangesHonestInTheOriginal() {
-        // The fold is unit-for-unit, so the range the search returns cuts
-        // the original text at the same offsets — the copy stays exactly
-        // what stood on screen, misread glyphs included.
         var c = core(["pay va1ue now"])
         for ch in "value" { _ = c.key(String(ch), shift: false) }
         guard let match = c.matches.first else { return XCTFail("no match") }
@@ -62,8 +49,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testShiftedSymbolsAndDigitsAreSearchCharacters() {
-        // Labels are letters only, so ⇧4 can never be a pick — "$100"
-        // types exactly as seen.
         var c = core(["pay $100 now"])
         _ = c.key("4", shift: true)
         _ = c.key("1", shift: false)
@@ -94,8 +79,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testTheChipWindowSlidesToTheAnchor() {
-        // Forty matches and an anchor past all of them: chips belong where
-        // the work is, not at the top of the page.
         let text = Array(repeating: "xy", count: 40).joined(separator: " ") + " target"
         var c = core([text])
         for ch in "target" { _ = c.key(String(ch), shift: false) }
@@ -121,8 +104,6 @@ final class SelectCoreTests: XCTestCase {
         XCTAssertEqual(c.query, "")
     }
 
-    // MARK: - Picking
-
     func testCapitalAnchorsThenSecondCapitalSelects() {
         var c = core(["the quick brown fox jumps"])
         for ch in "quick" { _ = c.key(String(ch), shift: false) }
@@ -133,7 +114,6 @@ final class SelectCoreTests: XCTestCase {
             return XCTFail("second capital must select")
         }
         XCTAssertEqual(span[0].element, 0)
-        // start of "quick" (4) through end of "fox" (19).
         XCTAssertEqual(span[0].range, NSRange(location: 4, length: 15))
     }
 
@@ -150,13 +130,9 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testStageTwoStillSearchesEverything() {
-        // The far end lives wherever the eye finds it. Text arrives cut
-        // into per-line runs constantly — a diff, a chat log, most of any
-        // web page — and confining stage two to the anchor's own run made
-        // "the line you started on" an invisible wall.
         var c = core(["alpha beta", "beta gamma"])
         for ch in "gamma" { _ = c.key(String(ch), shift: false) }
-        _ = c.key("a", shift: true) // anchored in element 1
+        _ = c.key("a", shift: true)
         for ch in "beta" { _ = c.key(String(ch), shift: false) }
         XCTAssertEqual(c.matches.map(\.element), [0, 1],
                        "both elements answer; a span may cross them")
@@ -165,7 +141,7 @@ final class SelectCoreTests: XCTestCase {
     func testASpanAcrossElementsTakesTailWholesAndHead() {
         var c = core(["first line here", "middle line", "last line there"])
         for ch in "here" { _ = c.key(String(ch), shift: false) }
-        _ = c.key("a", shift: true) // anchor at "here", end of element 0
+        _ = c.key("a", shift: true)
         for ch in "last" { _ = c.key(String(ch), shift: false) }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1, 2],
@@ -181,7 +157,7 @@ final class SelectCoreTests: XCTestCase {
     func testACrossElementSpanNormalizesLikeAnyOther() {
         var c = core(["first line here", "last line there"])
         for ch in "there" { _ = c.key(String(ch), shift: false) }
-        _ = c.key("a", shift: true) // anchored in the LAST element
+        _ = c.key("a", shift: true)
         for ch in "first" { _ = c.key(String(ch), shift: false) }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1], "document order, not typing order")
@@ -190,10 +166,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testASpanBetweenStackedGroupsSkipsTheColumnBeside() {
-        // Two cards stacked in a content column, and a sidebar whose next
-        // item begins between them in reading order. The span runs down
-        // the cards' column; the item beside it was never between the
-        // ends on the page, and is not a piece.
         let content = CGRect(x: 400, y: 0, width: 500, height: 40)
         var c = placed([
             ("card one body here", content),
@@ -201,16 +173,13 @@ final class SelectCoreTests: XCTestCase {
             ("card two body there", content.offsetBy(dx: 0, dy: 100)),
         ])
         for ch in "here" { _ = c.key(String(ch), shift: false) }
-        _ = c.key("a", shift: true) // the first chip: "here" in card one
+        _ = c.key("a", shift: true)
         for ch in "there" { _ = c.key(String(ch), shift: false) }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 2], "the column's own cards, nothing beside")
     }
 
     func testEndsInDifferentColumnsTakeEverythingBetween() {
-        // Crossing columns is still allowed; it has to be asked for at
-        // both ends. Anchored in the sidebar and ended in a card, the
-        // span covers both columns and takes everything between.
         var c = placed([
             ("sidebar top here", CGRect(x: 0, y: 0, width: 200, height: 20)),
             ("card one body", CGRect(x: 400, y: 0, width: 500, height: 40)),
@@ -225,8 +194,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testAFullWidthLineBetweenTheEndsIsStillBetween() {
-        // A rule or heading spanning the whole page overlaps the cards'
-        // column entirely — it lies across the drag, and comes along.
         let content = CGRect(x: 400, y: 0, width: 500, height: 40)
         var c = placed([
             ("card one body here", content),
@@ -250,8 +217,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testTheAnchorIsTheWholeWordFromTheMomentItLands() {
-        // What the highlight shows is what ⌘C would take — so the anchor
-        // is a word, not the two characters that named it.
         var c = core(["the quick brown fox jumps"])
         for ch in "ui" { _ = c.key(String(ch), shift: false) }
         XCTAssertEqual(c.key("a", shift: true), .anchored)
@@ -259,7 +224,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testTwoLetterLabelsPickInTwoCapitals() {
-        // Twelve matches on a four-letter alphabet: labels go uniform pairs.
         let text = Array(repeating: "xy", count: 12).joined(separator: " ")
         var c = core([text], alphabet: "asdf")
         _ = c.key("x", shift: false)
@@ -271,8 +235,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testShiftOpensThePickAndPlainLettersFinishIt() {
-        // Shift is the door, not a hold: once a label is underway, every
-        // further letter can only be finishing it — labels are prefix-free.
         let text = Array(repeating: "xy", count: 12).joined(separator: " ")
         var c = core([text], alphabet: "asdf")
         _ = c.key("x", shift: false)
@@ -280,7 +242,6 @@ final class SelectCoreTests: XCTestCase {
         XCTAssertEqual(c.key("a", shift: true), .updated, "shift opens the pick")
         XCTAssertEqual(c.key("s", shift: false), .anchored,
                        "the second letter needs no shift")
-        // And a symbol mid-pick abandons back to searching.
         var d = core([text], alphabet: "asdf")
         _ = d.key("x", shift: false)
         _ = d.key("y", shift: false)
@@ -291,7 +252,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testASingleCharacterQueryMatchesOnlyStandaloneWords() {
-        // "i" as a substring is confetti; "I" the word is a destination.
         var c = core(["I think it is illegal in Illinois"])
         _ = c.key("i", shift: false)
         XCTAssertEqual(c.matches.count, 1, "only the standalone I")
@@ -299,7 +259,6 @@ final class SelectCoreTests: XCTestCase {
         var d = core(["a cat ate a banana"])
         _ = d.key("a", shift: false)
         XCTAssertEqual(d.matches.count, 2, "the two standalone a words")
-        // Two characters cross the threshold back into substring matching.
         var e = core(["I think it is illegal"])
         _ = e.key("i", shift: false)
         _ = e.key("t", shift: false)
@@ -315,7 +274,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testTheSpanSnapsToWordBoundaries() {
-        // Two typed characters name a word; they do not dissect it.
         var c = core(["the quick brown fox jumps"])
         for ch in "uick" { _ = c.key(String(ch), shift: false) }
         _ = c.key("a", shift: true)
@@ -328,7 +286,6 @@ final class SelectCoreTests: XCTestCase {
     }
 
     func testWordSnapTreatsATokenAsOneWord() {
-        // Whitespace-delimited, so a URL or identifier comes out whole.
         var c = core(["see github.com/lodestar for more"])
         for ch in "hub" { _ = c.key(String(ch), shift: false) }
         _ = c.key("a", shift: true)
@@ -339,8 +296,6 @@ final class SelectCoreTests: XCTestCase {
         let text = "see github.com/lodestar for more" as NSString
         XCTAssertEqual(text.substring(with: span[0].range), "github.com/lodestar")
     }
-
-    // MARK: - Backspace
 
     func testBackspaceWalksAllTheWayBack() {
         var c = core(["alpha beta"])
@@ -357,8 +312,6 @@ final class SelectCoreTests: XCTestCase {
     }
 }
 
-/// The engine's side of the mode: entry on plain /, every key its own,
-/// escape and lode verbs exit.
 final class SelectEngineTests: XCTestCase {
     private var core = EngineCore()
     private var world = WorldStub()
@@ -411,7 +364,6 @@ final class SelectEngineTests: XCTestCase {
     }
 
     func testEscapeLeavesWithoutCopyingWhenTheWorldSaysItDoesNotCopy() {
-        // Copy-on-complete off, or no anchor yet: the world answers false.
         world.selectEscapeCopiesNow = false
         _ = press("/", held: true)
         XCTAssertEqual(press("escape"), [.exitSelect])
@@ -476,9 +428,6 @@ final class SelectEngineTests: XCTestCase {
     }
 }
 
-/// A copy from select holds what the span says, without the spaces, tabs
-/// and line breaks at its ends; the highlight in an app is trimmed the
-/// same way, so what lights up is what pastes.
 final class SelectCopyTrimTests: XCTestCase {
     func testACopyLosesOnlyItsEdges() {
         XCTAssertEqual(SelectCore.trimmedForCopy("  hello world \n"), "hello world")

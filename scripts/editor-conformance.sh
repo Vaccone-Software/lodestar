@@ -1,8 +1,4 @@
 #!/bin/sh
-# The editor against real apps: TextEdit and two local Brave pages (and
-# Slack, with LODESTAR_EDITOR_SLACK=1 and your own DM open). It opens
-# windows and takes focus for about half a minute, so run it when the
-# keyboard is free. Nothing is sent and nothing is saved.
 set -e
 cd "$(dirname "$0")/.."
 idle=$(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}')

@@ -3,18 +3,11 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// The design language never drifts: a radius, a type size or a symbol
-/// configuration reaches a surface only through the theme, the way the
-/// accent already does. A literal in a surface fails the build with the
-/// file named, so the φ table and the type scale stay the only source.
 final class DesignDriftTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
-    /// The theme's homes: the values live here and nowhere else.
     private static let homes: Set<String> = ["Ceramic.swift", "Key.swift", "Material.swift", "ModePill.swift", "Type.swift"]
 
-    /// Every Swift file under a folder, subfolders included: a guard that
-    /// read only the top level would exempt any folder added later.
     static func swiftFiles(under dir: URL) -> [URL] {
         let files = (FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL } ?? [])
@@ -30,8 +23,6 @@ final class DesignDriftTests: XCTestCase {
             .appendingPathComponent("Sources/lodestar")
     }
 
-    /// The code without its comments, so a guard neither fails on prose
-    /// that names a pattern nor passes on code it should have read.
     static func code(_ text: String) -> String {
         var out = text.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         out = out.split(separator: "\n", omittingEmptySubsequences: false)
@@ -63,11 +54,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "a radius comes from the theme's table, never a literal")
     }
 
-    /// A colour that follows the appearance is resolved where it is drawn.
-    /// `.cgColor` on a dynamic colour resolves it in whatever appearance is
-    /// current at the call, which off a draw pass is not the surface's: a
-    /// Lodestar started at night went on painting night's colours on
-    /// clay. `Ceramic.resolved(_:in:)` and `ToneView` are the two ways.
     func testNoDynamicColourIsFixedOutsideItsAppearance() throws {
         let files = Self.swiftFiles(under: Self.appSources).filter { !$0.lastPathComponent.contains("Preview") }
         let hits = try offenders(
@@ -86,8 +72,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "a symbol wears the theme's configuration, never its own")
     }
 
-    /// Lodestar draws its own glyphs (GlyphArt.swift) and no symbol set:
-    /// nothing in the app asks the system for a symbol by name.
     private static let systemSymbolPattern = #"systemSymbolName|\bsystemName:|[sS]ymbolConfiguration|NSImage\(named:\s*NSImage\."#
 
     func testNothingDrawsASystemSymbol() throws {
@@ -113,8 +97,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "a placeholder is set through the theme, in the interface's face")
     }
 
-    /// A placeholder is set in its field's own role, so it is the field's size
-    /// and weight, quiet, and it follows the look like the typed text.
     func testAPlaceholderIsTheFieldsRoleInTheQuietTone() {
         let placeholder = BarTheme.placeholder("Search apps and windows", role: .field)
         let font = placeholder.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
@@ -131,10 +113,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(BarTheme.glyph, BarTheme.Scale.meta)
     }
 
-    /// What builds a font, and so belongs to the theme alone: the system's
-    /// constructors, a descriptor, a preferred text style, a font set on a
-    /// view by hand. A surface names a role (`setRole`, `BarTheme.attributes`)
-    /// and the theme builds the font, in the look of the view that draws it.
     private static let fontPatterns: [(String, String)] = [
         ("a system font", #"systemFont|monospaced\w*SystemFont|boldSystemFont|labelFont\(|messageFont\(|userFixedPitchFont"#),
         ("a font descriptor", #"NSFontDescriptor|\.withDesign|withSymbolicTraits"#),
@@ -144,8 +122,6 @@ final class DesignDriftTests: XCTestCase {
         ("a font set on a view", #"\.font\s*=(?!=)"#),
     ]
 
-    /// The type contract's one family and one scale: no surface builds a
-    /// font, so none can name a serif, a mono face or a size off the scale.
     func testNoSurfaceBuildsAFont() throws {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) where !Self.homes.contains(file.lastPathComponent) {
@@ -183,9 +159,6 @@ final class DesignDriftTests: XCTestCase {
         }
     }
 
-    /// A messaging timeout set on a system-wide element is the whole
-    /// process's. Only `AX.swift` makes one and only launch sets it; a
-    /// helper that wants a short leash sets it on the element it asks.
     func testNoHelperResetsTheProcessWideAXTimeout() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -203,24 +176,14 @@ final class DesignDriftTests: XCTestCase {
                        "a timeout on the system-wide element is the process's")
     }
 
-    // MARK: - One theme call (design/01-colour.md)
-
-    /// A file that is wholly a debug harness: it opens with `#if DEBUG` and
-    /// closes with the matching `#endif`, so a release build has none of it.
-    /// Previews stage a scene for the eye and may draw it in any colour.
     private func isDebugOnly(_ text: String) -> Bool {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }
         return lines.first == "#if DEBUG" && lines.last == "#endif"
     }
 
-    /// Files exempt from the colour rule, each for a reason that is its own:
-    /// the app icon's artwork is drawn in its own colours (and compiled
-    /// beside Mark.swift by make-icon.sh, which does not link the theme).
     private static let colourExempt: Set<String> = ["AppIconArt.swift"]
 
-    /// What names a colour without going through the theme: a system
-    /// colour, a fixed colour, a literal in any form.
     private static let colourPatterns: [(String, String)] = [
         ("a system colour",
          #"(?:\bNSColor|(?<![\w)\]?!]))\.(?:label|secondaryLabel|tertiaryLabel|quaternaryLabel|placeholderText|selectedText|selectedTextBackground|selectedContentBackground|unemphasizedSelectedContentBackground|unemphasizedSelectedText|controlAccent|control|controlText|disabledControlText|controlBackground|windowBackground|windowFrameText|textBackground|text|separator|grid|header|headerText|link|highlight|findHighlight|keyboardFocusIndicator|underPageBackground|selectedMenuItemText|selectedControl|selectedControlText|alternateSelectedControlText|scrubberTexturedBackground|shadow)Color\b"#),
@@ -233,11 +196,6 @@ final class DesignDriftTests: XCTestCase {
         ("a material", #"NSVisualEffectView|NSGlassEffectView|\.material\s*="#),
     ]
 
-    /// Every colour a surface draws comes from the theme: none names a
-    /// system colour, a literal, a pure white or black, or a material. Only
-    /// the theme (Ceramic.swift, Material.swift) may build a colour, from the
-    /// palette's steps; none may name a material, which is glass or a
-    /// visual effect (design/04-material.md: nothing is translucent).
     func testNoSurfaceNamesAColourOrAMaterialOutsideTheTheme() throws {
         var offenders: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) {
@@ -255,7 +213,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "take it from BarTheme (ink, secondaryColor, hairline, well, accent, …)")
     }
 
-    /// The same drift test, shown to bite: each pattern catches what it names.
     func testTheColourGuardCatchesWhatItNames() throws {
         let samples = [
             "label.textColor = .labelColor", "x = NSColor.controlAccentColor", "tint: .systemBlue",
@@ -284,31 +241,18 @@ final class DesignDriftTests: XCTestCase {
         }
     }
 
-    // MARK: - Objects in one light: the chrome's grammar
-
-    /// Every Swift file in the app, named, with its text.
     private func sources() throws -> [(name: String, text: String)] {
         try Self.swiftFiles(under: Self.appSources)
             .map { ($0.lastPathComponent, Self.code(try String(contentsOf: $0, encoding: .utf8))) }
     }
 
-    /// The surfaces that still wear the system's shadow. The list only
-    /// shrinks: a surface moved onto `SoftShadow` must leave it, and a
-    /// new surface may not join it.
     private static let notYetOnTheDrawnShadow: Set<String> = [
-        // Marks laid over another app's windows — hint badges, select's
-        // letters — are not glass surfaces and cast no surface's shadow.
         "IndexBadges.swift", "SelectOverlay.swift",
     ]
 
-    /// Objects float, and cast their own shadow: a surface made with
-    /// `Ceramic.makePanel` stands on the drawn soft shadow and its fine
-    /// edge, the bars' and the draft's, never the system's.
     func testEverySurfaceStandsOnTheDrawnShadow() throws {
         var missing: [String] = [], stale: [String] = []
         for (name, text) in try sources() where name != "Ceramic.swift" && text.contains("makePanel(") {
-            // One surface per window is hosted; Keep's cards share one
-            // window and each casts the same shadow as an object.
             let hosted = text.contains("SoftShadow.host(") || text.contains("SoftShadow.object(")
             if Self.notYetOnTheDrawnShadow.contains(name) {
                 if hosted { stale.append(name) }
@@ -320,9 +264,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(stale, [], "moved onto the drawn shadow: take it off the not-yet list")
     }
 
-    /// No window wears the window server's shadow: it cannot be shaped to
-    /// the glass, and a room in it reads as a system window in costume.
-    /// `Ceramic.makePanel` sets it only for `SoftShadow.host` to take away.
     func testNoWindowWearsTheSystemShadow() throws {
         let offenders = try sources()
             .filter { $0.name != "Ceramic.swift" && $0.text.contains("hasShadow = true") }
@@ -330,16 +271,9 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "host the surface on SoftShadow instead")
     }
 
-    /// Every window Lodestar makes floats on the drawn shadow, not only
-    /// the ones `Ceramic.makePanel` builds: a panel made by hand keeps the
-    /// window server's shadow unless it says otherwise, which is how four
-    /// rooms kept it. A file that makes a window hosts its surface on
-    /// `SoftShadow`, or turns the shadow off and draws its own.
     func testEveryWindowMadeByHandCastsTheDrawnShadow() throws {
         let makesWindow = ["KeyablePanel(", "NSPanel(", "NSWindow(", "CeramicPanel(", "ShowingPanel("]
         var missing: [String] = []
-        // The render tool's flat ground and stand-in app window are the
-        // scene a surface is photographed over, not surfaces.
         let notSurfaces: Set<String> = ["Ceramic.swift", "StripPreview.swift"]
         for (name, text) in try sources() where !notSurfaces.contains(name) {
             guard makesWindow.contains(where: text.contains) else { continue }
@@ -350,9 +284,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(missing, [], "host the surface on SoftShadow")
     }
 
-    /// One curve for everything that moves: `Motion.curve`. Three
-    /// curves chosen surface by surface made the app move like three
-    /// materials.
     func testEverythingMovesOnOneCurve() throws {
         let offenders = try sources()
             .filter { $0.text.contains("CAMediaTimingFunction(") && !($0.name == "Motion.swift"
@@ -361,15 +292,11 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "use Motion.curve")
     }
 
-    /// Grey matter is a well or a hairline (`BarTheme.well`,
-    /// `BarTheme.hairline`), never an opacity chosen where it is drawn.
-    /// What remains inline is not matter: a selection's wash over text, a
-    /// caret, and the overview's ring, tuned per look.
     func testGreyMatterIsAWellOrAHairline() throws {
         let notMatter: [String: Int] = [
-            "DraftPanel.swift": 1,      // the draft's selection
-            "ModePill.swift": 1,        // the band's still caret
-            "SettingsController.swift": 1, // the overview's ring
+            "DraftPanel.swift": 1,
+            "ModePill.swift": 1,
+            "SettingsController.swift": 1,
         ]
         var offenders: [String] = []
         for (name, text) in try sources() where name != "Ceramic.swift" && name != "Key.swift" {
@@ -379,9 +306,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "use BarTheme.well or BarTheme.hairline")
     }
 
-    /// The drawn shadow is window, not glass: a hosted surface that took
-    /// the mouse everywhere would eat clicks in its shadow. It takes the
-    /// mouse through a `PointerGate`, or not at all.
     func testAHostedSurfaceNeverTakesTheMouseInItsShadow() throws {
         let offenders = try sources()
             .filter { $0.text.contains("SoftShadow.host(") && $0.text.contains("ignoresMouseEvents = false") }
@@ -389,11 +313,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "use PointerGate, which opens only over the glass")
     }
 
-    /// No Lodestar window shows a control in the system's tint: a system
-    /// popup paints its highlight in the Mac's accent, not Lodestar's. The
-    /// draft's input menu is drawn (`InputMenu`); Settings keeps the
-    /// popup's behaviour but draws its face and every menu row
-    /// (`KeyPopUp`, `ChoiceMenuItemView`), the one file allowed to.
     func testNoSurfaceUsesASystemPopup() throws {
         let notYet: Set<String> = ["SettingsController.swift", "Ceramic.swift"]
         var offenders: [String] = [], stale: [String] = []
@@ -405,9 +324,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(stale, [], "moved off the system popup: take it off the not-yet list")
     }
 
-    /// Honest matter: nothing is shaded by a gradient. A room may fade its
-    /// own scroll edge by a mask; the theme and chrome never do, and the rim
-    /// is a clipped strip, not a fade (MaterialTests holds the rest).
     func testChromeIsNeverShadedByAGradient() throws {
         let homes: Set<String> = ["SettingsController.swift"]
         let offenders = try sources()
@@ -417,8 +333,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "flat colour only: the light is a line, never a lamp")
     }
 
-    /// One light, never paint: nothing is coloured as an alarm. What
-    /// cannot be undone is told by its words and its place under a rule.
     func testNothingIsPaintedAsAnAlarm() throws {
         let offenders = try sources()
             .filter { $0.text.contains(".systemRed") }
@@ -426,9 +340,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "no alarm colour: say it in words, set it apart by place")
     }
 
-    // MARK: - One key, keys drawn, labels as names
-
-    /// Every view shaped like a key, in what a builder made.
     private func keyShapes(in root: NSView) -> [NSView] {
         var out: [NSView] = []
         func walk(_ view: NSView) {
@@ -439,8 +350,6 @@ final class DesignDriftTests: XCTestCase {
         return out
     }
 
-    /// There is one key, the launcher's: a guide, a gesture line and a
-    /// card's footer draw `Key`, never a grey chip of their own.
     func testTheGuidesAndLinesDrawTheOneKey() {
         let guide = CheatSheet.columns(HotkeyEngine.draftSections(style: .vim, editor: .normal, card: false))
         XCTAssertEqual(keyShapes(in: guide).count, 0, "a guide's keys are the one key")
@@ -455,13 +364,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(keys, 2, "a footer's keys are drawn as keys")
     }
 
-    /// The key is drawn in one place (design/10-key.md, rule 1): a face on a
-    /// side whose legend is set by `KeyLegend` (and `KeyWords`, in Row.swift, sets
-    /// the words beside it on that legend's baseline). No other file stands a face
-    /// on a control's side, places a legend by CoreText, or sets the key
-    /// role. The three that read a word rather than ask for a press (a
-    /// popup's drawn bezel, Ask's profile chip and the commands bar's source
-    /// chip, the meeting's unit) are named, and the list only shrinks.
     func testNoSurfaceDrawsAKeyOfItsOwn() throws {
         let homes: Set<String> = ["Key.swift", "Ceramic.swift", "Material.swift", "Row.swift"]
         let popup: Set<String> = ["SettingsController.swift"]
@@ -480,18 +382,11 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(offenders, [], "draw a key with Key (Keycaps.cap, Keycaps.strokes), not a view of your own")
     }
 
-    /// A double tap is one key and ×2, never two identical keys in a row.
     func testNoSourceWritesADoubleTapAsTwoKeys() throws {
         let hits = try offenders(#""lode",\s*"lode""#, in: Self.swiftFiles(under: Self.appSources))
         XCTAssertEqual(hits, [], "one key and ×2: double: true")
     }
 
-    /// A bare keystroke is shown as typed (design/10-key.md, rule 3): lowercase.
-    /// Capitals appear on a key only where Shift is part of it, and a letter
-    /// after a modifier in a chord, as macOS writes it. So `uppercased()` in
-    /// the sources is for sentence-casing a word, or one of the listed uses
-    /// below, each of which is data, a chord, or what VoiceOver says. A new
-    /// `uppercased()` that shows a keystroke fails here.
     func testNoBareKeystrokeIsUppercasedForDisplay() throws {
         let allowed: [(file: String, snippet: String, why: String)] = [
             ("MeetingController.swift", "unit.uppercased()", "a countdown's unit (MIN), not a key"),
@@ -519,7 +414,6 @@ final class DesignDriftTests: XCTestCase {
             for file in Self.swiftFiles(under: directory) {
                 let text = Self.code(try String(contentsOf: file, encoding: .utf8))
                 for line in text.components(separatedBy: "\n") where line.contains("uppercased()") {
-                    // Capitalising the first letter of a word is sentence case.
                     let stripped = line.replacingOccurrences(of: #"(prefix\(1\)|first)\.uppercased\(\)"#, with: "",
                                                              options: .regularExpression)
                     guard stripped.contains("uppercased()") else { continue }
@@ -536,15 +430,12 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(stale, [], "an allowed use that no longer exists comes off the list")
     }
 
-    /// Keys are drawn, never typed into a sentence: "esc back" as letters
-    /// is a key the eye has to find inside the words.
     func testKeysAreDrawnNotTyped() throws {
         let hits = try offenders(#"stringValue = "[^"]*(\besc [a-z]|⌫ [a-z]|⇥ [a-z]|⏎ [a-z]|↵|h j k l|lode [A-Z] )"#,
                                  in: surfaces())
         XCTAssertEqual(hits, [], "draw keys with Keycaps.line or a footer line")
     }
 
-    /// Every flash literal in the app's sources, as written.
     private func flashLiterals() throws -> [(file: String, text: String)] {
         let regex = try NSRegularExpression(pattern: #"flash\("((?:[^"\\]|\\.)*)""#)
         var found: [(String, String)] = []
@@ -558,9 +449,6 @@ final class DesignDriftTests: XCTestCase {
         return found
     }
 
-    /// One voice for every flash (DESIGN, the flash rules): it opens with
-    /// one of the marks, then a capital; a key it names is drawn, written
-    /// in brackets; no timer and no "see the log" on the glass.
     func testEveryFlashSpeaksOneWay() throws {
         let marks: Set<Character> = ["✕", "⚠", "✓", "⌂", "◎", "⟲", "↺", "⤺", "☰"]
         var unmarked: [String] = [], lowercase: [String] = [], typed: [String] = [], timers: [String] = []
@@ -570,7 +458,6 @@ final class DesignDriftTests: XCTestCase {
             if !marks.contains(first) { unmarked.append(where_); continue }
             let rest = literal.dropFirst().drop { $0 == " " }
             if let letter = rest.first, letter.isLowercase { lowercase.append(where_) }
-            // Keys outside brackets are typed into the words.
             let unbracketed = literal.replacingOccurrences(of: #"\[\]\]|\[[^\]]+\]"#, with: "", options: .regularExpression)
             if unbracketed.rangeOfCharacter(from: CharacterSet(charactersIn: "⌘⌃⌥⇧⏎↵⌫⇥")) != nil { typed.append(where_) }
             if literal.range(of: #"\b[0-9]+ ?s\b|see (the )?log"#, options: .regularExpression) != nil { timers.append(where_) }
@@ -581,8 +468,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(timers, [], "no timer and no log on the glass")
     }
 
-    /// A label is a name, capitalized: a section's title, a link, a
-    /// button, and the words beside a key.
     func testLabelsAreNames() throws {
         let hits = try offenders(#"header: "[a-z]|smallLink\("[a-z]|RoomButton\(title: "[a-z]|GuideRow\((key|keys): [^\n]*label: "[a-z]|\brow\("[^"\n]*", "[a-z]|KeyRow\("[^"\n]*", "[a-z]|smallLink\([^\n]*"[a-z]"#,
                                  in: surfaces())
@@ -596,10 +481,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertTrue(words.contains("Back up"), "a key's words are capitalized wherever they come from: \(words)")
     }
 
-    /// A test never writes the Mac's clipboard: the Lodestar running on
-    /// it records every write into the person's clipboard history, so a
-    /// suite run once filled it with "It broke" and "Offline". Tests hand
-    /// a surface a pasteboard of their own.
     func testNoTestWritesTheRealClipboard() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
@@ -608,11 +489,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "use a named pasteboard of the test's own")
     }
 
-    /// Nothing leaves the process but through `SystemEvents`: an event
-    /// posted to the system or an app, the general pasteboard, focus taken
-    /// or given. Under a test run that one file is inert, so a test that
-    /// forgets its stand-in cannot type, click or copy into the person's
-    /// work, and the suite cannot take their focus.
     func testEverythingThatLeavesTheProcessGoesThroughSystemEvents() throws {
         let files = Self.swiftFiles(under: Self.appSources).filter { $0.lastPathComponent != "SystemEvents.swift" }
         let hits = try offenders(
@@ -621,9 +497,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "post, warp, open, paste and activate through SystemEvents")
     }
 
-    /// A process that acts on the Mac starts through SystemEvents.run.
-    /// Two only read: `launchctl list` for the login item, and the
-    /// updater's checks of a downloaded bundle.
     func testAProcessThatActsOnTheMacStartsThroughSystemEvents() throws {
         let allowed: Set<String> = ["main.swift", "UpdateController.swift", "SystemEvents.swift"]
         let files = Self.swiftFiles(under: Self.appSources).filter { !allowed.contains($0.lastPathComponent) }
@@ -631,9 +504,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "start it with SystemEvents.run")
     }
 
-    /// The person's home is Paths.userHome, which a test run replaces.
-    /// Two reads are allowed the real one: a model already downloaded to
-    /// the Hugging Face cache, and a path shortened to ~ for display.
     func testThePersonsHomeIsReachedThroughPaths() throws {
         let allowed: Set<String> = ["EditorModel.swift", "RepoNames.swift"]
         let files = Self.swiftFiles(under: Self.appSources).filter { !allowed.contains($0.lastPathComponent) }
@@ -651,11 +521,6 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(SystemEvents.heldBack, before + 1)
     }
 
-    // MARK: - The well (design/12-well.md)
-
-    /// What a text field of a room may be made of: Lodestar's own field,
-    /// which draws no bezel, border, ground or focus ring and is edited in the
-    /// one editor, never the system's.
     private static let fieldOffenders: [(String, String)] = [
         ("a bezel left on", #"\bisBezeled\s*=\s*true"#),
         ("a focus ring", #"focusRingType\s*=\s*\.(?:default|exterior)"#),
@@ -663,15 +528,12 @@ final class DesignDriftTests: XCTestCase {
         ("a plain text view", #"\bNSTextView\(\s*\)|\bNSTextView\(frame:"#),
     ]
 
-    /// A field that is made borderless says it has no bezel either: a field
-    /// that leaves `isBezeled` on draws one whatever `isBordered` says.
     static func fieldsLeavingABezel(in text: String) -> [String] {
         var found: [String] = []
         let whole = NSRange(location: 0, length: (text as NSString).length)
         let borderless = try! NSRegularExpression(pattern: #"\b(\w+)\.isBordered\s*=\s*false"#)
         for match in borderless.matches(in: text, range: whole) {
             let receiver = (text as NSString).substring(with: match.range(at: 1))
-            // Only a text field has a bezel; a button's isBordered is its own.
             let isField = try! NSRegularExpression(
                 pattern: #"(?:let|var)\s+"# + receiver + #"\b[^\n=]*=\s*(?:NSTextField|InputField|WellField)\((?!\s*(?:label|wrapping|string))"#)
             guard isField.firstMatch(in: text, range: whole) != nil else { continue }
@@ -681,9 +543,6 @@ final class DesignDriftTests: XCTestCase {
         return found
     }
 
-    /// No surface leaves a bezel on a text field, draws a focus ring, or makes
-    /// a text field or a text view of the system's plain kind: a field is an
-    /// `InputField` (or a `WellField`), a note a `NoteWell`.
     func testNoTextFieldLeavesItsBezelOnOrDrawsAFocusRing() throws {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) where !Self.homes.contains(file.lastPathComponent) {
@@ -691,8 +550,6 @@ final class DesignDriftTests: XCTestCase {
             if isDebugOnly(raw) { continue }
             let text = Self.code(raw)
             for (what, pattern) in Self.fieldOffenders {
-                // The draft is a page you write on, not a field you fill: its
-                // text view is the one plain text view, and it is not editable.
                 if what == "a plain text view", file.lastPathComponent == "DraftPanel.swift" { continue }
                 let regex = try NSRegularExpression(pattern: pattern)
                 for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
@@ -730,9 +587,6 @@ final class DesignDriftTests: XCTestCase {
                        "a button's border is not a text field's bezel")
     }
 
-    /// A field's height is on the size table: no surface names its own
-    /// (Keep's source list had a field of 40), and the table's rows are the
-    /// ones the contract gives.
     static let fieldHeightLiterals = #"(?:static\s+(?:let|var)\s+\w*[Ff]ield\w*\s*(?::\s*CGFloat)?\s*=\s*[0-9])|(?:[Ff]ield\w*[^\n]*(?:heightAnchor\.constraint\(equalToConstant:|height:)\s*[0-9])"#
 
     func testNoFieldHeightIsALiteralOffTheSizeTable() throws {
@@ -753,22 +607,12 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(ClipboardStrip.barHeight, BarTheme.bandHeight)
     }
 
-    /// A room's actions are its keys, and its controls are Lodestar's: no
-    /// system bezel, checkbox or switch, which wear the Mac's accent and
-    /// its shapes. Buttons are `RoomButton`, fields `RoomField`, switches
-    /// `AccentSwitch`, primary actions `Keycaps.line` with a lit key.
     func testNoRoomShowsASystemControl() throws {
         let hits = try offenders(#"bezelStyle\s*=|checkboxWithTitle|radioButtonWithTitle|NSSwitch\("#,
                                  in: surfaces())
         XCTAssertEqual(hits, [], "draw it: RoomButton, RoomField, AccentSwitch, or a key")
     }
 
-    // MARK: - Quiet, never faded; and the dot is drawn (design/13-row.md)
-
-    /// What would draw a row, a card or a control translucent: an alpha or a
-    /// layer opacity set to anything but 1. A thing that cannot act is drawn
-    /// in the quiet ink, opaque. (Motion has no fades, so there is no
-    /// exception: the knob's slide moves a position.)
     private static let translucencyPatterns: [(String, String)] = [
         ("a view's alpha", #"\balphaValue\s*=(?!=)(?!\s*1(?:\.0+)?\s*(?:[;\n}]|$))"#),
         ("a layer's opacity", #"\.opacity\s*=(?!=)(?!\s*1(?:\.0+)?\s*(?:[;\n}]|$))"#),
@@ -810,10 +654,6 @@ final class DesignDriftTests: XCTestCase {
         }
     }
 
-    /// On every gallery surface, in both looks, nothing a row, a card or a
-    /// control is made of is drawn at less than full strength: no view, no
-    /// layer under it. A row that cannot act, a switch on and unavailable and
-    /// Keep's missing-file card are among the pictures.
     func testNothingOnAnySurfaceIsTranslucent() throws {
         var found: [String] = []
         var checked = 0
@@ -830,9 +670,6 @@ final class DesignDriftTests: XCTestCase {
                     checked += 1
                     if view.alphaValue < 1 { found.append("\(name): \(type(of: view)) at \(view.alphaValue)") }
                     if let layer = view.layer, layer.opacity < 1 { found.append("\(name): \(type(of: view)) layer at \(layer.opacity)") }
-                    // The layers a view draws with itself (a switch's track and knob, a key's
-                    // face and side), not its subviews' layers, which are visited as views;
-                    // and not the system's own scroll bars, which the Mac shows and hides.
                     if let layer = view.layer, !(view is NSScrollView), !(view is NSScroller) {
                         let theirs = Set(view.subviews.compactMap(\.layer).map(ObjectIdentifier.init))
                         for sub in layer.sublayers ?? [] where !theirs.contains(ObjectIdentifier(sub)) {
@@ -848,7 +685,6 @@ final class DesignDriftTests: XCTestCase {
         GallerySweep.expectNone(found, "nothing is drawn translucent: opaque, in the quiet ink")
     }
 
-    /// The dot is drawn, 7 across (`RowDot`), never a glyph set in a font.
     private static let dotGlyphPatterns: [(String, String)] = [
         ("a dot glyph", #"[●⬤⏺◉⚫]"#),
         ("the old dot font", #"\bdotFont\b"#),
@@ -882,7 +718,6 @@ final class DesignDriftTests: XCTestCase {
             }
             XCTAssertFalse(hit, "the guard flags what draws the dot: \(sample)")
         }
-        // And on every surface: no field holds a dot glyph.
         for picture in GallerySweep.pictures(where: { $0.level == 1 && !$0.receded }) {
             let shot = picture.shot, look = picture.look, root = picture.root
             func visit(_ view: NSView) {

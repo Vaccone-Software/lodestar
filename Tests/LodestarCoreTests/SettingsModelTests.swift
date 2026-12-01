@@ -11,8 +11,6 @@ final class SettingsModelTests: XCTestCase {
         SettingsModel.catalog(config: config, machine: machine).first { $0.name == name }!
     }
 
-    /// Nine places on the number row (0.57), General first on 0, then the
-    /// four doors in the site's order.
     func testTheNinePlacesInTheirDigitsOrder() {
         XCTAssertEqual(sections.map(\.name), SettingsModel.placeNames)
         XCTAssertEqual(sections.map(\.name), ["General", "Write", "Switch", "Keep", "Speak",
@@ -25,7 +23,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(SettingsModel.placeIndex("Speak"), 4)
     }
 
-    /// Every place wears a picture, a sentence and a line for the overview.
     func testEveryPlaceHasItsPictureSentenceAndLine() {
         for section in sections {
             XCTAssertFalse(section.picture.isEmpty, "\(section.name) has no picture")
@@ -35,9 +32,6 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    /// A letter belongs to its row: fixed by the catalog in reading order,
-    /// readouts and dimmed rows included, so nothing a neighbour does can
-    /// move it.
     func testLettersAreFixedByTheCatalog() {
         for section in sections {
             XCTAssertEqual(section.rows.compactMap(\.letter),
@@ -50,7 +44,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(before, after, "a row dimming never moves a letter")
     }
 
-    /// Where a place has one switch for the whole of it, it is `a`.
     func testTheMasterSwitchIsA() {
         for (name, path) in [("Write", "editor.enabled"), ("Keep", "clipboard.enabled"),
                              ("Speak", "gestures.draft"), ("Routing", "gestures.web-bar")] {
@@ -60,15 +53,12 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    /// Every row sits under a header: every group is named.
     func testEveryRowHasAGroup() {
         for section in sections {
             for row in section.rows { XCTAssertNotNil(row.group, "\(section.name) · \(row.title)") }
         }
     }
 
-    /// Each place holds its surface whole: its switch, its tuning, its
-    /// permission. The gestures, advanced and permissions panes are gone.
     func testEachPlaceHoldsItsSurfaceWhole() {
         XCTAssertTrue(place("Keep").rows.contains { $0.path == "app.units" }, "units read clips")
         XCTAssertTrue(place("Operate").rows.contains { $0.path == "scroll.speed" })
@@ -80,8 +70,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(place("Write").rows.contains { $0.path == "editor.skip-apps" })
     }
 
-    /// The Editing style is the Speak page's second row of the Draft group,
-    /// directly under Input device: Standard and Vim, Standard the default.
     func testTheEditingStyleSitsUnderTheMicrophone() throws {
         let rows = place("Speak").rows.filter { $0.group == "Draft" }.map(\.title)
         let microphone = try XCTUnwrap(rows.firstIndex(of: "Input device"))
@@ -106,7 +94,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(chosen.detail, "Vim's modes and motions. Esc goes to normal mode first")
     }
 
-    /// Someone looking for Vim, or for the draft's keys, finds the Speak place.
     func testSearchingForVimOrEditingFindsTheEditingStyle() {
         for query in ["vim", "editing", "style"] {
             XCTAssertEqual(SettingsModel.search(query, in: sections).first?.title, "Editing style", query)
@@ -114,7 +101,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(SettingsModel.search("keys", in: sections).contains { $0.sectionName == "Speak" })
     }
 
-    /// Words is one page with two doors: Write and Speak both open it.
     func testWordsIsOnePageBehindWriteAndSpeak() {
         for name in ["Write", "Speak"] {
             let row = place(name).rows.first { $0.path == "draft.words" }!
@@ -127,8 +113,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(kind, .draftWords)
     }
 
-    /// About you: four optional facts, read from the sealed record and
-    /// never from the config.
     func testAboutYouHoldsFourOptionalFacts() {
         var machine = SettingsModel.MachineState()
         machine.person = Person()
@@ -149,8 +133,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(sex, "female")
     }
 
-    /// Exact keyboard attribution has no switch: health asks for Input
-    /// Monitoring itself, and Settings shows the grant.
     func testInputMonitoringIsAPermissionNotASwitch() {
         let rows = place("Input").rows
         XCTAssertFalse(rows.contains { $0.path == "health.exact-keyboards" || $0.title == "Exact keyboard" })
@@ -175,7 +157,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(row.detail?.contains("touch typist") == true)
     }
 
-    /// One night: there is no Background row, in either mode.
     func testThereIsNoBackgroundChoice() {
         var machine = SettingsModel.MachineState()
         for dark in [true, false] {
@@ -185,7 +166,6 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    /// Units say Automatic, with the region's choice, until one is chosen.
     func testUnitsAreAutomaticUntilChosen() {
         var machine = SettingsModel.MachineState()
         machine.unitsInferred = "metric"
@@ -201,9 +181,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(set.isDefault)
     }
 
-    /// A kept zone is listed by its city and offset, never its identifier.
-    /// Ask's search engine offers its templates by name, each with the %s
-    /// a query goes into.
     func testTheSearchEnginesOnOffer() throws {
         let row = try XCTUnwrap(sections.flatMap(\.rows).first { $0.path == "web.search-url" })
         XCTAssertEqual(row.presets.map(\.label), ["Brave", "DuckDuckGo", "Google", "Kagi", "Startpage"])
@@ -211,8 +188,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(row.presets.allSatisfy { $0.value.contains("%s") })
     }
 
-    /// Switch lists every letter and the app it opens, chains spelled as
-    /// the keys are pressed, so one can be freed.
     func testSwitchListsTheLetters() throws {
         var problems: [String] = []
         let config = Config.build(from: try Json.parse(#"{"graph": {"g": "Ghostty", "b": {"x": "Mail"}, "eo": "Outlook"}}"#),
@@ -237,9 +212,6 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    /// A permission reads the machine, says Granted or Not granted (macOS
-    /// gives no third answer for these), and when not granted, offers the
-    /// pane that grants it.
     func testPermissionsReadTheMachineAndOfferTheirPane() {
         var machine = SettingsModel.MachineState()
         machine.screenRecording = "Not asked yet"
@@ -254,7 +226,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(granted.action)
     }
 
-    /// Deleting asks twice, in words.
     func testDeletingIsAVerbThatAsksTwice() {
         let rows = place("Wellbeing").rows.filter { $0.group == "Delete" }
         XCTAssertEqual(rows.compactMap(\.action?.id), ["delete-logbook", "delete-health"])
@@ -271,8 +242,6 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    /// Each record carries its own switch and limit, and what depends on
-    /// it dims with it: the coach with the logbook, the facts with health.
     func testEachRecordGatesWhatReadsIt() {
         var config = Config()
         config.observationsHealth = false
@@ -286,8 +255,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(rows.first { $0.path == "coach.enabled" }!.dimmed, "the coach reads the logbook, not health")
     }
 
-    /// The coach and the logbook it reads are one group in Wellbeing: the
-    /// coach, then the record and its limit.
     func testTheLogbookSitsUnderTheCoach() {
         let coach = place("Wellbeing").rows.filter { $0.group == "Coach" }.map(\.path)
         XCTAssertEqual(coach, ["coach.enabled", "observations.logbook", "observations.logbook-mb"])
@@ -340,11 +307,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(place("Operate", config).rows.first { $0.path == "scroll.speed" }!.isDefault)
         XCTAssertFalse(place("Routing", config).rows.first { $0.path == "meetings.enabled" }!.isDefault)
     }
-    // MARK: - Browsers
 
-    /// Every browser reads the same way: one row each, a refusal names the
-    /// switch and offers Allow, which opens Files & Folders. There is no
-    /// switch of Lodestar's own for any of them.
     func testBrowsersGroupSaysWhatToTurnOn() {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [
@@ -369,9 +332,6 @@ final class SettingsModelTests: XCTestCase {
                       "a refused browser the config names draws the eye to Routing")
     }
 
-    /// The default browser, then a profile inside it, both writing
-    /// web.default. The profile row lists only the default browser's
-    /// profiles, Last used first.
     func testDefaultIsABrowserThenItsProfiles() {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [.init(browser: .brave, listing: .profiles([])),
@@ -405,8 +365,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(chosen[0].isDefault)
     }
 
-    /// Nothing chosen says so, and a browser Lodestar cannot address is
-    /// still the default for links, with no profiles to offer.
     func testDefaultUnsetAndAnotherBrowser() {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [.init(browser: .brave, listing: .profiles([]))]
@@ -432,7 +390,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(app, "company.thebrowser.Browser")
         XCTAssertTrue((other[1].detail ?? "").contains("Arc has no profiles"))
 
-        // Every browser found on the Mac is a default to choose, by name.
         machine.foundBrowsers = [InstalledBrowser(bundleID: "com.brave.Browser", name: "Brave Browser"),
                                  InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser"),
                                  InstalledBrowser(bundleID: "company.thebrowser.Browser", name: "Arc")]
@@ -452,17 +409,7 @@ final class SettingsModelTests: XCTestCase {
     }
 }
 
-/// The covenant: the window and the file cannot drift, in either
-/// direction. Every leaf the schema declares has a row that writes it (or
-/// a deliberate, named exception); every path a row writes exists in the
-/// schema. The sibling of ConfigCoverageTests, one layer up.
 final class SettingsCoverageTests: XCTestCase {
-    /// Leaves settings deliberately does not carry, each with its reason.
-    /// The graph has its row since 0.57, Your letters in Switch, so a
-    /// letter an app no longer needs can be freed where it is seen.
-    /// The models are the Mac's to choose (0.57): the two keys stay in the
-    /// file for a measurement that must force one, and Settings says in a
-    /// sentence what runs instead of offering a menu.
     private static let exceptions: Set<String> = ["editor.model", "draft.model"]
 
     func testEverySchemaLeafHasARow() {
@@ -482,8 +429,6 @@ final class SettingsCoverageTests: XCTestCase {
                        "config leaves with no settings row — give them one or retire them")
     }
 
-    /// Lodestar is International Orange and nothing else, and Eye comfort is
-    /// how it looks through the day: no row changes Lodestar's appearance.
     func testThereIsNoAppearanceRow() {
         let sections = SettingsModel.catalog(config: Config(), machine: .init())
         let rows = sections.flatMap { $0.rows }
@@ -491,10 +436,6 @@ final class SettingsCoverageTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.title == "Accent" || $0.title == "Eye comfort" })
     }
 
-    /// Reduce loud audio is one menu, Off until the person picks a level,
-    /// first in Wellbeing's Care beside the walk (0.57), and found by what
-    /// people type.
-    /// The levels are named for how much they reduce, with no figures.
     func testReduceLoudAudioIsOneMenuOffInWellbeingsCare() throws {
         let wellbeing = try XCTUnwrap(SettingsModel.catalog(config: Config(), machine: .init()).first { $0.name == "Wellbeing" })
         let titles = wellbeing.rows.filter { $0.group == "Care" }.map(\.title)
@@ -525,5 +466,4 @@ final class SettingsCoverageTests: XCTestCase {
         XCTAssertFalse(paths.contains("select.commit-on-unique"))
         XCTAssertFalse(paths.contains("guide.fade"))
     }
-
 }

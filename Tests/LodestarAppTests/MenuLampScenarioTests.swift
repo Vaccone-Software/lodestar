@@ -2,12 +2,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The menu bar's lamp is lit while the engine is anywhere but idle, and
-/// dark the moment it is idle again, whatever ended the lens: a key, a
-/// click, the hand's own wheel, or ⇧⌘V.
 final class MenuLampScenarioTests: XCTestCase {
-
-    /// Every value the lamp was sent, in order.
     private func watchLamp(_ stage: Stage) -> () -> [Bool] {
         var sent: [Bool] = []
         stage.engine.onChainActive = { sent.append($0) }
@@ -32,8 +27,6 @@ final class MenuLampScenarioTests: XCTestCase {
         XCTAssertEqual(lamp().last, false)
     }
 
-    /// Keep opens on ⇧⌘V, outside lode: the lamp lights for it, and a
-    /// click that closes it puts the lamp out.
     func testKeepOpenedByShiftCommandVLightsTheLampAndAClickPutsItOut() {
         let stage = Stage()
         stage.seedClip("one")
@@ -44,8 +37,6 @@ final class MenuLampScenarioTests: XCTestCase {
         XCTAssertEqual(lamp().last, false, "the click closed Keep")
     }
 
-    /// The lamp says each change once: a key that moves within a lens does
-    /// not send it again.
     func testTheLampIsSentOncePerChange() {
         let stage = Stage()
         let lamp = watchLamp(stage)

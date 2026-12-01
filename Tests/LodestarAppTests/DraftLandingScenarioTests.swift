@@ -2,12 +2,7 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// What the draft keeps of the last words, and where it lands them: ⏎ on
-/// the stop's drained finals, a final's remainder past an edit, esc that
-/// waits out of sight, and a landing that says when nothing took the text.
 final class DraftLandingScenarioTests: XCTestCase {
-    // MARK: - ⏎ lands on the stop
-
     func testReturnLandsAfterEveryFinalTheStopDrains() {
         let stage = Stage()
         stage.lode(".")
@@ -46,8 +41,6 @@ final class DraftLandingScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
         XCTAssertEqual(stage.pasteboard.last, "sent so far and these.")
     }
-
-    // MARK: - A dropped final keeps what comes after the edit
 
     func testWhatFollowsEditedReservedWordsLandsAfterTheEdit() {
         let stage = Stage()
@@ -92,10 +85,6 @@ final class DraftLandingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "send the")
     }
 
-    // MARK: - esc waits for the last words, out of sight
-
-    /// Esc closes at once in the Standard style, and from normal mode in
-    /// Vim, where the microphone has already been paused.
     private func standard() -> Stage {
         let stage = Stage()
         stage.draft.editingStyle = .standard
@@ -224,9 +213,6 @@ final class DraftLandingScenarioTests: XCTestCase {
     }
 }
 
-/// ⏎ posts the paste only where something can take it. Only a positive
-/// answer, no focused element or one that holds no text, turns it into a
-/// copy; every doubt pastes, so a terminal is never refused.
 final class DraftBlindPasteTests: XCTestCase {
     private var heard: [Sounds.Cue] = []
 
@@ -250,8 +236,6 @@ final class DraftBlindPasteTests: XCTestCase {
         stage.draft.flash = { seen.texts.append($0) }
         return seen
     }
-
-    // MARK: - Pastes
 
     func testAFieldTakesThePaste() {
         let stage = Stage()
@@ -299,8 +283,6 @@ final class DraftBlindPasteTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"])
     }
 
-    // MARK: - Copies
-
     func testAFinderLikeListIsACopyWithTheSayingAndNoSound() {
         let stage = Stage()
         let seen = watching(stage)
@@ -326,8 +308,6 @@ final class DraftBlindPasteTests: XCTestCase {
         XCTAssertEqual(seen.texts, ["⌂ copied, no field there takes a paste"])
     }
 
-    // MARK: - Not asked
-
     func testNoAppInFrontIsNotAsked() {
         let stage = Stage()
         stage.actions.focused = nil
@@ -348,8 +328,6 @@ final class DraftBlindPasteTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"])
     }
 
-    /// A web engine says nothing has the focus while its composer has it,
-    /// so an app built on one is never asked and always pasted into.
     func testAnAppBuiltOnAWebEngineIsNeverAsked() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

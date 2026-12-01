@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The state store's last-known-good copy is replaced, never removed and
-/// remade, so there is no instant at which a crash finds no backup. Both are
-/// sealed: the backup opens to the same bytes as the state, though the
-/// ciphertexts differ (a fresh nonce each).
 final class StateBackupTests: XCTestCase {
     private var directory: URL!
     private var file: URL { directory.appendingPathComponent("state.json") }
@@ -34,7 +30,6 @@ final class StateBackupTests: XCTestCase {
         store.save()
         store.load()
         let stale = try XCTUnwrap(SealedFixture.openedState(backup))
-        // Still a valid state, but not the same bytes.
         let grown = try XCTUnwrap(SealedFixture.openedState(sealed)) + [0x0A, 0x0A]
         XCTAssertEqual(StateFiles(plain: file, ring: SealedFixture.vault(directory).ring(.state),
                                   fileSystem: OwnerOnly.fileSystem).write(grown), .written)

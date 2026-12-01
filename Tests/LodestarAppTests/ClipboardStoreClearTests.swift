@@ -4,9 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Clearing the history destroys the ring and removes the files, and the
-/// command-line clear does it without opening anything. Pins go with the
-/// rest, as they always have.
 final class ClipboardStoreClearTests: XCTestCase {
     private var directory: URL!
     private var custody: InMemoryKeyCustody!
@@ -44,13 +41,10 @@ final class ClipboardStoreClearTests: XCTestCase {
 
         XCTAssertTrue(store.clearAllAndWait())
 
-        // Nothing here waits for the store: this is what a process that
-        // exits at once leaves behind.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [], "no v2, no items, no index")
         XCTAssertEqual(custody.names, [], "the ring is destroyed")
         XCTAssertEqual(store.clips.count, 0)
         XCTAssertEqual(store.pins.count, 0, "pins go with the rest")
-        // A later launch finds nothing, and the next copy makes a new ring.
         let again = SealedFixture.clipboardStore(directory)
         XCTAssertEqual(again.clips.count, 0)
         fill(again, count: 2)
@@ -92,7 +86,6 @@ final class ClipboardStoreClearTests: XCTestCase {
         XCTAssertTrue(why.contains("locked"), why)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), before)
 
-        // And the running store, paused, refuses too.
         let paused = ClipboardStore(root: directory, vault: lockedVault)
         paused.waitUntilOpen()
         XCTAssertTrue(paused.isPaused)

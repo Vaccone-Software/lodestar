@@ -3,14 +3,10 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The surfaces that stand over the work: the pill, the meeting's chip, the
-/// draft, the coach, the notes and guides, Feedback and the walk.
 enum GalleryChrome {
     private static func icon(_ path: String) -> NSImage? {
         FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
     }
-
-    // MARK: - The pill
 
     static func pill(_ state: ModePill.State) throws -> (NSView, [AnyObject]) {
         var made: ModePill?
@@ -23,22 +19,13 @@ enum GalleryChrome {
         }
     }
 
-    // MARK: - The meeting's chip
-
-    /// The chip as the meeting's own preview stages it, `offset` seconds
-    /// before the meeting starts (negative once it has).
     static func meeting(startingIn offset: TimeInterval,
                         title: String = "Product sync") throws -> (NSView, [AnyObject]) {
-        // On the stand-in display, as every stage's: off every real one, so
-        // the chip stands where the harness put it and not where a smaller
-        // display would have moved it.
         try withPresentationFrame(Stage.screen(1200, 800)) {
             try GalleryHost.surface(made: { [MeetingController.preview(0, startingIn: offset, title: title)] },
                                     where: { $0 is KeyablePanel })
         }
     }
-
-    // MARK: - The draft
 
     static func draft(_ variant: Int) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen(1600, 1000)) {
@@ -46,7 +33,6 @@ enum GalleryChrome {
         }
     }
 
-    /// The editor's lens: words marked in the accent, standing in normal mode.
     static func lens() throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen(1600, 1000)) {
             try GalleryHost.surface(made: {
@@ -65,8 +51,6 @@ enum GalleryChrome {
             })
         }
     }
-
-    // MARK: - The coach, notes and guides
 
     private static func hud(_ show: @escaping (HUD) -> Void) throws -> (NSView, [AnyObject]) {
         var made: HUD?
@@ -93,8 +77,6 @@ enum GalleryChrome {
         }
     }
 
-    /// A breath of two long names, its record whole with how far past chance they go, so it wraps
-    /// beside `lode ⌫` and "Not now" on a card at its widest.
     static let wrappedRecord = CoachCard.record(from: "Activity Monitor and Brave Browser travel together 124×, 12 times more than chance")
 
     static func coachWrapped() throws -> (NSView, [AnyObject]) {
@@ -136,8 +118,6 @@ enum GalleryChrome {
         }
     }
 
-    // MARK: - Feedback and the walk
-
     static func feedback(_ index: Int) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen(1400, 900)) {
             try GalleryHost.surface(made: { [FeedbackController.preview(index)] },
@@ -160,8 +140,6 @@ enum GalleryChrome {
             shot.trim = true
             return shot
         }
-        // The quiet phase draws receded at once, so its picture is made with
-        // Eye comfort on, as the app has it by default, and checked receded.
         func quietChip(_ surface: String, _ state: String,
                        _ make: @escaping () throws -> (NSView, [AnyObject])) -> GalleryShot {
             var shot = chrome(surface, state, make)

@@ -3,10 +3,6 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// `FocusRoads` behind a lock: stamped from the main tap (⌘⇥), the
-/// health monitor's mouse tap (clicks), and the summon path, and asked
-/// from the focus observer. The decision lives in core; this only carries
-/// it across threads.
 final class RoadTracker {
     private var roads = FocusRoads()
     private let lock = NSLock()

@@ -1,13 +1,4 @@
-# The settings pictures: one still per place, in the doors' clay.
-#
-# Everything that makes the doors look the way they do (world, materials,
-# geometry helpers, the three area lights, the camera and the close-up
-# framing) is taken from scene3.py unchanged: this file executes its setup
-# and its light and camera blocks, then builds one object at a door's slot
-# and frames it the way CLOSE=1 frames a door. Nothing here animates.
-#
-#   FONT_DIR=<fonts> Blender -b -P places.py -- <name> <out.png> [samples]
-#   names: general-1..3 operate-1..3 web-1..3 meetings-1..3 keys-1..3 observations-1..3
+# FONT_DIR=<fonts> Blender -b -P places.py -- <name> <out.png> [samples]
 import bpy, bmesh, math, os, sys
 from mathutils import Vector, Euler
 
@@ -23,7 +14,6 @@ rig = src[src.index("# ---------- lights ----------"):src.index("# ---------- re
 sys.argv = [sys.argv[0], "--", "pale", "/tmp", "1200", str(SAMPLES_)]
 exec(setup, globals())
 
-# ---------- extra shapes, in the same idiom as scene3's ----------
 def disc(name, d, depth, material, parent, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.012):
     return rrect(name, d, d, depth, d / 2, material, parent, loc=loc, rot=rot, bevel=bevel)
 
@@ -116,18 +106,15 @@ def operate_1(g):  # a button wearing its letter
 
 def operate_2(g):  # controls, each with a letter
     rrect("panel", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
-    # checkbox
     rrect("box", 0.2, 0.2, 0.04, 0.04, M["title"], g, loc=(-0.72, -0.03, 0.36), bevel=0.008)
     rrect("tick", 0.11, 0.035, 0.02, 0.017, M["ink"], g, loc=(-0.74, -0.06, 0.34), rot=(0, -45, 0), bevel=0)
     rrect("tick2", 0.06, 0.035, 0.02, 0.017, M["ink"], g, loc=(-0.78, -0.06, 0.34), rot=(0, 45, 0), bevel=0)
     bars(g, -0.52, 0.36, (0.6,))
     chip("A", g, (0.62, -0.06, 0.36), s=0.15)
-    # toggle
     rrect("tg", 0.34, 0.19, 0.05, 0.095, M["title"], g, loc=(-0.65, -0.03, 0.0), bevel=0.01)
     disc("tk", 0.15, 0.07, M["clay"], g, loc=(-0.72, -0.07, 0.0), bevel=0.02)
     bars(g, -0.4, 0.0, (0.5,))
     chip("S", g, (0.62, -0.06, 0.0), s=0.15, orange=True)
-    # button
     rrect("bt", 0.62, 0.22, 0.05, 0.07, M["title"], g, loc=(-0.52, -0.03, -0.38), bevel=0.012)
     text("Save", "sans", 0.09, M["ink"], g, (-0.52, -0.06, -0.38), align="CENTER")
     chip("D", g, (0.62, -0.06, -0.38), s=0.15)
@@ -135,8 +122,6 @@ def operate_2(g):  # controls, each with a letter
 def operate_3(g):  # a selection in text
     rrect("sheet", 2.1, 1.45, 0.05, 0.05, M["clay"], g, bevel=0.02)
     X = -0.86
-    # The word's place, measured the way door_write measures the typo:
-    # a trailing space has no ink, so the word is found from the line's end.
     s0, s1 = extent("Move the review", "sans", 0.17, g); w0, w1 = extent("review", "sans", 0.17, g)
     wb = w1 - w0; xa = X + s1 - wb
     text("Move the", "sans", 0.17, M["ink"], g, (X, -0.03, 0.36))
@@ -241,7 +226,6 @@ def keys_3(g):  # a row, one modifier
 
 # ---------- Observations ----------
 def observations_1(g):  # a logbook, open
-    # Two leaves meeting at the spine, their outer edges toward you.
     for side in (-1, 1):
         p = sub(g, (side * 0.49, 0.0, 0), (0, 0, -side * 18))
         rrect("page", 1.0, 1.36, 0.04, 0.06, M["clay"], p, bevel=0.015)
@@ -262,7 +246,6 @@ def observations_3(g):  # a lens over the page
     rrect("handle", 0.09, 0.6, 0.08, 0.04, M["cap"], g, loc=(0.25 + 0.36 + 0.18, -0.3, 0.05 - 0.36 - 0.18), rot=(0, -45, 0), bevel=0.02)
 
 
-# ---------- round two: sculptural, same vocabulary ----------
 def tube(name, pts, r, material, parent, smooth=True):
     """A rounded rod along points given in the group's frame (x, y, z)."""
     cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"
@@ -381,7 +364,6 @@ def half(g, side, loc, rot, orange_thumb=False, lifted=None):
             if lifted == (r, k):
                 continue
             keycap(rows[r][k], h, (x, -0.1, z), s=0.17)
-    # The thumb cluster sits on its own plate, tucked under the inner corner.
     rrect("thumbs", 0.6, 0.3, 0.14, 0.1, M["clay"], h, loc=(0.31 if side < 0 else -0.31, 0.01, -0.5), bevel=0.03)
     for k in range(2):
         x = (0.2 if side < 0 else -0.2) + (k * 0.22 if side < 0 else -k * 0.22)
@@ -482,13 +464,11 @@ def pencil(parent, length=1.15, r=0.05):
 def observations_7(g):  # a logbook, open: its pages curling, a ribbon, a pencil
     rrect("cover", 2.32, 1.52, 0.07, 0.08, M["title"], g, loc=(0, 0.16, 0), bevel=0.022)
     for side in (-1, 1):
-        # A few leaves under each page, so the book has a thickness.
         for k, (dy, inset) in enumerate(((0.1, 0.03), (0.06, 0.018), (0.0, 0.0))):
             p = sub(g, (side * 0.555, dy, 0), (0, 0, 0))
             curved("leaf", 1.07 - inset, 1.38 - inset, 0.05, 0.03 if k < 2 else 0.05, M["clay"] if k == 2 else M["bar"] if k == 0 else M["title"], p)
             if k == 2:
                 bars(p, -0.38, 0.42, (0.7, 0.54, 0.64, 0.46, 0.6, 0.5), step=0.15, h=0.036, y=-0.125)
-    # The ribbon lies down the gutter, then falls over the bottom edge.
     path = [(0.03, -0.06, 0.66), (0.035, -0.07, 0.3), (0.045, -0.075, -0.1), (0.06, -0.08, -0.5),
             (0.085, -0.12, -0.69), (0.14, -0.19, -0.78), (0.23, -0.23, -0.86)]
     ribbon("ribbon", path, 0.085, M["orange"], g)
@@ -510,7 +490,6 @@ BUILDERS[NAME](g)
 
 exec(rig, globals())
 
-# ---------- framing: CLOSE=1's portrait, for a still ----------
 from bpy_extras.object_utils import world_to_camera_view
 scene.render.film_transparent = True
 cam.dof.use_dof = False

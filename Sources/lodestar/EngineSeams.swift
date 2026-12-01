@@ -1,19 +1,8 @@
 import AppKit
 import LodestarCore
 
-/// What the engine holds its collaborators by.
-///
-/// The engine turns the grammar's effects into calls on the window world
-/// and the bars, and those calls are the seam between a keystroke and a
-/// window moving. `Actions` and the three bar controllers are the app's
-/// only implementations; the scenario harness supplies the others, so the
-/// real engine, glass, and coach can run against a world that records
-/// what it was asked and never touches a window. Nothing here changes
-/// what the app does — it names what the engine was already asking for.
 protocol EngineActions: AnyObject {
     func focusedAppInfo() -> (pid: pid_t, name: String)?
-    /// `phrase`: the chord phrase a graph letter's summon belongs to; its
-    /// placement rides that phrase's undo step when it joins one.
     func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
                 phrase: LodePhase.Phrase?)
     func maximizeFocused(beside: Bool)
@@ -35,12 +24,10 @@ protocol EngineActions: AnyObject {
 
 extension Actions: EngineActions {}
 
-/// A bar the engine can raise, lower, and ask about.
 protocol BarSurface: AnyObject {
     var isVisible: Bool { get }
     func show()
     func hide()
-    /// The bar's keys, held in its own glass on lode ?.
     var keysShown: Bool { get }
     func toggleKeys(_ sections: [CheatSheet.Section])
     func hideKeys()
@@ -52,12 +39,10 @@ extension BarSurface {
     func hideKeys() {}
 }
 
-/// The launcher, which also chooses among one app's windows.
 protocol SearcherSurface: BarSurface {
     func showWindowChooser(pid: pid_t, appName: String)
 }
 
-/// Ask, which reads the config afresh at every showing.
 protocol WebBarSurface: BarSurface {
     var config: Config { get set }
 }

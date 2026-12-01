@@ -4,10 +4,6 @@ import StoicSettings
 import XCTest
 @testable import LodestarCore
 
-/// The config file as a hand-edited Stoic settings store. What these hold is
-/// the contract the file made before it was a store: the same bytes, a file
-/// that does not parse never overwritten, the same lock, the same messages
-/// (now with a line and column).
 final class ConfigStoreTests: XCTestCase {
     private var directory: URL!
     private var file: URL!
@@ -30,10 +26,6 @@ final class ConfigStoreTests: XCTestCase {
         return Json.emit(tree)
     }
 
-    /// A config of the real shape, as a person who uses most of Lodestar has
-    /// it: every section the order names, a graph with a multi-letter key, a
-    /// link with a quote and a URL in it, routes, key overrides, a fractional
-    /// number, text that needs escaping, and a key nothing declares.
     private var realistic: [String: ConfigValue] {
         [
             "lode": .table(["trigger": .string("left-command"), "tap": .bool(false)]),
@@ -64,12 +56,6 @@ final class ConfigStoreTests: XCTestCase {
         ]
     }
 
-    // MARK: - The bytes
-
-    /// An existing canonical file, as every earlier release wrote it, is read
-    /// and rewritten byte for byte: a change and its reverse leave the file
-    /// exactly as it was, and the bytes are what the old emitter wrote. A
-    /// person's repository of dotfiles shows no churn from the upgrade.
     func testACanonicalFileRoundTripsByteForByte() throws {
         let original = stamped(realistic)
         try write(original)
@@ -86,13 +72,7 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(onDisk, original, "and back, byte for byte")
     }
 
-    /// The order of the sections, pinned as bytes rather than derived from
-    /// the old emitter: the header, then lode, app, gestures … graph in the
-    /// order a person reads them, then what nothing declares; every nested
-    /// table alphabetical; a two-space indent; a final newline.
     func testTheBytesAreThePinnedCanonicalFile() throws {
-        // Out of order, with a key nothing declares: the write has the order
-        // the file is read in, and the key nothing declares last.
         try write("""
         {
           "zebra": true,
@@ -130,10 +110,6 @@ final class ConfigStoreTests: XCTestCase {
         """)
     }
 
-    /// The one documented difference in spelling: a control character is
-    /// written as `\b` or `\f` where the old emitter wrote `\u0008`/`\u000c`.
-    /// Both are JSON, both read back to the same string, and the two
-    /// spellings are the only difference between the old bytes and the new.
     func testTheOnlySpellingDifferenceIsBackspaceAndFormFeed() throws {
         let tricky = "a\u{8}b\u{c}c\u{1}d\u{1f}e\u{7f}f\u{2028}g/h"
         try Config.edit(in: file) { tree in
@@ -147,7 +123,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(try Json.parse(text).value(at: ["graph", "s"]), .string(tricky))
     }
 
-    /// The first launch leaves a file to edit: the header, and nothing else.
     func testAFirstLaunchWritesTheHeaderAlone() {
         let (_, problems) = Config.load(from: file)
         XCTAssertEqual(problems, [])
@@ -156,12 +131,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
-    // MARK: - Two writers converge
-
-    /// Two files that mean the same thing and are laid out differently (a
-    /// hand edit: sections out of order, four spaces, `1800.0`, a trailing
-    /// comma, the legacy `hyper`) become the same bytes after the same edit:
-    /// the file does not churn between writers.
     func testDifferentlyLaidOutFilesConvergeOnTheSameBytes() throws {
         let messy = """
         {
@@ -191,11 +160,8 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertFalse(onDisk.contains("hyper"))
     }
 
-    /// Two writers in two stores (the app, and a second process or a build
-    /// that opened its own) each applying changes to the other's result: every
-    /// change lands, and the bytes are the canonical bytes of what they hold.
     func testTwoStoresOnOneFileEachApplyToTheOthersResult() throws {
-        _ = try ConfigStore.store(at: file) // the process's own
+        _ = try ConfigStore.store(at: file)
         let other = try ConfigStore.Store.open(at: file.path, schema: ConfigStore.schema,
                                                format: .handEdited, options: ConfigStore.options())
         for n in 0..<3 {
@@ -213,11 +179,8 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(onDisk, stamped(tree.filter { $0.key != "$schema" && $0.key != "version" }))
     }
 
-    // MARK: - A file that does not parse is never overwritten
-
     private let withComment = "{\n  // mine\n  \"graph\": {\"s\": \"Slack\"}\n}"
 
-    /// From Settings and every writer that goes through `Config.edit`.
     func testNoEditOrWriteGoesOverAFileThatDoesNotParse() throws {
         try write(withComment)
         XCTAssertThrowsError(try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .int(1))! }) {
@@ -228,8 +191,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(onDisk, withComment)
     }
 
-    /// From the command line: `config get/set/unset` start from `userTree`,
-    /// which is nil for a file that cannot be used, and refuse to write.
     func testTheCommandLineSeesNoTreeAndSoWritesNothing() throws {
         try write(withComment)
         XCTAssertNil(Config.userTree(from: file))
@@ -240,8 +201,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "reading never creates it")
     }
 
-    /// A file that is not JSON at all, from `load`: said with its position,
-    /// kept, and never replaced by the defaults.
     func testLoadSaysWhereAndLeavesTheFile() throws {
         try write("{\n  \"scroll\": {\n    \"speed\": 2200,,\n  }\n}")
         let before = onDisk
@@ -253,9 +212,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(onDisk, before)
     }
 
-    /// A key said twice is the person's later line: the file loads with the
-    /// last one, a warning says where the repeat is, and the file is left
-    /// as it is. Never the defaults.
     func testARepeatedKeyIsAWarningAndTheLastOneIsUsed() throws {
         try write("{\n  \"scroll\": {\n    \"speed\": 2200,\n    \"speed\": 2400\n  }\n}")
         let before = onDisk
@@ -268,8 +224,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(Config.userTree(from: file)?.value(at: ["scroll", "speed"]), .int(2400), "an edit starts from the last one")
     }
 
-    /// A file with a top level that is not an object is as unreadable as text
-    /// that is not JSON.
     func testATopLevelThatIsNotAnObjectIsAProblemAndIsKept() throws {
         try write("[1, 2]")
         let (_, problems) = Config.load(from: file)
@@ -278,8 +232,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(onDisk, "[1, 2]")
     }
 
-    // MARK: - Reset
-
     func testResetKeepsTheBrokenFileAndWritesTheDefaults() throws {
         try write(withComment)
         let backup = directory.appendingPathComponent("lodestar.json.backup-now")
@@ -287,7 +239,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(kept, backup)
         XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), withComment, "the person's bytes, exactly")
         XCTAssertEqual(onDisk, "{\n  \"$schema\": \"lodestar-schema.json\",\n  \"version\": \"\(Lodestar.version)\"\n}\n")
-        // And the store is usable again, with no problem left over.
         XCTAssertNoThrow(try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .int(2400))! })
     }
 
@@ -306,8 +257,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
     }
 
-    /// A backup that is already there is never written over (it may be an
-    /// earlier copy of somebody's work), and the file is as it was.
     func testResetRefusesToWriteOverAnEarlierBackup() throws {
         try write(withComment)
         let backup = directory.appendingPathComponent("lodestar.json.backup-now")
@@ -319,11 +268,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), "earlier")
     }
 
-    // MARK: - The lock
-
-    /// The default wait is the old one, 2 s, on the same `<path>.lock`, so an
-    /// old build holding it (it is a plain flock) keeps the new one out for
-    /// exactly that long, and the file is untouched.
     func testAnOldBuildsLockIsWaitedOnForTwoSecondsThenBusy() throws {
         try write(stamped(["scroll": .table(["speed": .int(2400)])]))
         let before = try Data(contentsOf: file)
@@ -344,8 +288,6 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), before)
     }
 
-    /// And the other way: while an edit is in flight, a raw `flock` (an old
-    /// build's `Config.edit`) cannot take the lock the new one holds.
     func testTheNewBuildsLockKeepsAnOldBuildOut() throws {
         try write("{}")
         var refused = false
@@ -358,11 +300,9 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertTrue(refused)
     }
 
-    /// An edit that finds the file changed since the store read it applies
-    /// to what is there: nothing another writer did is lost.
     func testAnEditAppliesToWhatTheFileHoldsNow() throws {
         try write(stamped(["scroll": .table(["speed": .int(2400)])]))
-        _ = Config.load(from: file) // the store has read it
+        _ = Config.load(from: file)
         try write(stamped(["scroll": .table(["speed": .int(2400)]), "graph": .table(["s": .string("Slack")])]))
         try Config.edit(in: file) { Json.setting($0, path: ["clipboard", "max-size-mb"], to: .int(900))! }
         let tree = try Json.parse(onDisk)
@@ -372,7 +312,6 @@ final class ConfigStoreTests: XCTestCase {
 }
 
 extension ConfigStoreTests {
-    /// Numbers a config can hold are spelt as before.
     func testNumbersAreSpeltAsBefore() throws {
         for value in [200.5, 450.25, 600.1, 1000.5, 3999.9, 1234.456, 2000.0 / 3.0] {
             try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .double(value))! }

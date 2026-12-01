@@ -1,18 +1,9 @@
 import AppKit
 import LodestarCore
 
-/// The draft's one mouse target: which microphone it hears. Drawn the way
-/// Lodestar draws everything, not as a system popup: the system's menu
-/// paints its highlight in the Mac's accent, its chevrons in its own
-/// grey, and is the one control on the glass that is a system window in
-/// costume. Here the name sits quietly in the foot, and choosing opens a
-/// small card beside the draft — beside, never over, so the words stay
-/// in view — whose row under the pointer is the slab, the bars' chosen
-/// row, with a dot marking the microphone in use.
 final class InputMenu {
     struct Choice: Equatable {
         let title: String
-        /// The device's name, or nil for the system's default.
         let device: String?
     }
 
@@ -21,41 +12,29 @@ final class InputMenu {
     private let gate: PointerGate
     private var rows: [InputMenuRow] = []
     private var monitors: [Any] = []
-    /// A click in this window is the button's to handle, so it can close
-    /// the menu it opened rather than reopen it.
     weak var owner: NSWindow?
     var onChoose: ((String?) -> Void)?
 
-    /// The lines of the row contract (design/13-row.md): 32 tall, touching,
-    /// 8 inside the menu on every side.
     static let inset = BarTheme.lineInset
     static let rowHeight = BarTheme.lineHeight
     static let gap = Grid.part
 
     init() {
         gate = SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius)
-        // Choosing a microphone must not take the keyboard from the app the
-        // draft lands in.
         panel.becomesKeyOnlyIfNeeded = true
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
     var isVisible: Bool { panel.isVisible }
-    /// The rows' titles, top to bottom, and which is chosen, for the tests.
     var titles: [String] { rows.map(\.choice.title) }
     var currentTitle: String? { rows.first(where: \.current)?.choice.title }
-    /// The row the pointer has chosen, which is the slab, for the tests.
     var slabTitle: String? { rows.first(where: \.chosen)?.choice.title }
-    /// The rows, for the tests.
     var slabRows: [SlabRow] { rows }
-    /// The card, without the shadow's margin.
     var frame: NSRect { SoftShadow.inset(panel.frame) }
 
-    /// Open beside `glass` (the draft's frame), level with its foot.
     func present(_ choices: [Choice], chosen: Int, beside glass: NSRect) {
         rows.forEach { $0.removeFromSuperview() }
         let widest = choices.map { BarTheme.width(of: $0.title, in: .body) }.max() ?? 0
-        // The line's words stand 12 inside it, after a dot column and 12 more.
         let width = (widest + Self.inset * 2 + InputMenuRow.padding * 2 + BarTheme.dotColumnWidth + Grid.part).rounded(.up)
         let height = Self.inset * 2 + Self.rowHeight * CGFloat(choices.count)
         rows = choices.enumerated().map { index, choice in
@@ -67,9 +46,6 @@ final class InputMenu {
             return row
         }
 
-        // Beside the draft, right then left; a draft as wide as the screen
-        // (code) leaves neither, and then the card stands above it at its
-        // right end, still off the words' line, never off the screen.
         let visible = ActivePolicy.presentationFrame
         var card = NSRect(x: glass.maxX + Self.gap, y: glass.minY, width: width, height: height)
         if card.maxX > visible.maxX - Grid.close { card.origin.x = glass.minX - width - Self.gap }
@@ -92,7 +68,6 @@ final class InputMenu {
         panel.orderOut(nil)
     }
 
-    /// Choose a row by its title, as the pointer would, for the tests.
     func choose(_ title: String) {
         guard let row = rows.first(where: { $0.choice.title == title }) else { return }
         pick(row.choice)
@@ -103,7 +78,6 @@ final class InputMenu {
         onChoose?(choice.device)
     }
 
-    /// A click anywhere but the card closes it, as a menu does.
     private func watchForClicksElsewhere() {
         guard monitors.isEmpty else { return }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
@@ -118,16 +92,10 @@ final class InputMenu {
     }
 }
 
-/// One microphone: its name, and a dot before it when it is the one in use.
-/// A line of the row contract (`ListLine`): the dot column, then the name.
-/// The row under the pointer is the slab, the bars' chosen row, because the
-/// pointer is where the hand is going and this card takes no keys.
 final class InputMenuRow: ListLine {
     let choice: InputMenu.Choice
-    /// The microphone the draft is using.
     let current: Bool
     var onPick: (() -> Void)?
-    /// The row's own padding, so its words stand where a bar's rows' do.
     static let padding = Grid.part
 
     init(choice: InputMenu.Choice, current: Bool) {
@@ -152,7 +120,6 @@ final class InputMenuRow: ListLine {
                                        owner: self))
     }
 
-    /// The card is never key: the first click is the choice.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseEntered(with event: NSEvent) { choose(true) }
     override func mouseExited(with event: NSEvent) { choose(false) }
@@ -164,8 +131,6 @@ final class InputMenuRow: ListLine {
     override func accessibilityPerformPress() -> Bool { onPick?(); return true }
 }
 
-/// The microphone's name in the draft's foot, with a small chevron that
-/// says it opens. Quiet until the pointer is on it.
 final class InputButton: NSView {
     private let label = NSTextField(labelWithString: "")
     private let chevron = NSImageView()
@@ -198,10 +163,7 @@ final class InputButton: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    /// The width it wants: the name, the gap, the chevron.
     var naturalWidth: CGFloat {
-        // Measured by the field that draws it: a string's own size leaves
-        // out the field's padding, and the name was cut a letter short.
         let text = label.sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
                                              height: CGFloat.greatestFiniteMagnitude)).width
         return (text + Self.chevronGap + chevronSize.width + Grid.hair).rounded(.up)
@@ -236,7 +198,6 @@ final class InputButton: NSView {
         chevron.contentTintColor = label.textColor
     }
 
-    /// The draft is never key: the first click is the click.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseEntered(with event: NSEvent) { lit(true) }
     override func mouseExited(with event: NSEvent) { lit(false) }

@@ -6,25 +6,6 @@ import Stoic
 import StoicTime
 import Synchronization
 
-// MARK: - The editor's questions
-
-/// Can Lodestar be an editor across the Mac? Before a line of the feature
-/// exists, each app's text fields have to answer five questions:
-///
-/// 1. Is the text readable — the whole value, not just what is on screen?
-/// 2. Are word rectangles *true*: does `AXBoundsForRange` land on the
-///    word as drawn? Checked by photographing the window and reading each
-///    rectangle back with OCR, not by trusting the numbers.
-/// 3. Can one word be replaced without touching the rest — and does the
-///    formatting around it survive?
-/// 4. Does ⌘Z in the app take the replacement back?
-/// 5. Does the app announce changes, so the editor can listen rather than
-///    poll?
-///
-/// `survey` is read-only across every running app. `field` works on one
-/// field, and writes only with `--write`: it replaces the field's text
-/// with a probe sentence, measures, and puts the original back. Nothing
-/// here ever sends a key that submits — no return, ever.
 func runEditor(_ args: inout [String]) {
     requireTrust()
     guard !args.isEmpty else { fail("usage: probe editor survey | field <app> [flags] | undo <app> [flags]") }
@@ -40,8 +21,6 @@ func runEditor(_ args: inout [String]) {
     }
 }
 
-/// Field contents are shown only for the probe's own test targets; for a
-/// real app's field only the length and whether the probe text is in it.
 var showsContents: Bool {
     get { showsContentsSlot.withLock { $0 } }
     set { showsContentsSlot.withLock { $0 = newValue } }
@@ -103,9 +82,6 @@ private func select(_ element: AXUIElement, _ range: NSRange) -> AXError {
     return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
 }
 
-/// The font name at each character run, from the attributed string the
-/// field exposes — nil when it exposes none. The question is whether a
-/// code span or a bold name can be told apart, and whether a fix keeps it.
 private func fontRuns(_ element: AXUIElement, length: Int) -> [(NSRange, String)]? {
     guard length > 0,
           let raw = parameterized(element, kAXAttributedStringForRangeParameterizedAttribute as String, 0, length),
@@ -131,9 +107,6 @@ private func parameterized(_ element: AXUIElement, _ attribute: String, _ parame
     return out
 }
 
-/// Words by Chromium's text markers — the route rich web editors need,
-/// where `AXBoundsForRange` answers nothing. Steps word end to word end,
-/// asking each word's string and rectangle.
 private func markerWords(_ element: AXUIElement, limit: Int = 200) -> [(String, CGRect?)] {
     guard let whole = parameterized(element, "AXTextMarkerRangeForUIElement", element),
           CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID() else { return [] }
@@ -141,8 +114,6 @@ private func markerWords(_ element: AXUIElement, limit: Int = 200) -> [(String, 
     let end = AXTextMarkerRangeCopyEndMarker(range)
     var cursor: CFTypeRef = AXTextMarkerRangeCopyStartMarker(range)
     var words: [(String, CGRect?)] = []
-    // The field's own text bounds the walk: word stepping does not stop at
-    // an element's edge, and past it lies the rest of the page.
     let own = (AX.string(element, kAXValueAttribute as String) ?? "") as NSString
     var searchFrom = 0
     while words.count < limit {
@@ -170,15 +141,10 @@ private func markerWords(_ element: AXUIElement, limit: Int = 200) -> [(String, 
     return words
 }
 
-/// Words by hit-testing: where an editor answers every range with the
-/// whole line's rectangle, sweep points along the line and ask which
-/// character each one lands on — the reverse question, which it answers
-/// per character. Returns a rectangle per word, in the field's own text.
 private func hitTestWords(_ element: AXUIElement, line: CGRect, text: NSString) -> [(String, CGRect?)] {
     guard let whole = parameterized(element, "AXTextMarkerRangeForUIElement", element),
           CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID() else { return [] }
     let start = AXTextMarkerRangeCopyStartMarker(whole as! AXTextMarkerRange)
-    // x of the left edge where each character offset begins.
     var edges: [Int: CGFloat] = [:]
     var x = line.minX
     let y = line.midY
@@ -195,7 +161,6 @@ private func hitTestWords(_ element: AXUIElement, line: CGRect, text: NSString) 
     var words: [(String, CGRect?)] = []
     text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byWords) { word, range, _, _ in
         guard let word else { return }
-        // The first sample at or past each boundary gives its x.
         let left = edges.filter { $0.key >= range.location }.min { $0.key < $1.key }?.value
         let right = edges.filter { $0.key >= range.location + range.length }.min { $0.key < $1.key }?.value
         if let left, let right, right > left {
@@ -207,10 +172,6 @@ private func hitTestWords(_ element: AXUIElement, line: CGRect, text: NSString) 
     return words
 }
 
-/// Words by text node: rich editors split a field into static-text
-/// descendants, and where the field answers a range with the whole line,
-/// each node still answers ranges of its own text exactly. The nodes are
-/// found in order and placed in the field's text by their contents.
 private func nodeWords(_ element: AXUIElement, text: NSString) -> [(String, CGRect?)]? {
     var nodes: [(AXUIElement, NSString)] = []
     var budget = 400
@@ -221,7 +182,6 @@ private func nodeWords(_ element: AXUIElement, text: NSString) -> [(String, CGRe
         return true
     }
     guard !nodes.isEmpty else { return nil }
-    // Global offset of each node's text within the field's value.
     var placed: [(AXUIElement, NSRange)] = []
     var searchFrom = 0
     for (node, value) in nodes {
@@ -240,9 +200,6 @@ private func nodeWords(_ element: AXUIElement, text: NSString) -> [(String, CGRe
     return words
 }
 
-/// WebKit's and Chromium's one-call edit: replace a character range with
-/// text, the way an assistive app is meant to. The parameter is the
-/// range and the string, in that order.
 private func replaceRange(_ element: AXUIElement, _ range: NSRange, with text: String) -> Bool {
     var cf = CFRange(location: range.location, length: range.length)
     guard let value = AXValueCreate(.cfRange, &cf) else { return false }
@@ -262,7 +219,6 @@ private func app(named name: String) -> (NSRunningApplication, AXUIElement) {
     }) else { fail("no running app matching '\(name)'") }
     let element = AXUIElementCreateApplication(running.processIdentifier)
     AXUIElementSetMessagingTimeout(element, 1.0)
-    // Chromium and Electron build their tree only for a client that asks.
     AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     usleep(400_000)
     return (running, element)
@@ -277,8 +233,6 @@ private func walk(_ element: AXUIElement, depth: Int = 0, budget: inout Int,
     guard let children = AX.elements(element, kAXChildrenAttribute as String) else { return }
     for child in children.prefix(80) { walk(child, depth: depth + 1, budget: &budget, visit: visit) }
 }
-
-// MARK: - survey
 
 private func editorSurvey(_ args: inout [String]) {
     let only = value(of: "--app", in: &args)
@@ -323,8 +277,6 @@ private func editorSurvey(_ args: inout [String]) {
     }
 }
 
-// MARK: - field
-
 private final class NotificationLog {
     var seen: [(String, ContinuousClock.Instant)] = []
 }
@@ -334,29 +286,18 @@ private func editorField(_ args: inout [String]) {
     let undo = has("--undo", in: &args)
     let notify = has("--notify", in: &args)
     let long = has("--long", in: &args)
-    // Fix a word already in the field and put it back, never replacing
-    // the text: the only honest test of whether formatting survives.
     let inPlace = has("--in-place", in: &args)
     let typeFix = has("--type", in: &args)
     let printRects = has("--rects", in: &args)
     let hold = has("--hold", in: &args)
     let typeWrite = has("--typewrite", in: &args)
-    // Type the probe text key by key with real space keys, the way undo
-    // checkpoints in web editors expect it.
     let perKey = has("--perkey", in: &args)
-    // After the fix, put the caret back where the hand was — the end of
-    // the text, moved by the fix's change in length — and check it held.
     let restoreCaret = has("--restore-caret", in: &args)
-    // Some apps apply AX edits late (Outlook: ~240 ms); wait this long before reading back.
-    let settleMs = value(of: "--settle", in: &args).flatMap(Int.init) ?? 200   // write the probe text by typing, as a hand would   // leave the probe text in place, for inspection
+    let settleMs = value(of: "--settle", in: &args).flatMap(Int.init) ?? 200
     let marker = value(of: "--find", in: &args)
-    // The first multi-line field in the front window — for an empty
-    // composer, which has no text to find it by.
     let first = has("--first", in: &args)
-    // With --first: only a field whose placeholder holds this text — the
-    // guard that a chat composer is the one intended, before any write.
     let placeholderMust = value(of: "--placeholder", in: &args)
-    let identifier = value(of: "--ident", in: &args)   // a field by its AXIdentifier
+    let identifier = value(of: "--ident", in: &args)
     let imagePath = value(of: "--image", in: &args)
     let text = value(of: "--text", in: &args) ?? editorProbeText
     let fix = value(of: "--fix", in: &args) ?? "recieve=receive"
@@ -365,7 +306,6 @@ private func editorField(_ args: inout [String]) {
     let name = running.localizedName ?? appName
     showsContents = ["TextEdit", "Brave Browser"].contains(name)
 
-    // The field: one holding the marker, else the app's focused element.
     var field: AXUIElement?
     if let marker {
         var budget = 8000
@@ -436,8 +376,6 @@ private func editorField(_ args: inout [String]) {
         return
     }
 
-    // Typing needs the field to hold the app's focus, so bring it forward
-    // now — before the probe text is written — and put things back after.
     let startedFront = NSWorkspace.shared.frontmostApplication
     if typeFix {
         bringForward(running)
@@ -467,17 +405,14 @@ private func editorField(_ args: inout [String]) {
         }
         var now = AX.string(field, kAXValueAttribute as String) ?? ""
         if now != value, typeFix, holdsFocus(field, pid: running.processIdentifier) {
-            // Editors that ignore AX writes still take typing: select all
-            // with ⌘A, then type the text, or delete when it is empty.
             how = "⌘A + typed"
-            postKey(0, flags: .maskCommand, to: running.processIdentifier)      // ⌘A
+            postKey(0, flags: .maskCommand, to: running.processIdentifier)
             usleep(150_000)
             if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { postKey(51, flags: [], to: running.processIdentifier) }
             else if perKey { typeKeys(value, to: running.processIdentifier) }
             else { typeText(value, to: running.processIdentifier) }
             usleep(400_000)
             now = AX.string(field, kAXValueAttribute as String) ?? ""
-            // Editors keep a trailing newline of their own; compare the text.
             if now.trimmingCharacters(in: .whitespacesAndNewlines) == value { return how }
         }
         return now == value ? how : "FAILED (\(how), AXError \(error.rawValue), now \(shown(now)))"
@@ -487,8 +422,6 @@ private func editorField(_ args: inout [String]) {
     if write {
         let body = long ? (1...80).map { "Line \($0) of the long probe, recieve here." }.joined(separator: "\n") : text
         print("write probe text: \(setText(body))")
-        // A pause, as between a hand's typing and a fix: apps close an
-        // undo group after a moment, and the fix must be its own step.
         usleep(typeWrite ? 1_500_000 : 300_000)
         current = AX.string(field, kAXValueAttribute as String) ?? ""
     }
@@ -498,7 +431,6 @@ private func editorField(_ args: inout [String]) {
         return
     }
 
-    // Geometry: every word's rectangle, then the photograph that checks it.
     var words: [(String, NSRange)] = []
     ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byWords) { word, range, _, _ in
         if let word { words.append((word, range)) }
@@ -525,8 +457,6 @@ private func editorField(_ args: inout [String]) {
                          marked.count, walkMs, walkMs / Double(marked.count)))
             let distinct = Set(rects.compactMap { $0.map { "\($0)" } })
             if distinct.count == 1, marked.count > 1 {
-                // One rectangle for every word: the editor answers per block.
-                // Ask the text nodes inside it instead.
                 var byNode: [(String, CGRect?)]?
                 let nodeMs = milliseconds { byNode = nodeWords(field, text: ns) }
                 if let byNode {
@@ -538,7 +468,6 @@ private func editorField(_ args: inout [String]) {
                 }
             }
             if false, let line = rects.first ?? nil, marked.count > 1 {
-                // One rectangle for every word: the editor answers per block.
                 var hit: [(String, CGRect?)] = []
                 let hitMs = milliseconds { hit = hitTestWords(field, line: line, text: ns) }
                 words = hit.map { ($0.0, NSRange(location: NSNotFound, length: 0)) }
@@ -572,8 +501,6 @@ private func editorField(_ args: inout [String]) {
               + " · visible range \(vis.map { "\($0.location)..<\($0.location + $0.length)" } ?? "unsupported")")
     }
 
-    // The field's own frame: a word whose rectangle falls outside it is
-    // scrolled out of view, and its mark must not be drawn.
     let fieldFrame: CGRect? = {
         guard let p = AX.point(field, kAXPositionAttribute as String),
               let z = AX.size(field, kAXSizeAttribute as String) else { return nil }
@@ -614,15 +541,12 @@ private func editorField(_ args: inout [String]) {
             print("geometry check: \(matched)/\(checked) word rects read back as their word"
                   + (misses.isEmpty ? "" : showsContents || current.contains("Lodestar probe")
                      ? " · misses: \(misses.prefix(6).joined(separator: ", "))" : " · \(misses.count) misses"))
-            // Captures of real apps hold private content: only a test page
-            // or the probe's own document is ever written to disk.
             if let imagePath, ["Brave Browser", "TextEdit"].contains(name) {
                 annotate(image, rects: rects, windowFrame: windowFrame, scale: scale, path: imagePath)
             }
         }
     }
 
-    // Fonts: can a name or a code span be told apart, and does a fix keep them?
     let runsBefore = fontRuns(field, length: ns.length)
     if let runsBefore {
         let fonts = Set(runsBefore.map(\.1))
@@ -631,7 +555,6 @@ private func editorField(_ args: inout [String]) {
         print("attributed text: unsupported")
     }
 
-    // Write-back: one word, through the selection.
     let parts = fix.split(separator: "=").map(String.init)
     if write || inPlace, parts.count == 2, case let target = ns.range(of: parts[0]), target.location != NSNotFound {
         let beforeSelection = selectedRange(field)
@@ -645,8 +568,6 @@ private func editorField(_ args: inout [String]) {
         var after = AX.string(field, kAXValueAttribute as String) ?? ""
         let expected = ns.replacingCharacters(in: target, with: parts[1])
         if after != expected, typeFix {
-            // Select through AX, then type the replacement as keystrokes —
-            // only while the field itself holds the app's focus.
             let previous = NSWorkspace.shared.frontmostApplication
             bringForward(running)
             usleep(400_000)
@@ -666,7 +587,6 @@ private func editorField(_ args: inout [String]) {
                     select(field, NSRange(location: end, length: 0))
                     usleep(150_000)
                     let caretNow = selectedRange(field)
-                    // Then type one character to prove the hand continues at the end.
                     typeText("Z", to: running.processIdentifier)
                     usleep(250_000)
                     let continued = (AX.string(field, kAXValueAttribute as String) ?? "").hasSuffix("Z")
@@ -688,7 +608,6 @@ private func editorField(_ args: inout [String]) {
             usleep(300_000)
         }
         if after != expected, !typeFix {
-            // The selection route was ignored: try the one-call replace.
             var ok = false
             let ms = milliseconds { ok = replaceRange(field, target, with: parts[1]) }
             usleep(200_000)
@@ -722,7 +641,7 @@ private func editorField(_ args: inout [String]) {
                 bringForward(previous)
                 return
             }
-            postKey(6, flags: .maskCommand, to: running.processIdentifier)   // ⌘Z
+            postKey(6, flags: .maskCommand, to: running.processIdentifier)
             usleep(500_000)
             let undone = AX.string(field, kAXValueAttribute as String) ?? ""
             print("⌘Z in the app: " + (undone == current ? "REVERTS the fix exactly"
@@ -736,7 +655,6 @@ private func editorField(_ args: inout [String]) {
     if notify { listen(field: field, pid: running.processIdentifier) }
 
     if inPlace, !write, parts.count == 2 {
-        // Put the word back the way it came, through the same selection.
         let now = (AX.string(field, kAXValueAttribute as String) ?? "") as NSString
         let fixed = now.range(of: parts[1])
         if now as String != current, fixed.location != NSNotFound {
@@ -745,7 +663,6 @@ private func editorField(_ args: inout [String]) {
         }
         var back = AX.string(field, kAXValueAttribute as String) ?? ""
         if back != current, typeFix, fixed.location != NSNotFound {
-            // Chromium ignores the AX write here as it did for the fix.
             let previous = NSWorkspace.shared.frontmostApplication
             bringForward(running)
             usleep(300_000)
@@ -766,25 +683,8 @@ private func editorField(_ args: inout [String]) {
     }
 }
 
-/// ⏎ in the editor's lens lands several fixes at once. Can the app's own
-/// ⌘Z take them back, so Lodestar needs no undo of its own? Two ways of
-/// writing the batch are measured in the app's focused field:
-///
-/// - per fix, the way `EditorAX.replace` lands them today: last in the
-///   text first, each selected and written (typed where the app ignores
-///   the write, or always in Chromium and Electron), the caret put back;
-/// - as one write over the stretch from the first fix to the last.
-///
-/// After each, ⌘Z is pressed one at a time and every press is named: a
-/// fix taken back, all of them, nothing, or the field emptied (gone past
-/// the batch into the typing before it). The field must start empty —
-/// the probe refuses anything else — and is emptied again at the end.
-/// No return is ever sent.
 private func editorUndo(_ args: inout [String]) {
-    // Type ⌘B around "Ghostty", inside the batch's stretch, to see whether
-    // one write over the stretch keeps formatting between the fixes.
     let bold = has("--bold", in: &args)
-    // Type every fix, as Lodestar does for Chromium, Electron and Outlook.
     let forceTyped = has("--typed", in: &args)
     let pause = useconds_t((value(of: "--pause", in: &args).flatMap(Int.init) ?? 1500) * 1000)
     guard let appName = args.first else { fail("usage: probe editor undo <app> [--bold] [--typed] [--pause ms]") }
@@ -800,7 +700,6 @@ private func editorUndo(_ args: inout [String]) {
     guard subrole != "AXSecureTextField" else { fail("\(name): a secure field — never written") }
 
     func read() -> String { AX.string(field, kAXValueAttribute as String) ?? "" }
-    // Editors keep a trailing newline of their own.
     func plain(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     let existing = plain(read())
     guard existing.isEmpty || existing.hasPrefix("Lodestar probe") else {
@@ -811,14 +710,12 @@ private func editorUndo(_ args: inout [String]) {
 
     let previous = NSWorkspace.shared.frontmostApplication
     bringForward(running)
-    // Activation is a request; it can take a second and more to be granted.
     let forward = ContinuousClock.now + .seconds(3)
     while NSWorkspace.shared.frontmostApplication?.processIdentifier != pid, ContinuousClock.now < forward {
         CFRunLoopRunInMode(.defaultMode, 0.1, false)
     }
     usleep(300_000)
     AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-    // Chromium gives the page its focus back a beat after activation.
     let focusBy = ContinuousClock.now + .seconds(2)
     while !holdsFocus(field, pid: pid), ContinuousClock.now < focusBy { usleep(100_000) }
     guard holdsFocus(field, pid: pid, explain: true) else {
@@ -827,9 +724,9 @@ private func editorUndo(_ args: inout [String]) {
     }
 
     func clear() {
-        postKey(0, flags: .maskCommand, to: pid)   // ⌘A
+        postKey(0, flags: .maskCommand, to: pid)
         usleep(150_000)
-        postKey(51, flags: [], to: pid)            // ⌫
+        postKey(51, flags: [], to: pid)
         usleep(300_000)
     }
     defer {
@@ -847,19 +744,15 @@ private func editorUndo(_ args: inout [String]) {
         return false
     }
 
-    // The probe sentence, typed as one string per stretch: no space key
-    // is struck, so the app's autocorrect never sees a finished word.
     let head = "Lodestar probe: Their going to recieve the files from "
     let tail = " tomorrow, its fine."
     func typeProbe() -> Bool {
         clear()
         typeText(head, to: pid)
-        if bold { postKey(11, flags: .maskCommand, to: pid) }   // ⌘B
+        if bold { postKey(11, flags: .maskCommand, to: pid) }
         typeText("Ghostty", to: pid)
         if bold { postKey(11, flags: .maskCommand, to: pid) }
         typeText(tail, to: pid)
-        // A pause, as between a hand's typing and a fix: apps close an
-        // undo group after a moment, and the fixes must stand apart from it.
         usleep(pause)
         return plain(read()) == editorProbeText
     }
@@ -868,7 +761,7 @@ private func editorUndo(_ args: inout [String]) {
     let probe = editorProbeText as NSString
     let targets = fixes.map { (range: probe.range(of: $0.0), original: $0.0, replacement: $0.1) }
     var expected = editorProbeText
-    var states = [editorProbeText]   // after 0, 1, 2, 3 fixes, last in the text first
+    var states = [editorProbeText]
     for target in targets.reversed() {
         expected = (expected as NSString).replacingCharacters(in: target.range, with: target.replacement)
         states.append(expected)
@@ -876,7 +769,6 @@ private func editorUndo(_ args: inout [String]) {
     let fixed = expected
     let boldAt = { (text: String) in (text as NSString).range(of: "Ghostty").location }
 
-    /// One fix the way `EditorAX.replace` lands it. Answers how it landed.
     func write(_ range: NSRange, _ text: String, giving target: String) -> String {
         let before = read()
         _ = select(field, range)
@@ -891,15 +783,11 @@ private func editorUndo(_ args: inout [String]) {
         return "typed"
     }
 
-    /// The caret back where the hand left it: the end of the text.
     func caretToEnd() {
         _ = select(field, NSRange(location: (read() as NSString).length, length: 0))
         usleep(50_000)
     }
 
-    /// ⌘Z, one press at a time, each named against the states the text
-    /// passed through. Stops once the typing is back, the field is
-    /// empty, or two presses in a row change nothing.
     func undoPresses(_ known: [String]) {
         guard holdsFocus(field, pid: pid, explain: true) else { print("  ⌘Z skipped: focus moved"); return }
         var still = 0
@@ -930,7 +818,6 @@ private func editorUndo(_ args: inout [String]) {
         print("  font at 'Ghostty' \(label): \(fontName(at: boldAt(text), in: runs)) · \(runs?.count ?? 0) runs")
     }
 
-    // 1. One write per fix, back to back, the way ⏎ lands them today.
     print("\n— one write per fix —")
     guard typeProbe() else { fail("\(name): the probe text did not type cleanly: \(shown(read()))") }
     fonts("before")
@@ -943,7 +830,6 @@ private func editorUndo(_ args: inout [String]) {
     fonts("after")
     undoPresses(states.reversed())
 
-    // 2. One write over the stretch from the first fix to the last.
     print("\n— one write for the batch —")
     guard typeProbe() else { fail("\(name): the probe text did not type cleanly the second time: \(shown(read()))") }
     let first = targets.map(\.range.location).min()!
@@ -964,9 +850,6 @@ private func editorUndo(_ args: inout [String]) {
     undoPresses([fixed, editorProbeText])
 }
 
-/// Whether Lodestar types its fixes into this app rather than writing them:
-/// Chromium browsers, Electron apps and Outlook, as `EditorAX.fixesByTyping`
-/// decides (the app's frameworks, read the same way).
 private func typesFixes(_ running: NSRunningApplication) -> Bool {
     if running.bundleIdentifier?.lowercased() == "com.microsoft.outlook" { return true }
     guard let bundle = running.bundleURL else { return false }
@@ -984,9 +867,6 @@ private func typesFixes(_ running: NSRunningApplication) -> Bool {
     return false
 }
 
-/// Does the app announce edits? One programmatic edit and one keystroke,
-/// with an observer on the field and on the app; the keystroke is an `x`
-/// then a delete, posted to the app's process — never a return.
 private func listen(field: AXUIElement, pid: pid_t) {
     var observer: AXObserver?
     let callback: AXObserverCallback = { _, _, notification, refcon in
@@ -1009,7 +889,6 @@ private func listen(field: AXUIElement, pid: pid_t) {
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
     func pump(_ seconds: Double) { CFRunLoopRunInMode(.defaultMode, seconds, false) }
 
-    // Programmatic: append a word through the selection at the end.
     let length = AX.int(field, kAXNumberOfCharactersAttribute as String) ?? 0
     select(field, NSRange(location: length, length: 0))
     log.seen.removeAll()
@@ -1018,7 +897,6 @@ private func listen(field: AXUIElement, pid: pid_t) {
     pump(0.6)
     let programmatic = log.seen.map { "\($0.0.replacingOccurrences(of: "AX", with: "")) +\(Int(start.duration(to: $0.1).inSeconds * 1000))ms" }
 
-    // A keystroke, as the hand would type it.
     AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     usleep(150_000)
     guard holdsFocus(field, pid: pid) else {
@@ -1029,10 +907,10 @@ private func listen(field: AXUIElement, pid: pid_t) {
     }
     log.seen.removeAll()
     start = ContinuousClock.now
-    postKey(7, flags: [], to: pid)      // x
+    postKey(7, flags: [], to: pid)
     pump(0.6)
     let typed = log.seen.map { "\($0.0.replacingOccurrences(of: "AX", with: "")) +\(Int(start.duration(to: $0.1).inSeconds * 1000))ms" }
-    postKey(51, flags: [], to: pid)     // delete, taking the x back
+    postKey(51, flags: [], to: pid)
     pump(0.3)
     let value = AX.string(field, kAXValueAttribute as String) ?? ""
     print("notifications registered: \(registered.isEmpty ? "none" : registered.joined(separator: ", "))")
@@ -1041,9 +919,6 @@ private func listen(field: AXUIElement, pid: pid_t) {
           + (value.hasSuffix("x") ? " (the keystroke landed; delete did not)" : ""))
 }
 
-/// Keys go wherever the app's focus is, so none is sent unless the
-/// probe's own field holds that focus: a keystroke meant for a test page
-/// must never land in a window someone is working in.
 private func holdsFocus(_ field: AXUIElement, pid: pid_t, explain: Bool = false) -> Bool {
     let application = AXUIElementCreateApplication(pid)
     let front = NSWorkspace.shared.frontmostApplication
@@ -1055,8 +930,6 @@ private func holdsFocus(_ field: AXUIElement, pid: pid_t, explain: Bool = false)
         if explain { print("  focus check: the app reports no focused element") }
         return false
     }
-    // Rich editors put focus on a node inside the field; the field itself
-    // or anything within it is fine, anything outside it is not.
     var node: AXUIElement? = focused
     for _ in 0..<8 {
         guard let current = node else { break }
@@ -1070,21 +943,17 @@ private func holdsFocus(_ field: AXUIElement, pid: pid_t, explain: Bool = false)
     return false
 }
 
-/// Type text word by word, with a real space key between words and a
-/// short gap, the rhythm web editors take their undo checkpoints from.
 private func typeKeys(_ text: String, to pid: pid_t) {
     guard !text.contains(where: \.isNewline) else { return }
     let words = text.components(separatedBy: " ")
     for (index, word) in words.enumerated() {
         if !word.isEmpty { typeText(word, to: pid) }
-        if index < words.count - 1 { postKey(49, flags: [], to: pid) }   // space
+        if index < words.count - 1 { postKey(49, flags: [], to: pid) }
         usleep(60_000)
     }
 }
 
-/// Type text as the hand would: one key event carrying the string.
 private func typeText(_ text: String, to pid: pid_t) {
-    // In a chat composer a typed newline is a return, and a return sends.
     guard !text.contains(where: \.isNewline) else {
         print("typing refused: the text holds a line break, which a chat app would send")
         return
@@ -1098,13 +967,8 @@ private func typeText(_ text: String, to pid: pid_t) {
     }
 }
 
-/// Bring an app forward through Launch Services. A command-line tool's
-/// own `activate()` is only a request under cooperative activation, and
-/// from the background it is declined.
 private func bringForward(_ app: NSRunningApplication?) {
     guard let id = app?.bundleIdentifier else { return }
-    // osascript waits on an Automation prompt nobody may be there to
-    // answer; ten seconds is long past a granted activate.
     let command = Command("/usr/bin/osascript", ["-e", "tell application id \"\(id)\" to activate"],
                           environment: Programs.environment, output: .discard, errors: .inherit)
     switch Programs.runBlocking(command, timeout: .seconds(10)) {
@@ -1127,8 +991,6 @@ private func postKey(_ code: CGKeyCode, flags: CGEventFlags, to pid: pid_t) {
 }
 
 private func ocrWord(_ crop: CGImage) -> String {
-    // Upscaled threefold: a single word at text size is below what the
-    // accurate pass reads reliably.
     let width = crop.width * 3, height = crop.height * 3
     guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(),
@@ -1156,8 +1018,6 @@ private func annotate(_ image: CGImage, rects: [CGRect?], windowFrame: CGRect, s
     context.setLineWidth(2 * scale / 2)
     for rect in rects.compactMap({ $0 }) where rect.width > 0 {
         let local = rect.offsetBy(dx: -windowFrame.minX, dy: -windowFrame.minY)
-        // CGContext is bottom-up; AX is top-down. The underline sits on
-        // the rectangle's bottom edge, where the editor would draw it.
         let y = CGFloat(image.height) - local.maxY * scale
         context.stroke(CGRect(x: local.minX * scale, y: y, width: local.width * scale, height: local.height * scale))
     }
@@ -1169,20 +1029,11 @@ private func annotate(_ image: CGImage, rects: [CGRect?], windowFrame: CGRect, s
     print("annotated capture: \(path)")
 }
 
-
-// MARK: - residency
-
-/// How long would a model sit in memory? Replays the key store against the
-/// focus record: the model loads at a keystroke in a field meant for a
-/// person and unloads after a quiet stretch. Counts only, per day — which
-/// apps and when, never what was typed (the store holds no key identities).
 private func editorResidency(_ args: inout [String]) {
     let idles = (value(of: "--idle", in: &args) ?? "1,2,5,10").split(separator: ",").compactMap { Double($0) }
     let prose: Set<String> = ["slack", "messages", "microsoft outlook", "proton mail", "telegram", "claude",
                               "brave browser", "asana", "notes", "mail", "textedit", "signal", "discord"]
     let writing: Set<Keys.Kind> = [.letter, .digit, .space, .punctuation, .backspace]
-    // The record is sealed: the probe is the same signed binary, so it asks
-    // the same keychain for the rings, read-only (it never makes a key).
     guard let vault = try? Vault.system() else { fail("the keychain is not available to this process") }
     let focus = EventLog(ring: vault.ring(.logbook)).readAll().filter { $0.kind == .focus && $0.app != nil }.sorted { $0.t < $1.t }
     guard !focus.isEmpty else { fail("no focus events") }
@@ -1231,13 +1082,6 @@ private func editorResidency(_ args: inout [String]) {
     }
 }
 
-
-// MARK: - bench
-
-/// The engine over a model's recorded answers: every benchmark sentence's
-/// reply fed through the real session — the diff, the filter, the guards,
-/// the spell checker's merge — and scored the way the harness scored the
-/// models, per suggestion.
 private func editorBench(_ args: inout [String]) {
     guard let path = args.first, let data = FileManager.default.contents(atPath: path),
           let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
@@ -1294,18 +1138,11 @@ private func editorBench(_ args: inout [String]) {
                  Double(cleanMarks) / Double(max(1, cleanRows)), fixedWhole))
 }
 
-
-// MARK: - form, not word choice (prototype)
-
 import NaturalLanguage
 
-/// Would this change be a correction of form rather than a choice of word?
-/// Non-words may always be fixed; a real word may become another only as
-/// its own inflection, a known confusable, a pronoun's case, or an article.
 func isFormCorrection(_ original: String, _ replacement: String, language: String) -> Bool {
     let a = original.split(whereSeparator: \.isWhitespace).map { EditorTextNormalize($0) }
     let b = replacement.split(whereSeparator: \.isWhitespace).map { EditorTextNormalize($0) }
-    // Inserts and deletes of little words (an article, a doubled word) are form.
     let setA = Set(a), setB = Set(b)
     let added = setB.subtracting(setA), removed = setA.subtracting(setB)
     let little: Set<String> = ["a", "an", "the", "to", "of", "in", "on", "at", "for", "and", "is", "was", "it", "that"]
@@ -1329,7 +1166,6 @@ func isFormCorrection(_ original: String, _ replacement: String, language: Strin
     return lemma(from) == lemma(to)
 }
 
-/// Letters inserted, removed, replaced or swapped: how far a slip goes.
 private func typoDistance(_ a: String, _ b: String) -> Int {
     let x = Array(a), y = Array(b)
     var d = Array(repeating: Array(repeating: 0, count: y.count + 1), count: x.count + 1)
@@ -1356,14 +1192,6 @@ private func lemma(_ word: String) -> String {
     return tag?.rawValue.lowercased() ?? word
 }
 
-// MARK: - What one read costs the app being read
-
-/// The editor's read of the focused field, timed call by call, in every
-/// app that has a text field focused — nothing typed, nothing written.
-/// Each call is answered on that app's main thread, the thread that also
-/// takes its keystrokes, so the time a read takes is roughly the time the
-/// app spends answering instead of typing. The editor reads on every
-/// change the field announces: about once a keystroke.
 func editorCost(_ args: inout [String]) {
     let rounds = Int(args.first ?? "") ?? 10
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)

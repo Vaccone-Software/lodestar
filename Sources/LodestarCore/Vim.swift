@@ -1,17 +1,5 @@
 import Foundation
 
-/// The draft's editor: stock vim's normal and visual modes as a pure
-/// state machine over a `Draft.Buffer`. Motions, operators, counts, text
-/// objects, find, join, replace, case, undo, redo, dot repeat, and the
-/// visual modes. No file, no ex line, no registers beyond the two the
-/// design allows: `y` writes the pasteboard, `p` reads it, everything
-/// else stays inside.
-///
-/// Two deliberate deviations, both decided before a line was written:
-/// `⏎` is never the editor's (the bar commits on it in every mode), and
-/// deletes never touch the pasteboard, so `dd` then `p` pastes what was
-/// yanked, not what was deleted. The shell owns insert mode's typing;
-/// the editor is told what was typed so `.` can say it again.
 public struct Vim {
     public enum Mode: Equatable, Sendable {
         case normal
@@ -19,85 +7,46 @@ public struct Vim {
         case visual(line: Bool)
     }
 
-    /// A key as the editor sees it: the character it produces, or one of
-    /// the few named keys that mean something in normal mode.
     public enum Key: Equatable, Sendable {
         case char(Character)
         case escape, delete, left, right, up, down
         case control(Character)
     }
 
-    /// What the shell must do after a key.
     public enum Effect: Equatable, Sendable {
-        /// Insert mode begins; the shell types into the buffer from here
-        /// and reports it back through `typed`, `insertBackspace`, and
-        /// `leaveInsert`.
         case enterInsert
-        /// Text for the pasteboard.
         case yank(String)
         case flash(String)
-        /// `z=` and `zg` on the editor's mark at this index of `spellMarks`:
-        /// apply its fix, or keep the word.
         case spellFix(Int)
         case spellKeep(Int)
-        /// `zo` and `zc`, vim's fold keys, over the shell's view: the
-        /// whole text, or folded to its last lines. Setters, not a
-        /// toggle, so neither has to be read before it is pressed.
         case view(whole: Bool)
-        /// The key meant nothing here; the shell may use it.
         case unhandled
     }
 
     public private(set) var mode: Mode = .normal
 
-    // Pending grammar.
     private var count: Int?
     private var op: Character?
     private var opCount: Int?
     private var awaiting: Character?
     private var pendingG = false
-    /// `cr` waits for its style; the count it carries.
     private var pendingCoerce: Int?
-    /// `]`, `[` or `z`, waiting for the second half of a spelling key.
     private var pendingSpell: Character?
-    /// The editor's marks, as character ranges of the buffer, set by the
-    /// shell before each key: what `]s`, `[s`, `z=` and `zg` act on.
     public var spellMarks: [Range<Int>] = []
     private var pendingObject: Character?
-    /// mini.surround's half-typed states: `s` awaiting its verb, `sd`
-    /// or `sr` awaiting delimiters, and a span waiting for its wrap.
     private var surround: Character?
     private var surroundFrom: Character?
     private var wrapRange: Range<Int>?
     private var lastFind: (key: Character, target: Character)?
-    /// The shell's view of soft wrapping: where one visual line up
-    /// (false) or down (true) from `index` lands, or nil where the eye's
-    /// layout has no line. Set by the shell that renders the buffer;
-    /// absent, `j` and `k` walk logical lines. Only bare navigation
-    /// asks: an operator's `j` stays a logical line, so `dj` keeps
-    /// meaning what vim's `dj` means.
-    ///
-    /// The buffer travels into the closure by value. The shell must not
-    /// reach for its own stored buffer here: this runs inside `key`,
-    /// which holds that buffer `inout`, and a second access aborts the
-    /// process — the exact crash v0.26.7 shipped on every `j`.
+    // Runs inside key, which holds the shell's buffer inout: use the buffer passed in, or exclusivity aborts the process.
     public var visualLine: ((Draft.Buffer, Int, Bool) -> Int?)?
-    /// Whether a lower-case run of letters is a word, for splitting a
-    /// run-together name before `gs` restyles it.
     public var isWord: (String) -> Bool = { CommonWords.isCommon($0) }
 
-    /// The find kind (`f`, `t`, `F`, `T`) whose target character is being
-    /// awaited, so the panel can light the reachable letters while the
-    /// hand decides which one to name.
     public var pendingFind: Character? {
         guard let awaiting, "ftFT".contains(awaiting) else { return nil }
         return awaiting
     }
 
-    /// The letters a pending find could land on: the first instance of
-    /// each distinct character in the motion's direction, scanned the way
-    /// the motion itself scans (`t` and `T` start one further). Whitespace
-    /// is jumpable but never painted.
     public static func findTargets(kind: Character, in buffer: Draft.Buffer) -> [Int] {
         let chars = buffer.characters
         var seen = Set<Character>()
@@ -119,26 +68,17 @@ public struct Vim {
         }
         return positions
     }
-    /// The far end of a visual selection from the cursor. The pointer reads
-    /// it to extend a selection that already stands.
     public private(set) var visualAnchor = 0
 
-    // History.
     private struct Snapshot: Equatable { let characters: [Character]; let cursor: Int }
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
     private static let historyCap = 200
 
-    // Dot repeat.
     private var recording: [Key] = []
     private var lastChange: [Key] = []
-    /// A change made on a visual selection repeats on a selection of the
-    /// same shape from the cursor: this many characters, or this many lines,
-    /// and for `c`, what was typed into it.
     private var lastVisual: (op: Character, length: Int, line: Bool)?
     private var lastVisualInsert: [Key] = []
-    /// Set while a visual command runs, so the bookkeeping that follows
-    /// knows the change came from a selection, not from keys to replay.
     private var inVisualChange = false
     private var inserted: [Key] = []
     private var insertOpen = false
@@ -147,23 +87,14 @@ public struct Vim {
     public init() {}
 
     static let countCap = 9999
-    /// Past this many characters a counted put or repeat stops early: a
-    /// draft is a message, and the panel lays the whole text out on
-    /// every key, so a `9999p` of a long clip must not build a document
-    /// the hand then cannot type into.
     public static let sizeCap = 20_000
 
-    /// A command is half typed: an operator, a count, a find waiting for
-    /// its character. Escape clears it rather than closing anything.
     public var isPending: Bool {
         count != nil || op != nil || awaiting != nil || pendingG || pendingObject != nil || pendingSpell != nil
             || pendingCoerce != nil
             || surround != nil || wrapRange != nil
     }
 
-    /// The selection, when there is one, in document order: the visual
-    /// one, inclusive of the cursor's character, or else the buffer's own
-    /// Mac selection, which Standard makes and Vim never does.
     public func selection(in buffer: Draft.Buffer) -> Range<Int>? {
         guard case .visual(let line) = mode else { return buffer.selection }
         let a = min(visualAnchor, buffer.cursor), b = max(visualAnchor, buffer.cursor)
@@ -173,10 +104,6 @@ public struct Vim {
         return a..<min(buffer.count, b + 1)
     }
 
-    // MARK: - Insert mode, reported by the shell
-
-    /// Normal mode from outside: the edit door opens here. The cursor
-    /// is put where a normal-mode cursor can be, on a character.
     public mutating func enterNormal(_ buffer: inout Draft.Buffer) {
         mode = .normal
         insertOpen = false
@@ -185,16 +112,6 @@ public struct Vim {
         clampNormal(&buffer)
     }
 
-    // MARK: - The pointer
-
-    /// A click: the cursor goes to `index`, and whatever was half typed
-    /// is dropped, since a hand that points has finished with the
-    /// sentence it was saying to the keys. Visual mode ends in normal; in
-    /// normal the cursor rests on a character, as it does after any
-    /// motion; in insert it is a caret between characters and the mode,
-    /// with the run it is in, goes on. An insert run's keys are the
-    /// editor's record of how to say it again, so the pending grammar is
-    /// cleared only outside insert, where it is not that record.
     public mutating func point(at index: Int, buffer: inout Draft.Buffer) {
         if mode != .insert {
             clearPending()
@@ -204,13 +121,6 @@ public struct Vim {
         clampNormal(&buffer)
     }
 
-    /// A drag, a double click or a triple click: visual mode over the span
-    /// from `anchor` to `cursor`, both characters, inclusive, the way
-    /// vim's own mouse makes one (`set mouse=a`), and its line form for a
-    /// triple click. Half-typed commands are dropped. The shell leaves
-    /// insert mode first, through its own path, because the microphone
-    /// follows the mode; this leaves it too if it is still there, so the
-    /// editor is never visual and inserting at once.
     public mutating func visual(anchor: Int, cursor: Int, line: Bool, buffer: inout Draft.Buffer) {
         if mode == .insert { leaveInsert(&buffer) }
         clearPending()
@@ -221,10 +131,6 @@ public struct Vim {
         clampNormal(&buffer)
     }
 
-    /// Insert mode without a command behind it: the speak door opens
-    /// here, and `lode .` inside the bar returns here. Nothing to undo,
-    /// nothing for `.` to repeat. A half-typed command is dropped, as
-    /// escape drops it.
     public mutating func startInsert() {
         guard mode != .insert else { return }
         clearPending()
@@ -233,22 +139,12 @@ public struct Vim {
         inserted = []
     }
 
-    /// Insert mode entered from outside the grammar — the draft's doors —
-    /// with the buffer as it stands, so the run has a snapshot to undo to.
-    /// `i` and its kin take their own; this is for the door that opens
-    /// insert without a normal-mode command before it. No-op when insert
-    /// is already the mode.
     public mutating func startInsert(_ buffer: Draft.Buffer) {
         guard mode != .insert else { return }
         snapshot(buffer)
         startInsert()
     }
 
-    /// ⌘Z in insert mode: the run so far comes back, the mode stays, and
-    /// the cursor returns to where the run began — the macOS field's undo,
-    /// spoken by the editor's own history. `redo` is ⌘⇧Z. A snapshot that
-    /// equals the buffer is a run that typed nothing and is skipped, so a
-    /// second ⌘Z reaches the change before it, as vim's `u` would.
     public mutating func undoInsertRun(_ buffer: inout Draft.Buffer, redo: Bool = false) -> [Effect] {
         guard mode == .insert else { return [] }
         let here = Snapshot(characters: buffer.characters, cursor: buffer.cursor)
@@ -267,9 +163,6 @@ public struct Vim {
             redoStack.append(here)
             buffer.restore(characters: target.characters, cursor: target.cursor)
         }
-        // What stands now is where the next run begins: its own snapshot,
-        // so esc then u still has a step to take. The undone keys are not
-        // a change for `.` to repeat.
         undoStack.append(Snapshot(characters: buffer.characters, cursor: buffer.cursor))
         if undoStack.count > Self.historyCap { undoStack.removeFirst() }
         insertOpen = false
@@ -278,18 +171,8 @@ public struct Vim {
         return []
     }
 
-    /// Close the undo run in flight without leaving insert mode.
-    ///
-    /// Vim's `u` takes back a whole insert run, which is right when a run
-    /// is a few seconds of typing. Speech is not typing: a dictation
-    /// never leaves insert, so the run is the entire session, and one ⌘Z
-    /// was taking back every word of it. The recognizer already cuts the
-    /// stream into settled results, so each one gets its own step and ⌘Z
-    /// means "take back what it just heard".
     public mutating func markInsertBoundary(_ buffer: Draft.Buffer) {
         guard mode == .insert, !replaying else { return }
-        // A step that begins where the last one began is the same step: it
-        // would leave a `u` in normal mode that restores what it already is.
         if let last = undoStack.last, last.characters == buffer.characters, last.cursor == buffer.cursor {
             redoStack = []
             return
@@ -297,19 +180,12 @@ public struct Vim {
         snapshot(buffer)
     }
 
-    /// A fix from the editor: the range becomes the text in one undo step,
-    /// and the cursor stays where the hand left it — before the fix,
-    /// untouched; after it, moved by the change in length; inside it, at
-    /// its new end.
     public mutating func replaceKeepingCursor(_ range: Range<Int>, with text: String,
                                               buffer: inout Draft.Buffer) {
         snapshot(buffer)
         place(range, with: text, buffer: &buffer)
     }
 
-    /// Every fix of the editor's ⏎, in one undo step, so one ⌘Z (or `u`)
-    /// takes the batch back. The edits come last in the text first, so
-    /// none moves another's range.
     public mutating func replaceKeepingCursor(_ edits: [(range: Range<Int>, text: String)],
                                               buffer: inout Draft.Buffer) {
         guard !edits.isEmpty else { return }
@@ -331,11 +207,6 @@ public struct Vim {
         }
     }
 
-    /// Speech landing on a selection: the words replace it, behind one
-    /// snapshot, so ⌘Z brings back the selection exactly as it stood. A
-    /// visual selection is `c`, said rather than typed: insert mode opens
-    /// where the change ends. A Mac selection is made in insert mode, which
-    /// is already there.
     @discardableResult
     public mutating func speakOver(_ range: Range<Int>, with text: String,
                                    buffer: inout Draft.Buffer) -> [Effect] {
@@ -369,13 +240,9 @@ public struct Vim {
         if case .char = inserted.last { inserted.removeLast() } else { inserted.append(.delete) }
     }
 
-    /// Escape from insert: the cursor steps back one, as vim's does, and
-    /// the change that began with the command that opened insert is
-    /// complete, with what was typed inside it.
     public mutating func leaveInsert(_ buffer: inout Draft.Buffer) {
         guard mode == .insert else { return }
         mode = .normal
-        // Back one, as vim does, unless the cursor is at its line's start.
         if buffer.cursor > buffer.lineStart(from: buffer.cursor) {
             buffer.setCursor(buffer.cursor - 1)
         }
@@ -394,8 +261,6 @@ public struct Vim {
         inserted = []
     }
 
-    // MARK: - Keys
-
     public mutating func key(_ key: Key, buffer: inout Draft.Buffer, pasteboard: () -> String?) -> [Effect] {
         if !replaying { recording.append(key) }
         let effects: [Effect]
@@ -406,8 +271,6 @@ public struct Vim {
             effects = command(key, &buffer, pasteboard: pasteboard)
         }
         if !isPending, mode != .insert, !replaying {
-            // A completed command that was not a change leaves nothing
-            // for `.` to say again.
             if !changed { recording = [] }
         }
         changed = false
@@ -417,7 +280,6 @@ public struct Vim {
     private var changed = false
 
     private mutating func command(_ key: Key, _ buffer: inout Draft.Buffer, pasteboard: () -> String?) -> [Effect] {
-        // A character the last command asked for: f t F T r.
         if let awaiting {
             self.awaiting = nil
             guard case .char(let c) = key else { clearPending(); return [] }
@@ -470,32 +332,25 @@ public struct Vim {
     }
 
     private mutating func character(_ c: Character, _ buffer: inout Draft.Buffer, pasteboard: () -> String?) -> [Effect] {
-        // Counts, with 0 a motion when no count has begun.
         if c.isNumber, let digit = c.wholeNumberValue, !(digit == 0 && count == nil) {
-            // Capped: a count is a small number, and an unbounded one is
-            // an overflow trap or a main-thread hang.
             count = min(Self.countCap, (count ?? 0) * 10 + digit)
             return []
         }
         let inVisual: Bool
         if case .visual = mode { inVisual = true } else { inVisual = false }
 
-        // Operators.
         if op == nil, "dcy".contains(c), !inVisual {
             op = c
             opCount = count
             count = nil
             return []
         }
-        // `cr` and a style: the name under the cursor as code (vim-abolish's
-        // coerce, the keys a vim hand already knows).
         if op == "c", c == "r" {
             pendingCoerce = min(Self.countCap, (opCount ?? 1) * (count ?? 1))
             op = nil; opCount = nil; count = nil
             return []
         }
         if let pending = op, pending == c {
-            // dd cc yy: this many lines.
             let n = min(Self.countCap, (opCount ?? 1) * (count ?? 1))
             op = nil; opCount = nil; count = nil
             return operate(pending, .lines(n), &buffer, pasteboard: pasteboard)
@@ -542,8 +397,6 @@ public struct Vim {
         default: break
         }
 
-        // Anything below changes the buffer or the mode, so an operator
-        // still pending is a mistake and is dropped.
         if op != nil { clearPending(); return [] }
 
         if inVisual {
@@ -575,10 +428,6 @@ public struct Vim {
         case "X":
             return operate("d", .charsBack(n), &buffer, pasteboard: pasteboard)
         case "s":
-            // mini.surround's prefix, the user's own trade: vim's
-            // substitute is only `cl`, and a wrap grammar is worth more
-            // than a synonym. `sa` takes a span (motion, object, or the
-            // visual selection), `sd` unwraps, `sr` swaps delimiters.
             surround = "s"
             return []
         case "S":
@@ -631,17 +480,11 @@ public struct Vim {
     private mutating func visualCommand(_ c: Character, _ buffer: inout Draft.Buffer, pasteboard: () -> String?) -> [Effect] {
         guard let range = selection(in: buffer), case .visual(let line) = mode else { return [] }
         count = nil
-        // An empty buffer has nothing to select: every visual command on
-        // one collapses to normal mode rather than reaching for a line
-        // index that does not exist. (Found by the seeded storms — this
-        // predates them: `v` then `y` in an empty draft was a crash.)
         guard buffer.count > 0 else {
             mode = .normal
             clampNormal(&buffer)
             return []
         }
-        // The surround prefix reaches into visual mode too: `sa` wraps
-        // the selection. Vim's visual `s` was `c` by another name.
         if c == "s" {
             surround = "s"
             return []
@@ -724,8 +567,6 @@ public struct Vim {
         }
     }
 
-    // MARK: - Motions
-
     private enum Motion {
         case left, right, lineUp, lineDown
         case wordForward(big: Bool), wordBack(big: Bool), wordEnd(big: Bool)
@@ -736,7 +577,6 @@ public struct Vim {
         case matchBracket
     }
 
-    /// Where a motion lands, and how an operator should treat the span.
     private struct Target {
         let index: Int
         var inclusive = false
@@ -749,7 +589,6 @@ public struct Vim {
         var target: Target?
         var cursor = buffer.cursor
         for _ in 0..<n {
-            // A motion that no longer moves is done, whatever the count.
             guard let step = resolve(motion, from: cursor, buffer), step.index != cursor || target == nil else { break }
             cursor = step.index
             target = step
@@ -760,12 +599,8 @@ public struct Vim {
         }
         if let pending = op {
             op = nil; opCount = nil
-            // `cw` on a word acts like `ce`: vim's one special case.
             if pending == "c", case .wordForward(let big) = motion, buffer.cursor < buffer.count,
                !buffer.characters[buffer.cursor].isWhitespace {
-                // The end of the word under the cursor, then the ends of
-                // the words after it; a cursor already on a word's last
-                // character changes that character alone.
                 var end = buffer.cursor
                 let kind = cls(buffer.characters[end], big: big)
                 while end + 1 < buffer.count, cls(buffer.characters[end + 1], big: big) == kind,
@@ -777,7 +612,6 @@ public struct Vim {
                 }
                 return operate(pending, .range(buffer.cursor..<min(buffer.count, end + 1)), &buffer, pasteboard: pasteboard)
             }
-            // `dw` at the end of a line stops at the line end.
             if pending != "y", case .wordForward = motion, landed.index > buffer.lineEnd(from: buffer.cursor) {
                 landed = Target(index: buffer.lineEnd(from: buffer.cursor))
             }
@@ -848,8 +682,6 @@ public struct Vim {
         case .lineEnd:
             let end = buffer.lineEnd(from: cursor)
             let start = buffer.lineStart(from: cursor)
-            // On an empty line there is nothing to land on: an operator
-            // gets an empty span, a motion stays put.
             guard end > start else { return Target(index: start, inclusive: false) }
             return Target(index: end - 1, inclusive: true)
         case .line(let number):
@@ -890,7 +722,6 @@ public struct Vim {
         case .paragraphBack:
             var i = buffer.lineStart(from: cursor)
             if i > 0 { i -= 1 }
-            // Skip blank lines, then find the blank line before the paragraph.
             while i > 0, buffer.lineIsBlank(at: i) { i = buffer.lineStart(from: i) - 1 }
             while i > 0, !buffer.lineIsBlank(at: i) { i = buffer.lineStart(from: i) - 1 }
             return Target(index: max(0, i < 0 ? 0 : buffer.lineStart(from: max(0, i))))
@@ -929,8 +760,6 @@ public struct Vim {
         return nil
     }
 
-    // MARK: Word boundaries
-
     private enum Class: Equatable { case blank, word, punct }
 
     private func cls(_ c: Character, big: Bool) -> Class {
@@ -948,7 +777,6 @@ public struct Vim {
             while i < chars.count, cls(chars[i], big: big) == first { i += 1 }
         }
         while i < chars.count, cls(chars[i], big: big) == .blank {
-            // An empty line is a word.
             if chars[i] == "\n", i + 1 < chars.count, chars[i + 1] == "\n" { return i + 1 }
             i += 1
         }
@@ -982,10 +810,6 @@ public struct Vim {
         return i
     }
 
-    /// `t` and `T` may now cross a line break, while a normal-mode cursor
-    /// may not rest on one. Skip line breaks to the first visible destination
-    /// on the appropriate side; if there is none before the original cursor,
-    /// that match cannot be navigated to and the scan continues.
     private func navigableBefore(_ index: Int, after cursor: Int, _ chars: [Character]) -> Int? {
         var i = index - 1
         while i > cursor, chars[i] == "\n" { i -= 1 }
@@ -998,8 +822,6 @@ public struct Vim {
         return i < cursor ? i : nil
     }
 
-    // MARK: - Awaited characters
-
     private mutating func resolveAwaited(_ kind: Character, _ c: Character, _ buffer: inout Draft.Buffer) -> [Effect] {
         switch kind {
         case "f", "t", "F", "T":
@@ -1008,7 +830,6 @@ public struct Vim {
         case "r":
             let n = count ?? 1
             count = nil
-            // Past the line's end the command is refused, as vim refuses it.
             guard buffer.cursor + n <= buffer.lineEnd(from: buffer.cursor) else { return [] }
             snapshot(buffer)
             let replacement = String(repeating: String(c), count: n)
@@ -1020,8 +841,6 @@ public struct Vim {
             return []
         }
     }
-
-    // MARK: - Text objects
 
     private mutating func applyTextObject(kind: Character, _ c: Character, _ buffer: inout Draft.Buffer,
                                           pasteboard: () -> String?) -> [Effect] {
@@ -1052,7 +871,6 @@ public struct Vim {
             while b + 1 < chars.count, cls(chars[b + 1], big: big) == kind, chars[b + 1] != "\n" { b += 1 }
             var range = a..<b + 1
             if !inner {
-                // aw: the word and the whitespace after it, or before when at a line end.
                 var end = range.upperBound
                 while end < chars.count, chars[end] == " " { end += 1 }
                 if end > range.upperBound {
@@ -1065,7 +883,6 @@ public struct Vim {
             }
             return range
         case "s":
-            // A sentence: to the previous and next sentence end.
             var a = cursor, b = cursor
             while a > 0, !".!?".contains(chars[a - 1]) || (a < chars.count && !chars[a].isWhitespace) { a -= 1 }
             while a < chars.count, chars[a].isWhitespace { a += 1 }
@@ -1086,16 +903,10 @@ public struct Vim {
         case "\"", "'", "`":
             return quotePair(c, inner: inner, buffer, at: cursor)
         case "q":
-            // mini.ai's any-quote, straight from the editor this draft is
-            // drifting toward: of the three quote kinds, a pair covering
-            // the cursor wins (innermost first), else the nearest ahead.
             let kinds: [Character] = ["\"", "'", "`"]
             return nearestObject(of: kinds.compactMap { quotePair($0, inner: inner, buffer, at: cursor) },
                                  to: cursor)
         case "b":
-            // mini.ai's any-bracket, deliberately over vim's ib = parens:
-            // of ( ), [ ], and { }, the covering pair wins innermost,
-            // else the nearest pair opening ahead.
             let pairs: [(Character, Character)] = [("(", ")"), ("[", "]"), ("{", "}")]
             let enclosing = pairs.compactMap {
                 enclosingPair(open: $0.0, close: $0.1, inner: inner, chars, at: cursor)
@@ -1118,10 +929,6 @@ public struct Vim {
         }
     }
 
-    /// A quote pair of one kind on the cursor's line: the pair covering
-    /// the cursor, else the nearest pair ahead. Line-scoped the way
-    /// vim's quote objects are; a quoted phrase in a message rarely
-    /// crosses a line, and one that does can be reached from inside it.
     private func quotePair(_ quote: Character, inner: Bool, _ buffer: Draft.Buffer, at cursor: Int) -> Range<Int>? {
         let chars = buffer.characters
         let line = buffer.lineStart(from: cursor)..<buffer.lineEnd(from: cursor)
@@ -1139,7 +946,6 @@ public struct Vim {
         return inner ? o + 1..<k : o..<k + 1
     }
 
-    /// The innermost pair of one kind enclosing the cursor, balanced.
     private func enclosingPair(open openChar: Character, close closeChar: Character,
                                inner: Bool, _ chars: [Character], at cursor: Int) -> Range<Int>? {
         var depth = 0
@@ -1167,7 +973,6 @@ public struct Vim {
         return inner ? open + 1..<close : open..<close + 1
     }
 
-    /// The first pair of one kind opening at or after the cursor.
     private func aheadPair(open openChar: Character, close closeChar: Character,
                            inner: Bool, _ chars: [Character], from cursor: Int) -> Range<Int>? {
         guard cursor < chars.count,
@@ -1183,11 +988,6 @@ public struct Vim {
         return nil
     }
 
-    /// mini.ai's choice among candidates: covering wins, innermost
-    /// first; with none covering, the nearest starting ahead. An empty
-    /// interior — the cursor on the bracket of a pair already emptied —
-    /// ranks last: an object that selects nothing is a wasted keypress
-    /// when a wider pair stands around it.
     private func nearestObject(of candidates: [Range<Int>], to cursor: Int) -> Range<Int>? {
         let covering = candidates.filter { $0.lowerBound <= cursor && cursor < max($0.upperBound, $0.lowerBound + 1) }
         if let best = covering.filter({ !$0.isEmpty }).min(by: { $0.count < $1.count }) { return best }
@@ -1195,8 +995,6 @@ public struct Vim {
             ?? covering.first
             ?? candidates.first
     }
-
-    // MARK: - Operators
 
     private mutating func operate(_ op: Character, _ span: Span, _ buffer: inout Draft.Buffer,
                                   pasteboard: () -> String?) -> [Effect] {
@@ -1226,8 +1024,6 @@ public struct Vim {
             linewise = true
             range = r
         }
-        // A surround add: the span is kept, nothing moves, and the next
-        // character wraps it.
         if op == "s" {
             wrapRange = range
             return []
@@ -1252,10 +1048,9 @@ public struct Vim {
             clampNormal(&buffer)
             noteChange()
             return []
-        default: // c
+        default:
             snapshot(buffer)
             if linewise {
-                // cc keeps the line: clear its content, stay on it.
                 let start = firstNonBlank(buffer, from: range.lowerBound)
                 let indent = start > range.lowerBound ? range.lowerBound..<start : nil
                 buffer.replace(range, with: indent.map { buffer.slice($0) } ?? "")
@@ -1266,8 +1061,6 @@ public struct Vim {
         }
     }
 
-    /// Delete whole lines, taking the newline after them (or before, on
-    /// the last line), and land on the first non-blank of what follows.
     private mutating func delete(_ range: Range<Int>, linewise: Bool, _ buffer: inout Draft.Buffer) {
         guard linewise else {
             buffer.replace(range, with: "")
@@ -1304,7 +1097,6 @@ public struct Vim {
 
     private mutating func put(_ text: String, after: Bool, _ buffer: inout Draft.Buffer) {
         if text.hasSuffix("\n") {
-            // Linewise: a whole line below or above this one.
             let body = String(text.dropLast())
             if after {
                 let end = buffer.lineEnd(from: buffer.cursor)
@@ -1324,8 +1116,6 @@ public struct Vim {
         }
     }
 
-    // MARK: - Insert
-
     private var visualInsertOpen = false
 
     private mutating func enterInsert(_ buffer: inout Draft.Buffer, snapshotTaken: Bool = false) -> [Effect] {
@@ -1341,14 +1131,6 @@ public struct Vim {
         return [.enterInsert]
     }
 
-    // MARK: - Spelling
-
-    /// Vim's spelling keys, over the editor's marks: `]s` and `[s` move to
-    /// the next and the previous mark, wrapping as vim's search does; `z=`
-    /// applies the fix under the cursor and `zg` keeps the word — the
-    /// shell does both, since the marks and their fixes are the editor's.
-    /// And vim's fold keys, over the shell's view: `zo` opens the whole
-    /// text, `zc` folds it.
     private mutating func spell(_ prefix: Character, _ c: Character, _ buffer: inout Draft.Buffer) -> [Effect] {
         count = nil
         let marks = spellMarks.enumerated().sorted { $0.element.lowerBound < $1.element.lowerBound }
@@ -1374,19 +1156,10 @@ public struct Vim {
         }
     }
 
-    // MARK: - Names in code
-
-    /// The styles `cr` takes, as vim-abolish names them: `crc` camelCase,
-    /// `crp` (or `crm`) PascalCase, `crs` (or `cr_`) snake_case, `cr-`
-    /// kebab-case, `cru` UPPER_SNAKE, `cr` and a space plain words.
     static let coerceStyles: [Character: CodeNames.Style] = [
         "c": .camel, "p": .pascal, "m": .pascal, "s": .snake, "_": .snake, "-": .kebab, "u": .upperSnake, " ": .words,
     ]
 
-    /// `cr` and a style, in normal mode as vim-abolish has it: the name
-    /// under the cursor in that code style, one undo step. A count takes
-    /// that many words from the name's start ("4crp" on "model store dot
-    /// swift": "dot" is a word too), so a name said as words becomes one.
     private mutating func coerce(to style: CodeNames.Style, words n: Int, _ buffer: inout Draft.Buffer) -> [Effect] {
         let range: Range<Int>
         if let selection = selection(in: buffer) {
@@ -1410,13 +1183,11 @@ public struct Vim {
             }
             range = start..<end
         }
-        // Punctuation at the ends is not part of the name.
         var lower = range.lowerBound, upper = range.upperBound
         let chars = buffer.characters
         let edge: Set<Character> = [",", ";", ":", "!", "?", "(", ")", "\"", "'", "`"]
         while lower < upper, edge.contains(chars[lower]) { lower += 1 }
         while upper > lower, edge.contains(chars[upper - 1]) { upper -= 1 }
-        // A sentence's period, not an extension's dot.
         if upper > lower, chars[upper - 1] == "." { upper -= 1 }
         guard upper > lower else { return [] }
         let text = buffer.slice(lower..<upper)
@@ -1430,8 +1201,6 @@ public struct Vim {
         noteChange()
         return []
     }
-
-    // MARK: - History
 
     private mutating func snapshot(_ buffer: Draft.Buffer) {
         undoStack.append(Snapshot(characters: buffer.characters, cursor: buffer.cursor))
@@ -1464,13 +1233,11 @@ public struct Vim {
             lastChange = recording
             lastVisual = nil
         }
-        // The change is complete; the next command starts its own record.
         recording = []
     }
 
     private mutating func repeatLast(_ buffer: inout Draft.Buffer, pasteboard: () -> String?, times: Int) -> [Effect] {
         if let visual = lastVisual, lastChange.isEmpty {
-            // Reselect the same shape from the cursor and do it again.
             replaying = true
             defer { replaying = false; recording = [] }
             var effects: [Effect] = []
@@ -1521,8 +1288,6 @@ public struct Vim {
         return effects.filter { $0 != .enterInsert }
     }
 
-    // MARK: - Surround (mini.surround's sa, sd, sr)
-
     private mutating func resolveSurround(_ c: Character, _ buffer: inout Draft.Buffer) -> [Effect] {
         if let range = wrapRange {
             wrapRange = nil
@@ -1534,9 +1299,6 @@ public struct Vim {
             surround = nil
             switch c {
             case "a":
-                // The span: the visual selection when one stands, else
-                // the next motion or text object, through the operator
-                // machinery under the sentinel op.
                 if case .visual = mode, let selection = selection(in: buffer) {
                     mode = .normal
                     wrapRange = selection
@@ -1564,9 +1326,6 @@ public struct Vim {
         return []
     }
 
-    /// What a surround character adds: mini.surround's rule, an opening
-    /// character pads with spaces and a closing one does not; `b` and
-    /// `B` are the bracket shorthands, `q` writes plain quotes.
     private static func delimiters(for c: Character) -> (open: String, close: String)? {
         switch c {
         case "(": return ("( ", " )")
@@ -1584,9 +1343,6 @@ public struct Vim {
         }
     }
 
-    /// The text-object key that finds a surround character's pair, so
-    /// `sd` and `sr` see exactly what `di` would see — `q` any quote,
-    /// `b` any bracket, the rest their own kind.
     private static func objectKey(for c: Character) -> Character? {
         switch c {
         case "(", ")": return "("
@@ -1632,8 +1388,6 @@ public struct Vim {
         noteChange()
     }
 
-    // MARK: - Helpers
-
     private mutating func clearPending() {
         count = nil; op = nil; opCount = nil; awaiting = nil; pendingG = false; pendingObject = nil; pendingSpell = nil
         pendingCoerce = nil
@@ -1641,8 +1395,6 @@ public struct Vim {
         recording = []
     }
 
-    /// In normal mode the cursor rests on a character, never past the
-    /// last one of its line.
     private mutating func clampNormal(_ buffer: inout Draft.Buffer) {
         guard mode != .insert, buffer.count > 0 else { return }
         let end = buffer.lineEnd(from: buffer.cursor)
@@ -1652,14 +1404,12 @@ public struct Vim {
 }
 
 extension Draft.Buffer {
-    /// The zero-based line number holding an index.
     public func lineIndex(of index: Int) -> Int {
         var line = 0
         for i in 0..<min(index, characters.count) where characters[i] == "\n" { line += 1 }
         return line
     }
 
-    /// The start index of a zero-based line number, clamped to the last line.
     public func lineStartOfLine(_ number: Int) -> Int {
         var line = 0
         var i = 0
@@ -1670,7 +1420,6 @@ extension Draft.Buffer {
         return lineStart(from: i)
     }
 
-    /// True when the line holding `index` is empty or whitespace only.
     public func lineIsBlank(at index: Int) -> Bool {
         let start = lineStart(from: index), end = lineEnd(from: index)
         return characters[start..<end].allSatisfy { $0.isWhitespace }

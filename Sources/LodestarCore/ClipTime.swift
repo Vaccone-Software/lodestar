@@ -3,17 +3,10 @@ import Stoic
 import StoicTime
 import Synchronization
 
-/// A clip that is only a timestamp — a Unix time out of a log, an ISO date
-/// out of an API — is read as the moment it names: how long ago, as it is
-/// felt, then your clock and UTC. The reading is Lodestar's
-/// note on the card, set apart from the value, which is still what pastes.
 public struct ClipTime: Equatable {
     public enum Kind: Equatable {
         case unix(Unit)
-        /// ISO 8601 or the date format mail and HTTP use: already a date,
-        /// read into your zone.
         case written
-        /// A date with no time of day.
         case day
     }
 
@@ -23,8 +16,6 @@ public struct ClipTime: Equatable {
 
     public let date: Date
     public let kind: Kind
-    /// The offset from UTC the value was written in, in seconds, when it
-    /// names one: a zone that reads the same is only the value again.
     public let writtenOffset: Int?
 
     init(date: Date, kind: Kind, writtenOffset: Int? = nil) {
@@ -33,14 +24,6 @@ public struct ClipTime: Equatable {
         self.writtenOffset = writtenOffset
     }
 
-    /// The moment a clip's text names, or nil. The whole text must be it:
-    ///   1790342057          Unix seconds, and milliseconds, microseconds
-    ///                       and nanoseconds by length, 2001 through 2033
-    ///                       only (a ten-digit US phone number starts at 2,
-    ///                       so it is never a time)
-    ///   2026-09-25T12:34:56Z · +09:00 · .123 · a space for the T
-    ///   2026-09-25          a day
-    ///   Thu, 25 Sep 2026 12:34:56 +0000 · GMT   mail and HTTP
     public static func parse(_ text: String) -> ClipTime? {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, s.count <= 40, !s.contains("\n") else { return nil }
@@ -60,16 +43,11 @@ public struct ClipTime: Equatable {
         let units: [(Int, Unit, Double)] = [(10, .seconds, 1), (13, .milliseconds, 1e3),
                                             (16, .microseconds, 1e6), (19, .nanoseconds, 1e9)]
         guard let (_, unit, scale) = units.first(where: { $0.0 == whole.count }) else { return nil }
-        // A fraction only makes sense on seconds.
         if parts.count == 2, unit != .seconds { return nil }
         let seconds = value / scale
         guard seconds >= 1_000_000_000, seconds < 2_000_000_000 else { return nil }
         return ClipTime(date: Date(timeIntervalSince1970: seconds), kind: .unix(unit))
     }
-
-    // The shape of each form is checked by hand before any formatter or
-    // expression runs: every text clip passes through here when the strip
-    // searches, and a formatter is costly to make and slow to fail.
 
     private static func digits(_ bytes: ArraySlice<UInt8>) -> Bool { bytes.allSatisfy { (0x30...0x39).contains($0) } }
 
@@ -85,8 +63,6 @@ public struct ClipTime: Equatable {
         return ClipTime(date: date, kind: .day)
     }
 
-    /// Made once and read under a lock: `ISO8601DateFormatter` is not
-    /// marked `Sendable`, and parsing runs wherever a clip is read.
     private static let isoFractional: Mutex<ISO8601DateFormatter> = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -100,7 +76,6 @@ public struct ClipTime: Equatable {
         formatter.dateFormat = format
         return formatter
     }
-    /// No zone written: the time is local, as a person writing it meant.
     private static let isoLocal = ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"]
         .map { fixed($0, zone: .autoupdatingCurrent) }
     private static let mail = ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z"]
@@ -121,8 +96,6 @@ public struct ClipTime: Equatable {
     }
 
     private static func rfc2822(_ s: String) -> Date? {
-        // "Fri, 25 Sep 2026 13:14:17 +0000": two colons, a space, and a
-        // letter somewhere, or it is not this form.
         let b = Array(s.utf8)
         guard b.count >= 20, b.filter({ $0 == 0x3A }).count == 2, b.contains(0x20),
               b.contains(where: { (0x41...0x5A).contains($0) }) else { return nil }
@@ -132,8 +105,6 @@ public struct ClipTime: Equatable {
         return nil
     }
 
-    /// The zone a written value names at its end: Z, GMT or UTC, or an
-    /// offset such as +09:00 or -0400.
     private static func offset(_ s: String) -> Int? {
         let upper = s.uppercased()
         if upper.hasSuffix("Z") || upper.hasSuffix(" GMT") || upper.hasSuffix(" UTC") || upper.hasSuffix(" UT") {
@@ -145,27 +116,12 @@ public struct ClipTime: Equatable {
         return (token.hasPrefix("-") ? -1 : 1) * (hours * 3600 + minutes * 60)
     }
 
-    // MARK: - The note
-
     public struct Note: Equatable {
-        /// The moment as it is felt, in Lodestar's voice: "6 hours ago",
-        /// "Yesterday evening", "March 2024".
         public let voice: String
-        /// Your clock: "Fri, Sep 25 at 9:14 AM", or only "9:14 AM" when the
-        /// voice already names the day.
         public let local: String
-        /// UTC, "1:14 PM UTC", with the weekday when its day is not yours;
-        /// empty when UTC reads the same as your clock or as the value's
-        /// own. Only UTC since 0.57: the list of other zones a person kept
-        /// retired, and your zone and UTC are the reading.
         public let zones: [String]
     }
 
-    /// Within a week the voice has said which day ("6 hours ago",
-    /// "Tuesday afternoon"), so your clock needs only the time, and the
-    /// room it leaves goes to a zone.
-    /// `compact` leaves the weekday out of your clock's line, for a card too
-    /// narrow to hold it whole: the date and time are what is read.
     public func note(local: TimeZone = .current, now: Date = Moment.now.date,
                      locale: Locale = .current, compact: Bool = false) -> Note {
         let calendar = Calendar(identifier: .gregorian)
@@ -201,10 +157,6 @@ public struct ClipTime: Equatable {
         return Note(voice: voice, local: full.string(from: date), zones: lines)
     }
 
-    /// How far off the moment is, the way a person says it: minutes and
-    /// hours while it is near, the part of the day for yesterday and the
-    /// days of this week, then weeks and months, and the month and year
-    /// once it is another year's. A day counts days, never hours.
     func felt(now: Date, zone: TimeZone, locale: Locale) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -264,7 +216,6 @@ public struct ClipTime: Equatable {
         return far()
     }
 
-    /// A zone by the place a person knows it by: its city, or UTC.
     public static func place(_ zone: TimeZone) -> String {
         if ["UTC", "GMT", "Etc/UTC", "Etc/GMT"].contains(zone.identifier) { return "UTC" }
         let city = zone.identifier.split(separator: "/").last.map(String.init) ?? zone.identifier
@@ -273,7 +224,6 @@ public struct ClipTime: Equatable {
 }
 
 extension Clipboard.Clip {
-    /// The moment this clip names, when it is only a timestamp.
     public var time: ClipTime? {
         kind == .text ? ClipTime.parse(preview) : nil
     }

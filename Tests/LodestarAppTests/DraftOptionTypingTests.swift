@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// ⌥ characters and dead keys, typed through the keyboard layout as any Mac
-/// field takes them: ⌥e waits for the letter it accents, ⌥⇧- is the em
-/// dash, ⌥8 a bullet. The layouts are named, so what is typed does not
-/// depend on the keyboard of the Mac the tests run on.
 final class DraftOptionTypingTests: XCTestCase {
     private static let us = "com.apple.keylayout.US"
     private static let international = "com.apple.keylayout.USInternational-PC"
@@ -23,8 +19,6 @@ final class DraftOptionTypingTests: XCTestCase {
         stage.lode(".", shift: true)
         return stage
     }
-
-    // MARK: - The layout
 
     func testOptionTypesWhatTheLayoutTypes() throws {
         let t = try typer()
@@ -86,8 +80,6 @@ final class DraftOptionTypingTests: XCTestCase {
         let t = LayoutTyper(source: { nil })
         XCTAssertNil(t.type(keycode: 14, shift: false, option: true))
     }
-
-    // MARK: - In the draft
 
     func testOptionECompletedByEIsEAcute() throws {
         let stage = try standardStage()

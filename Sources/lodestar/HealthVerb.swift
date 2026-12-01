@@ -1,10 +1,6 @@
 import Foundation
 import LodestarCore
 
-/// `lodestar health`: the health record, read. Two doors: `export` decrypts
-/// it to files; every other word reads it as JSON lines on standard output
-/// and writes nothing (`HealthQuery`). The same signed binary asks the same
-/// keychain, and never makes a key.
 func runHealthVerb(_ arguments: [String]) -> Never {
     Log.stdoutEnabled = false
     let rest = Array(arguments.dropFirst())
@@ -35,7 +31,6 @@ grains: summary day week month · pulse window bout blind voice click era · pre
 """
 
 private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Never {
-    // Standard output carries rows only; what went wrong goes to standard error.
     func fail(_ message: String, _ code: Int32) -> Never {
         FileHandle.standardError.write(Data((message + "\n").utf8))
         exit(code)
@@ -91,7 +86,6 @@ private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Ne
     emit(HealthQuery.header(grain: grain, days: days, timeline: timeline, problems: problems, calendar: calendar))
     switch grain {
     case .press:
-        // A day at a time: a year of presses is millions of rows.
         for day in HealthRecord.pressDays(in: Paths.data) where days.contains(day: day) {
             let read = HealthRecord.presses(day: day, in: Paths.data, ring: ring)
             if let problem = read.problem { problems.append(problem) }
@@ -108,13 +102,6 @@ private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Ne
     exit(problems.isEmpty ? 0 : 1)
 }
 
-/// `lodestar health export <dir> [--logbook]`: the sealed record, decrypted
-/// to the plaintext formats it was kept in (`RecordExport`), into a new or
-/// empty folder, files 0600, and what was written said plainly. Nothing is
-/// written into the data directory, and a record that does not open is
-/// reported, not exported as empty. Exit 0 when everything was written, 1
-/// when something could not be read, 64 for usage, 69 when the keychain is
-/// not available.
 private func runHealthExport(_ rest: [String]) -> Never {
     guard rest.count >= 2, !rest[1].hasPrefix("--") else {
         print("usage: lodestar health export <dir> [--logbook]")
@@ -140,9 +127,6 @@ private func runHealthExport(_ rest: [String]) -> Never {
     }
 }
 
-/// What `lodestar health schema` prints: every grain and field, plainly
-/// enough that a person, or a model they hand the rows to, can read them
-/// without the source.
 private let healthGuide = """
 lodestar health · schema \(HealthQuery.schema)
 

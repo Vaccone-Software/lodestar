@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Copying something the history already holds only raises its card: the
-/// files under it are not written again, its thumbnail is not made again and
-/// its picture is not read again. What a copy does bring, its source and its
-/// moment, still lands.
 final class ClipboardStoreRecopyTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -61,8 +57,6 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         XCTAssertEqual(store.plainText(id), "same words")
     }
 
-    /// The same words from another page carry another rich form under one
-    /// id. The index says what the copy brought, so the file has to say it.
     func testARecopyWithADifferentRichFormStillWritesIt() throws {
         let id = copyText("same words", html: "<b>one</b>")
         try age(blob(id))
@@ -105,7 +99,6 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         try age(thumb)
         try age(blob(id))
 
-        // Another picture goes in between, so the re-copy has somewhere to rise from.
         let other = copyImage(Stage.pngData(width: 41, height: 30), app: "Preview")
         wait("the other is captioned too") { store.clips.first?.id == other && reads.withLock { read.count } == 2 }
         XCTAssertEqual(store.clips.last?.id, id)
@@ -118,7 +111,6 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         XCTAssertEqual(modified(thumb), long, "the thumbnail was not made again")
         XCTAssertEqual(modified(blob(id)), long, "the picture was not written again")
 
-        // Whatever the re-copy had queued would have run before this does.
         let sentinel = copyImage(Stage.pngData(width: 42, height: 30), app: "Preview")
         wait("the sentinel is captioned") { store.clips.first { $0.id == sentinel }?.preview.contains("\n") == true }
         XCTAssertEqual(reads.withLock { read.count }, 3, "three pictures, three reads: the re-copy was not read")

@@ -18,11 +18,6 @@ final class ClipboardTests: XCTestCase {
                           maxItemBytes: maxItemBytes)
     }
 
-    // MARK: - What may be recorded
-
-    /// The one test that must never regress: a password manager marks its
-    /// clip concealed so tools like this look away. Recording it once is a
-    /// breach that cannot be taken back.
     func testConcealedContentIsNeverRecorded() {
         for marker in Clipboard.refusedTypes {
             XCTAssertEqual(refusal(types: ["public.utf8-plain-text", marker]),
@@ -31,7 +26,6 @@ final class ClipboardTests: XCTestCase {
     }
 
     func testConcealedIsJudgedBeforeAnythingElse() {
-        // Even when every other rule would have admitted it.
         XCTAssertEqual(refusal(types: ["org.nspasteboard.ConcealedType"], text: "fine", bytes: 1),
                        .concealed("org.nspasteboard.ConcealedType"))
     }
@@ -62,8 +56,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(Clipboard.preview(of: String(repeating: "x", count: 5000)).count, 2000)
     }
 
-    /// A password manager's copy is refused before it is read, marked or
-    /// not, whatever case its bundle id arrives in.
     func testAPasswordManagersCopyIsNeverRead() {
         XCTAssertEqual(Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
                                                       sourceBundleID: "com.1password.1password",
@@ -75,10 +67,6 @@ final class ClipboardTests: XCTestCase {
                                                     excludedApps: []))
     }
 
-    /// A copy names its writer in `org.nspasteboard.source`: a password
-    /// manager's menu-bar item copies while another app is in front, and the
-    /// name it gives is judged like the app in front, the user's exclusions
-    /// included. A plain copy that names an ordinary app is still kept.
     func testTheAppACopyNamesIsJudgedLikeTheAppInFront() {
         XCTAssertEqual(Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
                                                       sourceBundleID: "com.apple.Safari",
@@ -96,9 +84,6 @@ final class ClipboardTests: XCTestCase {
                                                     excludedApps: []))
     }
 
-    /// The managers the list was missing, each by the id its Mac build
-    /// carries, and LastPass by its desktop app's id rather than only the
-    /// older one.
     func testThePasswordManagersTheListNamesAreRefused() {
         for id in ["com.lastpass.lastpassmacdesktop", "com.nordsec.nordpass", "com.sibersystems.roboformmac",
                    "com.markmcguill.strongbox.mac", "com.outercorner.secrets", "com.hicknhacksoftware.macpass",
@@ -110,11 +95,6 @@ final class ClipboardTests: XCTestCase {
                       "ids are matched lowercased, so the list is written lowercased")
     }
 
-    // MARK: - Keepsakes are places, not a list
-
-    /// Four places, filled from 4 down: the first thing kept sits under
-    /// the index finger, and the little finger's place is the one most
-    /// often free.
     func testANewKeepsakeTakesTheHighestFreePlace() {
         XCTAssertEqual(Clipboard.pinSlots, 4)
         XCTAssertEqual(Clipboard.nextFreeSlot(taken: []), 4)
@@ -124,8 +104,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertNil(Clipboard.nextFreeSlot(taken: Set(1...Clipboard.pinSlots)), "full")
     }
 
-    /// The fifth place is gone: a keepsake there moves to the highest free
-    /// place, once, and with nowhere to go stays in the history as a clip.
     func testAKeepsakeFromTheFifthPlaceIsSettled() {
         let settled = Clipboard.settlingSlots([clip("five", pinned: 5), clip("one", pinned: 1)])
         XCTAssertEqual(settled.map(\.pinnedSlot), [4, 1])
@@ -143,8 +121,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(Clipboard.settlingSlots(calm), calm, "nothing to settle, nothing changes")
     }
 
-    /// A keepsake is offered the name its first words give it, never cut
-    /// inside a word; an image is named by what was read off it.
     func testAKeepsakeIsOfferedANameFromItsWords() {
         XCTAssertEqual(Clipboard.offeredName(for: clip("a", preview: "Prepare a change request for the change below")),
                        "Prepare a change request")
@@ -165,7 +141,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(Clipboard.name(of: named), "Review prompt", "the hand's name wins")
     }
 
-    /// A re-copy and an edit keep a keepsake's name with its place.
     func testAKeepsakeKeepsItsNameThroughACopyAndAnEdit() {
         var kept = clip("sig", preview: "old", pinned: 2)
         kept.keptName = "Signature"
@@ -176,8 +151,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(replaced.first?.pinnedSlot, 2)
     }
 
-    /// The property the whole pin design rests on: unpinning must not
-    /// renumber the survivors, or a trained gesture silently changes meaning.
     func testUnpinningLeavesAHoleAndNeverRenumbers() {
         let clips = [clip("a", pinned: 1), clip("b", pinned: 2), clip("c", pinned: 3)]
         let afterUnpinningTwo = clips.filter { $0.id != "b" }
@@ -202,8 +175,6 @@ final class ClipboardTests: XCTestCase {
                        "a pinned clip never also occupies a recent card")
     }
 
-    // MARK: - Copies reorder; pastes do not
-
     func testCopyingTheSameContentAgainMovesItToTheTop() {
         let existing = [clip("new", minutesAgo: 0), clip("old", minutesAgo: 10)]
         let merged = Clipboard.merging(existing, with: clip("old", minutesAgo: -1))
@@ -217,9 +188,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(merged.first?.pinnedSlot, 2, "a re-copy must not silently unpin")
     }
 
-    /// The id is the content, so what was read off it is still true: a
-    /// re-copied screenshot keeps the words it was found by, and the copy
-    /// still brings its own moment and its own source.
     func testRecopyingAnImageKeepsItsCaption() {
         let shot = Clipboard.Clip(id: "shot", kind: .image, created: Date(timeIntervalSince1970: 100),
                                   sourceBundleID: "com.old", sourceAppName: "Old", preview: "image 8×8\nbuild failed",
@@ -249,8 +217,6 @@ final class ClipboardTests: XCTestCase {
                        "a card from before the counts takes them from the copy")
     }
 
-    // MARK: - Retention
-
     func testTrimDropsOldestUntilUnderTheByteCeiling() {
         let clips = [clip("new", minutesAgo: 0, bytes: 400),
                      clip("mid", minutesAgo: 10, bytes: 400),
@@ -274,8 +240,6 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(doomed, ["c4", "c5", "c6", "c7", "c8", "c9"], "oldest first")
     }
 
-    // MARK: - Search
-
     func testSearchMatchesPreviewSubstringsAndSkipsPins() {
         let clips = [clip("a", preview: "Hello World"), clip("b", preview: "goodbye"),
                      clip("p", preview: "Hello pinned", pinned: 1)]
@@ -284,8 +248,6 @@ final class ClipboardTests: XCTestCase {
     }
 }
 
-/// The paste-mode grammar: a mode, not a hold — the cards on screen are what
-/// make it unforgettable, and paging or searching needs both hands free.
 final class PasteModeTests: XCTestCase {
     var core = EngineCore()
     var world = WorldStub()
@@ -302,8 +264,6 @@ final class PasteModeTests: XCTestCase {
                      option: option, control: control, world: world)
     }
 
-    /// Open the strip and start typing at it — the state most of the
-    /// search tests below begin from.
     private func openSearching() {
         open()
         _ = press("/")
@@ -331,8 +291,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// A history that is still opening, or paused for its key, says so
-    /// instead of "nothing copied yet", which would be untrue.
     func testAHistoryThatIsNotOpenSaysWhyInsteadOfNothingCopied() {
         world.pasteAvailable = false
         world.historyNotice = "⌂ clipboard history is opening — a moment"
@@ -340,7 +298,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// The label names the card; the modifier names the verb.
     func testLabelPastesPlainAndShiftPastesAsCopied() {
         world.pasteCards.insert("f")
         open()
@@ -350,7 +307,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(press("f", shift: true), [.pasteRecent(label: "f", action: .native), .exitPaste])
     }
 
-    /// ⏎ is yes to the lit card, the latest: J's paste, J's forms.
     func testReturnPastesTheLitCardInEveryForm() {
         world.pasteCards.insert("j")
         open()
@@ -362,7 +318,6 @@ final class PasteModeTests: XCTestCase {
                        [.pasteRecent(label: "j", action: .panel), .pastePanelShow])
     }
 
-    /// ⌃⏎ is J's reading, and is refused like ⌃J when J has none.
     func testControlReturnIsTheLitCardsReading() {
         world.pasteCards.insert("j")
         open()
@@ -373,7 +328,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: false))
     }
 
-    /// While searching, ⏎ is still the best match's, never J's.
     func testReturnWhileSearchingStaysTheBestMatch() {
         world.pasteCards.insert("j")
         openSearching()
@@ -395,7 +349,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: false), "and an unknown key does not close the strip")
     }
 
-    /// The panel leaves the strip up — it is the rare half of a card's life.
     func testCommandOpensThePanelWithoutPasting() {
         open()
         XCTAssertEqual(press("a", command: true),
@@ -405,9 +358,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: false), "back to the strip, not out")
     }
 
-    /// A copy of files: F shows them, O opens one (never a group), M moves
-    /// them where the Finder is, and each ends the strip, because the next
-    /// thing happens in another app. On any other card the keys do nothing.
     func testAFileCardShowsOpensAndMovesItsFilesAndLeavesTheStrip() {
         open()
         _ = press("a", command: true)
@@ -431,10 +381,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// `E` on one file views it large in the image door, whose keys the
-    /// grammar keeps; on a group it does what it did before, which is to
-    /// try the draft (and be refused there, the card having no text of
-    /// its own to edit).
     func testEOnOneFileOpensTheDoorAndOnAGroupItDoesNotView() {
         world.panelIsFiles = true
         world.panelOpens = true
@@ -454,10 +400,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .pasteDoor(searching: false))
     }
 
-    // MARK: - The letter picks the card, the modifier picks the form
-
-    /// `⌃` pastes the reading, in Keep and while searching alike, because
-    /// it never types. `⌥` is the same as a bare letter in Keep.
     func testControlPastesTheReadingEverywhere() {
         open()
         XCTAssertEqual(press("a", control: true), [.pasteRecent(label: "a", action: .reading), .exitPaste])
@@ -473,7 +415,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    /// `⏎` takes the best match in whichever form its modifier says.
     func testReturnTakesTheBestMatchInEachForm() {
         openSearching()
         XCTAssertEqual(press("return", shift: true), [.pasteSearchCommit(action: .native), .exitPaste])
@@ -481,8 +422,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(press("return", control: true), [.pasteSearchCommit(action: .reading), .exitPaste])
     }
 
-    /// `⇥` opens the list of sources, from Keep or a search; typing
-    /// narrows it, `⏎` chooses and the search takes over, `esc` closes it.
     func testTabOpensTheSourceList() {
         open()
         XCTAssertEqual(press("tab"), [.pasteSourceShow])
@@ -500,8 +439,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    /// `K` keeps a clip and opens its name in place; on a keepsake it
-    /// lets it go. `R` renames only a keepsake.
     func testKKeepsAndNamesInPlace() {
         open()
         _ = press("a", command: true)
@@ -524,7 +461,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: false))
     }
 
-    /// `=` in an empty search turns Keep to Bring.
     func testEqualsTurnsAnEmptySearchToBring() {
         openSearching()
         XCTAssertEqual(press("="), [.exitPaste])
@@ -537,7 +473,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    /// Closing Keep while a name is written keeps the name as it stands.
     func testClosingKeepWhileNamingKeepsTheName() {
         open()
         _ = press("a", command: true)
@@ -565,7 +500,6 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// Same bargain scroll and hints already make.
     func testALodeGestureExitsAndExecutes() {
         open()
         world.graph = ["s": .leaf]
@@ -583,8 +517,6 @@ final class PasteModeTests: XCTestCase {
 }
 
 extension PasteModeTests {
-    /// The row's tenth key: `;` addresses a card exactly as a letter does,
-    /// bare, shifted, with ⌘, and with ⌥ inside the search.
     func testSemicolonIsTheTenthLabel() {
         XCTAssertEqual(Clipboard.recentLabels, Array("jkl;fdsa").map(String.init),
                        "right hand first, out from the index finger, then the left")
@@ -614,10 +546,6 @@ extension PasteModeTests {
                        [.pasteSearchType(";")], "bare ; still types into the query")
     }
 
-    /// ⌘C, ⌘X, ⌘Z belong to the app underneath — none of them address a
-    /// card, so reaching for one ends the mode and the keystroke lands
-    /// where it was aimed. ⌘V is the one exception: a paste into an input
-    /// is what ⌘V means everywhere, and the strip's input is its band.
     func testCommandShortcutsOutsideTheAlphabetLeaveTheMode() {
         for key in ["c", "x", "z"] {
             var core = EngineCore()
@@ -658,9 +586,6 @@ extension PasteModeTests {
 }
 
 extension PasteModeTests {
-    /// ⌘ on a label with no card behind it opens no panel, which would
-    /// draw nothing and swallow every label until escape, and does not
-    /// close the strip either: it is a mis-hit over the cards.
     func testPanelWithNoCardBehindItStaysInsteadOfOpening() {
         _ = core.openPaste(world: world)
         XCTAssertFalse(world.pasteCardExists(address: "l"))
@@ -669,7 +594,6 @@ extension PasteModeTests {
         XCTAssertEqual(core.state, .paste(searching: false))
     }
 
-    /// The panel still opens for a label that does have a card.
     func testPanelOpensForALiveLabel() {
         _ = core.openPaste(world: world)
         _ = core.keyDown(key: "a", held: false, shift: false, command: true, world: world)
@@ -730,8 +654,6 @@ extension PasteModeTests {
 }
 
 extension PasteModeTests {
-    /// Opening a card's actions mid-search and closing them must put you
-    /// back in the search you were in, not silently out of it.
     func testPanelOpenedFromSearchReturnsToSearch() {
         _ = core.openPaste(world: world)
         _ = core.keyDown(key: "/", held: false, shift: false, world: world)
@@ -751,8 +673,6 @@ extension PasteModeTests {
 }
 
 extension PasteModeTests {
-    /// Typing a query must not eat the app's own shortcuts — and reaching
-    /// for one says the search is over.
     func testCommandLettersLeaveTheModeWhileSearching() {
         _ = core.openPaste(world: world)
         _ = core.keyDown(key: "/", held: false, shift: false, world: world)
@@ -769,8 +689,6 @@ extension PasteModeTests {
     }
 }
 
-/// An image into a terminal: ⌘V cannot carry a picture down a pty, so the
-/// clip rides as a file and the path is what lands.
 final class PasteAsFilePathTests: XCTestCase {
     func testImageIntoTerminalGoesAsAPath() {
         XCTAssertTrue(Clipboard.pastesAsFilePath(
@@ -791,8 +709,6 @@ final class PasteAsFilePathTests: XCTestCase {
             kind: .image, frontmostBundleID: nil))
     }
 
-    /// The reader checks the extension before it opens the file, so the name
-    /// has to be one it recognises.
     func testPasteExtensionIsRecognisedByReaders() {
         XCTAssertTrue(["png", "jpg", "jpeg", "gif", "webp"]
             .contains(Clipboard.pasteableImageExtension))
@@ -806,8 +722,6 @@ final class PasteAsFilePathTests: XCTestCase {
     }
 }
 
-/// Leaving clipboard mode for reasons that are not a paste: a click landing
-/// somewhere else, or ⌘ reaching for a shortcut the strip has no claim on.
 final class PasteModeExitTests: XCTestCase {
     private func opened(_ world: WorldStub) -> EngineCore {
         var core = EngineCore()
@@ -832,7 +746,6 @@ final class PasteModeExitTests: XCTestCase {
     func testCommandWithNoCardBehindItLeavesAndSwallowsTheKey() {
         let world = WorldStub()
         var core = opened(world)
-        // "w" addresses nothing on the strip: ⌘W belongs to the app.
         let effects = core.keyDown(key: "w", held: false, shift: false,
                                    command: true, option: false, world: world)
         XCTAssertTrue(core.isIdle)
@@ -842,8 +755,6 @@ final class PasteModeExitTests: XCTestCase {
     func testCommandOnAnEmptyPinSlotStaysAndSwallowsTheKey() {
         let world = WorldStub()
         var core = opened(world)
-        // Pin one is filled in the stub; pin four is not, and is drawn as a
-        // place that says "Keep here", so ⌘4 over it is a mis-hit.
         let effects = core.keyDown(key: "4", held: false, shift: false,
                                    command: true, option: false, world: world)
         XCTAssertEqual(core.state, .paste(searching: false))
@@ -853,17 +764,12 @@ final class PasteModeExitTests: XCTestCase {
     func testCommandOnADigitBeyondThePinsStillLeaves() {
         let world = WorldStub()
         var core = opened(world)
-        // There is no place 5, so ⌘5 is the app's tab switch.
         let effects = core.keyDown(key: "5", held: false, shift: false,
                                    command: true, option: false, world: world)
         XCTAssertTrue(core.isIdle)
         XCTAssertEqual(effects, [.exitPaste])
     }
 
-    /// A bare key on a place with no card behind it is a mis-hit and the
-    /// strip stays: closing on it was Keep's commonest way to end with
-    /// nothing pasted. The digit of a free keepsake place, and a label when
-    /// fewer than eight clips exist, are the two cases.
     func testABareKeyOnAFreePlaceStaysInKeep() {
         let world = WorldStub()
         var core = opened(world)
@@ -884,8 +790,6 @@ final class PasteModeExitTests: XCTestCase {
                        "and a place with a card still pastes")
     }
 
-    /// ⏎ over a query nothing answers has no best match to take; the strip
-    /// stays in the search with the words still typed.
     func testReturnWithNoMatchKeepsTheSearchAndItsQuery() {
         let world = WorldStub()
         world.bestMatch = false
@@ -926,7 +830,6 @@ final class PasteModeExitTests: XCTestCase {
         XCTAssertEqual(effects, [.exitPaste])
     }
 
-    /// The editing shortcuts belong to the search field, not to the app.
     func testCommandDeleteAndReturnStillServeTheSearch() {
         let world = WorldStub()
         var core = opened(world)
@@ -939,8 +842,6 @@ final class PasteModeExitTests: XCTestCase {
     }
 }
 
-/// The verdict reachable from the type list alone. The caller uses this to
-/// refuse a concealed clip without reading a byte of it.
 final class RefusalBeforeReadingTests: XCTestCase {
     func testConcealedIsRefusedFromTypesAlone() {
         XCTAssertEqual(
@@ -965,8 +866,6 @@ final class RefusalBeforeReadingTests: XCTestCase {
                                            excludedApps: []))
     }
 
-    /// The full check must agree with the early one, or a clip could pass
-    /// the gate and be refused later — after it had been read.
     func testFullRefusalAgreesWithTheEarlyGate() {
         let types = ["org.nspasteboard.ConcealedType"]
         XCTAssertEqual(
@@ -976,7 +875,6 @@ final class RefusalBeforeReadingTests: XCTestCase {
     }
 }
 
-/// Lodestar's own handover files must not come back as clips.
 final class HandoverPathTests: XCTestCase {
     private let temp = "/var/folders/ab/xyz/T"
 
@@ -1002,8 +900,6 @@ final class HandoverPathTests: XCTestCase {
     }
 }
 
-/// Searching the history: a literal hit is what you meant, the letters in
-/// order are how you find what you half remember.
 final class ClipboardSearchTests: XCTestCase {
     private func clip(_ id: String, _ text: String, minutesAgo: Double) -> Clipboard.Clip {
         Clipboard.Clip(id: id, kind: .text,
@@ -1022,8 +918,6 @@ final class ClipboardSearchTests: XCTestCase {
     func testALiteralHitOutranksLettersInOrder() {
         let literal = clip("literal", "the release notes", minutesAgo: 90)
         let scattered = clip("scattered", "table of extra elements", minutesAgo: 1)
-        // "tle" appears in order in the scattered one, literally in neither;
-        // "rel" is literal in the first only.
         let ranked = Clipboard.search([scattered, literal], query: "rel")
         XCTAssertEqual(ranked.first?.id, "literal",
                        "a literal hit beats a newer subsequence match")
@@ -1037,7 +931,6 @@ final class ClipboardSearchTests: XCTestCase {
     }
 
     func testOneLetterDoesNotMatchBySubsequence() {
-        // Every clip contains an "e" somewhere; that is noise, not a search.
         let clips = [clip("a", "the quick brown fox", minutesAgo: 1),
                      clip("b", "xyz", minutesAgo: 2)]
         XCTAssertEqual(Clipboard.search(clips, query: "e").map(\.id), ["a"],
@@ -1058,10 +951,6 @@ final class ClipboardSearchTests: XCTestCase {
                        "the clip that actually contains it wins, however long it is")
     }
 
-    /// A single-pointer byte scan cannot do this: the failed third byte has
-    /// already eaten the second "a" that the match needed.
-    /// A caller with the recents in hand skips filtering the history for
-    /// them, and must get the answer the whole history would give.
     func testSearchingTheRecentsAnswersAsSearchingTheHistoryDoes() {
         var pinned = clip("p", "deploy notes pinned", minutesAgo: 0)
         pinned.pinnedSlot = 2
@@ -1092,8 +981,6 @@ final class ClipboardSearchTests: XCTestCase {
         XCTAssertEqual(Clipboard.search(clips, query: "   ").map(\.id), ["a", "b"])
     }
 
-    /// The strip keeps one index: the first search folds every clip once,
-    /// and each keystroke after it finds its clip among the others.
     func testAKeystrokeOverAFullHistoryFindsTheClipItNames() {
         let filler = String(repeating: "the quick brown fox jumps over it. ", count: 5)
         let clips = (0..<500).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
@@ -1102,28 +989,14 @@ final class ClipboardSearchTests: XCTestCase {
         XCTAssertEqual(Clipboard.search(clips, query: "marker499", index: index).first?.id, "c499")
     }
 
-    /// This runs on every keystroke while the strip is open, against a
-    /// history capped at ten thousand clips. A regression here is felt as
-    /// typing lag, so it is measured rather than assumed. What is measured
-    /// is how long a machine takes, which only a machine of one's own can
-    /// say: it runs at the desk, and the test above holds what it finds.
     func testSearchingAFullHistoryStaysInteractive() throws {
         try TimingLane.require()
         let filler = String(repeating: "the quick brown fox jumps over it. ", count: 55)
         let clips = (0..<10_000).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
-        // The strip keeps one index: the first search folds every clip once,
-        // and each keystroke after it compares bytes.
         let index = ClipboardSearchIndex()
-        // Thread CPU time, not the wall: a busy machine slowed the fold to
-        // four seconds on a desk without the code changing at all.
         let (_, folding) = ThreadClock.measure { Clipboard.search(clips, query: "m", index: index) }
         let (hits, elapsed) = ThreadClock.measure { Clipboard.search(clips, query: "marker9999", index: index) }
         XCTAssertEqual(hits.first?.id, "c9999")
-        // The shipped app is optimized; a debug run carries bounds checks and
-        // no inlining and lands roughly ten times slower, so the number that
-        // matters is the release one.
-        // The debug fold measures about 2.4 s of CPU on an M1 Max; the bound
-        // is there to catch a change of order, which costs a hundredfold.
         #if DEBUG
         let (ceiling, foldCeiling) = (1.0, 6.0)
         #else
@@ -1137,9 +1010,6 @@ final class ClipboardSearchTests: XCTestCase {
 }
 
 extension PasteModeTests {
-    /// What people search a clipboard for is file names, identifiers and
-    /// commands. A band that took letters and digits alone could not be
-    /// typed most of them.
     func testEveryCharacterKeyExtendsTheQuery() {
         openSearching()
         XCTAssertEqual(press("-"), [.pasteSearchType("-")])
@@ -1153,16 +1023,12 @@ extension PasteModeTests {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    /// ⌘ still means the app's shortcut rather than a character, whatever
-    /// key it is held with.
     func testCommandPunctuationWhileSearchingLeavesTheMode() {
         openSearching()
         XCTAssertEqual(press("[", command: true), [.exitPaste], "⌘[ belongs to the app")
         XCTAssertTrue(core.isIdle)
     }
 
-    /// The chips stay on the cards while you type, and ⌥ is what makes
-    /// them true — every match one keystroke away, not an arrow walk.
     func testOptionAddressesACardWhileSearching() {
         openSearching()
         XCTAssertEqual(press("a", option: true),
@@ -1170,7 +1036,6 @@ extension PasteModeTests {
         XCTAssertTrue(core.isIdle)
     }
 
-    /// The same addressing, so the same verbs ride on it.
     func testOptionCarriesTheStripsOwnVerbs() {
         openSearching()
         XCTAssertEqual(press("s", shift: true, option: true),
@@ -1188,8 +1053,6 @@ extension PasteModeTests {
                        [.pastePinned(slot: 1, action: .plain), .exitPaste])
     }
 
-    /// A mis-hit must not throw away the query, which is the one thing
-    /// this mode holds that pressing the key again cannot bring back.
     func testAnAddressWithNothingBehindItKeepsTheSearch() {
         openSearching()
         _ = press("h")
@@ -1198,8 +1061,6 @@ extension PasteModeTests {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    /// Nothing changes on the strip itself: there, a letter is already an
-    /// address and ⌥ is not what makes it one.
     func testOptionOnTheStripItselfIsStillJustTheLabel() {
         open()
         XCTAssertEqual(press("a", option: true),
@@ -1208,11 +1069,6 @@ extension PasteModeTests {
 }
 
 extension ClipboardTests {
-    // MARK: - A copy is its items
-
-    /// The test that must not regress: the index on disk was written
-    /// before a copy could be several things, and a clip that will not
-    /// decode takes the whole history down with it.
     func testAClipWrittenBeforeMultiItemCaptureStillDecodes() throws {
         let legacy = #"{"bytes":12,"created":760000,"id":"abc","kind":"text","#
             + #""nativeTypes":["public.html"],"preview":"hello"}"#
@@ -1223,9 +1079,6 @@ extension ClipboardTests {
         XCTAssertNil(clip.itemsLabel, "one item says nothing")
     }
 
-    /// And the ordinary copy keeps writing what it always wrote: the index
-    /// is rewritten for the life of the app, and a key that says nothing
-    /// is not worth ten thousand writes.
     func testASingleItemCopyWritesNoKeyItDoesNotNeed() throws {
         let clip = Clipboard.Clip(id: "a", kind: .text, created: Date(),
                                   sourceBundleID: nil, sourceAppName: nil,
@@ -1257,8 +1110,6 @@ extension ClipboardTests {
                        "one of them is not a file, so the card does not claim they are")
     }
 
-    /// A re-copy has to land on the card it already has, so the one-item
-    /// name is the one every clip on disk was written with.
     func testIdentityIsUnchangedForOneItemAndUnambiguousForSeveral() {
         let ab = Data("ab".utf8)
         let c = Data("c".utf8)
@@ -1272,8 +1123,6 @@ extension ClipboardTests {
                           "order is part of what was copied")
     }
 
-    /// Kept in part is worse than not kept: a card that pastes some of
-    /// what you copied looks like it worked.
     func testACopyTooLongToHoldIsRefusedWhole() {
         func verdict(_ count: Int) -> Clipboard.Refusal? {
             Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
@@ -1285,8 +1134,6 @@ extension ClipboardTests {
                        .tooManyItems(Clipboard.maxItemsPerClip + 1))
     }
 
-    /// And a concealed item still outranks it — the count is never a
-    /// reason to have read one.
     func testConcealedOutranksTheItemCeiling() {
         XCTAssertEqual(
             Clipboard.refusalBeforeReading(types: ["org.nspasteboard.ConcealedType"],
@@ -1294,8 +1141,6 @@ extension ClipboardTests {
                                            itemCount: 9_000),
             .concealed("org.nspasteboard.ConcealedType"))
     }
-
-    // MARK: - A card is found by what it shows and where it came from
 
     func testAnImageIsFoundByWhatItShows() {
         var image = clip("shot", preview: Clipboard.imagePreview(width: 1200, height: 800))
@@ -1340,7 +1185,6 @@ extension ClipboardTests {
         XCTAssertEqual(Clipboard.search([other, fromGitHub], query: "hub").map(\.id), ["code"])
     }
 
-    /// A color is found by what it is called, as a page is by its host.
     func testAColorIsFoundByItsName() {
         let hex = clip("hex", preview: "#FF4F00")
         let says = clip("says", preview: "orange juice")
@@ -1351,8 +1195,6 @@ extension ClipboardTests {
         XCTAssertEqual(Clipboard.search([other, hex], query: "Orange").map(\.id), ["hex"], "any case")
     }
 
-    /// The kept index answers exactly as a fresh one, and a clip edited in
-    /// the door is searched by its new text.
     func testTheKeptIndexFollowsAnEditedClip() {
         let index = ClipboardSearchIndex()
         var edited = clip("a", preview: "first draft")
@@ -1362,7 +1204,6 @@ extension ClipboardTests {
         XCTAssertEqual(Clipboard.search([edited], query: "copy", index: index).map(\.id), ["a"])
     }
 
-    /// Outside ASCII the search keeps Unicode's folding, which bytes cannot do.
     func testANonASCIIQueryStillFolds() {
         let clips = [clip("a", preview: "Über alles"), clip("b", preview: "naïve plan")]
         XCTAssertEqual(Clipboard.search(clips, query: "über").map(\.id), ["a"])
@@ -1396,11 +1237,7 @@ extension ClipboardTests {
     }
 }
 
-/// A card's line of text is cut from the front of the copy, not from a
-/// folded copy of all of it, and must be the line it always was.
 final class ClipboardPreviewTests: XCTestCase {
-    /// What `preview(of:)` was before it stopped reading what it cuts off:
-    /// fold the whole text, trim it, cut it.
     private func reference(_ text: String, limit: Int) -> String {
         let collapsed = text
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -1419,9 +1256,6 @@ final class ClipboardPreviewTests: XCTestCase {
         }
     }
 
-    /// Pieces that stress the trimming and the character count: every kind
-    /// of whitespace, CRLF and its halves, marks that join the character
-    /// before them, emoji that join with each other, and long runs.
     private static let pieces = [
         "a", "bc", "word", " ", "  ", "\t", "\n", "\r\n", "\r", "\n\n", "\u{00A0}", "\u{2028}", "\u{3000}",
         "e\u{0301}", "\u{0301}", "👩\u{200D}💻", "🇫🇷", "🇩🇪🇺🇸", "日本語", "ü", "\u{200B}", "-", ".",
@@ -1440,16 +1274,12 @@ final class ClipboardPreviewTests: XCTestCase {
     }
 
     func testTheEdgesOfTheCut() {
-        // Whitespace on both ends of text longer than the limit, and text
-        // that is the limit exactly with whitespace after it.
         XCTAssertEqual(Clipboard.preview(of: "  \n abcdef \n ", limit: 3), "abc")
         XCTAssertEqual(Clipboard.preview(of: "abc" + String(repeating: " ", count: 100), limit: 3), "abc")
         XCTAssertEqual(Clipboard.preview(of: String(repeating: " ", count: 5_000)), "")
         XCTAssertEqual(Clipboard.preview(of: ""), "")
         XCTAssertEqual(Clipboard.preview(of: "a\r\nb\r\nc", limit: 3), "a\nb", "a CRLF is one character, so three of them reach a, CRLF and b")
         XCTAssertEqual(Clipboard.preview(of: "e\u{0301}x", limit: 1), "e\u{0301}", "a mark stays with its letter")
-        // A CR before a CRLF folds into a CRLF of its own, which is one
-        // character where the two were three scalars and two characters.
         XCTAssertEqual(Clipboard.preview(of: "a\r\r\nb", limit: 2), "a\r\n")
         XCTAssertEqual(Clipboard.preview(of: String(repeating: "x\r\r\n", count: 5_000), limit: 7),
                        String(repeating: "x\r\n", count: 3) + "x")
@@ -1458,8 +1288,6 @@ final class ClipboardPreviewTests: XCTestCase {
     }
 
     func testAHugeTextIsCutWithoutBeingReadWhole() {
-        // Characters that need several scalars each, far more of them than
-        // the limit and far more scalars than the first look takes.
         let text = String(repeating: "e\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}\u{0306}\u{0307}\u{0308}", count: 30_000)
         let line = Clipboard.preview(of: text)
         XCTAssertEqual(line.count, 2000)
@@ -1467,15 +1295,10 @@ final class ClipboardPreviewTests: XCTestCase {
         let big = "  " + String(repeating: "word ", count: 4_000_000) + "  "
         let started = Date()
         XCTAssertEqual(Clipboard.preview(of: big).count, 2000)
-        // A debug build is slow at anything; the fold of this text took
-        // seconds there, and cutting a line from its front does not.
         XCTAssertLessThan(Date().timeIntervalSince(started), 1.0)
     }
 }
 
-/// Looking for an exclude pattern in a copy of megabytes searches its bytes
-/// where that cannot give another answer, and everywhere else is what it
-/// always was.
 final class ClipboardPatternSearchTests: XCTestCase {
     private func reference(_ text: String, _ patterns: [String]) -> String? {
         let haystack = text.lowercased()

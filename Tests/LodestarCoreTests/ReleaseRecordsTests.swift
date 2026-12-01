@@ -6,16 +6,10 @@ import Synchronization
 import XCTest
 @testable import LodestarCore
 
-/// The records as the updater uses them: opened for each piece of work and
-/// let go, in order, never in the update's way. A real file system and the
-/// real cross-process lock (two stores in one process contend as two
-/// processes do: `flock` is per open file), on a test clock so a wait for the
-/// other process is something the test moves.
 final class ReleaseRecordsTests: XCTestCase {
     typealias Release = ReleaseOnThisMac
     private var directory: URL!
     private var path: String { directory.appendingPathComponent("releases").path }
-    /// What the log said, from whichever thread said it.
     private final class Lines: Sendable {
         private let stored = Mutex<[String]>([])
         func add(_ line: String) { stored.withLock { $0.append(line) } }
@@ -41,7 +35,6 @@ final class ReleaseRecordsTests: XCTestCase {
         ReleaseRecords(path: path, lockWait: lockWait)
     }
 
-    /// A store opened as another process would: with the lock, held until it is closed.
     private func heldByAnotherProcess() async throws -> ReleaseRecords.Store {
         try await ReleaseRecords.Store.open(
             at: path, fileSystem: PosixFileSystem(newFileMode: 0o600, newDirectoryMode: 0o700),
@@ -54,8 +47,6 @@ final class ReleaseRecordsTests: XCTestCase {
     }
 
     private let applied = ReleaseRecords.Boot(version: "0.54.25", pid: 4_242, updated: "0.54.25")
-
-    // MARK: - In order, off the caller's thread
 
     func testWhatWasDecidedFirstIsWrittenFirst() async throws {
         try await ambient { _ in
@@ -79,7 +70,6 @@ final class ReleaseRecordsTests: XCTestCase {
         try await ambient { _ in
             let held = try await heldByAnotherProcess()
             let records = records()
-            // The store is held and will be for a long time: none of these waits for it.
             records.offered("0.54.25", because: "the feed offered it")
             records.record(.verified, of: "0.54.25", because: "checked")
             records.abandonInFlight()
@@ -87,8 +77,6 @@ final class ReleaseRecordsTests: XCTestCase {
             try await held.close()
         }
     }
-
-    // MARK: - Two processes at once
 
     func testASecondProcessWaitsForTheFirstToLetGoAndNothingIsLost() async throws {
         try await ambient { clock in
@@ -114,7 +102,6 @@ final class ReleaseRecordsTests: XCTestCase {
             let held = try await heldByAnotherProcess()
             let records = records(lockWait: .seconds(1))
             let booted = Task { [applied] in await records.boot(applied) }
-            // A second at a tenth of a second is ten tries and nine waits between them.
             for _ in 0..<9 {
                 await clock.waitForSleepers(count: 1)
                 await clock.advance(by: .milliseconds(100))
@@ -122,7 +109,6 @@ final class ReleaseRecordsTests: XCTestCase {
             let result = await booted.value
             XCTAssertNil(result, "no store: the controller does what it did before records")
             XCTAssertTrue(lines.contains { $0.contains("records=unavailable") && $0.contains("markers carry the update") }, "\(lines)")
-            // And the one that held it is whole.
             try await held.close()
             let reopened = try await heldByAnotherProcess()
             let leftBehind = await reopened.records().count
@@ -130,8 +116,6 @@ final class ReleaseRecordsTests: XCTestCase {
             try await reopened.close()
         }
     }
-
-    // MARK: - A store that cannot be used
 
     func testAStoreThatCannotBeOpenedMakesEveryCallALoggedNoOp() async throws {
         let file = directory.appendingPathComponent("not-a-directory")
@@ -153,8 +137,6 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    // MARK: - Boot: the markers become events
-
     func testAMarkerOnlyPredecessorIsConfirmedAndSaidOnce() async throws {
         try await ambient { _ in
             let records = records()
@@ -172,13 +154,11 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    /// On the real clock: the two take turns at the lock, and the one that waits waits in real tenths of a second.
     func testTheRelayAndTheResidentBothBootingSayItOnce() async throws {
         do {
             let relay = records()
             let resident = records()
             let said = Said()
-            // Both boot at once, and both are asked to say it at once: the lock makes them take turns.
             async let relayBooted = relay.boot(applied)
             async let residentBooted = resident.boot(.init(version: "0.54.25", pid: 4_243, updated: "0.54.25"))
             let booted = await [relayBooted, residentBooted]
@@ -226,7 +206,6 @@ final class ReleaseRecordsTests: XCTestCase {
             let history = try await historyOfOnlyRecord()
             XCTAssertEqual(history.map(\.event), [.rollBack])
             XCTAssertEqual(history.first?.by, .principal(.watchdog))
-            // The record the marker made for an earlier build's apply says where it came from.
             let created = try await onlyRecord().created
             XCTAssertEqual(created.because, "applied by an earlier build; from its marker")
         }
@@ -262,7 +241,6 @@ final class ReleaseRecordsTests: XCTestCase {
             XCTAssertFalse(records.refuses("v0.54.26"), "a newer release is another record")
             let created = try await onlyRecord().created
             XCTAssertEqual(created.by, .principal(.importer))
-            // A release the tombstone names that already has a record is left as the record has it.
             let again = await records.boot(.init(version: "0.54.24", pid: 9, tombstone: "0.54.25"))
             XCTAssertEqual(again, .init(updated: nil, rolledBack: nil))
             let unchanged = try await historyOfOnlyRecord()
@@ -270,8 +248,6 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    /// The other instance of a handover writes the tombstone as soon as it reads the marker, before the
-    /// record has the verdict: a boot that finds both is not to read the tombstone as an earlier build's.
     func testATombstoneForTheReleaseTheMarkerNamesDoesNotPreemptTheVerdict() async throws {
         try await ambient { _ in
             let records = records()
@@ -299,7 +275,6 @@ final class ReleaseRecordsTests: XCTestCase {
             records.record(.apply, of: "0.54.25", because: "swapped in")
             await records.settled()
             XCTAssertTrue(records.refuses("0.54.25"), "applying: a successor may still confirm")
-            // A day with nobody to confirm it, and a later piece of work sees it refused outright.
             await clock.advance(by: .seconds(8 * 3_600))
             _ = await records.boot(.init(version: "0.54.24", pid: 1))
             let overnight = await records.rows()
@@ -315,12 +290,12 @@ final class ReleaseRecordsTests: XCTestCase {
     func testALaunchAbandonsWhatWasInFlight() async throws {
         try await ambient { _ in
             let records = records()
-            records.offered("0.54.25", because: "offered")                         // downloading
+            records.offered("0.54.25", because: "offered")
             records.offered("0.54.26", because: "offered")
-            records.record(.verified, of: "0.54.26", because: "checked")           // staged
+            records.record(.verified, of: "0.54.26", because: "checked")
             records.offered("0.54.27", because: "offered")
             records.record(.verified, of: "0.54.27", because: "checked")
-            records.record(.apply, of: "0.54.27", because: "swapped in")           // applying: not touched
+            records.record(.apply, of: "0.54.27", because: "swapped in")
             records.abandonInFlight()
             await records.settled()
             let all = await records.rows()
@@ -330,13 +305,10 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    // MARK: - Said at least once, under a key
-
     func testAnAnnouncementThatWasNotSaidIsOwedToTheNextProcess() async throws {
         try await ambient { _ in
             let first = records()
             _ = await first.boot(applied)
-            // The process that owed it exits before it could say it, or says it and is cut off before it can tell.
             let kept = await first.deliver { _ in .keep }
             XCTAssertTrue(kept)
             let said = Said()
@@ -360,8 +332,6 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    /// The snapshot `refuses` answers from is what the last piece of work saw, so a fresh object knows
-    /// nothing until its first piece (the launch's boot) has read the store.
     func testTheSnapshotIsReadByTheFirstPieceOfWork() async throws {
         try await ambient { _ in
             _ = await records().boot(.init(version: "0.54.24", pid: 9, rolledBack: "0.54.25"))
@@ -381,14 +351,11 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    // MARK: - lodestar diagnose
-
     func testTheReportSaysWhoMovedEachReleaseAndWhy() async throws {
         let records = records()
         _ = await records.boot(.init(version: "0.54.24", pid: 9, rolledBack: "0.54.25"))
         records.offered("0.54.26", because: "the stable feed offered it")
         await records.settled()
-        // The report is synchronous and runs off the test's actor, as `lodestar diagnose` runs in a process of its own.
         let path = self.path
         let lines = await Task.detached { ReleaseRecords.diagnosis(path: path, lockWait: .seconds(2)) }.value
         XCTAssertEqual(lines.first, "releases:")
@@ -408,8 +375,6 @@ final class ReleaseRecordsTests: XCTestCase {
         XCTAssertTrue(ReleaseRecords.lines(for: nil)[0].contains("could not be opened"))
     }
 
-    // MARK: - Helpers
-
     private final class Said: Sendable {
         private let seen = Mutex<[ReleaseRecords.Delivery]>([])
         var all: [ReleaseRecords.Delivery] { seen.withLock { $0 } }
@@ -418,7 +383,6 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    /// The store as another process would read it, closed again afterwards.
     private func onlyRecord() async throws -> Release.Record {
         let store = try await heldByAnotherProcess()
         let all = await store.records()

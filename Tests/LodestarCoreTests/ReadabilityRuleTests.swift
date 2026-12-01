@@ -1,7 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The rules the eye is owed, asked without a screen.
 final class ReadabilityRuleTests: XCTestCase {
     func testContrastRunsFromOneToTwentyOne() {
         let white = Readability.luminance(red: 1, green: 1, blue: 1)
@@ -22,7 +21,6 @@ final class ReadabilityRuleTests: XCTestCase {
 
     func testAMarkNeedsThreeToOne() {
         XCTAssertEqual(Readability.markFloor, 3)
-        // Orange on charcoal clears it; orange on paper does not.
         let orange = Readability.luminance(red: 1, green: 0.58, blue: 0)
         XCTAssertGreaterThan(Readability.contrast(orange, Readability.luminance(red: 0.1, green: 0.1, blue: 0.1)), 3)
         XCTAssertLessThan(Readability.contrast(orange, Readability.luminance(red: 0.92, green: 0.92, blue: 0.92)), 3)

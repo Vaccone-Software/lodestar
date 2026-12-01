@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// `lode ⇥` with the editor on: a letter on every mark, the letter fixes,
-/// ⇧ and the letter ignores, ⌥ and the letter learns, ⏎ fixes them all,
-/// and the lens stands until the last mark is gone. Taking a fix back is
-/// the app's own ⌘Z.
 final class EditorLensScenarioTests: XCTestCase {
     private final class FakeLens: EditorLens {
         var enabled = true
@@ -14,9 +10,6 @@ final class EditorLensScenarioTests: XCTestCase {
         var fixed: [EditorIssue] = []
         var kept: [EditorIssue] = []
         var learned: [EditorIssue] = []
-        /// The real editor's marks still describe the text before a fix
-        /// until it has read the field again and checked the sentence
-        /// (a third of a second on Standard): a stale lens keeps them.
         var stale = false
         func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
             fixed.append(mark.issue)
@@ -79,8 +72,6 @@ final class EditorLensScenarioTests: XCTestCase {
         XCTAssertFalse(stage.engine.stateDescription.contains("hints"), "the last mark closes the lens")
     }
 
-    /// ⏎ is yes to what is lit: every fix the lens shows, at once, said
-    /// on the pill before it is pressed, and the lens closes behind it.
     func testReturnFixesEveryMarkTheLensShows() {
         let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("your", "you're", x: 120),
                                          mark("recieve", "receive", x: 240)])
@@ -92,10 +83,8 @@ final class EditorLensScenarioTests: XCTestCase {
         XCTAssertFalse(stage.press("delete"), "and ⌫ is the app's, not an undo")
     }
 
-    /// After ⏎ every key reaches the app: a second ⏎ sends the message.
     func testAfterFixingAllTheNextKeyGoesToTheApp() {
         let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("your", "you're", x: 120)])
-        // The engine holds the editor weakly: the lens must outlive the presses.
         withExtendedLifetime(lens) {
             stage.lode("tab")
             stage.press("return")
@@ -106,11 +95,6 @@ final class EditorLensScenarioTests: XCTestCase {
         }
     }
 
-    /// The lens looks again a beat after every fix, and the editor has not
-    /// read the field again by then: its marks still name the words just
-    /// fixed. 0.47.0 lettered those again, so after ⏎ the old chips came
-    /// back over fixed text and every key that was not one of their letters
-    /// vanished until Escape.
     func testAfterFixingAllTheLensNeverLettersTheFixedWordsAgain() {
         let (stage, lens) = stage(with: [mark("everyting", "everything", x: 10), mark("seasn", "season", x: 120),
                                          mark("tiem", "time", x: 240)])
@@ -126,8 +110,6 @@ final class EditorLensScenarioTests: XCTestCase {
         }
     }
 
-    /// The same beat after a letter: the fixed word stays unlettered and
-    /// the others keep theirs.
     func testAfterOneFixTheLensLettersOnlyWhatIsLeft() throws {
         let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("recieve", "receive", x: 120)])
         lens.stale = true
@@ -142,10 +124,6 @@ final class EditorLensScenarioTests: XCTestCase {
         }
     }
 
-    /// Past the alphabet's letters the labels are pairs. A first letter narrows the
-    /// glass to the pairs it begins; a second that no pair continues
-    /// clears what was typed, and the glass must show every mark again
-    /// rather than keep the narrowed few over an empty prefix.
     func testALetterNoLabelContinuesBringsTheFullSetBack() throws {
         let count = KeyboardLayout.chipAlphabet().count + 4
         let marks = (0..<count).map { mark("w\($0)", "r\($0)", x: CGFloat(10 + $0 * 40)) }
@@ -188,8 +166,6 @@ final class EditorLensScenarioTests: XCTestCase {
         XCTAssertTrue(lens.kept.isEmpty)
     }
 
-    /// ⌫ with nothing typed takes nothing back: the fix stands, and so
-    /// do the lens and its last mark.
     func testDeleteWithNothingTypedTakesNothingBack() throws {
         let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("your", "you're", x: 120)])
         try withExtendedLifetime(lens) {
@@ -204,8 +180,6 @@ final class EditorLensScenarioTests: XCTestCase {
     }
 
     func testNoMarksSaysSoAndStandsDown() {
-        // The engine holds the editor weakly: the lens must outlive the
-        // press, or the key finds no editor at all.
         let (stage, lens) = stage(with: [])
         withExtendedLifetime(lens) {
             stage.lode("tab")

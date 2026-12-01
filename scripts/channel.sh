@@ -1,15 +1,6 @@
 #!/bin/bash
-# Where the channels stand, as the site says: the newest build (preview),
-# the stable one, and every line still on its way with the time it has
-# left. The site is the only place the promotion rule lives
-# (lodestar.vaccone.software/api/stable); this reads the same answer the
-# stable Macs and the cask workflow read, and believes it on the same
-# terms the app does: tag v<version>, zip lodestar-<version>.zip, at that
-# tag's download path on GitHub.
-#   ./scripts/channel.sh            where both stand
-#   ./scripts/channel.sh --version  only the stable version, checked, for
-#                                   a workflow (exit 1 on any bad answer)
-# LODESTAR_STABLE_URL points it at another site (a preview deploy).
+# ./scripts/channel.sh            where both channels stand
+# ./scripts/channel.sh --version  only the stable version, checked (exit 1 on any bad answer)
 set -euo pipefail
 URL="${LODESTAR_STABLE_URL:-https://lodestar.vaccone.software/api/stable}"
 MODE="${1:-status}"

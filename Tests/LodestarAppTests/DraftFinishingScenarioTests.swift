@@ -3,14 +3,11 @@ import XCTest
 import LodestarCore
 import LodestarEars
 
-/// ⏎ waits for the ear and the rewrite, and says so once the wait is long
-/// enough to be noticed. A second ⏎ lands at once with what stands.
 final class DraftFinishingScenarioTests: XCTestCase {
     private func timed(_ text: String, _ start: Double, _ end: Double) -> Heard {
         Heard(text, words: [Heard.Word(text, start: start, end: end)])
     }
 
-    /// A stage whose ear is stuck on the first hearing until released.
     private func stuck(_ ear: FakeEar) -> Stage {
         ear.holdFirst()
         let stage = Stage()
@@ -79,7 +76,6 @@ final class DraftFinishingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"], "the late final changes nothing")
     }
 
-    /// A held ⏎ repeats; its repeats are not a second ⏎.
     func testARepeatedReturnIsNotASecondOne() {
         let ear = FakeEar(answer: "Rebase local/dev on main.")
         let stage = stuck(ear)

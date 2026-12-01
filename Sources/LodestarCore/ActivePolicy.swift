@@ -3,21 +3,13 @@ import Stoic
 import StoicTime
 import Synchronization
 
-/// Where is "here"? The single answer every surface consults — layouts
-/// place there, panels present there: the display under the pointer, where
-/// the eyes are. Until 0.57 the display with the focused window was a
-/// choice beside it (app.active-display); a keyboard tool still has the
-/// eyes follow the pointer, so the product decides.
 public enum ActivePolicy {
-    /// Read wherever a panel or a layout asks where "here" is, from any
-    /// thread, so it lives behind one lock.
     private struct State {
         var cachedPresentation: (frame: NSRect, at: Date)?
         var frameOverride: NSRect?
     }
     private static let state = Mutex(State())
 
-    /// The active display, for panel positioning (AppKit coordinates).
     public static func appKitScreen(fallbackFrom layout: LayoutController?) -> Screens.Screen? {
         if let location = CGEvent(source: nil)?.location,
            let display = Displays.display(containing: CGRect(origin: location, size: CGSize(width: 1, height: 1))),
@@ -34,13 +26,6 @@ public enum ActivePolicy {
         Screens.screen(for: id)
     }
 
-    /// Shared by every panel: the visible frame to center on.
-    ///
-    /// Memoized for a quarter second: every read costs a window-server
-    /// pointer query plus a display walk, panels re-read it per keystroke,
-    /// and the guide reads it twice per build. A pointer that crossed
-    /// displays inside the window is 250ms of stale placement — below
-    /// what a hand can notice, far below what the queries were costing.
     public static var presentationFrame: NSRect {
         if let frameOverride { return frameOverride }
         let now = Moment.now.date
@@ -53,11 +38,6 @@ public enum ActivePolicy {
         return frame
     }
 
-    /// A fixed frame standing in for the screen. The harness sets it: how
-    /// many cards the strip draws, where a panel sits, and what fits are
-    /// all read off the display, and a test that ran on the developer's
-    /// 1920-wide screen failed on a CI runner's narrower virtual one for
-    /// three days, on the oldest clip's card being off the strip.
     public static var frameOverride: NSRect? {
         get { state.withLock { $0.frameOverride } }
         set { state.withLock { $0.frameOverride = newValue } }

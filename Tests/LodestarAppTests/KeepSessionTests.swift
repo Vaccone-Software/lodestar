@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the record says about how Keep's openings ended. One opening is
-/// one record: turning to Bring and stepping back is the same opening, and
-/// renaming a keepsake is something done, not an opening left.
 final class KeepSessionTests: XCTestCase {
     private func pastes(_ stage: Stage) -> [ObservationEvent] {
         stage.engine.settleStripWatch()

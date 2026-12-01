@@ -3,21 +3,9 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// The walk, in the app: feeds `StandCue` the hand's input and the
-/// stopping points it makes, and shows the cue when one is earned and the
-/// moment is quiet.
-///
-/// Input is the hand's own: keys from the tap, and clicks and scrolls from
-/// global monitors that ignore anything posted by a program. The stopping
-/// points are leaving an app worked in for a while, and the draft closing.
-/// The cue is a note in Lodestar's voice, carrying the mark lit as far
-/// into the hour as the stretch has run: half at thirty minutes, whole at
-/// sixty. It asks for nothing, goes on its own, and goes at the next key.
 final class StandCueController {
     var enabled: () -> Bool = { true }
     var minutes: () -> Int = { 30 }
-    /// Every gate the coach keeps: nothing else on the glass, no lens, no
-    /// call, a person present. True when the moment is quiet enough.
     var quiet: () -> Bool = { true }
     var draftOpen: () -> Bool = { false }
     var lastKeyAt: () -> Date = { .distantPast }
@@ -32,7 +20,6 @@ final class StandCueController {
     private var activeApp: (pid: pid_t, since: Date)?
     private var draftWasOpen = false
     private var settle: Task<Void, Never>?
-    /// The last cue, until we know whether a break followed it.
     private var pending: (index: Int, at: Date)?
 
     func start() {
@@ -70,9 +57,6 @@ final class StandCueController {
         observer = nil
     }
 
-    /// A key reached the tap from a hand. Called inside the tap, so all
-    /// it does there is note the time: taking the cue down is window work,
-    /// and window work waits until the key has gone on its way.
     func keyPressed() {
         let time = Moment.now.date
         OffTap.run { [weak self] in self?.input(at: time) }
@@ -80,7 +64,6 @@ final class StandCueController {
 
     private func input(at time: Date) {
         if let shown, time.timeIntervalSince(shown.at) > 1 {
-            // The next key or click after the cue takes it down.
             hide(shown.sentence)
             self.shown = nil
         }
@@ -94,8 +77,6 @@ final class StandCueController {
         activated(pid: app?.processIdentifier)
     }
 
-    /// Another app came to the front. Leaving one worked in for a while is
-    /// a stopping point.
     func activated(pid: pid_t?) {
         let time = Moment.now.date
         defer { activeApp = pid.map { ($0, time) } }
@@ -108,18 +89,11 @@ final class StandCueController {
     func tick() {
         guard enabled() else { return }
         if cue.settings.after != TimeInterval(minutes() * 60) { refreshSettings() }
-        // Keys are read from the tap's clock as well as told by
-        // `keyPressed`: a key since the last look is input as of its own
-        // time. Both roads may report one key; the cue keeps only the newest
-        // moment, so the second report says nothing and no gap is measured
-        // from an older one.
         let key = lastKeyAt()
         if key > seenKeyAt {
             seenKeyAt = key
             input(at: key)
         }
-        // Words into the draft are work too, and the draft closing is a
-        // stopping point.
         let open = draftOpen()
         if open { input(at: Moment.now.date) }
         if draftWasOpen, !open { offer(.draft) }
@@ -133,8 +107,6 @@ final class StandCueController {
         }
     }
 
-    /// A stopping point: if a walk is due, wait a moment for the hand to
-    /// prove it has stopped, then show it if the moment is still quiet.
     private func offer(_ kind: StandCue.Boundary) {
         guard enabled() else { return }
         guard let due = cue.dueAt(), Moment.now.date >= due, cue.elapsed(at: Moment.now.date) > 0 else { return }
@@ -147,7 +119,6 @@ final class StandCueController {
         }
     }
 
-    /// The threshold follows the setting; a change starts the count over.
     private func refreshSettings() {
         var settings = StandCue.Settings()
         settings.after = TimeInterval(minutes() * 60)
@@ -159,13 +130,9 @@ final class StandCueController {
         show(sentence, StandCue.instruction, given.share)
         shown = (sentence, Moment.now.date)
         pending = (given.index, Moment.now.date)
-        // Counts and timings only: which cue, how long the stretch, what
-        // kind of stopping point let it in.
         Log.info("stand", ["cue": given.index, "minutes": given.minutes, "via": given.via.rawValue])
     }
 
-    /// A break began: if it began within ten minutes of a cue, the cue was
-    /// taken, and how soon is the measure.
     private func settleTaken(breakStartedAt start: Date?, endedAt end: Date) {
         guard let pending, let start else { return }
         let after = start.timeIntervalSince(pending.at)

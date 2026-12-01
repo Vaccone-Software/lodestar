@@ -1,13 +1,5 @@
 import AppKit
 
-// measure <png> <dark|light> [--crop out.png]
-// Finds the surface against the stage's flat ground, then reports the
-// panel's own ground (the modal colour of its interior) and the darkest
-// or lightest ink on it, as a WCAG ratio.
-// measure <png> <dark|light appearance> [--ground dark|light] [--crop out.png]
-// The appearance decides which end of the histogram is ink; the ground
-// (default: the appearance's own) decides the stage colour to find the
-// surface against.
 var args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else { print("usage: measure <png> <dark|light> [--ground dark|light] [--crop out.png]"); exit(1) }
 let path = args.removeFirst(), light = args.removeFirst() == "light"
@@ -42,7 +34,6 @@ guard maxX >= 0 else { print("\(path): nothing on the stage"); exit(2) }
 func lin(_ c: Int) -> Double { let s = Double(c) / 255; return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4) }
 func lum(_ r: Int, _ g: Int, _ b: Int) -> Double { 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) }
 
-// Interior only: inset 15% a side drops the shadow and the rim.
 let bw = maxX - minX + 1, bh = maxY - minY + 1
 let ix0 = minX + bw * 15 / 100, ix1 = maxX - bw * 15 / 100
 let iy0 = minY + bh * 15 / 100, iy1 = maxY - bh * 15 / 100
@@ -60,7 +51,6 @@ let mode = (0..<256).max { count[$0] < count[$1] }!
 let n = Double(count[mode])
 let groundL = sumL[mode] / n
 let gR = Int(sumR[mode] / n), gG = Int(sumG[mode] / n), gB = Int(sumB[mode] / n)
-// Ink: the far 0.5% of the interior, at the end away from the ground.
 let want = max(1, total / 200)
 var acc = 0, inkL = groundL
 let order: [Int] = light ? Array(0..<256) : Array((0..<256).reversed())

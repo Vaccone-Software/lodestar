@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Settings: the overview, every place, the pages behind them and a search,
-/// drawn without the window being shown.
 enum GallerySettings {
     static func controller() -> SettingsController {
         let settings = SettingsController()
@@ -34,7 +32,6 @@ enum GallerySettings {
         return settings
     }
 
-    /// The window as it stands once opened, which is the size Settings is.
     static func window(look: GalleryLook, _ stage: @escaping (SettingsController) -> Void) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {

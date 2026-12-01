@@ -1,15 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What sealing costs a save. A save happens on every summon (usage) and park,
-/// on the main thread, so the sealed write must stay within a whisker of the
-/// plaintext one it replaced. The comparison is made in the same process on the
-/// same disk: the old save (pretty JSON, an atomic durable write, the mode, the
-/// backup flag) against `StateStore.save()` of the same state.
-///
-/// The figures print; the assertion is a bound on what sealing *adds*, loose
-/// enough for a busy machine and tight enough to catch work that should not be
-/// there (a keychain call, a second write).
 final class StateSaveCostTests: XCTestCase {
     private var directory: URL!
 
@@ -21,9 +12,6 @@ final class StateSaveCostTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
 
-    /// About what a long-lived install holds: 30 saved addresses of four
-    /// windows with titles that are URLs and file names, 250 apps in the
-    /// frecency table, 40 spent meeting occurrences.
     private func realisticState() -> PersistedState {
         var state = PersistedState()
         for index in 0..<30 {
@@ -71,9 +59,7 @@ final class StateSaveCostTests: XCTestCase {
         var plain: [(Double, Double)] = []
         var sealed: [(Double, Double)] = []
         var plainBytes = 0
-        // Interleaved, so a disk that is busy for a moment is busy for both.
         for _ in 0..<reps {
-            // The save this replaces, as it was: pretty JSON, durable atomic write, mode, backup flag.
             var (wall, cpu) = (now(), Self.cpu())
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -84,7 +70,6 @@ final class StateSaveCostTests: XCTestCase {
             Paths.excludeFromBackup(plainFile)
             plain.append((now() - wall, Self.cpu() - cpu))
 
-            // The save as it is.
             (wall, cpu) = (now(), Self.cpu())
             store.save()
             sealed.append((now() - wall, Self.cpu() - cpu))
@@ -101,14 +86,6 @@ final class StateSaveCostTests: XCTestCase {
         XCTAssertLessThan(after.cpu, before.cpu + 1.5)
     }
 
-    /// Opening is once per launch, off the main thread; it is measured so the
-    /// number is on record, and its own work is held to a budget. Its wall
-    /// time is mostly the backup's write waiting on the disk: under other
-    /// processes' flushes to the same volume (2026-11-16, four writers
-    /// forcing a megabyte each to the disk in a loop) the median went from
-    /// 20 ms to 130–157 ms, failing a 100 ms wall budget three times in three,
-    /// while its CPU time went from 2.8 ms to 4.0, as a busy test machine
-    /// had it at 106 ms. So the budget is the CPU time, as the save's is.
     func testOpeningTheSealedStateIsFast() throws {
         let file = directory.appendingPathComponent("state.json")
         let seed = SealedFixture.stateStore(file)

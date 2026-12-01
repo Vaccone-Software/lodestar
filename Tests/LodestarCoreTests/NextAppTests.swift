@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Which app comes next: the chain, the return, and the blend of the two
-/// — scored the shadow way, predict then observe, so the warmer's model
-/// is the one that measurably predicts the stream.
 final class NextAppTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -25,7 +22,6 @@ final class NextAppTests: XCTestCase {
     }
 
     func testTheChainPredictsTheUsualNext() {
-        // From ghostty the hand goes to brave three times for every slack.
         let model = observed(["ghostty", "brave", "ghostty", "brave", "ghostty",
                               "slack", "ghostty", "brave", "ghostty"])
         XCTAssertEqual(model.predict(.markov, k: 2), ["brave", "slack"])
@@ -52,22 +48,16 @@ final class NextAppTests: XCTestCase {
     }
 
     func testSecondOrderKnowsTheReturn() {
-        // After slack → brave the hand goes back to slack; after ghostty
-        // → brave it goes on to zoom. First order sees one brave row.
         var apps: [String] = []
         for _ in 0..<6 { apps += ["slack", "brave", "slack", "ghostty", "brave", "zoom"] }
         var model = observed(apps)
         model.tuning = NextApp.Tuning(weight: 1.0, decay: 0.5, secondOrder: true)
-        // History ends ...ghostty, brave, zoom; observe the way back to
-        // ghostty then brave, so the deep key is "ghostty|brave".
         model.observe("ghostty")
         model.observe("brave")
         XCTAssertEqual(model.predict(.tuned, k: 1), ["zoom"])
     }
 
     func testEvaluateScoresBeforeObserving() {
-        // A perfectly alternating stream: every strategy that knows the
-        // return scores a hit on every switch past the warmup.
         var events: [ObservationEvent] = []
         for i in 0..<200 { events.append(focus(i.isMultiple(of: 2) ? "a" : "b", at: Double(i))) }
         let scores = NextApp.evaluate(events: events, tuning: NextApp.Tuning(), warmup: 20)

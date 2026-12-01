@@ -2,14 +2,6 @@ import Foundation
 import Hub
 import Tokenizers
 
-/// Qwen's byte-level BPE, from the files the MLX repos ship.
-///
-/// mlx-community's Qwen3-ASR folders carry vocab.json and merges.txt but no
-/// tokenizer.json, which swift-transformers loads from. The rest of a
-/// Qwen2 tokenizer.json is fixed (NFC, the Qwen split pattern, byte-level
-/// pre-tokenizer and decoder), so it is written here and the vocabulary
-/// and merges are read from the folder. Special tokens never pass through
-/// it: the ear writes their ids itself (`QwenPrompt`).
 enum QwenTokenizer {
     static func load(_ folder: URL) throws -> Tokenizer {
         let configURL = folder.appendingPathComponent("tokenizer_config.json")
@@ -62,7 +54,6 @@ enum QwenTokenizer {
         return try PreTrainedTokenizer(tokenizerConfig: Config(config), tokenizerData: Config(data))
     }
 
-    /// Qwen2's pre-tokenizer split, as its tokenizer.json writes it.
     static let splitPattern =
         #"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"#
 }

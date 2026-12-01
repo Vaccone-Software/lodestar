@@ -2,8 +2,6 @@ import XCTest
 @testable import LodestarCore
 
 final class JsonTests: XCTestCase {
-    // MARK: - Parsing
-
     func testParsesEveryScalarShape() throws {
         let root = try Json.parse("""
         {"a": "text", "b": true, "c": 1800, "d": 0.4, "e": {"f": "nested"}}
@@ -32,12 +30,8 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(Json.parseFragment("1800"), .int(1800))
         XCTAssertEqual(Json.parseFragment("0.4"), .double(0.4))
         XCTAssertEqual(Json.parseFragment("\"quoted\""), .string("quoted"))
-        // A bare word is a string — agents should not need shell quoting
-        // gymnastics for `config set lode.trigger raw-hyper`.
         XCTAssertEqual(Json.parseFragment("raw-hyper"), .string("raw-hyper"))
     }
-
-    // MARK: - Canonical emission
 
     func testEmitsSectionsInSchemaOrderThenUnknownAlphabetically() throws {
         let text = Json.emit([
@@ -77,8 +71,6 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(once, twice)
     }
 
-    // MARK: - Merge
-
     func testMergeOverlaysDeepAndCarriesUnknowns() {
         let merged = Json.merged(defaults: ConfigFile.defaultTree, overlay: [
             "scroll": .table(["speed": .int(2200)]),
@@ -87,20 +79,17 @@ final class JsonTests: XCTestCase {
             "mystery": .bool(true),
         ])
         XCTAssertEqual(merged["scroll"]?.table?["speed"], .int(2200))
-        XCTAssertEqual(merged["lode"]?.table?["tap"], .bool(true)) // default survives beside the override
+        XCTAssertEqual(merged["lode"]?.table?["tap"], .bool(true))
         XCTAssertEqual(merged["graph"]?.table?["g"], .string("Ghostty"))
         XCTAssertEqual(merged["mystery"], .bool(true))
         XCTAssertEqual(merged["clipboard"]?.table?["max-size-mb"], .int(500))
     }
-
-    // MARK: - Dotted-path edits
 
     func testSettingCreatesAndReplaces() {
         var tree = Json.setting([:], path: ["scroll", "speed"], to: .int(2200))
         XCTAssertEqual(tree?["scroll"]?.table?["speed"], .int(2200))
         tree = Json.setting(tree!, path: ["scroll", "speed"], to: .int(2400))
         XCTAssertEqual(tree?["scroll"]?.table?["speed"], .int(2400))
-        // A scalar on the path refuses silently becoming a table.
         XCTAssertNil(Json.setting(["a": .string("leaf")], path: ["a", "b"], to: .bool(true)))
     }
 
@@ -110,9 +99,6 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(Json.removing(tree, path: ["web", "routes"]), .absent)
     }
 
-    /// "Nothing there" and "something is in the way" are different answers.
-    /// `unset` reported both as success, so a key that stayed in the file
-    /// sent a scripted caller away with exit 0.
     func testRemovingDistinguishesAbsentFromBlocked() {
         let tree: [String: ConfigValue] = ["web": .table(["fallback": .string("most-recent")])]
         XCTAssertEqual(Json.removing(tree, path: ["web", "fallback", "deeper"]),
@@ -121,14 +107,6 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(Json.removing(tree, path: ["nope", "at", "all"]), .absent)
     }
 
-    // MARK: - Values this config cannot hold
-
-    /// `-1e400` was accepted by JSONSerialization (only positive overflow
-    /// was rejected) and arrived as -infinity. Carrying it meant the next
-    /// write emitted the bare token `-inf`, which is not JSON: the config
-    /// stopped parsing and the file was lost on the write after that. The
-    /// parser now refuses both overflows where they are written, with the
-    /// line and column, so the value never reaches the tree.
     func testNonFiniteNumberIsRefusedWithItsPosition() throws {
         for text in [#"{"scroll": {"speed": -1e400}}"#, #"{"scroll": {"speed": 1e400}}"#] {
             XCTAssertThrowsError(try Json.parse(text), text) { error in
@@ -140,8 +118,6 @@ final class JsonTests: XCTestCase {
         }
     }
 
-    /// A parse error says which file, which line and which column, the shape
-    /// editors and terminals link.
     func testAParseErrorNamesTheFileTheLineAndTheColumn() {
         let text = "{\n  \"scroll\": {\n    \"speed\": 2200,\n    // note\n  }\n}\n"
         XCTAssertThrowsError(try Json.parse(text, file: "work.json")) { error in
@@ -155,16 +131,11 @@ final class JsonTests: XCTestCase {
         }
     }
 
-    /// What the old reader tolerated and the new one still does: a trailing
-    /// comma, and a key written twice (the last one counts, as it does in
-    /// the store the same options are the store's).
     func testATrailingCommaAndARepeatedKeyAreReadAndTheLastOneCounts() throws {
         XCTAssertEqual(try Json.parse(#"{"a": 1,}"#)["a"], .int(1))
         XCTAssertEqual(try Json.parse("{\n  \"a\": 1,\n  \"a\": 2\n}")["a"], .int(2))
     }
 
-    /// Whatever `emit` writes, `parse` must read. This is the invariant the
-    /// non-finite case broke.
     func testEmitAlwaysProducesParseableJson() throws {
         let hostile: [String: ConfigValue] = [
             "a": .double(.infinity),
@@ -177,17 +148,12 @@ final class JsonTests: XCTestCase {
         ]
         let text = Json.emit(hostile)
         XCTAssertNoThrow(try Json.parse(text), "emit produced JSON that parse rejects:\n\(text)")
-        // A non-finite lands as null, which reads back as absent — the key
-        // returns to its default rather than poisoning the file.
         let round = try Json.parse(text)
         XCTAssertNil(round["a"])
         XCTAssertEqual(round["e"], .int(2200))
         XCTAssertEqual(round["f"], hostile["f"])
     }
 
-    /// A list is not a shape this config has. Dropping it silently meant
-    /// `check` reported no problems for a line that did nothing, and the
-    /// next write deleted it from disk.
     func testListIsDroppedWithAProblem() throws {
         var problems: [String] = []
         let root = try Json.parse(#"{"graph": {"s": ["Slack"]}}"#, problems: &problems)
@@ -195,8 +161,6 @@ final class JsonTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("graph.s") && $0.contains("list") }, "\(problems)")
     }
 
-    /// A section with no keys spells "all defaults here" and must stay
-    /// silent — the emitted JSON Schema admits null for exactly this.
     func testNullSectionIsDroppedWithoutComplaint() throws {
         var problems: [String] = []
         let root = try Json.parse(#"{"web": {"links": null}}"#, problems: &problems)
@@ -204,15 +168,10 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(problems, [])
     }
 
-    // MARK: - Entry edits
-
-    /// The bug these helpers exist to end: editing one row of a table must
-    /// leave every sibling exactly as the file had it — including rows the
-    /// loader rejected, which a whole-table rewrite silently erased.
     func testRemovingEntryLeavesRejectedSiblingsAlone() {
         let tree: [String: ConfigValue] = ["web": .table(["links": .table([
             "mail": .table(["url": .string("mail.google.com")]),
-            "docs": .table(["profile": .string("brave:Work")]), // no url: loader rejects it
+            "docs": .table(["profile": .string("brave:Work")]),
         ])])]
         let updated = Json.removingEntry(tree, path: ["web", "links", "mail"])
         XCTAssertNil(updated.value(at: ["web", "links", "mail"]))
@@ -224,8 +183,6 @@ final class JsonTests: XCTestCase {
         let tree: [String: ConfigValue] = ["web": .table(["routes": .table([
             "YouTube": .string("brave:Home"),
         ])])]
-        // The loader folds keys, so the editor holds "youtube" while the
-        // file spells "YouTube" — the file's spelling is the one edited.
         let removed = Json.removingEntry(tree, path: ["web", "routes", "youtube"])
         XCTAssertEqual(removed.value(at: ["web", "routes"]), .table([:]),
                        "left empty here; the canonical write path prunes it")

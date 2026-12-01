@@ -1,15 +1,10 @@
 import XCTest
 @testable import LodestarCore
 
-/// A secret on a card keeps its ends and draws its middle as blocks; the
-/// things a hand copies to paste as they are — numbers, commits, paths,
-/// links, names — are left alone.
 final class ClipSecretTests: XCTestCase {
     private let b = ClipSecret.blocks
 
     private func mask(_ text: String) -> String? { ClipSecret.masked(text)?.text }
-
-    // MARK: - Known formats keep their prefix
 
     func testKnownFormatsKeepPrefixAndTail() {
         XCTAssertEqual(mask("sk-proj-" + "AbCdEf1234567890GhIjKlMnOpQr"), "sk-proj-\(b)OpQr")
@@ -37,8 +32,6 @@ final class ClipSecretTests: XCTestCase {
         XCTAssertNil(mask("sk-learn-classification-tutorial"), "a slug with no digit")
     }
 
-    // MARK: - Labelled values
-
     func testALabelSaysWhatFollowsIsSecret() {
         XCTAssertEqual(mask("password: hunter2!x"), "password: h\(b)x")
         XCTAssertEqual(mask("DATABASE_PASSWORD=correcthorse"), "DATABASE_PASSWORD=co\(b)se")
@@ -65,8 +58,6 @@ final class ClipSecretTests: XCTestCase {
         XCTAssertNil(mask("password: required"))
     }
 
-    // MARK: - Random-looking runs
-
     func testARandomRunKeepsItsEnds() {
         XCTAssertEqual(mask("Zk3mQ9vT2pLx8RwN4bYc"), "Zk3m\(b)4bYc")
         XCTAssertEqual(mask("export KEY 9dK2/xQv7+Lm3RtPzW8nYb4Hc1Fg6JkSaE0uTo5i=="),
@@ -75,31 +66,29 @@ final class ClipSecretTests: XCTestCase {
 
     func testWhatAHandMeansToPasteIsLeftAlone() {
         let plain = [
-            "4111111111111111",                                  // digits: a card number, an order
-            "1788360998533125900",                                // a timestamp
-            "de595f9a1b2c3d4e5f60718293a4b5c6d7e8f901",           // a commit
-            "123e4567-e89b-12d3-a456-426614174000",               // a UUID
-            "fetchUserProfile2024Handler",                        // a name
-            "local/clipboard-secrets",                            // a branch
-            "Sources/LodestarCore/ClipSecret.swift",              // a path
-            "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ab/edit", // a link
+            "4111111111111111",
+            "1788360998533125900",
+            "de595f9a1b2c3d4e5f60718293a4b5c6d7e8f901",
+            "123e4567-e89b-12d3-a456-426614174000",
+            "fetchUserProfile2024Handler",
+            "local/clipboard-secrets",
+            "Sources/LodestarCore/ClipSecret.swift",
+            "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ab/edit",
             "swift build -c release --arch arm64",
-            "AB12CD34EF",                                         // too short to tell
-            "ORDER-2026-000123-A",                                // an order
+            "AB12CD34EF",
+            "ORDER-2026-000123-A",
             "The quick brown fox jumps over the lazy dog.",
             "ClipboardStripTests.testSecretCardsDrawBlocks2",
-            "user_2NNEqL2nrIRdJ194ndJqAHwEfxC",                   // an object id: Clerk
-            "cus_NffrFeUfNV2Hib4a",                               // Stripe
-            "pk_test_" + "51HqLyjWDarjtT1zdp7dcAbCdEf",                // a publishable key is public
-            "5-40-AB-123-ab-1CD-abcde1-XYZ",                      // a record built of fields
+            "user_2NNEqL2nrIRdJ194ndJqAHwEfxC",
+            "cus_NffrFeUfNV2Hib4a",
+            "pk_test_" + "51HqLyjWDarjtT1zdp7dcAbCdEf",
+            "5-40-AB-123-ab-1CD-abcde1-XYZ",
             "PROJ-2026-09-29_1432-17-05",
         ]
         for text in plain {
             XCTAssertNil(mask(text), text)
         }
     }
-
-    // MARK: - Within a longer clip
 
     func testOnlyTheSecretIsHidden() {
         let curl = "curl https://api.example.com/v1/items -H \"Authorization: Bearer Zk3mQ9vT2pLx8RwN4bYc\" -d '{}'"
@@ -128,8 +117,6 @@ final class ClipSecretTests: XCTestCase {
     }
 
     func testTheClipIsSearchedWhole() {
-        // The mask is drawn, never stored: the clip keeps its whole text,
-        // and the search reads it.
         let clip = Clipboard.Clip(id: "k", kind: .text, created: Date(), sourceBundleID: nil,
                                   sourceAppName: nil, preview: "Zk3mQ9vT2pLx8RwN4bYc", bytes: 20)
         XCTAssertEqual(clip.preview, "Zk3mQ9vT2pLx8RwN4bYc")

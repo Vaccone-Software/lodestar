@@ -1,8 +1,5 @@
 #!/bin/bash
-# Draws the pictures of the places and the doors (tools/pictures) into
-# packaging/places and packaging/doors, compiled beside the mark so their
-# orange is shaded the way the mark's faces are.
-#   ./scripts/make-pictures.sh
+# ./scripts/make-pictures.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d)

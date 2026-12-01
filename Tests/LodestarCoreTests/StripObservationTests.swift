@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The strip records itself the way every surface does — how the card
-/// was addressed, what the search cost, how it ended — and never a clip.
 final class StripObservationTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 

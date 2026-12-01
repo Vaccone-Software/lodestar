@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The facts about you, from a Settings row to the sealed file: written only
-/// once the record has opened, sealed off the main thread, moved in from an
-/// older config without losing an edit made meanwhile, and never brought
-/// back by a write the deletion of the record overtook.
 final class PersonKeeperTests: XCTestCase {
     private var directory: URL!
     private var queue: DispatchQueue!
@@ -28,7 +24,6 @@ final class PersonKeeperTests: XCTestCase {
 
     private var onDisk: PersonFile.Read { PersonFile(directory: directory, ring: ring).read() }
 
-    /// Every queued write made, and its answer heard on main.
     private func settle(_ keeper: PersonKeeper) {
         keeper.drainForTesting()
         let heard = expectation(description: "main")
@@ -73,14 +68,12 @@ final class PersonKeeperTests: XCTestCase {
         queue.suspend()
         keeper.moveOutOfConfig(born: 1990, hand: "left")
         XCTAssertEqual(keeper.person, Person(born: 1990, sex: "male", hand: "left"))
-        // An edit while the move is still sealing builds on the moved facts.
         XCTAssertNil(keeper.set("health.typing", to: .string("touch"), healthOn: true))
         keeper.moveOutOfConfig(born: 1990, hand: "left")
         queue.resume()
         settle(keeper)
         XCTAssertEqual(stripped, 1, "the config is rewritten once, after the facts are sealed")
         XCTAssertEqual(onDisk, .person(Person(born: 1990, sex: "male", hand: "left", typing: "touch")))
-        // Nothing left in the config to move: nothing happens.
         keeper.moveOutOfConfig(born: nil, hand: "")
         settle(keeper)
         XCTAssertEqual(stripped, 1)
@@ -91,7 +84,6 @@ final class PersonKeeperTests: XCTestCase {
         keeper.read(.person(Person()))
         queue.suspend()
         XCTAssertNil(keeper.set("health.sex", to: .string("female"), healthOn: true))
-        // The record is deleted while that write still waits its turn.
         keeper.forget()
         queue.resume()
         settle(keeper)

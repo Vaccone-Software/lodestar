@@ -5,8 +5,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A read that is let through only when the test says so, and waits without
-/// holding a thread. It ignores cancellation, as a read that is stuck does.
 final class FileGate: @unchecked Sendable {
     private let lock = NSLock()
     private var isOpen = false
@@ -32,18 +30,12 @@ final class FileGate: @unchecked Sendable {
     }
 }
 
-/// A copy of files: told apart at the pasteboard, read off the main thread
-/// into facts and a picture per file, kept after the file moves, and never
-/// allowed to make a slow volume the card's problem.
 final class ClipboardFilesTests: XCTestCase {
     private var directory: URL!
     private var files: URL!
     private var store: ClipboardStore!
     private var controller: ClipboardController!
     private let board = SystemEvents.pasteboard
-    /// The time the deadlines of a read of a file are on. A read overruns
-    /// when the test runs this past its deadline, never because a machine was
-    /// slow: until then it waits for its answer for as long as the answer takes.
     private let deadlines = TestClock()
 
     override func setUp() {
@@ -54,24 +46,13 @@ final class ClipboardFilesTests: XCTestCase {
         store = SealedFixture.clipboardStore(directory.appendingPathComponent("history", isDirectory: true))
         controller = ClipboardController(store: store)
         controller.frontmost = { (nil, nil) }
-        // A paste goes to the sealed test board, never to the one in use.
         controller.pasteboard = board
-        // Secure input is the machine's, not the test's: a locked screen
-        // holds it, and the paste would stop to ask for a ⌘V by hand.
+        // A locked screen holds Secure Input, which would stop the paste to ask for a manual Cmd-V.
         controller.secureInput = { false }
-        // These tests delete files to paste their cards; the cards stay
-        // unless a test is about their leaving.
         store.prunesGoneFiles = false
-        // Real QuickLook is another process's to answer in its own time; the
-        // tests stand in for it, and the icon fallback is the real one.
         setOverride(\FileSense.Type.thumbnailer, to: { _ in Self.swatch() })
-        // Every read of a file waits for its answer; the one test about a
-        // deadline moves the clock itself.
         setOverride(\FileSense.Type.clock, to: deadlines.erased)
-        // A read still waiting on its deadline outlives its test and would
-        // take the next test's thumbnailer and clock for its own: every
-        // deadline is run out and the store's queues finish before the two
-        // above are put back. Teardown blocks run last in, first out.
+        // XCTest runs teardown blocks last in, first out, so this one drains the deadlines before the overrides above go back.
         addTeardownBlock { [deadlines, store] in
             await deadlines.advance(by: .seconds(1_000_000))
             store?.flushBackground()
@@ -84,8 +65,6 @@ final class ClipboardFilesTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    // MARK: Helpers
-
     private static func swatch() -> CGImage {
         let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -95,8 +74,6 @@ final class ClipboardFilesTests: XCTestCase {
         return context.makeImage()!
     }
 
-    /// Time passes for the reads' deadlines: every read whose deadline it
-    /// reaches has overrun.
     private func advance(by seconds: Double) {
         let moved = expectation(description: "the clock moved")
         let clock = deadlines
@@ -104,9 +81,6 @@ final class ClipboardFilesTests: XCTestCase {
         wait(for: [moved], timeout: 60)
     }
 
-    /// Wait until `count` reads are waiting on their deadlines, so that the
-    /// time the test then moves is the time they were given. A hang guard
-    /// only: it is long, and a read that never comes fails the test.
     private func waitUntilWaiting(_ count: Int, file: StaticString = #filePath, line: UInt = #line) {
         let guardUntil = Date(timeIntervalSinceNow: 60)
         while deadlines.sleeperCount < count, Date() < guardUntil { Thread.sleep(forTimeInterval: 0.002) }
@@ -126,18 +100,12 @@ final class ClipboardFilesTests: XCTestCase {
         controller.capture()
     }
 
-    /// Turn the main queue until `condition` holds: what is waited for is the
-    /// state, which arrives when it arrives. The minute is a hang guard, not
-    /// a bound on how long anything may take.
     private func wait(_ what: String, until condition: () -> Bool) {
         let hang = Date().addingTimeInterval(60)
         while !condition(), Date() < hang { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertTrue(condition(), what)
     }
 
-    /// Every queue the store works on drained, and main after each, so what
-    /// one hands the next has landed: a read, its hop to main, the removal or
-    /// decode that starts, and the hop back. Nothing is slept for.
     private func quiesce() {
         for _ in 0..<3 {
             store.flushBackground()
@@ -149,8 +117,6 @@ final class ClipboardFilesTests: XCTestCase {
         wait("the facts of \(count) files are read") { store.clips.first { $0.id == id }?.fileFacts?.count == count }
         return store.clips.first { $0.id == id }?.fileFacts ?? []
     }
-
-    // MARK: What kind of clip
 
     func testACopyOfFilesIsAFileClipAndNotMeasuredAsText() throws {
         let urls = [try make("a.txt"), try make("b.txt"), try make("c.txt")]
@@ -212,13 +178,10 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(store.clips.first?.id, id, "and it rose to the top")
     }
 
-    /// A file copy recorded before files were a kind is text with a file
-    /// address in it; copying the same files again makes it the new kind.
     func testAFileCopyFromBeforeBecomesAFileClipWhenCopiedAgain() throws {
         let url = try make("old.txt")
         copy([url])
         let current = try XCTUnwrap(store.clips.first)
-        // Rewritten as the old build wrote it.
         let items = store.itemData(current)
         store.delete(current.id)
         store.record(id: current.id, kind: .text, items: items, imageData: nil,
@@ -241,8 +204,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.files.thumbs.path), [],
                        "and nothing of it read or pictured")
     }
-
-    // MARK: What each file is
 
     func testEachFilesNameFolderKindSizeAndDetailAreReadInCopyOrder() throws {
         let text = try make("notes.txt", text: "hello")
@@ -295,8 +256,6 @@ final class ClipboardFilesTests: XCTestCase {
         wait("the new size is read") { self.store.clips.first?.fileFacts?.first?.bytes == 10 }
     }
 
-    // MARK: Pictures
-
     func testTheFirstFourFilesGetAPictureEachAndNoMore() throws {
         let urls = try (0..<6).map { try make("p\($0).txt") }
         copy(urls)
@@ -328,12 +287,6 @@ final class ClipboardFilesTests: XCTestCase {
         wait("and the facts say it is an icon") { self.store.clips.first?.fileFacts?.first?.pictured == false }
     }
 
-    /// A slow volume must not hold the card, nor the capture, nor make the
-    /// card wait for a picture that is not coming: the icon is drawn.
-    ///
-    /// The slow answer never comes until the test has its verdict: the
-    /// thumbnailer waits to be released, and the deadline is the test's to
-    /// run out, so "without waiting for it" is a fact, not a race.
     func testAThumbnailerThatOverrunsItsDeadlineIsAnsweredWithTheIcon() throws {
         FileSense.deadline = 1
         let began = DispatchSemaphore(value: 0)
@@ -352,8 +305,6 @@ final class ClipboardFilesTests: XCTestCase {
         let id = try XCTUnwrap(store.clips.first).id
         XCTAssertFalse(answered.withLock { returned }, "the card exists before the picture has been had")
         XCTAssertEqual(began.wait(timeout: .now() + 60), .success, "the picture is asked for")
-        // The reads before this one are done, so the one waiting now is the
-        // picture's, with the whole second it was given.
         waitUntilWaiting(1)
         advance(by: 1)
         wait("the icon stands in") { self.store.thumbnail(for: id) != nil }
@@ -361,9 +312,6 @@ final class ClipboardFilesTests: XCTestCase {
         wait("and the card is told it is an icon") { self.store.clips.first?.fileFacts?.first?.pictured == false }
     }
 
-    /// A file iCloud has evicted is described by what is known of it and
-    /// drawn as its icon: asking it for its pages or its picture would
-    /// fetch it from the network.
     func testAFileThatIsNotOnThisMacIsNeverOpenedForItsPagesOrItsPicture() throws {
         setOverride(\FileSense.Type.dataless, to: { _, _ in true })
         var asked = 0
@@ -429,7 +377,7 @@ final class ClipboardFilesTests: XCTestCase {
         let storage = try XCTUnwrap(store.storageName(of: id))
         XCTAssertEqual(began.wait(timeout: .now() + 60), .success, "the picture is being made")
         store.delete(id)
-        late.open()      // the picture lands after the delete
+        late.open()
         quiesce()
         XCTAssertFalse(store.files.hasThumb(storage: storage), "the picture that landed after the delete went with it")
         XCTAssertTrue(store.clips.isEmpty)
@@ -449,10 +397,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(store.cachedThumbnails, ClipboardStore.thumbnailLimit, "bounded, and full")
     }
 
-    // MARK: Pasting files
-
-    /// What the Finder puts on the board for a copied file: its address, and
-    /// its name as the plain form.
     private func finderCopy(_ urls: [URL]) {
         board.clearContents()
         let items = urls.map { url -> NSPasteboardItem in
@@ -472,8 +416,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(clip.kind, .file)
         var posted = 0
         controller.postPaste = { posted += 1 }
-        // Something else has been copied since, as it has by the time a card
-        // is pasted: the board holds nothing of the files.
         board.clearContents()
         board.setString("something else", forType: .string)
 
@@ -490,8 +432,6 @@ final class ClipboardFilesTests: XCTestCase {
         finderCopy(urls)
         let clip = try XCTUnwrap(store.clips.first)
         for url in urls { try FileManager.default.removeItem(at: url) }
-        // No wait for the strip's own answer: a quick hand pastes before it
-        // has come in, and the paste asks the disk itself.
         XCTAssertNil(store.filesPresent(clip.id), "the strip has not been told yet")
         board.clearContents()
         board.setString("kept", forType: .string)
@@ -507,14 +447,10 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(said, ["✕ Those files are no longer there"])
     }
 
-    /// A file copied the way the Finder copies it: by reference, an address
-    /// that names the file by identity, not by place. The clip comes back
-    /// once its bookmarks have been made, as the strip holds it.
     private func finderReferenceCopy(_ urls: [URL]) throws -> Clipboard.Clip {
         board.clearContents()
         let items = try urls.map { url -> NSPasteboardItem in
-            // Through Objective-C: bridged to a Swift URL, a reference comes
-            // back as the path it points to, and the test would copy a path.
+            // Through NSURL: bridged to a Swift URL, a file reference URL turns back into a path URL.
             let reference = try XCTUnwrap((url as NSURL).perform(#selector(NSURL.fileReferenceURL))?
                 .takeUnretainedValue() as? NSURL)
             let address = try XCTUnwrap(reference.absoluteString)
@@ -532,8 +468,6 @@ final class ClipboardFilesTests: XCTestCase {
         return try XCTUnwrap(store.clips.first)
     }
 
-    /// Pastes the clip over a board that holds something else, and says
-    /// what the paste did.
     private func pasteOverSomethingElse(_ clip: Clipboard.Clip) -> (said: [String], posted: Int) {
         board.clearContents()
         board.setString("kept", forType: .string)
@@ -570,10 +504,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "final report.pdf", "and its name now")
     }
 
-    /// Delete in the Finder moves the file to the Trash, where the bookmark
-    /// still finds it. The Finder will not paste it from there (it pastes
-    /// the file's icon as a file instead, measured 2026-10-19), so it is not
-    /// offered, and the pill says where it went.
     func testAFileDeletedToTheTrashPastesAsNothingAndSaysWhereItWent() throws {
         let url = try make("photo.jpeg")
         let clip = try finderReferenceCopy([url])
@@ -603,8 +533,6 @@ final class ClipboardFilesTests: XCTestCase {
         store.forgetFilePresence()
         wait("the card learns its file is gone") { self.store.filesPresent(clip.id) == [false] }
     }
-
-    // MARK: Show in Finder, Open, Move here
 
     func testShowInFinderSelectsTheFilesWhereTheyAreNow() throws {
         let url = try make("report.pdf")
@@ -667,8 +595,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(pastes, 0)
     }
 
-    // MARK: What a file is found by
-
     func testADownloadedFileKnowsItsSiteFromTheMacsOwnNote() throws {
         let url = try make("archive.zip")
         let froms = try PropertyListSerialization.data(
@@ -681,8 +607,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertEqual(FileSense.site(of: url), "github.com", "the host alone, never the token")
         XCTAssertNil(FileSense.site(of: try make("plain.txt")), "a file made here came from nowhere")
     }
-
-    // MARK: The reading: paths
 
     func testControlPastesThePathsWhereTheFilesAreNowAsText() throws {
         let a = try make("a b.txt"), b = try make("c.txt")
@@ -715,9 +639,6 @@ final class ClipboardFilesTests: XCTestCase {
                        [url.resolvingSymlinksInPath().path])
     }
 
-    // MARK: Cards whose files are gone
-
-    /// One look over the cards of files, waited for.
     private func prune() {
         store.prunesGoneFiles = true
         store.flushIO()
@@ -728,9 +649,6 @@ final class ClipboardFilesTests: XCTestCase {
 
     private func ids() -> Set<String> { Set(store.clips.map(\.id)) }
 
-    /// The look that is planned is the soonest asked for, and its moment is
-    /// the ambient clock's: opening plans one five minutes on, a copy one a
-    /// second on, and a look plans the next five minutes after it.
     func testTheSoonestLookAskedForIsTheOnePlanned() throws {
         let time = TestClock()
         func pass(_ seconds: Double) {
@@ -765,10 +683,6 @@ final class ClipboardFilesTests: XCTestCase {
         }
     }
 
-    /// A look asked for while one is running (a copy landed during it, or
-    /// its planned moment came) waits for that one and is then taken.
-    /// Dropped, the files it was asked for went unlooked at, and since the
-    /// dropped look was the one that plans the next, the looks stopped.
     func testALookAskedForWhileOneRunsIsTakenAfterIt() throws {
         let gone = try make("gone.txt")
         copy([gone])
@@ -777,7 +691,6 @@ final class ClipboardFilesTests: XCTestCase {
         store.flushIO()
         var first = false, second = false
         store.pruneGoneFiles { first = true }
-        // Still on the main thread, so the first look has not come back.
         try FileManager.default.removeItem(at: gone)
         store.pruneGoneFiles { second = true }
         wait("the look asked for during the first is done") { second }
@@ -811,8 +724,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertFalse(ids().contains(clip.id))
     }
 
-    /// A group loses the files that are gone and keeps its place: it is the
-    /// same card, holding what is left of it.
     func testAGroupWithSomeOfItsFilesGoneKeepsItsPlaceAndTheRest() throws {
         let one = try make("one.txt"), two = try make("two.txt"), three = try make("three.txt")
         copy([one, two, three])
@@ -889,8 +800,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertFalse(ids().contains(id), "and once the strip is down, it leaves")
     }
 
-    // MARK: Whether the files are still there
-
     func testWhetherFilesAreThereIsAskedOffTheMainThreadAndKeptForTheShowing() throws {
         let urls = [try make("here.txt"), try make("going.txt")]
         copy(urls)
@@ -912,9 +821,6 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertTrue(Clipboard.allMissing(store.filesPresent(id)))
     }
 
-    /// The question goes to another thread, and its answer comes back to
-    /// the main one after the strip has opened again: it belongs to the
-    /// showing it was asked in, and the new showing asks for itself.
     func testAnAnswerToAnEarlierShowingIsNotTakenForTheNextOne() throws {
         let url = try make("x.txt")
         copy([url])

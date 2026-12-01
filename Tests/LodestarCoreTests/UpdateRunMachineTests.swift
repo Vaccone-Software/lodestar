@@ -3,10 +3,6 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// The update run as a definition: what its graph says, what no walk through
-/// it may do, and the rules the controller's bugs broke (a run the switch
-/// stopped staged anyway, a failing download restarted the retry schedule, a
-/// channel switch installed the old channel's build, a press did not join).
 final class UpdateRunMachineTests: XCTestCase {
     typealias Run = UpdateRun
     private typealias Graph = StateGraph<Run.State, Run.Event>
@@ -15,8 +11,6 @@ final class UpdateRunMachineTests: XCTestCase {
                                                  zipURL: "https://example.com/lodestar-9.9.9.zip")
     private static let bundle = URL(fileURLWithPath: "/tmp/staged/lodestar.app")
 
-    /// Every event, with representative payloads: both channels, two seeds
-    /// (two draws of each wait), one of everything else.
     private static func events(release: Updater.Release = release) -> [Run.Event] {
         [.check(.stable), .check(.preview), .feedUnreadable(seed: 1), .feedUnreadable(seed: 2), .nothingNewer,
          .refusedOffer(tag: "v9.9.8"), .offered(release), .downloaded, .downloadFailed(problem: "cut", seed: 1),
@@ -24,8 +18,6 @@ final class UpdateRunMachineTests: XCTestCase {
          .incompatible(version: "9.9.9", why: "needs macOS 28"), .apply, .cannotSwap, .swapFailed("busy"),
          .turnedOff, .channel(.stable), .channel(.preview), .retryDue]
     }
-
-    // MARK: - The graph
 
     func testTheGraphIsCompleteHasNoDeadEndAndEveryWaitEnds() {
         // graph: UpdateRun
@@ -48,8 +40,6 @@ final class UpdateRunMachineTests: XCTestCase {
             .retryWait(.init(channel: .preview, failures: 2), seed: 2),
         ]
         XCTAssertEqual(graph.unreachable(of: representative), [])
-        // Nothing waits for ever but rest, a run waiting on its own work, and
-        // a build waiting for its moment.
         for state in graph.waitingForever {
             switch state {
             case .idle, .checking, .downloading, .staging, .ready, .applying: continue
@@ -66,12 +56,9 @@ final class UpdateRunMachineTests: XCTestCase {
         XCTAssertNil(Updater.retryDelay(afterFailures: 3, seed: 7), "two retries, then the daily check")
         XCTAssertNil(Updater.retryDelay(afterFailures: 0, seed: 7))
         XCTAssertEqual(first, Updater.retryDelay(afterFailures: 1, seed: 7), "the same seed, the same wait")
-        // Equal jitter: between half and the whole of each step.
         XCTAssertTrue((Duration.seconds(450)...Duration.seconds(900)).contains(first!), "\(first!)")
         XCTAssertTrue((Duration.seconds(1800)...Duration.seconds(3600)).contains(second!), "\(second!)")
     }
-
-    // MARK: - The four bugs, as transitions
 
     private func next(_ state: Run.State, _ event: Run.Event) -> (Run.State, [Run.Effect]) {
         switch Run.transition(from: state, on: event) {
@@ -101,7 +88,6 @@ final class UpdateRunMachineTests: XCTestCase {
         let (spent, _) = next(.downloading(Self.release, .init(channel: .stable, failures: 2)),
                               .downloadFailed(problem: "digest", seed: 3))
         XCTAssertEqual(spent, .idle)
-        // The feed answering does not start the count again.
         XCTAssertEqual(next(.checking(.init(channel: .stable, failures: 2)), .offered(Self.release)).0,
                        .downloading(Self.release, .init(channel: .stable, failures: 2)))
     }
@@ -124,9 +110,6 @@ final class UpdateRunMachineTests: XCTestCase {
         }
     }
 
-    /// Single flight: a swap begins only from a verified build, never from
-    /// a run under way or from a swap in flight (two pipelines once
-    /// destroyed an install).
     func testASwapBeginsOnlyFromAVerifiedBuild() {
         let run = Run.Run(channel: .stable)
         XCTAssertEqual(next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .apply).0,
@@ -137,9 +120,6 @@ final class UpdateRunMachineTests: XCTestCase {
         }
     }
 
-    // MARK: - Invariants on random walks
-
-    /// A simple LCG, so the walks are the same every run.
     private struct LCG {
         var state: UInt64
         mutating func next(_ bound: Int) -> Int {
@@ -148,12 +128,6 @@ final class UpdateRunMachineTests: XCTestCase {
         }
     }
 
-    /// The channel followed is the one the controller sends: a check names
-    /// it, and a switch is sent before any check for the new one. After
-    /// every step: a run and a waiting build are the followed channel's;
-    /// nothing is under way or waiting once updates are turned off; the
-    /// failures a run carries are the failed checks since it left rest; and
-    /// a swap begins only from a verified build.
     func testWalksKeepTheRunHonest() {
         let releases = [Self.release, Updater.Release(tag: "v9.9.10", version: [9, 9, 10], zipName: "lodestar-9.9.10.zip",
                                                       zipURL: "https://example.com/lodestar-9.9.10.zip")]

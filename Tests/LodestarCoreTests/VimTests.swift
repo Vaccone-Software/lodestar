@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Stock vim over the draft's buffer, one command at a time. Each test
-/// types a command the way a hand would and reads the text and cursor
-/// back; the pasteboard is a string handed in.
 final class VimTests: XCTestCase {
     private var vim = Vim()
     private var buffer = Draft.Buffer()
@@ -34,15 +31,12 @@ final class VimTests: XCTestCase {
         return effects
     }
 
-    /// Insert-mode typing, the way the shell reports it, then escape.
     private func insert(_ text: String) {
         XCTAssertEqual(vim.mode, .insert)
         buffer.type(text)
         vim.typed(text)
         vim.leaveInsert(&buffer)
     }
-
-    // MARK: - Motions
 
     func testWordMotionsAndLineEnds() {
         load("one two three\nfour five")
@@ -84,7 +78,6 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(buffer.cursor, 7, "find stops at the end of the draft instead of wrapping")
     }
 
-
     func testFindMotionsComposeAcrossLinesWithOperators() {
         load("one X\ntwo\nthree", cursor: 10)
         type("dFX")
@@ -99,8 +92,6 @@ final class VimTests: XCTestCase {
         type("%"); XCTAssertEqual(buffer.cursor, 14)
         type("%"); XCTAssertEqual(buffer.cursor, 4)
     }
-
-    // MARK: - Operators
 
     func testDeleteWordAndDot() {
         load("one two three four")
@@ -210,8 +201,6 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(type("u"), [.flash("⌂ nothing to undo")])
     }
 
-    /// The editor's ⏎ in the draft: every fix in one step, so one `u`
-    /// takes the batch back, and the cursor after them moves with them.
     func testTheEditorsBatchIsOneUndoStep() {
         load("its u teh end", cursor: 12)
         vim.replaceKeepingCursor([(range: 6..<9, text: "the"), (range: 4..<5, text: "you"), (range: 0..<3, text: "it's")],
@@ -223,7 +212,6 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(type("u"), [.flash("⌂ nothing to undo")])
     }
 
-    /// The same batch under ⌘Z in insert mode, the Standard style's undo.
     func testTheEditorsBatchIsOneCommandZ() {
         load("its u teh", cursor: 9)
         type("A")
@@ -241,8 +229,6 @@ final class VimTests: XCTestCase {
         type("u")
         XCTAssertEqual(buffer.text, "ab")
     }
-
-    // MARK: - Visual
 
     func testVisualSelectDeleteAndYank() {
         load("one two three")
@@ -271,8 +257,6 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(buffer.text, "new text")
     }
 
-    // MARK: - Pending and escape
-
     func testEscapeClearsAPendingCommandBeforeItMeansAnythingElse() {
         load("abc")
         type("d")
@@ -284,8 +268,6 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(buffer.text, "abc")
     }
 
-    /// A half-typed `d`, then insert from a door (`lode .`, the speak door):
-    /// back in normal mode, `w` is a motion, not the end of `dw`.
     func testInsertFromADoorDropsAHalfTypedCommand() {
         load("one two three")
         type("d")
@@ -312,8 +294,6 @@ final class VimTests: XCTestCase {
         type("w.")
         XCTAssertEqual(buffer.text, "z z z")
     }
-
-    // MARK: - The second review's findings, pinned
 
     func testCountsAreCappedAndNeverTrap() {
         load("abc")
@@ -405,7 +385,6 @@ final class VimTests: XCTestCase {
         insert("q")
         XCTAssertEqual(buffer.text, "q baz")
     }
-    // MARK: - Find lights
 
     func testFindTargetsLightTheFirstInstanceOfEachCharacterAcrossLines() {
         var buffer = Draft.Buffer(text: "ab a\nba c")
@@ -444,7 +423,6 @@ final class VimTests: XCTestCase {
     }
     func testJAndKWalkTheEyesLinesWhenTheShellProvidesThem() {
         load("abcdef")
-        // A fake layout that wraps every three characters.
         vim.visualLine = { _, index, down in
             let landed = down ? index + 3 : index - 3
             return (0..<6).contains(landed) ? landed : nil
@@ -455,7 +433,6 @@ final class VimTests: XCTestCase {
         type("dj")
         XCTAssertEqual(buffer.text, "abcdef", "an operator's j stays logical: one line has no line below")
     }
-    // MARK: - Any-quote and any-bracket (mini.ai's q and b)
 
     func testAnyQuoteFindsTheCoveringPairAcrossKinds() {
         load("say \"the 'inner' word\" end", cursor: 12)
@@ -496,7 +473,6 @@ final class VimTests: XCTestCase {
         type("diB")
         XCTAssertEqual(buffer.text, "a {} c", "B keeps vim's braces")
     }
-    // MARK: - Surround (mini.surround's sa, sd, sr)
 
     func testSurroundAddWrapsAnObject() {
         load("say hello there", cursor: 6)
@@ -572,9 +548,6 @@ final class VimTests: XCTestCase {
         type("u")
         XCTAssertEqual(buffer.text, "plain")
     }
-    /// Found by the seeded storms while surround landed, but older than
-    /// either: any visual command on an empty draft reached for a line
-    /// index that does not exist.
     func testVisualCommandsOnAnEmptyBufferCollapseToNormal() {
         load("")
         type("vy")
@@ -588,7 +561,6 @@ final class VimTests: XCTestCase {
     }
 }
 
-/// Vim's spelling keys over the editor's marks.
 final class VimSpellingTests: XCTestCase {
     private var vim = Vim()
     private var buffer = Draft.Buffer()
@@ -600,7 +572,6 @@ final class VimSpellingTests: XCTestCase {
     }
 
     override func setUp() {
-        // "We recieve it. Then we sheduled it." — two marks.
         buffer = Draft.Buffer(text: "We recieve it. Then we sheduled it.", cursor: 0)
         vim = Vim()
         vim.spellMarks = [3..<10, 23..<31]
@@ -633,8 +604,6 @@ final class VimSpellingTests: XCTestCase {
         XCTAssertEqual(type("z="), [.flash("⌂ no mark under the cursor")])
     }
 
-    /// Vim's fold keys set the shell's view; they move nothing and edit
-    /// nothing, and need no mark under the cursor.
     func testZoAndZcSetTheView() {
         buffer.setCursor(12)
         let before = buffer.text

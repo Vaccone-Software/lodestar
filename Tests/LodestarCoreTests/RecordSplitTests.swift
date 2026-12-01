@@ -2,9 +2,6 @@ import Foundation
 import XCTest
 @testable import LodestarCore
 
-/// The two records stand apart: what the coach reads (the ring) and the
-/// health record each have their own switch, their own files and their
-/// own clear, and neither can take the other with it.
 final class RecordSplitTests: XCTestCase {
     private var directory: URL!
 
@@ -99,8 +96,6 @@ final class RecordSplitTests: XCTestCase {
         XCTAssertFalse(again.logbook || again.health, "a request is consumed once")
     }
 
-    /// Health that once lived in the ring moves to the health log, once,
-    /// and the ring keeps everything else.
     func testHealthMovesOutOfTheRingOnce() {
         let log = SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl"))
         log.append(pulse(at: start))
@@ -114,7 +109,6 @@ final class RecordSplitTests: XCTestCase {
         XCTAssertEqual(store.log.readAll().map(\.kind), [.chain])
         XCTAssertEqual(store.healthLog.readAll().map(\.kind), [.pulse])
 
-        // A second run finds the marker and leaves both alone.
         store.moveHealthOutOfTheRing()
         XCTAssertEqual(store.healthLog.readAll().count, 1)
         XCTAssertEqual(store.allEvents().map(\.kind), [.pulse, .chain], "research reads both, oldest first")

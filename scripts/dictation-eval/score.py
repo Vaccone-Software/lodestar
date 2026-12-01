@@ -41,7 +41,6 @@ ORD = {"first": "one", "second": "two", "third": "three", "fourth": "four", "fif
        "twelfth": "twelve", "thirteenth": "thirteen", "fourteenth": "fourteen", "fifteenth": "fifteen",
        "sixteenth": "sixteen", "seventeenth": "seventeen", "eighteenth": "eighteen", "nineteenth": "nineteen",
        "twentieth": "twenty", "thirtieth": "thirty"}
-# "second" is far more often the unit of time than an ordinal: leave it.
 ORD.pop("second")
 ELLIPSIS = re.compile(r"\.\.\.|…")
 SENT_END = re.compile(r"[.!?…]['\")\]]*$")
@@ -89,7 +88,6 @@ def _numbers(toks):
                 break
             j += 1
         out.append((str(total + cur), toks[i][1])); i = j
-    # X point Y (point Z)
     merged, i = [], 0
     while i < len(out):
         w, o = out[i]

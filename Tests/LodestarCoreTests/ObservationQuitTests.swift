@@ -2,10 +2,6 @@ import StoicSealed
 import XCTest
 @testable import LodestarCore
 
-/// A quit saves the view and nothing else waits on it: the monthly roll
-/// reads every month the logs hold, and an update's relay, replaced a
-/// moment after it booted, waited behind one until its successor gave up
-/// at five seconds, every update.
 final class ObservationQuitTests: XCTestCase {
     private var directory: URL!
 
@@ -42,8 +38,6 @@ final class ObservationQuitTests: XCTestCase {
         release.signal()
     }
 
-    /// Reading the store at launch queues no upkeep: that is the app's to
-    /// start once it is the instance staying.
     func testALaunchReadQueuesNoUpkeep() {
         let store = store()
         let rolled = DispatchSemaphore(value: 0)

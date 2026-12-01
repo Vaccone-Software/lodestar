@@ -4,12 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The update run in this process, driven through its seams: a feed, a
-/// download, staging and a swap of the test's own, so nothing reaches the
-/// network, the install or the person's markers. What each test holds is a
-/// promise the controller's comments make: updates turned off stop the run,
-/// a failing download walks the retry schedule, a channel switch never
-/// installs the old channel's build, and a press joins the run in flight.
 final class UpdateRunTests: XCTestCase {
     private var root: URL!
     private var install: URL { root.appendingPathComponent("Applications/lodestar.app", isDirectory: true) }
@@ -29,9 +23,6 @@ final class UpdateRunTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    // MARK: Fixtures
-
-    /// What the run asked of the world, in order, from any thread.
     final class Calls: Sendable {
         private let state = Mutex<(feeds: [URL], downloads: Int, staged: [String], swapped: [String])>(([], 0, [], []))
         func feed(_ url: URL) -> Int { state.withLock { $0.feeds.append(url); return $0.feeds.count } }
@@ -44,7 +35,6 @@ final class UpdateRunTests: XCTestCase {
         var swapped: [String] { state.withLock { $0.swapped } }
     }
 
-    /// Holds a feed answer back until the test lets it go.
     final class Gate: Sendable {
         private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
         func wait() async {
@@ -83,9 +73,6 @@ final class UpdateRunTests: XCTestCase {
         return Data(#"[{"tag_name":"\#(tag)","assets":[{"name":"lodestar-\#(version).zip","browser_download_url":"https://example.com/\#(version).zip"}]}]"#.utf8)
     }
 
-    /// A controller whose run reaches only `calls`: the feed answers what
-    /// `answer` says for the URL asked, the download does what `download`
-    /// does, staging verifies whatever arrives, and the swap is noted.
     private func controller(_ calls: Calls, said: Said = Said(),
                             answer: @escaping @Sendable (URL, Int) async throws -> Data,
                             download: @escaping @Sendable (Int) throws -> Void = { _ in },
@@ -107,7 +94,6 @@ final class UpdateRunTests: XCTestCase {
         return controller
     }
 
-    /// Turns the main run loop until `condition` holds, or fails after five seconds.
     private func settle(_ what: String, file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
         let limit = Date().addingTimeInterval(5)
         while !condition() {
@@ -116,16 +102,11 @@ final class UpdateRunTests: XCTestCase {
         }
     }
 
-    /// Turns the main run loop for `seconds`, for something that must not happen.
     private func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     }
 
-    // MARK: Updates turned off
-
-    /// The `enabled` comment's promise: a build is not left staged by a run
-    /// the switch stopped, for a forced check to install stale later.
     func testUpdatesTurnedOffDuringACheckStageNothingAndAForcedCheckAsksTheFeedAgain() {
         let calls = Calls(), gate = Gate()
         let updater = controller(calls, answer: { _, count in
@@ -146,19 +127,12 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(calls.swapped, ["99.1.0"])
     }
 
-    // MARK: A run stopped while staging
-
-    /// What happened, in order, from any thread.
     final class Order: Sendable {
         private let state = Mutex<[String]>([])
         func note(_ line: String) { state.withLock { $0.append(line) } }
         var lines: [String] { state.withLock { $0 } }
     }
 
-    /// Updates turned off and on while a stage runs, and a new run at once:
-    /// the old stage stops taking steps, and the new run's zip is fetched
-    /// only once it has finished, so neither it nor the folder's clearing
-    /// can remove what the new run put there.
     func testARunStoppedWhileStagingFinishesItsStageBeforeTheNextRunDownloads() {
         let calls = Calls(), order = Order(), blocker = DispatchSemaphore(value: 0)
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
@@ -185,9 +159,6 @@ final class UpdateRunTests: XCTestCase {
                                      "download 2", "stage 2 began", "stage 2 ended, wanted true"])
     }
 
-    /// A stage an earlier run left that will not stop does not hold the next
-    /// run's download for ever: past the wait it fails as a download does,
-    /// and is asked again on the schedule.
     func testADownloadWaitsForAWedgedStageOnlySoLong() {
         let calls = Calls(), blocker = DispatchSemaphore(value: 0)
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") })
@@ -208,10 +179,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(updater.failuresInARow, 1)
     }
 
-    /// The folder's clearing for a run stopped while staging is queued on
-    /// the worker at that moment, not when main next turns: held here until
-    /// the next run has staged, a clearing sent by way of main would land
-    /// after it and remove the build it staged.
     func testTheClearingOfAStoppedRunNeverRemovesWhatTheNextRunStaged() throws {
         let calls = Calls(), blocker = DispatchSemaphore(value: 0)
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") })
@@ -228,8 +195,6 @@ final class UpdateRunTests: XCTestCase {
         }
         updater.check(force: false)
         settle("the first stage runs") { stages.withLock { $0 } == 1 }
-        // From here main is held: nothing queued on it runs until the new
-        // run has staged.
         updater.enabled = false
         updater.enabled = true
         updater.check(force: false)
@@ -243,8 +208,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path), "the new run's staged build is where it was put")
     }
 
-    /// A stage whose run stopped takes no step it has not begun: the zip
-    /// and the folder are left to the clearing queued behind it.
     func testAStageNoLongerWantedTakesNoFurtherStep() throws {
         let release = Updater.Release(tag: "v99.1.0", version: [99, 1, 0], zipName: "lodestar-99.1.0.zip", zipURL: "https://example.com/z")
         try FileManager.default.createDirectory(at: UpdateController.zipPath.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -259,7 +222,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: UpdateController.zipPath.path), "the zip is left where it was")
     }
 
-    /// Stopped while the unpack ran: the zip it unpacked is not removed.
     func testAStageStoppedDuringTheUnpackLeavesTheZip() throws {
         let release = Updater.Release(tag: "v99.1.0", version: [99, 1, 0], zipName: "lodestar-99.1.0.zip", zipURL: "https://example.com/z")
         let source = root.appendingPathComponent("zipped/lodestar.app", isDirectory: true)
@@ -272,7 +234,6 @@ final class UpdateRunTests: XCTestCase {
         }
         XCTAssertEqual(UpdateController.run("/usr/bin/ditto", ["-c", "-k", "--keepParent", source.path, UpdateController.zipPath.path]),
                        .succeeded)
-        // Wanted at the start and before the unpack, not once it is done.
         let asked = Mutex(0)
         let stopsAfterUnpack: @Sendable () -> Bool = { asked.withLock { $0 += 1; return $0 <= 2 } }
         XCTAssertEqual(UpdateController.unpackAndVerify(release, ambient: .current, wanted: stopsAfterUnpack),
@@ -282,10 +243,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: UpdateController.zipPath.path), "the zip is left for the clearing")
     }
 
-    // MARK: The retry schedule
-
-    /// A feed that answers and a download that fails: each failure is one
-    /// more step along the schedule, never its first step again.
     func testADownloadThatKeepsFailingWalksTheRetryScheduleToItsEnd() {
         let calls = Calls()
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
@@ -301,9 +258,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertFalse(updater.retryPending, "the schedule is spent: the daily check has it")
     }
 
-    /// A press that lands after a check failed but before what the failure
-    /// owes is done (main is busy) starts the next check, and hears its
-    /// answer: the retry's "nobody asked" does not reach it.
     func testAPressBetweenAFailureAndItsEffectsIsStillAnswered() {
         let calls = Calls(), said = Said()
         let updater = controller(calls, said: said, answer: { _, count in
@@ -311,7 +265,6 @@ final class UpdateRunTests: XCTestCase {
             return Self.stableAnswer(Lodestar.version)
         })
         updater.check(force: false)
-        // Main is not turned: the failure's effects wait for it.
         let limit = Date().addingTimeInterval(5)
         while !updater.retryPending, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
         XCTAssertTrue(updater.retryPending)
@@ -320,10 +273,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(said.voices, [UpdateController.Voice.newest(Lodestar.version).0])
     }
 
-    // MARK: The channel
-
-    /// A preview build staged, then the Mac switched to stable: the press
-    /// installs what stable says, never the preview build.
     func testAChannelSwitchWhileReadyNeverInstallsTheOldChannelsBuild() {
         let calls = Calls()
         let updater = controller(calls, answer: { url, _ in
@@ -338,10 +287,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(calls.swapped, ["99.1.0"])
     }
 
-    // MARK: A press joins the run
-
-    /// The doc on `check`: a repeated press joins the run in flight. A press
-    /// during the periodic check is told how it ends.
     func testAPressDuringThePeriodicCheckJoinsItAndHearsTheAnswer() {
         let calls = Calls(), gate = Gate(), said = Said()
         let updater = controller(calls, said: said, answer: { _, _ in
@@ -357,13 +302,10 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(said.flashes, [], "joined, not refused")
     }
 
-    // MARK: Where a run ends, told to the record
-
     private func records() -> ReleaseRecords {
         ReleaseRecords(path: root.appendingPathComponent("releases").path, lockWait: .seconds(4))
     }
 
-    /// Every record once the store has done what it was asked.
     private func rows(_ records: ReleaseRecords) -> [ReleaseRecords.Row] {
         let read = expectation(description: "the rows")
         let box = Mutex<[ReleaseRecords.Row]>([])
@@ -419,8 +361,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(all.map(\.because), ["codesign integrity check failed"])
     }
 
-    /// Said whoever is waiting, refused by its tag in the tombstone and the
-    /// record, and not fetched again.
     func testABuildThisMacCannotRunIsRefusedForGood() {
         let calls = Calls(), said = Said(), records = records()
         let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
@@ -435,7 +375,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(calls.downloads, 1, "a refused build is not downloaded again")
     }
 
-    /// A build waiting for a quiet moment is swapped in at once by a press.
     func testAPressOnAWaitingBuildSwapsItInAtOnce() {
         let calls = Calls(), said = Said(), records = records()
         let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
@@ -449,8 +388,6 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(rows(records).map(\.state), [.applying])
     }
 
-    /// A check mid-swap refuses and names the version: a second pipeline
-    /// once destroyed the install.
     func testACheckDuringTheSwapRefusesAndNamesTheVersion() {
         let calls = Calls(), said = Said()
         let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") })

@@ -3,12 +3,8 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/04-material.md as a picture, made of the real views: a pane with
-/// its rim, edge and shadow over a light and a dark desktop; the three roles
-/// side by side (stands up, sinks, flat); and a key at rest.
 enum GalleryMaterial {
     static let size = NSSize(width: 1040, height: 896)
-    /// The two desktops a pane is seen over.
     static let light = NSColor(srgbRed: 0.84, green: 0.83, blue: 0.81, alpha: 1)
     static let dark = NSColor(srgbRed: 0.14, green: 0.14, blue: 0.15, alpha: 1)
 
@@ -26,8 +22,6 @@ enum GalleryMaterial {
         return label
     }
 
-    /// A pane hosted as a panel hosts it: its shadow cast in the margin
-    /// round it, the pane `SoftShadow.margin` inside `frame`.
     private static func hosted(_ content: NSView, in frame: NSRect) -> ShadowHostView {
         Ceramic.installPane(in: content, cornerRadius: BarTheme.surfaceRadius)
         let host = ShadowHostView(content: content, cornerRadius: BarTheme.surfaceRadius)
@@ -59,7 +53,6 @@ enum GalleryMaterial {
         let margin = SoftShadow.margin
         let half = size.width / 2
 
-        // One: the pane over a light desktop and a dark one.
         let top = size.height - 330
         for (index, desk) in [light, dark].enumerated() {
             let frame = NSRect(x: CGFloat(index) * half, y: top, width: half, height: 330)
@@ -83,7 +76,6 @@ enum GalleryMaterial {
             ground.addSubview(host)
         }
 
-        // Two: the three roles on one pane, over the look's ground.
         let rolesFrame = NSRect(x: 0, y: size.height - 330 - 328, width: size.width, height: 328)
         let ground = NSView(frame: rolesFrame)
         ground.wantsLayer = true
@@ -91,7 +83,6 @@ enum GalleryMaterial {
         root.addSubview(ground)
 
         let roles = NSView(frame: .zero)
-        // Stands up: what you press.
         let rest = Key("esc")
         let lit = Key("⏎")
         lit.lit = true
@@ -102,7 +93,6 @@ enum GalleryMaterial {
         chosen.widthAnchor.constraint(equalToConstant: 250).isActive = true
         let stands = column([caption("Stands up: a face on a side"), row([rest, lit, open]), chosen], spacing: Grid.part)
 
-        // Sinks: where you put something.
         let field = WellField(frame: .zero)
         field.setRole(.body)
         field.textColor = BarTheme.ink
@@ -113,7 +103,6 @@ enum GalleryMaterial {
         note.heightAnchor.constraint(equalToConstant: 64).isActive = true
         let sinks = column([caption("Sinks: a well, an edge, nothing more"), field, note], spacing: Grid.part)
 
-        // Flat: everything else.
         let quiet = Key("tab")
         quiet.quiet = true
         let chip = FlatChip()
@@ -148,7 +137,6 @@ enum GalleryMaterial {
         ])
         ground.addSubview(hosted(roles, in: NSRect(origin: .zero, size: rolesFrame.size)))
 
-        // Three: a key, resting and lit.
         let keysFrame = NSRect(x: 0, y: 0, width: size.width, height: size.height - 330 - 328)
         let keysGround = NSView(frame: keysFrame)
         keysGround.wantsLayer = true

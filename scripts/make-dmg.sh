@@ -1,12 +1,4 @@
 #!/bin/bash
-# Assemble dist/lodestar-<version>.dmg from dist/lodestar.app — the drag
-# pane a download button implies: app on the left, Applications on the
-# right, in the homepage's wall. Renders the background from source, lays
-# out the Finder window, compresses. Signing, notarization,
-# and stapling stay in release.sh with the zip.
-#
-# The Finder layout step needs Automation consent for the terminal that
-# runs it (System Settings prompts once).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,8 +26,6 @@ mkdir "$STAGE/root"
 cp -R "$APP" "$STAGE/root/lodestar.app"
 ln -s /Applications "$STAGE/root/Applications"
 mkdir "$STAGE/root/.background"
-# The floor the window states is the one the app declares, so the picture
-# never needs a hand at release time.
 FLOOR=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" | sed 's/\.0$//')
 ./scripts/swift-with-mark.sh scripts/make-dmg-background.swift "$STAGE/root/.background" "$FLOOR" >/dev/null
 tiffutil -cathidpicheck "$STAGE/root/.background/background.png" \
@@ -45,9 +35,6 @@ rm "$STAGE/root/.background/background.png" "$STAGE/root/.background/background@
 cp packaging/lodestar.icns "$STAGE/root/.VolumeIcon.icns"
 
 echo "→ building image"
-# Sized from what it holds, with room for Finder's layout files: a fixed
-# 48 MB held every build until MLX made the app bigger than that, and
-# hdiutil -quiet failed without a word (0.37.0).
 SIZE=$(( $(du -sm "$STAGE/root" | cut -f1) + 24 ))
 hdiutil create -srcfolder "$STAGE/root" -volname "$VOLUME" -fs HFS+ \
     -format UDRW -size "${SIZE}m" "$STAGE/rw.dmg" -quiet
@@ -55,8 +42,6 @@ ATTACH=$(hdiutil attach -readwrite -noverify -noautoopen "$STAGE/rw.dmg")
 DEVICE=$(echo "$ATTACH" | awk '/\/Volumes\//{print $1}')
 MOUNT=$(echo "$ATTACH" | grep -o '/Volumes/.*')
 
-# The custom-icon Finder bit; SetFile when Xcode provides it, raw
-# FinderInfo otherwise.
 if xcrun -f SetFile >/dev/null 2>&1; then
     xcrun SetFile -a C "$MOUNT"
 else
@@ -65,10 +50,7 @@ else
 fi
 
 echo "→ laying out the window"
-# Finder centres an icon on the position it is given (macOS 27; older
-# Finders put it 28 points lower, and the old art was drawn for that).
-# Hidden files park below the fold for anyone browsing with ⌘⇧. on. Bounds are re-set after the reopen —
-# the final close persists that window's frame, not the first one's.
+# Finder persists the frame of the window's final close, so bounds are set again after the reopen.
 osascript <<OSA
 tell application "Finder"
     tell disk "$VOLUME"

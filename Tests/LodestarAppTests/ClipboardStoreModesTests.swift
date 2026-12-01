@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Everything the history keeps of what was copied is sealed and the owner's
-/// alone: each blob and thumbnail is written 0600 under a name that says
-/// nothing, in folders 0700, whatever the umask.
 final class ClipboardStoreModesTests: XCTestCase {
     private var directory: URL!
     private var previousMask: mode_t = 0

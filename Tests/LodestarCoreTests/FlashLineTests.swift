@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A flash's fact and way, and the keys inside them, read off the one
-/// string a call site writes.
 final class FlashLineTests: XCTestCase {
     func testTheWayFollowsTheFirstNewline() {
         XCTAssertEqual(FlashLine.split("✕ A layout holds nine windows\n[[] or []] replaces one").fact,

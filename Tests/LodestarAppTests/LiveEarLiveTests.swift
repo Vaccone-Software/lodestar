@@ -4,12 +4,6 @@ import XCTest
 import LodestarCore
 import LodestarEars
 
-/// Nemotron as the draft's live recognizer, on the real model: set
-/// NEMOTRON_FOLDER to the 560 ms variant's folder. Two sentences spoken by
-/// the system's own voice with a pause between are streamed 80 ms at a time,
-/// as the microphone gives them: the open phrase only grows, each sentence
-/// settles at its pause with its words timed, and a session replaced by a
-/// newer one hears nothing more.
 final class LiveEarLiveTests: XCTestCase {
     private func spoken(_ text: String) throws -> [Float] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString)")
@@ -71,12 +65,10 @@ final class LiveEarLiveTests: XCTestCase {
             XCTAssertNotNil(heard.start)
         }
         if let a = settled.first?.end, let b = settled.last?.start { XCTAssertLessThan(a, b, "times run forward") }
-        // Within a phrase the open text only grows.
         for (a, b) in zip(volatile, volatile.dropFirst()) where b.count >= a.count {
             XCTAssertTrue(b.hasPrefix(a) || words(b).starts(with: words(a)), "\(a) → \(b)")
         }
 
-        // A newer session takes the stream: the older one hears nothing.
         let replaced = await live.begin()
         let newer = try XCTUnwrap(replaced)
         XCTAssertNotEqual(newer, session)

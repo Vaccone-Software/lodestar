@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Files as a kind of clip: how a copy is told to be files, how an index that
-/// holds a kind this build does not know still opens, and what a file card
-/// says about its files.
 final class ClipboardFileTests: XCTestCase {
     private let file = [Clipboard.fileURLType, "public.utf8-plain-text"]
 
@@ -21,8 +18,6 @@ final class ClipboardFileTests: XCTestCase {
                        otherItemTypes: Array(repeating: file, count: max(0, (count ?? facts.count) - 1)),
                        fileFacts: facts)
     }
-
-    // MARK: - What a card of files is found by
 
     private func card(_ facts: [Clipboard.FileFact], id: String, preview: String) -> Clipboard.Clip {
         Clipboard.Clip(id: id, kind: .file, created: Date(timeIntervalSince1970: 1_000_000),
@@ -70,8 +65,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertNil(Clipboard.siteName([]))
     }
 
-    // MARK: - The reading: where the files are
-
     func testPathsAreQuotedWholeForAShell() {
         let urls = [URL(fileURLWithPath: "/Users/x/Q3 report (final).pdf"), URL(fileURLWithPath: "/Users/x/Rocco's notes.txt")]
         XCTAssertEqual(Clipboard.quotedPaths(urls),
@@ -102,8 +95,6 @@ final class ClipboardFileTests: XCTestCase {
                        "'/tmp/a.pdf'")
     }
 
-    // MARK: - Whether a file is still there
-
     func testATrashIsKnownByItsFolderOnEveryDisk() {
         XCTAssertTrue(Clipboard.isInTrash(URL(fileURLWithPath: "/Users/x/.Trash/a.jpeg")))
         XCTAssertTrue(Clipboard.isInTrash(URL(fileURLWithPath: "/Volumes/Disk/.Trashes/501/a.jpeg")), "another disk's Trash")
@@ -112,8 +103,6 @@ final class ClipboardFileTests: XCTestCase {
                        "a folder whose name only mentions a Trash")
     }
 
-    /// A real file, bookmarked as the copy does, then moved, renamed, put in
-    /// a Trash and deleted, asked where it is each time.
     func testABookmarkFindsItsFileWhereverItWent() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-place-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -160,8 +149,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertNotNil(found.bookmark, "and handed a bookmark to keep")
     }
 
-    // MARK: - What pastes as files
-
     func testACopyOfFilesPastesAsFilesWhateverKindItWasRecordedAs() {
         func clip(_ kind: Clipboard.Kind, _ native: [String], others: [[String]] = []) -> Clipboard.Clip {
             Clipboard.Clip(id: "p", kind: kind, created: Date(timeIntervalSince1970: 1_000_000),
@@ -176,10 +163,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertFalse(clip(.text, []).pastesAsFiles, "plain text carries no types at all")
     }
 
-    // MARK: - An index with a kind this build does not know
-
-    /// The test that must not regress: the index is one journal, and one
-    /// clip that will not decode takes every other down with it.
     func testAnIndexWithAKindThisBuildDoesNotKnowStillDecodesEveryClip() throws {
         let json = """
         [{"id":"a","kind":"text","created":760000,"preview":"one","bytes":3,"nativeTypes":[]},
@@ -193,8 +176,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(clips[1].preview, "two", "and keeps everything else it had")
     }
 
-    /// The same through the snapshot the index folds to, where one bad
-    /// entry would have discarded the whole snapshot.
     func testASnapshotWithAKindThisBuildDoesNotKnowKeepsEveryEntry() throws {
         let entries = ["a", "b", "c"].map { id in
             ClipEntry(clip: Clipboard.Clip(id: id, kind: id == "b" ? .file : .text, created: Date(timeIntervalSince1970: 1),
@@ -217,8 +198,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([Clipboard.Kind].self, from: Data(written.utf8)), [.file, .text, .image])
     }
 
-    // MARK: - A clip written before files had facts
-
     func testAClipWrittenBeforeFileFactsDecodesWithoutThemAndWritesNone() throws {
         let legacy = #"{"bytes":12,"created":760000,"id":"abc","kind":"text","nativeTypes":["public.file-url"],"preview":"/a/b"}"#
         let clip = try JSONDecoder().decode(Clipboard.Clip.self, from: Data(legacy.utf8))
@@ -238,8 +217,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertNil(decoded.pictured)
     }
 
-    // MARK: - What kind a copy is
-
     func testACopyIsFilesExactlyWhenEveryItemIsAFile() {
         XCTAssertEqual(Clipboard.kind(ofCopy: [file]), .file, "one file")
         XCTAssertEqual(Clipboard.kind(ofCopy: [file, file, file]), .file, "all files")
@@ -250,8 +227,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(Clipboard.kind(ofCopy: [["public.html", "public.utf8-plain-text"]]), .text, "rich text")
     }
 
-    /// The picture among a copy's forms is the first that is one, not the
-    /// first form: a browser's copy leads with the HTML of an `<img>`.
     func testThePictureAmongACopysFormsIsTheFirstPictureNotTheFirstForm() {
         let html = (type: "public.html", data: Data("<img>".utf8))
         let png = (type: "public.png", data: Data([1]))
@@ -267,9 +242,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(Clipboard.kind(ofCopy: [[]]), .text, "an item with no types is not a file")
     }
 
-    /// A picture stays a picture: a preview's or a browser's copy, and a
-    /// file whose pixels ride beside it, are read, captioned and opened
-    /// large, as they have always been.
     func testAPictureStaysAPictureEvenBesideAFileAddress() {
         XCTAssertEqual(Clipboard.kind(ofCopy: [["public.png", "public.tiff"]]), .image, "an image from a preview")
         XCTAssertEqual(Clipboard.kind(ofCopy: [["public.tiff"]]), .image)
@@ -278,8 +250,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(Clipboard.kind(ofCopy: [file, [Clipboard.fileURLType, "public.png"]]), .file,
                        "the first item decides, as the capture's image bytes always came from it")
     }
-
-    // MARK: - The files a copy names
 
     func testAFileURLIsReadFromItsBoardForm() {
         XCTAssertEqual(Clipboard.fileURL(from: Data("file:///Users/x/My%20Report.pdf".utf8))?.path, "/Users/x/My Report.pdf")
@@ -306,8 +276,6 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(names.folder, "Documents")
         XCTAssertEqual(Clipboard.fileNames(of: URL(fileURLWithPath: "/top.txt")).folder, "/")
     }
-
-    // MARK: - What the card says
 
     func testNamesAreAllListedUpToThreeThenTwoAndHowManyMore() {
         let names = ["Report.pdf", "Beach.jpg", "Demo.mov", "Notes.txt", "Data.zip"]
@@ -432,8 +400,6 @@ final class ClipboardFileTests: XCTestCase {
         unread.preview = ""
         XCTAssertEqual(Clipboard.fileSpeech(of: unread), "File copied")
     }
-
-    // MARK: - The rest of the history
 
     func testAFileClipIsNotTextToEditOrToCount() {
         var clip = files([fact("a.pdf")])

@@ -89,17 +89,11 @@ def summarise(path, body, frames):
         out.append(f"  crashed thread {faulting} {label}".rstrip())
         for frame in (thread.get("frames") or [])[:frames]:
             out.append(frame_line(frame, images))
-    # The main thread in full when it is not the one that aborted: XCTest ends
-    # a shard from a thread of its own when a wait on expectations sees main
-    # stay in one call too long ("A stall was detected while waiting on
-    # expectations"), and what main was in is then the whole answer.
     for number, thread in enumerate(threads):
         if number != faulting and thread.get("queue") == "com.apple.main-thread":
             out.append(f"  main thread {number}")
             for frame in (thread.get("frames") or [])[:args_frames]:
                 out.append(frame_line(frame, images))
-    # The other threads, one line each: what each was in, so a deadlock or a
-    # thread caught mid-teardown shows beside the one that aborted.
     for number, thread in enumerate(threads):
         if number == faulting or thread.get("queue") == "com.apple.main-thread":
             continue

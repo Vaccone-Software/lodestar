@@ -9,10 +9,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The real file system with a disk that can be small, and fail at the
-/// swap that places a model: a bundle is placed by swapping directories,
-/// which the simulated file system does not model, so the real one is used
-/// and made to misbehave.
 struct TestDisk: FileSystem {
     final class Script: @unchecked Sendable {
         // stoic:allow(unchecked-sendable): a lock guards every field; tests set it before the run and read it after
@@ -75,13 +71,9 @@ struct TestDisk: FileSystem {
     func unlock(_ file: OpenFile) throws(StoreError) { try base.unlock(file) }
 }
 
-/// A Hugging Face that lives in the test: Stoic's scripted transport serving
-/// each file of a tiny model, the network on a script and time on a
-/// `TestClock`.
 @MainActor
 final class EditorDownloadTests: XCTestCase {
     private var root: URL!
-    /// The events the download under test records, for `settle` to read.
     private var events = RecordingInstrumentation()
     private let weights = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
     private let config = Data(#"{"model_type":"test"}"#.utf8)
@@ -113,8 +105,6 @@ final class EditorDownloadTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    /// A transport serving the model: every file, whole, and as many
-    /// scripted steps for the weights as the test gives.
     private func transport(weights steps: [ScriptedTransport.Step]? = nil) -> ScriptedTransport {
         let transport = ScriptedTransport()
         transport.on(configRoute, respond: [.serving(.init([UInt8](config), etag: "\"c1\""))])
@@ -131,19 +121,12 @@ final class EditorDownloadTests: XCTestCase {
 
     private func isFailed(_ state: EditorDownload.State) -> Bool { if case .failed = state { return true } else { return false } }
 
-    /// What moves the virtual clock while a download is settled.
     private enum Drive {
-        /// Each backoff, once the download has said it is waiting one out:
-        /// a request's own timeout sleeps too, and must not be skipped past.
         case retries
-        /// Nothing: the test moves the clock itself.
         case never
-        /// Every sleeper, by `step`: a body that arrives a chunk at a time.
         case always(step: Duration)
     }
 
-    /// Lets the download run until `done`, moving the virtual clock as `drive`
-    /// says. Real time only bounds a test that never gets there.
     private func settle(_ download: EditorDownload, _ clock: TestClock, _ drive: Drive? = nil,
                         until done: (EditorDownload.State) -> Bool,
                         file: StaticString = #filePath, line: UInt = #line) async {
@@ -167,15 +150,12 @@ final class EditorDownloadTests: XCTestCase {
         XCTAssertTrue(done(download.state), "stuck at \(download.state)", file: file, line: line)
     }
 
-    /// Runs `body` on a test clock, with the events a download records.
     private func run(_ body: (TestClock, RecordingInstrumentation) async throws -> Void) async throws {
         let clock = TestClock()
         events = RecordingInstrumentation()
         try await withTestAmbient(clock: clock, events: events) { try await body(clock, events) }
     }
 
-    /// Waits until the download has recorded `count` retries: it is then
-    /// asleep on its backoff, and nothing else is (its request is over).
     private func waitForRetries(_ count: Int, _ events: RecordingInstrumentation, _ clock: TestClock) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         while events.events(named: "download.retry").count < count, ContinuousClock.now < limit {
@@ -187,8 +167,6 @@ final class EditorDownloadTests: XCTestCase {
     private var finalFolder: URL { root.appendingPathComponent("tiny-model", isDirectory: true) }
     private var staging: URL { root.appendingPathComponent(".tiny-model.partial", isDirectory: true) }
     private func requests(_ transport: ScriptedTransport, _ route: HTTPRequest) -> [HTTPRequest] { transport.requests(to: route) }
-
-    // MARK: - Arriving
 
     func testAModelArrivesWholeAndChecked() async throws {
         try await run { clock, _ in
@@ -281,8 +259,6 @@ final class EditorDownloadTests: XCTestCase {
 
     func testTheRoomItNeedsIsWhatIsLeftPlusTwoGigabytes() async throws {
         try await run { clock, _ in
-            // Exactly enough for the whole and the margin: enough. One byte
-            // less: not, and it says so.
             let total = UInt64(manifest.total)
             let disk = TestDisk()
             disk.script.free = total + 2_000_000_000 - 1
@@ -310,8 +286,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    // MARK: - Failures
-
     func testAServerErrorIsRetriedAfterAWait() async throws {
         try await run { clock, events in
             let transport = transport(weights: [.status(503), .status(503), .serving(weightsResource)])
@@ -326,11 +300,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// A request that fails inside the grace before "waiting for a
-    /// connection" is said as failed, and stays so: the grace that request
-    /// started ends with the fetch, and never says "waiting" over the
-    /// failure. Settings said "waiting for a connection that is not metered"
-    /// three seconds after a quick 404, and kept saying it.
     func testAFailureInsideTheGraceIsNotSaidOverByIt() async throws {
         try await run { clock, _ in
             let transport = transport(weights: [.status(404)])
@@ -345,9 +314,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// A 4xx is the server saying the request is wrong; asking again every
-    /// five minutes for ever fixes nothing. It is said, once, as a failure
-    /// the person can ask to retry from Settings.
     func testAClientErrorIsSaidAndNotRetried() async throws {
         for status in [400, 401, 403, 404, 410] {
             try await run { clock, _ in
@@ -360,8 +326,6 @@ final class EditorDownloadTests: XCTestCase {
                 await clock.advance(by: .seconds(3600))
                 for _ in 0..<20 { await Task.yield() }
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-                // The grace before "waiting for a connection" was started by
-                // the request that failed; it must not say so over the failure.
                 XCTAssertEqual(download.state, .failed("could not be downloaded (\(status))"),
                                "the failure stays said: \(status)")
                 XCTAssertEqual(requests(transport, weightsRoute).count, 1, "asked once: \(status)")
@@ -406,8 +370,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// The waits climb from ten seconds to the five-minute ceiling, jittered
-    /// (half to all of each), for as long as nothing arrives.
     func testTheRetryWaitsClimbToFiveMinutesAndAreJittered() async throws {
         let schedule = EditorDownload.defaultRetrySchedule
         XCTAssertEqual(schedule.maximalDelays(limit: 5), [.seconds(10), .seconds(60), .seconds(300), .seconds(300), .seconds(300)])
@@ -430,8 +392,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// A download that moves between cuts is never more than the first step
-    /// behind.
     func testTheWaitStartsOverWhenBytesArrive() async throws {
         try await run { clock, events in
             let steps: [ScriptedTransport.Step] = [
@@ -483,10 +443,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// No deadline cuts a transfer that is progressing: three hours of it,
-    /// on a link that gives thirty kilobytes a minute, arrive. (A download
-    /// declared as a long operation with no deadline of its own would be cut
-    /// at 90 seconds.)
     func testNoDeadlineCutsASlowTransfer() async throws {
         try await run { clock, _ in
             let slow = transport(weights: [.serving(weightsResource, chunkSize: 30_000, chunkDelay: .seconds(60))])
@@ -497,8 +453,6 @@ final class EditorDownloadTests: XCTestCase {
             XCTAssertEqual(requests(slow, weightsRoute).count, 1, "one request, not cut and resumed")
         }
     }
-
-    // MARK: - Placing
 
     func testAFinishedModelReplacesWhatWasThere() async throws {
         try await run { clock, _ in
@@ -542,7 +496,6 @@ final class EditorDownloadTests: XCTestCase {
             XCTAssertEqual(download.state, .failed("could not be put in place"))
             XCTAssertEqual(try Data(contentsOf: finalFolder.appendingPathComponent("old.txt")), Data("old".utf8), "the old model, whole")
             XCTAssertEqual(try Data(contentsOf: staging.appendingPathComponent("model.safetensors")), weights, "the new one, checked, kept")
-            // The next try places what is there, and asks the server for nothing.
             disk.script.failExchange = nil
             let before = transport.requestCount
             download.fetch(.standard)
@@ -566,11 +519,8 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    // MARK: - Stopping
-
     func testTurningOffKeepsThePartialAndResumesFromIt() async throws {
         try await run { clock, _ in
-            // Chunks of ten kilobytes a second apart, until thirty have arrived.
             let steps: [ScriptedTransport.Step] = [
                 .serving(weightsResource, chunkSize: 10_000, chunkDelay: .seconds(1)), .serving(weightsResource),
             ]
@@ -589,7 +539,6 @@ final class EditorDownloadTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: staging.path), "off: kept to resume")
             XCTAssertEqual(download.state, .idle)
 
-            // Turned on again, the same download takes up where it was.
             download.fetch(.standard)
             await settle(download, clock) { $0 == .ready }
             let range = requests(first, weightsRoute).dropFirst().first?.headers["Range"]
@@ -626,7 +575,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// A cancelled fetch changes nothing, however late its last report.
     func testACancelledFetchSaysNothingMore() async throws {
         try await run { clock, _ in
             let transport = transport()
@@ -640,8 +588,6 @@ final class EditorDownloadTests: XCTestCase {
             XCTAssertTrue(finished.isEmpty)
         }
     }
-
-    // MARK: - Words
 
     func testTheStatusSettingsShows() async throws {
         try await run { clock, _ in
@@ -668,8 +614,6 @@ final class EditorDownloadTests: XCTestCase {
         XCTAssertEqual(words(DownloadError.deadlineExceeded, false), "could not be downloaded")
     }
 
-    // MARK: - The pins
-
     func testThePinnedManifestsAreWhatTheFixtureWasRecordedAgainst() {
         XCTAssertEqual(EditorManifest.standard.revision, "238767527555cb75a05732a84dff5d6ba0dd6809")
         XCTAssertEqual(EditorManifest.full.revision, "38740b847e4cb78f352aba30aa41c76e08e6eb46")
@@ -681,9 +625,6 @@ final class EditorDownloadTests: XCTestCase {
                        "https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit/resolve/238767527555cb75a05732a84dff5d6ba0dd6809/config.json")
     }
 
-    /// Every pin is a digest the downloader accepts, of the kind Hugging Face
-    /// names the file by: a bad hex string would be a download that verifies
-    /// nothing, and cannot be made.
     func testEveryPinnedFileIsADigestTheDownloaderChecks() throws {
         let root = URL(fileURLWithPath: "/models")
         for manifest in [EditorManifest.standard, .full] {
@@ -723,10 +664,6 @@ final class EditorDownloadTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("Qwen3.6-35B-A3B-4bit").path))
     }
 
-    // MARK: - What the build before left
-
-    /// The folder an earlier build left: files part-way at their own names,
-    /// no record. The gigabytes in it are resumed, not fetched again.
     func testAPartialLeftByTheEarlierBuildIsResumed() async throws {
         try await run { clock, _ in
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -745,8 +682,6 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    /// An earlier build wrote no checksum of what it had: its bytes are
-    /// believed only until the digest says otherwise.
     func testAnEarlierPartialThatWasWrongIsFetchedAgainFromTheStart() async throws {
         try await run { clock, _ in
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -779,10 +714,6 @@ final class EditorDownloadTests: XCTestCase {
     }
 }
 
-/// The real thing, on demand: Standard's 3.6 GB from Hugging Face into a
-/// scratch folder, checked, loaded by MLX and asked a sentence.
-///
-///     LODESTAR_EDITOR_DOWNLOAD=standard swift test --filter EditorDownloadLiveTests
 final class EditorDownloadLiveTests: XCTestCase {
     func testARealModelDownloadsLoadsAndAnswers() async throws {
         guard let name = ProcessInfo.processInfo.environment["LODESTAR_EDITOR_DOWNLOAD"],
@@ -814,8 +745,6 @@ final class EditorDownloadLiveTests: XCTestCase {
 }
 
 final class EditorModelRemovalTests: XCTestCase {
-    /// Switching to an engine with no download clears Lodestar's own
-    /// model folders, partials included, and says how much it freed.
     func testSwitchingAwayRemovesTheModelsFiles() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("remove-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

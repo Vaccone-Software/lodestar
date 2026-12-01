@@ -17,14 +17,6 @@ final class GesturesTests: XCTestCase {
         }
     }
 
-    /// Every idle-state key the engine dispatches is owned by exactly one
-    /// toggle — no verb is orphaned, no key claimed twice.
-    ///
-    /// This asks the engine rather than restating it. The hand-written list
-    /// this replaces drifted in lockstep with the roster: when 0.14.2 moved
-    /// the flip off O, both the roster and this test kept saying "o", so the
-    /// test went on asserting the stale mapping was correct and the broken
-    /// `flip-orientation` toggle survived two releases.
     func testRosterOwnsExactlyTheKeysTheEngineClaims() {
         var claimed = Set<String>()
         for key in Set(Keys.ansi.values) {

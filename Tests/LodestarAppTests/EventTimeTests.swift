@@ -3,8 +3,6 @@ import Darwin
 import XCTest
 @testable import lodestar
 
-/// The event's own stamp, not the callback's clock: a hold measured from
-/// stamps is immune to whatever held the main thread in between.
 final class EventTimeTests: XCTestCase {
     private func nowNanos() -> Double {
         var info = mach_timebase_info()
@@ -42,10 +40,6 @@ final class EventTimeTests: XCTestCase {
     }
 }
 
-/// A hold is the difference of the two events' stamps, taken on the clock
-/// they were made on, so a wall-clock adjustment between press and
-/// release (NTP, a time zone, a person setting the clock) never lands in
-/// it. Dates stay for the record.
 final class EventTimeIntervalTests: XCTestCase {
     private func nowNanos() -> Double {
         var info = mach_timebase_info()
@@ -55,7 +49,6 @@ final class EventTimeIntervalTests: XCTestCase {
 
     func testTheIntervalBetweenStampsIgnoresTheWallClock() {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        // The clock was set back an hour between the press and the release.
         let end = start.addingTimeInterval(-3600)
         let hold = EventTime.interval(from: (start, 5_000_000_000), to: (end, 5_094_000_000))
         XCTAssertEqual(hold, 0.094, accuracy: 1e-12)
@@ -64,7 +57,6 @@ final class EventTimeIntervalTests: XCTestCase {
     func testWithoutBothStampsTheDatesAreUsed() {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let end = start.addingTimeInterval(0.120)
-        // A date this far from its epoch resolves to about 0.1 µs.
         XCTAssertEqual(EventTime.interval(from: (start, nil), to: (end, nil)), 0.120, accuracy: 1e-6)
         XCTAssertEqual(EventTime.interval(from: (start, 5e9), to: (end, nil)), 0.120, accuracy: 1e-6,
                        "one stamp alone is no interval")
@@ -76,8 +68,6 @@ final class EventTimeIntervalTests: XCTestCase {
         XCTAssertEqual(EventTime.monotonic(stamp: stamp)!, Double(stamp), accuracy: 1)
     }
 
-    /// A stamp in raw mach ticks (a 1/1 timebase reads the same; a scaled
-    /// one does not) is converted to nanoseconds on the way in.
     func testAStampInTicksIsConvertedToNanoseconds() throws {
         var info = mach_timebase_info()
         mach_timebase_info(&info)
@@ -92,10 +82,6 @@ final class EventTimeIntervalTests: XCTestCase {
         XCTAssertNil(EventTime.monotonic(stamp: 12345))
     }
 
-    /// Through the real tap: the hold recorded is the stamps' difference
-    /// exactly. Two dates each placed against a fresh read of the clock
-    /// differ from it by the microseconds between the reads; the stamps do
-    /// not.
     func testTheTapTimesAHoldFromTheEventsStamps() {
         let stage = Stage()
         var holds: [Double] = []
@@ -106,7 +92,6 @@ final class EventTimeIntervalTests: XCTestCase {
         XCTAssertEqual(holds.first ?? 0, 0.087654321, accuracy: 1e-9)
     }
 
-    /// The harness's events carry no stamp; their holds stay on its clock.
     func testUnstampedPressesKeepTheVirtualClock() {
         let stage = Stage()
         var holds: [Double] = []

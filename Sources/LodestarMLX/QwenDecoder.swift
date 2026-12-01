@@ -4,21 +4,10 @@ import MLXFast
 import MLXLMCommon
 import MLXNN
 
-// Qwen3-ASR's text decoder: a plain Qwen3 (q/k norms, grouped KV heads,
-// SwiGLU, tied embeddings) that takes embeddings as well as tokens, since
-// the audio arrives as vectors where the prompt holds <|audio_pad|>.
-//
-// mlx-swift-lm's Qwen3Model is the same network, but it only takes token
-// ids and keeps its layers file-private, so the audio could not be put in
-// without swapping its embedding module at run time. This copy keeps the
-// layer shapes and weight names of that model and of mlx-audio's
-// qwen3_asr.py TextModel (MIT), and uses mlx-swift-lm's own KV cache,
-// mask and attention routing. Its rotary embedding is the plain one: the
-// config names an interleaved multimodal RoPE, but with text and audio on
-// one time axis every section gets the same position, which is the plain
-// rotation (mlx-audio decodes it that way too).
+// Layer shapes and weight names follow mlx-swift-lm's Qwen3Model and mlx-audio's qwen3_asr.py TextModel (MIT).
+// A copy of mlx-swift-lm's Qwen3Model, which takes only token ids and keeps its layers file-private.
+// Plain RoPE is right: with text and audio on one time axis every mRoPE section gets the same position.
 
-/// The decoder's shape, from config.json's text_config.
 struct QwenTextConfig: Equatable {
     var hidden: Int
     var layers: Int
@@ -131,7 +120,6 @@ final class QwenTextModel: Module {
 
     func makeCache() -> [KVCache] { (0 ..< config.layers).map { _ in KVCacheSimple() } }
 
-    /// Embeddings [1, n, hidden] in, logits of the last position [vocabulary] out.
     func lastLogits(_ embeddings: MLXArray, cache: [KVCache]) -> MLXArray {
         var h = embeddings
         let mask = createAttentionMask(h: h, cache: cache.first)
@@ -141,7 +129,6 @@ final class QwenTextModel: Module {
     }
 }
 
-/// Qwen3-ASR as its weights name it: `audio_tower` and `model`.
 final class QwenASRModel: Module {
     @ModuleInfo(key: "audio_tower") var audioTower: QwenAudioEncoder
     @ModuleInfo(key: "model") var model: QwenTextModel
@@ -151,8 +138,6 @@ final class QwenASRModel: Module {
         _model.wrappedValue = QwenTextModel(text)
     }
 
-    /// The model in `folder`: config.json and its safetensors, quantized
-    /// where the weights are (the decoder; the audio tower stays bf16).
     static func load(_ folder: URL) throws -> QwenASRModel {
         let configURL = folder.appendingPathComponent("config.json")
         guard let data = try? Data(contentsOf: configURL),
@@ -172,7 +157,7 @@ final class QwenASRModel: Module {
         for file in files {
             for (key, value) in try loadArrays(url: file) {
                 let name = key.hasPrefix("thinker.") ? String(key.dropFirst("thinker.".count)) : key
-                if name == "lm_head.weight" { continue }       // tied to the embeddings
+                if name == "lm_head.weight" { continue }
                 weights[name] = value
             }
         }
@@ -186,9 +171,7 @@ final class QwenASRModel: Module {
         }
         try model.update(parameters: ModuleParameters.unflattened(weights), verify: [.all])
         eval(model)
-        // Building the layers drew a random key for each initial weight the
-        // file then replaced; each draw leaves an unevaluated split on MLX's
-        // global key until something evaluates it (as the editor found).
+        // Evaluate MLX's global random key: each load's weight init leaves an unevaluated split chain that is never freed.
         eval(MLXRandom.globalState)
         return model
     }

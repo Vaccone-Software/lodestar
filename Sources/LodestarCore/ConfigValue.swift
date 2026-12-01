@@ -1,7 +1,5 @@
 import Foundation
 
-/// A parsed configuration value — the shared shape any config syntax
-/// produces.
 public enum ConfigValue: Equatable, Sendable {
     case string(String)
     case int(Int)
@@ -24,9 +22,6 @@ public enum ConfigValue: Equatable, Sendable {
 }
 
 public extension Dictionary where Key == String, Value == ConfigValue {
-    /// Walk a path from this tree's root; nil when any hop is missing or is
-    /// a scalar where a table was needed. Syntax-agnostic: the tree is the
-    /// same shape whichever parser produced it.
     func value(at path: [String]) -> ConfigValue? {
         var current: ConfigValue = .table(self)
         for hop in path {

@@ -1,25 +1,6 @@
 import Foundation
 import StoicStore
 
-/// What the raw stores share: one record per local day, the day beginning
-/// at four in the morning; a header that names the format, the install,
-/// the build that wrote it and the devices that were attached; a fresh
-/// *segment* whenever any of that would change mid-day, so a header
-/// never lies about half its record; and older days deflated once a later
-/// day opens.
-///
-/// A day is stored sealed (`DayStore`: one `SealedJournal` per day whose
-/// records are these segments' bytes). The plaintext files an earlier
-/// build wrote, `prefix-DAY.bin`, `prefix-DAY.N.bin` and `.bin.z`, are
-/// what this type still names, lists and reads: they are read until
-/// migration has sealed them, merged when an older build writes new ones,
-/// and written back by `lodestar health export`.
-///
-/// The header is 64 bytes, then the roster as UTF-8 ids joined by commas
-/// and padded to a sixteen-byte boundary, then the records. Bytes 28–29
-/// say where the records start; a file whose bytes 28–31 are zero is the
-/// first format's 32-byte header (no build, no roster), and reads as
-/// such. Little-endian throughout.
 public enum DayFile {
     public static let dayStartHour = 4
     public static let fixedHeaderSize = 64
@@ -30,23 +11,16 @@ public enum DayFile {
         public var version: UInt16
         public var recordSize: UInt16
         public var tzOffset: Int32
-        /// Microseconds since the Unix epoch at the day's start.
         public var dayStart: UInt64
         public var install: String
-        /// The build that wrote the segment; empty in a legacy header.
         public var appVersion: String
-        /// The devices attached while the segment was written, by roster id.
         public var roster: [String]
-        /// Where the records begin.
         public var bodyOffset: Int
 
-        /// The parts a change of which opens a new segment.
         public var fingerprint: String {
             "\(version)/\(recordSize)/\(appVersion)/\(roster.joined(separator: ","))"
         }
     }
-
-    // MARK: - Header
 
     public static func encode(_ header: Header) -> Data {
         var data = Data(header.magic.prefix(4))
@@ -69,7 +43,6 @@ public enum DayFile {
         return data
     }
 
-    /// The header at the front of `data`, or nil when there is none.
     public static func readHeader(_ data: Data) -> Header? {
         guard data.count >= legacyHeaderSize else { return nil }
         let bytes = [UInt8](data.prefix(fixedHeaderSize))
@@ -98,7 +71,6 @@ public enum DayFile {
                       roster: roster, bodyOffset: bodyOffset)
     }
 
-    /// Header and records of one file, inflated when it was deflated.
     public static func read(url: URL) throws -> (header: Header, body: [UInt8]) {
         var data = try Data(contentsOf: url)
         if url.pathExtension == "z" {
@@ -110,9 +82,6 @@ public enum DayFile {
         return (header, [UInt8](data.dropFirst(header.bodyOffset)))
     }
 
-    // MARK: - Files
-
-    /// `prefix-DAY.bin`, `prefix-DAY.1.bin`, … and `.z` once deflated.
     public static func url(prefix: String, day: String, segment: Int = 0,
                            in directory: URL, compressed: Bool = false) -> URL {
         let name = segment == 0 ? "\(prefix)-\(day).bin" : "\(prefix)-\(day).\(segment).bin"
@@ -126,7 +95,6 @@ public enum DayFile {
         public var url: URL
     }
 
-    /// Every segment in the directory, by day then index.
     public static func segments(prefix: String, in directory: URL,
                                 fileSystem: any FileSystem = PosixFileSystem()) -> [Segment] {
         let names = (try? fileSystem.list(directory: directory.path)) ?? []
@@ -151,7 +119,6 @@ public enum DayFile {
         return out.sorted { ($0.day, $0.index) < ($1.day, $1.index) }
     }
 
-    /// The days with a file, oldest first.
     public static func days(prefix: String, in directory: URL, compressed: Bool? = nil,
                             fileSystem: any FileSystem = PosixFileSystem()) -> [String] {
         var days: Set<String> = []
@@ -162,20 +129,11 @@ public enum DayFile {
         return days.sorted()
     }
 
-    // MARK: - Days
-
-    /// A moment on the calendar day it counts toward: itself, or the day
-    /// before when it falls earlier than `startHour` on the wall clock.
-    /// Asked of the calendar, never as hours of absolute time: on the days
-    /// the clock changes, four hours back from 03:30 is not "before four",
-    /// and an hour of presses was filed under the wrong day at each change.
     public static func countingDay(of date: Date, calendar: Calendar, startHour: Int = dayStartHour) -> Date {
         guard calendar.component(.hour, from: date) < startHour else { return date }
         return calendar.date(byAdding: .day, value: -1, to: date) ?? date.addingTimeInterval(-86_400)
     }
 
-    /// The local day a moment belongs to, beginning at four in the
-    /// morning.
     public static func day(of date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: countingDay(of: date, calendar: calendar))
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
@@ -191,8 +149,6 @@ public enum DayFile {
         components.hour = dayStartHour
         return calendar.date(from: components)
     }
-
-    // MARK: - Bytes
 
     static func le<T: FixedWidthInteger>(_ value: T) -> Data { Data(leBytes(value)) }
 

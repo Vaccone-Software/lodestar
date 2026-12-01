@@ -3,14 +3,7 @@ import XCTest
 import LodestarCore
 @testable import LodestarEars
 
-/// The Nemotron stream's arithmetic, without the weights: the mel against
-/// values FluidAudio computed, the encoder's input and its mel cache, the
-/// chunks audio is cut into, tokens into words, and the pinned files.
 final class NemotronStreamTests: XCTestCase {
-    // MARK: - Mel
-
-    /// Two tones and a little repeating noise, as FluidAudio's
-    /// `AudioMelSpectrogram` was given it for the values below.
     private func signal(_ count: Int) -> [Float] {
         (0..<count).map { i in
             let t = Float(i) / 16000
@@ -19,9 +12,6 @@ final class NemotronStreamTests: XCTestCase {
         }
     }
 
-    /// Captured from FluidAudio 16780f0 (`AudioMelSpectrogram` as
-    /// `NemotronMelExtractor` makes it, `computeFlatTransposed`, center
-    /// padding): frame, mel bin, the value's bits.
     private let fluidAudio8960: [(t: Int, m: Int, bits: UInt32)] = [
         (0, 0, 3_239_280_115), (0, 127, 3_240_630_759), (1, 5, 3_242_313_914), (3, 64, 3_246_648_055),
         (10, 20, 3_225_604_371), (28, 100, 3_246_715_392), (56, 0, 3_234_347_282), (56, 127, 3_239_808_696),
@@ -70,8 +60,6 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(bank[127 * bins + 250], 0.0052231806, accuracy: 1e-10)
     }
 
-    // MARK: - The encoder's input
-
     private var small: NemotronStream.Config {
         var config = NemotronStream.Config()
         config.melFeatures = 2
@@ -81,7 +69,6 @@ final class NemotronStreamTests: XCTestCase {
     }
 
     func testTheFirstChunkHasSilenceWhereTheCacheWillBe() {
-        // Two bins, four frames: bin 0 is 1...4, bin 1 is 11...14.
         let chunk: (values: [Float], frames: Int) = ([1, 2, 3, 4, 11, 12, 13, 14], 4)
         let values = NemotronStream.encoderInputValues(chunk, cache: nil, config: small)
         XCTAssertEqual(values, [0, 0, 1, 2, 3, 0, 0, 11, 12, 13],
@@ -106,8 +93,6 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(array[[0, 1, 0] as [NSNumber]].floatValue, 19)
         XCTAssertEqual(array[[0, 1, 4] as [NSNumber]].floatValue, 13)
     }
-
-    // MARK: - Chunks
 
     func testAudioIsHeardAWholeChunkAtATime() {
         var audio = NemotronStream.Chunker(size: 4)
@@ -161,8 +146,6 @@ final class NemotronStreamTests: XCTestCase {
         }
     }
 
-    // MARK: - Words
-
     private func token(_ text: String, _ frame: Int) -> NemotronStream.Token {
         NemotronStream.Token(text, start: Double(frame) * 0.08, end: Double(frame + 1) * 0.08)
     }
@@ -206,8 +189,6 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertThrowsError(try NemotronVocabulary(json: Data("{}".utf8)))
     }
 
-    // MARK: - Files
-
     func testTheManifestPinsTheVariantsFiles() {
         let manifest = NemotronStream.manifest
         XCTAssertEqual(manifest.repo, "FluidInference/nemotron-speech-streaming-en-0.6b-coreml")
@@ -223,7 +204,6 @@ final class NemotronStreamTests: XCTestCase {
             XCTAssertTrue(file.sha256.allSatisfy(\.isHexDigit), file.path)
             XCTAssertGreaterThan(file.size, 0, file.path)
         }
-        // Every file the stream opens is fetched.
         let inVariant = Set(manifest.files.map { String($0.path.dropFirst(NemotronStream.variant.count + 1)) })
         for path in [NemotronStream.File.metadata, NemotronStream.File.tokenizer] {
             XCTAssertTrue(inVariant.contains(path), path)
@@ -242,9 +222,6 @@ final class NemotronStreamTests: XCTestCase {
     }
 }
 
-/// The stream on the real model: set NEMOTRON_FOLDER to the 560 ms
-/// variant's folder (`nemotron_coreml_560ms`). A sentence is spoken by the
-/// system's own voice into a temporary file, never a person's recording.
 final class NemotronStreamLiveTests: XCTestCase {
     private func spoken(_ sentence: String) throws -> [Float] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("nemotron-\(UUID().uuidString)")
@@ -276,13 +253,11 @@ final class NemotronStreamLiveTests: XCTestCase {
             throw XCTSkip("set NEMOTRON_FOLDER to the nemotron_coreml_560ms folder")
         }
         let sentence = "The quick brown fox jumps over the lazy dog, and then it runs back home."
-        // Silence either side: say starts its first word at the file's first sample.
         let audio = try spoken("[[slnc 600]] \(sentence) [[slnc 600]]")
         let stream = NemotronStream(folder: URL(fileURLWithPath: path))
         try await stream.load()
         try await stream.warm()
 
-        // 80 ms at a time, as the microphone gives it.
         var fed: [NemotronStream.Token] = []
         var calls = 0, withTokens = 0
         var i = 0
@@ -297,7 +272,6 @@ final class NemotronStreamLiveTests: XCTestCase {
         XCTAssertEqual(words(NemotronStream.text(fed)), words(sentence))
         XCTAssertLessThan(withTokens, calls / 4, "tokens come only when a chunk is whole")
 
-        // All at once: the same tokens, so no feed returned one twice.
         try await stream.reset()
         var whole = try await stream.feed(audio)
         whole += try await stream.finish()

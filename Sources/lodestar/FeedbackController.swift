@@ -5,65 +5,31 @@ import Stoic
 import StoicHTTP
 #endif
 
-/// Send Feedback: a note, written in Lodestar's own glass, that reaches the
-/// person who makes it. It replaced "Report an Issue", which sent people to
-/// GitHub, where most of them have no account and the rest must write in
-/// public. The note travels to the site's endpoint and on by email; the
-/// address it lands at is never in the app (`Feedback`).
-///
-/// A note is kept before it is sent (`FeedbackQueue`): Send saves it, tries
-/// once, and then the window says which of four things happened. It
-/// arrived; or it is saved and Lodestar sends it on its own, now or at the
-/// next launch, with the same key so it can never arrive twice; or the site
-/// refused it for good and the note stays here and on the clipboard; or it
-/// could not be saved at all, and is on the clipboard.
-///
-/// Nothing is attached unless they ask. The diagnostic report is one
-/// checkbox, off, with a way to read it first, because its log tail can
-/// name windows that were open.
 final class FeedbackController: NSObject, NSTextViewDelegate {
-    /// Keyable on purpose: this is a place to type.
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let root = NSView()
 
-    // Made once and carried across renders, so nothing typed is lost when
-    // the window redraws around it.
     private let noteBox = NoteWell(height: FeedbackController.noteHeight)
     private var textView: WellText { noteBox.text }
     private let replyBox = RoomField(placeholder: "Your email, if you would like a reply")
     private var reply: NSTextField { replyBox.field }
-    /// Settings' own switch, not the system's checkbox: a room's controls
-    /// are Lodestar's.
     private let attach = AccentSwitch(frame: .zero)
 
     private enum Phase: Equatable {
         case writing
         case sending
         case sent(replying: Bool)
-        /// Saved in the queue, not yet delivered: the person's part is done.
         case saved
     }
     private var phase: Phase = .writing
-    /// The one line under the note that answers the last Send: a problem
-    /// with the note, or the site's refusal of it.
     private var status: String?
-    /// The note the last Send took, for the clipboard once it is saved.
     private var lastNote: Feedback?
-    /// The Send in flight, so a test can wait for it.
     private var sending: Task<Void, Never>?
 
-    /// Where notes wait and are delivered from. The app has one for the
-    /// life of the process, so the schedule that retries and the window that
-    /// sends are never two queues over one directory.
     private let queue: FeedbackQueue
-    /// Where a note goes when the person asks for it, and when it is
-    /// refused or could not be saved. A test hands it a private pasteboard,
-    /// so a suite run never writes into the clipboard history of the
-    /// Lodestar that is running on the Mac.
     var pasteboard: NSPasteboard = .general
-    /// The report the checkbox attaches, asked for only at Send.
     var report: () -> String = { diagnoseReport() }
 
     private static let width: CGFloat = 520
@@ -90,7 +56,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         textView.allowsUndo = true
         textView.setRole(.body)
         textView.textColor = BarTheme.ink
-        // What is typed names its role, as every word does.
         textView.typingAttributes = BarTheme.attributes(.body, color: BarTheme.ink)
         textView.delegate = self
         textView.setAccessibilityLabel("Your note")
@@ -102,23 +67,17 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         attach.setAccessibilityLabel("Include a diagnostic report")
     }
 
-    // MARK: - Entry
-
-    /// From the menu. A note already written and not sent is still there.
     func show() {
         switch phase {
         case .sent, .saved: reset()
         default: break
         }
-        // A refusal is about the note, and stays until they change it.
         if status != Self.refusal { status = nil }
         render()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(textView)
     }
 
-    /// Closed, not ordered out: a closed panel leaves the app's window
-    /// list, and one that is not released comes back on the next show.
     func close() {
         panel.close()
     }
@@ -134,8 +93,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         attach.state = .off
     }
 
-    // MARK: - Sending
-
     private var note: Feedback {
         Feedback(message: textView.string, replyTo: reply.stringValue)
     }
@@ -145,7 +102,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         close()
     }
 
-    /// Opens the report as it would be sent, before anything is sent.
     @objc private func seeReportPressed() {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("Lodestar diagnostic report.txt")
@@ -167,8 +123,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         lastNote = feedback
         render()
         let replying = !feedback.replyTo.trimmingCharacters(in: .whitespaces).isEmpty
-        // The task inherits the ambient context (clock, instrumentation) of
-        // the run loop that made it, and finishes on the main actor.
         sending = Task { @MainActor [weak self, queue] in
             let submission = await queue.submit(feedback)
             self?.finish(submission, replying: replying)
@@ -181,20 +135,13 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             phase = .sent(replying: replying)
             status = nil
         case .queued:
-            // Kept on disk and sent by the queue on its own: the window has
-            // nothing more to hold, and keeping the text here would only
-            // invite sending the same note twice.
             phase = .saved
             status = nil
         case .refused:
-            // The site will never take this note, and the queue has let go
-            // of it: the window keeps it, and so does the clipboard.
             copyNote()
             phase = .writing
             status = Self.refusal
         case .notSaved:
-            // Nothing was kept anywhere, so the clipboard and the window are
-            // all there is.
             copyNote()
             phase = .writing
             status = Self.unsaved
@@ -218,9 +165,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     static let savedSentence = "Your note is saved and could not be sent just now. Lodestar will send it on "
         + "its own as soon as it can, even after a quit."
 
-    // MARK: - Keys
-
-    /// Escape leaves, ⌘return sends. Return alone is a new line in the note.
     private func key(_ event: NSEvent) -> Bool {
         let command = event.modifierFlags.contains(.command)
         switch (Keys.name(for: Int64(event.keyCode)), phase) {
@@ -245,14 +189,11 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
-        // A problem named for the last Send stops being true once they write.
         if status != nil {
             status = nil
             render()
         }
     }
-
-    // MARK: - Drawing
 
     private func render() {
         for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
@@ -294,16 +235,12 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             let footer = NSStackView()
             footer.orientation = .horizontal
             footer.spacing = Grid.part
-            // Meta words in the footer stand on its legend's baseline, as the
-            // keys' words on the right do.
             let version = NSStackView(views: [KeyWords("Lodestar \(Lodestar.version) · macOS \(Feedback.macosVersion)")])
             version.alignment = .centerY
             footer.addArrangedSubview(LegendRow(version))
             let spacer = NSView()
             spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
             footer.addArrangedSubview(spacer)
-            // The room's actions are its keys, pressed or clicked: ⌘⏎
-            // sends (⏎ alone is a new line in the note), esc leaves.
             let sending = phase == .sending
             footer.addArrangedSubview(Keycaps.line([
                 .init(["esc"], "Cancel", action: { [weak self] in self?.close() }, quiet: sending),
@@ -320,8 +257,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             stack.addArrangedSubview(roomTitle("Saved"))
             stack.addArrangedSubview(voice(Self.savedSentence, width: text))
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
-            // Quiet, and the way out lit: the note is safe, so copying it is
-            // only for the person who wants it somewhere else too.
             stack.addArrangedSubview(Keycaps.line([
                 .init(["⌘", "C"], "Copy note", action: { [weak self] in self?.copyNote() }, quiet: true),
                 .init(["⏎"], "Close", action: { [weak self] in self?.closePressed() }, lit: true),
@@ -346,8 +281,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         ])
         root.layoutSubtreeIfNeeded()
         let size = NSSize(width: Self.width, height: stack.fittingSize.height + Self.inset * 2)
-        // Kept where it stands once it is up: a window that jumps between
-        // the note and the thanks loses the eye that was on it.
         let visible = ActivePolicy.presentationFrame
         let origin = panel.isVisible
             ? NSPoint(x: panel.paneFrame.minX, y: panel.paneFrame.maxY - size.height)
@@ -393,10 +326,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         return button
     }
 
-    // MARK: - Tests and staging
-
     #if DEBUG
-    /// For the tests: fill the window as a person would.
     func fill(message: String, replyTo: String = "", attachReport: Bool = false) {
         textView.textStorage?.setAttributedString(NSAttributedString(string: message,
                                                                      attributes: textView.typingAttributes))
@@ -404,8 +334,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         attach.state = attachReport ? .on : .off
     }
 
-    /// The note written, and the reply being typed: the caret stands in the
-    /// reply, at the end of its words, as a person leaves it.
     func writeReply(note: String, reply typed: String) {
         fill(message: note, replyTo: typed)
         panel.makeFirstResponder(reply)
@@ -413,7 +341,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     func pressSend() { send() }
-    /// Waits for the Send in flight to be answered and shown.
     func settled() async { await sending?.value }
     func pressCopy() { copyNote() }
     var shownStatus: String? { status }
@@ -422,9 +349,6 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     var isSending: Bool { phase == .sending }
     var noteText: String { textView.string }
 
-    /// `lodestar __strip-preview 45` the note being written, 46 a note
-    /// that is saved and not yet sent, 47 the thanks, 48 the note written
-    /// and the reply being typed.
     static func preview(_ index: Int) -> FeedbackController {
         let transport = ScriptedTransport()
         transport.on(.post(Feedback.path, body: [], contentType: "application/json"),

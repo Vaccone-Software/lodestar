@@ -1,20 +1,6 @@
 import Foundation
 
-/// What was meant, from what was said: a language model proposes the
-/// text the speaker meant, and `IntentChecker` lets through only fillers,
-/// stutters, take-backs and false starts removed, spoken separators and
-/// spelled letters written, numbers as digits, a counted list laid out.
-/// Any word added or changed and the text stands as heard.
-///
-/// Measured on the maker's 60 recordings over the best pipeline (probe of
-/// 2026-10-03): 0.0614 → 0.0394 words wrong with the Full editor model,
-/// → 0.0458 with Standard, and no accepted rewrite substituted or added a
-/// content word in 2,065 outputs from seven models. A ~25-word result
-/// costs about half a second, so it runs per settled result while you
-/// speak, gated, and never over the whole draft at ⏎.
 public enum IntentPass {
-    /// A chat prompt the model reads: its instructions, worked examples as
-    /// real turns, then the text.
     public struct Prompt: Hashable, Sendable, Codable {
         public let instructions: String
         public let examples: [Example]
@@ -35,34 +21,15 @@ public enum IntentPass {
         }
     }
 
-    /// Only text holding something the pass may act on is sent: a filler,
-    /// a take-back cue, a spoken separator, "capital", a counted list, a
-    /// word said twice, or spelled letters. Three of four results in the
-    /// probe need nothing, and lose nothing by not asking (0.0394 ungated
-    /// against 0.0412 gated).
     public static func wants(_ text: String) -> Bool {
         gate.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
-    /// A spelled letter stands alone: the letter after an apostrophe is
-    /// part of its word, or "that's a" and "I'm a" read as two spelled
-    /// letters, which opened 40 of the 45 asks the spelled pattern made in
-    /// the maker's journal; the three of those that were accepted changed
-    /// only commas.
-    /// "second" is not a word that opens it: of 212 asks in the maker's
-    /// journal it was in 17 and none was accepted, 15 of them with nothing
-    /// else to ask about, and no fixture or text-set case needs it, since
-    /// a counted list says "first" or "third" as well. Every other word
-    /// here is kept: each either led to an accepted change, is needed by a
-    /// fixture case, or was too rare in the journal (two asks or fewer)
-    /// to say.
     private static let gate = NSRegularExpression.constant(
         #"\b(um+|uh+|hmm+|er|wait|no|actually|sorry|mean|meant|scratch|rather|never mind|instead|"#
         + #"dot|slash|underscore|dash|hyphen|capital|first|third|firstly|secondly)\b|"#
         + #"\b(\w+)\W+\2\b|(?:(?<![\w'’])[A-Za-z]\b[ ,.]+){2,}"#, options: [.caseInsensitive])
 
-    /// The prompt, variant D of the probe, word for word. `names` are the
-    /// speaker's own words (`draft.words`), so a name is kept as written.
     public static func prompt(names: [String]) -> Prompt {
         var instructions = rules
         let names = names.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -72,14 +39,6 @@ public enum IntentPass {
         return Prompt(instructions: instructions, examples: examples)
     }
 
-    /// The model's answer, checked: the text to land, or nil when nothing
-    /// should change (no answer, the same text, or a change refused).
-    /// Beyond the checker, two things the settler and the ear already got
-    /// right are never undone: a name as written (`names`, and any word
-    /// shaped like code, "SwiftUI", "DraftController.swift") stays exactly
-    /// as it was wherever its letters still stand, and no number appears
-    /// that was not already written as one ("the red one" is not "the red
-    /// 1": the settler wrote the numbers it meant to).
     public static func judge(said: String, answer: String, names: [String] = [])
         -> (text: String?, verdict: IntentChecker.Verdict?) {
         var text = answer
@@ -103,8 +62,6 @@ public enum IntentPass {
         return (text, verdict)
     }
 
-    /// The first name that stands rewritten: its letters are there, but
-    /// not as it was written.
     static func namesBroken(said: String, meant: String, names: [String]) -> String? {
         func bare(_ token: Substring) -> String {
             let inside = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/_-.~@+'’"))
@@ -114,9 +71,6 @@ public enum IntentPass {
         func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
         let saidWords = said.split(whereSeparator: \.isWhitespace).map(bare)
         let meantWords = meant.split(whereSeparator: \.isWhitespace).map(bare)
-        // Code-shaped: a capital after the first letter ("SwiftUI", "UAT"),
-        // a digit beside a letter ("M1"), or a separator between two parts
-        // of two or more ("config.json", "local/dev"; not "p.m.").
         func shaped(_ w: String) -> Bool {
             guard w.contains(where: \.isLetter) else { return false }
             if w.dropFirst().contains(where: \.isUppercase) || w.contains(where: \.isNumber) { return true }
@@ -135,8 +89,6 @@ public enum IntentPass {
             let k = key(name)
             guard !k.isEmpty else { continue }
             let parts = name.split(separator: " ").count
-            // Every rendering of its letters in one to three written words
-            // must be the name itself.
             for i in meantWords.indices {
                 var joined = ""
                 for n in 1...3 where i + n <= meantWords.count {
@@ -152,8 +104,6 @@ public enum IntentPass {
         return nil
     }
 
-    /// A run of digits in the rewrite that the text did not hold, list
-    /// numbers aside.
     static func newNumbers(said: String, meant: String) -> Bool {
         func numbers(_ s: String) -> [String: Int] {
             var out: [String: Int] = [:]
@@ -168,8 +118,6 @@ public enum IntentPass {
         return numbers(unlisted).contains { before[$0.key, default: 0] < $0.value }
     }
 
-    /// The answer's length: 1.6 tokens out per token in, and room for a
-    /// list's numbers.
     public static func maxTokens(forInputTokens count: Int) -> Int {
         Int(Double(count) * 1.6) + 24
     }

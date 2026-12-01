@@ -4,9 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A partial capital is seen on the chips it narrows: the letters already
-/// typed are dimmed in the keys that stand, and the chips that can no
-/// longer be picked are gone. Nothing of it reaches the pill.
 final class ChipNarrowingTests: XCTestCase {
     private func chip(_ label: String) -> SelectOverlay.Chip {
         SelectOverlay.Chip(label: label, frames: [CGRect(x: 0, y: 0, width: 10, height: 10)])
@@ -20,9 +17,6 @@ final class ChipNarrowingTests: XCTestCase {
         XCTAssertEqual(SelectOverlay.narrowed(chips, typed: "z").map(\.label), [], "a letter no label starts with leaves nothing")
     }
 
-    /// A chip wears the key that picks it. A match or a target is picked
-    /// with Shift, so its letters are capitals; the editor's lens picks with
-    /// the bare letter, so its tag stays lowercase.
     func testAChipWearsTheKeyThatPicksIt() {
         XCTAssertEqual(chip("jl").legend, "JL")
         XCTAssertEqual(SelectOverlay.Chip(label: "jl", frames: [], style: .target).legend, "JL")
@@ -35,12 +29,8 @@ final class ChipNarrowingTests: XCTestCase {
         XCTAssertEqual(drawn.first?.quietPrefix, 1, "a typed letter goes quiet whatever its case")
     }
 
-    /// A hint is a name to type, not a key to find: its letters share one key.
     private func keys(_ mark: NSView) -> [Key] { mark.subviews.compactMap { $0 as? Key } }
 
-    /// The capital I on a hint is SF Pro's seriffed alternate (cv05). The
-    /// plain stem reads as an L at this size. L itself is unchanged, and a
-    /// key that is not a hint keeps the plain I.
     func testAHintsCapitalIWearsSerifs() {
         XCTAssertEqual(glyphNames(of: keys(KeyMark.key("IL"))[0]), ["I.1", "L"])
         XCTAssertEqual(glyphNames(of: Key("IL")), ["I", "L"])
@@ -102,8 +92,6 @@ final class ChipNarrowingTests: XCTestCase {
                        KeyMark.tag(letter: "af", word: "receive").frame.size)
     }
 
-    /// Contrast of ink over a fill, the ink's own alpha laid over the fill
-    /// first: the caption grey is a translucent colour.
     private func contrast(_ text: NSColor, on fill: NSColor) -> Double {
         let f = fill.usingColorSpace(.sRGB)!
         let t = (text.usingColorSpace(.sRGB)!).withAlphaComponent(1)
@@ -116,8 +104,6 @@ final class ChipNarrowingTests: XCTestCase {
             Readability.luminance(red: f.redComponent, green: f.greenComponent, blue: f.blueComponent))
     }
 
-    /// The dim letters are still letters: read against the cap in both
-    /// looks, they hold the contrast a caption needs.
     func testTheDimLettersStayReadableOnTheCapInBothLooks() {
         let app = NSApplication.shared
         let before = app.appearance

@@ -1,17 +1,6 @@
 import AppKit
 import LodestarCore
 
-/// `probe border`: can a faint outline sit on the focused window using public
-/// calls only? It follows the frontmost app's focused window, draws a thin
-/// stroke inside its edge (tiles abut, so outside would land on the
-/// neighbour), hides the stroke while the window moves and shows it again
-/// once the frame has been quiet, and checks the window server's stacking
-/// four times a second: is the outline directly above its window, or has
-/// something come between them, or has the window risen over it?
-///
-/// `--level normal` (the default) orders the outline relative to the target
-/// window's number, the public `order(_:relativeTo:)`, which is the question;
-/// `--level floating` puts it above every normal window, for comparison.
 @MainActor
 func runBorder(_ args: inout [String]) {
     requireTrust()
@@ -57,7 +46,6 @@ final class BorderProber {
     var burstEvents = 0
     let began = ContinuousClock.now
 
-    // The tallies the summary reports.
     var focusChanges = 0
     var orderChecks = 0
     var directlyAbove = 0
@@ -114,8 +102,6 @@ final class BorderProber {
         }
         followFrontmost(reason: "start")
     }
-
-    // MARK: Following
 
     func followFrontmost(reason: String) {
         guard let front = NSWorkspace.shared.frontmostApplication else { return }
@@ -182,8 +168,6 @@ final class BorderProber {
         print("\(stamp()) FOCUS  id=\(window.id) \(appName) '\(String((window.title ?? "").prefix(40)))' (\(reason))")
         moving = false
         adoptedAt = ContinuousClock.now
-        // Watch the stacking closely for half a second: the activation's own
-        // raise lands after the focus notice, and this measures when.
         closeWatchUntil = adoptedAt + .milliseconds(500)
         place()
     }
@@ -204,11 +188,8 @@ final class BorderProber {
         place()
     }
 
-    // MARK: Drawing and ordering
-
     func place() {
         guard let target, !moving, let frame = AXWindow(element: target.element)?.frame else { return }
-        // AX frames are top-left global; Cocoa's are bottom-left.
         let cocoa = CGRect(x: frame.minX, y: Screens.primaryHeight - frame.maxY,
                            width: frame.width, height: frame.height)
         panel.setFrame(cocoa, display: false)
@@ -226,9 +207,6 @@ final class BorderProber {
         checkOrder()
     }
 
-    /// Where the outline stands in the window server's front-to-back list,
-    /// relative to its window. Only windows that overlap the target count as
-    /// "between": a menu bar extra across the screen does not cover anything.
     func checkOrder() {
         guard let target, !moving, panel.isVisible else { return }
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
@@ -266,8 +244,6 @@ final class BorderProber {
                 coveredBy["\(owner) layer \(layer)", default: 0] += 1
             }
         }
-        // Windows the outline draws OVER that are not its own window: the
-        // floating level's cost, and what ordering relative avoids.
         if floating {
             let over = list[(panelIndex + 1)..<targetIndex].filter { bounds($0)?.intersects(targetBounds) ?? false }
             for info in over {

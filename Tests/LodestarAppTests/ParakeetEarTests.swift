@@ -2,19 +2,13 @@ import XCTest
 import LodestarCore
 @testable import LodestarEars
 
-/// The Parakeet ear's arithmetic, without the weights: the vocabulary, the
-/// text, the words and their times, the windows a long hold is cut into,
-/// and how two windows are joined.
 final class ParakeetEarTests: XCTestCase {
-    /// A small vocabulary in Parakeet's shape: word-initial pieces carry ▁.
     private let vocabulary = ParakeetVocabulary([
         0: "▁the", 1: "▁cat", 2: "▁sat", 3: "▁on", 4: "▁mat", 5: ".", 6: "▁The",
         7: "▁ana", 8: "lyz", 9: "ing", 10: "▁dog", 11: "▁have", 12: "▁Have",
     ])
 
     private func text(_ tokens: [ParakeetToken]) -> String { vocabulary.text(tokens.map(\.id)) }
-
-    // MARK: - Vocabulary and text
 
     func testVocabularyReadsAnObjectOrAnArray() throws {
         let object = try ParakeetVocabulary(json: Data(#"{"0": "▁hi", "2": "."}"#.utf8))
@@ -32,8 +26,6 @@ final class ParakeetEarTests: XCTestCase {
         XCTAssertEqual(vocabulary.text([]), "")
         XCTAssertEqual(vocabulary.text([99, 1]), "cat", "an unknown id is skipped")
     }
-
-    // MARK: - Words and times
 
     func testATokenStartsAFrameEarlyAndEndsByItsDurationOrTheNext() {
         let tokens = [ParakeetToken(0, frame: 1, confidence: 0.9, duration: 2),
@@ -71,8 +63,6 @@ final class ParakeetEarTests: XCTestCase {
         XCTAssertEqual(ParakeetTiming.heard([], vocabulary: vocabulary), Heard(""))
     }
 
-    // MARK: - Windows
-
     func testTheWindowLayoutIsFluidAudiosV2Layout() {
         XCTAssertEqual(ParakeetSeams.chunkSamples, 238_080)
         XCTAssertEqual(ParakeetSeams.overlapSamples, 32_000)
@@ -96,10 +86,6 @@ final class ParakeetEarTests: XCTestCase {
         }
     }
 
-    // MARK: - Hearing the windows
-
-    /// Window decodes standing in for Core ML's: each blocks its thread for a
-    /// moment, as a prediction does, and says how many were under way.
     private final class Hearing: @unchecked Sendable {
         private let lock = NSLock()
         private var running = 0
@@ -108,8 +94,6 @@ final class ParakeetEarTests: XCTestCase {
         var peak: Int { lock.withLock { _peak } }
         var started: [Int] { lock.withLock { _started } }
 
-        /// The tokens a window would give: its own start frame, so the order
-        /// of the results says which window each came from.
         static func tokens(_ window: ParakeetSeams.Window) -> [ParakeetToken] {
             [ParakeetToken(window.start % 13, frame: window.start / ParakeetTiming.samplesPerFrame),
              ParakeetToken(window.end % 13, frame: window.end / ParakeetTiming.samplesPerFrame)]
@@ -123,9 +107,6 @@ final class ParakeetEarTests: XCTestCase {
         }
     }
 
-    /// Eight windows is two minutes of held phrase. They come back in the
-    /// windows' order and are what a serial decode of them is, whichever
-    /// finished first, and no more than the limit are under way at once.
     func testALongPhraseIsHeardAFewWindowsAtATimeAndComesBackInOrder() async throws {
         let windows = ParakeetSeams.windows(total: 8 * ParakeetSeams.windowSamples)
         XCTAssertGreaterThanOrEqual(windows.count, 8)
@@ -144,8 +125,6 @@ final class ParakeetEarTests: XCTestCase {
         XCTAssertEqual(hearing.peak, 1)
     }
 
-    /// A window that fails ends the hearing with its own error, as the task
-    /// group it replaces threw it, and the windows after it are not begun.
     func testAWindowThatFailsEndsTheHearingWithItsOwnError() async {
         struct Boom: Error, Equatable {}
         let windows = ParakeetSeams.windows(total: 10 * ParakeetSeams.windowSamples)
@@ -161,8 +140,6 @@ final class ParakeetEarTests: XCTestCase {
         }
         XCTAssertLessThan(hearing.started.count, windows.count - 1, "the rest were not all begun")
     }
-
-    // MARK: - Joining two windows
 
     func testTheOverlapIsHeardOnce() {
         let left = [0, 1, 2, 3, 0, 4].enumerated().map { ParakeetToken($1, frame: 100 + 2 * $0) }
@@ -181,7 +158,6 @@ final class ParakeetEarTests: XCTestCase {
     }
 
     func testAWordCutByTheLeftWindowsEdgeIsTakenWholeFromTheRight() {
-        // The left window heard "ana" at its edge; the right heard "analyzing".
         let left = [ParakeetToken(0, frame: 100), ParakeetToken(1, frame: 102), ParakeetToken(2, frame: 104),
                     ParakeetToken(7, frame: 106)]
         let right = [ParakeetToken(1, frame: 102), ParakeetToken(2, frame: 104), ParakeetToken(7, frame: 106),
@@ -195,7 +171,6 @@ final class ParakeetEarTests: XCTestCase {
         XCTAssertEqual(ParakeetSeams.caseVariants(vocabulary)[6], 0, "▁The joins ▁the")
         XCTAssertEqual(ParakeetSeams.caseVariants(vocabulary)[12], 11)
         XCTAssertNil(ParakeetSeams.caseVariants(vocabulary)[1])
-        // One window began a sentence where the other did not.
         let left = [1, 2, 3, 0, 4].enumerated().map { ParakeetToken($1, frame: 100 + 2 * $0) }
         let right = [2, 3, 6, 4, 10].enumerated().map { ParakeetToken($1, frame: 102 + 2 * $0) }
         let merged = ParakeetSeams.merge(left, right, spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary),
@@ -212,20 +187,15 @@ final class ParakeetEarTests: XCTestCase {
     func testACaseOnlyDuplicateAtASeamGoes() {
         let doubled = [ParakeetToken(11, frame: 10), ParakeetToken(12, frame: 12), ParakeetToken(10, frame: 14)]
         XCTAssertEqual(text(ParakeetSeams.collapseCaseDuplicates(doubled, vocabulary: vocabulary)), "have dog")
-        // After a sentence end the capital is real.
         let sentence = [ParakeetToken(11, frame: 10), ParakeetToken(5, frame: 11), ParakeetToken(12, frame: 12)]
         XCTAssertEqual(text(ParakeetSeams.collapseCaseDuplicates(sentence, vocabulary: vocabulary)), "have. Have")
-        // Seconds apart it is said twice.
         let apart = [ParakeetToken(11, frame: 10), ParakeetToken(12, frame: 80)]
         XCTAssertEqual(text(ParakeetSeams.collapseCaseDuplicates(apart, vocabulary: vocabulary)), "have Have")
     }
 
-    // MARK: - Gaps
-
     func testAGapWithSpeechInItIsProbedAndASilentOneIsNot() {
         let frame = ParakeetTiming.samplesPerFrame
         var samples = [Float](repeating: 0, count: 60 * frame)
-        // Speech-like sound from frame 2 to frame 38.
         for i in (2 * frame)..<(38 * frame) { samples[i] = 0.1 * sin(Float(i) * 0.05) }
         let tokens = [ParakeetToken(0, frame: 0, duration: 1), ParakeetToken(1, frame: 40)]
         let threshold = ParakeetSeams.speechThreshold(samples)
@@ -253,8 +223,6 @@ final class ParakeetEarTests: XCTestCase {
             spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary), vocabulary: vocabulary)
         XCTAssertEqual(text(midWord), "dog", "a splice starts on a word")
     }
-
-    // MARK: - The ear and its files
 
     func testTheFactoryNamesBothParakeets() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

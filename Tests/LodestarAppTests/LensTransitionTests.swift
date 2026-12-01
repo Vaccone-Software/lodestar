@@ -3,17 +3,10 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// One lens handing the keys to another, or to Keep, or to a chain: the
-/// one that ends must end whole, and the one that begins must stand whole.
-/// The real engine, the real select controller, the real scroller and the
-/// real strip, on the stage's window world; only the screen's reading is
-/// replaced, because a scenario has no screen.
 final class LensTransitionTests: XCTestCase {
     private final class MarkLens: EditorLens {
         var enabled = true
         var lensMarks: [EditorController.Mark]
-        /// Fixes that have started and not reported, the way an app that
-        /// takes typing reports late.
         var landing: [() -> Void] = []
         var deferred = false
         init(count: Int) {
@@ -35,21 +28,17 @@ final class LensTransitionTests: XCTestCase {
         }
         func ignore(_ mark: EditorController.Mark) { lensMarks.removeAll { $0 == mark } }
         func learn(_ mark: EditorController.Mark) { lensMarks.removeAll { $0 == mark } }
-        /// Fresh marks to letter, as the field has more to say after a fix.
         func refill(_ count: Int) {
             lensMarks = MarkLens(count: count).lensMarks
         }
     }
 
-    /// What reached the app, and the completions the app still owes.
     private final class App {
         var log: [(pid: pid_t, keys: [SelectController.HeldKey], paced: Bool)] = []
         var owed: [() -> Void] = []
         var keys: [SelectController.HeldKey] { log.flatMap(\.keys) }
     }
 
-    /// How many sessions' readings ran. A session that was ended before
-    /// its reading ran never counts.
     private final class Sensor {
         var runs = 0
     }
@@ -74,17 +63,12 @@ final class LensTransitionTests: XCTestCase {
         return (stage, lens, sensor)
     }
 
-    /// The readings are the session's work, which runs off the key that
-    /// opened it: wait for the count, then a few turns more, so a reading
-    /// run twice would show in the count held to exactly that after.
     private func reads(_ stage: Stage, _ sensor: Sensor, _ count: Int,
                        file: StaticString = #filePath, line: UInt = #line) {
         stage.pump(until: { sensor.runs >= count }, file: file, line: line)
         stage.settle(turns: Self.afterReading)
     }
 
-    /// Turns enough for a session's work to have read, had it read: the
-    /// work answers within two hops of the main queue.
     private static let afterReading = 20
 
     private func scrolls(_ stage: Stage) -> [ObservationEvent] {
@@ -101,10 +85,6 @@ final class LensTransitionTests: XCTestCase {
 
     private func state(_ stage: Stage) -> String { stage.engine.stateDescription }
 
-    // MARK: - One lens to another: the one that begins must stand
-
-    /// `lode /` with the editor's lens up. The new select session reads
-    /// the screen; the old lens's ending must not take that away.
     func testHintsToSelectLeavesASessionThatReads() {
         let (stage, lens, sensor) = rig()
         withExtendedLifetime(lens) {
@@ -120,7 +100,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// `lode ;` with select up.
     func testSelectToHintsLeavesASessionThatReads() {
         let (stage, lens, sensor) = rig()
         withExtendedLifetime(lens) {
@@ -136,8 +115,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// `lode ⇥` with the editor's lens up: the new lens wears its pill
-    /// and its chips.
     func testHintsToEditorLeavesALensThatIsDrawn() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -151,7 +128,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The aim band, then `lode /`: select begins and the aim band ends.
     func testScrollAimToSelectLeavesASessionThatReads() {
         let (stage, lens, sensor) = rig()
         withExtendedLifetime(lens) {
@@ -199,8 +175,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// Scroll straight to the editor's lens: the pill the lens showed is
-    /// not the one scroll's ending takes down.
     func testScrollToEditorLeavesALensThatIsDrawn() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -238,9 +212,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// `lode `` inside scroll ends the session it is in and begins another.
-    /// The one it ends keeps the counts it earned; the one it begins is
-    /// recorded when it ends in its turn.
     func testBacktickInScrollRecordsTheSessionItEndsAndTheOneItBegins() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -258,7 +229,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// A lens that is refused starts nothing: no door taken, no verb counted.
     func testARefusedEditorEntryTouchesNothing() {
         let (stage, lens, _) = rig(marks: 0)
         withExtendedLifetime(lens) {
@@ -272,8 +242,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The guide scroll shows names the app the session reads: the session
-    /// has started by the time the guide is drawn.
     func testScrollsPillNamesTheAppItReads() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -282,8 +250,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The session `lode backtick` begins finds its panes, as one begun
-    /// from idle does.
     func testAToggledScrollSessionDiscoversItsPanes() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -295,8 +261,6 @@ final class LensTransitionTests: XCTestCase {
             XCTAssertGreaterThan(discovered, 0, "discovery of the new session was not cut off by the old one's exit")
         }
     }
-
-    // MARK: - Keep from a lens or a chain: the lens or chain ends first
 
     func testKeepFromScrollEndsScroll() {
         let (stage, lens, _) = rig()
@@ -371,8 +335,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// A chain Keep ends is an abandoned chain in the record, as one the
-    /// escape key ends.
     func testKeepFromAChainRecordsTheAbandon() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -388,8 +350,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// With nothing to paste Keep does not open, and whatever stood stays
-    /// exactly as it was.
     func testKeepWithNothingToPasteLeavesScrollAlone() {
         let (stage, lens, _) = rig()
         withExtendedLifetime(lens) {
@@ -426,10 +386,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    // MARK: - Typing held during a fix
-
-    /// A fix that lands late, in an app that takes typing; the typing the
-    /// hand does meanwhile is `typed`.
     private func holding(_ stage: Stage, _ lens: MarkLens, _ app: App, typed: [String] = ["h", "i"]) throws {
         lens.deferred = true
         stage.engine.select.holdsFix = { _ in true }
@@ -443,9 +399,6 @@ final class LensTransitionTests: XCTestCase {
         XCTAssertTrue(app.keys.isEmpty, "held while the fix lands")
     }
 
-    /// Esc while the fix lands: the hold goes on by itself. The keys wait
-    /// for the fix (a character before it would replace the word still
-    /// selected), then go in once.
     func testEscapeDuringALandingFixStillPutsTheTypingIn() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -476,8 +429,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The keys belong to the app the fix landed in, whichever window a
-    /// new session has since read.
     func testADetachedHoldPutsItsKeysInTheAppItWasMadeFor() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -496,7 +447,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// A fix that never reports: the limit lifts a detached hold too.
     func testADetachedHoldIsLiftedByTheLimitToo() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -511,8 +461,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// A new select session starts while the old fix is landing: the keys
-    /// go in after the landing, once, and the session stands.
     func testANewSessionDoesNotFlushOrDropADetachedHold() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -532,8 +480,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The old lens's last replay is still on the accessibility queue when
-    /// a new lens begins; its completion arrives into the new session.
     func testAnOldReplayCompletingDoesNotEndANewerLens() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -553,8 +499,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// A detached hold that kept nothing is not a reason to end, or to
-    /// touch, anything.
     func testADetachedHoldThatKeptNothingLeavesNothingBehind() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -571,8 +515,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The next session starts free of the hold the last one left: a key
-    /// it does not own is not kept for the old fix.
     func testANewSessionDoesNotInheritTheLastHold() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -591,7 +533,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// The new session's own hold is independent of the detached one.
     func testANewSessionsOwnHoldIsIndependentOfTheDetachedOne() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()
@@ -614,8 +555,6 @@ final class LensTransitionTests: XCTestCase {
         }
     }
 
-    /// Typing that is not typing ends a live hold at once: what was typed
-    /// goes in first, and the hold does not put it in again.
     func testANonTypingKeyEndsALiveHoldAndTheTypingGoesInFirst() throws {
         let (stage, lens, _) = rig(marks: 1)
         let app = App()

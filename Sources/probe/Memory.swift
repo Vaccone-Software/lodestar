@@ -7,27 +7,6 @@ import Stoic
 import StoicTime
 import Synchronization
 
-/// `probe memory-seed`, `memory-rollup` and `memory-coach`: what the three
-/// launch-time readers of the logbook cost in memory, measured in a process of this
-/// command's own.
-///
-/// The peak a process has reached is one number for the process's life, and
-/// a test process has run a hundred other tests before it gets to ask. So
-/// this is a process of its own, and the synthetic logbook it reads is
-/// written by another (`memory-prepare`, a child of this one: sealed under a
-/// key that lives in memory and is handed over in the folder both remove),
-/// because writing a logbook leaves the heap holding what it freed and that
-/// would hide what the reader then allocates. It takes the footprint, starts
-/// the peak over, runs the reader, and says both: `baseline` and `peak`, in
-/// bytes, and what is left after.
-///
-///   probe memory-seed   --events 220000   the prewarmer's boot seed: ninety days of focus
-///   probe memory-rollup --events 350000   the monthly roll: thirteen months, both logs, rotated
-///   probe memory-coach  --events 220000   the coach's refresh: ninety days of whole events, held
-///   --legacy                              the whole-read path both used to take, to compare
-///
-/// The last line of standard output is `RESULT {json}`; progress goes to
-/// standard error.
 func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
     var events = rollup ? 350_000 : 220_000
     var legacy = false
@@ -58,7 +37,7 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
         }
     }
     defer { removeScratch() }
-    // `exit` runs no `defer`, so a failure takes the folder with it first.
+    // exit runs no defer, so a failure removes the folder first.
     func fail(_ why: String) -> Never {
         fputs("probe: \(why)\n", stderr)
         removeScratch()
@@ -70,14 +49,10 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
         fail("could not make \(directory.path): \(error)")
     }
 
-    // A year and a month for the roll, which has months to roll; eighty days
-    // for the seed, which reads a ninety-day window. Both rotated, as the app
-    // leaves a ring at launch: closed months in shards, the open month live.
     let writer = Command((Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).path,
                          ["memory-prepare", "--dir", directory.path, "--events", "\(events)",
                           "--span-days", rollup ? "395" : "80", "--rotate"] + (rollup ? ["--health"] : []),
                          environment: Programs.environment, output: .inherit, errors: .inherit)
-    // A writer that has not finished in half an hour never will.
     let written: ProcessResult
     switch Programs.runBlocking(writer, timeout: .seconds(1800)) {
     case .success(let result): written = result
@@ -99,7 +74,6 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
     var detail = ""
     var held: [ObservationEvent] = []
     if coach {
-        // CoachController's refresh: the last ninety days of the ring as events, all of them held.
         held = store.log.snapshot(days: EventLog.advisorWindowDays)
         detail = "\"held\":\(held.count)"
     } else if rollup {
@@ -134,8 +108,6 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
           + "\"stride\":\(MemoryLayout<ObservationEvent>.stride),\(detail)}")
 }
 
-/// `probe memory-prepare --dir D --events N --span-days S [--rotate] [--health]`: the
-/// writer `memory-seed` and `memory-rollup` start. Not for a person.
 func runMemoryPrepare(_ args: inout [String]) {
     var directory: URL?
     var events = 0
@@ -170,8 +142,6 @@ func runMemoryPrepare(_ args: inout [String]) {
 }
 
 enum MemoryProbe {
-    /// The synthetic key, handed from the writer to the reader as the one
-    /// file of the scratch folder that is not the logbook's.
     static func writeKey(_ custody: InMemoryKeyCustody, in directory: URL) {
         var items: [String: String] = [:]
         for name in custody.names {
@@ -195,9 +165,6 @@ enum MemoryProbe {
         }
     }
 
-    /// The footprint now, and the highest it has been since `restartPeak`
-    /// (since launch when the system will not restart it), in bytes: the
-    /// number Activity Monitor calls Memory, not the resident size.
     static func footprint() -> (current: UInt64, peak: UInt64) {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
@@ -211,8 +178,7 @@ enum MemoryProbe {
 
     private static let peakRestarted = Mutex(false)
 
-    /// Start the peak over from the footprint as it is: `proc_reset_footprint_interval`,
-    /// which libproc exports and its header does not.
+    // proc_reset_footprint_interval is exported by libproc but not declared in its header.
     static func restartPeak() {
         typealias Reset = @convention(c) (Int32) -> Int32
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_reset_footprint_interval") else { return }
@@ -220,17 +186,10 @@ enum MemoryProbe {
         peakRestarted.withLock { $0 = reset }
     }
 
-    /// Hand back what the writing freed: a freed block stays in the footprint
-    /// until the allocator is asked to give it up.
     static func letGo() {
         for _ in 0..<3 { malloc_zone_pressure_relief(nil, 0) }
     }
 
-    /// `events` events spread over the last `spanDays`, oldest first, in
-    /// batches, so that what writing holds is a batch. Two in five are focus
-    /// events, and the rest are pulses in the health record when `health`
-    /// (the whole record, as the roll reads it) and chains in the logbook
-    /// when not (the coach's ring, as the prewarmer reads it).
     static func write(events: Int, spanDays: Double, now: Date, store: ObservationStore, health: Bool) {
         let apps = ["Brave Browser", "T3 Code (Beta)", "Rex Beta", "Claude", "Finder", "Mail", "Messages", "Notes"]
         let span = spanDays * 86_400

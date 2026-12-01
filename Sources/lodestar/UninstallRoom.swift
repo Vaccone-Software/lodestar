@@ -1,24 +1,14 @@
 import AppKit
 import LodestarCore
 
-/// Uninstall, asked in Lodestar's own glass: the plan shown whole before
-/// anything is touched, a switch for whether everything Lodestar has kept
-/// goes too, and the room's actions as its keys. It replaced the system's
-/// alert, the last bezel, checkbox and system button left in the app.
-///
-/// `⌘⏎` uninstalls: a deliberate chord, never a stray return. `esc` leaves.
-/// `R` turns the switch, and the plan above it changes to say so.
 final class UninstallRoom: NSObject {
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let root = NSView()
-    /// Settings' own switch, not the system's checkbox.
     private let everything = AccentSwitch(frame: .zero)
 
-    /// The plan for a choice; the tests point it at a scratch world.
     var plan: (Bool) -> UninstallPlan = { UninstallPlan.live(purge: $0) }
-    /// What runs on `⌘⏎`, with the switch's answer.
     var onUninstall: ((Bool) -> Void)?
 
     private static let width: CGFloat = 480
@@ -68,8 +58,6 @@ final class UninstallRoom: NSObject {
         onUninstall?(purge)
     }
 
-    // MARK: - Keys
-
     private func key(_ event: NSEvent) -> Bool {
         let command = event.modifierFlags.contains(.command)
         switch Keys.name(for: Int64(event.keyCode)) {
@@ -86,8 +74,6 @@ final class UninstallRoom: NSObject {
             return false
         }
     }
-
-    // MARK: - Drawing
 
     private func render() {
         for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
@@ -169,12 +155,9 @@ final class UninstallRoom: NSObject {
         return field
     }
 
-    // MARK: - Tests
-
     #if DEBUG
     func pressToggle() { toggle() }
     func pressUninstall() { confirm() }
-    /// The lines the plan shows, as drawn.
     var shownLines: [String] {
         (root.subviews.first { $0 is NSStackView } as? NSStackView)?.arrangedSubviews
             .compactMap { ($0 as? NSTextField)?.stringValue } ?? []

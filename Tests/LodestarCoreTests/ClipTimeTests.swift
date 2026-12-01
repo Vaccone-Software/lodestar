@@ -1,13 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// A clip that is only a timestamp is read as the moment it names: how long
-/// ago as it is felt, your clock, and the other zones. The value itself is
-/// untouched.
 final class ClipTimeTests: XCTestCase {
     private let newYork = TimeZone(identifier: "America/New_York")!
     private let english = Locale(identifier: "en_US")
-    /// 2026-09-25 13:14:17 UTC.
     private let moment = Date(timeIntervalSince1970: 1_790_342_057)
 
     func testUnixTimeInEveryUnit() {
@@ -41,8 +37,6 @@ final class ClipTimeTests: XCTestCase {
 
     private func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: " ") }
 
-    /// Your zone and UTC are the reading (0.57): the list of other zones a
-    /// person kept retired.
     func testTheNoteIsTheFeltTimeYourClockAndUTC() throws {
         let time = try XCTUnwrap(ClipTime.parse("1790342057"))
         let note = time.note(local: newYork, now: moment.addingTimeInterval(4 * 3600), locale: english)
@@ -85,7 +79,6 @@ final class ClipTimeTests: XCTestCase {
         XCTAssertEqual(note.voice, "This Monday")
     }
 
-    /// Now is Friday, 9:14 in the morning, in New York.
     func testTheTimeAsItIsFelt() {
         func felt(_ seconds: TimeInterval) -> String {
             ClipTime(date: moment.addingTimeInterval(seconds), kind: .unix(.seconds))
@@ -124,7 +117,6 @@ final class ClipTimeTests: XCTestCase {
         XCTAssertEqual(felt(7), "A week from today")
     }
 
-    /// A card too narrow for the weekday gets the date and time without it.
     func testTheCompactLineLeavesTheWeekdayOut() {
         let time = ClipTime.parse("1000000000")!
         let utc = TimeZone(identifier: "UTC")!

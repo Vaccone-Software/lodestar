@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The click door's chips are spent once. The harvest answers twice — the
-/// chips, then the owners its walk found past them — and words can land
-/// between the two; none of that may move a chip under a hand that has
-/// begun to read them, or a capital fires a different target.
 final class ClickDoorChipsTests: XCTestCase {
     private var stage: Stage!
     private var answer: (([HintTargets.Target]) -> Void)?
@@ -37,11 +33,6 @@ final class ClickDoorChipsTests: XCTestCase {
                                              stage.engine.select.entryLabeled.map(\.frame)))
     }
 
-    /// Spin the main run loop until `condition` holds. The chips are spent
-    /// by the door's own timer, and a loaded runner fires it late: a fixed
-    /// wait 200 ms past it saw no chips on CI (5e37043d, a 695 s run) and
-    /// the empty labels ended the process. The minute is a hang guard and
-    /// no bound on how long the door may take.
     private func settle(_ what: String, file: StaticString = #filePath, line: UInt = #line,
                         until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(60)
@@ -51,10 +42,6 @@ final class ClickDoorChipsTests: XCTestCase {
         }
     }
 
-    /// A full harvest: a role-named button first, then pressables found
-    /// by their action. No words yet, so the chips are spent when the wait
-    /// for them runs out; then a word lands on the button, and the walk's
-    /// second answer brings an owner. The chips stand as they were.
     func testTheSecondAnswerAndLateWordsNeverMoveAChip() throws {
         let capacity = HintLabels.capacity(alphabet: stage.engine.select.letters)
         let button = CGRect(x: 10, y: 10, width: 120, height: 30)
@@ -64,7 +51,6 @@ final class ClickDoorChipsTests: XCTestCase {
                                        width: 60, height: 30), viaAction: true))
         }
         XCTAssertTrue(stage.engine.select.enter(door: .click))
-        // The tree is asked by the session's work, off the key that opened it.
         settle("the door asked the tree") { answer != nil }
         let deliver = try XCTUnwrap(answer, "the door asked the tree")
         deliver(first)

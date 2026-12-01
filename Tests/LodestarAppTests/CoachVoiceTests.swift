@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Lodestar speaking: the chip is a sentence in the voice with the
-/// measurements beneath, and a decline is answered in the voice too.
 final class CoachVoiceTests: XCTestCase {
     func testTheChipIsASentenceInTheVoice() {
         let stage = Stage()
@@ -38,9 +36,6 @@ final class CoachVoiceTests: XCTestCase {
         XCTAssertNil(Coach.Keymap.parse("meetings at the door"))
     }
 
-    /// The voice was the system serif until 21 October 2026 (design/02-type.md):
-    /// it is the sans now, at the size Settings speaks in, and the coach's
-    /// line is the same voice at the body's size.
     func testTheVoiceIsTheSystemSansLikeEverythingElse() {
         XCTAssertEqual(BarTheme.Role.voice.size, BarTheme.Scale.title, "the size Settings speaks in")
         XCTAssertEqual(BarTheme.Role.quietVoice.size, BarTheme.Scale.body, "the coach's line, a size down")

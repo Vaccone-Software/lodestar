@@ -1,100 +1,9 @@
 #!/bin/bash
-# The weekly desk lanes: what scripts/test.sh and CI cannot run, run once a
-# week on the desk while it is idle, each with a dated report. Three lanes:
-#
-#   tsan      the Core suite, and the App classes that touch threads, under
-#             Thread Sanitizer (a separate build in .build-tsan). A test that
-#             passes can still be a race; TSan reports it. The races are
-#             listed, deduplicated by their top frame.
-#   coverage  the whole suite once with coverage on (.build-cov), and a report:
-#             every file's lines, then the areas the review names (taps, the
-#             updater, sealed storage, deletion paths, migrations) with their
-#             uncovered lines and the functions never called. A report, not a
-#             gate: nothing here fails for a number.
-#   live      every test Tests/allowed-skips.txt lets skip everywhere (`any`),
-#             with the environment each one decides on, then the timing lane
-#             (the `ci` tests that are about real time, run on a quiet desk),
-#             then the dictation evaluation. A test that cannot run says why
-#             ("not run: <why>") instead of passing by skipping.
-#
-#   scripts/desk-lanes.sh all                 the three, in that order
-#   scripts/desk-lanes.sh tsan                one lane (any number may be named)
-#   scripts/desk-lanes.sh summary             only the summary of today's folder
-#   DESK_LANES_TSAN_APP=all scripts/desk-lanes.sh tsan
-#                                             the whole App bundle under TSan, not
-#                                             the classes below (not tried: see
-#                                             "What TSan can run")
-#   DESK_LANES_COVERAGE_FILTER=LodestarCoreTests scripts/desk-lanes.sh coverage
-#                                             coverage of a part, to try the lane
-#                                             (the whole suite takes about 40 min
-#                                             under coverage; the report says it
-#                                             is a part)
-#   DESK_LANES_DOWNLOAD=1 scripts/desk-lanes.sh live
-#                                             also the 3.6 GB model download test
-#   FORCE=1                                   run the focus-taking live tests
-#                                             without waiting for an idle keyboard
-#
-# Exit status: 0 when every lane that ran passed; 1 when one failed (a race, a
-# failing test, a build that broke, a lane whose own recipe went stale).
-#
-# What it takes. It takes the screen (the suite puts windows up, the
-# conformance and window tests drive TextEdit, Brave and real windows), it
-# plays and listens, and it holds several cores for about half an hour. Run it
-# when the desk is idle, never in working hours; the live tests that move
-# focus run only when the keyboard has been idle for 5 s, and say so when it
-# was not. The Mac must be awake, logged in and unlocked.
-#
-# Where the reports go. ~/Library/Logs/Lodestar/desk-lanes/<date>/, not
-# anything under ~/.local/share/lodestar (that is Lodestar's sealed data, which
-# nothing here reads: the tests run in a home of their own). Per lane:
-#   summary.txt            the one-screen summary, with the guard (below)
-#   <lane>.txt             the lane's report (races, coverage tables, live table)
-#   <lane>.status          ok | failed | not run, seconds, a note
-#   <lane>.results.tsv     one row per test or race: name, pass|fail|not run, note
-#   logs/                  raw build and test logs; coverage never leaves the
-#                          profile data in .build-cov
-# Scratch (the dictation evaluation's synthesized audio, 50 MB) is in
-# ~/Library/Caches/Lodestar/desk-lanes, and is made afresh each run.
-#
-# The guard. A name that fails in a lane's results and failed in the same
-# lane's previous run, and the one before, back to the first, is said in the
-# summary to be "failing since <date>: fix or delete". A run where it passed
-# ends the chain; a run where it was not run (no microphone, no Accessibility)
-# is passed over. This is the whole policy: a live test that fails for two
-# weeks gets fixed or deleted. Nothing retries, nothing is skipped to get a
-# green lane.
-#
-# What TSan can run. Core: all of it, and it is quick (3 min). App: the build
-# works and the tests run under it (it found MainThreadWatchdog's race on the
-# first try), but only a list of thread-touching classes was tried (a hundred
-# tests, under a minute): the watchdog, the health monitor's lock and stress tests, the taps'
-# recovery, the sealed clipboard store, the feedback outbox, the model and
-# speech and update deadlines. The rest of the App bundle is windows,
-# AppKit and MLX; whether all of it survives the sanitizer was not tried, so
-# it is behind DESK_LANES_TSAN_APP=all and not on by default. The timing lane's
-# tests run too (the race in MainThreadWatchdog is in one), but a real-time
-# bound cannot hold under a sanitizer's slowdown (the clipboard search took
-# 8.5 s against its 6 s), so a timing test that fails is set aside as "not
-# run", never counted as a failure; a race in it still is.
-#
-# Schedule it. Nothing installs this: the repository holds a template, and the
-# schedule is yours to approve. The template is
-# scripts/com.vaccone.lodestar.desk-lanes.plist (Sundays at 03:00):
-#
-#   cp scripts/com.vaccone.lodestar.desk-lanes.plist ~/Library/LaunchAgents/
-#   (edit the two paths in it, then)
-#   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vaccone.lodestar.desk-lanes.plist
-#
-# Remove it:
-#
-#   launchctl bootout gui/$(id -u)/com.vaccone.lodestar.desk-lanes
-#   rm ~/Library/LaunchAgents/com.vaccone.lodestar.desk-lanes.plist
-#
-# A launchd job has no Accessibility, Microphone or Screen Recording grant of
-# its own (the grant belongs to the program that asks, here /bin/bash and
-# xctest), so under launchd the live tests that need Accessibility say "not
-# run: not trusted for accessibility". To give them the grant, start the script
-# from an app that has it: the plist's comment shows how (Terminal opens it).
+# scripts/desk-lanes.sh all | tsan | coverage | live | summary
+# DESK_LANES_TSAN_APP=all scripts/desk-lanes.sh tsan
+# DESK_LANES_COVERAGE_FILTER=LodestarCoreTests scripts/desk-lanes.sh coverage
+# DESK_LANES_DOWNLOAD=1 scripts/desk-lanes.sh live
+# FORCE=1 scripts/desk-lanes.sh live
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -107,15 +16,10 @@ REPORTS=${DESK_LANES_REPORTS:-$HOME/Library/Logs/Lodestar/desk-lanes}
 SCRATCH=${DESK_LANES_SCRATCH:-$HOME/Library/Caches/Lodestar/desk-lanes}
 DIR=$REPORTS/$DATE
 
-# A TSan test run that has not written a line in this long is stuck (a
-# deadlock, a wait that never ends): its stack is sampled and it is stopped,
-# as test.sh does. The live tests are given longer: a model load and a
-# minute of measuring are silent.
 TSAN_STALL=${DESK_LANES_TSAN_STALL:-900}
 COVERAGE_STALL=${DESK_LANES_COVERAGE_STALL:-600}
 LIVE_STALL=${DESK_LANES_LIVE_STALL:-1800}
 
-# The App classes that touch threads, run under TSan (see the header).
 TSAN_APP_CLASSES=(
     HealthMonitorLockTests HealthMonitorStressTests MainThreadWatchdogTests EditorStallTests
     ClipboardStoreSealedTests FeedbackOutboxTests EditorModelDeadlineTests
@@ -135,8 +39,6 @@ done
 
 mkdir -p "$DIR/logs" "$SCRATCH"
 
-# One run at a time: the night job and a hand-started run would fight over
-# the same build folders and the same windows.
 LOCK=$SCRATCH/running.lock
 if [ "${lanes[0]}" != summary ]; then
     if ! mkdir "$LOCK" 2>/dev/null; then
@@ -152,9 +54,6 @@ if [ "${lanes[0]}" != summary ]; then
 fi
 
 # ---------------------------------------------------------------- helpers ----
-# run_watched LOG STALL COMMAND...: the command's output goes to LOG. A log
-# untouched for STALL seconds is a command stuck inside something: its stack is
-# sampled to LOG.hang.txt, and it is stopped (status 124).
 run_watched() {
     local log=$1 stall=$2
     shift 2
@@ -178,8 +77,6 @@ run_watched() {
     wait "$pid"
 }
 
-# The lane's files for today are made afresh; a lane run twice in a day keeps
-# only its last.
 begin_lane() {
     lane=$1
     lane_started=$(date +%s)
@@ -188,7 +85,6 @@ begin_lane() {
     echo "→ $lane"
 }
 
-# finish_lane STATE NOTE: ok | failed | not run, and the line that says why.
 finish_lane() {
     printf '%s\t%s\t%s\n' "$1" "$(( $(date +%s) - lane_started ))" "$2" > "$DIR/$lane.status"
     echo "  $lane: $1: $2"
@@ -196,23 +92,18 @@ finish_lane() {
     return 0
 }
 
-# result NAME pass|fail|not run NOTE: one row of the lane's results.
 result() {
     printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$DIR/$lane.results.tsv"
 }
 
-# The first error a build log has, for a one-line note.
 first_error() {
     grep -E "error:" "$1" | grep -v "^warning" | head -1 | cut -c1-200
 }
 
-# Seconds since the keyboard or mouse was last touched.
 idle_seconds() {
     ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'
 }
 
-# The test bundles of a build whose bin path is $1. Xcode 27's SwiftPM has one
-# per test target; an older one has a single package bundle (test.sh's rule).
 find_bundles() {
     APP_BUNDLE="$1/LodestarAppTests.xctest"
     CORE_BUNDLE="$1/LodestarCoreTests.xctest"
@@ -238,17 +129,11 @@ lane_tsan() {
         finish_lane failed "no test bundles in $bin"
         return
     fi
-    # A clean result is only worth something if the sanitizer is in the
-    # process: the bundle must link its runtime.
     if ! otool -L "$CORE_BUNDLE/Contents/MacOS/"* 2>/dev/null | grep -q "libclang_rt.tsan"; then
         finish_lane failed "the Core bundle does not link the thread sanitizer, so a result means nothing"
         return
     fi
 
-    # The timing lane's tests are about real time, which TSan's slowdown breaks
-    # (the clipboard search took 8.5 s against its 6 s). They still run, because
-    # the real thread in them is what a race needs: a race in one is reported
-    # like any other, and only the failed bound is set aside (below).
     local filters=() rule class
     filters+=(--filter 'LodestarCoreTests\.')
     local app_note="App: ${#TSAN_APP_CLASSES[@]} thread-touching classes"
@@ -269,9 +154,6 @@ lane_tsan() {
         result "tsan run" fail "no output for ${TSAN_STALL} s, stack in logs/tsan-tests.log.hang.txt"
     fi
 
-    # The races, and the tests. A race does not fail the test it happens in
-    # (the run's exit status is TSan's 66, not a test failure), so both are read
-    # from the log.
     local races_out=$DIR/logs/tsan-races.txt
     "${HELPER[@]}" races --root "$ROOT" --results "$DIR/tsan.results.tsv" "$tests_log" > "$races_out"
     local unique total
@@ -288,7 +170,6 @@ lane_tsan() {
         fi
     done <<<"$timing_rules"
     local ran failed
-    # test classes of the list that ran nothing (renamed or deleted)
     if [ "${DESK_LANES_TSAN_APP:-}" != all ]; then
         for class in "${TSAN_APP_CLASSES[@]}"; do
             grep -q "Test Suite '$class' started" "$tests_log" \
@@ -297,7 +178,6 @@ lane_tsan() {
     fi
     ran=$(grep -v "^tsan " "$DIR/tsan.results.tsv" | grep -cE "${TAB}(pass|fail)${TAB}")
     failed=$(grep -v "^tsan " "$DIR/tsan.results.tsv" | grep -cE "${TAB}fail${TAB}")
-    # the run itself (stalled) or the class list (a name that ran nothing)
     local broken
     broken=$(grep -E "^tsan (run|list)" "$DIR/tsan.results.tsv" | grep -cE "${TAB}fail${TAB}")
 
@@ -340,9 +220,6 @@ lane_coverage() {
         finish_lane failed "the tests do not build for coverage: $(first_error "$log")"
         return
     fi
-    # One serial `swift test`: the shards test.sh runs would each write their
-    # own profile, and this lane is not in a hurry. Raw profiles of an earlier
-    # run are cleared so the report is this run's.
     find "$scratch" -name "*.profraw" -delete 2>/dev/null
     rm -f "$scratch"/*/debug/codecov/default.profdata "$scratch"/out/Products/Debug/codecov/default.profdata 2>/dev/null
     local tests_log=$DIR/logs/coverage-tests.log status
@@ -387,8 +264,6 @@ lane_coverage() {
     fi
     local headline
     headline=$(head -1 "$DIR/coverage.txt" | sed -E 's/^Coverage of Sources\/ by the whole suite: //; s/\. A report.*//')$partial
-    # Test failures are the other lanes' business as much as this one's, but a
-    # suite that failed while being measured is a measure of a part: say so.
     if [ "$failed" -gt 0 ]; then
         finish_lane failed "$headline; $failed of $ran tests failed in this run (coverage.results.tsv)"
     elif [ "$ran" -eq 0 ]; then
@@ -399,14 +274,6 @@ lane_coverage() {
 }
 
 # ------------------------------------------------------------------- live ----
-# One row per live test: where it lives, what it is, what the test decides on,
-# and what it needs of the desk. The lane runs every `any` rule in
-# Tests/allowed-skips.txt, and fails when a rule has no row here (a new live
-# test that nothing would run) or a row names a test that is gone.
-#   bundle | Class[/test] | environment | needs
-#   needs: idle (it moves focus: wait for a quiet keyboard), model (the
-#   Standard model in the Hugging Face cache), person (someone must speak),
-#   download (3.6 GB), qwen (a Qwen3-ASR folder)
 live_recipes() {
     cat <<'RECIPES'
 core|WindowModelLiveTests|LODESTAR_LIVE_MODEL=1|idle
@@ -424,12 +291,8 @@ app|QwenEarTests/testTokenizerFromTheFolderMatchesTransformers|QWEN_ASR_FOLDER=@
 RECIPES
 }
 
-# The test list says these `any` entries are not checks to run: the gallery is
-# drawn for a person to look at (scripts/render-gallery.sh).
 LIVE_NOT_CHECKS="RenderGalleryTests"
 
-# The pinned Standard model, in the Hugging Face cache where a test run (which
-# has a home of its own) looks for it.
 standard_model_here() {
     local pin repo revision
     pin=$("${HELPER[@]}" pin Sources/lodestar/EditorDownload.swift standard) || return 2
@@ -445,13 +308,10 @@ qwen_folder_here() {
     [ -n "$found" ] && echo "$found"
 }
 
-# bundle_of CLASS: core or app, by where the class is declared.
 bundle_of() {
     if grep -rqE "class $1\b" Tests/LodestarCoreTests; then echo core; else echo app; fi
 }
 
-# run_xctest BUNDLE TARGET ENV...: one xctest process for a class or a test, its
-# rows into the results. Returns 0 if the process ran, whatever the tests said.
 run_xctest() {
     local which=$1 target=$2
     shift 2
@@ -486,7 +346,6 @@ lane_live() {
     fi
 
     local row which target envs needs class idle
-    # --- the live tests
     while IFS='|' read -r which target envs needs; do
         [ -z "$which" ] && continue
         class=${target%%/*}
@@ -525,7 +384,6 @@ lane_live() {
         run_xctest "$which" "$target" $envs
     done < <(live_recipes)
 
-    # --- the allowlist's `any` rules, each with a row (or not a check)
     local rule covered
     while read -r rule; do
         [ -z "$rule" ] && continue
@@ -538,8 +396,6 @@ lane_live() {
         [ "$covered" -eq 0 ] && result "recipe: $rule" fail "an \`any\` rule in $ALLOW that this lane has no row for: add one to live_recipes in scripts/desk-lanes.sh (or to LIVE_NOT_CHECKS)"
     done < <("${HELPER[@]}" any "$ALLOW")
 
-    # --- the timing lane: real-time properties, on a desk that has just been
-    # quiet. Each is one process, so a slow one cannot bleed into the next.
     local timing_rules
     timing_rules=$("${HELPER[@]}" timing "$ALLOW")
     if [ -z "$timing_rules" ]; then
@@ -552,11 +408,9 @@ lane_live() {
         run_xctest "$(bundle_of "$class")" "$class/${rule#*.}"
     done <<<"$timing_rules"
 
-    # --- the dictation evaluation
     echo "  dictation evaluation"
     dictation_eval "$bin"
 
-    # --- the report
     {
         echo "Live tests, $DATE"
         echo ""
@@ -578,12 +432,6 @@ lane_live() {
     fi
 }
 
-# The dictation evaluation (scripts/dictation-eval): macOS `say` speaks the
-# corpus in six voices, `probe dictation` transcribes it with the draft's own
-# recognizer and settles it with the draft's own pipeline, and score.py scores
-# it. It writes into its own folder, so it runs in a copy in the scratch
-# folder. The synthetic set only: the human clips are fetched from the network
-# (fetch_human.py), which this lane does not do.
 dictation_eval() {
     local work=$SCRATCH/dictation-eval probe=$1/probe
     rm -rf "$work"
@@ -639,7 +487,5 @@ done
 echo ""
 "${HELPER[@]}" summary "$REPORTS" "$DATE" | tee "$DIR/summary.txt"
 summary_status=${PIPESTATUS[0]}
-# Asked only for the summary, the exit status is the summary's: 1 when a lane
-# of the day failed.
 [ "${lanes[*]}" = summary ] && overall=$summary_status
 exit "$overall"

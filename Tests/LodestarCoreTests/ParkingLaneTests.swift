@@ -2,11 +2,7 @@ import ApplicationServices
 import XCTest
 @testable import LodestarCore
 
-/// Parks and unparks on the move lane: the accessibility write leaves
-/// the gesture, the bookkeeping does not, and a refusal that comes back
-/// later undoes exactly the bookkeeping it belongs to.
 final class ParkingLaneTests: XCTestCase {
-    // Unchecked: the lane writes it under `lock`, and the tests read it after the lane drains.
     private final class Mover: WindowMoving, @unchecked Sendable {
         var positions: [(id: CGWindowID, point: CGPoint)] = []
         var frames: [(id: CGWindowID, frame: CGRect)] = []

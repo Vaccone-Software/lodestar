@@ -1,8 +1,5 @@
 import Foundation
 
-/// The numerical floor the models stand on. Small, closed-form, dependency
-/// free — everything here fits in a screen and is exact enough for data
-/// measured in hundreds of samples.
 public enum Maths {
     public static func mean(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
@@ -19,19 +16,13 @@ public enum Maths {
         Observations.median(values)
     }
 
-    /// Standard normal CDF via the erf the C library already ships.
     public static func normalCDF(_ z: Double) -> Double {
         0.5 * (1 + erf(z / 2.0.squareRoot()))
     }
 
-    /// Ordinary least squares by normal equations with Gaussian
-    /// elimination. Fine at the sizes used here (a handful of predictors);
-    /// returns nil when the system is singular, which callers must treat
-    /// as "not enough variation to say".
     public static func ols(rows: [[Double]], y: [Double]) -> [Double]? {
         guard !rows.isEmpty, rows.count == y.count, let k = rows.first?.count, k > 0,
               rows.allSatisfy({ $0.count == k }), rows.count > k else { return nil }
-        // XtX and Xty.
         var xtx = Array(repeating: Array(repeating: 0.0, count: k), count: k)
         var xty = Array(repeating: 0.0, count: k)
         for (row, target) in zip(rows, y) {
@@ -44,11 +35,6 @@ public enum Maths {
         return solve(xtx, xty)
     }
 
-    /// Ridge regression: OLS with a small penalty on the coefficients, so
-    /// a collinear or degenerate design — a graph whose chains all share
-    /// one digraph shape, which real configs produce constantly — still
-    /// yields well-defined *predictions*. The penalty is tiny; it exists
-    /// to break ties, not to shrink anything that has data behind it.
     public static func ridge(rows: [[Double]], y: [Double], lambda: Double = 0.01)
         -> [Double]? {
         guard !rows.isEmpty, rows.count == y.count, let k = rows.first?.count, k > 0,
@@ -68,9 +54,6 @@ public enum Maths {
         return solve(xtx, xty)
     }
 
-    /// Exact binomial upper tail: P(X ≥ k | n, p), in log space so a few
-    /// hundred trials cannot overflow. The honest p-value for "this letter
-    /// keeps being the wrong one" and "this host keeps landing there".
     public static func binomialTail(atLeast k: Int, n: Int, p: Double) -> Double {
         guard n > 0, k <= n, p > 0, p < 1 else { return k <= 0 ? 1 : (p >= 1 ? 1 : 0) }
         guard k > 0 else { return 1 }
@@ -84,7 +67,6 @@ public enum Maths {
         return min(1, total)
     }
 
-    /// Gaussian elimination with partial pivoting.
     static func solve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double]? {
         let n = rhs.count
         var a = matrix
@@ -115,10 +97,6 @@ public enum Maths {
         return x
     }
 
-    /// Benjamini–Hochberg: which hypotheses survive at false-discovery
-    /// rate `q`. Input is p-values; output is the indices that pass. The
-    /// report's credibility rests on never crying wolf, and this is the
-    /// arithmetic of not crying wolf across many simultaneous tests.
     public static func benjaminiHochberg(_ pValues: [Double], q: Double = 0.1) -> Set<Int> {
         guard !pValues.isEmpty else { return [] }
         let sorted = pValues.enumerated().sorted { $0.element < $1.element }
@@ -132,10 +110,6 @@ public enum Maths {
         return Set(sorted.prefix(cutoff + 1).map(\.offset))
     }
 
-    /// Empirical-Bayes shrinkage: pull each group mean toward the grand
-    /// mean by how little data it has. `tau2` is the between-group
-    /// variance estimated by method of moments; a group with plenty of
-    /// samples keeps its own mean, a thin one borrows the population's.
     public static func shrink(groupMeans: [(mean: Double, n: Int)], withinVariance: Double)
         -> [Double] {
         let means = groupMeans.map(\.mean)
@@ -150,8 +124,6 @@ public enum Maths {
         }
     }
 
-    /// Wilson score lower bound for a binomial proportion — the honest
-    /// "at least this often" from a small count.
     public static func wilsonLower(successes: Int, trials: Int, z: Double = 1.96) -> Double {
         guard trials > 0 else { return 0 }
         let n = Double(trials)

@@ -22,7 +22,6 @@ PAD_MS = 250            # silence before and after each clip
 NOISE_SIGMA = 8.0       # ~ -72 dBFS noise floor so no clip is digital zero
 PAUSE_MIN_MS = 1000     # silence runs this long are the inserted pauses
 
-# key, `say` name, locale, gender, quality note
 VOICES = [
     ("samantha", "Samantha", "en-US", "F", "compact (AVSpeech quality 1)"),
     ("daniel", "Daniel", "en-GB", "M", "super-compact"),
@@ -233,7 +232,6 @@ def main():
         json.dump([dict(gts[u["id"]], source_text=u["text"]) for u in UTTERANCES], f, indent=2)
 
     entries = []
-    # Each utterance in two voices: one female, one male, rotating accents.
     for i, u in enumerate(UTTERANCES):
         for vk in (VOICES[i % 6][0], VOICES[(i + 3) % 6][0]):
             samples, pauses = render(u, vk)
@@ -245,7 +243,6 @@ def main():
                                 **voice_meta(vk), **gts[u["id"]]))
             print(entries[-1]["id"], entries[-1]["duration_s"], [(p["start_s"], p["dur_s"]) for p in pauses])
 
-    # Typing mid-speech: pause items again with key clicks inside every pause.
     for i, u in enumerate(x for x in UTTERANCES if x["category"] == "pause"):
         vk = VOICES[(i + 1) % 6][0]
         samples, pauses = render(u, vk)
@@ -258,7 +255,6 @@ def main():
                             license="generated locally with macOS say (Apple system voices)",
                             **voice_meta(vk), **g))
 
-    # Long-form: 5 sessions, one voice each, 12 utterances, 0.4-3 s gaps.
     order = [u for u in UTTERANCES]
     rng.shuffle(order)
     for k in range(5):

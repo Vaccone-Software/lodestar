@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft's two notes: one when the microphone is live, one when the
-/// words land, and neither when nothing happened.
 final class DraftSoundTests: XCTestCase {
     private var heard: [Sounds.Cue] = []
 
@@ -26,9 +24,6 @@ final class DraftSoundTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
     }
 
-    /// ⏎ freezes the mic as it stood: a first signal that only arrives
-    /// while the last words drain plays no listening note over the landing,
-    /// and the landing note answers only a microphone heard before ⏎.
     func testAFirstSignalDuringTheDrainPlaysNothing() {
         let stage = Stage()
         stage.speech.slowToStop = true

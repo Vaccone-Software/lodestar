@@ -2,8 +2,6 @@ import AppKit
 import XCTest
 @testable import lodestar
 
-/// The click door's press goes to the smallest target under the point,
-/// never to the wrapper that happens to come first in the tree.
 final class HintOwnerTests: XCTestCase {
     private func target(_ rect: CGRect, viaAction: Bool = false) -> HintTargets.Target {
         HintTargets.Target(element: AXUIElementCreateSystemWide(), frame: rect,

@@ -1,12 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// An event is a thousand bytes and more of columns that most kinds never
-/// fill, and a ring read whole holds one per line. These tests pin what
-/// must not move when its largest columns are kept off its own body: its
-/// size, the bytes it encodes to, and that a copy is still a copy.
 final class ObservationEventLayoutTests: XCTestCase {
-    /// An event with every column set, to values no other column shares.
     static func full() -> ObservationEvent {
         let start = Date(timeIntervalSince1970: 1_790_000_000.25)
         var e = ObservationEvent(t: start, kind: .window)
@@ -91,14 +86,10 @@ final class ObservationEventLayoutTests: XCTestCase {
         return try decoder.decode(ObservationEvent.self, from: data)
     }
 
-    /// 3,056 bytes when every column sat on the body of the event.
     func testAnEventIsAKilobyteAtMost() {
         XCTAssertLessThanOrEqual(MemoryLayout<ObservationEvent>.stride, 1_024)
     }
 
-    /// Captured from the event as it was, with every column stored in it:
-    /// 90 keys, 5,463 bytes. The line a ring holds is the line it always
-    /// held, so an older build reads what this one writes and the reverse.
     func testAnEventWithEveryColumnSetEncodesToTheBytesItAlwaysDid() throws {
         let data = try encoded(Self.full())
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -123,9 +114,6 @@ final class ObservationEventLayoutTests: XCTestCase {
         XCTAssertEqual(back.ikSumSq, 3.75)
     }
 
-    /// An event is a value: a copy that is changed is a copy, and the one it
-    /// came from is as it was, whichever column is touched and from whichever
-    /// side.
     func testACopyThatIsChangedLeavesTheOriginalAlone() {
         let pristine = Self.full()
         var original = Self.full()
@@ -149,7 +137,6 @@ final class ObservationEventLayoutTests: XCTestCase {
         XCTAssertEqual(copy.clicksPosted, 50)
         XCTAssertEqual(copy.ikN, 100, "what was not touched is as it was")
 
-        // And the other way: the original changed after it was copied.
         let kept = original
         original.window?.presses = 7
         original.holdSum = 77
@@ -175,8 +162,6 @@ final class ObservationEventLayoutTests: XCTestCase {
         XCTAssertEqual(event, ObservationEvent(t: t, kind: .pulse), "clearing what was never set sets nothing")
     }
 
-    /// A line another build wrote: some columns this one has, one it does
-    /// not, none that is out of line set to anything but what the line says.
     func testALineFromAnotherBuildReadsColumnForColumn() throws {
         let line = Data("""
         {"kind":"pulse","t":1700000000,"holdN":100,"holdSum":9.5,"jitterN":3,"keys":120,"ikN":90,\
@@ -199,13 +184,6 @@ final class ObservationEventLayoutTests: XCTestCase {
                        "an event with nothing out of line writes only what is set")
     }
 
-    /// The event's coding is written out by hand (its large columns live
-    /// behind pointers, and one group of them behind a single pointer), so a
-    /// column added to the struct is not coded until it is added to
-    /// `CodingKeys`, `init(from:)` and `encode(to:)` as well: it would be
-    /// dropped on its way to disk and nothing would say so. This count is the
-    /// tripwire. When it fails, add the new column to all three and to the
-    /// every-column fixture above, then change the count.
     func testAColumnAddedToTheEventMustBeAddedToItsCoding() {
         let stored = Mirror(reflecting: ObservationEvent(t: Date(timeIntervalSince1970: 0), kind: .focus)).children.count
         XCTAssertEqual(stored, 71, "stored properties of ObservationEvent: 65 columns held in the struct and 6 pointers to the 25 that are not")

@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Where a surface goes is read off `Screens`, which is the stand-in display
-/// under a test run. A direct read of `NSScreen` would be the real display
-/// again, and the tripwire (OffScreenGuard) would find out only when a test
-/// happened to show that surface, so no source reads it but the files here.
 final class ScreensTests: XCTestCase {
     private static let allowed: [String: String] = [
         "Screens.swift": "the seam itself",

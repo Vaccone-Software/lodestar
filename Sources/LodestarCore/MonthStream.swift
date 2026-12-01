@@ -1,29 +1,16 @@
 import Foundation
 
-/// The logs, read a month at a time in the order `Rollup.build` folds them.
-///
-/// `build` folds every event of both logs sorted by time (a tie keeps the
-/// logbook's event before the health record's, and within a log the order
-/// `readAll` gives: shards oldest first, the live file, then what is pending).
-/// A month's events are a contiguous run of that order, so a month at a time
-/// is the same fold, and each month is held as bytes and an index until its
-/// events are decoded one by one, in order, and let go.
 final class MonthStream {
     private let logs: [EventLog]
     private var manifests: [EventLog.MonthManifest] = []
 
-    /// `logs` in the order their events win a tie: the logbook, then the health record.
     init(_ logs: [EventLog]) { self.logs = logs }
 
-    /// Every month any log has events in, oldest first.
     func months() -> [String] {
         manifests = logs.map { $0.monthManifest() }
         return Set(manifests.flatMap(\.months)).sorted()
     }
 
-    /// The events of `month`, in order, each handed to `body` and let go.
-    /// `kinds` limits what is indexed at all. Throws `EventLog.MisplacedLine`
-    /// when the stream cannot promise the order.
     func visit(_ month: String, kinds: Set<ObservationEvent.Kind>?,
                _ body: (ObservationEvent) -> Void) throws {
         var held: [EventLog.MonthLines] = []

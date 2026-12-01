@@ -4,95 +4,41 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// Meetings at the door: the shell around `Meetings` (LodestarCore). This
-/// owns the two surfaces and the one system sense — the chip that offers
-/// the calendar's next join, the prime card that asks for the calendar
-/// permission, and the EventKit adapter feeding occurrences to the core.
-/// Every decision about *which* meeting, *when*, and *where it joins*
-/// lives in the core; this file draws, fetches, and executes.
-///
-/// The chip is never key and swallows nothing, exactly like the walk's
-/// companion and for the same reason. It appears five minutes before
-/// the start, lives the meeting out (late joining is the point), and is
-/// spent by its own join, a dismissal, or the meeting ending — never by
-/// a clock of its own.
-///
-/// Config carries intent; the machine carries authorization. The two
-/// meet here: enabled with access not yet asked runs prime-then-prompt,
-/// enabled with access denied stays quiet and says why once. That split
-/// is what lets both doors — the menu item and the coach's offer — write
-/// exactly one config line and nothing else.
 final class MeetingController: NSObject {
     var config = Config() {
         didSet { reconcile() }
     }
 
-    // MARK: - Wiring (owned by the app delegate)
-
-    /// Open a meeting URL in a resolved browser profile — Actions.openWeb.
     var openWeb: ((String, BrowserProfile) -> Void)?
-    /// The web routing chain, for meetings whose calendar is unmapped.
     var resolveWeb: ((String) -> (profile: BrowserProfile, label: String)?)?
-    /// Flip the one config line (used by "not now" on the prime card).
     var setEnabled: ((Bool) -> String?)?
     var observations: ObservationStore?
-    /// The walk holds the floor over the chip.
     var suppressed: () -> Bool = { false }
     var loadSpent: () -> Set<String> = { [] }
     var saveSpent: (Set<String>) -> Void = { _ in }
 
-    // MARK: - EventKit
-
     private let store = EKEventStore()
     private var storeObserver: NSObjectProtocol?
-    /// The calendar asked again every thirty seconds.
     private var tick: Task<Void, Never>?
-    /// The chip's clock: once a second, the phase is re-read from the
-    /// occurrence already on screen and the chip redraws only when the
-    /// words change — the calendar itself is asked every thirty seconds.
     private var countdown: Timer?
     private var occurrences: [Meetings.Occurrence] = []
-    /// Occurrences whose chip has been offered, for the observation that
-    /// is recorded once per instance rather than once per redraw.
     private var offered: Set<String> = []
-    /// Whether meetings run, and what has been asked and said. Stepped on
-    /// the main thread only, so what a step owes is done before `send` returns.
     private lazy var access = StateMachine(MeetingAccess.self, initial: .init()) { [weak self] effect in
         self?.perform(effect)
     }
-    /// One fetch in flight at a time; a storm of change notifications
-    /// coalesces into the trailing edge of a one-second debounce.
     private var refreshing = false
     private let pendingRefresh = TaskSlot<Void, any Error>(label: "meetings.refresh")
-    /// While enabled and unauthorized, watches for the grant to land in
-    /// System Settings — the same no-relaunch-dance promise Accessibility
-    /// keeps, kept here too.
     private var grantPoll: Task<Void, Never>?
     var flash: ((String) -> Void)?
-    /// The chip took the screen. Meetings outrank the coach — that order is
-    /// already enforced for chips not yet shown, through `coach.suppressed`
-    /// — but the two live on separate panels, so a coach chip already
-    /// standing had nothing to tell it to go.
     var onChipShown: () -> Void = {}
 
     private(set) var current: Meetings.Candidate?
 
-    // MARK: - Surfaces
-
-    /// The chip: floating glass, never key.
     private let panel = Ceramic.makePanel(level: .floating)
     private let root = NSView()
-    /// The chip recedes when left alone (design/06-eye-comfort.md): its ink
-    /// to 7 to 1 and its quiet ink to 4.5 to 1 on its pane after twenty
-    /// seconds without attention, back at once on the pointer, a key, or the
-    /// meeting becoming due. The lit stub never recedes, and the quiet phase
-    /// (from 90 s after the start) draws it receded at once.
     let recess = Recess()
     private var hover: RecessHover?
-    /// Which meeting the chip last showed, and in which phase, so a change
-    /// of any is attention and a minute ticking over is not.
     private var shown: (key: String, lit: Bool, quiet: Bool)?
-    /// The prime card: mouse-first and keyable, in the door's family.
     private let prime = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -106,8 +52,6 @@ final class MeetingController: NSObject {
         Movable.enable(panel)
         _ = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
         recess.mayRecede = { [weak self] in !(self?.chipLit ?? false) }
-        // Typing does not wake the quiet chip (you may be typing in the
-        // meeting); a hover does, and it recedes again after twenty seconds.
         recess.wakesOnKey = { [weak self] in !(self?.chipQuiet ?? false) }
         recess.onChange = { [weak self] in self?.root.redrawAll() }
         hover = RecessHover(root, recess: recess)
@@ -132,29 +76,20 @@ final class MeetingController: NSObject {
 
     var chipVisible: Bool { panel.isVisible }
 
-    /// The chip is lit: the door is open and joining is the thing to do.
     var chipLit: Bool { current.map { Self.stub(for: $0.phase).lit } ?? false }
 
-    /// The chip is in its quiet phase: the meeting began over ninety seconds ago.
     var chipQuiet: Bool { current.map { Self.stub(for: $0.phase).quiet } ?? false }
 
-    /// The chip goes away, and takes its receding with it: the next one
-    /// stands at full ink.
     private func hideChip() {
         panel.orderOut(nil)
         shown = nil
         recess.stop()
     }
 
-    /// A meeting is running now, answered from the calendar rather than
-    /// from the chip. The chip is spent by the join, so it stops being
-    /// evidence at the exact moment the meeting starts mattering.
     var inProgress: Bool {
         Meetings.inProgress(occurrences: occurrences, now: Moment.now.date)
     }
 
-    /// Calendar and account names for the settings picker — ground truth,
-    /// never typed. Empty until access is granted.
     func calendarNames() -> [String] {
         guard authorized else { return [] }
         var names = Set<String>()
@@ -165,8 +100,6 @@ final class MeetingController: NSObject {
         return names.sorted()
     }
 
-    // MARK: - Authorization
-
     var authorization: EKAuthorizationStatus {
         EKEventStore.authorizationStatus(for: .event)
     }
@@ -175,8 +108,6 @@ final class MeetingController: NSObject {
         if #available(macOS 14.0, *) { return authorization == .fullAccess }
         return authorization == .authorized
     }
-
-    // MARK: - Reconciling intent with the machine
 
     private func reconcile() {
         access.send(seen)
@@ -204,9 +135,6 @@ final class MeetingController: NSObject {
         }
     }
 
-    /// The grant can arrive because we asked or because they went to
-    /// System Settings themselves, and both endings must be the same:
-    /// meetings wake up on their own the moment access lands.
     private func pollForGrant() {
         guard grantPoll == nil else { return }
         grantPoll = onMain(every: .seconds(2.5), label: "meetings.calendar-grant") { [weak self] in
@@ -242,10 +170,6 @@ final class MeetingController: NSObject {
         refresh()
     }
 
-    /// The seconds tick without touching the calendar or the spent set:
-    /// the standing occurrence's phase is recomputed, and the chip redraws
-    /// only when its words would differ. A meeting that has ended, or
-    /// one whose window has passed, hands back to the full evaluation.
     func advanceCountdown(now: Date = Moment.now.date) {
         guard let standing = current else { return }
         guard now < standing.occurrence.end else { evaluate(); return }
@@ -270,17 +194,7 @@ final class MeetingController: NSObject {
         prime.orderOut(nil)
     }
 
-    // MARK: - The calendar, read
-
-    /// The window reaches back far enough to keep a long meeting that
-    /// started hours ago, and forward a day. Declined and all-day events
-    /// never become occurrences; neither does anything without a
-    /// recognizable meeting link.
     private func refresh() {
-        // Off the main thread, always: the event tap shares the main run
-        // loop, and a calendar database is exactly the kind of neighbor
-        // that answers slowly on the wrong morning. The EKEvent objects
-        // are reduced to value types on the fetch queue and never cross it.
         guard !refreshing else { return }
         refreshing = true
         let store = store
@@ -310,17 +224,9 @@ final class MeetingController: NSObject {
                 guard let self else { return }
                 self.refreshing = false
                 self.occurrences = fetched
-                // Never prune against an empty fetch: EventKit can answer
-                // empty for a beat (a sync hiccup, an account briefly
-                // offline), and a wiped spent set would resurrect a
-                // dismissed chip when the events return. A truly empty
-                // calendar offers nothing anyway; the stale keys wait for
-                // the next real fetch to prune them.
+                // EventKit can answer empty for a moment; pruning on that would bring dismissed chips back.
                 if !fetched.isEmpty {
                     self.saveSpent(Meetings.prune(spent: self.loadSpent(), keeping: fetched))
-                    // The offered set answers "was this chip's observation
-                    // recorded"; keys whose occurrences are gone are done
-                    // answering.
                     self.offered.formIntersection(fetched.map(\.key))
                 }
                 self.evaluate()
@@ -347,17 +253,12 @@ final class MeetingController: NSObject {
         render(candidate)
     }
 
-    // MARK: - The profile, decided
-
     private struct Resolved {
         let profile: BrowserProfile?
         let profileLabel: String
         let deciderLabel: String
     }
 
-    /// The calendar mapping first, because two meetings on the same host
-    /// are told apart by nothing else. Unmapped inherits the web routing
-    /// chain untouched. Native joins ignore all of this — Zoom is Zoom.
     private func resolve(_ occurrence: Meetings.Occurrence) -> Resolved {
         if let mapped = Meetings.mappedProfile(calendar: occurrence.calendar,
                                                account: occurrence.account,
@@ -374,11 +275,6 @@ final class MeetingController: NSObject {
         return Resolved(profile: nil, profileLabel: "browser", deciderLabel: "default")
     }
 
-    // MARK: - The two gestures
-
-    /// Lode lode while the chip is up. Joining spends the occurrence: a
-    /// chip that keeps saying "join" through the meeting it opened is
-    /// noise wearing a countdown.
     func join() -> Bool {
         guard chipVisible, let candidate = current else { return false }
         let occurrence = candidate.occurrence
@@ -386,8 +282,6 @@ final class MeetingController: NSObject {
         spend(occurrence, action: "joined",
               decider: resolved.deciderLabel,
               lead: Moment.now.date.timeIntervalSince(occurrence.start))
-        // Never the title and never the URL in the log. Where something
-        // opened is what a bug report needs.
         if let native = Meetings.nativeJoin(for: occurrence.link),
            let appURL = native.bundleIDs.lazy.compactMap({
                NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
@@ -403,13 +297,11 @@ final class MeetingController: NSObject {
         if let profile = resolved.profile {
             openWeb?(occurrence.link.url, profile)
         } else if let url = URL(string: occurrence.link.url) {
-            // No profiles registered at all: the plain system open.
             SystemEvents.open(url)
         }
         return true
     }
 
-    /// Lode ⌫ while the chip is up: this instance, never the series.
     func dismiss() -> Bool {
         guard chipVisible, let candidate = current else { return false }
         spend(candidate.occurrence, action: "dismissed",
@@ -427,24 +319,12 @@ final class MeetingController: NSObject {
                                   decider: decider, lead: lead)
         hideChip()
         current = nil
-        // An overlapping meeting may be next in line this same minute.
         evaluate()
     }
 
-    // MARK: - The chip, drawn
-
-    /// The stub: an admission ticket folded down to a pill's height. A torn
-    /// stub holds the countdown, the body holds the meeting and where and
-    /// with how many it opens, and the join chord stands at the end. It is
-    /// one size for its whole life, so it never jumps beside the work; at
-    /// the door the stub lights, and the light is the message.
     private var chipContent: NSView?
 
     static let chipHeight = BarTheme.rowHeight
-    /// The stub is one width for the meeting's whole life: the widest of
-    /// its legends, each measured in its own font in both looks (night is a
-    /// weight heavier), and 8 each side, so nothing runs out of its frame
-    /// and a tick moves nothing.
     static let stubWidth: CGFloat = {
         var widest: CGFloat = 0
         for night in [false, true] {
@@ -460,16 +340,8 @@ final class MeetingController: NSObject {
         }
         return widest + Grid.close * 2
     }()
-    /// The most the meeting's title and its place may take beside the stub.
     private static let bodyWidth: CGFloat = 184
 
-    /// What the stub says, and the phase it is in. Normal: the minutes away,
-    /// on the chip's own surface. Alert (lit, orange): the seconds, then
-    /// "Now", from 60 s before until 90 s after the start, because that is
-    /// when joining is the thing to do. Quiet: how long ago it began, on the
-    /// chip's own surface and receded at once, until the meeting ends. The
-    /// stub is lit only in the alert; the chord is lit in the normal
-    /// phase and the alert, and rests in the quiet one.
     static func stub(for phase: Meetings.Phase) -> (number: String, unit: String?, lit: Bool, quiet: Bool) {
         switch phase {
         case .upcoming(let minutes): return ("\(minutes)", "min", false, false)
@@ -479,7 +351,6 @@ final class MeetingController: NSObject {
         }
     }
 
-    /// Where it opens and how many are in it, as one line: "Zoom · 6 people".
     static func meta(place: String, people: Int?) -> String {
         guard let people, people > 1 else { return place }
         return "\(place) · \(people) people"
@@ -487,7 +358,6 @@ final class MeetingController: NSObject {
 
     private func render(_ candidate: Meetings.Candidate) {
         chipContent?.removeFromSuperview()
-        // The last stub's lit rim goes with it; a lit one tells the edge again.
         (root.subviews.first { $0 is PaneEdge } as? PaneEdge)?.litShape = nil
         let occurrence = candidate.occurrence
         let resolved = resolve(occurrence)
@@ -501,13 +371,9 @@ final class MeetingController: NSObject {
         root.addSubview(content)
         chipContent = content
 
-        // The stub, lit at the door: the accent's face on the glass's
-        // leading corners, the countdown in the ink that reads on it.
         let stubView = StubFace(lit: stub.lit)
         stubView.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stubView)
-        // Where the orange reaches the glass's top edge, the rim is the lit
-        // rim: the stub tells the edge its own shape, and again when it moves.
         let edge = root.subviews.first { $0 is PaneEdge } as? PaneEdge
         stubView.onShape = { [weak edge] stub, path in
             guard let edge else { return }
@@ -517,7 +383,6 @@ final class MeetingController: NSObject {
         }
         let ink: NSColor = stub.lit ? BarTheme.onAccent : (stub.quiet ? recess.quietInk : recess.ink)
         let number = NSTextField(labelWithString: stub.number)
-        // The countdown ticks in place, so its digits hold their width.
         number.setRole(stub.unit == nil ? .emphasis : .figure)
         number.textColor = ink
         number.alignment = .center
@@ -536,7 +401,6 @@ final class MeetingController: NSObject {
         count.translatesAutoresizingMaskIntoConstraints = false
         stubView.addSubview(count)
 
-        // The perforation: where the stub tears from the ticket.
         let perforation = PerforationView()
         perforation.translatesAutoresizingMaskIntoConstraints = false
         perforation.ink = stub.lit ? BarTheme.onAccent.withAlphaComponent(0.3) : BarTheme.hairline
@@ -559,11 +423,7 @@ final class MeetingController: NSObject {
         body.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(body)
 
-        // Join, drawn as the chord that does it, lit while the meeting is
-        // ahead or at the door: the one thing the chip is for. Dismiss stays on lode ⌫, pressed three times in
-        // fifty-four meetings, and is not drawn.
         let strokes = Keycaps.strokes(["lode"], double: true, lit: !stub.quiet)
-        // In the quiet phase the chord rests, and recedes with the rest of the chip.
         if stub.quiet { strokes.recede(ink: recess.ink, quietInk: recess.quietInk) }
         let join = Keycaps.CapGroup(strokes: strokes,
                                     action: { [weak self] in _ = self?.join() })
@@ -594,7 +454,6 @@ final class MeetingController: NSObject {
             join.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Grid.part),
             join.centerYAnchor.constraint(equalTo: content.centerYAnchor),
         ])
-        // Said whole to VoiceOver, since the stub alone is a number.
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(Self.sentence(title: occurrence.title, phase: candidate.phase) + ", " + meta)
@@ -608,13 +467,7 @@ final class MeetingController: NSObject {
                            y: (visible.maxY - size.height - Grid.section).rounded())
         }
         panel.orderFrontRegardless()
-        // Only on the way up: render is called again to retitle a chip that
-        // is already standing, and that is not a fresh claim.
         if !wasVisible { onChipShown() }
-        // A new chip, another meeting, or the door opening is attention; a
-        // minute ticking over on the same one is not. The quiet phase is the
-        // opposite of attention: the chip steps back at once, once, and a
-        // hover or a key still brings it forward.
         let fresh = !wasVisible || shown?.key != occurrence.key
         if stub.quiet {
             if fresh || shown?.quiet != true { recess.recedeAtOnce() }
@@ -625,7 +478,6 @@ final class MeetingController: NSObject {
     }
 
     #if DEBUG
-    /// The chip's words as drawn, for the tests.
     var chipWords: [String] {
         func words(_ view: NSView) -> [String] {
             view.subviews.flatMap { sub -> [String] in
@@ -636,13 +488,9 @@ final class MeetingController: NSObject {
         return chipContent.map(words) ?? []
     }
     var stubLit: Bool { chipLit }
-    /// The chip's size as placed, for the tests that hold it still.
     var chipSize: NSSize { panel.frame.size }
-    /// What the chip is drawn in, for the tests that hold its receding.
     var chipRoot: NSView { root }
     #endif
-
-    // MARK: - The prime card
 
     private func showPrime() {
         for view in primeRoot.subviews where view is NSStackView { view.removeFromSuperview() }
@@ -652,8 +500,6 @@ final class MeetingController: NSObject {
         stack.spacing = Grid.close
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        // A room: its name firm at the head, and Lodestar speaking beneath,
-        // in its voice, set where a reader starts.
         let title = NSTextField(labelWithString: "Meetings")
         title.setRole(.roomTitle)
         title.textColor = BarTheme.ink
@@ -672,9 +518,6 @@ final class MeetingController: NSObject {
         stack.addArrangedSubview(body)
         stack.setCustomSpacing(Grid.group, after: body)
 
-        // The card's actions are its keys, pressed or clicked: the system's
-        // default button wore the Mac's accent, not Lodestar's.
-        // At the foot, at the reader's right hand, as every room keeps them.
         let footer = NSStackView()
         footer.orientation = .horizontal
         let spacer = NSView()
@@ -704,7 +547,6 @@ final class MeetingController: NSObject {
         prime.makeKeyAndOrderFront(nil)
     }
 
-
     private func allowPressed() {
         prime.orderOut(nil)
         let handle: (Bool) -> Void = { [weak self] granted in
@@ -721,33 +563,18 @@ final class MeetingController: NSObject {
         }
     }
 
-    /// "Not now" unwinds the one config line, or the prime card would
-    /// greet every boot with a question already answered.
     private func notNowPressed() {
         prime.orderOut(nil)
         _ = setEnabled?(false)
     }
 
-    // MARK: - Staging
-
     #if DEBUG
-    /// `lodestar __strip-preview 60` stages the chip, 61 the prime card.
     static func preview(_ index: Int, startingIn offset: TimeInterval = 4 * 60,
                         title: String = "Product sync") -> MeetingController {
-        // The default config, never switched on: switching it on reconciles
-        // with the machine's calendar access, which shows the prime card
-        // where it has not been asked, reads the calendar over the staged
-        // chip where it was granted, and reads this person's own lead time.
-        // A photograph is of the chip, whatever machine takes it.
         let controller = MeetingController()
         DispatchQueue.main.async {
             if index == 0 {
                 controller.stage(title: title, startingIn: offset)
-                // The chip's own titled, deferred, never-key panel refuses
-                // to reach the window server in this headless process, so
-                // the photograph borrows the searcher's panel shell and
-                // wears the chip's real content view — every pixel inside
-                // the glass is the production render.
                 let frame = controller.panel.frame
                 let content = controller.panel.contentView
                 controller.panel.orderOut(nil)
@@ -758,7 +585,6 @@ final class MeetingController: NSObject {
                 host.level = .floating
                 host.isOpaque = false
                 host.backgroundColor = .clear
-                // The content is the drawn shadow's host: it casts its own.
                 host.hasShadow = false
                 host.isReleasedWhenClosed = false
                 host.contentView = content
@@ -773,8 +599,6 @@ final class MeetingController: NSObject {
         return controller
     }
 
-    /// The preview's meeting, on the controller's own occurrences and
-    /// evaluated at once.
     private func stage(title: String, startingIn offset: TimeInterval) {
         let start = Moment.now.date.addingTimeInterval(offset)
         let occurrence = Meetings.Occurrence(
@@ -787,17 +611,12 @@ final class MeetingController: NSObject {
         evaluate()
     }
 
-    /// The same chip, standing before this returns and with no panel
-    /// swapped in, for the tests that drive its phases themselves. Nothing
-    /// reads the calendar for it (the config is the default, not switched
-    /// on), so it stands through any number of turns of the run loop.
     static func staged(title: String = "Product sync", startingIn offset: TimeInterval) -> MeetingController {
         let controller = MeetingController()
         controller.stage(title: title, startingIn: offset)
         return controller
     }
 
-    /// Takes a staged chip down.
     func unstage() {
         hideChip()
         current = nil
@@ -808,10 +627,6 @@ final class MeetingController: NSObject {
 }
 
 extension MeetingController {
-    /// The meeting as a sentence. Minutes are spelled out because they
-    /// change slowly and read as prose; seconds are digits because a
-    /// spelled number changing every second is a clock trying to be a
-    /// sentence. At the door there is no number at all.
     static func sentence(title: String, phase: Meetings.Phase) -> String {
         switch phase {
         case .upcoming(let minutes):
@@ -831,8 +646,6 @@ extension MeetingController {
         return n >= 0 && n < words.count ? words[n] : String(n)
     }
 
-    /// Where the meeting opens and whose calendar it is from, as one line:
-    /// "In Zoom", "In Work", "In your browser", with the calendar after.
     static func whereItOpens(native: String?, profile: String?, calendar: String?) -> String {
         let place = "In " + (native ?? profile ?? "your browser")
         return calendar.map { "\(place), from the \($0) calendar" } ?? place
@@ -849,15 +662,8 @@ extension MeetingController {
     }
 }
 
-/// The stub's tear line: short dashes down the seam, flat, one hairline
-/// wide, in whatever ink reads on the side it is drawn against.
-/// The meeting's stub: the countdown on the accent's face at the glass's
-/// leading end, its leading corners as round as the glass's and its end at the
-/// perforation square. Drawn from one path, which the glass's rim also takes,
-/// so the lit rim ends exactly where the orange does.
 final class StubFace: NSView {
     let lit: Bool
-    /// Told the stub's shape, in its own coordinates, whenever it is laid out.
     var onShape: ((StubFace, CGPath) -> Void)? {
         didSet { if let path = shape { onShape?(self, path) } }
     }
@@ -870,7 +676,6 @@ final class StubFace: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    /// The leading corners round at the glass's radius, the trailing ones square.
     static func path(in rect: CGRect, radius: CGFloat) -> CGPath {
         let r = min(radius, rect.height / 2)
         let path = CGMutablePath()

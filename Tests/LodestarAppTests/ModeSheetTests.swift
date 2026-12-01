@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The sheet inside a lens: every key the lens owns, and the whole system
-/// when no lens is up.
 final class ModeSheetTests: XCTestCase {
     private func keys(_ sections: [CheatSheet.Section]) -> [String] {
         sections.flatMap { $0.rows.map(\.key) }

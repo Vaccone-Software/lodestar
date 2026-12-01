@@ -2,42 +2,6 @@ import Foundation
 import StoicSealed
 import StoicStore
 
-/// One local day of a raw record (the keys, the pointer), sealed.
-///
-/// A day is one `SealedJournal`, `<prefix>-YYYY-MM-DD.sj`, sealed under the
-/// health ring with the context `("lodestar.days", prefix, day)`. What it
-/// holds is the same stream of **segments** the plaintext day files were:
-/// a segment is a `DayFile` header and the rows written under it, and a new
-/// one opens whenever the build, the format or the keyboards attached would
-/// make the header lie about the rows after it. A flush appends one
-/// journal record per run of rows (one `fullSync` for the flush):
-///
-/// ```text
-/// record  = kind:u8 | body
-/// 0x01    segment start   body = DayFile header (bodyOffset bytes) | rows…
-/// 0x02    rows            body = rows…, appended to the current segment
-/// 0x03    imported        body = sha256(file as stored):32 | segment (header | rows)
-///                         a whole segment taken in from a plaintext file
-///
-/// snapshot (a closed day, after compaction) =
-///   version:u8 (1) | n:u32 | n × sha256:32 | m:u32 | m × (length:u32 | deflated segment)
-///   little-endian; a deflated segment is the segment's bytes through
-///   zlib's raw DEFLATE (`Data.compressed(using: .zlib)`), the recipe the
-///   plaintext `.bin.z` files documented; compressed first, sealed after.
-/// ```
-///
-/// A segment is the concatenation of its start record's body and every
-/// rows record after it, so the stream is exactly what the file held,
-/// byte for byte (`export` writes it back).
-///
-/// **Imports** are how plaintext files migrate without ever repeating or
-/// losing a row: the digest of the file's bytes is recorded in the same
-/// record as the segment, so after a crash between "sealed" and "plaintext
-/// removed" the next run finds the digest, checks, and only removes. The
-/// digests survive compaction in the snapshot.
-///
-/// Everything below runs on the owning store's queue; a keystroke never
-/// reaches it.
 enum DayCodec {
     static let segmentStart: UInt8 = 1
     static let rows: UInt8 = 2
@@ -45,22 +9,17 @@ enum DayCodec {
     static let snapshotVersion: UInt8 = 1
     static let digestSize = 32
 
-    /// The record size every reader and writer of a day journal agrees on
-    /// (it is part of what a frame is valid as): far above any day.
+    // The record size is part of what a frame on disk is valid as: never lower it, or existing day journals stop reading.
     static let options = Journal.Options(maxRecordSize: 256 << 20)
 
     static func start(header: [UInt8], rows: [UInt8]) -> [UInt8] { [segmentStart] + header + rows }
     static func rowsRecord(_ rows: [UInt8]) -> [UInt8] { [DayCodec.rows] + rows }
     static func importRecord(digest: [UInt8], segment: [UInt8]) -> [UInt8] { [imported] + digest + segment }
 
-    /// What a replay holds, as segments.
     struct Decoded {
-        /// Deflated segments folded into a snapshot, closed for good.
         var closed: [[UInt8]] = []
-        /// Segments written since, whole.
         var open: [[UInt8]] = []
         var digests: Set<[UInt8]> = []
-        /// Records that were not what the format says (counted, never dropped silently).
         var malformed = 0
     }
 
@@ -143,25 +102,15 @@ enum DayCodec {
     }
 }
 
-/// What a day holds, however it is stored.
 struct DayContents {
-    /// Whole segments (header first): the sealed journal's, in order, then
-    /// the plaintext remnants not yet taken in.
     var segments: [[UInt8]] = []
-    /// The journal exists and no key can be asked for it.
     var unavailable = false
-    /// Sealed values, files or records that would not open or decode: never
-    /// read as empty.
     var failures = 0
-    /// Plaintext files already taken in, by digest (so they are not read twice).
     var imported: Set<[UInt8]> = []
-    /// The first segments, deflated as a closed day stored them (the same
-    /// bytes a `.bin.z` file held): `segments` begins with these, inflated.
     var closed: [[UInt8]] = []
 }
 
 enum DayStore {
-    /// What the day journals are sealed for.
     static let purpose = "lodestar.days"
 
     static func journalName(prefix: String, day: String) -> String { "\(prefix)-\(day).sj" }
@@ -170,7 +119,6 @@ enum DayStore {
         SealContext(purpose, prefix, day)
     }
 
-    /// The days that have a sealed journal.
     static func sealedDays(prefix: String, in directory: String, fileSystem: any FileSystem) -> [String] {
         var days: Set<String> = []
         for name in RecordFiles.names(in: directory, fileSystem: fileSystem)
@@ -181,15 +129,12 @@ enum DayStore {
         return days.sorted()
     }
 
-    /// Every day with a sealed journal or a plaintext file, oldest first.
     static func days(prefix: String, in directory: URL, fileSystem: any FileSystem) -> [String] {
         let sealed = sealedDays(prefix: prefix, in: directory.path, fileSystem: fileSystem)
         let plain = DayFile.days(prefix: prefix, in: directory, fileSystem: fileSystem)
         return Array(Set(sealed).union(plain)).sorted()
     }
 
-    /// One day, sealed and plaintext, with the plaintext files already
-    /// taken into the journal left out.
     static func read(
         prefix: String, purpose: String, day: String, in directory: URL, ring: Vault.Ring?,
         fileSystem: any FileSystem
@@ -234,21 +179,14 @@ enum DayStore {
     }
 }
 
-/// The writer of one store's day journals.
-///
-/// Not thread-safe by itself: every call is made on the owning store's queue.
 final class DayWriter {
     let prefix: String
     let purpose: String
     let directory: URL
     let ring: Vault.Ring
     let fileSystem: any FileSystem
-    /// How many bytes of a body are whole rows, for stores whose rows vary
-    /// in length (a pointer reach carries its samples); nil for fixed-size rows.
     let wholeLength: (([UInt8]) -> Int)?
 
-    /// A day's open journal, and whether the next rows may join its last
-    /// segment: the header they would have, as its fingerprint.
     private final class OpenDay {
         let journal: SealedJournal
         var continuing: String?
@@ -280,8 +218,6 @@ final class DayWriter {
         DayStore.context(purpose: purpose, prefix: prefix, day: day)
     }
 
-    // MARK: Opening
-
     private enum OpenError: Error { case paused, failed(String) }
 
     private func openDay(_ day: String) throws -> OpenDay {
@@ -296,9 +232,6 @@ final class DayWriter {
             let decoded = DayCodec.decode(replay)
             SealedFailures.note(replay.failures, file: DayStore.journalName(prefix: prefix, day: day))
             var continuing: String?
-            // The last segment takes more rows only when everything in the
-            // journal opened and it is whole to its end. Otherwise the next
-            // rows open a segment of their own.
             if replay.failures.isEmpty, decoded.malformed == 0, let last = decoded.open.last,
                let header = DayFile.readHeader(Data(last)), header.recordSize > 0, last.count >= header.bodyOffset {
                 let body = Array(last.dropFirst(header.bodyOffset))
@@ -326,9 +259,6 @@ final class DayWriter {
         }
     }
 
-    // MARK: Appending
-
-    /// One run of rows under a header, for one day.
     struct Run {
         var header: DayFile.Header
         var rows: [UInt8]
@@ -336,10 +266,6 @@ final class DayWriter {
 
     enum AppendResult { case written, paused, failed }
 
-    /// Append the runs of one day: each continues the day's last segment when
-    /// the header it would have is the one that segment has and the segment
-    /// ends whole, and opens a new one otherwise. One journal append (one
-    /// sync) for all of them.
     func append(day: String, runs: [Run]) -> AppendResult {
         guard !runs.isEmpty else { return .written }
         do {
@@ -367,20 +293,12 @@ final class DayWriter {
         } catch OpenError.paused {
             return .paused
         } catch {
-            // A journal that failed an append may or may not hold the record;
-            // it is reopened (and its end re-read) at the next flush.
             forget(day)
             Log.error("\(prefix): could not append to the \(day) journal (\(error))")
             return .failed
         }
     }
 
-    // MARK: Closing days
-
-    /// Every day before `current` whose journal still has records is folded
-    /// into one snapshot of deflated segments (compressed, then sealed): what
-    /// compressing a closed day's files was. A day with anything that does
-    /// not open is left as it is.
     func closeDays(before current: String) {
         for day in DayStore.sealedDays(prefix: prefix, in: directory.path, fileSystem: fileSystem) where day < current {
             guard let size = logSize(of: path(day: day)), size > 0 else { continue }
@@ -421,17 +339,8 @@ final class DayWriter {
         return try? fileSystem.size(of: file)
     }
 
-    // MARK: Migrating plaintext
-
     typealias Migration = RecordMigration
 
-    /// Take every plaintext day file of this store into its journal: the
-    /// segment is appended with the digest of the file, read back from disk
-    /// and compared byte for byte with what the file held, and only then is
-    /// the file removed. Resumable at every step: a crash leaves the file, or
-    /// the file and its sealed copy (found by digest and only removed, never
-    /// appended twice), never neither. The same path merges plaintext an
-    /// older build wrote after this one sealed the day.
     func migrate(decodedCount: (([UInt8]) -> Int)? = nil) -> Migration {
         var outcome = Migration()
         let plain = DayFile.segments(prefix: prefix, in: directory, fileSystem: fileSystem)
@@ -444,7 +353,6 @@ final class DayWriter {
                 guard let raw = segment.compressed ? DayCodec.inflate(stored) : stored,
                       DayFile.readHeader(Data(raw)) != nil
                 else {
-                    // Not a day file this build can read: left exactly as it is.
                     outcome.remaining += 1
                     outcome.failed.append(name)
                     Log.error("\(prefix): \(name) is not a readable day file — left as it is")
@@ -465,7 +373,6 @@ final class DayWriter {
                         throw error
                     }
                     opened.imported.insert(digest)
-                    // An import is a segment of its own: the next rows must not join it.
                     opened.continuing = nil
                 }
                 guard try verified(day: segment.day, digest: digest, raw: raw, decodedCount: decodedCount) else {
@@ -481,7 +388,6 @@ final class DayWriter {
             } catch OpenError.paused {
                 outcome.paused = true
                 outcome.remaining += 1
-                // Every other file is as paused as this one.
                 outcome.remaining += plain.filter { $0.url.path > segment.url.path }.count
                 return outcome
             } catch {
@@ -493,17 +399,12 @@ final class DayWriter {
         return outcome
     }
 
-    /// The segment with this digest, read back from the file on disk (not
-    /// from memory), is these bytes, and decodes to as many rows.
     private func verified(day: String, digest: [UInt8], raw: [UInt8], decodedCount: (([UInt8]) -> Int)?) throws -> Bool {
         guard let keyring = ring.keyring() else { throw OpenError.paused }
         let replay = try SealedJournal.readOnlyReplay(
             at: path(day: day), context: context(day: day), keyring: keyring, fileSystem: fileSystem,
             options: DayCodec.options)
         guard replay.failures.isEmpty else { return false }
-        // The record is either still a record (its body carries the digest) or
-        // was folded into a snapshot by a compaction that ran since: there the
-        // segment is a deflated blob, possibly with rows that joined it after.
         for record in replay.records where record.bytes.first == DayCodec.imported {
             guard record.bytes.count >= 1 + DayCodec.digestSize,
                   Array(record.bytes[1..<(1 + DayCodec.digestSize)]) == digest else { continue }

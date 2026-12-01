@@ -1,12 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// A press matched to the one keyboard report that produced it: inside two
-/// milliseconds, from one physical device, consumed once. The usage is
-/// compared and forgotten; only outcome counts survive.
 final class KeyReportMatcherTests: XCTestCase {
-    private let base = 9_000_000_000_000.0   // monotonic nanoseconds
-    private let a: Int64 = 0                  // keycode for the A position
+    private let base = 9_000_000_000_000.0
+    private let a: Int64 = 0
     private let usageA: UInt32 = 0x04
 
     func testAReportInsideTheToleranceNamesItsKeyboard() {
@@ -42,8 +39,6 @@ final class KeyReportMatcherTests: XCTestCase {
         XCTAssertEqual(matcher.match(keycode: a, stamp: base + 500_000), .ambiguous)
     }
 
-    /// A remapper that seizes the board re-emits from a virtual keyboard:
-    /// its report is not a board's, so nothing is charged by it.
     func testAVirtualKeyboardsReportIsNotABoard() {
         var matcher = KeyReportMatcher()
         matcher.report(usage: usageA, device: "karabiner", virtual: true, stamp: base)
@@ -76,7 +71,6 @@ final class KeyReportMatcherTests: XCTestCase {
         XCTAssertEqual(KeyReportMatcher.usage(forKeycode: 49), 0x2C, "space")
         XCTAssertEqual(KeyReportMatcher.usage(forKeycode: 54), 0xE7, "right command")
         XCTAssertEqual(KeyReportMatcher.usage(forKeycode: 36), 0x28, "return")
-        // Every position the hand table names as a letter or digit has one.
         for keycode in Keys.letters.union(Keys.digits) {
             XCTAssertNotNil(KeyReportMatcher.usage(forKeycode: keycode), "keycode \(keycode)")
         }

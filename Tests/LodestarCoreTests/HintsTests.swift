@@ -40,17 +40,12 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testEverythingWearsAChipWhileSinglesSuffice() {
-        // The small window's whole experience: a dialog's three buttons,
-        // each on one keystroke, whether or not the tree could name them.
         let chipped = HintLabels.chipped(unreachable: [false, true, false],
                                          alphabet: "asdfghjkl")
         XCTAssertEqual(chipped, [0, 1, 2])
     }
 
     func testPastTheAlphabetOnlyTheWordlessKeepChips() {
-        // Twelve targets against nine letters: the three the screen paints
-        // no word inside keep the chips; the nine with a word on them are
-        // typed instead.
         var unreachable = [Bool](repeating: false, count: 12)
         unreachable[2] = true
         unreachable[7] = true
@@ -72,8 +67,6 @@ final class HintLabelsTests: XCTestCase {
                       "everything here is reachable by typing it")
     }
 
-    // MARK: - which targets typing can reach
-
     func testAWordInsideTheTargetIsItsAddress() {
         let button = CGRect(x: 100, y: 100, width: 80, height: 24)
         let label = CGRect(x: 108, y: 104, width: 60, height: 16)
@@ -81,9 +74,6 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testAnIconButtonPaintsNoWordAndSoEarnsAChip() {
-        // The defect this rule was written for: a 32x32 icon button is an
-        // AXButton like any other, and for a year that was taken to mean
-        // the hand could type it. There is nothing on it to type.
         let icon = CGRect(x: 300, y: 40, width: 32, height: 32)
         let elsewhere = [CGRect(x: 10, y: 400, width: 90, height: 16),
                          CGRect(x: 500, y: 40, width: 70, height: 16)]
@@ -91,8 +81,6 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testAWordBesideACheckboxBelongsToTheLabel() {
-        // The box and its caption are two targets; the caption's word must
-        // not make the box look typeable, or the box loses its only door.
         let box = CGRect(x: 100, y: 100, width: 14, height: 14)
         let caption = CGRect(x: 120, y: 100, width: 80, height: 14)
         XCTAssertFalse(HintLabels.paintsWord(target: box, words: [caption]))
@@ -100,8 +88,6 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testAWordClippedByTheTargetsEdgeIsNotItsAddress() {
-        // A row that happens to overlap the last letters of a heading
-        // above it has not been named by that heading.
         let row = CGRect(x: 0, y: 200, width: 400, height: 40)
         let heading = CGRect(x: 0, y: 170, width: 200, height: 40)
         XCTAssertFalse(HintLabels.paintsWord(target: row, words: [heading]),
@@ -109,8 +95,6 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testNoWordsAtAllMeansNothingIsTypeable() {
-        // A window the recognizer has not answered for yet: every target
-        // is wordless, which is what makes the chips wait for the words.
         XCTAssertFalse(HintLabels.paintsWord(target: CGRect(x: 0, y: 0, width: 50, height: 20),
                                              words: []))
     }
@@ -120,8 +104,6 @@ final class HintLabelsTests: XCTestCase {
         XCTAssertFalse(HintLabels.paintsWord(target: .zero, words: [CGRect(x: 0, y: 0, width: 9, height: 9)]))
     }
 
-    // MARK: - when the chips may be spent
-
     func testNoHarvestNoChips() {
         XCTAssertFalse(HintLabels.spendChipsNow(harvested: nil, alphabet: 26,
                                                 words: 400, forced: true),
@@ -129,17 +111,11 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testASmallHarvestNeedsNoWords() {
-        // The dialog's three buttons, answered the instant the tree does:
-        // everything wears a single letter, so no word decides anything.
         XCTAssertTrue(HintLabels.spendChipsNow(harvested: 3, alphabet: 26,
                                                words: 0, forced: false))
     }
 
     func testALargeHarvestWaitsForTheWords() {
-        // The defect this guards: spending on the tree's answer alone
-        // chips every target, then takes most of them back when the words
-        // land — and a chip that moves under a reading hand is worse than
-        // one that came late.
         XCTAssertFalse(HintLabels.spendChipsNow(harvested: 107, alphabet: 26,
                                                 words: 0, forced: false))
     }
@@ -150,8 +126,6 @@ final class HintLabelsTests: XCTestCase {
     }
 
     func testAWindowWithNoWordsComingIsNotMadeToWaitForever() {
-        // An image, a canvas, a tree that never answers: the deadline
-        // forces the decision rather than leaving the door chipless.
         XCTAssertTrue(HintLabels.spendChipsNow(harvested: 107, alphabet: 26,
                                                words: 0, forced: true))
     }
@@ -209,9 +183,6 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(core.state, .hints(sticky: true), "the clicking lens stays open")
     }
 
-    /// The editor's lens with nothing left lettered hands the next key
-    /// back: the lens ends and the key reaches the app, as if it never
-    /// stood (the ⏎ that sends a message after ⏎ fixed it).
     func testAHandedBackKeyEndsTheLensAndReachesTheApp() {
         _ = press(";", shift: true)
         world.hintOutcomes["return"] = .handBack
@@ -236,18 +207,13 @@ final class EngineHintsTests: XCTestCase {
     }
 
     func testATextInputFireEndsEvenAStickyMode() {
-        // Focusing a field means "my typing goes here next" — a sticky
-        // mode that stayed up would eat that typing as aiming.
-        _ = press(";", shift: true) // sticky door
+        _ = press(";", shift: true)
         world.hintOutcomes["a"] = .firedFocus
         XCTAssertEqual(press("a", held: false, shift: true), [.exitHints])
         XCTAssertTrue(core.isIdle)
     }
 
     func testControlRidesEachKeystrokeSeparately() {
-        // ⇧ fires, ⌃⇧ fires the other button — the system's own word for
-        // a secondary click. The flag travels per keystroke, so on a
-        // two-letter label the completing key alone decides the button.
         _ = press(";")
         world.hintOutcomes["a"] = .pending
         world.hintOutcomes["b"] = .pending

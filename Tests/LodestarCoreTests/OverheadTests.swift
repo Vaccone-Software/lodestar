@@ -1,14 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// The product's own score: actual input cost against its computed floor,
-/// per channel. Measured channels come from the instrument's own timings;
-/// the others are counts priced by KLM constants at the hand's measured
-/// inter-key gap — and every line says which it is.
 final class OverheadTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// A quarter hour of typing: mean inter-key gap 0.2s.
     private func pulse(keys: Int, backspaces: Int) -> ObservationEvent {
         var event = ObservationEvent(t: start, kind: .pulse)
         event.keys = keys
@@ -85,8 +80,6 @@ final class OverheadTests: XCTestCase {
             return XCTFail("counted clicks are a pointing channel")
         }
         XCTAssertFalse(pointing.measured)
-        // Half the clicks pay homing + point + press (1.7s), half point +
-        // press (1.3s): 150s against a floor of 100 keyed acts at 0.6s.
         XCTAssertEqual(pointing.ratio ?? 0, 2.5, accuracy: 0.001)
     }
 
@@ -108,7 +101,6 @@ final class OverheadTests: XCTestCase {
             return XCTFail("timed sessions are a select channel")
         }
         XCTAssertTrue(select.measured)
-        // Five sessions of three seconds against five keyed acts at 0.6s.
         XCTAssertEqual(select.ratio ?? 0, 5.0, accuracy: 0.001)
     }
 
@@ -133,7 +125,6 @@ final class OverheadTests: XCTestCase {
         XCTAssertEqual(pool.first?.role, "button", "the pool ranks by where the seconds are")
         XCTAssertFalse(pool.contains { $0.role == ClickPulse.other },
                        "the folded remainder names nothing and is not a category")
-        // 120 clicks, half of them trips: 1.5s a click; sixty buttons.
         XCTAssertEqual(pool.first?.secondsPerDay ?? 0, 90.0, accuracy: 0.001)
     }
 }

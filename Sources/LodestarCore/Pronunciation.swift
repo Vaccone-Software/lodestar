@@ -1,24 +1,10 @@
 import Foundation
 import Synchronization
 
-/// How words sound, for matching a misheard word to a name by sound
-/// rather than by spelling: "load star" and Lodestar share almost no
-/// letters in order, and all their sounds.
-///
-/// Apple's own pronunciation API is gone on macOS 27 (every voice
-/// answers error -50, measured), so pronunciations come from the CMU
-/// Pronouncing Dictionary (BSD, about 134,000 words, shipped with the
-/// app) and, for a word it does not have, from its pieces: the longest
-/// dictionary words it starts with ("kin" + "dora" for Kindora), then
-/// plain English spelling rules for whatever is left. Sounds are ARPAbet
-/// phones without stress.
 public final class Pronouncer: Sendable {
     private let table: [String: [[String]]]
     private let cache = Mutex<[String: [String]]>([:])
 
-    /// A pronouncer over a dictionary in CMU's format: one word per line,
-    /// its phones after it, a variant written `word(2)`, comments after
-    /// `#`.
     public init(cmu: String) {
         var table: [String: [[String]]] = [:]
         table.reserveCapacity(140_000)
@@ -34,22 +20,16 @@ public final class Pronouncer: Sendable {
         self.table = table
     }
 
-    /// An empty pronouncer: spelling rules only. For tests and as the
-    /// fallback when the dictionary is missing.
     public init() { table = [:] }
 
     public var wordCount: Int { table.count }
 
     public func knows(_ word: String) -> Bool { table[word.lowercased()] != nil }
 
-    /// The phones of a phrase: each word in turn.
     public func phones(_ phrase: String) -> [String] {
         phrase.split(whereSeparator: { $0 == " " || $0 == "-" }).flatMap { word(String($0)) }
     }
 
-    /// The phones of one word as written: an acronym is said letter by
-    /// letter, a camel-cased name in its pieces, anything else from the
-    /// dictionary or its pieces.
     public func word(_ raw: String) -> [String] {
         let w = raw.replacingOccurrences(of: "’", with: "'")
         if let hit = cache.withLock({ $0[w] }) { return hit }
@@ -77,16 +57,9 @@ public final class Pronouncer: Sendable {
         return out
     }
 
-    /// A word the dictionary lacks, from its pieces: the longest
-    /// dictionary word it starts with (three letters or more), then the
-    /// rest the same way; whatever has no dictionary word is read by
-    /// spelling rules. Two equal consonants meeting at a join are one.
     func composed(_ word: String) -> [String] {
         let letters = Array(word)
         guard letters.count >= 3 else { return Self.spelled(word, alone: false) }
-        // Two dictionary words that make the whole ("sup" + "abase",
-        // "kin" + "dora"): the most even split, then the longer second
-        // half.
         var pair: (left: [String], right: [String], score: (Int, Int))?
         if letters.count >= 6 {
             for cut in 3...(letters.count - 3) {
@@ -97,8 +70,6 @@ public final class Pronouncer: Sendable {
             }
         }
         if let pair { return Self.joined(pair.left, pair.right) }
-        // A dictionary word that ends it ("supa" + "base"): the front read
-        // by spelling, the longest such ending.
         if letters.count >= 5 {
             for cut in 2...(letters.count - 3) {
                 if let right = table[String(letters[cut...])]?.first {
@@ -106,9 +77,6 @@ public final class Pronouncer: Sendable {
                 }
             }
         }
-        // Otherwise the longest dictionary word it starts with, then the
-        // rest the same way; what has no dictionary word is read by
-        // spelling rules.
         var best: (length: Int, phones: [String])?
         for length in stride(from: letters.count - 1, through: 3, by: -1) {
             if let known = table[String(letters[..<length])]?.first {
@@ -122,7 +90,6 @@ public final class Pronouncer: Sendable {
         return Self.joined(best.phones, tail)
     }
 
-    /// Two pieces of one word: equal consonants meeting at the join are one.
     static func joined(_ a: [String], _ b: [String]) -> [String] {
         var out = a
         if let last = out.last, let first = b.first, last == first, !vowels.contains(last) { out.removeLast() }
@@ -149,8 +116,6 @@ public final class Pronouncer: Sendable {
         return pieces
     }
 
-    // MARK: - Spelling rules
-
     static let vowels: Set<String> = ["AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"]
 
     static let letters: [Character: [String]] = [
@@ -161,12 +126,6 @@ public final class Pronouncer: Sendable {
         "X": ["EH", "K", "S"], "Y": ["W", "AY"], "Z": ["Z", "IY"],
     ]
 
-    /// English spelling read aloud by rule: digraphs first, a silent
-    /// final e that lengthens the vowel before it, long vowels in open
-    /// syllables, short ones elsewhere. Rough, and meant to be: it is
-    /// only for names the dictionary lacks, and a near sound is enough
-    /// for a tolerant match. `alone` says the letters are a whole word
-    /// (a word-initial x is a z) rather than the end of one.
     static func spelled(_ word: String, alone: Bool = true) -> [String] {
         let w = Array(word.lowercased().filter { $0.isLetter })
         let isVowel: (Character?) -> Bool = { c in c.map { "aeiou".contains($0) } ?? false }
@@ -174,7 +133,6 @@ public final class Pronouncer: Sendable {
         var i = 0
         func at(_ k: Int) -> Character? { k >= 0 && k < w.count ? w[k] : nil }
         func rest(_ k: Int) -> String { k < w.count ? String(w[k...]) : "" }
-        // A final e after a consonant is silent and lengthens the vowel before it.
         let magicE = w.count >= 3 && w.last == "e" && !isVowel(at(w.count - 2)) && isVowel(at(w.count - 3))
         while i < w.count {
             let c = w[i]
@@ -194,7 +152,6 @@ public final class Pronouncer: Sendable {
             if r.hasPrefix("kn"), i == 0 { take(2, ["N"]); continue }
             if r.hasPrefix("wr"), i == 0 { take(2, ["R"]); continue }
             if r.hasPrefix("dg") { take(2, ["JH"]); continue }
-            // Vowel teams.
             if r.hasPrefix("ee") || r.hasPrefix("ea") { take(2, ["IY"]); continue }
             if r.hasPrefix("oo") { take(2, ["UW"]); continue }
             if r.hasPrefix("ou") { take(2, ["AW"]); continue }
@@ -208,7 +165,6 @@ public final class Pronouncer: Sendable {
             if r.hasPrefix("au") || r.hasPrefix("aw") { take(2, ["AO"]); continue }
             if r.hasPrefix("ue") || r.hasPrefix("ui") { take(2, ["UW"]); continue }
             if r.hasPrefix("ie"), i + 2 >= w.count { take(2, ["IY"]); continue }
-            // R-colored vowels; at the end of a longer word, unstressed.
             let vowelsBefore = w[..<i].filter { "aeiouy".contains($0) }.count
             if (r == "ar" || r == "or" || r == "er"), vowelsBefore >= 1, w.count >= 4 { take(2, ["ER"]); continue }
             if r.hasPrefix("ar") && !isVowel(at(i + 2)) { take(2, ["AA", "R"]); continue }
@@ -216,7 +172,6 @@ public final class Pronouncer: Sendable {
                 take(2, ["ER"]); continue
             }
             if r.hasPrefix("or") && !isVowel(at(i + 2)) { take(2, ["AO", "R"]); continue }
-            // Doubled consonants are one sound.
             if let next = at(i + 1), next == c, !isVowel(c) {
                 i += 1; continue
             }
@@ -224,11 +179,10 @@ public final class Pronouncer: Sendable {
             case "a", "e", "i", "o", "u":
                 let last = i == w.count - 1
                 if last {
-                    if c == "e" { i += 1; continue }        // silent final e
+                    if c == "e" { i += 1; continue }
                     take(1, [c == "a" ? "AH" : c == "o" ? "OW" : c == "i" ? "IY" : "UW"]); continue
                 }
                 let lengthened = magicE && i == w.count - 3
-                // An open syllable: one consonant, then a vowel.
                 let open = !isVowel(at(i + 1)) && isVowel(at(i + 2)) && at(i + 2) != nil
                 if lengthened || open {
                     switch c {
@@ -277,8 +231,6 @@ public final class Pronouncer: Sendable {
         return out
     }
 
-    // MARK: - Distance
-
     private static let near: [String: Double] = {
         let pairs = [("P", "B"), ("T", "D"), ("K", "G"), ("F", "V"), ("S", "Z"), ("TH", "DH"), ("CH", "JH"),
                      ("SH", "ZH"), ("M", "N"), ("N", "NG"), ("L", "R"), ("S", "SH"), ("Z", "ZH"), ("TH", "F"),
@@ -299,10 +251,6 @@ public final class Pronouncer: Sendable {
         a == "AH" || a == "IH" || a == "ER" || a == "HH" ? 0.5 : 1
     }
 
-    /// How far apart two pronunciations are: a weighted edit distance
-    /// over phones, where near sounds (t and d, an unstressed vowel and
-    /// another) cost less than unrelated ones, over the longer length. 0
-    /// is the same sounds; 0.2 is about one near-miss in a name.
     public static func distance(_ a: [String], _ b: [String]) -> Double {
         let n = a.count, m = b.count
         guard n > 0, m > 0 else { return 1 }

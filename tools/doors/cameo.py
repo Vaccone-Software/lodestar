@@ -1,15 +1,5 @@
-# The pictures as cameos: each door's and place's clay model, faced straight on,
-# pressed to a low relief and lit by one light from above, the way Ceramic lights
-# everything. This renders the relief on a flat grey ground; cameo.swift cuts it
-# into the night and day pictures. See STYLE.md, "Cameo".
-#
-#   FONT_DIR=<fonts> Blender -b -P cameo.py -- <picture> <out.png>
-#   MASK=1 ...   the relief's outline instead: the relief white, the ground black
-#   pictures: door-write door-switch door-keep door-speak place-general place-operate
-#             place-web place-meetings place-keys place-observations
-#
-# The models are scene3.py's doors and places.py's places, built unchanged:
-# this file runs places.py up to its render, with the doors added to its builders.
+# FONT_DIR=<fonts> Blender -b -P cameo.py -- <picture> <out.png>
+# MASK=1 FONT_DIR=<fonts> Blender -b -P cameo.py -- <picture> <out.png>
 import bpy, math, os, sys
 from mathutils import Vector
 
@@ -18,7 +8,6 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 PICTURE, TARGET = argv[0], os.path.abspath(argv[1])   # not OUT: scene3 sets its own
 os.environ["STILL"] = "1"   # door_write shows its typo marked, not crossing over
 
-# Which model each picture is, and for a door the moment of its loop to hold.
 MODELS = {
     "door-write": ("write-door", 2.0), "door-switch": ("switch-door", 0.0),
     "door-keep": ("keep-door", 0.0), "door-speak": ("speak-door", 4.6),
@@ -48,7 +37,6 @@ places = places[:cut] + doors + places[cut:places.index("scene.render.filepath =
 sys.argv = [sys.argv[0], "--", NAME, TARGET, "16"]
 exec(places, globals())
 
-# ---------- the relief: faced straight on, pressed to 0.3 of its depth ----------
 s = g.scale[0]
 g.location = (0, 0, 0); g.rotation_euler = (0, 0, 0); g.scale = (s, s * 0.3, s)
 bpy.context.view_layer.update()
@@ -65,8 +53,6 @@ def matte(name, rgb, rough=0.85):
     b.inputs["Specular IOR Level"].default_value = 0.25
     return m
 
-# One clay for the relief and its ground. The glaze, the letters and the letters
-# on the glaze each get a hue of their own, which cameo.swift keys out and paints.
 clay = matte("clay", (0.42, 0.42, 0.42))
 glaze = matte("glaze", (1.0, 0.09, 0.0), rough=0.55)
 inlay = matte("inlay", (0.0, 0.05, 0.9), rough=0.7)
@@ -86,7 +72,6 @@ for ob in meshes:
         if ob.type == "FONT": slot.material = onglaze if old and "orangeink" in old.name.lower() else marks if quiet else inlay
         elif inked: slot.material = inlay
         elif old and orange(old): slot.material = glaze
-        # A page's lines and rules are drawn; the slot a lifted meeting left is a hollow, so clay.
         elif quiet and not ob.name.startswith("slot"): slot.material = marks
         else: slot.material = clay
 
@@ -96,7 +81,6 @@ for ob in list(bpy.data.objects):
     if ob.type == "LIGHT": bpy.data.objects.remove(ob)
     elif ob.type in ("MESH", "FONT", "CURVE") and ob not in meshes and ob is not ground: ob.hide_render = True
 
-# ---------- one light, from above and a little left; a sun, so the ground is even ----------
 sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 3.2; sun.angle = math.radians(6)
 so = bpy.data.objects.new("sun", sun); scene.collection.objects.link(so)
 so.rotation_euler = (math.radians(30), 0, math.radians(-18))
@@ -105,7 +89,6 @@ for n in list(world.node_tree.nodes): world.node_tree.nodes.remove(n)
 sky = world.node_tree.nodes.new("ShaderNodeBackground"); sky.inputs[1].default_value = 0.25
 world.node_tree.links.new(sky.outputs[0], world.node_tree.nodes.new("ShaderNodeOutputWorld").inputs[0])
 
-# ---------- an orthographic camera, the relief filling 84% of a 4:3 frame ----------
 W, H = 768, 576
 scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = W, H, 100
 cam.type = "ORTHO"; cam.shift_x = cam.shift_y = 0; cam.dof.use_dof = False

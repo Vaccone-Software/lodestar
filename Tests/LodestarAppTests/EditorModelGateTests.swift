@@ -2,13 +2,7 @@ import LodestarCore
 import XCTest
 @testable import lodestar
 
-/// The editor's model weighs its own grammar fixes before the session sees
-/// them (`EditorConfidence`): a fix it barely prefers is taken out of the
-/// answer, a clean answer is never weighed, and a model that cannot weigh
-/// has its answers stand as they came.
 final class EditorModelGateTests: XCTestCase {
-    /// Fixes "Their" and "its"; finds "They're" far likelier than "Their"
-    /// and "it's" barely likelier than "its".
     private final class Weigher: EditorBackend, @unchecked Sendable {
         let scores: Bool
         private let lock = NSLock()

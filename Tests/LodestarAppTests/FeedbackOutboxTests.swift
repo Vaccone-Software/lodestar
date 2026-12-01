@@ -6,8 +6,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A note is never lost and never sent twice: through the window, the queue
-/// on disk, the client and a script for the site, on a clock the test moves.
 @MainActor
 final class FeedbackOutboxTests: XCTestCase {
     private func isHex32(_ key: String?) -> Bool {
@@ -48,7 +46,6 @@ final class FeedbackOutboxTests: XCTestCase {
             XCTAssertTrue(rig.controller.isSaved)
             XCTAssertEqual(rig.transport.requestCount, 1)
             await clock.waitForSleepers()
-            // The first wait is a minute, drawn between half and the whole.
             await clock.advance(by: .seconds(29))
             XCTAssertEqual(rig.transport.requestCount, 1, "not before half a minute")
             await clock.advance(by: .seconds(31))
@@ -81,7 +78,6 @@ final class FeedbackOutboxTests: XCTestCase {
             rig.script([.hang, FeedbackRig.thanks])
             rig.controller.fill(message: "Never answered")
             rig.controller.pressSend()
-            // The attempt timeout is the only sleeper: the transport hangs on no clock.
             await clock.waitForSleepers()
             XCTAssertTrue(rig.controller.isSending)
             await clock.advance(by: .seconds(19))
@@ -147,7 +143,6 @@ final class FeedbackOutboxTests: XCTestCase {
             firstKey = rig.key()
             firstBody = rig.body()
         }
-        // The first run is gone. A new one finds the note where it was left.
         try await FeedbackRig.run(directory: directory) { rig, clock in
             rig.script([FeedbackRig.thanks])
             await rig.queue.resume()
@@ -213,9 +208,6 @@ final class FeedbackOutboxTests: XCTestCase {
         }
     }
 
-    /// A note that cannot go does not hold a new one: the new note is
-    /// tried at once and, if the site takes it, is delivered; the older one
-    /// is tried once more in the same go, and stays queued if it still fails.
     func testANewNoteIsNotHeldBehindOneThatIsFailing() async throws {
         try await FeedbackRig.run { rig, _ in
             rig.script([FeedbackRig.offline, FeedbackRig.thanks, FeedbackRig.offline])
@@ -235,14 +227,12 @@ final class FeedbackOutboxTests: XCTestCase {
             rig.script([FeedbackRig.offline])
             await rig.send("Old")
             await clock.waitForSleepers()
-            // The schedule runs on to its hourly step...
             for wait in [60, 300, 1800] {
                 await rig.tick(to: clock.now.advanced(by: .seconds(wait)), on: clock)
             }
             let before = rig.transport.requestCount
             rig.controller.show()
             await rig.send("New")
-            // ...and a new note that cannot go starts it over.
             XCTAssertEqual(rig.transport.requestCount, before + 1)
             await clock.waitForSleepers()
             await rig.tick(to: clock.now.advanced(by: .seconds(60)), on: clock)
@@ -274,11 +264,9 @@ final class FeedbackOutboxTests: XCTestCase {
 
     func testNeverTwoDeliveriesAtOnce() async throws {
         try await FeedbackRig.run { rig, clock in
-            // Each answer takes five seconds to come.
             rig.script([FeedbackRig.thanks.after(.seconds(5))])
             let first = Task { await rig.queue.submit(Feedback(message: "A")) }
             await clock.waitForSleepers(count: 2)
-            // A second note arrives while the first is out.
             let second = Task { await rig.queue.submit(Feedback(message: "B")) }
             while await rig.queue.deliveriesInProgress < 2 { await Task.yield() }
             XCTAssertEqual(rig.transport.requestCount, 1, "B waits for A's run, and does not start its own")
@@ -295,27 +283,21 @@ final class FeedbackOutboxTests: XCTestCase {
 
     func testTheScheduleDoesNotStartARunWhileASendIsInFlight() async throws {
         try await FeedbackRig.run { rig, clock in
-            // The first try fails; every later answer takes fifteen seconds.
             rig.script([FeedbackRig.offline, FeedbackRig.thanks.after(.seconds(15))])
             await rig.send("Old")
             await clock.waitForSleepers()
             let due = try XCTUnwrap(clock.pendingDeadlines.first, "the schedule is waiting for its first tick")
             await clock.advance(to: due.advanced(by: .seconds(-1)))
             XCTAssertEqual(rig.transport.requestCount, 1)
-            // A new note is sent a second before the tick...
             rig.controller.show()
             rig.controller.fill(message: "New")
             rig.controller.pressSend()
-            // (the loop's own wait, the answer's delay, the try's timeout)
             await clock.waitForSleepers(count: 3)
             XCTAssertEqual(rig.messages, ["Old", "New"], "the new note is tried at once, not held behind the old")
-            // ...and the tick comes due while it is out: it finds the queue
-            // busy and goes back to sleep, having started nothing.
             var mark = clock.totalSleeps
             await clock.advance(to: due)
             await clock.waitForSleepers(newerThan: mark)
             XCTAssertEqual(rig.transport.requestCount, 2, "the tick starts no try of its own")
-            // The new note is answered; the old one is tried in the same go.
             mark = clock.totalSleeps
             await clock.advance(by: .seconds(15))
             await clock.waitForSleepers(newerThan: mark, count: 2)
@@ -323,7 +305,6 @@ final class FeedbackOutboxTests: XCTestCase {
             await clock.advance(by: .seconds(15))
             await rig.controller.settled()
             XCTAssertTrue(rig.controller.isSent)
-            // Nothing is queued: the schedule's next look ends it.
             await clock.advance(by: .seconds(7200))
             await rig.queue.loopFinished()
             XCTAssertEqual(rig.transport.maxInFlightCount, 1)
@@ -335,8 +316,6 @@ final class FeedbackOutboxTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-feedback-garbled-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        // Something in the outbox that is not a note: a format this build
-        // cannot read, or damage the journal's own checks let through.
         try PosixFileSystem().createDirectory(directory.path)
         let outbox = try Outbox<[UInt8]>.open(
             at: directory.appendingPathComponent("outbox").path, codec: .bytes, fileSystem: FeedbackQueue.privateFileSystem())
@@ -351,8 +330,6 @@ final class FeedbackOutboxTests: XCTestCase {
             XCTAssertEqual(queued, 0)
         }
     }
-
-    // MARK: - On disk
 
     func testTheQueueIsPrivateAndOutOfBackups() async throws {
         try await FeedbackRig.run { rig, _ in

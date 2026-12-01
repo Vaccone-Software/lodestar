@@ -1,14 +1,5 @@
 import Foundation
 
-/// A clip that is only arithmetic — "1234 * 1.08", "(12 + 7) / 3", "2^10",
-/// "200 * 15%" — read as its answer.
-///
-/// Much that is digits and a dash or a slash is not a sum, so what counts
-/// is narrow: at least one operator between two numbers, and a dash that is
-/// the only operator must stand between spaces, so a phone number, a date,
-/// an ID or a range (555-1234, 2026-09-25, 10-20) is never subtracted, and a
-/// day and month (9/25, 24/7) is never divided. Multiplication is * or ×,
-/// never x, so a size such as 1920x1080 stays a size.
 public struct ClipSum: Equatable {
     public let value: Double
 
@@ -26,8 +17,6 @@ public struct ClipSum: Equatable {
         return ClipSum(value: value)
     }
 
-    /// The answer, for the note's voice: grouped, to four places at most,
-    /// and in scientific form past what a person reads as a number.
     public func voice(locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
@@ -41,8 +30,6 @@ public struct ClipSum: Equatable {
         }
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
-
-    // MARK: - Reading it
 
     enum Token: Equatable {
         case number(Double)
@@ -77,7 +64,6 @@ public struct ClipSum: Equatable {
         return tokens
     }
 
-    /// 1234.5, and 1,234.5 where the commas group thousands.
     private static func number(_ text: String) -> Double? {
         guard text.contains(",") else { return Double(text) }
         let groups = text.split(separator: ".")[0].split(separator: ",", omittingEmptySubsequences: false)
@@ -86,7 +72,6 @@ public struct ClipSum: Equatable {
         return Double(text.replacingOccurrences(of: ",", with: ""))
     }
 
-    /// The operators that stand between two operands.
     private static func binaryOperators(_ tokens: [Token]) -> [Character] {
         var found: [Character] = []
         var previous: Token?
@@ -102,7 +87,6 @@ public struct ClipSum: Equatable {
         return found
     }
 
-    // expression := term (("+" | "-") term)*
     private static func expression(_ tokens: inout [Token]) -> Double? {
         guard var value = term(&tokens) else { return nil }
         while let first = tokens.first, first == .op("+") || first == .op("-") {
@@ -113,7 +97,6 @@ public struct ClipSum: Equatable {
         return value
     }
 
-    // term := power (("*" | "×" | "/" | "÷") power)*
     private static func term(_ tokens: inout [Token]) -> Double? {
         guard var value = power(&tokens) else { return nil }
         while case .op(let c)? = tokens.first, "*×/÷".contains(c) {
@@ -129,7 +112,6 @@ public struct ClipSum: Equatable {
         return value
     }
 
-    // power := unary ("^" power)?, right to left
     private static func power(_ tokens: inout [Token]) -> Double? {
         guard let base = unary(&tokens) else { return nil }
         guard tokens.first == .op("^") else { return base }
@@ -138,7 +120,6 @@ public struct ClipSum: Equatable {
         return pow(base, exponent)
     }
 
-    // unary := "-" unary | primary "%"?
     private static func unary(_ tokens: inout [Token]) -> Double? {
         if tokens.first == .op("-") {
             tokens.removeFirst()
@@ -152,7 +133,6 @@ public struct ClipSum: Equatable {
         return value
     }
 
-    // primary := number | "(" expression ")"
     private static func primary(_ tokens: inout [Token]) -> Double? {
         guard let first = tokens.first else { return nil }
         tokens.removeFirst()
@@ -168,7 +148,6 @@ public struct ClipSum: Equatable {
 }
 
 extension Clipboard.Clip {
-    /// The answer this clip asks for, when it is only arithmetic.
     public var sum: ClipSum? {
         kind == .text ? ClipSum.parse(preview) : nil
     }

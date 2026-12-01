@@ -1,22 +1,12 @@
 import AppKit
 import LodestarCore
 
-/// The mark, for a hand on the mouse: rest the pointer on a line and the
-/// card is the answers themselves, lifted just above the word. The fix is
-/// the lit key, your own word beside it leaves the text as written, and on
-/// a spelling mark Learn teaches the word: the lens's letter, ⇧ and a
-/// letter, and ⌥ and a letter. No headline and no labels: the answer is
-/// the word, and the pointer barely moves to give it. The card never takes
-/// focus, so the field keeps its caret and a fix lands where it should.
 final class EditorHover: NSObject {
     var marks: () -> [EditorController.Mark] = { [] }
     var accept: (EditorController.Mark) -> Void = { _ in }
     var ignore: (EditorController.Mark) -> Void = { _ in }
     var learn: (EditorController.Mark) -> Void = { _ in }
-    /// Whether a mark has a word to learn: a spelling mark on one word.
     var learnable: (EditorController.Mark) -> Bool = { _ in false }
-    /// Where the pointer is, top-left origin like every mark — the
-    /// screen's in the app, the test's own in the scenarios.
     var pointer: () -> CGPoint = EditorHover.systemPointer
     private let clock: Clock
 
@@ -25,43 +15,27 @@ final class EditorHover: NSObject {
         super.init()
     }
 
-    /// A pointer resting this long on a mark opens its card — short enough
-    /// to feel like the word answered. Resting is the pointer staying within
-    /// `rest` points for the whole of it: the time alone was not enough,
-    /// since a pointer crossing the text takes longer than this to cross a
-    /// long word and was opening a card on every mark it passed over. Leaving
-    /// the word and the card for `linger` closes it.
     static let dwell: TimeInterval = 0.12
     static let linger: TimeInterval = 0.35
-    /// How far the pointer may drift and still be resting: a hand on a
-    /// trackpad or a mouse is never perfectly still, and a pointer sweeping
-    /// across the text moves many times this between two events.
     static let rest: CGFloat = 4
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var dwellWork: DispatchWorkItem?
     private var dwellTarget: EditorIssue?
-    /// Where the pointer was when the dwell began.
     private var dwellAnchor: CGPoint?
     private var leaveWork: DispatchWorkItem?
     private(set) var shown: EditorController.Mark?
     private(set) var panel: NSPanel?
-    /// What the drawn shadow hosts; each card is built inside it.
     private let holder = NSView()
-    /// The card's answers. A card for the pointer has no key of its own,
-    /// so they are Lodestar's buttons, the fix the one lit.
     private(set) var fixButton: RoomButton?
     private(set) var ignoreButton: RoomButton?
     private(set) var learnButton: RoomButton?
-    private var cardFrame = CGRect.null   // quartz
-
-    // MARK: - Watching the pointer
+    private var cardFrame = CGRect.null
 
     func start() {
         guard globalMonitor == nil else { return }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.moved() }
-        // Over the card itself the events are Lodestar's own.
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
             self?.moved()
             return event
@@ -76,7 +50,6 @@ final class EditorHover: NSObject {
         hide()
     }
 
-    /// The marks moved or changed: a card for a mark that is gone goes too.
     func marksChanged() {
         guard let shown else { return }
         if !marks().contains(where: { $0.issue == shown.issue }) { hide() }
@@ -88,8 +61,6 @@ final class EditorHover: NSObject {
         return CGPoint(x: location.x, y: height - location.y)
     }
 
-    /// The mark under a point: the word, a little wider, and down to where
-    /// its line is drawn.
     static func mark(at point: CGPoint, in marks: [EditorController.Mark]) -> EditorController.Mark? {
         marks.first { mark in
             let r = mark.rect
@@ -114,10 +85,7 @@ final class EditorHover: NSObject {
             return
         }
         guard mark.issue != shown?.issue else { return }
-        // A card already open follows the pointer to the next mark at once.
         if shown != nil { show(mark); return }
-        // Still resting where the wait began: let it run. A pointer that
-        // moved on starts the wait again from where it is now.
         if mark.issue == dwellTarget, let anchor = dwellAnchor, Self.resting(point, at: anchor) { return }
         cancelDwell()
         dwellTarget = mark.issue
@@ -128,7 +96,6 @@ final class EditorHover: NSObject {
             self.dwellWork = nil
             self.dwellTarget = nil
             self.dwellAnchor = nil
-            // Still resting on it: open. A pointer that passed through does not.
             let now = self.pointer()
             guard let anchor, Self.resting(now, at: anchor),
                   let under = Self.mark(at: now, in: self.marks()), under.issue == mark.issue else { return }
@@ -138,8 +105,6 @@ final class EditorHover: NSObject {
         clock.after(Self.dwell, work)
     }
 
-    // MARK: - The card
-
     private func cancelDwell() {
         dwellWork?.cancel()
         dwellWork = nil
@@ -147,7 +112,6 @@ final class EditorHover: NSObject {
         dwellAnchor = nil
     }
 
-    /// Whether the pointer is still where the wait began.
     static func resting(_ point: CGPoint, at anchor: CGPoint) -> Bool {
         hypot(point.x - anchor.x, point.y - anchor.y) <= rest
     }
@@ -161,9 +125,6 @@ final class EditorHover: NSObject {
         panel?.orderOut(nil)
     }
 
-    /// The words on the card's two keys: the fix, and your own words as
-    /// written. A change the replacement alone would not show (a comma
-    /// gone) says what it does instead, and so does a word that should go.
     static func answers(for issue: EditorIssue) -> (fix: String, written: String) {
         let fix: String
         if let note = issue.note {
@@ -183,7 +144,6 @@ final class EditorHover: NSObject {
             panel = existing
         } else {
             panel = Ceramic.makePanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
-            // The drawn shadow, hosted once; each card is built into it.
             SoftShadow.host(holder, in: panel, cornerRadius: BarTheme.surfaceRadius)
             self.panel = panel
         }
@@ -209,8 +169,6 @@ final class EditorHover: NSObject {
             answers.addArrangedSubview(button)
             return button
         }
-        // Only the recommendation is lit; your words and Learn are the same
-        // raised key, so the one light is the one answer suggested.
         fixButton = button(words.fix, #selector(fixPressed), lit: true)
         ignoreButton = button(words.written, #selector(ignorePressed))
         ignoreButton?.setAccessibilityLabel("Keep \(words.written) as written")
@@ -227,9 +185,6 @@ final class EditorHover: NSObject {
         let size = NSSize(width: (answers.fittingSize.width + inset * 2).rounded(.up),
                           height: (answers.fittingSize.height + inset * 2).rounded(.up))
 
-        // Just above the word, so the pointer resting on it is a few points
-        // from every answer and the lines being written stay in sight;
-        // below it when the screen ends first.
         guard let primary = Screens.primary else { return }
         let height = primary.frame.maxY
         let screen = Screens.all.first { $0.frame.contains(NSPoint(x: mark.rect.midX, y: height - mark.rect.midY)) }

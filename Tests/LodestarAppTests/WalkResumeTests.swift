@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The walk controller begun at a saved place: what the walk owes there is
-/// done, not only computed. Nothing is drawn: `adopt` puts no window up.
 final class WalkResumeTests: XCTestCase {
     func testAWalkResumedPastItsDoorsStepsIsMarkedComplete() {
         let controller = WalkController()

@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft stands over the bottom of someone else's screen, so it
-/// covers as little as it can: the text hugs its words down to one line.
-/// The foot stands in every mode and state, so the draft looks the same
-/// whether it is hearing or not.
 final class DraftCompactTests: XCTestCase {
     private var panel: DraftPanel!
     private var frame: NSRect?
@@ -40,9 +36,6 @@ final class DraftCompactTests: XCTestCase {
         panel.textView.layoutManager!.defaultLineHeight(for: BarTheme.Role.body.font)
     }
 
-    /// Hearing, with nothing to report, the draft is one line of text on
-    /// its foot: where ⏎ lands and which mic is listening, no slack under
-    /// the words.
     func testAHearingDraftIsItsLineOnItsFoot() {
         panel.show(view(""))
         XCTAssertTrue(panel.footShown, "the foot stands while the voice is heard")
@@ -53,7 +46,6 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertEqual(panel.textFrame.minY, 32, accuracy: 0.5, "the text stands on the foot")
     }
 
-    /// The words grow the glass upward from where it stands.
     func testWordsGrowTheGlassUpward() {
         panel.show(view(""))
         let empty = panel.frame
@@ -62,8 +54,6 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertGreaterThan(panel.frame.height, empty.height)
     }
 
-    /// Insert and normal mode show the same foot, the same glass: only
-    /// the keys differ, never what the draft says around them.
     func testInsertAndNormalModeLookTheSame() {
         let insert = view("hello")
         let normal = view("hello", normal: true)
@@ -77,8 +67,6 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertEqual(panel.inputTitle, shown.4)
     }
 
-    /// The foot stands in every state; what it says changes, not whether
-    /// it is there.
     func testTheFootStandsInEveryState() {
         var silent = view("hello")
         silent.silent = true
@@ -112,7 +100,6 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertEqual(panel.textFrame.minY, 32, accuracy: 0.5)
     }
 
-    /// Keys up stand on the foot, so the foot stands too.
     func testKeysBringTheFoot() {
         panel.show(view("hello"))
         panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
@@ -120,8 +107,6 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(panel.textFrame.minY, panel.keysFrame.maxY)
     }
 
-    /// A line of prose holds the reading measure, about 66 characters, in
-    /// either face: the sans of Standard and the mono of Vim.
     func testALineOfProseHoldsTheReadingMeasure() {
         let prose = Array(repeating: "The flex container has a gap of twelve but the cards still touch, so something is overriding it.",
                           count: 4).joined(separator: " ")
@@ -137,7 +122,6 @@ final class DraftCompactTests: XCTestCase {
         }
     }
 
-    /// The glass stands a group's air off the screen's edge.
     func testTheGlassStandsAGroupOffTheEdge() {
         panel.show(view("hello"))
         XCTAssertEqual(panel.frame.minY, ActivePolicy.presentationFrame.minY + Grid.group, accuracy: 0.5)

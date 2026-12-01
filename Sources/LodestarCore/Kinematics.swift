@@ -1,24 +1,8 @@
 import Foundation
 
-/// A reach's motion, from the device's own deltas: what the hand did on
-/// the way to the target, as a shape.
-///
-/// The pointer tracker times a reach and measures its path; this keeps
-/// the motion inside it — raw counts per report, before the system's
-/// acceleration curve has touched them — long enough to read the speed
-/// profile at the press: how fast, how soon the peak came, how many
-/// submovements it took, and where the power sits across the tremor
-/// bands (rest tremor lives near 4 to 6 Hz, essential and action tremor
-/// up to 12). A reach shorter than a second cannot resolve a band and
-/// says so by leaving the bands empty.
-///
-/// Counts and seconds only: a delta has no screen on it.
 public struct ReachMotion: Equatable {
-    /// Reports kept per reach; a reach that outruns this is wandering.
     public static let capacity = 4096
-    /// The grid the speed profile is read on.
     public static let gridHz = 100.0
-    /// Bands need a second of motion to mean anything.
     public static let bandFloor: TimeInterval = 1.0
 
     public private(set) var t: [Double] = []
@@ -37,7 +21,6 @@ public struct ReachMotion: Equatable {
         origin = nil
     }
 
-    /// One report: the counts it carried and when it arrived.
     public mutating func add(dx: Double, dy: Double, at now: Date) {
         if origin == nil { origin = now }
         guard t.count < Self.capacity, let origin else { return }
@@ -46,8 +29,6 @@ public struct ReachMotion: Equatable {
         self.dy.append(dy)
     }
 
-    /// The reports as the raw store keeps them: each one's distance in
-    /// time from the one before, and the device's own counts.
     public var samples: [PointerStore.Sample] {
         var out: [PointerStore.Sample] = []
         out.reserveCapacity(t.count)
@@ -59,19 +40,16 @@ public struct ReachMotion: Equatable {
         return out
     }
 
-    /// The profile, read at the press.
     public func kinematics(end: Date) -> Kinematics? {
         guard t.count >= 4, let origin else { return nil }
         let duration = max(t.last!, end.timeIntervalSince(origin))
         guard duration > 0.05 else { return nil }
-        // Cumulative path at each report.
         var cumulative = [Double](repeating: 0, count: t.count)
         var path = 0.0
         for i in 0..<t.count {
             path += (dx[i] * dx[i] + dy[i] * dy[i]).squareRoot()
             cumulative[i] = path
         }
-        // Path on a uniform grid, then speed as its difference.
         let steps = Int((t.last! * Self.gridHz).rounded(.down))
         guard steps >= 8 else {
             return Kinematics(samples: t.count, seconds: duration, rate: Double(t.count) / duration,
@@ -93,17 +71,12 @@ public struct ReachMotion: Equatable {
         }
         var speed = [Double](repeating: 0, count: steps)
         for k in 0..<steps { speed[k] = (grid[k + 1] - grid[k]) * Self.gridHz }
-        // Peak, and when it came.
         var peak = 0.0
         var peakAt = 0
         for (k, v) in speed.enumerated() where v > peak {
             peak = v
             peakAt = k
         }
-        // Submovements: distinct rises of the smoothed profile. One is
-        // counted each time the speed climbs past sixty percent of the
-        // peak after having fallen below forty-five — a real valley
-        // between real peaks, so a flat profile's ripple counts once.
         var smooth = speed
         if speed.count >= 5 {
             for k in 2..<(speed.count - 2) {
@@ -120,7 +93,6 @@ public struct ReachMotion: Equatable {
                 armed = true
             }
         }
-        // Bands, when the reach is long enough to resolve them.
         var bands: [Double] = []
         if t.last! >= Self.bandFloor {
             let mean = speed.reduce(0, +) / Double(speed.count)
@@ -151,21 +123,14 @@ public struct ReachMotion: Equatable {
     }
 }
 
-/// One reach's profile.
 public struct Kinematics: Codable, Equatable {
     public var samples: Int
     public var seconds: Double
-    /// Reports per second — the device's rate, as seen.
     public var rate: Double
-    /// Device counts along the path.
     public var path: Double
-    /// Counts per second at the fastest point.
     public var peakSpeed: Double
-    /// Where the peak fell, as a fraction of the reach.
     public var timeToPeak: Double
     public var submovements: Int
-    /// Power fractions in 1–3, 4–7 and 8–12 Hz; empty for a reach under a
-    /// second.
     public var bands: [Double]
 
     public init(samples: Int, seconds: Double, rate: Double, path: Double, peakSpeed: Double,
@@ -181,8 +146,6 @@ public struct Kinematics: Codable, Equatable {
     }
 }
 
-/// Reaches' profiles, folded: sums per quarter hour and per month, the
-/// way the pointer's other parts are kept.
 public struct KinMoments: Codable, Equatable, Sendable {
     public var n = 0
     public var secondsSum = 0.0
@@ -191,7 +154,6 @@ public struct KinMoments: Codable, Equatable, Sendable {
     public var peakSum = 0.0
     public var timeToPeakSum = 0.0
     public var submovementsSum = 0
-    /// Reaches long enough to carry bands, and their fractions summed.
     public var bandsN = 0
     public var lowSum = 0.0
     public var midSum = 0.0

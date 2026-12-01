@@ -2,7 +2,6 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// Stoic's warnings and errors in Lodestar's own log.
 final class StoicLogTests: XCTestCase {
     private var lines: [String] = []
 
@@ -27,9 +26,6 @@ final class StoicLogTests: XCTestCase {
         XCTAssertEqual(line.fields.map { "\($0.value)" }, ["editor.model", "3", "2.0 seconds", "true"])
     }
 
-    /// The log's tail goes into public bug reports: what Stoic marks
-    /// private (a string, an error's description) is not written, whatever
-    /// the field's value, and a field marked public is.
     func testPrivateFieldsAreRedactedAsStoicRedactsThem() {
         let event = Event("store.recovered_previous", level: .warning, fields: [
             .init("path", .string("/Users/someone/secret plans.json")),
@@ -69,9 +65,6 @@ final class StoicLogTests: XCTestCase {
         XCTAssertTrue(lines.isEmpty)
     }
 
-    /// The XPC services' lifecycle is how the log says when the models
-    /// service came and went: info events named for a prefix are written,
-    /// and nothing else below a warning is.
     func testTheLifecycleOfAServiceIsWrittenAtInfoWhenAskedFor() {
         let sink = StoicLog(alsoInfoFor: ["xpc."])
         XCTAssertTrue(sink.isEnabled(.info))
@@ -83,9 +76,6 @@ final class StoicLogTests: XCTestCase {
         XCTAssertTrue(lines[0].contains(" INFO stoic.xpc.run_started label=com.vaccone.lodestar.models pid=4242\n"), lines[0])
     }
 
-    /// The whole way: a Stoic primitive records an event in an ambient that
-    /// has the sink, and the line is in the log. A launch guard that cannot
-    /// write its file is the one the app was blind to.
     func testALaunchThatCouldNotBeRecordedReachesTheLog() async {
         let missing = FileManager.default.temporaryDirectory
             .appendingPathComponent("stoic-log-\(UUID().uuidString)", isDirectory: true)

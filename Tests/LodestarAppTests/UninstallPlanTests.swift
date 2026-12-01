@@ -2,9 +2,6 @@ import XCTest
 @testable import LodestarCore
 @testable import lodestar
 
-/// One plan for the CLI verb, the menu item and the sheet: every step
-/// named before it runs, the running instance stopped last, data kept
-/// unless asked. The login agent's stub is the Trash's door.
 final class UninstallPlanTests: XCTestCase {
     private let home = URL(fileURLWithPath: "/Users/someone")
 
@@ -86,13 +83,8 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertTrue(plan.kept.isEmpty)
     }
 
-    // MARK: The keys in the login keychain
-
     private static let keyStepName = "remove Lodestar's keys from your login keychain (com.vaccone.lodestar: health, logbook, clipboard, state)"
 
-    /// The sealed data stays on a plain uninstall, and without its keys it
-    /// would be unreadable for ever: so the keys stay too, and the plan does
-    /// not so much as name a keychain step.
     func testAPlainUninstallKeepsTheKeysAndNeverAsksTheKeychain() {
         let (actions, log) = quiet()
         let plan = UninstallPlan.make(world: world(present: ["lodestar", ".config", "lodestar.app"]), purge: false,
@@ -109,7 +101,7 @@ final class UninstallPlanTests: XCTestCase {
                                       purge: true, actions: actions)
         XCTAssertEqual(plan.steps.map(\.name), [
             "ask macOS to forget Lodestar's permissions",
-            "remove /opt/homebrew/bin/lodestar",  // `present` matches by file name
+            "remove /opt/homebrew/bin/lodestar",
             "remove /Users/someone/.config/lodestar",
             "remove /Users/someone/.local/share/lodestar",
             Self.keyStepName,
@@ -121,9 +113,6 @@ final class UninstallPlanTests: XCTestCase {
                                "rm com.vaccone.lodestar.plist", "bootout", "stop"])
     }
 
-    /// A running instance saves on its way out: it is stopped, and waited for,
-    /// before the data and the keys go, or it would put sealed files back under
-    /// keys that no longer exist. A plain uninstall has no such step.
     func testPurgeStopsTheRunningInstanceFirstAndWaitsForItToLeave() throws {
         let (actions, log) = quiet()
         let plan = UninstallPlan.make(world: world(present: ["lodestar.pid", "lodestar"]), purge: true, actions: actions)
@@ -156,7 +145,6 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertTrue(ran.contains("keys"), "and the keys are still deleted")
     }
 
-    /// The running copy is looked for, and never found in this process.
     func testWaitingForNoInstanceReturnsAtOnce() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -168,8 +156,6 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertTrue(UninstallPlan.awaitInstanceExit(files), "this process is not waited for: it is the one running the plan")
     }
 
-    /// The items are in the keychain, which the plan does not look into: a
-    /// machine whose data directory is already gone still has its keys.
     func testPurgeDeletesTheKeysWhenThereIsNoDataLeft() {
         let (actions, log) = quiet()
         let plan = UninstallPlan.make(world: world(present: []), purge: true, actions: actions)
@@ -178,7 +164,6 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertEqual(log(), ["tcc com.vaccone.lodestar", "keys", "bootout", "stop"])
     }
 
-    /// `--dry-run` prints `steps` and never runs them.
     func testDescribingThePlanDeletesNothing() {
         let (actions, log) = quiet()
         let plan = UninstallPlan.make(world: world(present: ["lodestar"]), purge: true, actions: actions)
@@ -186,8 +171,6 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertEqual(log(), [], "the plan is made without a single side effect")
     }
 
-    /// A key the keychain would not give up is the person's to know: the step
-    /// answers it, and every step after it still runs, the stop last.
     func testAKeyThatCannotBeDeletedIsReportedAndTheRestStillRuns() {
         var log: [String] = []
         var (actions, _) = quiet()
@@ -206,15 +189,12 @@ final class UninstallPlanTests: XCTestCase {
                       "the other steps report nothing")
     }
 
-    /// The real action reaches the keychain through `Vault.system`, which a
-    /// test run refuses: it answers a problem instead of touching anything.
     func testTheRealDeleteRefusesUnderATestRunAndSaysSo() {
         let problems = UninstallPlan.deleteKeys()
         XCTAssertEqual(problems.count, 1)
         XCTAssertTrue(problems[0].contains("Keychain Access"), "\(problems)")
     }
 
-    /// The live world names every ring, whatever rings there are.
     func testTheLivePlanNamesEveryRing() {
         for ring in Vault.RingName.allCases {
             XCTAssertTrue(UninstallPlan.keychainItemsNote.contains(ring.rawValue), "\(ring)")
@@ -231,8 +211,6 @@ final class UninstallPlanTests: XCTestCase {
         XCTAssertTrue(summary.hasSuffix(UninstallPlan.closing))
     }
 
-    /// The menu's Uninstall is Lodestar's own room: the plan whole, R
-    /// turning the switch for everything kept, ⌘⏎ carrying that answer.
     func testTheRoomShowsThePlanAndCarriesTheChoice() {
         let (actions, log) = quiet()
         let room = UninstallRoom()
@@ -270,10 +248,6 @@ final class UninstallPlanTests: XCTestCase {
     }
 }
 
-/// The login agent's stub, run under a home of its own with `defaults`
-/// and `launchctl` recorded: with the app there it is the app; with the
-/// app in the Trash it takes the agent and the sound with it, hands the
-/// alert back only if it was Lodestar's, and stops.
 final class LoginAgentStubRunTests: XCTestCase {
     private var home: URL!
     private var calls: URL { home.appendingPathComponent("calls.log") }
@@ -299,7 +273,6 @@ final class LoginAgentStubRunTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 
-    /// `defaults` answering a read of the alert's selection with `selected`.
     private func alertSelection(_ selected: String?) throws {
         let read = selected.map { "echo \"\($0)\"" } ?? "exit 1"
         try executable("bin/defaults", """
@@ -343,8 +316,6 @@ final class LoginAgentStubRunTests: XCTestCase {
         XCTAssertTrue(result.calls.contains { $0.hasPrefix("launchctl bootout gui/") && $0.hasSuffix("/\(UninstallPlan.agentLabel)") })
     }
 
-    /// A package manager removes the app before it copies the new one, and
-    /// a crash in between brought the stub here mid-install.
     func testAnAppThatComesBackWhileTheStubWaitsIsRunAndNothingIsRemoved() throws {
         try alertSelection(sound.path)
         let ran = home.appendingPathComponent("app-ran")
@@ -374,7 +345,6 @@ final class LoginAgentStubRunTests: XCTestCase {
     }
 }
 
-/// Loading the agent's new definition, run with `launchctl` recorded.
 final class LoginAgentReloadRunTests: XCTestCase {
     private var directory: URL!
     private var calls: URL { directory.appendingPathComponent("calls.log") }
@@ -386,7 +356,6 @@ final class LoginAgentReloadRunTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
 
-    /// A `launchctl` that refuses its first `refusals` bootstraps.
     private func run(refusals: Int) throws -> (status: Int32, calls: [String]) {
         let count = directory.appendingPathComponent("count")
         let fake = directory.appendingPathComponent("launchctl")
@@ -417,7 +386,6 @@ final class LoginAgentReloadRunTests: XCTestCase {
                                       "bootstrap gui/\(uid) /agent.plist"])
     }
 
-    /// launchd refuses the load while the old process is still shutting down.
     func testARefusedLoadIsAskedAgain() throws {
         let result = try run(refusals: 2)
         XCTAssertEqual(result.status, 0)
@@ -425,7 +393,6 @@ final class LoginAgentReloadRunTests: XCTestCase {
     }
 }
 
-/// The updater's swap on a real file system.
 final class UpdateSwapTests: XCTestCase {
     private var parent: URL!
     private var staged: URL { parent.appendingPathComponent("staged.app") }
@@ -454,7 +421,6 @@ final class UpdateSwapTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
     }
 
-    /// The old build has nowhere to go. Everything goes back.
     func testAFailureLeavesTheInstallAsItWas() throws {
         let nowhere = parent.appendingPathComponent("missing/lodestar.app.previous")
         XCTAssertThrowsError(try UpdateController.swapIn(staged, at: install, keepingOldAt: nowhere))
@@ -462,8 +428,6 @@ final class UpdateSwapTests: XCTestCase {
         XCTAssertEqual(build(staged), "new")
     }
 
-    /// Nothing staged: an exchange refused, then a move refused, and the
-    /// install is put back from where the first move left it.
     func testAMissingStagedBuildLeavesTheInstall() throws {
         try FileManager.default.removeItem(at: staged)
         XCTAssertThrowsError(try UpdateController.swapIn(staged, at: install, keepingOldAt: previous))

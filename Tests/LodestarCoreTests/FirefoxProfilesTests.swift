@@ -2,9 +2,6 @@ import SQLite3
 import XCTest
 @testable import LodestarCore
 
-/// Firefox's profiles as Firefox 161 keeps them, from files shaped like the
-/// ones probed on a real Mac (2026-11-28), and the process lock that tells
-/// one profile's windows from another's.
 final class FirefoxProfilesTests: XCTestCase {
     private func scratch() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
@@ -15,8 +12,6 @@ final class FirefoxProfilesTests: XCTestCase {
         return dir
     }
 
-    /// profiles.ini as the probed Mac had it: its `Name=` lines disagree with
-    /// the profile menu, and one of the menu's profiles is not in it at all.
     private let probedINI = """
     [General]
     StartWithLastProfile=1
@@ -40,9 +35,6 @@ final class FirefoxProfilesTests: XCTestCase {
     Default=1
     """
 
-    /// A profile-group database with Firefox's `Profiles` table. `wal`
-    /// leaves it in WAL mode with a writer still connected, as a running
-    /// Firefox does; the returned handle is closed at teardown.
     @discardableResult
     private func makeGroup(_ root: URL, store: String, rows: [(String, String)], wal: Bool = false) throws -> OpaquePointer? {
         let path = root.appendingPathComponent("Profile Groups/\(store).sqlite").path
@@ -57,9 +49,6 @@ final class FirefoxProfilesTests: XCTestCase {
             XCTAssertEqual(sqlite3_exec(db, statement, nil, nil, nil), SQLITE_OK, statement)
         }
         if wal {
-            // Closed at teardown unless the test closed it first (closing a
-            // closed handle is harmless only through sqlite3_close_v2's
-            // zombie rule, so the test that closes it says so by closing).
             addTeardownBlock { sqlite3_close_v2(db) }
             return db
         }
@@ -76,9 +65,6 @@ final class FirefoxProfilesTests: XCTestCase {
         XCTAssertNil(entries[1].storeID)
     }
 
-    /// The probed case: names and folders come from the group's database
-    /// alone, so "default-release" (profiles.ini's wrong name for Test
-    /// Profile's folder) and the legacy "default" never appear.
     func testGroupDatabaseIsTheListWhenThereIsOne() throws {
         let root = try scratch()
         try probedINI.write(to: root.appendingPathComponent("profiles.ini"), atomically: true, encoding: .utf8)
@@ -92,8 +78,6 @@ final class FirefoxProfilesTests: XCTestCase {
                        (root.appendingPathComponent("Profiles/yIFHcY8b.Profile 1").path as NSString).standardizingPath)
     }
 
-    /// Firefox holds the database open in WAL mode while it runs; a
-    /// read-only read sees every row and makes no file of its own.
     func testGroupDatabaseReadsWhileFirefoxWrites() throws {
         let root = try scratch()
         try "[Profile0]\nName=x\nPath=Profiles/a\nStoreID=s1\n"
@@ -105,16 +89,11 @@ final class FirefoxProfilesTests: XCTestCase {
         XCTAssertEqual(before, after)
     }
 
-    /// Firefox closed and its database left with no -wal or -shm beside it,
-    /// still in WAL mode: the read sees every row and leaves no file behind.
     func testGroupDatabaseReadsWithFirefoxClosed() throws {
         let root = try scratch()
         try "[Profile0]\nName=x\nPath=Profiles/a\nStoreID=s2\n"
             .write(to: root.appendingPathComponent("profiles.ini"), atomically: true, encoding: .utf8)
         let writer = try makeGroup(root, store: "s2", rows: [("Work", "Profiles/a")], wal: true)
-        // A close checkpoints everything into the database. Apple's SQLite
-        // keeps the -wal and -shm files after it; any other leaves none,
-        // which is the case this stands for.
         sqlite3_close(writer)
         let groups = root.appendingPathComponent("Profile Groups").path
         for side in ["s2.sqlite-wal", "s2.sqlite-shm"] {
@@ -167,10 +146,6 @@ final class FirefoxProfilesTests: XCTestCase {
         XCTAssertEqual(FirefoxProfiles.listing(root: root), .refused)
     }
 
-    // MARK: - Which profile a process runs
-
-    /// Firefox holds `$TMPDIR/firefox/.parentlock` while it starts, before
-    /// its profile's; only a listed profile's folder counts.
     func testOnlyAListedProfilesLockCounts() {
         let known: Set = ["/Users/a/Library/Application Support/Firefox/Profiles/x.Work"]
         XCTAssertNil(FirefoxProfiles.profileDirectory(
@@ -181,7 +156,6 @@ final class FirefoxProfilesTests: XCTestCase {
             "/Users/a/Library/Application Support/Firefox/Profiles/x.Work")
     }
 
-    /// libproc, for real: a lock this process holds open is one it reports.
     func testLockPathsReadsThisProcess() throws {
         let profile = try scratch().appendingPathComponent("Profiles/x.Work", isDirectory: true)
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
@@ -194,12 +168,6 @@ final class FirefoxProfilesTests: XCTestCase {
         XCTAssertNotNil(directory, "held: \(held)")
     }
 
-    // MARK: - Zen
-
-    /// Zen keeps Firefox's layout in a folder of its own, and its first
-    /// launch writes the older profiles.ini with no profile group, two
-    /// profiles in it (measured on Zen 1.25b, 2026-11-30). Its folder names
-    /// carry spaces and parentheses.
     func testZenListsItsProfilesFromItsOwnFolder() throws {
         let home = try scratch()
         let root = FirefoxProfiles.root(home: home, for: .zen)

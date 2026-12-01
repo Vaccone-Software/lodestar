@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The coach's policy: one habit at a time, paced by demonstrated
-/// capacity, every "no" remembered and none forever. These tests are the
-/// contract that keeps the coach a coach and not a nag.
 final class CoachTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
     private func later(_ weeks: Int = 0, _ seconds: TimeInterval = 0) -> Date {
@@ -39,8 +36,6 @@ final class CoachTests: XCTestCase {
         return event
     }
 
-    // MARK: - Selection
-
     func testTheDebutWaitsForAClearlyStrongFinding() {
         let o = Observations()
         let weak = bindRec("music", slot: "m", seconds: 10)
@@ -65,7 +60,6 @@ final class CoachTests: XCTestCase {
 
     func testTheBestOfferWinsByValueTimesConfidence() {
         var o = Observations()
-        // Past the debut: something was offered before.
         o.apply(coachEvent(action: "offered", rec: routeRec(), at: later(-8)))
         let small = routeRec(seconds: 12)
         let big = bindRec(seconds: 60)
@@ -73,8 +67,6 @@ final class CoachTests: XCTestCase {
                                            recommendations: [small, big],
                                            now: start)?.target, "facetime")
     }
-
-    // MARK: - One habit at a time
 
     func testAnAcceptedBindOccupiesTheSlotUntilItsCurveBends() {
         var o = Observations()
@@ -86,8 +78,6 @@ final class CoachTests: XCTestCase {
         XCTAssertNil(Coach.standingOffer(observations: o, recommendations: [next],
                                          now: later(1)),
                      "one habit at a time — interference is real")
-        // The hand compiles the address: fifteen blind uses later the
-        // slot frees.
         for _ in 0..<Coach.bentCompletions {
             var chain = ObservationEvent(t: later(1), kind: .chain)
             chain.chain = ["f"]
@@ -117,8 +107,6 @@ final class CoachTests: XCTestCase {
         o.apply(coachEvent(action: "accepted", rec: rec, at: start))
         XCTAssertFalse(Coach.slotBusy(observations: o, now: later(0, 60)))
     }
-
-    // MARK: - Cooldowns and declines
 
     func testAnUnansweredOfferKeepsStandingForTheMenu() {
         var o = Observations()
@@ -209,8 +197,6 @@ final class CoachTests: XCTestCase {
                                          now: later(2)))
     }
 
-    // MARK: - Cues
-
     func testCuesNameTheMomentTheCostWasFelt() {
         XCTAssertEqual(Coach.cue(for: bindRec()), .app("facetime"))
         XCTAssertEqual(Coach.cue(for: routeRec()), .host("github.com"))
@@ -220,8 +206,6 @@ final class CoachTests: XCTestCase {
                                     edit: .removeChain(chain: ["q"]))
         XCTAssertNil(Coach.cue(for: retire), "no cue exists and none is needed")
     }
-
-    // MARK: - The chip
 
     func testChipCopyIsExperientialAndHyphenFree() {
         var o = Observations()
@@ -278,7 +262,6 @@ final class CoachTests: XCTestCase {
     }
 }
 
-/// The assent gesture: two quick taps of lode, nothing else.
 final class LodeTapTests: XCTestCase {
     func testTwoQuickTapsFire() {
         var detector = LodeTapDetector()
@@ -300,7 +283,7 @@ final class LodeTapTests: XCTestCase {
     func testAKeystrokeMakesItAChainAndPoisonsTheGesture() {
         var detector = LodeTapDetector()
         _ = detector.lodeChanged(held: true, at: 0)
-        detector.keyDown() // lode G — a summon, not a tap
+        detector.keyDown()
         XCTAssertFalse(detector.lodeChanged(held: false, at: 0.1))
         _ = detector.lodeChanged(held: true, at: 0.2)
         XCTAssertFalse(detector.lodeChanged(held: false, at: 0.3),
@@ -317,8 +300,6 @@ final class LodeTapTests: XCTestCase {
 
     func testFlagBounceCannotFabricateTaps() {
         var detector = LodeTapDetector()
-        // The shim's chord can arrive as several flagsChanged with lode
-        // still classified held — repeated same-state calls are one press.
         XCTAssertFalse(detector.lodeChanged(held: true, at: 0))
         XCTAssertFalse(detector.lodeChanged(held: true, at: 0.01))
         XCTAssertFalse(detector.lodeChanged(held: true, at: 0.02))
@@ -341,10 +322,6 @@ final class LodeTapTests: XCTestCase {
     }
 }
 
-/// The closed road: an accepted nudge puts a toll on the launcher's road
-/// to an app that has an address, until the address's curve bends —
-/// completions since the acceptance, because the address existed before
-/// it and its lifetime says nothing about the transition.
 final class ClosedRoadTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
     private func later(_ weeks: Int = 0, _ seconds: TimeInterval = 0) -> Date {

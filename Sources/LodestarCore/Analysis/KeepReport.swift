@@ -2,16 +2,6 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// Where Keep, the clipboard strip, loses its openings. The abandonment
-/// line says how many strip openings ended in nothing; this says what the
-/// hand was doing when it left, from the same `.paste` events and nothing
-/// new: a look with no key at all, a search typed and dropped, a card
-/// named whose panel never acted, or some other key that led nowhere.
-///
-/// It counts the events the abandonment line counts (a strip open under a
-/// minute), so the two never disagree about how many openings there were.
-/// Read-time only, like the rest of the analysis: nothing here is stored,
-/// and there is no clip in the events to print.
 public struct KeepReport: Equatable {
     public struct Landing: Equatable {
         public let app: String
@@ -23,10 +13,8 @@ public struct KeepReport: Equatable {
     public let pasted: Int
     public let acted: Int
     public let abandoned: Int
-    /// What the panel verbs were, for the openings that ended in one.
     public let actedVerbs: [String: Int]
 
-    /// How the pastes were addressed, and in what form.
     public let byLabel: Int
     public let byKeepsake: Int
     public let bySearch: Int
@@ -34,43 +22,27 @@ public struct KeepReport: Equatable {
     public let native: Int
     public let reading: Int
 
-    /// Label pastes by the card's rank (0 the newest, on J), always as many as
-    /// there are labels, and by keepsake slot (1 through the slot count).
     public let labelRanks: [Int]
     public let slots: [Int]
 
-    /// An abandoned opening, told by the furthest the hand got. The four
-    /// add up to `abandoned`.
     public let lookedAndLeft: Int
     public let typedAndLeft: Int
     public let namedAndLeft: Int
     public let otherKeyAndLeft: Int
 
-    /// Of the openings left with no key at all, the ones whose ending was
-    /// watched (the strip began recording how it closed and what the hand did
-    /// next at one moment, so earlier records carry neither): how each
-    /// closed, and what the hand did in the seconds after. `thenNext` counts
-    /// `nothing` for a watch that passed with no key. Both add up to
-    /// `thenWatched`.
     public let thenWatched: Int
     public let thenClosed: [String: Int]
     public let thenNext: [String: Int]
-    /// Pastes made since the strip began watching, and how many of those
-    /// were taken back with ⌘Z inside the window.
     public let watchedPastes: Int
     public let undone: Int
 
-    /// The words, in the order the report prints them.
     public static let closedWords = ["escape", "toggle", "click", "lode", "other"]
     public static let nextWords = ["paste", "copy", "reopen", "typed", "nothing"]
 
-    /// Median seconds open, and the median wait to the first key.
     public let abandonedSeconds: Double?
     public let pastedSeconds: Double?
     public let pastedFirstKey: Double?
 
-    /// The search: openings that used one, how each ended, how many cards
-    /// answered, and how far down the history the pasted ones were.
     public let searchPasted: Int
     public let searchActed: Int
     public let searchLeft: Int
@@ -79,13 +51,11 @@ public struct KeepReport: Equatable {
     public let depthBeyond: Int
     public let medianDepth: Double?
 
-    /// Where pastes landed, most first.
     public let apps: [Landing]
 
     public var perDay: Double { Double(opens) / Double(max(1, days)) }
     public var searches: Int { searchPasted + searchActed + searchLeft }
 
-    /// Nil when the strip was not opened in the window.
     public static func compute(events: [ObservationEvent], days: Int = 28, now: Date = Moment.now.date,
                                calendar: Calendar = .current) -> KeepReport? {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
@@ -115,8 +85,6 @@ public struct KeepReport: Equatable {
             }
         }
 
-        // The furthest the hand got, in the order a hand gets there: a key
-        // of any kind, then a typed search, then a card named.
         var looked = 0, typed = 0, named = 0, other = 0
         for event in left {
             if event.openToFirstKey == nil { looked += 1 }
@@ -125,9 +93,6 @@ public struct KeepReport: Equatable {
             else { other += 1 }
         }
 
-        // The no-key openings whose ending was watched, told by the word for
-        // how they closed, which every one of them carries and no earlier
-        // record does.
         let watchedLooks = left.filter { $0.openToFirstKey == nil && $0.closed != nil }
         var closedBy: [String: Int] = [:]
         var nextBy: [String: Int] = [:]
@@ -135,8 +100,6 @@ public struct KeepReport: Equatable {
             closedBy[event.closed ?? "other", default: 0] += 1
             nextBy[event.after ?? "nothing", default: 0] += 1
         }
-        // A paste that was watched and saw nothing has no word either, so the
-        // pastes made since the first watched record stand in for "watched".
         let watchingSince = events.filter { $0.kind == .paste && ($0.closed != nil || $0.after != nil) }
             .map(\.t).min()
         let watchedPastes = watchingSince.map { since in pastes.filter { $0.t >= since } } ?? []

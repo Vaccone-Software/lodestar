@@ -3,10 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// A stash sealed under a key that cannot be asked for is words from a crashed
-/// run, left until they can be read and handed over. Nothing a draft does in
-/// the meantime, a close or a new write, may be what ends them. Every stash
-/// here lives in a directory of its own, under an in-memory custody.
 final class DraftStashStrandedTests: XCTestCase {
     private var directory: URL!
     private var custody: InMemoryKeyCustody!
@@ -32,7 +28,6 @@ final class DraftStashStrandedTests: XCTestCase {
         var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
     }
 
-    /// The next launch with the keychain locked: the stash, the key that opens it, and what it handed over.
     private func lockedLaunch() -> (stash: DraftStash, keychain: LockedCustody, ring: Vault.Ring, delivered: Delivered) {
         let keychain = LockedCustody(copying: custody)
         let ring = Vault(custody: keychain, directory: directory).ring(.clipboard)
@@ -135,7 +130,6 @@ final class DraftStashStrandedTests: XCTestCase {
         text.clear()
         XCTAssertFalse(FileManager.default.fileExists(atPath: text.url.path))
 
-        // Sealed under a key that is gone: unreadable, not unavailable.
         let vault = Vault(custody: custody, directory: directory)
         let sealed = DraftStash(directory: directory, ring: vault.ring(.clipboard), allowed: { true })
         sealed.write("sealed under an old key")

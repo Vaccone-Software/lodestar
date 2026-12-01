@@ -1,8 +1,6 @@
 import AppKit
 import LodestarCore
 
-// MARK: - Small helpers
-
 func fail(_ message: String) -> Never {
     fputs("probe: \(message)\n", stderr)
     exit(1)
@@ -68,8 +66,7 @@ func findWindow(id: CGWindowID) -> (AXApplication, AXWindow)? {
     return nil
 }
 
-/// Poll until the window reports (roughly) the expected position — some apps
-/// apply AX position changes asynchronously. Returns the last position seen.
+// Some apps apply AX position changes asynchronously.
 func settlePosition(_ window: AXWindow, expecting point: CGPoint, timeout: TimeInterval = 1.5) -> CGPoint? {
     let deadline = ContinuousClock.now + .seconds(timeout)
     var last: CGPoint?
@@ -82,8 +79,6 @@ func settlePosition(_ window: AXWindow, expecting point: CGPoint, timeout: TimeI
     }
     return last
 }
-
-// MARK: - check
 
 func runCheck(_ args: inout [String]) {
     let prompt = has("--prompt", in: &args)
@@ -102,8 +97,6 @@ func runCheck(_ args: inout [String]) {
     }
 }
 
-// MARK: - displays
-
 func runDisplays(_ args: inout [String]) {
     let bounds = Displays.allBounds()
     guard !bounds.isEmpty else { fail("no active displays reported") }
@@ -113,8 +106,6 @@ func runDisplays(_ args: inout [String]) {
     print("union    : \(fmt(Displays.unionBounds()))")
     print("parking  : \(fmt(Displays.parkingPosition())) (beyond every display)")
 }
-
-// MARK: - cg
 
 func runCG(_ args: inout [String]) {
     let includeOffscreen = has("--all", in: &args)
@@ -128,8 +119,6 @@ func runCG(_ args: inout [String]) {
     print("\(rows.count) windows from the window server (no Accessibility needed for this view)")
 }
 
-// MARK: - list
-
 func runList(_ args: inout [String]) {
     requireTrust()
     let cgRecords = CGWindows.list(onScreenOnly: false)
@@ -141,8 +130,6 @@ func runList(_ args: inout [String]) {
     var unreachable: [String] = []
     var unbridgedByApp: [String: Int] = [:]
 
-    // SUBROLE and the window server's LAYER: the two facts that tell a
-    // window a person would call one from a picker, a toast or a toolbar.
     print(pad("WID", 8) + pad("APP", 22) + pad("TITLE", 42) + pad("FRAME", 26) + pad("SUBROLE", 20) + pad("LAYER", 6) + "FLAGS")
     for app in AXApplication.regularApps().sorted(by: { $0.name.lowercased() < $1.name.lowercased() }) {
         guard let windows = app.windows() else {
@@ -175,8 +162,6 @@ func runList(_ args: inout [String]) {
         print("AX-unreachable apps: \(unreachable.joined(separator: ", "))")
     }
 }
-
-// MARK: - park
 
 func runPark(_ args: inout [String]) {
     requireTrust()
@@ -246,8 +231,6 @@ func runPark(_ args: inout [String]) {
     }
 }
 
-// MARK: - move
-
 func runMove(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 3, let wid = CGWindowID(args[0]),
@@ -265,8 +248,6 @@ func runMove(_ args: inout [String]) {
     print("before : \(before.map(fmt) ?? "?")")
     print("after  : \(window.frame.map(fmt) ?? "?")")
 }
-
-// MARK: - watch
 
 func runWatch(_ args: inout [String]) {
     requireTrust()
@@ -342,19 +323,6 @@ func runWatch(_ args: inout [String]) {
     }
 }
 
-// MARK: - Text selection
-
-/// Can Lodestar point at characters, and can it move a selection?
-///
-/// Two questions decide whether a selection mode is buildable at all. The
-/// first is geometry: `AXBoundsForRange` maps a character range to a screen
-/// rectangle, which is what lets labels be drawn *at* words rather than at
-/// whole elements. The second is authority: `AXSelectedTextRange` has to be
-/// settable, or the mode can find a span it is not allowed to take.
-///
-/// Read-only by default — nothing is focused, nothing is typed. `--write`
-/// additionally selects the first five characters of the frontmost app's
-/// focused element, which is visible but not destructive.
 func runSelection(_ args: inout [String]) {
     requireTrust()
     let write = args.contains("--write")
@@ -386,8 +354,6 @@ func runSelection(_ args: inout [String]) {
 
     var visited = 0
     func walk(_ element: AXUIElement, app: String, depth: Int, budget: inout Int) {
-        // Web content nests far deeper than native chrome; six levels
-        // never reaches a Chromium text node.
         guard depth <= 24, budget > 0 else { return }
         budget -= 1
         visited += 1
@@ -416,9 +382,7 @@ func runSelection(_ args: inout [String]) {
     where running.activationPolicy == .regular {
         let app = AXUIElementCreateApplication(running.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
-        // Chromium and Electron build no AX tree until an assistive client
-        // announces itself — the same flag the hints harvest flips, plus a
-        // beat for the tree to materialize.
+        // Chromium and Electron build no AX tree until AXManualAccessibility is set, and need a moment after.
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         usleep(300_000)
         guard let windows = AX.elements(app, kAXWindowsAttribute as String), !windows.isEmpty
@@ -449,13 +413,6 @@ func runSelection(_ args: inout [String]) {
     if let box = bounds(focused, 0, 5) { print("bounds of 0..<5: \(box)") }
 }
 
-// MARK: - Harvest diagnostics
-
-/// Why does the select harvest starve in a browser? This instruments the
-/// exact walk the controller does — same roles, same pruning — against a
-/// named app's first window, and reports where the time and the budget
-/// actually went: nodes per second, prune hits, leaves by depth, and the
-/// cost of each AX round trip, single-attribute versus batched.
 func runHarvest(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Brave Browser"
@@ -494,8 +451,6 @@ func runHarvest(_ args: inout [String]) {
     let windowFrame = CGRect(origin: position, size: size)
     print("\(running.localizedName ?? "?") window \(Int(size.width))×\(Int(size.height))")
 
-    // Measure raw AX round-trip cost first: 200 single-attribute reads vs
-    // 200 batched (role+position+size+children in one call).
     var probeElement = window
     if let children = AX.elements(window, kAXChildrenAttribute as String),
        let first = children.first { probeElement = first }
@@ -607,10 +562,6 @@ func runHarvest(_ args: inout [String]) {
     }
 }
 
-// MARK: - Terminal text shape
-
-/// Is a terminal's AXTextArea the visible grid or the whole scrollback?
-/// Decides whether line-count arithmetic can place highlights honestly.
 func runTermtext(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Ghostty"
@@ -659,14 +610,6 @@ func runTermtext(_ args: inout [String]) {
     print("no AXTextArea found")
 }
 
-// MARK: - Select pipeline stress
-
-/// The whole select pipeline against a live app, headless: harvest text
-/// leaves the way the controller does, stitch them with `SelectRuns`,
-/// seed `SelectCore` with queries drawn from the harvested text itself,
-/// and verify that matches are found, labels assigned, spans normalized,
-/// and geometry answers. Prints a verdict per query and a summary —
-/// the robustness matrix, one app at a time.
 func runSelectPipe(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Slack"
@@ -748,9 +691,6 @@ func runSelectPipe(_ args: inout [String]) {
     print("\(running.localizedName ?? appName): \(leaves.count) leaves → \(runs.count) runs"
           + " + \(leaves.count - readOnly.count) editable · \(visited) nodes · \(harvestMs)ms")
 
-    // Queries drawn from the text itself: for sampled words, seed the core
-    // with a prefix and verify the word's own run reports a match with
-    // geometry behind it.
     var elements = runs.enumerated().map { SelectCore.Element(id: $0.offset, text: $0.element.text) }
     for (extra, leaf) in leaves.enumerated() where leaf.settable {
         elements.append(SelectCore.Element(id: runs.count + extra, text: leaf.text))
@@ -799,9 +739,6 @@ func runSelectPipe(_ args: inout [String]) {
     }
 }
 
-// MARK: - Live OCR
-
-/// Capture + recognize a live window, preflight-gated: never prompts.
 func runOCRLive(_ args: inout [String]) {
     requireTrust()
     guard CGPreflightScreenCaptureAccess() else {
@@ -830,15 +767,6 @@ func runOCRLive(_ args: inout [String]) {
     }
 }
 
-// MARK: - Select bench
-
-/// Select's bench, against a live window and without touching focus: the
-/// window is captured by id, read by both recognition passes, stitched
-/// the way the controller stitches, and then every visible word is typed
-/// through the auto-anchoring grammar to see where uniqueness lands —
-/// on the word, on a wrong word, or off into a span. The numbers that
-/// set the two-character floor came from this; run it before changing
-/// anything about commit-on-unique.
 func runSelectSense(_ args: inout [String]) {
     guard CGPreflightScreenCaptureAccess() else {
         print("no Screen Recording permission for this shell — skipping (no prompt)")
@@ -915,8 +843,6 @@ func runSelectSense(_ args: inout [String]) {
         }
     }
 
-    // The truth: every distinct word the accurate pass can see, with the
-    // rectangles it sits in, so an anchor can be judged by where it lands.
     struct Word { let text: String; let rects: [CGRect] }
     var words: [Word] = []
     var seen = Set<String>()
@@ -991,13 +917,6 @@ func runSelectSense(_ args: inout [String]) {
     }
 }
 
-// MARK: - Pressables
-
-/// The click door's harvest, measured: the same batched, viewport-pruned
-/// walk `HintTargets` runs, plus the one question it does not ask — which
-/// elements expose the press action outside the role list it harvests.
-/// Read-only, no focus change. The numbers decide whether harvesting by
-/// action is worth its cost, app by app.
 func runPressables(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Brave"
@@ -1008,16 +927,12 @@ func runPressables(_ args: inout [String]) {
     AXUIElementSetMessagingTimeout(app, 1.0)
     AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     usleep(300_000)
-    // The focused window, not merely the first: a tooltip or a transient
-    // bubble can head the list and measure nothing anybody is looking at.
     var focused: AXUIElement?
     var value: CFTypeRef?
     if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
        let candidate = value, CFGetTypeID(candidate) == AXUIElementGetTypeID() {
         focused = (candidate as! AXUIElement)
     }
-    // --window <substring> names the window outright, which is the only
-    // reliable way to measure the one a browser tab is actually in.
     var named: AXUIElement?
     if let index = args.firstIndex(of: "--window"), index + 1 < args.count {
         let wanted = args[index + 1].lowercased()
@@ -1034,16 +949,12 @@ func runPressables(_ args: inout [String]) {
     }
     let windowFrame = CGRect(origin: position, size: size)
     let windowArea = max(windowFrame.width * windowFrame.height, 1)
-    // The shipped harvest's own sets and threshold, mirrored: this
-    // command is only worth reading while it measures what runs.
     let pressableRoles: Set<String> = [
         "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
         "AXMenuButton", "AXComboBox", "AXDisclosureTriangle", "AXMenuItem",
         "AXSegment", "AXSwitch", "AXToggle",
     ]
     let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField"]
-    // --cap <percent> sweeps the one budget that decides whether a large
-    // wordless pressable is ever asked the question. The shipped value is 5.
     var actionShareCap = 0.05
     if let index = args.firstIndex(of: "--cap"), index + 1 < args.count,
        let percent = Double(args[index + 1]) {
@@ -1130,8 +1041,6 @@ func runPressables(_ args: inout [String]) {
     let ms = Int(began.secondsElapsed * 1000)
     let byAction = found.filter(\.viaAction).count
     let alphabet = "asdfghjklqwertyuiopzxcvbnm"
-    // What the door cannot reach by typing: found by action alone, or an
-    // input whose empty box paints no word.
     let chips = HintLabels.chipped(
         unreachable: found.map { $0.viaAction || textRoles.contains($0.role) },
         alphabet: alphabet)
@@ -1151,19 +1060,7 @@ func runPressables(_ args: inout [String]) {
     print("  chips drawn: \(chips.count)"
           + " · labels \(labels.first.map { "\($0)…" } ?? "none")"
           + " \(labels.allSatisfy { $0.count == 1 } ? "single letters" : "pairs")")
-    // --dump prints every kept target's frame, so a second sensor's answer
-    // (a browser's DOM, say) can be laid over the tree's and the overlap
-    // counted rather than guessed at from role names.
-    // --words reads the screen the way the door does and reports which of
-    // the harvest typing can actually reach. A target with no word painted
-    // inside it answers to no search, so this count is the chips the door
-    // will spend — the measurement the old `viaAction` guess hid.
     if args.contains("--words") {
-        // The door reads the whole display and places its words in the
-        // same global space the tree reports frames in. Capturing one
-        // window instead puts the words in that window's own coordinates,
-        // and every target then reads as wordless — so this mirrors the
-        // app exactly rather than approximating it.
         let display = Displays.display(containing: windowFrame)?.bounds ?? windowFrame
         if let image = WindowCapture.image(display, .optionOnScreenOnly,
                                                kCGNullWindowID, [.bestResolution]) {
@@ -1212,20 +1109,12 @@ func runPressables(_ args: inout [String]) {
     }
 }
 
-
-// MARK: - tabs
-
-/// Does this app expose its tabs over AX, and as what? The verdict for a
-/// `lode ⇥` that means "the tabs of this window": every AXTabGroup, and
-/// every element that calls itself a tab, with its title and whether it
-/// is the selected one.
 func runTabs(_ args: inout [String]) {
     requireTrust()
     guard let query = args.first?.lowercased() else { print("usage: probe tabs <app>"); return }
     guard let app = AXApplication.regularApps().first(where: { $0.name.lowercased().contains(query) }) else {
         print("no running app matching \(query)"); return
     }
-    // Chromium builds no AX tree until an assistive client announces itself.
     AXUIElementSetMessagingTimeout(app.element, 1.0)
     AXUIElementSetAttributeValue(app.element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     usleep(300_000)
@@ -1261,9 +1150,6 @@ func runTabs(_ args: inout [String]) {
     print("\(found) tab-like elements, \(visited) nodes visited")
 }
 
-// MARK: - badges
-
-/// What the Dock says is waiting: every app tile that carries a badge.
 func runBadges(_ args: inout [String]) {
     requireTrust()
     guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
@@ -1283,13 +1169,6 @@ func runBadges(_ args: inout [String]) {
     print("\(badged) badged tiles")
 }
 
-
-// MARK: - find
-
-/// Every element in an app whose title, description or value carries the
-/// text: its role, subrole, actions, frame, and the roles above it. For
-/// the question "why does the click door miss this button?" — whether
-/// the tree names it at all, and as what.
 func runFind(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 2 else { print("usage: probe find <app> <text>"); return }
@@ -1333,13 +1212,6 @@ func runFind(_ args: inout [String]) {
     print("\(hits) hits, \(visited) nodes")
 }
 
-
-// MARK: - press
-
-/// AXPress the first enabled element with exactly this title, and report
-/// what the window looked like before and after: dialogs, sheets, menus,
-/// the focused element. The question a "the chip does nothing" report
-/// asks is whether the app honours its own press action.
 func runPress(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 2 else { print("usage: probe press <app> <title> [--click]"); return }
@@ -1383,7 +1255,6 @@ func runPress(_ args: inout [String]) {
         let origin = AX.point(target, kAXPositionAttribute as String) ?? .zero
         let size = AX.size(target, kAXSizeAttribute as String) ?? .zero
         let point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
-        // The honest floor, as three HID events: move, press, release.
         for (type, pause) in [(CGEventType.mouseMoved, 60_000), (.leftMouseDown, 40_000), (.leftMouseUp, 0)] as [(CGEventType, UInt32)] {
             CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
             usleep(pause)
@@ -1398,11 +1269,6 @@ func runPress(_ args: inout [String]) {
     print("after:  popups=\(after.popups) windows=\(after.windows) focused=\(after.focused)")
 }
 
-
-// MARK: - key
-
-/// One key to one app, by pid, no activation: the way to close a dialog
-/// in a window nobody is looking at.
 func runKey(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 2 else { print("usage: probe key <app> <escape|return>"); return }
@@ -1419,12 +1285,6 @@ func runKey(_ args: inout [String]) {
     print("sent \(args[1]) to \(app.name) (pid \(pid))")
 }
 
-
-// MARK: - owners
-
-/// Every element with a press action whose frame encloses a point, in
-/// tree order, with its area: which one a first-in-order rule would have
-/// pressed, and which one the smallest-enclosing rule presses.
 func runOwners(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 3, let x = Double(args[1]), let y = Double(args[2]) else {

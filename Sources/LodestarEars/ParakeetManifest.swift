@@ -1,17 +1,6 @@
 import Foundation
 
 extension ParakeetEar {
-    /// Parakeet TDT 0.6B v2, FluidInference's Core ML conversion: the four
-    /// compiled models and the vocabulary, 464 MB (the encoder is 6-bit
-    /// palettized). Checked 2026-10-03 against the Hugging Face tree API:
-    /// every size and hash below matches the revision.
-    ///
-    /// Download as compiled `.mlmodelc` folders. The first `MLModel` load
-    /// compiles them for the Neural Engine (about 30 s on an M1 Max) and
-    /// Core ML keeps the result in `~/Library/Caches/<bundle id>/
-    /// com.apple.e5rt.e5bundlecache`; later loads take a fraction of a
-    /// second. An OS update can invalidate it. So warm the ear in the
-    /// background after the download, never on the first dictation.
     public static let manifestV2 = EarManifest(
         repo: "FluidInference/parakeet-tdt-0.6b-v2-coreml", revision: "ee09c569f73759e6d44c9bd16766f477b2b36d39",
         license: "CC-BY-4.0 (NVIDIA parakeet-tdt-0.6b-v2; Core ML conversion by FluidInference)",
@@ -60,8 +49,6 @@ extension ParakeetEar {
                   sha256: "57019fe3c745772ca83a1b048a4bb951cd51329504ea33d4d83316b96e279a97"),
         ])
 
-    /// Parakeet TDT 0.6B v3 (25 European languages), the same layout with
-    /// the top-K joint, 483 MB. Checked the same way, 2026-10-03.
     public static let manifestV3 = EarManifest(
         repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml", revision: "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe",
         license: "CC-BY-4.0 (NVIDIA parakeet-tdt-0.6b-v3; Core ML conversion by FluidInference)",

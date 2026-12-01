@@ -3,23 +3,14 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/12-well.md as a picture, made of the real views: a bar's field,
-/// a field empty and typed and selected, the focused well beside a resting
-/// one, a note, Keep's band, an empty slot, and a well inside the slab. Each
-/// field is a real field in a panel of its own that has the keys while it is
-/// drawn, so the caret and the selection are the ones a person would see; the
-/// panels stand where no display is.
 enum GalleryWell {
-    /// One real field, in a window of its own that can take the keys.
     struct Cell {
         let caption: String
         let panel: KeyablePanel
         let root: NSView
-        /// What holds the caret, if anything does.
         let focus: NSView?
     }
 
-    /// A cell's window: clear, so what is drawn in it lies on the sheet's pane.
     private static func cell(_ caption: String, size: NSSize, look: GalleryLook,
                              _ build: (NSView) -> NSView?) -> Cell {
         let panel = KeyablePanel(contentRect: NSRect(origin: GalleryRender.away, size: size),
@@ -43,8 +34,6 @@ enum GalleryWell {
         field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
     }
 
-    /// A bar's field: a well one pane inset from its pane's edge, 60 tall,
-    /// holding a symbol and a line of the field's role.
     private static func bar(_ caption: String, text: String?, focused: Bool, look: GalleryLook) -> Cell {
         let size = NSSize(width: 560, height: BarTheme.inputHeight)
         let made = cell(caption, size: size, look: look) { root in
@@ -79,7 +68,6 @@ enum GalleryWell {
         return made
     }
 
-    /// A field of a room: a well 32 tall.
     private static func field(_ caption: String, text: String?, focused: Bool, selected: Bool = false,
                               look: GalleryLook) -> Cell {
         let size = NSSize(width: 560, height: BarTheme.fieldHeight)
@@ -101,7 +89,6 @@ enum GalleryWell {
         return made
     }
 
-    /// Two fields, the second the one the caret is in: the edge says which.
     private static func pair(look: GalleryLook) -> Cell {
         let size = NSSize(width: 560, height: BarTheme.fieldHeight * 2 + Grid.close)
         let made = cell("focused beside resting: the edge at twice its weight", size: size, look: look) { root in
@@ -122,7 +109,6 @@ enum GalleryWell {
         return made
     }
 
-    /// A note: a well at least four lines tall, the caret in its words.
     private static func note(look: GalleryLook) -> Cell {
         let size = NSSize(width: 560, height: 150)
         return cell("a note, 150 tall: the words 12 in, the caret in them", size: size, look: look) { root in
@@ -141,7 +127,6 @@ enum GalleryWell {
         }
     }
 
-    /// Every cell of the sheet whose field is real, for a test to look into.
     static func cells(look: GalleryLook) -> [Cell] {
         var cells = [
             bar("a bar's field, 60 tall, resting: its placeholder in the words' size", text: nil, focused: false, look: look),
@@ -153,14 +138,11 @@ enum GalleryWell {
             pair(look: look),
             note(look: look),
         ]
-        // An empty field focused, for the caret at the start of its placeholder.
         cells.insert(field("a field, empty and focused: the caret where the words will be", text: nil, focused: true,
                            look: look), at: 4)
         return cells
     }
 
-    /// Keep's band, an empty slot and a name being written on a chosen card,
-    /// cut from one strip: the three are drawn by Lodestar itself.
     static func strip(look: GalleryLook) throws -> (images: [NSImage], keep: [AnyObject]) {
         let clips = [Clipboard.Clip(id: "p1", kind: .text, created: Date().addingTimeInterval(-180), sourceBundleID: nil,
                                     sourceAppName: nil, preview: "https://lodestar.vaccone.software", bytes: 34,
@@ -177,15 +159,11 @@ enum GalleryWell {
         }
         let strip = try XCTUnwrap(keep.compactMap { $0 as? ClipboardStrip }.first)
         let rep = GalleryRender.bitmapBySiblings(of: view)
-        // The strip's panel is the screen the gallery sets, so its places are
-        // in the view's own coordinates.
         let frames = [try XCTUnwrap(strip.bandFrame), try XCTUnwrap(strip.shownFreePlaces.values.first).frame,
                       try XCTUnwrap(strip.shownCards["p1"]).frame]
-        // Cut to the thing itself: its shadow belongs to the strip, and a cut one reads as a flaw.
         return (frames.map { crop(rep, $0) }, keep)
     }
 
-    /// The part of a bitmap a rectangle in the view's own coordinates covers.
     static func crop(_ rep: NSBitmapImageRep, _ rect: NSRect) -> NSImage {
         let image = NSImage(size: rect.size)
         image.lockFocus()
@@ -197,8 +175,6 @@ enum GalleryWell {
 
     static let size = NSSize(width: 1390, height: 840)
 
-    /// The sheet: the cells' pictures and the strip's cuts, each captioned,
-    /// in two columns on a pane.
     static func sheet(look: GalleryLook) throws -> (NSWindow, [AnyObject]) {
         let cells = cells(look: look)
         let pictures = cells.map { cell in NSImage.picture(GalleryRender.bitmap(of: cell.root)) }
@@ -253,7 +229,6 @@ enum GalleryWell {
 }
 
 private extension NSImage {
-    /// A bitmap as a picture of the points it was drawn at.
     static func picture(_ rep: NSBitmapImageRep) -> NSImage {
         let image = NSImage(size: rep.size)
         image.addRepresentation(rep)

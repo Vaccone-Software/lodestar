@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The whole reads (`readAll`, `recent`, `allEvents`) build one array and
-/// filter or sort it where it stands. What they return is what the joins and
-/// filters they replaced returned, order and ties included.
 final class EventLogReadTests: XCTestCase {
     private var directory: URL!
 
@@ -26,8 +23,6 @@ final class EventLogReadTests: XCTestCase {
                          vault: SealedFixture.vault(directory))
     }
 
-    /// Four months, rotated, with an unflushed event and an event exactly at
-    /// the window's edge.
     private func rotatedStore(days: Int) -> (store: ObservationStore, cutoff: Date) {
         let store = makeStore()
         let events = SyntheticLogbook.events(from: SyntheticLogbook.utc("2026-07-20T00:00:00Z"),

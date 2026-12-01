@@ -1,10 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// The guess the editor's model is checked against: its own input, found
-/// again after every place the answer leaves it.
 final class PromptLookupTests: XCTestCase {
-    // "i think their going to be late" as tokens, one a word.
     let source = [1, 2, 3, 4, 5, 6, 7]
 
     func testTheFirstGuessIsTheInputsBeginning() {
@@ -16,11 +13,8 @@ final class PromptLookupTests: XCTestCase {
         XCTAssertEqual(PromptLookup.draft(after: [1, 2], in: source, limit: 24), [3, 4, 5, 6, 7])
     }
 
-    /// The model wrote "I" (90) for "i" and goes on copying: the run after
-    /// the fix is found again from the tokens that agree.
     func testTheGuessIsFoundAgainAfterAFix() {
         XCTAssertEqual(PromptLookup.draft(after: [90, 2], in: source, limit: 24), [3, 4, 5, 6, 7])
-        // "their" (4) became "they're" (91 92): "going" (5) realigns it.
         XCTAssertEqual(PromptLookup.draft(after: [90, 2, 3, 91, 92, 5], in: source, limit: 24), [6, 7])
     }
 
@@ -30,7 +24,6 @@ final class PromptLookupTests: XCTestCase {
         XCTAssertEqual(PromptLookup.draft(after: [1], in: source, limit: 0), [])
     }
 
-    /// "the" (9) twice: the place nearest to how far the answer has come.
     func testARepeatedTokenIsMatchedNearWhereTheAnswerIs() {
         let repeated = [9, 1, 2, 9, 3, 4]
         XCTAssertEqual(PromptLookup.draft(after: [9], in: repeated, limit: 2), [1, 2])
@@ -49,14 +42,9 @@ final class PromptLookupTests: XCTestCase {
         XCTAssertEqual(PromptLookup.accepted([], predicted: [8]), 0)
     }
 
-    /// Greedy decoding with and without the guess, on a stand-in model
-    /// whose choice depends on everything written so far: the answers are
-    /// the same tokens, and the guess saves steps.
     func testGuessingNeverChangesTheAnswer() {
         let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         let stop = 0
-        // The "model": copies the input, but answers 50 for 4 and adds 60
-        // before stopping; its choice is a function of the whole prefix.
         func choose(after written: [Int]) -> Int {
             let corrected = input.map { $0 == 4 ? 50 : $0 } + [60]
             return written.count < corrected.count ? corrected[written.count] : stop

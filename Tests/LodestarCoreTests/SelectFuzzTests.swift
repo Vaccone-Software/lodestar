@@ -1,11 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The stress campaign's pure half: hundreds of random worlds — emoji,
-/// CJK, surrogate pairs, symbol soup, hostile whitespace — driven through
-/// the whole select pipeline with every invariant asserted. The AX side
-/// is probed against live apps; this side guarantees the machine between
-/// the keys and the geometry can never be the thing that breaks.
 final class SelectFuzzTests: XCTestCase {
     private struct Random {
         private var state: UInt64
@@ -44,8 +39,6 @@ final class SelectFuzzTests: XCTestCase {
                 default: effect = core.key(rng.pick(keys), shift: false)
                 }
 
-                // Invariant: every displayed match is a valid range of its
-                // element's text, and labels pair one-to-one with matches.
                 XCTAssertEqual(core.labels.count, core.matches.count, "seed \(seed)")
                 XCTAssertLessThanOrEqual(core.matches.count, SelectCore.displayCap)
                 for match in core.matches {
@@ -57,9 +50,6 @@ final class SelectFuzzTests: XCTestCase {
                                              text.length, "seed \(seed)")
                 }
 
-                // Invariant: a landed selection is extractable text in
-                // every piece it covers, the pieces walk document order,
-                // and no piece is empty or escapes its element.
                 if case .selected(let pieces) = effect {
                     XCTAssertFalse(pieces.isEmpty, "seed \(seed)")
                     var previous = -1
@@ -75,7 +65,7 @@ final class SelectFuzzTests: XCTestCase {
                                                  text.length,
                                                  "seed \(seed): span escapes its element")
                         XCTAssertGreaterThan(piece.range.length, 0)
-                        _ = text.substring(with: piece.range) // must not trap
+                        _ = text.substring(with: piece.range)
                     }
                 }
             }
@@ -98,7 +88,7 @@ final class SelectFuzzTests: XCTestCase {
                                         "snap must contain its seed")
             XCTAssertGreaterThanOrEqual(snapped.location, 0)
             XCTAssertLessThanOrEqual(snapped.location + snapped.length, text.length)
-            _ = text.substring(with: snapped) // must not split a surrogate pair
+            _ = text.substring(with: snapped)
         }
     }
 
@@ -121,9 +111,6 @@ final class SelectFuzzTests: XCTestCase {
             for run in runs {
                 let text = run.text as NSString
                 for fragment in run.fragments {
-                    // Every fragment quotes its leaf verbatim at its
-                    // claimed offsets — geometry and copying both depend
-                    // on this being exact.
                     XCTAssertTrue(seen.insert(fragment.leaf).inserted,
                                   "a leaf appears in exactly one run once")
                     let leaf = leaves[fragment.leaf]
@@ -132,8 +119,6 @@ final class SelectFuzzTests: XCTestCase {
                     XCTAssertEqual(fragment.localRange.length,
                                    (leaf.text as NSString).length)
                 }
-                // Random spans slice into fragments without gaps beyond
-                // joiners and without overshoot.
                 if text.length > 0 {
                     let location = rng.next(text.length)
                     let length = rng.next(max(1, text.length - location))

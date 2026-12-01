@@ -2,26 +2,6 @@ import Foundation
 import StoicXPC
 import Synchronization
 
-// The models service's side: the handlers `XPCHost` runs for the methods
-// `ModelsAPI` declares, over an engine (MLX in the service, a fake in the
-// tests).
-//
-// What the library decides is not decided here: each request runs in its
-// own task under the deadline its caller had left, a cancel stops it, a
-// request the caller cancelled first is never run, a handler that ignores
-// its cancellation ends the process (the host's watchdog), and a service
-// that holds nothing and is asked nothing ends itself (`idleExit`). What is
-// Lodestar's own stays: the process's one MLX lane, which every language
-// model request and the ear's own evaluations pass through so MLX never
-// evaluates on two threads at once, and what the service keeps loaded.
-//
-// A loaded model or ear is a reason the host is held for (`hold`/`release`),
-// so a service that holds one never idles out under it, and one that holds
-// nothing ends itself and takes every page MLX and Metal held with it. There
-// is one app per service process, so what the service holds is what that
-// app loaded, and it goes with the process.
-
-/// The object the models service exports, one for the process.
 public final class ModelsService: Sendable {
     private let engine: any ModelsEngine
     private let gate: MLXGate
@@ -31,14 +11,11 @@ public final class ModelsService: Sendable {
         var models: [String: any ServedLanguageModel] = [:]
         var ear: (any ServedEar)?
         var earSpec: EarSpec?
-        /// Moves at every unload, so a load the unload overtook is let go
-        /// when it lands instead of holding its memory for no one.
         var earGeneration = 0
     }
 
     private let state = Mutex(State())
 
-    /// Registers every method of `ModelsAPI` on `host`.
     public init(host: XPCHost, engine: any ModelsEngine, gate: MLXGate = .shared) {
         self.engine = engine
         self.gate = gate
@@ -80,13 +57,10 @@ public final class ModelsService: Sendable {
         }
     }
 
-    // MARK: Language models
-
     private func loadLanguageModel(_ spec: LanguageModelSpec) async throws(ModelsFailure) -> String {
         try await onLane(gated: true) { [self] () async throws -> String in
             let started = ContinuousClock.now
             let model = try await engine.loadLanguageModel(spec)
-            // Given up on while it loaded: nobody will ask it anything.
             guard !Task.isCancelled else {
                 engine.clearCache()
                 throw CancellationError()
@@ -108,8 +82,6 @@ public final class ModelsService: Sendable {
         }
     }
 
-    /// Lets the model go. A generation still running on it keeps it until
-    /// it stops; the buffers MLX kept are cleared on the lane.
     private func releaseLanguageModel(_ handle: String) {
         let gone = state.withLock { $0.models.removeValue(forKey: handle) }
         guard gone != nil else { return }
@@ -126,8 +98,6 @@ public final class ModelsService: Sendable {
 
     private static func reason(_ handle: String) -> String { "language model \(handle)" }
     private static let earReason = "ear"
-
-    // MARK: The ear
 
     private func loadEar(_ spec: EarSpec) async throws(ModelsFailure) -> XPCEmpty {
         let generation = state.withLock { $0.earGeneration }
@@ -172,8 +142,6 @@ public final class ModelsService: Sendable {
         host?.release(Self.earReason)
     }
 
-    // MARK: Asking about it
-
     private func stats() -> ModelsStats {
         let (models, ear) = state.withLock { ($0.models.count, $0.ear != nil) }
         let memory = engine.memory()
@@ -182,12 +150,6 @@ public final class ModelsService: Sendable {
                            languageModels: models, ear: ear)
     }
 
-    // MARK: The lane
-
-    /// Runs `work`, holding the process's MLX lane when `gated`, and says
-    /// why there is no answer in the library's one failure type: the work's
-    /// own `ModelsFailure`, or the words of the error. A cancelled request
-    /// the host answers itself, whatever this throws.
     private func onLane<T: Sendable>(
         gated: Bool, _ work: @Sendable () async throws -> T
     ) async throws(ModelsFailure) -> T {

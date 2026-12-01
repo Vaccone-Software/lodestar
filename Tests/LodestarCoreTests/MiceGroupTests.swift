@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The Mice group, last in the Input place: the permission row first, then
-/// one switch per mouse or app a scroll has been attributed to or that is
-/// ticked, all off until chosen. The place was Keys; it holds the keyboards
-/// and the mice.
 final class MiceGroupTests: XCTestCase {
     private let protoarc = SettingsModel.Wheel(id: "9639:64160:ab12cd34", name: "ProtoArc EM11 NL", present: true)
     private let logi = SettingsModel.Wheel(id: "app:com.logi.cp-dev-mgr", name: "Logi Options+", present: true)
@@ -29,9 +25,6 @@ final class MiceGroupTests: XCTestCase {
         return nil
     }
 
-    // MARK: - The place
-
-    /// Keys is Input everywhere the place is named, and the digit is the same.
     func testTheKeysPlaceIsInput() throws {
         XCTAssertEqual(SettingsModel.placeNames[7], "Input")
         XCTAssertNil(SettingsModel.placeIndex("Keys"))
@@ -44,7 +37,6 @@ final class MiceGroupTests: XCTestCase {
                        "Input")
     }
 
-    /// The group is a place's own, with no page behind it.
     func testThereIsNoReversedWheelsPage() {
         XCTAssertEqual(SettingsModel.pages(config: Config(), machine: machine([protoarc])).map(\.name),
                        [SettingsModel.keyboardsPage, SettingsModel.wordsPage])
@@ -52,10 +44,6 @@ final class MiceGroupTests: XCTestCase {
             .flatMap(\.rows).contains { $0.title == "Reversed wheels" })
     }
 
-    // MARK: - Search
-
-    /// A hand looking for the wheel's direction by any of its words lands on
-    /// the Mice group, in the Input place, first.
     func testSearchLandsOnTheMiceGroup() throws {
         let sections = SettingsModel.catalog(config: Config(), machine: machine([protoarc]))
         for word in ["reverse", "reversed", "wheel", "mouse", "scroll direction", "mice"] {
@@ -77,10 +65,6 @@ final class MiceGroupTests: XCTestCase {
         }
     }
 
-    // MARK: - The group
-
-    /// Last in the place, so that the rows that come and go never move a
-    /// letter the hand has learned: the permission first, fixed, then the sources.
     func testTheGroupIsLastAndTheLettersBeforeItNeverMove() throws {
         let bare = try input(machine())
         let withMice = try input(machine([protoarc, logi]))
@@ -120,8 +104,6 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(row.detail, "Its wheel scrolls the other way")
     }
 
-    /// A ticked mouse that is unplugged still lists, by the name the config
-    /// kept, and says it is not connected; an app says it is not running.
     func testATickedSourceThatIsGoneStillListsAndSaysSo() throws {
         var config = Config()
         config.reversedWheels = [protoarc.id: protoarc.name, logi.id: logi.name]
@@ -147,8 +129,6 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(rows[1].control, .readout("Turn the wheel of a mouse to list it here", sub: nil))
     }
 
-    /// Without the permission nothing can be heard or turned: the switches
-    /// are dimmed and say why.
     func testWithoutInputMonitoringTheSwitchesAreDimmedAndSayWhy() throws {
         var config = Config()
         config.reversedWheels = [protoarc.id: protoarc.name]
@@ -159,7 +139,6 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(empty[1].detail, "Needs Input Monitoring")
     }
 
-    /// Every path a switch writes lies under the one table the schema declares.
     func testEveryRowWritesUnderTheTable() throws {
         var config = Config()
         config.reversedWheels = [logi.id: logi.name]
@@ -168,7 +147,6 @@ final class MiceGroupTests: XCTestCase {
         }
     }
 
-    /// Input Monitoring is asked once (0.57), in Input, for both its readers.
     func testInputMonitoringIsListedOnceForKeyboardsAndMice() throws {
         let sections = SettingsModel.catalog(config: Config(), machine: machine())
         let rows = sections.flatMap(\.rows).filter { $0.title == "Input Monitoring" }
@@ -179,8 +157,6 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertTrue(row.detail?.contains("keyboard") ?? false, row.detail ?? "")
     }
 
-    /// The history names a change to the table as Reversed wheels, a mouse
-    /// or an app, heard or not.
     func testAChangeToTheTableIsNamedReversedWheels() {
         XCTAssertEqual(SettingsModel.historyTitle(["mice", "reversed-wheels", "app:com.logi.cp-dev-mgr"]), "Reversed wheels")
         XCTAssertEqual(SettingsModel.historyTitle(["mice", "reversed-wheels", "9639:64160:ab12cd34"]), "Reversed wheels")

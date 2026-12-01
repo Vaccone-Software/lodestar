@@ -3,9 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The pointer's raw record: every kind of record round-trips, a reach
-/// carries its reports inline and a torn tail loses only that reach,
-/// and the header names the pointing devices.
 final class PointerStoreTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
@@ -33,8 +30,6 @@ final class PointerStoreTests: XCTestCase {
         return DayFile.day(of: base, calendar: cal)
     }
 
-    /// The plaintext day file an earlier build wrote, with its tail cut by
-    /// `tear` bytes: what a crash in the middle of a reach left behind.
     private func legacyFile(_ records: [PointerStore.Record], tear: Int = 0) throws -> URL {
         let header = store().header(for: day, roster: [])
         var data = DayFile.encode(header)
@@ -79,7 +74,6 @@ final class PointerStoreTests: XCTestCase {
         XCTAssertEqual(wheel.map(\.dy), [-2, 0])
         guard case .wheel(_, _, _, _, true, _, _) = back[3] else { return XCTFail("momentum is its own run") }
         guard case .reach = back[4] else { return XCTFail("the reach after the runs still reads") }
-        // Every sampled kind walks whole, so a day takes more rows after it.
         var bytes: [UInt8] = []
         for record in records { bytes.append(contentsOf: PointerStore.encode(record)) }
         XCTAssertEqual(PointerStore.wholeLength(bytes), bytes.count)
@@ -139,9 +133,6 @@ final class PointerStoreTests: XCTestCase {
         XCTAssertEqual(header.appVersion, "1.2.3")
     }
 
-    /// A plaintext file an earlier build left, torn mid-reach, reads as it
-    /// always did (the reach is lost, the click is not), and sealing it
-    /// carries every byte, torn tail included, so nothing is cut that was there.
     func testATornReachLosesOnlyItself() throws {
         let url = try legacyFile(tornPair, tear: 40)
         let plain = try PointerStore.read(url: url).records
@@ -160,11 +151,6 @@ final class PointerStoreTests: XCTestCase {
                        "the torn bytes are kept, byte for byte")
     }
 
-    /// A reach is as long as its samples, so a healthy day's body is
-    /// rarely a multiple of the record size. The torn-tail check once took
-    /// every such file for torn and opened a new segment at each flush:
-    /// thousands of files, each append listing them all. Whole reaches keep
-    /// one segment, flush after flush.
     func testWholeReachesKeepOneSegmentAcrossFlushes() {
         let store = store()
         for i in 0..<5 {
@@ -180,8 +166,6 @@ final class PointerStoreTests: XCTestCase {
         XCTAssertEqual(PointerStore.records(day: day, in: directory, ring: ring).count, 10)
     }
 
-    /// And a reach cut inside its samples does close its segment: what
-    /// comes after is written to a new one and reads whole.
     func testAClickAfterATornReachOpensANewSegment() throws {
         let url = try legacyFile(Array(tornPair.suffix(1)), tear: 40)
         let store = store()

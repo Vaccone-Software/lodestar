@@ -1,11 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Every key the editor can hear, thrown at it in bulk. These assert
-/// almost nothing about meaning — the behavioral tests do that — and
-/// everything about survival: no key, operator, target, text object,
-/// or storm of them may crash the machine or leave the cursor outside
-/// the buffer. A draft is a surface the hands trust with anything.
 final class VimExerciseTests: XCTestCase {
     private static let corpus = [
         "",
@@ -61,7 +56,6 @@ final class VimExerciseTests: XCTestCase {
                     var (vim, buffer) = fresh(text, cursor: text.isEmpty ? 0 : 2)
                     _ = vim.key(.char(op), buffer: &buffer, pasteboard: { "clip" })
                     _ = vim.key(key, buffer: &buffer, pasteboard: { "clip" })
-                    // An awaited find or replace still wants its target.
                     _ = vim.key(.char("x"), buffer: &buffer, pasteboard: { "clip" })
                     check(buffer, "\(op) then \(key) on \(text.prefix(12))…")
                 }
@@ -97,9 +91,6 @@ final class VimExerciseTests: XCTestCase {
         }
     }
 
-    /// Deterministic storms: thousands of keys in a row, with the visual
-    /// seam attached the way the app attaches it, on every corpus text.
-    /// Any abort here is the crash the app would have shipped.
     func testSeededKeyStorms() {
         var state: UInt64 = 0x5DEECE66D
         func next(_ bound: Int) -> Int {
@@ -116,8 +107,6 @@ final class VimExerciseTests: XCTestCase {
                 let key = Self.singles[next(Self.singles.count)]
                 _ = vim.key(key, buffer: &buffer, pasteboard: { turn % 3 == 0 ? "clip" : nil })
                 if case .insert = vim.mode {
-                    // The shell types through its own path in insert mode;
-                    // here a short burst stands in for it, then esc.
                     vim.typed("ab c")
                     buffer.type("ab c")
                     _ = vim.key(.escape, buffer: &buffer, pasteboard: { nil })

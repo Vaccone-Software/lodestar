@@ -3,9 +3,6 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// A launched app's window arrives asynchronously; intents wait for it.
-/// The first live intent matching an arriving window claims it; a window
-/// nothing was waiting for is left alone.
 public struct IntentQueue {
     public struct Intent {
         let matches: (WindowModel.Window) -> Bool
@@ -29,8 +26,6 @@ public struct IntentQueue {
         intents.append(intent)
     }
 
-    /// The first live matching intent's action, consumed. Expired intents
-    /// are pruned on every claim.
     public mutating func claim(_ window: WindowModel.Window,
                                now: Date = Moment.now.date) -> ((WindowModel.Window) -> Void)? {
         intents.removeAll { $0.expires < now }

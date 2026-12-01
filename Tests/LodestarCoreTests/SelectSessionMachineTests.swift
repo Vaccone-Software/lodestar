@@ -2,8 +2,6 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// Select's session as a machine: what the graph says of it, and what no
-/// walk through it may do with the work its visits start.
 final class SelectSessionMachineTests: XCTestCase {
     typealias Session = SelectSession
 
@@ -37,12 +35,6 @@ final class SelectSessionMachineTests: XCTestCase {
         }
     }
 
-    /// Stoic's rule for state work, modelled: every `.to` is a new visit,
-    /// and what a visit's work finds is delivered only while that visit
-    /// stands. The controller clears its session on every opening and every
-    /// close. Thousands of events and late answers in random order, fixed
-    /// seeds: after each, whatever the sensors' work adopted belongs to the
-    /// session standing, never to one that ended or was rescanned over.
     func testAReadingIsOnlyAdoptedByTheSessionThatStartedIt() {
         struct Found { let visit: Int; let session: Int }
         for seed in [1, 7, 42, 1_234] as [UInt64] {
@@ -58,8 +50,6 @@ final class SelectSessionMachineTests: XCTestCase {
             var adopted: Int?
             for step in 0..<5_000 {
                 if !pending.isEmpty, next(3) == 0 {
-                    // A late answer: the machine hands it to its work only
-                    // if the visit that asked still stands.
                     let found = pending.remove(at: next(pending.count))
                     if found.visit == visit { adopted = found.session }
                 } else {
@@ -72,7 +62,6 @@ final class SelectSessionMachineTests: XCTestCase {
                     if case .to(let to, _) = Session.transition(from: state, on: event) {
                         state = to
                         visit += 1
-                        // The sensors start with every reading visit.
                         if state == .reading { pending.append(Found(visit: visit, session: session)) }
                     }
                     if event == .close {
@@ -88,11 +77,6 @@ final class SelectSessionMachineTests: XCTestCase {
             }
         }
     }
-    /// The same rule, on the real machine: a Stoic `StateMachine` running
-    /// this transition, with work in every state that has work in the app,
-    /// each piece keeping its visit's sender. Random moves from outside, and
-    /// at random a word from a sender whose visit has ended: that word
-    /// never moves the session, and the standing visit's own word does.
     func testASenderKeptFromAnEndedVisitNeverMovesTheSession() async throws {
         typealias Machine = StateMachine<Session.State, Session.Event>
         final class Kept: @unchecked Sendable {
@@ -120,8 +104,6 @@ final class SelectSessionMachineTests: XCTestCase {
                     for await _ in AsyncStream<Never>(bufferingPolicy: .bufferingNewest(0), { _ in }) {}
                 }
             }
-            /// After a move into a state with work, wait for that visit's
-            /// work to keep its sender: it is then the newest kept.
             func settle(_ moves: Int, _ before: Int) async throws {
                 guard machine.history.count > moves, worked.contains(machine.state) else { return }
                 let deadline = ContinuousClock.now + .seconds(10)
@@ -130,8 +112,6 @@ final class SelectSessionMachineTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(1))
                 }
             }
-            // The standing visit's sender, when it has work: the newest kept.
-            // Every one kept before it belongs to a visit that has ended.
             var current: Int?
             for step in 0..<1_500 {
                 let moves = machine.history.count

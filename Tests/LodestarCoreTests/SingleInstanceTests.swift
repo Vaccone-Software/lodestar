@@ -2,12 +2,7 @@ import XCTest
 import StoicStore
 @testable import LodestarCore
 
-/// The rule that only one copy runs, on `FileLock`: what a launching copy
-/// asks, whom, and when it gives up waiting, with a table of processes in
-/// place of the machine and a real lock on a real file.
 final class SingleInstanceTests: XCTestCase {
-    /// A machine of a table of processes. What a process asked to quit does
-    /// is the test's to say (`onTerminate`), and the clock it moves is its own.
     private final class Machine: InstanceProcesses, @unchecked Sendable {
         private let lock = NSLock()
         private var table: [Int32: ProcessIdentity] = [:]
@@ -53,7 +48,6 @@ final class SingleInstanceTests: XCTestCase {
 
     override func setUpWithError() throws {
         folder = try instanceFolder()
-        // The data folder does not exist yet, as on a first launch.
         files = .init(lock: folder.appendingPathComponent("data/lodestar.lock"),
                       pid: folder.appendingPathComponent("config/lodestar.pid"))
         try FileManager.default.createDirectory(at: files.pid.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -73,8 +67,6 @@ final class SingleInstanceTests: XCTestCase {
 
     private func pidFile() -> String? { try? String(contentsOf: files.pid, encoding: .utf8) }
 
-    /// Another copy holding the lock, as it would: a lock of its own on the file,
-    /// and its record written once it holds it (when `record` is given).
     private func holding(record: String?) throws -> FileLock {
         try FileManager.default.createDirectory(at: files.lock.deletingLastPathComponent(), withIntermediateDirectories: true)
         let other = FileLock(path: files.lock.path, fileSystem: OwnerOnly.fileSystem)
@@ -85,14 +77,11 @@ final class SingleInstanceTests: XCTestCase {
 
     private func recordText(_ pid: Int32, _ started: Int64) -> String { "\(pid) \(started)\n" }
 
-    /// A pid file as the copy that wrote it left it: written at `written`.
     private func pidFile(naming pid: Int32, writtenMicros written: Int64) throws {
         try "\(pid)".write(to: files.pid, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: Double(written) / 1_000_000)], ofItemAtPath: files.pid.path)
     }
-
-    // MARK: A first launch
 
     func testFirstLaunchTakesTheLockAsksNobodyAndWritesBothFiles() throws {
         let machine = machine()
@@ -123,19 +112,15 @@ final class SingleInstanceTests: XCTestCase {
         let other = FileLock(path: files.lock.path, fileSystem: OwnerOnly.fileSystem)
         XCTAssertFalse(try other.tryAcquire(), "held while the copy lives")
         XCTAssertTrue(FileManager.default.fileExists(atPath: files.lock.path))
-        copy.release()  // the process ending, as far as one process can say
+        copy.release()
         XCTAssertTrue(try other.tryAcquire(), "the kernel lets go with the descriptor")
         XCTAssertTrue(FileManager.default.fileExists(atPath: files.lock.path), "and the file is still there")
     }
 
-    /// A lock is lost by dropping the object that holds it. A launch that does
-    /// not keep what it was given runs without the lock and says nothing; it
-    /// is not left to the caller to keep it.
     func testTheLockIsKeptWhetherOrNotTheLaunchKeepsTheInstance() throws {
         let machine = machine()
         weak var dropped: SingleInstance?
         do {
-            // Not through `instance(_:)`, whose teardown would keep it.
             let copy = SingleInstance(files: files, selfPid: me, processes: machine, clock: machine.clock)
             copy.takeOver()
             dropped = copy
@@ -147,14 +132,12 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertTrue(try other.tryAcquire())
     }
 
-    // MARK: A second launch
-
     func testAHolderTheRecordNamesIsAskedOnceAndWaitedFor() throws {
         let machine = machine()
         machine.run(400, started: 4_000_000_000)
         let other = try holding(record: recordText(400, 4_000_000_000))
         machine.onPause = { count in
-            if count == 30 { try? other.release(); machine.exit(400) }  // 750 ms of restoring windows
+            if count == 30 { try? other.release(); machine.exit(400) }
         }
         let outcome = instance(machine).takeOver()
         XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true, replaced: 400))
@@ -163,12 +146,9 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(pidFile(), "500")
     }
 
-    /// The record is written once the holder holds the lock, so there is a moment
-    /// when it is the last holder's. The launch waits for the holder to say who it
-    /// is, and does not ask the process the old record names.
     func testAHolderThatHasNotWrittenItsRecordYetIsWaitedForNotGuessedAt() throws {
         let machine = machine()
-        machine.run(300, started: 3_000_000_000)  // the last holder's number, alive: reused by a stranger
+        machine.run(300, started: 3_000_000_000)
         let other = try holding(record: recordText(300, 1))
         machine.run(400, started: 4_000_000_000)
         machine.onPause = { count in
@@ -181,41 +161,34 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(machine.asks, [400])
     }
 
-    // MARK: A launch after a crash
-
     func testACrashLeavesNoLockAndAStaleRecordAndPidFileAskNobody() throws {
         let machine = machine()
         try FileManager.default.createDirectory(at: files.lock.deletingLastPathComponent(), withIntermediateDirectories: true)
         try recordText(400, 4_000_000_000).write(to: files.lock, atomically: false, encoding: .utf8)
-        try pidFile(naming: 400, writtenMicros: 4_000_000_001)  // 400 is not there
+        try pidFile(naming: 400, writtenMicros: 4_000_000_001)
         let outcome = instance(machine).takeOver()
         XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true))
         XCTAssertEqual(machine.asks, [])
         XCTAssertEqual(pidFile(), "500")
     }
 
-    /// The pid left by a crash is alive again as another process.
     func testAStalePidNamingAnUnrelatedLiveProcessIsNeverAsked() throws {
         let machine = machine()
-        machine.run(400, started: 9_000_000_000, name: "Slack")  // not Lodestar; written no pid file
-        try pidFile(naming: 400, writtenMicros: 9_000_000_500)  // a file fresher than it began, even
+        machine.run(400, started: 9_000_000_000, name: "Slack")
+        try pidFile(naming: 400, writtenMicros: 9_000_000_500)
         let outcome = instance(machine).takeOver()
         XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true))
         XCTAssertEqual(machine.asks, [])
     }
 
-    /// A process of Lodestar's name that began after the file was written did not
-    /// write it, whatever it is called.
     func testAStalePidNamingAProcessThatBeganAfterTheFileWasWrittenIsNeverAsked() throws {
         let machine = machine()
-        machine.run(400, started: 9_000_000_000)  // lodestar by name: a command that was run since
+        machine.run(400, started: 9_000_000_000)
         try pidFile(naming: 400, writtenMicros: 8_000_000_000)
         XCTAssertEqual(instance(machine).takeOver(), SingleInstance.Outcome(holdsLock: true))
         XCTAssertEqual(machine.asks, [])
     }
 
-    /// A record whose pid is a live process that began at another time is that
-    /// number reused, and the holder, whoever it is, is waited for.
     func testARecordWhosePidWasReusedIsNeverAskedAndTheWaitIsBounded() throws {
         let machine = machine()
         machine.run(400, started: 9_000_000_000)
@@ -254,8 +227,6 @@ final class SingleInstanceTests: XCTestCase {
         _ = other
     }
 
-    // MARK: An older build, which holds no lock
-
     func testACopyThatHoldsNoLockIsFoundByThePidFileItWroteAndReplaced() throws {
         let machine = machine()
         machine.run(400, started: 4_000_000_000)
@@ -277,10 +248,6 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(machine.waited, 5.0, accuracy: 0.05)
     }
 
-    // MARK: A lock that cannot be had
-
-    /// A folder that will not take the lock (here, a directory in its place): the
-    /// launch does not hang, and keeps the rule that stood before the lock.
     func testALockThatCannotBeHadIsReportedAndTheLaunchGoesOn() throws {
         let machine = machine()
         try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)
@@ -294,8 +261,6 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(pidFile(), "500")
         XCTAssertLessThan(machine.waited, 1)
     }
-
-    // MARK: Finding the running copy
 
     func testTheRunningCopyIsTheHolderOrTheCopyThatWroteThePidFileAndNothingElse() throws {
         let machine = machine()
@@ -337,7 +302,6 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(machine.asks, [400], "nobody else was asked")
     }
 
-    /// What the kernel says about a process is what the takeover reads.
     func testTheSystemKnowsWhenThisProcessBeganAndWhatItIsCalled() throws {
         let identity = try XCTUnwrap(SystemProcesses().identity(of: getpid()))
         let now = Int64(Date().timeIntervalSince1970 * 1_000_000)

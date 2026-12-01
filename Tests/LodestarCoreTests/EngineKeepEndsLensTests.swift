@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// ⇧⌘V from a lens or a chain: the one in flight ends first, with the
-/// effects its own exits use, and only once Keep has said it can open.
 final class EngineKeepEndsLensTests: XCTestCase {
     var core = EngineCore()
     var world = WorldStub()

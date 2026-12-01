@@ -1,8 +1,5 @@
-// E2E key driver for lodestar. Posts synthetic keystrokes.
-// Tokens: "s" = lode+s · "+s" = lode+shift+s · ".s" = plain s (no lode)
-//         "^s" = plain ⌘s (left command, no lode bit — for in-panel chords)
-// Example: keypost w x        -> lode+W, lode+X (chain)
-//          keypost space .m .u .s .return   -> searcher, type "mus", enter
+// keypost w x
+// keypost space .m .u .s .return
 import CoreGraphics
 import Foundation
 
@@ -14,7 +11,6 @@ let codes: [String: CGKeyCode] = [
     "k": 40, "n": 45, "m": 46,
     "return": 36, "tab": 48, "space": 49, "delete": 51, "escape": 53, "/": 44,
     ";": 41,
-    // Named, because "." and "-" collide with the prefix grammar above.
     "period": 47, "minus": 27, "comma": 43, "left": 123, "right": 124, "down": 125, "up": 126,
 ]
 
@@ -26,9 +22,6 @@ for token in CommandLine.arguments.dropFirst() {
         delayMs = UInt32(token.dropFirst(6)) ?? delayMs
         continue
     }
-    // "hold-on" / "hold-off": lode goes down and stays, or comes up — the
-    // flagsChanged a real thumb sends. Letters between the two are a
-    // chord phrase: `keypost hold-on g b hold-off`.
     if token == "hold-on" || token == "hold-off" {
         let source = CGEventSource(stateID: .hidSystemState)
         if let event = CGEvent(keyboardEventSource: source, virtualKey: 54, keyDown: token == "hold-on") {
@@ -40,8 +33,6 @@ for token in CommandLine.arguments.dropFirst() {
         usleep(120_000)
         continue
     }
-    // "hold": a bare lode press sustained 1.6s — long enough to cross the
-    // peek threshold. Run in the background and capture mid-hold.
     if token == "hold" {
         let source = CGEventSource(stateID: .hidSystemState)
         if let down = CGEvent(keyboardEventSource: source, virtualKey: 54, keyDown: true) {
@@ -66,8 +57,6 @@ for token in CommandLine.arguments.dropFirst() {
         if name.hasPrefix("+") { shift = true }
         if name.hasPrefix(".") { plain = true }
         if name.hasPrefix("^") { command = true; plain = true }
-        // "%" = the meh chord (⌘⌥⌃, left-side device bits), the way a
-        // firmware hyper key arrives; "%+" adds shift for the hyper chord.
         if name.hasPrefix("%") { meh = true; plain = true }
         name.removeFirst()
     }
@@ -88,8 +77,6 @@ for token in CommandLine.arguments.dropFirst() {
     if shift { flags.insert(.maskShift) }
 
     let source = CGEventSource(stateID: .hidSystemState)
-    // Beside-detection reads the *physical* shift key state, so a shifted
-    // token presses a real (synthetic) shift key around the main key.
     if shift, let shiftDown = CGEvent(keyboardEventSource: source, virtualKey: 56, keyDown: true) {
         shiftDown.flags = [.maskShift]
         shiftDown.post(tap: .cgSessionEventTap)

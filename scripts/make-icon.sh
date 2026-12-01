@@ -1,19 +1,5 @@
 #!/bin/bash
-# Renders Lodestar's mark from Sources/LodestarCore/Mark.swift and the app's
-# icon art: the app icon (Lodestar.icon, clay by day and Slip at night, and
-# the .icns and iconset for earlier systems), a 1024 preview, the website's
-# favicon (icon.svg), the bare mark (mark.svg), and the faces with their
-# fills for the site's logo and touch icon (mark.json).
-#
-#   ./scripts/make-icon.sh                     International Orange, the shipped color
-#   ./scripts/make-icon.sh --accent '#0A84FF'  any color, by hex
-#   ./scripts/make-icon.sh --preset green      a named color (Mark.presets)
-#   ./scripts/make-icon.sh --all               every preset, each in its own folder
-#   ./scripts/make-icon.sh --install           the shipped color, then copied into
-#                                              packaging/ and the site checkout
-#
-# Output goes to .build/mark/<color>/. Nothing is copied anywhere unless
-# --install is given; the site checkout is $LODESTAR_SITE or ../lodestar-site.
+# ./scripts/make-icon.sh [--accent '#RRGGBB' | --preset <name> | --all | --install]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 INSTALL=0

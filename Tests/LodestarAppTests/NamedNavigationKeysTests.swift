@@ -2,11 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Forward delete, Home, End, Page Up and Page Down have names, so the tap
-/// sees them. Unnamed, they passed to the app beneath every surface, and
-/// fn ⌫ deleted a character in the field behind the draft. Each surface now
-/// answers for them as it does for any key it has no use for, except where
-/// passing them on is the surface's own job.
 final class NamedNavigationKeysTests: XCTestCase {
     private let keys = ["forwarddelete", "home", "end", "pageup", "pagedown"]
 

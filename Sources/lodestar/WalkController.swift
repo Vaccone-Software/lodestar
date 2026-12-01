@@ -1,66 +1,31 @@
 import AppKit
 import LodestarCore
 
-/// The first launch's two surfaces. Neither decides anything — `Walk`
-/// (LodestarCore) owns the sequence; these draw it and translate clicks.
-///
-/// **The door** (act one) is a centered card, mouse-first and keyable,
-/// because before the Accessibility grant there is no event tap and AppKit
-/// is all there is. It opens on the welcome, which asks what the person
-/// would like to do first, Write, Switch, Keep or Speak, and then asks for
-/// exactly one permission, in words that name what that door needs it for.
-/// While the user is inside System Settings it parks at the screen edge and
-/// *stays visible*, so the instructions are never left behind.
-///
-/// **The companion** (act two) is never key and swallows nothing. It issues
-/// one instruction and watches the engine for the real gesture happening in
-/// the real world; focus loss is not a failure mode, it is the point — the
-/// user is actually using their machine, and the card narrates. The whole
-/// class of "the tutorial ate my keyboard" bugs is structurally impossible
-/// on a surface that owns no keys.
 final class WalkController: NSObject {
     var config = Config()
-    /// Accept the drafted graph. An error string, or nil on success.
     var acceptGraph: ([StarterGraph.Proposal]) -> String? = { _ in "the graph is unavailable" }
     var persistStep: ((Int) -> Void)?
     var persistDoor: ((Walk.Door) -> Void)?
     var markCompleted: (() -> Void)?
-    /// The door chosen and the grant in hand: whatever the door's walk
-    /// needs switched on before its first step (the editor, for Write).
     var openDoor: ((Walk.Door) -> Void)?
-    /// The engine the Write walk offers after its first fix, when this Mac
-    /// can run something closer than spelling, and how to name it.
     var grammarOffer: () -> String? = { nil }
     var describeEngine: (String) -> String = { $0 }
-    /// Assent on the grammar step: the editor reads with this engine.
     var chooseEngine: ((String) -> Void)?
-    /// The curriculum's answers, wired to its record.
     var lessonCompleted: ((Curriculum.Lesson) -> Void)?
     var lessonPassed: ((Curriculum.Lesson) -> Void)?
-    /// The editor lesson's assent: the editor turned on, which asks its
-    /// own consent before it reads anything.
     var enableEditor: (() -> Void)?
 
     private var walk: Walk?
-    /// The door the welcome has selected. Nothing is selected until the
-    /// person chooses: the app never learns it from the download.
     private var chosen: Walk.Door?
-    /// A lesson standing on the card, after the walk is done. The card is
-    /// the same one; the sequence is the curriculum's.
     private var lesson: Curriculum.Lesson?
     private var lessonDone = false
     private var lessonHide: Task<Void, Never>?
 
-    // MARK: - Windows
-
-    /// The door: keyable on purpose — pre-grant, AppKit key handling is
-    /// the only keyboard there is.
     private let door = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let doorRoot = NSView()
 
-    /// The companion: a floating glass card that can never become key.
     private let card = Ceramic.makePanel(level: .floating)
     private let cardRoot = NSView()
 
@@ -68,23 +33,15 @@ final class WalkController: NSObject {
     private static let doorWidth: CGFloat = 480
     private static let cardWidth: CGFloat = 348
     private static let inset = Grid.section
-    /// A door's picture is four by three.
     private static let pictureAspect: CGFloat = 0.75
     private static let cardText: CGFloat = cardWidth - inset * 2
 
-    /// Which of the door's pages is showing.
     private enum Page { case welcome, permission, waiting }
     private var page: Page = .welcome
 
-    // MARK: - Grant flow
-
-    /// macOS shows its Accessibility prompt once per app. After that the
-    /// only way through is the settings pane, so the button offers that.
+    // macOS shows the Accessibility prompt once per app; after that only the settings pane grants it.
     private var prompted = false
     private var awaitingGrant = false
-    /// Whether the pane on screen is one this asking opened, judged by
-    /// whether System Settings was already running when we asked — a window
-    /// somebody was already working in is not ours to close.
     private var settingsIsOurs = false
     private static let settingsBundleID = "com.apple.systempreferences"
     private var sawSettings = false
@@ -93,14 +50,10 @@ final class WalkController: NSObject {
     private var noteCopied = false
 
     #if DEBUG
-    /// The door's untrusted copy, on a machine that granted long ago — the
-    /// one state a preview cannot reach by looking.
     private var forceUntrusted = false
     private var forceStandardAccount = false
     #endif
 
-    /// The one state that cannot be reached by looking: a machine that has
-    /// not granted Accessibility. Debug builds can be told to believe it.
     private var trusted: Bool {
         #if DEBUG
         if forceUntrusted { return false }
@@ -135,23 +88,13 @@ final class WalkController: NSObject {
         Movable.enable(card)
     }
 
-    // MARK: - Entry
-
     var doorVisible: Bool { door.isVisible }
     var cardVisible: Bool { card.isVisible }
-    /// The coach yields while any walk surface is up.
     var isUp: Bool { doorVisible || cardVisible }
-    /// The lesson on the glass right now, if one is.
     var showingLesson: Curriculum.Lesson? { cardVisible ? lesson : nil }
 
-    /// From the boot trigger or the menu. `resumeAt` and `door` are an
-    /// unfinished walk's persisted place; without both it begins at the
-    /// welcome.
     func show(resumeAt: Int? = nil, door resumeDoor: Walk.Door? = nil) {
         guard !isUp else {
-            // Asked for again while the grant is pending: bring the door
-            // back rather than decline, or the walk is unreachable until
-            // the grant lands.
             if awaitingGrant { stopWaiting(granted: false) }
             return
         }
@@ -163,8 +106,6 @@ final class WalkController: NSObject {
         }
         #endif
         if trusted, let resumeDoor, let step = resumeAt, step > 0 {
-            // Mid-walk: straight back to the step they left. The welcome
-            // is for arrivals, not returns.
             chosen = resumeDoor
             beginWalk(resumeDoor, at: step)
         } else {
@@ -185,9 +126,6 @@ final class WalkController: NSObject {
         lessonHide?.cancel(); lessonHide = nil
     }
 
-    // MARK: - Lessons (the curriculum's cards)
-
-    /// Show one lesson. Only when nothing else of the walk's is up.
     func showLesson(_ lesson: Curriculum.Lesson) {
         guard !isUp else { return }
         self.lesson = lesson
@@ -203,9 +141,6 @@ final class WalkController: NSObject {
         Log.info("walk", ["lesson": lesson.rawValue, "completed": true])
         if lesson == .editor { enableEditor?() }
         renderCard()
-        // The finished card is seen, then goes: unlike the walk's close it
-        // has no decision on it, and a card that outstays its gesture is
-        // clutter.
         lessonHide = onMain(after: .milliseconds(3500)) { [weak self] in self?.hideLesson() }
     }
 
@@ -216,8 +151,6 @@ final class WalkController: NSObject {
         card.orderOut(nil)
     }
 
-    /// The real gesture that proves each lesson. The editor's is the assent
-    /// itself: turning it on is the whole of that lesson.
     static func completion(of lesson: Curriculum.Lesson) -> Walk.Signal {
         switch lesson {
         case .launcher: return .launcherPick
@@ -233,8 +166,6 @@ final class WalkController: NSObject {
         }
     }
 
-    // MARK: - Signals (the companion's only sense)
-
     func notice(_ signal: Walk.Signal) {
         if let lesson, cardVisible {
             noticeLesson(lesson, signal)
@@ -247,7 +178,6 @@ final class WalkController: NSObject {
         renderCard()
     }
 
-    /// What the walk's step owes the world, in order.
     private func perform(_ effects: [Walk.Effect]) {
         for effect in effects {
             switch effect {
@@ -260,16 +190,11 @@ final class WalkController: NSObject {
             case .stepChanged:
                 persistStep?(walk!.stepIndex)
             case .completed:
-                // The closing card is not on a clock. It stays until the
-                // user closes it, and a restart clears it, because the
-                // walk is complete and never auto shows again.
                 markCompleted?()
                 Log.info("walk", ["completed": Lodestar.version, "door": walk!.door.rawValue])
             }
         }
     }
-
-    // MARK: - The walk itself
 
     private func beginWalk(_ chosenDoor: Walk.Door, at index: Int) {
         door.orderOut(nil)
@@ -277,9 +202,6 @@ final class WalkController: NSObject {
         openDoor?(chosenDoor)
         switch chosenDoor {
         case .switcher:
-            // The offer appears while the graph is still thin, fewer than
-            // four bound apps, and proposes only from unbound running apps.
-            // A built graph is a person who knows how to add letters.
             let leaves = config.graph.leaves()
             let running = NSWorkspace.shared.runningApplications
                 .filter { $0.activationPolicy == .regular }
@@ -288,8 +210,6 @@ final class WalkController: NSObject {
                 ? StarterGraph.propose(running: running, existing: config.graph,
                                        reserved: Config.reservedTopLevel)
                 : []
-            // A few of their own addresses for the graph card, shortest
-            // first. The card offers and never prescribes.
             let existing = leaves
                 .sorted { ($0.chain.count, $0.target.label) < ($1.chain.count, $1.target.label) }
                 .prefix(4)
@@ -303,9 +223,6 @@ final class WalkController: NSObject {
         renderCard()
     }
 
-    /// The walk begun at its place: the place is kept, and what beginning
-    /// there owes is done. A saved place past the door's steps is a walk
-    /// already complete. Draws nothing.
     func adopt(_ begun: Walk) {
         walk = begun
         persistStep?(begun.stepIndex)
@@ -313,14 +230,8 @@ final class WalkController: NSObject {
         perform(begun.owedOnResume)
     }
 
-    /// Lode ⌫, routed here by the app while the walk is up: the coach's
-    /// "not this one", meaning skip the current step. Never a dismissal.
-    /// The card persists until the walk is done, by decision. On the
-    /// finished card the same gesture is the close.
     func pass() -> Bool {
         if let lesson, cardVisible {
-            // "Not this one": the lesson retries days later, then parks.
-            // On a finished lesson the same gesture is the close.
             if !lessonDone { lessonPassed?(lesson) }
             hideLesson()
             return true
@@ -340,19 +251,12 @@ final class WalkController: NSObject {
         walk = nil
     }
 
-    /// Lode-lode, routed here while the walk is up. The offer, the grammar
-    /// step and the editor's lesson answer it.
     func assent() {
         notice(.assent)
     }
 
-    // MARK: - Door state machine
-
     private func doorKey(_ key: String) -> Bool {
         guard doorVisible else { return false }
-        // Nothing is swallowed while the keyboard is somebody else's: the
-        // user followed the grant into System Settings, and a card that
-        // keeps eating keys then is a locked keyboard in another app.
         guard door.isKeyWindow else { return false }
         switch (page, key) {
         case (.welcome, "1"), (.welcome, "2"), (.welcome, "3"), (.welcome, "4"):
@@ -389,8 +293,6 @@ final class WalkController: NSObject {
         renderDoor()
     }
 
-    /// Continue from the welcome: straight into the door's walk when the
-    /// grant is already here, else the one permission.
     private func proceed() {
         guard let chosen else { return }
         Log.info("walk", ["chose": chosen.rawValue])
@@ -409,8 +311,6 @@ final class WalkController: NSObject {
         choose(doors[sender.tag])
     }
 
-    /// The note an administrator needs, on the pasteboard: what Lodestar
-    /// is, the one permission, and why.
     @objc private func copyNotePressed() {
         let board = SystemEvents.pasteboard
         board.clearContents()
@@ -425,17 +325,10 @@ final class WalkController: NSObject {
         + "Accessibility), to read the text field being typed in and to bring windows "
         + "forward. It asks for nothing else to start."
 
-    /// "Not now" leaves the walk unfinished on purpose: nothing is marked,
-    /// so the next boot offers the welcome again, and the menu always can.
     private func notNow() {
         hideAll()
     }
 
-    /// Ask, without leaving. The prompt comes first because a permission
-    /// you can grant from where you are standing is the point of asking;
-    /// macOS spends that prompt once per app, so from the second press
-    /// this opens the pane instead. Either way the door parks at the
-    /// screen's edge and waits where the instructions stay readable.
     private func grantAccess() {
         guard !trusted else {
             if let chosen { beginWalk(chosen, at: 0) }
@@ -459,7 +352,6 @@ final class WalkController: NSObject {
     private func stopWaiting(granted: Bool) {
         awaitingGrant = false
         if granted, settingsIsOurs {
-            // Only the pane we opened; one somebody was using is theirs.
             for app in NSRunningApplication.runningApplications(
                 withBundleIdentifier: Self.settingsBundleID) {
                 app.terminate()
@@ -468,7 +360,6 @@ final class WalkController: NSObject {
         settingsIsOurs = false
         if granted {
             Log.info("walk", ["accessibility": "granted"])
-            // The card said it would continue the moment the switch moved.
             if let chosen {
                 beginWalk(chosen, at: 0)
                 return
@@ -481,10 +372,6 @@ final class WalkController: NSObject {
         door.makeKeyAndOrderFront(nil)
     }
 
-    /// The one clock. The grant can arrive because we asked or because they
-    /// went and granted it themselves; both endings are the same. It also
-    /// watches the asking: a door that parked at the edge has to come back
-    /// to the middle on its own when the answer is no.
     private func pollTrust() {
         guard !trusted else { return }
         trustPoll?.cancel()
@@ -505,16 +392,11 @@ final class WalkController: NSObject {
                 self.sawSettings = true
                 return false
             }
-            // The pane was open and is gone, or the prompt was dismissed
-            // without opening it. Either way the answer is not yet.
             if self.sawSettings || self.waited > 8 { self.stopWaiting(granted: false) }
             return false
         }
     }
 
-    // MARK: - Door copy
-
-    /// What each door needs Accessibility for, said before macOS asks.
     static func permissionReason(_ door: Walk.Door) -> String {
         switch door {
         case .write:
@@ -536,11 +418,8 @@ final class WalkController: NSObject {
         + "needs an administrator's name and password. On a Mac from work, that is usually "
         + "your IT team."
 
-    /// The welcome's last line: what the daily count is, and where it is
-    /// turned off (`DailyCount.welcomeNote`).
     static let countNote = DailyCount.welcomeNote
 
-    /// Each door's line on the welcome.
     static func doorLine(_ door: Walk.Door) -> String {
         switch door {
         case .write: return "Checks your spelling and grammar as you type"
@@ -549,8 +428,6 @@ final class WalkController: NSObject {
         case .speak: return "Say it, shape it, and it lands where you were"
         }
     }
-
-    // MARK: - Door drawing
 
     private func renderDoor() {
         for view in doorRoot.subviews where view is NSStackView { view.removeFromSuperview() }
@@ -573,8 +450,6 @@ final class WalkController: NSObject {
             let footer = NSStackView()
             footer.orientation = .horizontal
             footer.spacing = Grid.part
-            // The sentence takes the room the keys leave and wraps in it: no
-            // width is computed from the text's, so it can never be cut.
             let note = NSTextField(wrappingLabelWithString: chosen == nil
                 ? "Choose one. The other three wait until they would help."
                 : "The other three wait. Lodestar brings up each one later, when it would help.")
@@ -585,7 +460,6 @@ final class WalkController: NSObject {
             note.setContentHuggingPriority(.defaultLow, for: .horizontal)
             footer.addArrangedSubview(note)
             inTrack = [note]
-            // The room's actions are its keys, pressed or clicked.
             footer.addArrangedSubview(Keycaps.line([
                 .init(["esc"], "Not now", action: { [weak self] in self?.notNow() }),
                 .init(["⏎"], "Continue", action: { [weak self] in self?.proceed() },
@@ -593,8 +467,6 @@ final class WalkController: NSObject {
             ]))
             footer.widthAnchor.constraint(equalToConstant: text).isActive = true
             stack.addArrangedSubview(footer)
-            // The daily count, said once and quietly, in the caption's voice
-            // at the window's foot: no mark and nothing to press.
             stack.setCustomSpacing(Grid.part, after: footer)
             stack.addArrangedSubview(wrapped(Self.countNote, role: .meta, color: BarTheme.secondaryColor,
                                              alignment: .left, width: text))
@@ -642,8 +514,6 @@ final class WalkController: NSObject {
             stack.leadingAnchor.constraint(equalTo: doorRoot.leadingAnchor, constant: Self.inset),
             stack.trailingAnchor.constraint(equalTo: doorRoot.trailingAnchor, constant: -Self.inset),
         ])
-        // A sentence beside the keys wraps in the room they leave: laid out
-        // once to find that room, then told it, so its height is its lines'.
         doorRoot.setFrameSize(NSSize(width: width, height: doorRoot.frame.height))
         doorRoot.layoutSubtreeIfNeeded()
         for field in inTrack { field.preferredMaxLayoutWidth = field.frame.width }
@@ -651,8 +521,6 @@ final class WalkController: NSObject {
         presentDoor(width: width, height: stack.fittingSize.height + Self.inset * 2)
     }
 
-    /// Centered to be read; parked at the trailing edge to wait, so System
-    /// Settings has the middle of the screen and the instructions stay on it.
     private func presentDoor(width: CGFloat, height: CGFloat) {
         let size = NSSize(width: width, height: height)
         let visible = ActivePolicy.presentationFrame
@@ -663,9 +531,6 @@ final class WalkController: NSObject {
         door.orderFrontRegardless()
     }
 
-    /// The four doors, side by side: each its picture, its name and one
-    /// line, the chosen one the slab. Clickable, and 1 to 4 and the arrows
-    /// choose from the keys.
     private func tiles(width: CGFloat) -> NSView {
         let row = NSStackView()
         row.orientation = .horizontal
@@ -680,8 +545,6 @@ final class WalkController: NSObject {
             column.orientation = .vertical
             column.alignment = .leading
             column.spacing = Grid.tight
-            // The tile stands on a side inside its frame, so what it holds
-            // starts above it.
             column.edgeInsets = NSEdgeInsets(top: tileInset, left: tileInset,
                                              bottom: tileInset + Ceramic.Side.row, right: tileInset)
             if let picture = Self.picture(option) {
@@ -702,7 +565,6 @@ final class WalkController: NSObject {
             column.translatesAutoresizingMaskIntoConstraints = false
             column.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
 
-            // The whole tile is the target: a borderless button over it.
             let hit = TileHit(title: "", target: self, action: #selector(tilePressed(_:)))
             hit.isBordered = false
             hit.tag = index
@@ -717,8 +579,6 @@ final class WalkController: NSObject {
             ])
             row.addArrangedSubview(column)
         }
-        // Four tiles, one height: a door whose line wraps longer does not
-        // stand taller than the rest.
         row.alignment = .top
         for column in row.arrangedSubviews {
             column.heightAnchor.constraint(equalTo: row.heightAnchor).isActive = true
@@ -726,28 +586,18 @@ final class WalkController: NSObject {
         return row
     }
 
-    /// The door's picture, rendered from the same scene as the website's,
-    /// shipped in the app's resources. Absent (a test run, a bare build),
-    /// the tile is its name and line alone.
     private static func picture(_ door: Walk.Door) -> NSImage? {
         SettingsController.picture("door-\(door.rawValue)")
     }
-
-    // MARK: - Companion copy
 
     private struct CardContent {
         var title: String
         var body: String
         var illustration: NSView?
-        /// The gesture that answers this card, shown as caps + meaning
-        /// rows. A row carrying an action is pressable as well as typable —
-        /// which matters most on the first cards, where the gesture being
-        /// taught has not been learned yet.
         var keys: [KeyRow] = []
     }
 
     private struct KeyRow {
-        /// One key per keystroke; `double` taps the last twice.
         let keys: [String]
         let double: Bool
         let meaning: String
@@ -844,16 +694,11 @@ final class WalkController: NSObject {
         }
     }
 
-    /// The curriculum's cards: one gesture each, proved by the real
-    /// gesture happening. One lesson as Lodestar speaking: what the lesson
-    /// is for, in the voice, never naming a key; the keys it teaches as
-    /// rows beneath, drawn as keys; the count quiet in the detail.
     struct LessonCard: Equatable {
         let sentence: String
         let detail: String
         let rows: [Row]
         struct Row: Equatable {
-            /// Sequences, apart from each other: alternatives are groups.
             let groups: [[String]]
             var double = false
             let label: String
@@ -868,7 +713,6 @@ final class WalkController: NSObject {
         func row(_ keys: [String], _ label: String, double: Bool = false) -> LessonCard.Row {
             .init(groups: [keys], double: double, label: label)
         }
-        /// Keys that are each a way to do it, not one sequence.
         func either(_ keys: [String], _ label: String) -> LessonCard.Row {
             .init(groups: keys.map { [$0] }, label: label)
         }
@@ -922,17 +766,12 @@ final class WalkController: NSObject {
         }
     }
 
-    /// The note a proven lesson leaves for a moment before it goes.
     static func provenNote(for lesson: Curriculum.Lesson) -> (sentence: String, detail: String) {
         let (position, total) = Curriculum.position(of: lesson)
         return ("That gesture is learned",
                 position < total ? "The next lesson arrives in a few days" : "That was the last lesson")
     }
 
-    /// A lesson's rows. The first is what the lesson asks the hand to do,
-    /// so its keys are lit; an answerable lesson's (the editor's) is its
-    /// answer, pressable as well. Later closes them, on the keys every ask
-    /// answers to: passing a lesson is the walk's one decision.
     static func lessonRows(_ card: LessonCard, answerable: Bool, answer: @escaping () -> Void,
                            later: @escaping () -> Void) -> [GuideRow] {
         var rows = card.rows.enumerated().map { index, row in
@@ -944,12 +783,10 @@ final class WalkController: NSObject {
         return rows
     }
 
-    /// The walk card's heading: the door and how far through it, in words.
     static func heading(door: String, position: Int, total: Int) -> String {
         "\(door) · \(position) of \(total)"
     }
 
-    /// A lesson on the companion's glass, in the voice.
     private func renderLesson(_ lesson: Curriculum.Lesson) {
         for view in cardRoot.subviews where view is NSStackView { view.removeFromSuperview() }
         let stack: NSStackView
@@ -980,8 +817,6 @@ final class WalkController: NSObject {
         }
         card.orderFrontRegardless()
     }
-
-    // MARK: - Companion drawing
 
     private func renderCard() {
         if let lesson {
@@ -1022,10 +857,6 @@ final class WalkController: NSObject {
                                                    action: row.action))
         }
 
-        // The footer: skipping is per step and the walk cannot be
-        // dismissed. The click target exists because lode ⌫ requires the
-        // very key a first card may still be teaching. The finished card
-        // trades it for a close, and is never on a clock.
         stack.setCustomSpacing(Grid.part, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(smallLink(footer.title, action: footer.action))
 
@@ -1039,9 +870,6 @@ final class WalkController: NSObject {
         cardRoot.layoutSubtreeIfNeeded()
         let size = NSSize(width: Self.cardWidth,
                           height: stack.fittingSize.height + Self.inset * 2)
-        // Top-right corner: the launcher owns the middle, the HUD, the
-        // draft and the clipboard own the bottom, so this is the quiet
-        // quarter.
         Movable.place(card, size: size) {
             let visible = ActivePolicy.presentationFrame
             return NSPoint(x: visible.maxX - size.width - Grid.section,
@@ -1049,8 +877,6 @@ final class WalkController: NSObject {
         }
         card.orderFrontRegardless()
     }
-
-    // MARK: - Pieces
 
     private func heading(_ text: String) -> NSView {
         let row = NSStackView()
@@ -1067,7 +893,6 @@ final class WalkController: NSObject {
         return row
     }
 
-    /// Lodestar's own sentence, in its voice.
     private func voice(_ text: String, width: CGFloat) -> NSTextField {
         let field = wrapped(text, role: .voice, color: BarTheme.secondaryColor,
                             alignment: .left, width: width)
@@ -1089,8 +914,6 @@ final class WalkController: NSObject {
         field.textColor = color
         field.alignment = alignment
         field.isSelectable = false
-        // Without this a wrapping label reports a one-line intrinsic size
-        // and the fitting pass measures a card that does not exist.
         field.preferredMaxLayoutWidth = width
         field.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
         return field
@@ -1113,15 +936,12 @@ final class WalkController: NSObject {
         return LegendRow(row)
     }
 
-    /// The bottom row of a keyboard, the right command key lit: "the lode
-    /// key" is a name, and a location is what the hand needs.
     private func keyboardRow() -> NSView {
         let column = NSStackView()
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = Grid.close
 
-        // Separate keys, not one sequence: 8 apart.
         let row = NSStackView()
         row.orientation = .horizontal
         row.spacing = Grid.close
@@ -1177,9 +997,6 @@ final class WalkController: NSObject {
         row.setContentHuggingPriority(.required, for: .horizontal)
         let strokes = Keycaps.strokes(keys, double: double)
         if let action {
-            // The one key, pressable: its own three states, which keep the
-            // letter on its face in both looks. Repainting the face with a
-            // faint wash left clay's pale letter on a pale ground.
             row.addArrangedSubview(Keycaps.CapGroup(strokes: strokes, action: action))
         } else {
             row.addArrangedSubview(strokes)
@@ -1188,15 +1005,7 @@ final class WalkController: NSObject {
         return LegendRow(row)
     }
 
-    // MARK: - Staging
-
     #if DEBUG
-    /// `lodestar __strip-preview N` puts every walk surface on screen
-    /// without a fresh install: 20 the welcome, 21 a door chosen, 22 the
-    /// permission, 23 the permission on an account that is not an
-    /// administrator, 24 waiting at the edge; 25…28 a door's walk from its
-    /// first step (`LODESTAR_WALK_DOOR`, Switch by default), 29 its close;
-    /// 30 on the curriculum's cards in order, then a proven one.
     static func preview(_ index: Int, empty: Bool = false, config given: Config? = nil) -> WalkController {
         let controller = WalkController()
         var config = given ?? Config.load().0
@@ -1206,8 +1015,6 @@ final class WalkController: NSObject {
         let previewDoor = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"]
             .flatMap(Walk.Door.init(rawValue:)) ?? .switcher
         controller.grammarOffer = { "standard" }
-        // After the run loop is up: a window ordered in before the app
-        // finishes launching never reaches the window server.
         DispatchQueue.main.async {
             switch index {
             case 0:
@@ -1248,10 +1055,6 @@ final class WalkController: NSObject {
     #endif
 }
 
-/// One door's tile: a thing you press to choose, so it stands on a side
-/// inside its frame. The chosen one is the slab (design/11-slab.md): the
-/// other look's ground, and everything on it, its words and its keys, in the
-/// other look, its picture as it is.
 private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
     private let standing = Standing(rest: Ceramic.Side.row)
     private let chosen: Bool
@@ -1273,8 +1076,6 @@ private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
     var depth: Ceramic.Depth { .standsUp(side: standing.side) }
     var drawnSide: CGFloat { standing.visibleSide }
 
-    /// Held down by the pointer: the side is a point and the face, and what
-    /// is on it, lie lower by what it gave up.
     func press(_ down: Bool) {
         guard down != standing.pressed else { return }
         standing.pressed = down
@@ -1286,8 +1087,6 @@ private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
         refit()
     }
 
-    /// The content stands on the face wherever the face stands: the layers
-    /// move by what the face moved, and the face is laid back by the same.
     private func refit() {
         let moved = standing.lift - Ceramic.Side.row / 2
         layer?.sublayerTransform = CATransform3DMakeTranslation(0, moved, 0)
@@ -1318,8 +1117,6 @@ private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
     }
 }
 
-/// The whole tile is the target: a borderless button over it, which presses
-/// the tile while it is held.
 private final class TileHit: HandButton {
     override func highlight(_ flag: Bool) {
         super.highlight(flag)

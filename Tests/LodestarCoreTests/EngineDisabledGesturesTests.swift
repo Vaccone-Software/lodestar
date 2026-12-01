@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The gestures: toggles at the engine boundary — a disabled key behaves
-/// as unbound at idle, and only at idle: lenses and chains keep their own
-/// grammar.
 final class EngineDisabledGesturesTests: XCTestCase {
     var core = EngineCore()
     var world = WorldStub()
@@ -57,8 +54,6 @@ final class EngineDisabledGesturesTests: XCTestCase {
     }
 
     func testMidChainLettersIgnoreTheToggles() {
-        // Disabling graph blocks chain STARTS; letters inside a running
-        // chain are chain grammar, not idle verbs, and stay swallowed.
         world.graph = ["e": .deeper, "ep": .leaf]
         _ = press("e")
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))

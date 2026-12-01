@@ -2,30 +2,12 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// Where effort leaked: each surface a gesture opens, the share of its
-/// openings that ended in nothing, and the seconds those endings cost.
-/// Every surface already logs its own giving-up — the launcher's abandon,
-/// a nav chain hovered and dropped, a select or a paste left unread, a
-/// draft that landed no words — but scattered across five event kinds and
-/// summed nowhere. This is the standing answer to "what is being started
-/// and not finished," priced the one way the log can: in the seconds the
-/// instrument actually timed.
-///
-/// Read-time only, like the overhead beside it: nothing here is stored or
-/// judged. A surface whose abandons carry no timing (the launcher does not
-/// stamp its open seconds) reports the count and leaves the seconds at
-/// zero rather than inventing them.
 public struct Abandonment: Equatable {
     public struct Surface: Equatable {
         public let name: String
-        /// Openings that produced their result.
         public let finished: Int
-        /// Openings that ended in nothing.
         public let abandoned: Int
-        /// Seconds spent in the abandoned openings, where the surface
-        /// timed them; zero where it counts but does not time.
         public let secondsWasted: Double
-        /// True when `secondsWasted` was timed rather than left at zero.
         public let timed: Bool
 
         public var opened: Int { finished + abandoned }
@@ -37,7 +19,6 @@ public struct Abandonment: Equatable {
     public let surfaces: [Surface]
     public let days: Int
 
-    /// Total seconds a day spent on openings that produced nothing.
     public var wastedSecondsPerDay: Double {
         surfaces.reduce(0) { $0 + $1.secondsWasted } / Double(max(1, days))
     }
@@ -48,7 +29,6 @@ public struct Abandonment: Equatable {
         let window = events.filter { $0.t >= cutoff }
         var stamps: Set<String> = []
 
-        // Counters per surface: finished, abandoned, wasted seconds.
         var navDone = 0, navGaveUp = 0; var navSeconds = 0.0
         var searchDone = 0, searchGaveUp = 0
         var selectDone = 0, selectGaveUp = 0; var selectSeconds = 0.0
@@ -115,7 +95,5 @@ public struct Abandonment: Equatable {
             days: max(1, stamps.count))
     }
 
-    /// A day on the hand's clock, from four in the morning — not a UTC
-    /// day, which split an evening in two and lowered every per-day waste.
     private static func day(_ date: Date, _ calendar: Calendar) -> String { DayFile.day(of: date, calendar: calendar) }
 }

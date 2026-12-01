@@ -3,8 +3,6 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// The draft's lifecycle as a definition: what its graph says, and what no
-/// walk through it may do.
 final class DraftLifecycleTests: XCTestCase {
     typealias Life = Draft.Lifecycle
     typealias Mic = Life.Mic
@@ -18,8 +16,6 @@ final class DraftLifecycleTests: XCTestCase {
          .probed(nil, draft: draft), .probed(.noFocus, draft: draft), .landNow(draft: draft), .closed]
     }
 
-    /// Everything a session, its recognizer and its waits can send, stamped
-    /// for each of `sessions`.
     private func micEvents(_ sessions: [Int]) -> [Life.Event] {
         sessions.flatMap { session -> [Life.Event] in
             [.asked(session: session), .alive(session: session), .delivered(session: session),
@@ -37,7 +33,6 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    /// The wait a state runs: its landing stage's, or its mic phase's.
     private func wait(of state: Life.State) -> StateTimeout<Life.Event>? {
         switch state {
         case .closed: nil
@@ -47,15 +42,11 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    /// The longest the waits alone can hold an open draft's mic before it
-    /// rests: the watchdog, then the schedule's longest wait.
     private var micBound: Duration { Life.duration(Life.listenSeconds + Life.retrySeconds.max()!) }
     private var landingBound: Duration {
         Life.duration(Life.stopSeconds + Life.earSeconds + Life.intentSeconds + Life.probeSeconds)
     }
 
-    /// Follows nothing but the waits from `state`: where it rests and how
-    /// long the waits took, or nil if they never stop.
     private func alone(from state: Life.State) -> (rest: Life.State, spent: Duration)? {
         var state = state
         var spent = Duration.zero
@@ -78,8 +69,6 @@ final class DraftLifecycleTests: XCTestCase {
         return false
     }
 
-    // MARK: - The graph
-
     func testEveryStateIsReachedAndEveryWaitHasAnEnd() {
         // graph: Lifecycle
         let all = events(0) + [.commit(draft: 1), .end(draft: 1), .stopped(draft: 1),
@@ -90,8 +79,6 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(graph.invalid.map(\.event), [])
         XCTAssertEqual(graph.deadEnds, [])
 
-        // Every phase of the mic, behind every door, and every stage of a
-        // landing, with the mic it froze.
         let doors: [Draft.Door] = [.speak, .edit, .clip]
         let fresh = Take(session: 5)
         let spoken = Take(session: 5, heard: true, owes: true, listened: true)
@@ -110,15 +97,9 @@ final class DraftLifecycleTests: XCTestCase {
         let declared: [Life.State] = [.closed] + doors.flatMap { door in mics.map { .open(door, draft: 0, mic: $0) } }
             + Life.Stage.allCases.flatMap { stage in mics.map { .landing(stage, draft: 0, mic: $0) } }
         XCTAssertEqual(graph.unreachable(of: declared), [])
-        // No "nothing beyond the declared states" here: with a take and an
-        // attempt in every phase the reached states run to the thousands,
-        // so the declared list is representative, and what every reached
-        // state must satisfy is asserted of each below instead.
 
         for state in graph.states {
             guard let mic = mic(of: state) else { continue }
-            // The count of asks stops where the schedule does, and a
-            // failure or a rest has asked at least once.
             XCTAssertTrue((0...Life.retrySeconds.count).contains(mic.attempt), "\(state)")
             switch mic {
             case .failed(_, let attempt), .resting(_, let attempt): XCTAssertGreaterThan(attempt, 0, "\(state)")
@@ -126,15 +107,9 @@ final class DraftLifecycleTests: XCTestCase {
             default: break
             }
             if let take = mic.take, take.heard || take.listened { XCTAssertTrue(take.owes, "\(state)") }
-            // Silence is said only of a session that listened and never
-            // heard a signal.
             if let take = mic.take, take.silent { XCTAssertTrue(take.listened && !take.heard, "\(state)") }
         }
 
-        // Every way into a state arms that state's own wait, and the wait
-        // moves it on. The controller keeps the wait already running where
-        // only a take's marks changed (`keepsWait`): there the wait it keeps
-        // is the very one the state would arm.
         for edge in graph.edges {
             XCTAssertEqual(edge.timeout, wait(of: edge.to)?.after, "\(edge.from) --\(edge.event)--> \(edge.to)")
         }
@@ -143,8 +118,6 @@ final class DraftLifecycleTests: XCTestCase {
                 guard case .to(let next, _) = Life.transition(from: state, on: event) else { continue }
                 let at = "\(state) --\(event)--> \(next)"
                 guard Life.keepsWait(from: state, to: next, on: event) else {
-                    // A first signal or word inside a waiting phase always
-                    // keeps its wait.
                     if case .open(_, _, let was) = state, case .open(_, _, let now) = next,
                        Life.wait(of: was) != nil, Life.wait(of: now) != nil {
                         switch event {
@@ -165,9 +138,6 @@ final class DraftLifecycleTests: XCTestCase {
             }
             XCTAssertNotEqual(next, state, "\(state)")
         }
-        // Left to its waits, every state rests within its bound: a session
-        // asking or failed is asked for again or let be, a restart ends,
-        // a landing reaches its last stage.
         for state in graph.states {
             guard let (rest, spent) = alone(from: state) else { XCTFail("\(state): its waits never end"); continue }
             switch rest {
@@ -186,34 +156,26 @@ final class DraftLifecycleTests: XCTestCase {
             for event in all {
                 guard case .to(let next, _) = Life.transition(from: state, on: event) else { continue }
                 let at = "\(state) --\(event)--> \(next)"
-                // Answers for another draft never move a draft.
                 if case .commit(1) = event { XCTFail(at) }
                 if case .end(1) = event { XCTFail(at) }
                 if case .stopped(1) = event { XCTFail(at) }
                 if case .landNow(1) = event { XCTFail(at) }
                 if case .landing(.closing, _, _) = state { XCTAssertEqual(next, .closed, "the last stage waits for nothing but the panel") }
-                // Nothing the recognizer says moves a landing's mic.
                 if case .landing(_, _, let before) = state, case .landing(_, _, let after) = next {
                     XCTAssertEqual(before, after, at)
                 }
                 guard case .open(_, _, let before) = state, case .open(_, _, let after) = next,
                       let sent = Life.sessionOf(event) else { continue }
-                // Nothing stamped for another session moves the mic; a new
-                // session is asked for only when none runs or stops.
                 if case .asked = event {
                     XCTAssertFalse(before.started, at)
                     if case .restarting = before { XCTFail(at) }
                 } else {
                     XCTAssertEqual(sent, before.take?.session, at)
                 }
-                // A session that failed, wedged or was refused is not listening.
                 if isFailure(event), case .listening = after { XCTFail(at) }
             }
         }
 
-        // A restart waits for its stop a stated time; another session's
-        // stop is not this one's; ⏎ or esc meanwhile land the draft rather
-        // than wait behind it.
         for door in doors {
             let mic = Mic.restarting(spoken, evenMuted: false, attempt: 0)
             let restarting = Life.State.open(door, draft: 0, mic: mic)
@@ -249,8 +211,6 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(Life.wait(of: .asking(take, attempt: 3))?.event, .unanswered(session: 1))
     }
 
-    /// Soon at first, then every few seconds, for as long as the draft is
-    /// open; a session that listens starts the schedule over.
     func testTheRetryScheduleIsTheOneTheDraftAlwaysHad() {
         var state = Life.State.open(.speak, draft: 0, mic: .off(last: nil, attempt: 0))
         var session = 0
@@ -276,16 +236,12 @@ final class DraftLifecycleTests: XCTestCase {
         _ = send(.asked(session: session))
         _ = send(.said(.listening, session: session))
         XCTAssertEqual(send(.said(.failed, session: session))?.after, .seconds(1), "listening starts the schedule over")
-        // The watchdog's rest runs on the same schedule.
         session += 1
         state = .open(.speak, draft: 0, mic: .off(last: nil, attempt: 2))
         _ = send(.asked(session: session))
         XCTAssertEqual(send(.unanswered(session: session))?.after, .seconds(4))
     }
 
-    /// A session's first signal or word, while asking or failed, keeps
-    /// the watchdog or the retry it was running; a new input saying it is
-    /// listening starts the silence wait over.
     func testMarksOnATakeKeepTheWaitRunning() {
         let asking = Life.State.open(.speak, draft: 0, mic: .asking(Take(session: 1), attempt: 0))
         let failed = Life.State.open(.speak, draft: 0, mic: .failed(Take(session: 1), attempt: 1))
@@ -306,15 +262,11 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertFalse(Life.keepsWait(from: listening, to: again, on: .said(.listening, session: 1)))
     }
 
-    /// A second failure while the retry waits is the same failure: the
-    /// state and its wait stand.
     func testASecondFailureLeavesTheRetryAsItWas() {
         let failed = Life.State.open(.speak, draft: 0, mic: .failed(Take(session: 1), attempt: 1))
         XCTAssertTrue(ignored(Life.transition(from: failed, on: .said(.failed, session: 1))))
     }
 
-    /// A session stopped or being stopped is not the draft's mic any more:
-    /// nothing it says moves the phase.
     func testASessionLetGoIsNotListenedTo() {
         let take = Take(session: 1, heard: false, owes: true, listened: true)
         let mics: [Mic] = [.restarting(take, evenMuted: false, attempt: 0), .restarting(take, evenMuted: true, attempt: 2),
@@ -328,12 +280,6 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    // MARK: - Walks
-
-    /// What a timeout or a callback could deliver: every kind of answer and
-    /// every stage's timeout, stamped for this draft, the one before or the
-    /// one after; everything a session says or delivers, stamped for the
-    /// session standing, the one before or the one after.
     private func anyEvent(_ random: inout SeededRandom, draft: Int, session: Int) -> Life.Event {
         let stamp = draft - 1 + random.below(3)
         let near = random.below(2) == 0 ? session : session - 1 + 2 * random.below(2)
@@ -363,7 +309,6 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    /// The draft an event is stamped for, if any.
     private func stamp(of event: Life.Event) -> Int? {
         switch event {
         case .opened(_, let draft), .commit(let draft), .end(let draft), .stopped(let draft), .earsHeard(let draft),
@@ -374,7 +319,6 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    /// The stages an answer or a timeout is for.
     private func stages(of event: Life.Event) -> Set<Life.Stage> {
         switch event {
         case .stopped: [.stopping]
@@ -387,23 +331,6 @@ final class DraftLifecycleTests: XCTestCase {
         }
     }
 
-    /// Random walks of keys, callbacks and timers, the callbacks and timers
-    /// stamped for the wrong draft, the wrong session or meant for another
-    /// stage as often as not, each armed wait sometimes running out. After
-    /// every step:
-    /// - an answer or a timeout for another draft or another stage never
-    ///   moves a landing, nothing but `closed` moves the last stage, and
-    ///   another draft's ⏎ or esc never moves an open draft;
-    /// - nothing the recognizer says moves a landing's mic, and nothing
-    ///   stamped for another session moves an open one;
-    /// - a session that said it failed, wedged or was refused is not
-    ///   listening, and what a session has done (heard, owes, listened) is
-    ///   never forgotten while it stands;
-    /// - a draft lands at most once, and its number never goes backwards;
-    /// - with no event but its own waits running out, a landing reaches its
-    ///   last stage within the sum of the stages' bounds, and a session
-    ///   asking, failed or resting, or a restart, rests within the
-    ///   watchdog's and the schedule's bounds.
     func testADraftLandsOnceAndNeverWaitsWithoutABound() {
         for seed in [3, 17, 256, 8_191, 65_537] as [UInt64] {
             var random = SeededRandom(seed)
@@ -417,7 +344,6 @@ final class DraftLifecycleTests: XCTestCase {
             for step in 0..<8_000 {
                 let event: Life.Event
                 if case .landing(.closing, _, _) = state {
-                    // The panel closes at once behind the last stage.
                     event = .closed
                 } else if let due = armed, random.below(3) == 0 {
                     event = due.event
@@ -428,8 +354,6 @@ final class DraftLifecycleTests: XCTestCase {
                 switch Life.transition(from: state, on: event) {
                 case .to(let next, let timeout):
                     XCTAssertEqual(timeout?.after, wait(of: next)?.after, "seed \(seed) step \(step)")
-                    // The controller keeps the wait running where only a
-                    // take's marks changed.
                     if !Life.keepsWait(from: state, to: next, on: event) { armed = timeout }
                     state = next
                 case .stay, .ignore:
@@ -482,7 +406,6 @@ final class DraftLifecycleTests: XCTestCase {
                 }
                 XCTAssertLessThanOrEqual(landings[draft, default: 0], 1, "\(at) landed twice")
 
-                // Left alone, the waits alone carry the state to rest.
                 var alone = state
                 var waits = armed
                 var spent = Duration.zero

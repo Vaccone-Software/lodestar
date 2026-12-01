@@ -5,20 +5,6 @@ import LodestarCore
 import LodestarEars
 import LodestarMLX
 
-/// Recorded takes through the draft as the app runs it: Nemotron hears each
-/// take 80 ms at a time and its phrases settle at their pauses
-/// (`LivePhrases`), each delivered to the real draft controller at the moment
-/// in the take it would have arrived, while the real ears (Parakeet in front,
-/// Qwen3-ASR behind) hear the runs again from the held audio, in real time.
-/// ⏎ lands the draft at the end of the take, and the pasted text is what the
-/// take came to. On demand only:
-///
-///   DICTATION_REPLAY=<manifest.json> DICTATION_REPLAY_OUT=<out.json>
-///   [EARS_FOLDER=~/.local/share/lodestar/ears] [DICTATION_REPLAY_BEHIND=qwen3-asr-0.6b]
-///   [DICTATION_REPLAY_IDS=a,b] [DICTATION_REPLAY_WORDS=names.txt] [DICTATION_REPLAY_INTENT=gemma|qwen36]
-///   swift test --filter DictationReplayLiveTests
-///
-/// The panels go on screen, as every scenario does.
 final class DictationReplayLiveTests: XCTestCase {
     private struct Event {
         let at: Double
@@ -33,7 +19,6 @@ final class DictationReplayLiveTests: XCTestCase {
         return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     }
 
-    /// Wait for async work off the main thread, turning the main queue.
     private func blocking<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
         let box = ReplayBox<T>()
         Task.detached {
@@ -43,8 +28,6 @@ final class DictationReplayLiveTests: XCTestCase {
         return try box.get()!.get()
     }
 
-    /// The take as the live layer hears it: each event at the second of the
-    /// take its chunk ends, as the microphone's 80 ms buffers arrive.
     private func phrases(_ audio: [Float], live: LiveEar) throws -> [Event] {
         try blocking {
             guard let id = await live.begin() else { throw XCTSkip("Nemotron is not warm") }
@@ -98,7 +81,6 @@ final class DictationReplayLiveTests: XCTestCase {
         let behind: SettlingEar? = behindName == "none" ? nil
             : EarFactory.make(behindName, folder: behindFolder, qwen: { QwenEar(name: $0, folder: $1) })
         try blocking { try await quick.load(); try await behind?.load() }
-        // The pass for what was meant, as Speak's setup runs it.
         let cleanup = env["DICTATION_REPLAY_INTENT"].flatMap(CleanupModel.init(rawValue:))
             .map { DraftModel(model: $0, loader: InProcessModels.cleanup) }
         let prompt = IntentPass.prompt(names: words)
@@ -122,9 +104,6 @@ final class DictationReplayLiveTests: XCTestCase {
             if let cleanup { stage.draft.intend = { await cleanup.rewrite($0, prompt: prompt) } }
             stage.speech.held.append(audio, rate: 16_000)
             stage.lode(".")
-            // Real time: the ears' answers race the next phrase as they do
-            // at the desk, and the virtual clock keeps pace for the draft's
-            // own waits.
             let began = Date()
             var clockAt = 0.0
             func keepPace(until moment: Double) {
@@ -157,8 +136,6 @@ final class DictationReplayLiveTests: XCTestCase {
             out[id] = ["text": landed, "beforeReturn": beforeReturn, "phrases": settled, "steps": steps,
                        "returnWait": Date().timeIntervalSince(pressed)]
             print("replay \(id): \(landed.split(separator: " ").count) words, \(settled.count) phrases")
-            // The ear behind may still be hearing for this draft: let it go
-            // before the next take's stage.
             stage.settle(turns: 50)
         }
         let data = try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys])
@@ -166,7 +143,6 @@ final class DictationReplayLiveTests: XCTestCase {
     }
 }
 
-/// One answer handed from a detached task to the main thread.
 private final class ReplayBox<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var result: Result<T, Error>?

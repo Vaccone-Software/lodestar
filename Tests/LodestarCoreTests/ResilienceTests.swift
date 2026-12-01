@@ -47,9 +47,6 @@ final class StateStoreTests: XCTestCase {
         BreathRecord(path: path, orientation: "horizontal", members: [])
     }
 
-    /// A parked window's way back is on disk the moment it is parked, not
-    /// half a second later: an abort in that half second left the window
-    /// in its corner sliver with nothing that knew where it came from.
     func testAParkedSpotIsOnDiskAtOnce() {
         let store = SealedFixture.stateStore(file)
         store.setParked([42: CGRect(x: 10, y: 20, width: 300, height: 400)])
@@ -69,13 +66,6 @@ final class StateStoreTests: XCTestCase {
         XCTAssertNil(reloaded.bootWarning)
     }
 
-    // MARK: - The migration chain
-
-    /// The chain has never carried a real step: `steps` is empty and
-    /// `stateVersion` has been 1 since it was introduced, so in production
-    /// this has only ever run as a no-op. These exercise it at length, which
-    /// matters because the first time it does real work it will do it to
-    /// every saved layout on every machine at once.
     private func json(_ object: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: object)
     }
@@ -98,13 +88,10 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(out["three"] as? Bool, true)
     }
 
-    /// A version with no registered step is a version that needed no change.
-    /// It must not stall the chain — the later steps still have to run.
     func testAGapInTheTableDoesNotStallTheChain() {
         var ran: [Int] = []
         let steps: [Int: (inout [String: Any]) -> Void] = [
             1: { _ in ran.append(1) },
-            // no step for 2
             3: { _ in ran.append(3) },
         ]
         let out = object(StateMigrations.lift(json(["version": 1]), through: steps, to: 4))
@@ -112,7 +99,6 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(out["version"] as? Int, 4)
     }
 
-    /// A file with no version at all is version zero, and starts from the top.
     func testAnUnversionedObjectStartsAtZero() {
         var ran: [Int] = []
         let steps: [Int: (inout [String: Any]) -> Void] = [0: { _ in ran.append(0) }]
@@ -129,9 +115,6 @@ final class StateStoreTests: XCTestCase {
         XCTAssertFalse(ran)
     }
 
-    /// A state file written by a *newer* Lodestar, opened by an older one.
-    /// There is nothing sensible to do but leave it alone and let the decode
-    /// speak; running the chain forward over it would corrupt it.
     func testAFileFromTheFutureIsLeftAlone() {
         let input = json(["version": 9, "breaths": []])
         XCTAssertEqual(StateMigrations.lift(input, through: [:], to: 2), input)
@@ -142,15 +125,12 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(StateMigrations.lift(garbage, through: [:], to: 3), garbage)
     }
 
-    /// The public entry point is the same chain with the real table.
     func testThePublicLiftStampsTheCurrentVersion() {
         let out = object(StateMigrations.lift(json(["breaths": []])))
         XCTAssertEqual(out["version"] as? Int, Lodestar.stateVersion)
     }
 
     func testUnversionedFileLiftsCleanly() {
-        // A pre-versioning state file: no version field at all. (Non-string
-        // dictionary keys encode as flat arrays in JSON — parked is [].)
         let v0 = #"{"marks":[],"breaths":[],"parked":[]}"#
         try! v0.data(using: .utf8)!.write(to: file)
         let store = SealedFixture.stateStore(file)
@@ -161,8 +141,6 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(raw["version"] as? Int, Lodestar.stateVersion)
     }
 
-    /// Marks retired in 0.9.14: a file still carrying them loads without
-    /// complaint, and the next save writes the key away.
     func testRetiredMarksKeyDecodesAwayQuietly() {
         let legacy = #"{"version":1,"marks":[{"path":"q","windowID":1,"appName":"App","title":"T","frame":{"origin":{"x":0,"y":0},"size":{"width":1,"height":1}}}],"breaths":[],"parked":[]}"#
         try! legacy.data(using: .utf8)!.write(to: file)
@@ -177,7 +155,7 @@ final class StateStoreTests: XCTestCase {
     func testCorruptionRestoresFromBackup() {
         let store = SealedFixture.stateStore(file)
         store.setBreath(makeBreath("q"))
-        store.load() // a good load writes the .bak generation
+        store.load()
 
         try! "{ definitely not json".data(using: .utf8)!.write(to: SealedFixture.sealedState(file))
         let recovered = SealedFixture.stateStore(file)

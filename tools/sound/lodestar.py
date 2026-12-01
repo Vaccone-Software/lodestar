@@ -30,7 +30,6 @@ def partial(f, amp, tau, attack=0.003, shaped=False, drop_cents=0.0, drop_ms=0.0
         else: env = t / attack if t < attack else 1.0
         decay = math.exp(-t / tau)
         if tail is not None: decay += tail[0] * math.exp(-t / tail[1])
-        # phase integrates a settling frequency so the drop never clicks
         if drop_cents and t < drop_ms / 1000:
             u = t / (drop_ms / 1000)
             fi = f * 2 ** ((drop_cents / 1200) * (1 - u))

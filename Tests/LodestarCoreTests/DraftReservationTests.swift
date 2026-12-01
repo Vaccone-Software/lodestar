@@ -3,19 +3,12 @@ import Stoic
 import XCTest
 @testable import LodestarCore
 
-/// The word reservation as a definition: what its graph says, and what no
-/// walk through it may do.
 final class DraftReservationTests: XCTestCase {
     typealias Reservation = Draft.Reservation
     private typealias Graph = StateGraph<Reservation, Reservation.Event>
 
     private let t0 = Date(timeIntervalSince1970: 1_767_225_600)
 
-    // MARK: - The graph
-
-    /// Explored over two sessions, with rewrites that shrink the page before
-    /// the reservation (bounded: each moves it toward the start), one after
-    /// it and one into it. Every state is left by `closed`.
     func testTheGraphIsCompleteAndEveryReservationCanBeLetGo() {
         // graph: Reservation
         let page = Array("xyabc")
@@ -41,8 +34,6 @@ final class DraftReservationTests: XCTestCase {
             .reserved(range: 0..<3, text: "abc", base: Array("abc"), session: 2),
         ]
         XCTAssertEqual(graph.unreachable(of: declared), [])
-        // Nothing but `closed`, a session's own final, or a newer session
-        // ever takes a reservation back to none.
         for edge in graph.edges where edge.to == .none && edge.from != .none {
             let session = edge.from.session!
             XCTAssertTrue(edge.event == "closed" || edge.event == "landed(session: \(session))"
@@ -50,10 +41,6 @@ final class DraftReservationTests: XCTestCase {
         }
     }
 
-    // MARK: - The three bugs, as rules
-
-    /// Two keys over a volatile: the first held an anchor (nothing drawn),
-    /// the second reserved the ghost drawn since. One value: the anchor is gone.
     func testAReservationSupersedesAnAnchor() {
         let anchored = Reservation.none.after(.cutIn(at: 0, now: t0, session: 1))
         let reserved = anchored.after(.reserve(range: 2..<7, text: "hello", base: Array("o hellok"), session: 1))
@@ -91,14 +78,6 @@ final class DraftReservationTests: XCTestCase {
         XCTAssertNil(anchored.anchor(for: 4, now: t0, count: 10), "another session's")
     }
 
-    // MARK: - Walks
-
-    /// Random walks of what a draft does: sessions begin, the hand cuts in,
-    /// ghosts are reserved, passes rewrite the page around the reserved
-    /// words, finals land (a stale session's too), the draft closes. After
-    /// every step: a reservation never outlives its session, its range lies
-    /// inside the page and reads its text, and its end is found again where
-    /// it stands (only the hand's edits may move it).
     func testAReservationNeverOutlivesItsSessionAndAlwaysCoversItsText() {
         for seed in [1, 7, 42, 1_234, 99_991] as [UInt64] {
             var random = SeededRandom(seed)
@@ -121,7 +100,6 @@ final class DraftReservationTests: XCTestCase {
                     let upper = lower + random.below(page.count - lower + 1)
                     event = .reserve(range: lower..<upper, text: String(page[lower..<upper]), base: page, session: session)
                 case 3, 4:
-                    // A pass, never into the reserved words: before or after them.
                     let span: Range<Int>
                     if case .reserved(let range, _, _, _) = state {
                         if random.below(2) == 0 {

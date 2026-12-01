@@ -3,13 +3,9 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// The windows a decision is made in (a throttle, a staleness, a memo), on a
-/// clock the test holds: thirty seconds and ten minutes that nobody waits
-/// for, and that used to be out of a test's reach.
 @MainActor final class AmbientWindowTests: XCTestCase {
     private let clock = TestClock()
 
-    /// `body`, with the test's clock as the ambient one.
     private func held<R>(_ body: () -> R) -> R {
         withAmbient({ $0.clock = clock.erased }) { body() }
     }
@@ -21,9 +17,7 @@ import XCTest
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
-    /// One warming per app per half minute, each app on its own.
     func testAnAppIsWarmedOncePerHalfMinute() async {
-        // Processes there are none of: asking one is an error at once.
         let one: pid_t = 2_000_000_001, other: pid_t = 2_000_000_002
         XCTAssertTrue(held { AXWarmer.warm(one) })
         XCTAssertFalse(held { AXWarmer.warm(one) })
@@ -35,8 +29,6 @@ import XCTest
         XCTAssertFalse(held { AXWarmer.warm(other) })
     }
 
-    /// The index is read again when it is more than half a minute old, and
-    /// its age is counted from the end of the last reading.
     func testTheIndexIsReadAgainOnceItIsStale() async {
         let index = AppIndex()
         held { index.refresh() }
@@ -57,8 +49,6 @@ import XCTest
         await eventually("and read again") { !index.scanning }
     }
 
-    /// A repository's names are kept ten minutes, and are then an answer at
-    /// once: the answer comes before the call returns.
     func testARepositorysNamesAreKeptTenMinutes() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-names-\(UUID().uuidString)", isDirectory: true)

@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The edge the shell arms a key on: a single tap, and only a single
-/// tap. Everything the detector already refuses as a double — a hold, a
-/// key inside the press — is refused as an arm for the same reason.
 final class LodeArmTests: XCTestCase {
     func testASingleTapIsTheEdgeAndOnlyOnTheCallThatCompletesIt() {
         var detector = LodeTapDetector()

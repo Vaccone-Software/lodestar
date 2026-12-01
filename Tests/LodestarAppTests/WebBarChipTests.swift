@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The Ask bar names the inferred profile once, at the end of its field,
-/// and a row names its own profile only when a pin or a rule sends it
-/// somewhere else: the exceptions, and nothing that repeats.
 final class WebBarChipTests: XCTestCase {
     private func config() -> Config {
         let json = """
@@ -62,8 +59,6 @@ final class WebBarChipTests: XCTestCase {
         XCTAssertFalse(ProfileResolution.Source.route("x").isInferred)
     }
 
-    /// A default with no profiles to read: every row goes to it as it is,
-    /// the field names it, and no row repeats it.
     func testADefaultWithoutProfilesIsWhereEveryRowGoes() {
         let json = """
         { "web": { "routes": { "github.com": "brave:Work" }, "default": "net.mullvad.mullvadbrowser" } }

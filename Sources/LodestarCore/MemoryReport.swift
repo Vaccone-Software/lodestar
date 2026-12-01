@@ -1,12 +1,7 @@
 import Darwin
 import Foundation
 
-/// The system's own word for how short memory is.
-///
-/// Read from the kernel, because the dispatch source does not say: the
-/// kernel signals processes a few at a time, so a process can sit through a
-/// warning and hear nothing of it (seen 2026-11-05: level 2 with no signal to
-/// Lodestar).
+// Read from sysctl because the kernel signals only a few processes per pressure warning, so a dispatch source can miss one.
 public enum MemoryLevel: Int, Sendable {
     case normal = 1
     case warning = 2
@@ -25,8 +20,6 @@ public enum MemoryLevel: Int, Sendable {
     }
 }
 
-/// One application's share: its helpers counted with it, because a browser
-/// is sixty processes and none of them looks large alone.
 public struct MemoryApp: Equatable, Sendable {
     public var name: String
     public var mb: Int
@@ -37,18 +30,13 @@ public struct MemoryApp: Equatable, Sendable {
     }
 }
 
-/// What memory looked like at one moment.
 public struct MemoryReading: Equatable, Sendable {
-    /// What Activity Monitor calls Memory, for this process.
     public var footprintMB: Int
     public var peakMB: Int
     public var level: MemoryLevel
-    /// The kernel's own percentage of memory available.
     public var freePercent: Int
     public var compressorMB: Int
     public var swapMB: Int
-    /// The largest applications this user runs. Another user's processes
-    /// cannot be read, WindowServer's among them.
     public var top: [MemoryApp]
 
     public init(footprintMB: Int, peakMB: Int, level: MemoryLevel, freePercent: Int,
@@ -62,15 +50,11 @@ public struct MemoryReading: Equatable, Sendable {
         self.top = top
     }
 
-    /// "basalt-mac 7040, lodestar 3536", for one field of a log line.
     public var topLine: String {
         top.map { "\($0.name) \($0.mb)" }.joined(separator: ", ")
     }
 }
 
-/// Reads memory for the log. Nothing here is fast enough to do on the main
-/// thread for no reason: the application scan is a few system calls per
-/// process.
 public enum MemoryReport {
     public static func read(topCount: Int = 6) -> MemoryReading {
         let own = ownFootprintMB()
@@ -80,7 +64,6 @@ public enum MemoryReport {
                              top: largest(runningProcesses(), count: topCount))
     }
 
-    /// This process's physical footprint now and at its peak, in MB.
     public static func ownFootprintMB() -> (now: Int, peak: Int) {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -93,18 +76,12 @@ public enum MemoryReport {
         return (Int(info.phys_footprint >> 20), Int(info.ledger_phys_footprint_peak >> 20))
     }
 
-    /// The name a process's memory is counted under: the outermost app
-    /// bundle on its path, so a helper counts with its app, or else the
-    /// executable's own name.
     public static func appName(path: String) -> String {
         let parts = path.split(separator: "/")
         if let bundle = parts.first(where: { $0.hasSuffix(".app") }) { return String(bundle.dropLast(4)) }
         return parts.last.map(String.init) ?? path
     }
 
-    /// The largest applications, each process's footprint added to its
-    /// application's. Ties break on the name, so a line reads the same way
-    /// from one reading to the next.
     public static func largest(_ processes: [(path: String, bytes: UInt64)], count: Int) -> [MemoryApp] {
         var bytes: [String: UInt64] = [:]
         for process in processes { bytes[appName(path: process.path), default: 0] += process.bytes }
@@ -113,11 +90,9 @@ public enum MemoryReport {
             .prefix(count).map { $0 }
     }
 
-    /// Every process whose footprint this user may read, with its path.
     static func runningProcesses() -> [(path: String, bytes: UInt64)] {
         let capacity = Int(proc_listallpids(nil, 0))
         guard capacity > 0 else { return [] }
-        // Room for what starts between asking how many and asking which.
         var pids = [pid_t](repeating: 0, count: capacity + 64)
         let found = pids.withUnsafeMutableBytes {
             proc_listallpids($0.baseAddress, Int32($0.count))
@@ -125,7 +100,7 @@ public enum MemoryReport {
         guard found > 0 else { return [] }
         var out: [(path: String, bytes: UInt64)] = []
         out.reserveCapacity(Int(found))
-        var buffer = [CChar](repeating: 0, count: 4096)    // PROC_PIDPATHINFO_MAXSIZE
+        var buffer = [CChar](repeating: 0, count: 4096) // PROC_PIDPATHINFO_MAXSIZE
         for pid in pids.prefix(Int(found)) where pid > 0 {
             var usage = rusage_info_v4()
             let read = withUnsafeMutablePointer(to: &usage) {
@@ -167,10 +142,6 @@ public enum MemoryReport {
     }
 }
 
-/// When the memory watch writes a line: at its first look, whenever the level
-/// changes, and otherwise every five minutes, about 60 KB of log a day. A
-/// freeze leaves no report of what was in memory, so the last of these lines
-/// is the record of it.
 public struct MemoryLogPlan: Sendable {
     public static let heartbeat: TimeInterval = 5 * 60
 
@@ -179,7 +150,6 @@ public struct MemoryLogPlan: Sendable {
 
     public init() {}
 
-    /// Why a line is due now, or nil when none is.
     public mutating func why(at now: Date, level: MemoryLevel) -> String? {
         defer { lastLevel = level }
         let why: String?

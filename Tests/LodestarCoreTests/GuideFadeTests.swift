@@ -1,13 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// The guide's training wheels: the map paints immediately for anything
-/// unlearned, waits its earned seconds over a bent subtree, and comes
-/// straight back the moment the hand stumbles.
 final class GuideFadeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// An observations view where `chain` has completed `times`.
     private func learned(_ chain: [String], times: Int) -> Observations {
         var o = Observations()
         complete(&o, chain, times: times)
@@ -54,7 +50,6 @@ final class GuideFadeTests: XCTestCase {
         fade.stumbled(prefix: ["b"], at: start)
         XCTAssertEqual(fade.delay(prefix: ["b"], leaves: [["b", "g"]],
                                   observations: o, now: start.addingTimeInterval(60)), 0)
-        // ...and lets go once the hold expires.
         XCTAssertEqual(fade.delay(prefix: ["b"], leaves: [["b", "g"]],
                                   observations: o,
                                   now: start.addingTimeInterval(GuideFade.stumbleHold + 1)),
@@ -78,8 +73,6 @@ final class GuideFadeTests: XCTestCase {
     }
 
     func testARebindRestartsTheFade() {
-        // The epoch bump clears the trigger moments, so a superseded
-        // address's new letters get their map back immediately.
         var o = learned(["b", "g"], times: Coach.bentCompletions)
         var epoch = ObservationEvent(t: start.addingTimeInterval(100), kind: .epoch)
         epoch.address = "b g"
@@ -90,8 +83,6 @@ final class GuideFadeTests: XCTestCase {
         XCTAssertEqual(fade.delay(prefix: ["b"], leaves: [["b", "g"]],
                                   observations: o, now: start), 0)
     }
-
-    // MARK: - The decay watch
 
     func testFreshUseKeepsTheEarnedWait() {
         let o = learned(["b", "g"], times: Coach.bentCompletions)

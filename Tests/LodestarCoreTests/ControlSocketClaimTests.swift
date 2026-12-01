@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A second instance must not take a live instance's socket; a socket file a
-/// crash left behind must still be taken over.
 final class ControlSocketClaimTests: XCTestCase {
     private var path: URL!
     private var sockets: [ControlSocket] = []
@@ -23,8 +21,6 @@ final class ControlSocketClaimTests: XCTestCase {
         return socket
     }
 
-    /// A probe of a live socket is answered by that socket's handler on
-    /// main, so a test that probes must leave main free to answer.
     private func startAway(_ socket: ControlSocket) {
         let started = expectation(description: "started")
         DispatchQueue.global().async {
@@ -61,12 +57,11 @@ final class ControlSocketClaimTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("another instance is listening") }, "and said so")
 
         XCTAssertEqual(ask(["x"])?["message"] as? String, "first", "the live socket still answers")
-        second.stop() // must not unlink the first's socket
+        second.stop()
         XCTAssertEqual(ask(["x"])?["message"] as? String, "first")
     }
 
     func testALeftoverSocketFileFromACrashIsTakenOver() {
-        // Bind and close without unlinking: the file a crash leaves.
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)

@@ -2,19 +2,11 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// The place the hand's cut-in keeps for words still in flight
-/// (`Draft.Reservation`), through the real draft: it is spent by its own
-/// session's final, never by a later session's, and a pass's rewrite of the
-/// words before it moves it along.
 final class DraftReservationScenarioTests: XCTestCase {
     private func timed(_ text: String, _ start: Double, _ end: Double) -> Heard {
         Heard(text, words: [Heard.Word(text, start: start, end: end)])
     }
 
-    /// Two keys over a volatile: the first came while nothing was drawn and
-    /// held the place, the second settled the ghost drawn since. The final
-    /// for those words spends the reservation, and the next utterance lands
-    /// at the cursor, after them, not at the first key's stale place.
     func testTheNextUtteranceLandsAfterTheFirstWhenTwoKeysCameOverAVolatile() {
         let stage = Stage()
         stage.lode(".")
@@ -31,9 +23,6 @@ final class DraftReservationScenarioTests: XCTestCase {
         XCTAssertLessThan(first.lowerBound, second.lowerBound, "said second, lands second: \(text)")
     }
 
-    /// Words reserved in one session whose final never came: a session
-    /// started again (a new input) has its own words, and its first final
-    /// lands beside the reserved ones rather than over them.
     func testANewSessionsFirstFinalDoesNotOverwriteReservedWords() {
         let stage = Stage()
         stage.speech.settlesOnStop = false
@@ -50,9 +39,6 @@ final class DraftReservationScenarioTests: XCTestCase {
         XCTAssertTrue(text.contains("brand new"), "and the new session's words land: \(text)")
     }
 
-    /// The ear rewrites the phrase before reserved words after they were
-    /// reserved: the reservation moves with the change in length, and the
-    /// final for the reserved words still replaces them in place.
     func testAnEarRewriteBeforeReservedWordsMovesThem() {
         let ear = FakeEar(answer: "Then rerun the build.")
         ear.holdFirst()
@@ -71,9 +57,6 @@ final class DraftReservationScenarioTests: XCTestCase {
         XCTAssertFalse(text.contains("tes x") || text.contains("tesx"), "no half word is left: \(text)")
     }
 
-    /// A ghost the session before left standing (its stop settled nothing)
-    /// has no final coming: a key settles it as text, and the new
-    /// session's first final lands beside it, not over it.
     func testAGhostAnEarlierSessionLeftIsNotReservedForTheNextOne() {
         let stage = Stage()
         stage.speech.settlesOnStop = false
@@ -88,16 +71,12 @@ final class DraftReservationScenarioTests: XCTestCase {
         XCTAssertTrue(text.contains("fresh words"), "\(text)")
     }
 
-    /// Words reserved in a session whose final never came, and the session
-    /// started again: the stale reservation must not hold the new session
-    /// back. Its words draw a ghost as any session's do.
     func testAnOldReservationDoesNotStopTheNewSessionsGhost() {
         let stage = reservedThenRestarted()
         stage.speech.hear("new words")
         XCTAssertEqual(stage.draft.buffer.ghost, "new words")
     }
 
-    /// And a key over the new session's voice holds its place, as in any session.
     func testAnOldReservationDoesNotStopTheNewSessionsAnchor() {
         let stage = reservedThenRestarted()
         stage.speech.level(0.6)

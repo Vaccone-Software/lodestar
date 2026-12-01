@@ -2,13 +2,7 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// A session being let go for a new one (a new input, a retry) still owes
-/// the words it was settling. While its stop drains, nothing may start a
-/// session over it or end the draft without them: `lode .` waits for it,
-/// `⏎` lands them, `esc` keeps them.
 final class DraftRestartScenarioTests: XCTestCase {
-    /// A draft whose session is restarting on a new input, its old session's
-    /// stop still draining "and the rest".
     private func restarting() -> Stage {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -59,8 +53,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["first part."])
     }
 
-    /// A failure is not listening: the line, the record and the commit
-    /// read it so.
     func testAFailedSessionIsNotListening() {
         let stage = Stage()
         stage.lode(".")
@@ -73,9 +65,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["listening"] as? Bool, false)
     }
 
-    /// A restart whose stop never completes does not leave the draft deaf:
-    /// at the stop's bound the next session starts, and the old session's
-    /// finals, if they come after all, are its own and are dropped.
     func testARestartWhoseStopNeverCompletesStartsTheNextSessionAtTheBound() {
         let stage = restarting()
         stage.clock.advance(by: Draft.Lifecycle.stopSeconds - 0.1)
@@ -89,10 +78,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertTrue(stage.draft.buffer.text.contains("new words"), stage.draft.buffer.text)
     }
 
-    // MARK: - Which sessions ⏎ and esc wait for
-
-    /// A session that never said it was listening (a headset still waking)
-    /// owes no words: ⏎ lands what was typed at once.
     func testReturnBeforeTheMicIsUpLandsAtOnce() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -114,8 +99,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["hi"], "written now, not after a stop that owes nothing")
     }
 
-    /// A session that listened and then failed may still owe its last
-    /// words: ⏎ waits for its stop, though it no longer reads as listening.
     func testReturnAfterAListeningSessionFailedWaitsForItsWords() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -143,8 +126,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertTrue((stage.pasteboard.last ?? "").contains("the rest"), "\(stage.pasteboard)")
     }
 
-    /// Muted, the drained words would be discarded: ⏎ does not wait for a
-    /// restart's stop it has no use for.
     func testReturnWhileMutedDuringARestartLandsAtOnce() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -157,11 +138,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["first part."])
     }
 
-    // MARK: - Words before the session says it is listening
-
-    /// A headset whose start ran out its budget after the engine came alive
-    /// is said listening only then, and its words arrive before: a session
-    /// that has delivered a word owes the rest of them, said listening or not.
     func testReturnAfterWordsBeforeListeningWaitsForTheFinal() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -192,8 +168,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertTrue((stage.pasteboard.last ?? "").contains("hello there friend"), "\(stage.pasteboard)")
     }
 
-    /// A microphone that came alive before the session said listening may
-    /// be mid-word: its stop is waited for too.
     func testReturnAfterTheMicCameAliveBeforeListeningWaitsForTheFinal() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -208,8 +182,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertTrue((stage.pasteboard.last ?? "").contains("said just now"), "\(stage.pasteboard)")
     }
 
-    /// The wait is for the session standing now, not any session that
-    /// listened: the one before has been stopped and drained.
     func testReturnWaitsOnlyForTheSessionStandingNow() {
         let stage = Stage()
         stage.lode(".")
@@ -238,12 +210,6 @@ final class DraftRestartScenarioTests: XCTestCase {
         XCTAssertTrue((stage.pasteboard.last ?? "").contains("first part"), "\(stage.pasteboard)")
     }
 
-    // MARK: - The record
-
-    /// How long the hand waited for the microphone, once per session: the
-    /// second `.listening` of a bridge handing over to a headset is not a
-    /// second wait, and a session that delivered words first still counts
-    /// from when it said it was listening.
     func testTheListenWaitIsRecordedOncePerSession() {
         let stage = Stage()
         stage.speech.slowToListen = true

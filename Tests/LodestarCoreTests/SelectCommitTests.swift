@@ -1,12 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Commit-on-unique: a search narrowed to exactly one match picks it
-/// without the capital, because a keystroke whose only legal meaning is
-/// confirmation carries no information. The hand is usually mid-word when
-/// that fires, so the word's unclaimed tail is absorbed as confirmation —
-/// the swallow is what keeps planned typing from polluting the far end's
-/// search, and these tests are its contract.
 final class SelectCommitTests: XCTestCase {
     private func auto(_ texts: [String]) -> SelectCore {
         SelectCore(elements: texts.enumerated().map {
@@ -19,8 +13,6 @@ final class SelectCommitTests: XCTestCase {
         for ch in text { last = core.key(String(ch), shift: false) }
         return last
     }
-
-    // MARK: - The start anchor
 
     func testUniqueSearchAnchorsWithoutTheCapital() {
         var c = auto(["the configuration file", "plain words here"])
@@ -42,7 +34,6 @@ final class SelectCommitTests: XCTestCase {
     func testContinuationLettersAreAbsorbed() {
         var c = auto(["the configuration file", "plain words here"])
         _ = type(&c, "co")
-        // The hand was typing "config"; the tail is confirmation.
         _ = type(&c, "nfig")
         XCTAssertEqual(c.query, "", "the word's own letters extend nothing")
         XCTAssertNotNil(c.anchor, "and disturb nothing")
@@ -64,8 +55,6 @@ final class SelectCommitTests: XCTestCase {
     }
 
     func testContinuationFoldsCaseAndConfusions() {
-        // OCR stored "va1ue"; the hand types "value". The l confirms the 1
-        // the same way a search for it would have found it.
         var c = auto(["pay va1ue now", "other stuff"])
         _ = type(&c, "va")
         XCTAssertNotNil(c.anchor)
@@ -81,8 +70,6 @@ final class SelectCommitTests: XCTestCase {
         XCTAssertEqual(c.query, "n",
                        "⌫ discards the invisible bookkeeping and acts on what the eye sees")
     }
-
-    // MARK: - The end anchor
 
     func testEndAnchorCompletesItself() {
         var c = auto(["alpha configuration done", "bravo words zebra"])
@@ -120,12 +107,7 @@ final class SelectCommitTests: XCTestCase {
                      "a deliberate capital was watched; there is no tail to protect")
     }
 
-    // MARK: - The floor
-
     func testOneCharacterNeverCommits() {
-        // A lone "S" is an icon the recognizer read as a letter; "S" is
-        // the only standalone s on the page, so the old rule anchored
-        // there the moment the hand typed the first letter of Software.
         var c = auto(["S Sign in", "the Software page"])
         XCTAssertEqual(c.key("s", shift: false), .updated)
         XCTAssertNil(c.anchor, "a single character's uniqueness belongs to the screen's stray glyphs")
@@ -136,9 +118,6 @@ final class SelectCommitTests: XCTestCase {
     }
 
     func testTheRunawaySpanIsGone() {
-        // The old sequence: "s" anchors on the icon, "of" is a unique
-        // substring of Software, and the span ran from the icon to the
-        // word the hand was still typing.
         var c = auto(["S Sign in", "the Software page"])
         let effect = type(&c, "software")
         XCTAssertEqual(effect, .updated, "the tail was absorbed, nothing completed")
@@ -158,8 +137,6 @@ final class SelectCommitTests: XCTestCase {
         }
     }
 
-    // MARK: - The settled world
-
     func testSeedOnASettledWorldLandsTheAnchor() {
         var c = auto(["the configuration file", "plain words here"])
         let effect = c.seed(query: "conf", settled: true)
@@ -167,7 +144,6 @@ final class SelectCommitTests: XCTestCase {
                        "a hand that finished typing before the sensor finished reading is not charged a capital")
         XCTAssertNotNil(c.anchor)
         XCTAssertEqual(c.query, "", "the far end's search starts clean")
-        // The tail the seed left behind is absorbed like any auto-pick's.
         _ = type(&c, "igu")
         XCTAssertEqual(c.query, "")
     }
@@ -190,8 +166,6 @@ final class SelectCommitTests: XCTestCase {
         XCTAssertEqual(c.seed(query: "conf", settled: false), .updated)
         XCTAssertNil(c.anchor)
     }
-
-    // MARK: - The planned capital
 
     func testAPlannedCapitalIsConsumedWhileTheTailIsPending() {
         var c = auto(["alpha configuration done", "bravo words zebra"])
@@ -221,8 +195,6 @@ final class SelectCommitTests: XCTestCase {
             return XCTFail("the far end still completes after the planned capital")
         }
     }
-
-    // MARK: - The doors that must not have it
 
     func testDefaultCoreNeverAutoAnchors() {
         var c = SelectCore(elements: [.init(id: 0, text: "the configuration file")],

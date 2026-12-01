@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The layout world without a window server: a fake model holds windows,
-/// a recording mover applies frames back into it, and a scriptable display
-/// oracle plugs and unplugs monitors.
 private final class FakeWindows: WindowQuerying {
     var windows: [CGWindowID: WindowModel.Window] = [:]
     var focusedWindow: WindowModel.Window?
@@ -25,15 +22,11 @@ private final class FakeWindows: WindowQuerying {
     }
 }
 
-// Unchecked: these tests run it inline, on the test thread alone.
 private final class FakeMover: WindowMoving, @unchecked Sendable {
     let model: FakeWindows
     var frameSets: [(id: CGWindowID, frame: CGRect)] = []
     var positionSets: [(id: CGWindowID, point: CGPoint)] = []
     var raised: [CGWindowID] = []
-    /// Windows that cannot take every size — System Settings' fixed
-    /// width, a palette's fixed frame, an editor's minimum — take what
-    /// they can of a frame write and honor the position, as AX does.
     var maxSizes: [CGWindowID: CGSize] = [:]
     var minSizes: [CGWindowID: CGSize] = [:]
 
@@ -102,10 +95,8 @@ final class LayoutControllerTests: XCTestCase {
         parking = ParkingLot(mover: mover, bounds: { self.displays.infos.map(\.bounds) })
         layout = LayoutController(model: model, parking: parking,
                                   mover: mover, displays: displays.oracle)
-        layout.reconcileDisplays() // learn identities, as boot does
+        layout.reconcileDisplays()
     }
-
-    // MARK: - Membership
 
     func testReplaceParksPreviousMembers() {
         model.addWindow(10)
@@ -138,9 +129,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 1), [10])
     }
 
-    /// Nine is the cap because the digits are the addresses, and the
-    /// tenth beside-summon is refused with the world untouched — not
-    /// absorbed by a takeover, which is what "beside" must never mean.
     func testAddAtCapRefuses() {
         for id in 1...10 { model.addWindow(CGWindowID(id * 10)) }
         layout.replace(with: 10, on: 1)
@@ -152,7 +140,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertFalse(layout.add(100, on: 1), "the tenth is prevented")
         XCTAssertEqual(layout.members(on: 1), before,
                        "a refusal leaves the layout exactly as it was")
-        // And the ninth digit still reaches the ninth (last) window.
         XCTAssertEqual(layout.windowID(atDigit: 9, on: 1), before.last)
     }
 
@@ -195,8 +182,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 1), [20])
     }
 
-    // MARK: - Undo
-
     func testUndoRestoresMembershipAndParking() {
         model.addWindow(10)
         model.addWindow(20)
@@ -218,15 +203,12 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertNil(layout.redo())
     }
 
-    /// The bug this shape exists to end: a cross-display move undone used
-    /// to restore only the destination, so the moved window — a member of
-    /// neither snapshot — slid into the sliver instead of going home.
     func testUndoOfACrossDisplayMoveReturnsTheWindowHome() {
         model.addWindow(10)
         model.addWindow(20)
         layout.replace(with: 10, on: 1)
         layout.replace(with: 20, on: 2)
-        layout.replace(with: 10, on: 2) // the move: 10 leaves display 1 for 2
+        layout.replace(with: 10, on: 2)
 
         XCTAssertEqual(layout.undo(), 1, "focus follows the window home")
         XCTAssertEqual(layout.members(on: 1), [10], "back on its source display")
@@ -238,8 +220,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 1), [], "one step, both displays")
         XCTAssertTrue(parking.isParked(20))
     }
-
-    // MARK: - Order and digits
 
     func testOrderedByPositionAndDigits() {
         model.addWindow(10)
@@ -262,10 +242,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(model.windows[10]!.frame.minX, 800)
     }
 
-    // MARK: - Centering
-
-    /// System Settings has a fixed width. Asked for the display it takes
-    /// what it can, and the slice's origin used to pin it to the corner.
     func testASummonThatCannotFillTheDisplayIsCentered() {
         model.addWindow(10)
         mover.maxSizes[10] = CGSize(width: 700, height: 500)
@@ -299,8 +275,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 1000, y: 300, width: 400, height: 300))
     }
 
-    /// A window wider than its column is not centered — that would push
-    /// it off screen — and the corrective pass absorbs it instead.
     func testAWindowLargerThanItsSliceIsLeftForTheCorrectivePass() {
         model.addWindow(10)
         model.addWindow(20)
@@ -313,9 +287,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 600, y: 0, width: 1000, height: 900))
     }
 
-    /// The digits follow the stack: a narrow window centered on top has a
-    /// left edge to the right of the wide window under it, and the edge
-    /// used to be what the digits read.
     func testDigitsFollowTheStackNotTheLeftEdge() {
         model.addWindow(10)
         model.addWindow(20)
@@ -330,8 +301,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.windowID(atDigit: 9, on: 1), 20)
     }
 
-    /// An app that answers its size a beat late is centered by the pass
-    /// that runs a beat late.
     func testTheCorrectivePassCentersAWindowThatSettledLate() {
         model.addWindow(10)
         layout.replace(with: 10, on: 1)
@@ -340,7 +309,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 450, y: 200, width: 700, height: 500))
     }
 
-    /// And one that grew to its edge from a centered origin is put back.
     func testTheCorrectivePassReturnsAWindowThatGrewLate() {
         model.addWindow(10)
         mover.maxSizes[10] = CGSize(width: 700, height: 500)
@@ -364,14 +332,11 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(model.windows[30]!.frame, external)
     }
 
-    // MARK: - Breath homes
-
     private func member(frame: CGRect, display: String?) -> BreathMember {
         BreathMember(windowID: 10, bundleID: nil, appName: "App", title: "", frame: frame, display: display)
     }
 
     func testAMemberGoesHomeToItsMonitorWhereverItNowStands() {
-        // The monitors swap sides: the external now stands left of the laptop.
         displays.infos = [Displays.DisplayInfo(id: 2, bounds: CGRect(x: -1920, y: 0, width: 1920, height: 1080)),
                           Displays.DisplayInfo(id: 1, bounds: main)]
         let saved = member(frame: CGRect(x: 1700, y: 50, width: 800, height: 600), display: "uuid-ext")
@@ -407,8 +372,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(record.orientation(on: "uuid-ext"), .vertical, "one direction for every display, as before")
     }
 
-    // MARK: - Docking
-
     func testDepartureParksAndRememberss() {
         model.addWindow(10)
         model.addWindow(20)
@@ -423,13 +386,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertTrue(parking.isParked(20))
     }
 
-    /// Undo must not reach back onto a display that has gone.
-    ///
-    /// The snapshot outlived the layout, so undo restored it, claimed each
-    /// window's parking spot — deleting the only record of where they were
-    /// — and then moved nothing, because retile returns early for a
-    /// display that is not connected. The windows stayed in the 1px
-    /// parking sliver, unreachable, and focus followed them there.
     func testUndoCannotReachADepartedDisplay() {
         model.addWindow(10)
         model.addWindow(20)
@@ -457,8 +413,6 @@ final class LayoutControllerTests: XCTestCase {
         displays.infos.removeAll { $0.id == 2 }
         layout.reconcileDisplays()
 
-        // The same monitor returns under a NEW CGDirectDisplayID — the
-        // hardware UUID is the identity that matters.
         displays.infos.append(Displays.DisplayInfo(id: 7, bounds: external))
         displays.uuids[7] = "uuid-ext"
         layout.reconcileDisplays()
@@ -478,7 +432,6 @@ final class LayoutControllerTests: XCTestCase {
         displays.infos.removeAll { $0.id == 2 }
         layout.reconcileDisplays()
 
-        // While undocked, the user summoned 10 onto the laptop.
         layout.replace(with: 10, on: 1)
 
         displays.infos.append(Displays.DisplayInfo(id: 2, bounds: external))
@@ -508,7 +461,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 9), [])
     }
 
-    /// Reconciling an unchanged world must not disturb anything.
     func testUnchangedDisplaysAreLeftAlone() {
         model.addWindow(10)
         layout.replace(with: 10, on: 1)
@@ -519,11 +471,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertTrue(mover.frameSets.isEmpty, "nothing changed, so nothing should move")
     }
 
-    /// A display that stays but changes shape has to be re-cut. The old
-    /// reconciliation branched on display identity alone, so a resolution
-    /// switch, an arrangement drag, or the Dock appearing left the windows
-    /// tiled to a rectangle that no longer existed — and this test used to
-    /// pass while asserting nothing about it.
     func testReshapedDisplayIsRetiled() {
         model.addWindow(10)
         model.addWindow(20)
@@ -543,8 +490,6 @@ final class LayoutControllerTests: XCTestCase {
                           "window \(set.id) landed outside the new bounds: \(set.frame)")
         }
     }
-
-    // MARK: - Tall displays
 
     private let portrait = CGRect(x: 3520, y: 0, width: 1080, height: 1920)
 
@@ -592,8 +537,6 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.orientation(on: 2), .vertical, "the stack a hand chose stays a stack")
     }
 
-    /// A placement as `Actions.place` makes it: the layout verb between the
-    /// scope's begin and end.
     private var phrase = 0
 
     private func placement(joining: Bool = false, _ verb: () -> Void) {
@@ -624,8 +567,6 @@ final class LayoutControllerTests: XCTestCase {
         _ = layout.undo()
         XCTAssertEqual(layout.members(on: 1), [10])
     }
-
-    // MARK: - Where the layout left each window (the focus outline's anchor)
 
     func testARetileThatComesToRestRecordsWhereEachMemberStands() {
         model.addWindow(10)

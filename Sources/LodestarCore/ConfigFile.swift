@@ -2,27 +2,6 @@ import Foundation
 import StoicJSON
 import StoicSchema
 
-/// What `lodestar.json` holds, as a typed value: the file's own sections and
-/// keys, and nothing derived. `Config` is what the app runs on, built from
-/// this (lossy: clamped, lowercased, resolved, with a graph that is a class);
-/// this is what the file says, so it can be compared, written back and
-/// diffed.
-///
-/// **`ConfigFile.schema` is the one declaration** of the file: every default
-/// (the field initialisers below), what is accepted and what each problem is
-/// called, the words each option is documented in, the JSON Schema an editor
-/// reads (`lodestar schema`), how the old spellings are read, and the order
-/// the file is written in. Nothing else says any of it.
-///
-/// **The layout is the byte compatibility.** The top-level sections are
-/// declared in the order a person reads the file (the order every release
-/// before this one wrote), and the fields of every section alphabetically
-/// (`ConfigFileTests` holds the schema to that), so a file an earlier release
-/// wrote is written back byte for byte.
-///
-/// **Sparse.** A write holds only what differs from the defaults here; the
-/// store carries keys the schema does not declare, and what it could not read
-/// (a value it repaired), back into the file untouched.
 public struct ConfigFile: Sendable, Equatable {
     public var lode = Lode()
     public var app = App()
@@ -69,8 +48,6 @@ public struct ConfigFile: Sendable, Equatable {
             public var enabled = false
         }
 
-        /// A named link. The url is empty until one is given, which `Config`
-        /// reports as a link that needs one.
         public struct Link: Sendable, Equatable {
             public var profile: String?
             public var url = ""
@@ -120,7 +97,6 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     public struct Health: Sendable, Equatable {
-        /// The year, or none: a fact only the person can give.
         public var born: String?
         public var hand: String?
         public var keyboards: [String: [String: String]] = [:]
@@ -131,16 +107,6 @@ public struct ConfigFile: Sendable, Equatable {
     }
 }
 
-/// One switch per gesture, by verb name. `false` frees the verb's keys to the
-/// app.
-///
-/// The names come from `Gestures.roster` at run time, so the fields are
-/// generated from it rather than listed: a verb added to the roster is a
-/// gesture the file accepts, documents (`about`) and flags a typo against,
-/// with no second list to keep in step. (A dictionary of booleans would
-/// accept any name; this object does not, and the JSON Schema enumerates the
-/// valid ones.) Held as the set of verbs that are off, so equality and the
-/// sparse write are about what differs from the default of everything on.
 public struct GestureSwitches: Sendable, Equatable {
     public var off: Set<String> = []
 
@@ -149,22 +115,16 @@ public struct GestureSwitches: Sendable, Equatable {
         set { if newValue { off.remove(name) } else { off.insert(name) } }
     }
 
-    /// The idle-state keys the engine passes through to the app.
     public var disabledKeys: Set<String> {
         Gestures.disabledKeys(from: Dictionary(uniqueKeysWithValues: off.map { ($0, false) }))
     }
 }
 
-// MARK: - The schema
-
 extension ConfigFile {
-
-    /// A table of switches the person fills in: `true` keeps the entry.
     private static func switches(_ valueDoc: String) -> Schema<[String: Bool]> {
         .lossyDictionary(of: .bool, valueDoc: valueDoc)
     }
 
-    /// Where a key sits on a keyboard: what `FingerMap.Placement` parses.
     private static let keyboardKeys = Schema<[String: [String: String]]>.lossyDictionary(
         of: .lossyDictionary(
             of: .string(),
@@ -173,8 +133,6 @@ extension ConfigFile {
             + "left-control, right-control, left-option, right-option, left-command, right-command, fn, space, "
             + "enter, backspace, tab, escape.")
 
-    /// Declared top level in the order a person reads the file, every
-    /// section's fields alphabetically: see the type's documentation.
     public static let schema: Schema<ConfigFile> = section(ConfigFile.self, default: ConfigFile(), doc: "lodestar configuration") {
         Field("lode", \.lode, lodeSection, doc: "The lode key.")
         Field("app", \.app, appSection, doc: "App behavior.")
@@ -200,103 +158,37 @@ extension ConfigFile {
         Field("mice", \.mice, miceSection, doc: "The mice you use.")
     }
     .normalizing(
-        // A `null` has always meant "nothing here": the default file of an
-        // earlier release left `"links": null` where a table was to go, and
-        // a section emptied of its keys is left as `"scroll": null`. It reads
-        // as absent (the default), silently, wherever it is, and the next
-        // write does not carry it.
         .custom(id: "null-is-absent", description: "drop every null member",
                 apply: { Self.withoutNulls(&$0) }),
-        // hyper became lode, and the searcher became the launcher. Both are
-        // the same switch under a new word, so a file written before the
-        // rename keeps working rather than reporting an unknown key.
         .rename("hyper", to: "lode"),
         .rename("gestures.searcher", to: "launcher"),
-        // Menu search became the commands bar: the same switch under the
-        // register's new name, ahead of system commands joining as a second
-        // feed.
         .rename("gestures.menu-search", to: "commands"),
-        // 0.41 named the two records: the switch that was observations.enabled
-        // gates the logbook alone.
         .rename("observations.enabled", to: "logbook"),
-        // The old hyper trigger folds into the default, which has always
-        // accepted the ⌘⌃⌥ chord a shim produces.
         .mapEnum("lode.trigger", ["raw-hyper": "right-command"]),
-        // Light (85 dBA) retired after 0.59.0: it only offered less protection
-        // than is safe. A file that chose it is held at Standard, the
-        // nearer level and the safer direction.
         .mapEnum("app.reduce-loud-audio", ["light": "standard"]),
-        // The profile registry retired in 0.22: a reference names its browser
-        // and profile directly (`brave:Work`), validated against what the
-        // browser actually has. Every reference written through the old
-        // registry is translated through its table one last time, and the
-        // section itself is dropped.
         .custom(id: "profile-registry",
                 description: "rewrite references through the retired profiles registry, then drop it",
                 apply: { Self.foldProfileRegistry(&$0) }),
-        // 0.59 made one default out of two half answers: Ask's fallback
-        // profile and the browser clicked links were handed back to. A named
-        // fallback profile wins, since it already says which browser; a
-        // most-recent fallback takes the clicked links' browser, with the
-        // profile you were in last.
         .custom(id: "default-browser",
                 description: "fold web.fallback and web.clicks.browser into web.default",
                 apply: { Self.foldDefaultBrowser(&$0) }),
-        // A file written before a retirement keeps loading clean, rather than
-        // reporting an unknown key for a switch the app's own Settings once
-        // wrote:
         retired: [
-            // the attention timeline (0.17), the cheat sheet (0.22) and the
-            // tabs door (0.41)
             "gestures.back-forward", "gestures.cheat-sheet", "gestures.tabs",
-            // The appearance section, whole: Background (after 0.43) because
-            // there is one night, Accent (Ceramic) because there is one
-            // colour, International Orange, and Eye comfort (0.57) because
-            // easing the surfaces through the day is health, so it is simply
-            // how Lodestar looks. A file that still names any of them loads
-            // clean and the next write does not carry it.
             "appearance",
-            // the name nothing read, the double-tap grammar, hand-set hint
-            // letters and the rescan delay (the layout is detected now), and
-            // the auto-reload toggle (watching is simply how the config works)
             "you", "double-tap", "hints", "web.clicks.trace", "app.auto-reload",
-            // commit-on-unique and the guide's fade became the doctrine
-            // (0.30.9), and copy-on-complete with them (0.57): a finished
-            // selection is always copied, so the select section is gone whole
             "select", "guide",
-            // the registry itself, which the operation above has read
             "profiles",
-            // exact keyboard attribution, which is simply how health reads
-            // the keys now, wherever Input Monitoring allows (0.55)
             "health.exact-keyboards",
-            // turning the mouse's wheel apart from the trackpad (0.54.2), which
-            // a mouse's own app or a scrolling utility does better (0.54.6)
             "app.mouse-scrolling",
-            // 0.57 fixed what was a choice and changed what the hand or the
-            // eye does, not how Lodestar looks: scrolling is always smooth,
-            // so its switch and the step it fell back to retired.
             "scroll.smooth", "scroll.step",
-            // The walk is due after thirty minutes, the length the research
-            // supports, and a number beside its switch only asked again.
             "coach.stand-after",
-            // A meeting's chip appears five minutes before it starts.
             "meetings.lead-minutes",
-            // Windows and panels land on the display under the pointer.
             "app.active-display",
-            // The editor spells as the Mac's language and region do.
             "editor.language",
-            // A timestamp reads into your zone and UTC; the list of other
-            // zones a person kept retired.
             "clipboard.time-zones",
-            // Firefox's profiles are read like every other browser's (0.59):
-            // macOS's own switch in Files & Folders is the only one.
             "web.firefox-profiles",
         ])
 
-    /// An object of the file, read exactly: a spelling that is not the
-    /// declared key (`auto_update`, `Auto-Update`) is an unknown key, with the
-    /// declared one suggested, as it has always been, and the JSON Schema an
-    /// editor reads says the same.
     private static func section<V: Sendable>(
         _ type: V.Type, default defaultValue: V, doc: String? = nil,
         @FieldsBuilder<V> fields: () -> [Field<V>]
@@ -452,28 +344,17 @@ extension ConfigFile {
     .readingNullAsEmpty()
 }
 
-// MARK: - What the person is told
-
 extension ConfigFile {
-    /// One line for one issue: where it is (dotted, as `config get` takes it),
-    /// what is wrong, and the nearest thing that would be right. The one
-    /// string a problem is everywhere (the flash, `check`, `check --json`,
-    /// the settings row).
     public static func sentence(for issue: Issue) -> String {
         var text = "\(dotted(issue.path)): \(issue.message)"
         if let suggestion = issue.suggestion { text += " (did you mean '\(suggestion)'?)" }
         return text
     }
 
-    /// The issues as problems. A parse error is the file's
-    /// (`ConfigStore.sentence(for:)` of its `SettingsFileProblem`) and a
-    /// repeated key has its own wording (`ConfigStore.repeatedKeys`).
     public static func sentences(_ issues: [Issue]) -> [String] {
         issues.filter { $0.code != .parseError && $0.code != .repeatedKey }.map(sentence(for:))
     }
 
-    /// Every problem the schema finds in a tree, as the person is told: what
-    /// the file would be read as, leniently, so the whole list is there.
     public static func problems(in tree: [String: ConfigValue]) -> [String] {
         var root = tree
         root.removeValue(forKey: "$schema")
@@ -493,20 +374,7 @@ extension ConfigFile {
     }
 }
 
-// MARK: - For an editor
-
 extension ConfigFile {
-    /// The JSON Schema an editor reads (`lodestar schema`, and the
-    /// `lodestar-schema.json` beside the file): Draft-07, which every editor
-    /// reads, with every object closed so a typo is underlined whatever the
-    /// app does with it, and the header's keys (`$schema`, `version`)
-    /// admitted at the top, so the file the app writes is not itself flagged.
-    ///
-    /// The graph is the one value the schema holds as JSON (`GraphNode` checks
-    /// it, with the problems that go with it), so the editor is told its shape:
-    /// a block of letters, each an app name or a block of its own, to any
-    /// depth. The reference is written the Draft-07 way (`#/definitions/`),
-    /// and the definition it names is added to the document below.
     private static let graphShape: JSONObject = [
         "type": ["object", "null"],
         "additionalProperties": ["$ref": "#/definitions/graphNode"],
@@ -527,25 +395,16 @@ extension ConfigFile {
         return titled ?? document
     }
 
-    /// `jsonSchema()` as the text written to disk and printed.
     public static func jsonSchemaText() -> String {
         jsonSchema().encodedString(style: .pretty())
     }
 
-    /// Where an address a person types (`web.routes.github.com`) points in
-    /// the file, as keys: a free-form key keeps its dots, so that is the
-    /// `routes` entry `github.com`. An address the schema does not describe is
-    /// read as plain keys, for the problem to say it is not one.
     public static func path(forAddress address: String) -> [String]? {
         schema.path(forAddress: address)?.components.compactMap {
             if case .key(let key) = $0 { key } else { nil }
         }
     }
 
-    /// Every default, as the tree the file is read against: what `lodestar
-    /// config` merges the file's deviations over, and what the settings window
-    /// resets a row to. A fact only the person can give (`health.born`) has
-    /// none.
     public static let defaultTree: [String: ConfigValue] = {
         var ignored: [String] = []
         return Json.tree(of: schema.encode(ConfigFile(), style: .full), problems: &ignored) ?? [:]
@@ -553,7 +412,6 @@ extension ConfigFile {
 }
 
 extension ConfigFile {
-    /// `value` without its `null` members, at every depth of its objects.
     fileprivate static func withoutNulls(_ value: inout JSONValue) {
         guard case .object(let object) = value else { return }
         value = .object(JSONObject(object.compactMap { member in
@@ -564,9 +422,6 @@ extension ConfigFile {
         }))
     }
 
-    /// `web.fallback` and `web.clicks.browser` → `web.default`. Idempotent:
-    /// both are gone after it runs, and a file that already says
-    /// `web.default` keeps it.
     fileprivate static func foldDefaultBrowser(_ root: inout JSONValue) {
         guard case .object(var object) = root, case .object(var web)? = object["web"] else { return }
         let fallback = web["fallback"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -589,16 +444,8 @@ extension ConfigFile {
         root = .object(object)
     }
 
-    /// The profile registry retired in 0.22: each reference written through
-    /// it (a fallback, a route, a link, a calendar, a graph target) is
-    /// translated through its table, once, and the registry is dropped.
-    ///
-    /// Idempotent because the registry is gone after it runs: with nothing to
-    /// translate through, it changes nothing.
     fileprivate static func foldProfileRegistry(_ root: inout JSONValue) {
         guard case .object(var object) = root else { return }
-        // Registry key (lowercased) → the reference it stood for, with the
-        // display name's own casing.
         var table: [String: String] = [:]
         if case .object(let byBrowser)? = object["profiles"] {
             for browser in byBrowser {
@@ -639,9 +486,6 @@ extension ConfigFile {
             meetings["calendars"] = mapped(meetings["calendars"], reference)
             object["meetings"] = .object(meetings)
         }
-        // Graph values wrote `browser:key`; the key half goes through the
-        // table so `brave:xonar` becomes `brave:Xonar`. A suffix the registry
-        // never held is already a name and stays as written.
         func graph(_ value: JSONValue) -> JSONValue {
             switch value {
             case .string(let raw):
@@ -664,8 +508,6 @@ extension ConfigFile {
 }
 
 private extension Schema where Value == String {
-    /// A string that is one of `cases`, the empty string being a case where
-    /// the choice is the app's.
     static func string(oneOf cases: [String]) -> Schema<String> {
         .string(.oneOf(cases.map { JSONValue.string($0) }))
     }

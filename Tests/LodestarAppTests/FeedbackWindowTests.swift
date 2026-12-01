@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The Send Feedback window, driven the way a person drives it, with the
-/// site stood in for. What the queue does behind it is `FeedbackOutboxTests`.
 @MainActor
 final class FeedbackWindowTests: XCTestCase {
     func testAnEmptyNoteIsNotSentAndSaysWhy() async throws {
@@ -53,7 +51,6 @@ final class FeedbackWindowTests: XCTestCase {
             rig.script([FeedbackRig.thanks.after(.seconds(5))])
             rig.controller.fill(message: "Slow")
             rig.controller.pressSend()
-            // The scripted delay and the client's attempt timeout.
             await clock.waitForSleepers(count: 2)
             XCTAssertTrue(rig.controller.isSending)
             await clock.advance(by: .seconds(5))
@@ -80,8 +77,6 @@ final class FeedbackWindowTests: XCTestCase {
             XCTAssertEqual(rig.controller.noteText, "Half a thought")
         }
     }
-
-    // MARK: - A note that did not arrive
 
     func testAnOfflineNoteIsSavedAndThePersonIsToldItWillBeSent() async throws {
         try await FeedbackRig.run { rig, _ in
@@ -147,7 +142,6 @@ final class FeedbackWindowTests: XCTestCase {
     }
 
     func testANoteThatCannotBeSavedIsOnTheClipboardAndInTheWindow() async throws {
-        // A file where the queue's folder should be: nothing can be kept.
         let blocker = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-feedback-blocked-\(UUID().uuidString)")
         FileManager.default.createFile(atPath: blocker.path, contents: Data())

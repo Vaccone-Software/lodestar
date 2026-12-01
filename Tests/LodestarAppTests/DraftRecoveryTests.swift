@@ -1,8 +1,6 @@
 import XCTest
 @testable import lodestar
 
-/// A draft a run left in flight comes back whatever ended the run, and as
-/// a card when the history can take one, so the pasteboard is not taken.
 final class DraftRecoveryTests: XCTestCase {
     func testARecoveredDraftBecomesACardAndLeavesThePasteboardAlone() {
         let stage = Stage()

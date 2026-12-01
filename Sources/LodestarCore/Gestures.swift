@@ -1,9 +1,5 @@
 import Foundation
 
-/// The gesture roster behind the config's gestures: section. One toggle
-/// per verb family, named by what it does, not by its key — the engine
-/// disables by key, so each name maps to the idle-state keys the verb
-/// owns and shifted variants ride along with their key.
 public enum Gestures {
     public struct Verb: Sendable {
         public let name: String
@@ -11,24 +7,11 @@ public enum Gestures {
         public let about: String
     }
 
-    /// The top-level letters the grammar keeps for its own verbs: a graph
-    /// address here would be shadowed forever. **This is the one place that
-    /// decides**; `Config.reservedTopLevel` and the advisor both read it,
-    /// because each of the last three key moves left a copy behind.
-    ///
-    /// Empty as of 0.17, and meant to stay that way — the whole alphabet
-    /// belongs to the graph. O rejoined it in 0.14.2 when orientation moved
-    /// to `\`, X when the attention timeline was retired, and Z when undo
-    /// moved to the arrows. Every verb now lives on a key the graph cannot
-    /// want.
     public static let reservedLetters: Set<String> = []
 
-    /// All letters a graph chain can start on: the alphabet minus the
-    /// letters the verbs own.
     public static let graphLetters: [String] =
         "abcdefghijklmnopqrstuvwxyz".map(String.init).filter { !reservedLetters.contains($0) }
 
-    /// Ordered as the config template lists them.
     public static let roster: [Verb] = [
         Verb(name: "launcher", keys: ["space"], about: "lode space, the app launcher"),
         Verb(name: "graph", keys: graphLetters, about: "lode letter chains to your apps"),
@@ -50,8 +33,6 @@ public enum Gestures {
     public static let keysByName: [String: [String]] =
         Dictionary(uniqueKeysWithValues: roster.map { ($0.name, $0.keys) })
 
-    /// The engine's disabled-key set for a name → enabled map; unknown
-    /// names contribute nothing (the schema walk reports them).
     public static func disabledKeys(from toggles: [String: Bool]) -> Set<String> {
         var keys = Set<String>()
         for (name, enabled) in toggles where !enabled {

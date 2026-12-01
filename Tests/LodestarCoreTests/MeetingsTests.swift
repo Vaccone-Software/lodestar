@@ -2,8 +2,6 @@ import XCTest
 @testable import LodestarCore
 
 final class MeetingsTests: XCTestCase {
-    // MARK: - The sniffer
-
     func testSniffsZoomFromLocation() {
         let link = Meetings.sniff(url: nil,
                                   location: "Join: https://acme.zoom.us/j/91234567890?pwd=abC123",
@@ -13,7 +11,6 @@ final class MeetingsTests: XCTestCase {
     }
 
     func testSniffsMeetFromNotes() {
-        // Google Calendar's Meet link never reaches EventKit's location.
         let notes = "Agenda:\n1. Roadmap\n\nJoin: https://meet.google.com/abc-defg-hij?authuser=1\n"
         let link = Meetings.sniff(url: nil, location: "Conference Room 4", notes: notes)
         XCTAssertEqual(link?.provider, .meet)
@@ -47,8 +44,6 @@ final class MeetingsTests: XCTestCase {
         XCTAssertNil(Meetings.sniff(url: nil, location: nil, notes: nil))
     }
 
-    // MARK: - Native hand-off
-
     func testZoomTransformsToTheAppWithPassword() {
         let link = Meetings.Link(provider: .zoom,
                                  url: "https://acme.zoom.us/j/91234567890?pwd=abC123")
@@ -59,8 +54,6 @@ final class MeetingsTests: XCTestCase {
     }
 
     func testZoomPersonalRoomDoesNotTransform() {
-        // /my/ links are vanity URLs whose meeting id is unknown; they
-        // must fall through to the browser rather than break in the app.
         let link = Meetings.Link(provider: .zoom, url: "https://zoom.us/my/rvaccone")
         XCTAssertNil(Meetings.nativeJoin(for: link))
     }
@@ -73,8 +66,6 @@ final class MeetingsTests: XCTestCase {
     }
 
     func testEarliestLinkWinsWhenNotesCarryTwo() {
-        // "Moved off Zoom" notes keep the old link; the one the organizer
-        // put first is the one they mean, whatever the provider order is.
         let notes = "Join: https://meet.google.com/abc-defg-hij\n"
             + "(old link: https://acme.zoom.us/j/111)"
         XCTAssertEqual(Meetings.sniff(url: nil, location: nil, notes: notes)?.provider, .meet)
@@ -115,8 +106,6 @@ final class MeetingsTests: XCTestCase {
         }
     }
 
-    // MARK: - Profile resolution
-
     func testCalendarNameOutranksAccountName() {
         let resolved = Meetings.mappedProfile(calendar: "Standups", account: "Work",
                                               mappings: ["standups": "personal",
@@ -142,8 +131,6 @@ final class MeetingsTests: XCTestCase {
                                               mappings: ["work": "google-work"])
         XCTAssertEqual(resolved?.profile, "google-work")
     }
-
-    // MARK: - The chip
 
     private func occurrence(_ id: String, startsIn minutes: Double, lasts: Double = 30,
                             title: String = "Standup") -> Meetings.Occurrence {
@@ -224,10 +211,6 @@ final class MeetingsTests: XCTestCase {
         XCTAssertEqual(pruned, [live.key])
     }
 
-    // MARK: - The countdown
-
-    /// Whole minutes count down the way a hand counts a wait: three at
-    /// 3:59. Rounding said two at 1:31, which read as a clock running fast.
     func testMinutesAreCountedDownNotRounded() {
         XCTAssertEqual(Meetings.phase(untilStart: 4 * 60), .upcoming(minutes: 4))
         XCTAssertEqual(Meetings.phase(untilStart: 3 * 60 + 59), .upcoming(minutes: 3))

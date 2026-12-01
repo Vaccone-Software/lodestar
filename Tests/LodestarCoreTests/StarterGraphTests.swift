@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The graph offered to somebody who has none. It is the first decision
-/// Lodestar asks a new user to trust, so being wrong here is expensive.
 final class StarterGraphTests: XCTestCase {
     private func graph(_ pairs: [String: String]) -> GraphNode {
         var problems: [String] = []
@@ -23,7 +21,6 @@ final class StarterGraphTests: XCTestCase {
     func testItNeverTakesALetterTheGraphAlreadyUses() {
         let existing = graph(["g": "Ghostty", "s": "Slack"])
         let proposals = StarterGraph.propose(running: ["Safari", "Music"], existing: existing)
-        // Safari's initial is spoken for, so the next letter of its own name.
         XCTAssertEqual(proposals, [
             .init(letter: "a", app: "Safari"),
             .init(letter: "m", app: "Music"),
@@ -31,8 +28,6 @@ final class StarterGraphTests: XCTestCase {
     }
 
     func testReservedVerbsAreOffLimits() {
-        // Nothing is off limits any more: every verb moved off its letter
-        // by 0.17, so each app simply keeps its own initial.
         let proposals = StarterGraph.propose(running: ["Xcode", "Zoom", "Obsidian"],
                                             existing: GraphNode(),
                                             reserved: Config.reservedTopLevel)
@@ -50,8 +45,6 @@ final class StarterGraphTests: XCTestCase {
     }
 
     func testAnAppWhoseEveryLetterIsTakenIsSkippedRatherThanGivenAnything() {
-        // A letter from outside the name would have to be memorised instead of
-        // recalled, which is worse than having no address at all.
         let existing = graph(["m": "Mail", "a": "Asana", "c": "Claude"])
         let proposals = StarterGraph.propose(running: ["Cam", "Slack"], existing: existing)
         XCTAssertEqual(proposals, [.init(letter: "s", app: "Slack")])

@@ -2,9 +2,6 @@ import CoreGraphics
 import XCTest
 @testable import LodestarCore
 
-/// A frame another app reported is used only if it can become whole
-/// numbers: an infinite size passed the hints walk's size and overlap
-/// checks and trapped at `Int(frame.width)`.
 final class FrameScaleTests: XCTestCase {
     func testAFrameOffAnyScreensScaleIsRefused() {
         XCTAssertTrue(CGRect(x: 10, y: 20, width: 300, height: 40).isOnAScreensScale)

@@ -3,31 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the clipboard costs on a history the size of a real one, so a change
-/// to how it is stored can be shown to be no slower — or slower by exactly
-/// what it says. On demand, never in the suite:
-///
-///     LODESTAR_CLIPBOARD_BENCH=1 swift test --filter ClipboardBenchTests
-///
-/// The history is synthetic and built in a temporary directory: 4,200 clips,
-/// 3,800 of them text (previews of median 80 and at most 2,000 characters, a
-/// quarter with rich forms beside the plain one, a few with tens of
-/// kilobytes behind them) and 400 images whose previews carry what a
-/// recognizer read, each with a thumbnail and a blob of
-/// `LODESTAR_CLIPBOARD_BENCH_IMAGE_KB` kilobytes (512: about 200 MB in all).
-/// The index lands near 2.4 MB, which is what the real one weighs. Nothing
-/// here reads the person's own history: the store is given its own root and
-/// the controller the test run's own pasteboard.
-///
-/// Every figure is wall time on the thread that asked, in milliseconds, as
-/// median and 95th percentile over the repetitions
-/// (`LODESTAR_CLIPBOARD_BENCH_REPS`, 15). A figure is the main thread's
-/// portion unless it says "end to end", which waits for the io queue too.
-/// `LODESTAR_CLIPBOARD_BENCH_OUT` names a file the table is also written to,
-/// and `LODESTAR_CLIPBOARD_BENCH_ONLY` a comma-separated list of what to run
-/// (`history`, `capture`, `paste`, `delete`; everything by default). A figure
-/// is also given as the CPU time the thread spent, which a machine busy with
-/// other things leaves much as it was while the wall time swells.
 final class ClipboardBenchTests: XCTestCase {
     private var root: URL!
     private var lines: [String] = []
@@ -36,31 +11,22 @@ final class ClipboardBenchTests: XCTestCase {
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
-    // MARK: - Measuring
-
     private static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
 
-    /// The calling thread's own CPU time, in milliseconds. On a machine
-    /// that is busy with other things the wall time of a figure is the
-    /// scheduler's as much as the code's; this is what the thread spent.
     private static func cpu() -> Double {
         var spec = timespec()
         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &spec)
         return Double(spec.tv_sec) * 1e3 + Double(spec.tv_nsec) / 1e6
     }
 
-    /// The thread CPU time of each `milliseconds` call since the last
-    /// report, for the report that follows to print beside its wall times.
     private var cpuSamples: [Double] = []
 
-    /// What the block took, on the clock and on this thread.
     private func timed(_ block: () -> Void) -> (wall: Double, cpu: Double) {
         let (wall, cpu) = (Self.now(), Self.cpu())
         block()
         return (Self.now() - wall, Self.cpu() - cpu)
     }
 
-    /// Milliseconds the block took.
     private func milliseconds(_ block: () -> Void) -> Double {
         let took = timed(block)
         cpuSamples.append(took.cpu)
@@ -69,8 +35,6 @@ final class ClipboardBenchTests: XCTestCase {
 
     private static func median(_ samples: [Double]) -> Double { samples.sorted()[samples.count / 2] }
 
-    /// A line of the table. `cpu` is what the thread spent, where the
-    /// samples were taken with `milliseconds` or the caller says.
     private func report(_ name: String, _ samples: [Double], cpu explicit: [Double]? = nil, note: String = "") {
         let sorted = samples.sorted()
         let median = sorted[sorted.count / 2]
@@ -92,8 +56,6 @@ final class ClipboardBenchTests: XCTestCase {
         print("BENCH " + text)
     }
 
-    // MARK: - The synthetic history
-
     private struct SplitMix: RandomNumberGenerator {
         var state: UInt64
         mutating func next() -> UInt64 {
@@ -104,7 +66,6 @@ final class ClipboardBenchTests: XCTestCase {
             return z ^ (z >> 31)
         }
         mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
-        /// Standard normal, by Box–Muller.
         mutating func normal() -> Double {
             let a = max(unit(), 1e-12), b = unit()
             return (-2 * log(a)).squareRoot() * cos(2 * .pi * b)
@@ -145,8 +106,6 @@ final class ClipboardBenchTests: XCTestCase {
         ("com.apple.iCal", "Calendar"), ("com.spotify.client", "Spotify"),
     ]
 
-    /// A PNG with some structure to it, so it compresses the way a
-    /// screenshot does and not the way noise does.
     private static func png(width: Int, height: Int, seed: UInt64 = 7) -> Data {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         var rng = SplitMix(state: seed)
@@ -179,14 +138,9 @@ final class ClipboardBenchTests: XCTestCase {
     private var imageIDs: [String] = []
     private var textIDs: [String] = []
 
-    /// The synthetic history, written the way every build before the sealed one
-    /// wrote one (`ClipboardV1`): the first launch of the sealed build over it
-    /// is the migration the benchmark times.
     private func seedV1(imageKilobytes: Int) throws {
         var rng = SplitMix(state: 20_261_017)
-        // Two dozen different thumbnails, shared out among the images: the
-        // system keeps what it has decoded, and identical bytes would make
-        // every decode after the first look free.
+        // Distinct thumbnails: the system caches decoded images, so identical bytes would make every decode after the first free.
         let thumbnails = (0..<24).map { ClipboardStore.thumbnail(from: Self.png(width: 1440, height: 900, seed: UInt64($0 + 7)))! }
         let blob = Data((0..<imageKilobytes * 1024).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
         let imageEvery = 4200 / 400
@@ -208,7 +162,6 @@ final class ClipboardBenchTests: XCTestCase {
                 clips.append(clip)
                 imageIDs.append(id)
             } else {
-                // Median 80 characters, a long tail, cut at the preview's cap.
                 let length = max(1, Int(80 * exp(1.25 * rng.normal())))
                 let long = rng.unit() < 0.03
                 let body = Self.text(length: long ? 5_000 + Int(rng.unit() * 55_000) : min(length, 2_000),
@@ -237,8 +190,6 @@ final class ClipboardBenchTests: XCTestCase {
         return names.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
-    // MARK: - The measurements
-
     func testTheClipboardOnARealHistory() throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["LODESTAR_CLIPBOARD_BENCH"] != nil else {
@@ -262,7 +213,6 @@ final class ClipboardBenchTests: XCTestCase {
              + "\(v1Files) files in items/ (\(v1Bytes / 1_000_000) MB), \(v1Thumbs / 1_000_000) MB of thumbnails; "
              + "seeded in \(Int(seeding)) ms; reps \(reps)")
 
-        // The first launch of the sealed build over it: the migration, off the main thread.
         let vault = SealedFixture.vault(root)
         var store: ClipboardStore!
         let initTook = timed { store = ClipboardStore(root: root, vault: vault) }
@@ -282,8 +232,6 @@ final class ClipboardBenchTests: XCTestCase {
         store.readText = { _ in nil }
 
         if wanted("history") {
-            // The index, opened the way boot does it: the main thread only starts
-            // it; the journal is read, decrypted and decoded behind it.
             var mainStart: [Double] = [], mainCPU: [Double] = [], published: [Double] = []
             for _ in 0..<reps {
                 store.flushIO()
@@ -299,7 +247,6 @@ final class ClipboardBenchTests: XCTestCase {
             report("history: open, store init on the main thread", mainStart, cpu: mainCPU)
             report("history: open, until published (read + decrypt + decode, off main)", published)
 
-            // One record: what a copy, a pin, a caption costs the disk, durably.
             report("index: one record, main thread hands over", (0..<reps).map { _ in milliseconds { store.name(textIDs[5], "x"); store.saveNow() } })
             store.flushIO()
             report("index: one record, end to end (seal + append + full sync)",
@@ -307,7 +254,6 @@ final class ClipboardBenchTests: XCTestCase {
             report("index: fold the log (replay, snapshot, rotate the key)",
                    (0..<min(reps, 5)).map { _ in milliseconds { XCTAssertTrue(store.compactAndWait()) } })
 
-            // Search.
             let all = store.clips
             var folding: [Double] = []
             for _ in 0..<min(reps, 7) {
@@ -330,9 +276,6 @@ final class ClipboardBenchTests: XCTestCase {
                        _ = Clipboard.search(pool, query: "deploy", index: index)
                    } })
 
-            // What a redraw does besides searching: the recents, the keepsakes
-            // and the recents' count, from the history. Once as the first redraw
-            // after a change to the index, and again as every redraw after it.
             var afterChange: [Double] = [], afterChangeCPU: [Double] = []
             var unchanged: [Double] = [], unchangedCPU: [Double] = []
             for _ in 0..<reps {
@@ -345,7 +288,6 @@ final class ClipboardBenchTests: XCTestCase {
             report("render: the passes over all clips, after a change", afterChange, cpu: afterChangeCPU)
             report("render: the passes over all clips, nothing changed", unchanged, cpu: unchangedCPU)
 
-            // Thumbnails of twelve image cards, none decoded yet.
             let twelve = Array(imageIDs.prefix(12))
             note("thumbnail files: \(directoryBytes(root.appendingPathComponent("thumbs")) / max(1, imageIDs.count) / 1024) KB each on average")
             var lookups: [Double] = [], lookupsCPU: [Double] = [], fills: [Double] = []
@@ -359,8 +301,6 @@ final class ClipboardBenchTests: XCTestCase {
                     RunLoop.main.run(until: Date().addingTimeInterval(0.001))
                 }
                 fills.append(Self.now() - started)
-                // What drawing the cards asks of the main thread: a decode,
-                // unless it already happened elsewhere.
                 let shown = twelve.compactMap { fresh.thumbnail(for: $0) }
                 let drawn = timed { for image in shown { _ = image.cgImage(forProposedRect: nil, context: nil, hints: nil) } }
                 drawings.append(drawn.wall); drawingsCPU.append(drawn.cpu)
@@ -380,16 +320,11 @@ final class ClipboardBenchTests: XCTestCase {
         }
     }
 
-    /// What `renderStrip` asks of the history on every redraw with nothing
-    /// typed: the recents, the keepsakes, the recents again for the
-    /// session's statistics.
     private static func renderPasses(_ store: ClipboardStore) {
         _ = store.recents
         _ = store.pins
         _ = store.recents.count
     }
-
-    // MARK: - A copy, from the pasteboard to the index
 
     private func capture(store: ClipboardStore, reps: Int) throws {
         let controller = ClipboardController(store: store)
@@ -397,8 +332,6 @@ final class ClipboardBenchTests: XCTestCase {
         let board = SystemEvents.pasteboard
         controller.pasteboard = board
         var serial = 0
-        /// One copy, taken the way the poll takes it: the board is written
-        /// outside the clock, `capture` is what the main thread pays.
         func copy(_ label: String, repetitions: Int, patterns: [String] = [],
                   _ make: (Int) -> [(NSPasteboard.PasteboardType, Data)]) {
             controller.excludedPatterns = patterns
@@ -418,7 +351,6 @@ final class ClipboardBenchTests: XCTestCase {
                 store.flushIO()
                 endToEnd.append(Self.now() - started)
                 if store.clips.count != before + 1 { note("  (a copy of \(label) did not become a card)") }
-                // Let a thumbnail or a caption land before the next one.
                 RunLoop.main.run(until: Date().addingTimeInterval(label.hasPrefix("image") ? 2.5 : 0.01))
             }
             report("capture: \(label), main thread", main, cpu: mainCPU)
@@ -446,8 +378,6 @@ final class ClipboardBenchTests: XCTestCase {
             [(.png, screenshot + Data("\(n)".utf8))]
         }
 
-        // What the poll does between the pasteboard and the index, a step at
-        // a time, on a 19 MB text: where the main thread's second goes.
         let data19 = Data("copy ".utf8) + huge
         let text19 = String(decoding: data19, as: UTF8.self)
         func parts(_ what: String, _ text: String, _ data: Data, repetitions: Int) {
@@ -478,7 +408,6 @@ final class ClipboardBenchTests: XCTestCase {
             _ = board.pasteboardItems?.first?.string(forType: .string)
         } })
 
-        // The record itself and the trim after it, for a copy that is small.
         var recordSamples: [Double] = [], recordCPU: [Double] = []
         var trimSamples: [Double] = [], trimCPU: [Double] = []
         for n in 0..<reps * 2 {
@@ -499,13 +428,10 @@ final class ClipboardBenchTests: XCTestCase {
         report("trim: the check after a capture that trims nothing", trimSamples, cpu: trimCPU)
     }
 
-    // MARK: - A paste
-
     private func paste(store: ClipboardStore, reps: Int) throws {
         var rng = SplitMix(state: 5)
         let controller = ClipboardController(store: store)
         controller.frontmost = { (nil, nil) }
-        // The test run's own board, never the general one.
         controller.pasteboard = SystemEvents.pasteboard
         controller.postPaste = {}
         controller.secureInput = { false }
@@ -527,8 +453,6 @@ final class ClipboardBenchTests: XCTestCase {
         report("paste: a 1 MB image clip, read + board write", (0..<reps).map { _ in milliseconds { controller.paste(image, action: .plain) } })
     }
 
-    // MARK: - Forgetting
-
     private func deleting(store: ClipboardStore, reps: Int) throws {
         let victims = store.clips.filter { !$0.isPinned && $0.kind == .text }.dropFirst(500).prefix(reps).map(\.id)
         var main: [Double] = [], mainCPU: [Double] = [], endToEnd: [Double] = []
@@ -543,7 +467,6 @@ final class ClipboardBenchTests: XCTestCase {
         }
         report("delete: one clip, main thread", main, cpu: mainCPU)
         report("delete: one clip, end to end (files removed)", endToEnd)
-        // And what makes it real: the log folded and the ring's key rotated.
         var folds: [Double] = []
         for id in store.clips.filter({ !$0.isPinned && $0.kind == .text }).dropFirst(500).prefix(min(reps, 5)).map(\.id) {
             store.delete(id)

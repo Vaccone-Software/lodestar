@@ -1,16 +1,11 @@
 import XCTest
 @testable import LodestarCore
 
-/// An app's kind: Lodestar's class where it knows the app, the app's own
-/// declared category kept beside it, and the declared category trusted only
-/// where it says something about the hand.
 final class AppCategoryTests: XCTestCase {
     func testKnownAppsAreClassedByBundleWhateverTheyDeclare() {
-        // Safari and Mail both declare productivity; the class tells them apart.
         let safari = AppCategory.of(bundleID: "com.apple.Safari", declared: "public.app-category.productivity")
         XCTAssertEqual(safari, AppCategory(kind: "browser", declared: "productivity"))
         XCTAssertEqual(AppCategory.of(bundleID: "com.apple.mail", declared: "public.app-category.productivity").kind, "mail")
-        // Brave declares nothing at all.
         XCTAssertEqual(AppCategory.of(bundleID: "com.brave.Browser", declared: nil), AppCategory(kind: "browser", declared: nil))
         XCTAssertEqual(AppCategory.of(bundleID: "com.mitchellh.ghostty", declared: "public.app-category.developer-tools").kind, "terminal")
         XCTAssertEqual(AppCategory.of(bundleID: "com.jetbrains.intellij", declared: nil).kind, "code")

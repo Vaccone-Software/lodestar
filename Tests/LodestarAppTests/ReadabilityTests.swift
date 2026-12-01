@@ -3,15 +3,9 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the eye is given: a cursor it can find, a scale with a floor, and
-/// a card that says where it came from. Read from the rendered storage
-/// and layers, the way the find lights are, because a state test cannot
-/// see a wash that vibrancy ate.
 final class ReadabilityTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        // The panels are laid out on the stand-in screen, not on whichever
-        // display the Mac has or the last test left.
         setOverride(\ActivePolicy.Type.frameOverride, to: Stage.screen)
     }
 
@@ -28,8 +22,6 @@ final class ReadabilityTests: XCTestCase {
         let panel = DraftPanel()
         defer { panel.hide() }
         panel.show(view("hello", cursor: 1, editor: .normal))
-        // The plate is the text's own colour, the ink, solid: the same ink
-        // the glyphs are drawn in, not the 35 percent wash it used to be.
         let plate = panel.caretColor?.usingColorSpace(.deviceRGB)
         XCTAssertEqual(plate?.alphaComponent ?? 0, 1, accuracy: 0.01, "a plate, not a wash")
         XCTAssertGreaterThan(plate?.alphaComponent ?? 0, 0.8)
@@ -38,8 +30,6 @@ final class ReadabilityTests: XCTestCase {
         XCTAssertGreaterThan(panel.caretFrame.width, 4, "the width of the glyph")
     }
 
-    /// In mono every letter is one cell, so the block cursor is one cell on a
-    /// wide letter, on a narrow one, and past the end of a line.
     func testTheBlockCursorIsOneCellInMono() {
         let panel = DraftPanel()
         defer { panel.hide() }
@@ -51,12 +41,8 @@ final class ReadabilityTests: XCTestCase {
         }
     }
 
-    /// The insert bar is the accent, three points wide. Pinned to
-    /// International Orange: the Mac's own accent may sit under the floor
-    /// on a night, where the bar rightly falls back to the text's colour.
     func testTheInsertBarIsTheAccentAndThreePointsWide() {
         let saved = BarTheme.accentColor
-        // The night, which the assertion is about: put in force, not read off the Mac.
         GalleryLook.night.apply()
         BarTheme.accentColor = { BarTheme.internationalOrange }
         defer { BarTheme.accentColor = saved; GalleryLook.reset() }

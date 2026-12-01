@@ -3,7 +3,6 @@ import Foundation
 import LodestarCore
 import Stoic
 
-/// Installed + running applications, searchable for the searcher.
 final class AppIndex {
     struct Entry {
         let name: String
@@ -14,16 +13,11 @@ final class AppIndex {
     }
 
     private(set) var entries: [Entry] = []
-    /// The same entries keyed by lowercased name — `entry(named:)` sits on
-    /// the graph-summon path, and an O(n) scan with a lowercase per entry
-    /// was the price of throwing the scan dictionary's keys away.
     private var byLowerName: [String: Entry] = [:]
     private var lastScan: AnyClock.Instant?
     private(set) var scanning = false
-    /// Resolved icons, living exactly as long as the entries they came from.
     private var icons: [String: NSImage?] = [:]
 
-    /// Frecency boost injected by the state store — usage ranks the results.
     var usageBoost: (String?) -> Double = { _ in 0 }
 
     private static let roots = [
@@ -34,9 +28,6 @@ final class AppIndex {
         Paths.userHome.path + "/Applications",
     ]
 
-    /// A stale index refreshes off the main thread — the disk walk reads
-    /// ~150 Info.plists, and the searcher's first keystroke after idle must
-    /// not pay for it. Queries keep the current entries until the swap.
     func refreshIfStale() {
         let clock = Ambient.current.clock
         guard lastScan.map({ $0.duration(to: clock.now) > .seconds(30) }) ?? true, !scanning else { return }
@@ -52,19 +43,11 @@ final class AppIndex {
         }
     }
 
-    /// Synchronous full scan — the boot path, before any panel exists.
     func refresh() {
         install(AppIndex.mergeRunning(into: AppIndex.scanDisk()))
         lastScan = Ambient.current.clock.now
     }
 
-    /// Swap in a fresh index. The icon table survives a swap that changed
-    /// no names — the overwhelmingly common rescan — because dropping it
-    /// wholesale meant the first chain guide after every 30-second rescan
-    /// paid the ~42ms cold path again, inside the tap. Any change to the
-    /// set of names drops it all: an installed or updated app is the one
-    /// moment an icon here can be stale, and correctness there is worth
-    /// one cold guide.
     private func install(_ fresh: [Entry]) {
         let changed = Set(fresh.map(\.name)) != Set(entries.map(\.name))
         entries = fresh
@@ -73,20 +56,6 @@ final class AppIndex {
         if changed { icons.removeAll() }
     }
 
-    /// An app's icon, resolved once per index.
-    ///
-    /// This sits on the chain guide's path, and `showGuide` draws that
-    /// synchronously inside the event tap — so every letter of every chain
-    /// was paying, per row, for a name lookup (a fuzzy rank across every app
-    /// on the machine whenever the name is not an exact hit) and a
-    /// LaunchServices icon load. Measured on a working machine at 3.5ms per
-    /// icon cold and 0.24ms warm: a twelve-row guide cost about 42ms the
-    /// first time and ~3ms every time after, inside the callback that holds
-    /// the keyboard for every app on the machine.
-    ///
-    /// A miss is cached too, or an unresolvable name repeats the fuzzy rank
-    /// forever. The whole table is dropped whenever `entries` is replaced,
-    /// which is the only moment an icon here can have gone stale.
     func icon(named name: String) -> NSImage? {
         if let cached = icons[name] { return cached }
         let resolved = entry(named: name).map { NSWorkspace.shared.icon(forFile: $0.url.path) }
@@ -133,13 +102,10 @@ final class AppIndex {
         return Array(found.values)
     }
 
-    /// Best matches for a query. Empty query = what you actually use, by
-    /// frecency; otherwise fuzzy score + frecency boost.
     func query(_ text: String, limit: Int = 8) -> [Entry] {
         refreshIfStale()
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
-            // Boost once per entry, not once per comparison.
             let boosted = entries.map { (entry: $0, boost: usageBoost($0.bundleID)) }
             let ranked = boosted.sorted { a, b in
                 if a.boost != b.boost { return a.boost > b.boost }

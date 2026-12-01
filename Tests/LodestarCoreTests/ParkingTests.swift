@@ -1,10 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// Sliver parking, and the three ways it used to strand a window
-/// somewhere the user could not get it back from.
 final class ParkingTests: XCTestCase {
-    // Unchecked: these tests run it inline, on the test thread alone.
     private final class Mover: WindowMoving, @unchecked Sendable {
         var positions: [(id: CGWindowID, point: CGPoint)] = []
         var frames: [(id: CGWindowID, frame: CGRect)] = []
@@ -32,12 +29,6 @@ final class ParkingTests: XCTestCase {
                            lastFocused: nil, deadAt: nil)
     }
 
-    // MARK: - No display to park onto
-
-    /// Around sleep and display changes there is briefly no display at
-    /// all. The union of an empty list is `CGRect.null`, whose corner is
-    /// infinite — AX accepts the move, and the lot then recorded a park
-    /// that had not happened, so the window could never be restored.
     func testParkWithNoDisplaysRefusesInsteadOfMovingToInfinity() {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [] })
@@ -48,9 +39,6 @@ final class ParkingTests: XCTestCase {
         XCTAssertTrue(mover.positions.isEmpty, "nothing should have been moved")
     }
 
-    /// A window whose frame matches no display still parks — onto a real
-    /// display, never onto the union corner, which in an L-shaped
-    /// arrangement can lie on no screen at all (FINDINGS §2).
     func testParkFallsBackToARealDisplayNotTheUnion() {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main, self.external] })
@@ -62,8 +50,6 @@ final class ParkingTests: XCTestCase {
                         || external.contains(CGPoint(x: point?.x ?? -1, y: external.midY)),
                       "parked at \(String(describing: point)), which is on no display")
     }
-
-    // MARK: - Restoring into a world that changed
 
     func testUnparkRestoresTheRememberedFrameWhenItStillFits() {
         let mover = Mover()
@@ -77,10 +63,6 @@ final class ParkingTests: XCTestCase {
         XCTAssertFalse(lot.isParked(10))
     }
 
-    /// The remembered frame can name a monitor that has since been
-    /// unplugged. Replaying it verbatim let AppKit clamp the window to a
-    /// screen edge — which is where the user then had to find it with the
-    /// mouse, since nothing else reaches an unparked window.
     func testUnparkPullsAFrameFromADepartedDisplayBackOnScreen() {
         let mover = Mover()
         var screens = [main, external]
@@ -88,7 +70,7 @@ final class ParkingTests: XCTestCase {
         let onExternal = window(10, frame: CGRect(x: 2000, y: 200, width: 600, height: 400))
 
         XCTAssertTrue(lot.park(onExternal))
-        screens = [main] // the second monitor goes away
+        screens = [main]
         XCTAssertTrue(lot.unpark(onExternal))
 
         let restored = try? XCTUnwrap(mover.frames.first?.frame)
@@ -96,11 +78,6 @@ final class ParkingTests: XCTestCase {
         XCTAssertTrue(main.contains(restored!), "restored to \(restored!), off every live display")
     }
 
-    /// A window the user deliberately straddled across two monitors must
-    /// come back straddling them. Clamping it into the first display that
-    /// happened to intersect — which is the main one, since that is the
-    /// order the display list arrives in — teleported it hundreds of
-    /// points from where they left it, with nothing unplugged.
     func testUnparkLeavesAWindowStraddlingTwoDisplaysWhereItWas() {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main, self.external] })
@@ -113,7 +90,6 @@ final class ParkingTests: XCTestCase {
                        "a frame that still reaches a live display is the user's own arrangement")
     }
 
-    /// A small window is not a degenerate one.
     func testUnparkDoesNotEnlargeASmallButRealWindow() {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main] })
@@ -125,8 +101,6 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(mover.frames.first?.frame, small, "200x120 is a palette, not a sliver")
     }
 
-    /// A frame saved while the window was already a sliver is not worth
-    /// restoring literally.
     func testUnparkGivesADegenerateFrameAUsableSize() {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main] })

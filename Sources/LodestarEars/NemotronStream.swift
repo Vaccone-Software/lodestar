@@ -3,33 +3,8 @@ import CoreML
 import Foundation
 import LodestarCore
 
-/// NVIDIA's Nemotron Speech Streaming 0.6B, heard as it is spoken: a
-/// cache-aware streaming FastConformer encoder and a greedy RNN-T decoder,
-/// through FluidInference's Core ML conversion (the 560 ms variant).
-///
-/// Audio is heard in chunks of 560 ms; the encoder carries its context from
-/// one chunk to the next in three caches, so a word, once written, is never
-/// rewritten. Measured on this Mac: words about 0.37 s behind the voice.
-///
-/// Everything runs on the GPU (`.cpuAndGPU`). On the Neural Engine the int8
-/// encoder compiled for six minutes the first time and half a minute every
-/// later load, held 2.4 GB, took 148 ms a chunk and lost the punctuation; on
-/// the GPU it loads in a fraction of a second, takes about 50 ms a chunk and
-/// 280 MB, but the first prediction in each process compiles its Metal
-/// kernels (about 4.4 s): `warm()` pays that before anyone speaks.
-///
-/// One session at a time: `reset()`, `feed(_:)` as the microphone gives
-/// audio, `finish()` at the end. Each returns only the tokens it found.
-///
-/// The pipeline is derived from FluidAudio (https://github.com/FluidInference/FluidAudio,
-/// commit 16780f0: `StreamingNemotronAsrManager.swift`,
-/// `StreamingNemotronAsrManager+Pipeline.swift`, `NemotronStreamingConfig.swift`,
-/// `EncoderCacheManager.swift`), Copyright FluidInference, licensed under the
-/// Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
-/// Rewritten for Lodestar with the English model only (no multilingual,
-/// vocabulary-bias, split-encoder or diarization paths) and the fused
-/// decoder-and-joint model only; the decisions and constants are kept
-/// exactly, so its text is FluidAudio's on the same audio.
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+// GPU, not the Neural Engine: there the int8 encoder compiles for minutes, holds 2.4 GB and drops punctuation.
 public actor NemotronStream {
     public enum Failure: Error, CustomStringConvertible {
         case missing(String)
@@ -37,8 +12,7 @@ public actor NemotronStream {
         case badMetadata
         case notLoaded
         case badOutput(String)
-        /// The encoder gave only zeros for a non-zero input: its program
-        /// did not instantiate (FluidAudio's issue #739).
+        // Core ML can fail to instantiate the encoder silently and answer only zeros.
         case deadEncoder
 
         public var description: String {
@@ -53,19 +27,14 @@ public actor NemotronStream {
         }
     }
 
-    /// The variant's shapes, from its `metadata.json`; a key it lacks takes
-    /// FluidAudio's default.
     public struct Config: Equatable, Sendable {
         public var sampleRate = 16_000
         public var melFeatures = 128
         public var chunkMelFrames = 112
         public var chunkMs = 1120
-        /// Mel frames of the previous chunk put before this one's.
         public var preEncodeCache = 9
-        /// The encoder's mel input: the cache and the chunk.
         public var totalMelFrames = 121
         public var vocabSize = 1024
-        /// The blank token, one past the last real one.
         public var blankIdx = 1024
         public var encoderDim = 1024
         public var decoderHidden = 640
@@ -73,7 +42,6 @@ public actor NemotronStream {
         public var cacheChannelShape = [1, 24, 70, 1024]
         public var cacheTimeShape = [1, 24, 1024, 8]
 
-        /// Audio samples in a chunk: one mel frame per 10 ms.
         public var chunkSamples: Int { chunkMelFrames * 160 }
 
         public init() {}
@@ -99,12 +67,9 @@ public actor NemotronStream {
         }
     }
 
-    /// One encoder frame: 10 ms mel hop × 8 subsampling.
     public static let secondsPerFrame = 0.08
-    /// The most tokens the decoder may write at one encoder frame.
     static let maxSymbolsPerFrame = 10
 
-    /// Where each file lives in the variant's folder.
     enum File {
         static let encoder = "encoder/encoder_int8.mlmodelc"
         static let decoderJoint = "decoder_joint.mlmodelc"
@@ -119,14 +84,10 @@ public actor NemotronStream {
         let config: Config
     }
 
-    /// The session: the encoder's caches, the decoder's state, the audio
-    /// not yet a whole chunk, and where the next chunk starts.
     private struct Session {
         var cacheChannel: MLMultiArray
         var cacheTime: MLMultiArray
         var cacheLen: MLMultiArray
-        /// The last `preEncodeCache` mel frames of the previous chunk,
-        /// `[mels, frames]` row-major; nil before the first chunk.
         var melCache: [Float]?
         var h: MLMultiArray
         var c: MLMultiArray
@@ -135,7 +96,6 @@ public actor NemotronStream {
         var frameBase = 0
     }
 
-    /// The audio not yet heard, given out a whole chunk at a time.
     struct Chunker: Equatable, Sendable {
         let size: Int
         private(set) var pending: [Float] = []
@@ -144,13 +104,10 @@ public actor NemotronStream {
 
         mutating func append(_ samples: [Float]) { pending.append(contentsOf: samples) }
 
-        /// The oldest whole chunk, still held until `drop()`.
         var next: [Float]? { pending.count >= size ? Array(pending.prefix(size)) : nil }
 
         mutating func drop() { pending.removeFirst(min(size, pending.count)) }
 
-        /// What is left, padded with silence to a whole chunk; nil when
-        /// nothing is.
         var tail: [Float]? {
             if pending.isEmpty { return nil }
             let left = Array(pending.prefix(size))
@@ -162,23 +119,16 @@ public actor NemotronStream {
     private var models: Models?
     private var session: Session?
     private var mel: NemotronMel?
-    /// Chunks heard since the stream was made, for measuring.
     public private(set) var chunks = 0
 
-    /// `folder` is the variant's own folder (`nemotron_coreml_560ms`), with
-    /// `encoder/`, `decoder_joint.mlmodelc`, `metadata.json` and
-    /// `tokenizer.json` in it.
     public init(folder: URL) {
         self.folder = folder
     }
 
     public var isLoaded: Bool { models != nil }
 
-    /// The loaded variant's shapes; nil before `load()`.
     public var config: Config? { models?.config }
 
-    /// Load the models. Quick on the GPU; the first prediction afterwards is
-    /// not (see `warm()`).
     public func load() async throws {
         if models != nil { return }
         let metadataURL = folder.appendingPathComponent(File.metadata)
@@ -206,10 +156,6 @@ public actor NemotronStream {
         session = try Self.freshSession(config)
     }
 
-    /// One throwaway prediction through each model, so the first chunk
-    /// spoken does not wait for the GPU's kernels to compile. Also a health
-    /// check: an encoder that answers a non-zero input with only zeros
-    /// throws `Failure.deadEncoder`. The session is untouched.
     public func warm() async throws {
         guard let models else { throw Failure.notLoaded }
         let config = models.config
@@ -230,23 +176,17 @@ public actor NemotronStream {
         _ = try decode(token: fresh.lastToken, h: fresh.h, c: fresh.c, step: step, models: models)
     }
 
-    /// Forget the models; `load()` again to hear.
     public func unload() {
         models = nil
         session = nil
         mel = nil
     }
 
-    /// Start a new session: the caches cleared, the buffered audio dropped,
-    /// times counted from zero again.
     public func reset() throws {
         guard let models else { throw Failure.notLoaded }
         session = try Self.freshSession(models.config)
     }
 
-    /// Hear more audio, 16 kHz mono, any length. Whole chunks are heard as
-    /// they fill; the rest waits for the next call. Returns the tokens the
-    /// new chunks wrote, none of them returned before.
     public func feed(_ samples: [Float]) async throws -> [Token] {
         guard let models, var session else { throw Failure.notLoaded }
         session.audio.append(samples)
@@ -260,9 +200,6 @@ public actor NemotronStream {
         return tokens
     }
 
-    /// The end of the session: what is left of the audio, padded with
-    /// silence to a whole chunk, and heard. Returns its tokens, then starts
-    /// a new session.
     public func finish() async throws -> [Token] {
         guard let models, var session else { throw Failure.notLoaded }
         try Task.checkCancellation()
@@ -272,10 +209,6 @@ public actor NemotronStream {
         return tokens
     }
 
-    // MARK: - One chunk
-
-    /// A chunk through the mel, the encoder and the greedy decoder. The
-    /// session is changed only when the whole chunk is heard.
     private func hear(_ samples: [Float], session: inout Session, models: Models) throws -> [Token] {
         guard let mel else { throw Failure.notLoaded }
         let config = models.config
@@ -323,8 +256,6 @@ public actor NemotronStream {
         ]))
     }
 
-    /// One step of the fused decoder and joint: the most likely next token,
-    /// and the decoder's state had it been written.
     private func decode(token: Int32, h: MLMultiArray, c: MLMultiArray, step: MLMultiArray,
                         models: Models) throws -> (Int, MLMultiArray, MLMultiArray) {
         let tokenInput = try MLMultiArray(shape: [1, 1], dataType: .int32)
@@ -345,8 +276,6 @@ public actor NemotronStream {
         return (Self.argmax(logits), hOut, cOut)
     }
 
-    // MARK: - Tensors
-
     private static func freshSession(_ config: Config) throws -> Session {
         func zeros(_ shape: [Int], _ type: MLMultiArrayDataType = .float32) throws -> MLMultiArray {
             let array = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: type)
@@ -354,9 +283,7 @@ public actor NemotronStream {
             return array
         }
         let length = try zeros([1], .int32)
-        // 1, not 0: a zero-length slice fails the encoder's shape inference
-        // (FluidAudio's issue #607). The caches are zero, so it is one frame
-        // of silence before the voice.
+        // 1, not 0: a zero-length slice fails the encoder's Core ML shape inference.
         length[0] = 1
         return Session(cacheChannel: try zeros(config.cacheChannelShape), cacheTime: try zeros(config.cacheTimeShape),
                        cacheLen: length, melCache: nil,
@@ -365,9 +292,6 @@ public actor NemotronStream {
                        lastToken: Int32(config.blankIdx), audio: Chunker(size: config.chunkSamples))
     }
 
-    /// The encoder's `mel`, `[1, mels, totalMelFrames]`: the previous chunk's
-    /// last frames (zeros before the first), then as many of this chunk's
-    /// as fit; the rest zeros.
     static func encoderInput(_ chunk: (values: [Float], frames: Int), cache: [Float]?,
                              config: Config) throws -> MLMultiArray {
         let total = config.totalMelFrames, mels = config.melFeatures
@@ -380,7 +304,6 @@ public actor NemotronStream {
         return result
     }
 
-    /// `encoderInput`'s values, `[mels, totalMelFrames]` row-major.
     static func encoderInputValues(_ chunk: (values: [Float], frames: Int), cache: [Float]?,
                                    config: Config) -> [Float] {
         let total = config.totalMelFrames, mels = config.melFeatures
@@ -396,7 +319,6 @@ public actor NemotronStream {
         return values
     }
 
-    /// The chunk's last `preEncodeCache` mel frames, for the next chunk.
     static func melCache(_ chunk: (values: [Float], frames: Int), config: Config) -> [Float] {
         let mels = config.melFeatures
         let kept = min(config.preEncodeCache, chunk.frames)
@@ -406,7 +328,6 @@ public actor NemotronStream {
         return cache
     }
 
-    /// Frame `t` of the encoder's output `[1, dim, T]`, as `[1, dim, 1]`.
     static func encoderStep(_ encoded: MLMultiArray, at t: Int) throws -> MLMultiArray {
         let dim = encoded.shape[1].intValue
         let s1 = encoded.strides[1].intValue, s2 = encoded.strides[2].intValue
@@ -419,7 +340,6 @@ public actor NemotronStream {
         return step
     }
 
-    /// The index of the largest logit (the first, on a tie).
     static func argmax(_ logits: MLMultiArray) -> Int {
         let pointer = logits.dataPointer.bindMemory(to: Float.self, capacity: logits.count)
         var value: Float = -.infinity

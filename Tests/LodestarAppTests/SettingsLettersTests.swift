@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Switch lists every letter and the app it opens (0.57), so a letter an
-/// app no longer needs can be freed: Remove takes the chain out the way ⌘K
-/// does, and the add line binds letters to an app picked from the list.
 final class SettingsLettersTests: XCTestCase {
     private let switchPlace = 2
 

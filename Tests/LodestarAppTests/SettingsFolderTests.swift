@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A folder is chosen, not typed (0.57): the row's letter or its Choose key
-/// opens the Mac's folder panel where the folder is, and the folder chosen is
-/// written with the home folder as `~`. Cancelled, nothing is written.
 final class SettingsFolderTests: XCTestCase {
     private let keep = 3
 

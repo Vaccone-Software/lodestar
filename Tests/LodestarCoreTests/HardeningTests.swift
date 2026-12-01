@@ -1,17 +1,10 @@
 import XCTest
 @testable import LodestarCore
 
-/// The 0.22.2 review, pinned: every test here stands on a repair — a trap
-/// removed, a rate made honest, a cache made real — so the next
-/// simplification cannot quietly reopen it.
 final class HardeningTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    // MARK: - Traps removed
-
     func testDuplicateCalendarSpellingsDoNotTrap() {
-        // Config keys are typed by hand; "Work" and "work" fold to one key
-        // and must read as a quirk, never crash the join.
         let resolved = Meetings.mappedProfile(
             calendar: "work", account: nil,
             mappings: ["Work": "brave:A", "work": "brave:B"])
@@ -29,8 +22,6 @@ final class HardeningTests: XCTestCase {
     }
 
     func testATableKeyCannotSwallowAnExistingLeaf() throws {
-        // JSON keys are case-sensitive, so "E" and "e" both arrive; the
-        // table branch used to overwrite the leaf silently.
         let root = try Json.parse(#"{"graph": {"E": "Excel", "e": {"o": "Outlook"}}}"#)
         var problems: [String] = []
         let node = GraphNode.build(from: root.value(at: ["graph"])!.table!,
@@ -42,8 +33,6 @@ final class HardeningTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("bound twice") },
                       "the collision is reported, not swallowed")
     }
-
-    // MARK: - Honest weekly rates
 
     private func chainEvent(_ letters: [String], at date: Date) -> ObservationEvent {
         var event = ObservationEvent(t: date, kind: .chain)
@@ -68,7 +57,7 @@ final class HardeningTests: XCTestCase {
         var o = Observations()
         o.apply(chainEvent(["w"], at: start))
         var record = o.addresses["w"]!
-        record.firstWeek = nil // a record from before the field existed
+        record.firstWeek = nil
         o.addresses["w"] = record
         XCTAssertEqual(o.observedWeeks(address: ["w"], now: start), 1,
                        "no first week on file — the old reading, not a crash")
@@ -100,21 +89,18 @@ final class HardeningTests: XCTestCase {
 
     func testRetireWaitsOnTheBindingsAgeNotTheStores() {
         var o = Observations()
-        // A six-month-old store...
         o.apply(chainEvent(["a"], at: start.addingTimeInterval(-26 * 604_800)))
         let now = start
         var added = ObservationEvent(t: now.addingTimeInterval(-2 * 86_400), kind: .epoch)
         added.address = "q"
         added.change = "added"
         added.epoch = 1
-        // ...whose "q" binding is two days old and never typed.
         let fresh = Advisor.Context(
             observations: o, events: [added],
             leaves: [Advisor.Leaf(chain: ["q"], label: "Linear", value: "Linear")],
             now: now)
         XCTAssertTrue(Advisor.retireCandidates(fresh).isEmpty,
                       "two days old is not four weeks unused")
-        // The same binding with no add in the ring is older than the ring.
         let aged = Advisor.Context(
             observations: o, events: [],
             leaves: [Advisor.Leaf(chain: ["q"], label: "Linear", value: "Linear")],
@@ -123,8 +109,6 @@ final class HardeningTests: XCTestCase {
     }
 
     func testSearcherDemandZeroFillsFromFirstSightingToNow() {
-        // Anchored to a week boundary so the day offsets land in known
-        // buckets: slack in weeks 0, 0, 2; figma in week 1; now in week 3.
         let epoch = Date(timeIntervalSince1970: 2810 * 604_800)
         var events: [ObservationEvent] = []
         for (offset, app) in [(0, "slack"), (5, "slack"), (9, "figma"), (16, "slack")] {
@@ -141,10 +125,7 @@ final class HardeningTests: XCTestCase {
                        [1, 0, 0], "the series starts at the app's own first week")
     }
 
-    // MARK: - The strip's order invariant
-
     func testMergingKeepsTheHistoryNewestFirst() {
-        // `recents` no longer sorts — this invariant is what it stands on.
         func clip(_ id: String, at seconds: TimeInterval) -> Clipboard.Clip {
             Clipboard.Clip(id: id, kind: .text,
                            created: start.addingTimeInterval(seconds),
@@ -155,14 +136,12 @@ final class HardeningTests: XCTestCase {
         clips = Clipboard.merging(clips, with: clip("a", at: 0))
         clips = Clipboard.merging(clips, with: clip("b", at: 10))
         clips = Clipboard.merging(clips, with: clip("c", at: 20))
-        clips = Clipboard.merging(clips, with: clip("a", at: 30)) // re-copy promotes
+        clips = Clipboard.merging(clips, with: clip("a", at: 30))
         let recents = Clipboard.recents(clips)
         XCTAssertEqual(recents.map(\.id), ["a", "c", "b"])
         XCTAssertEqual(recents.map(\.created), recents.map(\.created).sorted(by: >),
                        "newest-first holds by construction, so no sort is owed")
     }
-
-    // MARK: - The event log's ordering contract
 
     func testSnapshotSeesEverythingAppendedBeforeIt() {
         let dir = FileManager.default.temporaryDirectory
@@ -179,8 +158,6 @@ final class HardeningTests: XCTestCase {
         log.clear()
         XCTAssertEqual(log.snapshot().count, 0)
     }
-
-    // MARK: - The settings window and the schema
 
     func testSettingsNumericBoundsAgreeWithTheSchema() {
         let rows = SettingsModel.catalog(config: Config(), machine: .init())

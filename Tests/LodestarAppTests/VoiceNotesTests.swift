@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The four things Lodestar says about itself, and the way it says them:
-/// no I, no trailing period, its own name only where it is the subject.
 final class VoiceNotesTests: XCTestCase {
     private func check(_ words: (String, String?)) {
         let (sentence, detail) = words
@@ -37,8 +35,6 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(AppDelegate.readyKeymap, Coach.Keymap(keys: ["lode", "␣"], target: "Launcher"))
     }
 
-    /// The mark on a note is the progress: it lights whole faces only, in
-    /// one order that reaches every face, and is whole at the end.
     func testTheMarkFillsFaceByFace() {
         let faces = Mark.faces.count
         XCTAssertEqual(LitMark.litCount(0), 0)
@@ -51,8 +47,6 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(mark.lit, 1, "a share past the end is the whole mark")
     }
 
-    /// Lodestar speaking about itself carries the mark before its words;
-    /// every other voice card stays words alone.
     func testANoteAboutLodestarCarriesTheMark() {
         let mark = LitMark(lit: 0.5)
         let card = VoiceCard.build(sentence: "A newer Lodestar is on its way", detail: "0.45.5 · downloading",
@@ -63,8 +57,6 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertFalse(plain.arrangedSubviews.contains { $0 is LitMark })
     }
 
-    /// A download lights the mark on the note standing for it, and a note
-    /// without a mark ignores the light.
     func testTheDownloadLightsTheStandingNote() throws {
         let hud = HUD()
         hud.lightMark(0.5)

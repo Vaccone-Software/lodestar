@@ -3,14 +3,7 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// The models service is packaged where the app looks for it, carries MLX's
-/// kernels where MLX looks for them, is signed before the app, and is the
-/// only process that links MLX. The signed bundle proves it starts and
-/// evaluates (`SelfTest.modelsService`).
 final class ModelsPackagingTests: XCTestCase {
-    /// The service ships in the bundle under the name the app asks for,
-    /// with MLX's kernels in its own Resources, is signed before the app,
-    /// and is the only process that links MLX.
     func testTheServiceIsPackagedUnderTheNameTheAppAsksFor() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let plist = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("packaging/Models-Info.plist")))
@@ -58,10 +51,6 @@ final class ModelsPackagingTests: XCTestCase {
         }
     }
 
-    /// Both services are hosted with the build the app is given, which the
-    /// handshake compares, and the models service idles out after the
-    /// period `Models` names: what the host is made with is in their main
-    /// files, where only a launch by launchd runs it.
     func testTheServicesAreHostedWithTheAppsBuildAndTheModelsIdleExit() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let models = try String(contentsOf: root.appendingPathComponent("Sources/LodestarModels/main.swift"), encoding: .utf8)

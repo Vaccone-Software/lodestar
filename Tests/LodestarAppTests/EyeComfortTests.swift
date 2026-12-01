@@ -3,30 +3,20 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Eye comfort on the surfaces (design/06-eye-comfort.md): the theme reads
-/// the level from one place, Lodestar never leaves the Mac's look, the pill
-/// and the meeting's chip recede to their floors and come back at once, and
-/// with the switch off everything is exactly as it was.
 final class EyeComfortTests: XCTestCase {
     typealias RGB = Readability.RGB
 
     private let newYork = Coordinate(latitude: 40.7128, longitude: -74.0060)
     private let eastern = TimeZone(identifier: "America/New_York")!
-    /// Every wait here is on this clock, a whole number of seconds from a
-    /// round start, so a window ends exactly when the test says it does.
     private let clock = VirtualClock(start: Date(timeIntervalSinceReferenceDate: 800_000_000))
 
     private var frame: NSRect?
 
     override func setUp() {
-        // The pill and the chip are laid out on the stand-in screen, not on
-        // whichever display the Mac has or the last test left.
         frame = ActivePolicy.frameOverride
         ActivePolicy.frameOverride = Stage.screen
         off()
         GalleryLook.day.apply()
-        // The hand's last key is process-wide: another test's, on the wall's
-        // time, must not be a key in this clock's future.
         Attention.key(at: .distantPast)
         drive(EyeComfortController.shared)
     }
@@ -45,7 +35,6 @@ final class EyeComfortTests: XCTestCase {
         ActivePolicy.frameOverride = frame
     }
 
-    /// The level's five minute step on the test's clock.
     private func drive(_ controller: EyeComfortController) {
         let clock = self.clock
         controller.every = { seconds, work in
@@ -64,8 +53,6 @@ final class EyeComfortTests: XCTestCase {
         }
     }
 
-    /// A surface's count of how long it has been left alone, on the test's
-    /// clock: it recedes when the clock gets there, and not before.
     private func drive(_ recess: Recess) {
         let clock = self.clock
         recess.now = { clock.now }
@@ -76,8 +63,6 @@ final class EyeComfortTests: XCTestCase {
         }
     }
 
-    /// The observers that answer a notification hop to the main queue: turn
-    /// it until they have, a turn at a time and not a second at a time.
     private func turn(until done: @autoclosure () -> Bool) {
         for _ in 0..<1000 where !done() { Stage.pump() }
     }
@@ -103,10 +88,6 @@ final class EyeComfortTests: XCTestCase {
 
     private func contrast(_ a: RGB, _ b: RGB) -> Double { Readability.contrast(a.luminance, b.luminance) }
 
-    // MARK: - One place
-
-    /// Every colour of the theme is the palette the one place resolves, at the
-    /// level in force, in the look of whoever draws it.
     func testTheThemeReadsTheLevelFromOnePlace() {
         on(0.8)
         for (name, full) in [(NSAppearance.Name.aqua, Palette.clay), (.darkAqua, Palette.night)] {
@@ -119,15 +100,12 @@ final class EyeComfortTests: XCTestCase {
             same(rgb(BarTheme.sideFill, in: name), steps.side, "side")
             same(rgb(BarTheme.wellFill, in: name), steps.well, "well")
         }
-        // The theme's own accessors follow the Mac's look (aqua here).
         XCTAssertEqual(BarTheme.palette, EyeComfort.steps(Palette.clay, level: 0.8))
         same(rgb(BarTheme.accent, in: .aqua), BarTheme.palette.orange, "the orange")
         same(rgb(BarTheme.onAccent, in: .aqua), BarTheme.palette.letterOnOrange, "the letter on it")
         XCTAssertNotEqual(BarTheme.palette.pane, Palette.clay.pane, "and it is dimmer than clay")
     }
 
-    /// No surface reads a palette, or works out the level, itself: the theme
-    /// and the one place are the only files that name them.
     func testNoSurfaceReadsAPaletteOrTheCurveItself() throws {
         let homes: Set<String> = ["Ceramic.swift", "EyeComfortController.swift", "Recess.swift"]
         var found: [String] = []
@@ -144,7 +122,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(found, [], "a surface takes its colours from BarTheme, and the level lives where the palette is resolved")
     }
 
-    /// With the switch off, or the sun up, the palettes are exactly Palette's.
     func testOffIsExactlyOff() {
         on(0.8)
         EyeComfortState.shared.set(enabled: false, level: 0.8)
@@ -160,7 +137,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(EyeComfortState.shared.level, 1, "the clock at midnight changes nothing while it is off")
         XCTAssertNil(controller.watchingEvery, "and nothing is watching")
         XCTAssertEqual(BarTheme.palette, Palette.clay)
-        // Nothing recedes: a pill left alone keeps its inks.
         let pill = ModePill()
         drive(pill.recess)
         pill.recess.idle = 0
@@ -184,11 +160,6 @@ final class EyeComfortTests: XCTestCase {
         return calendar.date(from: DateComponents(year: 2026, month: 10, day: 22, hour: 12))!
     }
 
-    // MARK: - The Mac chooses the look
-
-    /// Lodestar never changes between light and dark on its own: at every
-    /// hour of a day, in both of the Mac's looks, the application's look and
-    /// every window's is the Mac's.
     func testLodestarNeverLeavesTheMacsLook() {
         let controller = EyeComfortController.shared
         controller.zone = { self.eastern }
@@ -214,7 +185,6 @@ final class EyeComfortTests: XCTestCase {
                 XCTAssertEqual(BarTheme.steps(for: window.effectiveAppearance).isDark, dark)
             }
         }
-        // The two files that run it never set an appearance.
         for name in ["EyeComfortController.swift", "Recess.swift"] {
             let text = DesignDriftTests.code((try? String(contentsOf: DesignDriftTests.appSources.appendingPathComponent(name),
                                                              encoding: .utf8)) ?? "")
@@ -223,7 +193,6 @@ final class EyeComfortTests: XCTestCase {
         }
     }
 
-    /// At bedtime, by day, the light look is dimmer and is still the light look.
     func testBedtimeByDayIsTheLightLookDimmed() {
         GalleryLook.day.apply()
         let controller = EyeComfortController.shared
@@ -236,8 +205,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertLessThan(BarTheme.palette.pane.luminance, Palette.clay.pane.luminance)
     }
 
-    // MARK: - The steps
-
     func testTheLevelIsWorkedOutEveryFiveMinutesAndOnWakeClockAndZoneChanges() {
         let controller = EyeComfortController.shared
         var instant = noon(), tz = eastern, place = newYork
@@ -248,8 +215,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(controller.watchingEvery, 300, "a step every five minutes")
         XCTAssertEqual(EyeComfortState.shared.level, 1)
 
-        // The step itself: the evening comes, and the level follows at the
-        // next five minute mark and not before.
         instant = night()
         clock.advance(by: 299)
         XCTAssertEqual(EyeComfortState.shared.level, 1, "four minutes and 59 seconds in")
@@ -280,8 +245,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(EyeComfortState.shared.level, 1, "on a zone change: it is the next morning there")
     }
 
-    /// The app turns it on at launch and nothing turns it off; off is
-    /// exactly off for the harness that draws at full.
     func testOnIsTheEveningLevelAndOffIsFull() {
         let controller = EyeComfortController.shared
         controller.zone = { self.eastern }
@@ -294,8 +257,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(BarTheme.palette, Palette.clay)
     }
 
-    /// A level step repaints a surface that baked its colour into a layer
-    /// the way a change of look does.
     func testALevelStepRepaintsASurface() throws {
         GalleryLook.day.apply()
         let size = NSSize(width: 160, height: 100)
@@ -327,8 +288,6 @@ final class EyeComfortTests: XCTestCase {
         withExtendedLifetime(window) {}
     }
 
-    // MARK: - Receding
-
     private func label(_ text: String, in root: NSView) -> NSTextField {
         func find(_ view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.stringValue == text { return field }
@@ -349,10 +308,6 @@ final class EyeComfortTests: XCTestCase {
 
     private let scroll = ModePill.State(mode: .scroll, app: "Notes", icon: nil, listening: false, text: nil)
 
-    /// After twenty seconds alone the pill's ink moves to 7 to 1 on its
-    /// pane and its quiet ink to 4.5, the two keeping their order, in both
-    /// looks and at every level; one touch, a key, or a new state brings
-    /// them back at once.
     func testThePillRecedesToItsFloorsAndComesBackAtOnce() {
         XCTAssertEqual(Receding.idleSeconds, 20)
         for level in [1.0, 0.96, 0.88, 0.80] {
@@ -405,7 +360,7 @@ final class EyeComfortTests: XCTestCase {
         pill.show(scroll)
         pill.recess.idled()
         XCTAssertTrue(pill.recess.receded)
-        pill.recess.idle = 60  // so the count that starts again is a minute long
+        pill.recess.idle = 60
         Attention.key(at: clock.now)
         turn(until: !pill.recess.receded)
         XCTAssertFalse(pill.recess.receded, "a key anywhere Lodestar listens")
@@ -423,9 +378,6 @@ final class EyeComfortTests: XCTestCase {
         pill.hide()
     }
 
-    /// A surface left alone does recede by itself, after twenty seconds and
-    /// not before: the count runs, a key pressed meanwhile starts it again,
-    /// and the switch turning off brings it back.
     func testALeftAlonePillRecedesByItselfUnlessAKeyWasPressed() {
         on(0.88)
         let pill = ModePill()
@@ -433,12 +385,9 @@ final class EyeComfortTests: XCTestCase {
         pill.show(scroll)
         clock.advance(by: 19)
         XCTAssertFalse(pill.recess.receded, "19 seconds alone")
-        // A key at some moment inside the window puts the count back: the
-        // window that ends at 20 s finds the key one second old...
         Attention.key(at: clock.now)
         clock.advance(by: 1)
         XCTAssertFalse(pill.recess.receded, "a key inside the window puts the count back")
-        // ...and the count that starts again is the rest of that key's twenty seconds.
         clock.advance(by: 18)
         XCTAssertFalse(pill.recess.receded, "38 seconds in, 19 after the key")
         clock.advance(by: 1)
@@ -462,15 +411,10 @@ final class EyeComfortTests: XCTestCase {
         pill.hide()
     }
 
-    /// The meeting's chip: ink to 7, quiet ink to 4.5, back at once when
-    /// the meeting is due, and a lit stub never recedes.
     func testTheChipRecedesAndTheDueMeetingBringsItBackAndALitOneNeverRecedes() throws {
         on(0.88)
-        // Standing before it returns: the staged calendar read empties a
-        // chip that has to wait for the run loop.
         let controller = MeetingController.staged(startingIn: 4 * 60)
         defer { controller.unstage() }
-        // The chip was shown, and its count begun, on the wall: begin it again on the test's clock.
         drive(controller.recess)
         controller.recess.touch()
         let root = controller.chipRoot
@@ -492,7 +436,6 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(contrast(now.quiet, full.pane), 4.5, accuracy: 0.01)
         XCTAssertGreaterThan(contrast(now.ink, full.pane), contrast(now.quiet, full.pane))
 
-        // The meeting comes due: the chip is back at once, and lit.
         let start = try XCTUnwrap(controller.current).occurrence.start
         controller.advanceCountdown(now: start.addingTimeInterval(-30))
         XCTAssertTrue(controller.chipLit)

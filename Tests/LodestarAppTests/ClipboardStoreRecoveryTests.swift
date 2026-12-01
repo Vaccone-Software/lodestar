@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What an older build's index does to the history that replaces it: one that
-/// will not decode is set aside and said out loud, one that cannot be read at
-/// all is never written over, and a good one is taken in whole.
 final class ClipboardStoreRecoveryTests: XCTestCase {
     private var root: URL!
     private var index: URL { ClipboardV1.indexFile(root) }
@@ -36,7 +33,6 @@ final class ClipboardStoreRecoveryTests: XCTestCase {
         return clips
     }
 
-    /// What is copied is private: everything under the clipboard folder is the owner's alone.
     func testEverythingTheHistoryKeepsIsTheOwnersAlone() throws {
         let store = SealedFixture.clipboardStore(root)
         record(store, "secret", id: "c1")

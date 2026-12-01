@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The confidence gate's arithmetic, apart from any model: which marks an
-/// answer offers to be weighed, and the answer rebuilt with only the fixes
-/// that won by enough.
 final class EditorConfidenceTests: XCTestCase {
     private func marks(_ sentence: String, _ answer: String) -> [String] {
         let text = sentence as NSString

@@ -1,15 +1,5 @@
 import AppKit
 
-// The Lodestar app icon and the website's marks, drawn from Mark.swift, never
-// designed in an editor, so they are versioned, reproducible, and always the
-// mark the menu bar draws. Run it through scripts/make-icon.sh, which
-// compiles it beside Mark.swift; see that script for the options.
-//
-// The icon: the star with depth on charcoal that carries a little of the
-// accent, on Apple's macOS grid (an 824-point plate, corner 185, on 1024),
-// with the plate's faint top sheen and hairline edge, a soft shadow under
-// the star, and the faintest wash of the accent behind it.
-
 var accent = Mark.internationalOrange
 var name = "international-orange"
 var outputDir = ".build/mark"
@@ -56,8 +46,6 @@ func writePNG(_ image: NSImage, to path: String, pixels: Int) {
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
 }
 
-/// The website's data: every face with its fill, and the ground, so the
-/// site's logo and touch icon are drawn from the same faces.
 func siteData(accent: Mark.RGB) -> String {
     let ground = Mark.ground(accent: accent)
     let faces = Mark.faces.map { face in
@@ -77,10 +65,6 @@ func siteData(accent: Mark.RGB) -> String {
     """
 }
 
-/// The bundle's icon as Icon Composer's format: the plate a solid fill per
-/// appearance, clay by day and Slip at night, and the mark one layer over
-/// it with its own shadow. The system's glass and specular stay off, so
-/// the icon is as flat as everything else Lodestar draws.
 func iconJSON(clay: Mark.RGB, night: Mark.RGB) -> String {
     func srgb(_ c: Mark.RGB) -> String { String(format: "srgb:%.5f,%.5f,%.5f,1.00000", c.red, c.green, c.blue) }
     return """
@@ -113,8 +97,6 @@ func render(accent: Mark.RGB, into dir: String) {
         (128, "icon_128x128"), (256, "icon_128x128@2x"), (256, "icon_256x256"), (512, "icon_256x256@2x"),
         (512, "icon_512x512"), (1024, "icon_512x512@2x"),
     ]
-    // The .icns is the icon for systems before macOS 26, which show one
-    // picture whatever the appearance: the clay one, the default.
     for entry in entries {
         writePNG(AppIconArt.image(canvas: CGFloat(entry.pixels), ground: .clay, accent: accent),
                  to: "\(iconset)/\(entry.name).png", pixels: entry.pixels)

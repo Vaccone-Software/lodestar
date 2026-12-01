@@ -2,14 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The health pulse through the real tap.
-///
-/// `HealthTests` proves the accumulator's arithmetic on a value type.
-/// This proves the half that lives in the event tap and cannot be reached
-/// from there: that a press is timed from the hand's own key-down to its
-/// key-up, that a key the OS repeated never becomes a very slow
-/// keystroke, that a key Lodestar swallows is still a key a hand pressed,
-/// and that nothing an agent posts is ever counted as a hand at all.
 final class HealthScenarioTests: XCTestCase {
     private var stage: Stage!
 
@@ -23,8 +15,6 @@ final class HealthScenarioTests: XCTestCase {
         super.tearDown()
     }
 
-    /// The raw record: a press leaves with its hand, its kind and its
-    /// hold, and a press the engine kept leaves marked as a gesture.
     func testARawPressNamesTheHandAndTheKindAndNeverTheKey() throws {
         stage.pressHeld("a", for: 0.085)
         stage.pressHeld("j", for: 0.11, shift: true)
@@ -44,9 +34,6 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertTrue(space.isTyping)
     }
 
-    /// The keyboard's declaration reaches the row: enter on a split
-    /// board lands in the store under the thumb, with the hand column —
-    /// the windows' class — exactly as the tap named it.
     func testADeclaredKeyLandsInTheStoreUnderItsFinger() {
         stage.health.setFingerMap(FingerMap(["kb": [.enter: FingerMap.Placement(.right, .thumb)]]))
         stage.health.forceKeyboardForTesting("kb")
@@ -61,13 +48,10 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertEqual(presses[0].finger, .thumb, "declared")
         XCTAssertEqual(presses[0].hand, .other, "the hand column is not the map's to move")
         XCTAssertEqual(presses[1].finger, .pinky, "a letter keeps its column")
-        // Read back under the same declaration, the row says the same.
         XCTAssertEqual(presses[0].relabeled(by: FingerMap(), keyboard: "kb").finger, .thumb,
                        "the stored finger is what the tap wrote")
     }
 
-    /// Through the real monitor: the presses the tap timed are in the
-    /// raw store at the scratch directory, every column filled in.
     func testTheRealMonitorKeepsThePressesInItsRawStore() {
         stage.pressHeld("a", for: 0.085)
         stage.pressHeld("j", for: 0.11, shift: true)
@@ -81,8 +65,6 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertTrue(presses[1].modifiers.contains(.shift))
     }
 
-    /// The last window before a quit leaves the way every other does:
-    /// with the lid and the devices attached, not bare.
     func testTheWindowAQuitClosesIsDressedLikeAnyOther() throws {
         for key in ["a", "s", "d", "f", "j", "k", "l"] { stage.pressHeld(key, for: 0.09) }
         stage.health.drainForTesting()
@@ -95,8 +77,6 @@ final class HealthScenarioTests: XCTestCase {
     }
 
     func testAGestureIsARawPressMarkedAsOne() {
-        // A lode chain letter is swallowed by the engine: still a press
-        // the hand made, kept, and marked so the typing habit excludes it.
         _ = stage.lode("a")
         XCTAssertTrue(stage.presses.contains { $0.gesture },
                       "a swallowed press should be recorded as a gesture")
@@ -115,18 +95,12 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertEqual(pulse.holdHist?.total, 2)
     }
 
-    /// A held key releases whole seconds after it went down. The repeat
-    /// flag marks the press contaminated where it happens, so the hold
-    /// never reaches the pulse to be discarded by a ceiling later.
     func testARepeatedKeyIsNeverTimed() {
         stage.pressRepeatedThenRelease("j", for: 2.5)
         XCTAssertTrue(stage.holds.isEmpty,
                       "the hand made one press; the OS made the rest, and neither has a hold")
     }
 
-    /// Lodestar swallows keys all the time — every letter of a chain.
-    /// The pulse measures the hand, not the effect, so a swallowed key
-    /// is timed exactly like one that passed through.
     func testASwallowedKeyIsStillAPressAHandMade() throws {
         stage.hold()
         let swallowed = stage.pressHeld("g", for: 0.07)
@@ -136,9 +110,6 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(stage.holds.first), 0.07, accuracy: 0.002)
     }
 
-    /// The provenance line the coach already holds: an agent driving the
-    /// machine is not the user's hands, and a mirror that counted
-    /// synthetic input would flatter exactly the hours nobody was there.
     func testPostedInputIsNotAHand() {
         stage.pressHeld("a", for: 0.09, posted: true)
         XCTAssertTrue(stage.holds.isEmpty)
@@ -146,9 +117,6 @@ final class HealthScenarioTests: XCTestCase {
                      "nothing a process posted ever opened a window")
     }
 
-    /// The bout, end to end: work, ten quiet minutes, work again. The
-    /// break closes the window where it fell and the next input starts a
-    /// new bout at index zero.
     func testAQuietStretchEndsTheBout() throws {
         stage.pressHeld("a", for: 0.08)
         stage.clock.advance(by: 60)
@@ -165,8 +133,6 @@ final class HealthScenarioTests: XCTestCase {
         XCTAssertNil(second.ikTailN, "ten minutes of nothing is not a gap of typing")
     }
 
-    /// The correction key is still the only key with a name, and the
-    /// hold times beside it still have none.
     func testTheCorrectionKeyIsStillTheOnlyNamedOne() throws {
         stage.pressHeld("a", for: 0.08)
         stage.pressHeld("delete", for: 0.06)

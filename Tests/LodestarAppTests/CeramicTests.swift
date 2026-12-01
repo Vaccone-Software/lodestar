@@ -3,16 +3,11 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The pane (design/04-material.md): one opaque ceramic surface in the look's
-/// own step, a rim along its top edge and a hairline round it, both above
-/// its content, and one shadow where it floats.
 final class PaneTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
     private let size = NSSize(width: 160, height: 100)
 
-    /// A pane in a window of `look`, with a marker view over it, as a panel's
-    /// root stands.
     private func pane(in look: GalleryLook, fill: CeramicPane.Fill = .pane) -> (NSWindow, NSView, CeramicPane, NSView) {
         look.apply()
         let root = NSView(frame: NSRect(origin: .zero, size: size))
@@ -39,8 +34,6 @@ final class PaneTests: XCTestCase {
 
     typealias RGB = Readability.RGB
 
-    /// A pixel of the rendered pane, `x` from the left and `y` down from
-    /// the top, in points.
     private func pixel(_ rep: NSBitmapImageRep, x: CGFloat, y: CGFloat) throws -> NSColor {
         let scale = CGFloat(rep.pixelsWide) / rep.size.width
         return try XCTUnwrap(rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB))
@@ -56,14 +49,11 @@ final class PaneTests: XCTestCase {
                 XCTAssertEqual(drawn.alphaComponent, 1, accuracy: 0.001, "\(look.name): nothing lets the desktop through")
                 near(drawn, steps.pane, "\(look.name): the pane's own step, (\(point.x), \(point.y))")
             }
-            // The corners are the only place the window shows: the curve cuts them away.
             XCTAssertLessThan(try pixel(rep, x: 0.5, y: 0.5).alphaComponent, 0.05, "\(look.name): the corner curves away")
             _ = window
         }
     }
 
-    /// The pane the hand is on is the slab, drawn from inside the look the slab
-    /// holds: the other look's ground, as the host look's slab step.
     func testTheSlabPaneIsTheHostLooksSlabStepOpaque() throws {
         for look in GalleryLook.all {
             let steps = look == .night ? Palette.night : Palette.clay
@@ -76,8 +66,6 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    /// The rim: 1.5 points along the top, the clay key step by day and the
-    /// ink at 10% by night, following the outline round the corners so it thins into the curve.
     func testTheRimIsOnTheTopAndThinsIntoTheCorners() throws {
         for look in GalleryLook.all {
             let steps = look == .night ? Palette.night : Palette.clay
@@ -87,15 +75,11 @@ final class PaneTests: XCTestCase {
             let box = path.boundingBoxOfPath
             XCTAssertEqual(Ceramic.Edge.rim, 1.5)
             XCTAssertEqual(box.maxY, pane.face.maxY, accuracy: 0.01, "along the top, the light from above")
-            // 1.5 thick along the flat top, and no thicker.
             XCTAssertTrue(path.contains(CGPoint(x: pane.face.midX, y: pane.face.maxY - 0.7)))
             XCTAssertTrue(path.contains(CGPoint(x: pane.face.midX, y: pane.face.maxY - 1.4)))
             XCTAssertFalse(path.contains(CGPoint(x: pane.face.midX, y: pane.face.maxY - 1.7)))
             XCTAssertFalse(path.contains(CGPoint(x: 0.2, y: pane.face.maxY - 0.2)),
                            "outside the corner: the curve has turned away from the light there")
-            // It follows the outline down the curve and thins to nothing where the
-            // curve turns vertical: its leftmost and rightmost points are the
-            // outline's own, far below the flat top, never the cut end of a strip.
             XCTAssertEqual(box.minX, pane.face.minX, accuracy: 0.1, "the leftmost point is on the outline")
             XCTAssertEqual(box.maxX, pane.face.maxX, accuracy: 0.1, "and the rightmost")
             XCTAssertFalse(path.contains(CGPoint(x: pane.face.minX + 0.5, y: pane.face.midY)), "nothing down the sides")
@@ -108,7 +92,6 @@ final class PaneTests: XCTestCase {
                 near(color, steps.key, "day: the clay key step")
                 XCTAssertEqual(color.alphaComponent, 1, accuracy: 0.001)
             }
-            // As drawn: a point 1 below the top is the rim over the pane, 3 below is the pane.
             let rep = GalleryRender.bitmap(of: root)
             near(try pixel(rep, x: 80, y: 3.0), steps.pane, "\(look.name): below the rim the pane")
             let over = look == .night
@@ -121,8 +104,6 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    /// The rim follows the outline of a capsule: on a pane as round as a pill it
-    /// is a crescent along the top, not a strip cut off where the curve begins.
     func testTheRimOfACapsuleHasNoCutEnds() {
         let height = BarTheme.pillHeight, width: CGFloat = 300
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
@@ -130,24 +111,17 @@ final class PaneTests: XCTestCase {
         let box = path.boundingBoxOfPath
         XCTAssertEqual(box.minX, 0, accuracy: 0.1, "the leftmost point is the capsule's own end")
         XCTAssertEqual(box.maxX, width, accuracy: 0.1)
-        // Where the rim is thick (the flat top) and where the curve has turned, it is the outline's:
         XCTAssertTrue(path.contains(CGPoint(x: width / 2, y: height - 1)))
         XCTAssertFalse(path.contains(CGPoint(x: 1, y: height / 2)), "nothing on the vertical of the end")
-        // It follows the outline round the corner: a point just inside the curve at
-        // a quarter turn is in the rim, and one 3 points inside is not.
         let radius = height / 2
         let outline = CGPoint(x: radius - radius * 0.7071, y: radius + radius * 0.7071)
         XCTAssertTrue(path.contains(CGPoint(x: outline.x + 0.3 * 0.7071, y: outline.y - 0.3 * 0.7071)), "rim on the curve")
         XCTAssertFalse(path.contains(CGPoint(x: outline.x + 3 * 0.7071, y: outline.y - 3 * 0.7071)))
-        // The flipped path (a layer that counts from the top) is the same crescent upside down.
         let flipped = Ceramic.rimPath(in: rect, radius: radius, flipped: true).boundingBoxOfPath
         XCTAssertEqual(flipped.minX, 0, accuracy: 0.1)
         XCTAssertEqual(flipped.minY, 0, accuracy: 0.01, "along the top, which a flipped layer counts as 0")
     }
 
-    /// Where the meeting's lit stub reaches the pane's top edge, the rim is the
-    /// lit rim, and only there: it ends exactly where the orange does, and the
-    /// pane's clay rim neither crosses the orange nor stops short of it.
     func testTheLitRimFollowsTheStubsOwnShapeAndTheClayRimTakesOverBeyondIt() throws {
         for look in GalleryLook.all {
             look.apply()
@@ -166,21 +140,17 @@ final class PaneTests: XCTestCase {
                 abs(c.redComponent - r.red) < tolerance && abs(c.greenComponent - r.green) < tolerance
                     && abs(c.blueComponent - r.blue) < tolerance
             }
-            // The orange along the vertical middle: its first and last column (the end is square).
             let rowMid = rep.pixelsHigh / 2
             let orange = (0..<rep.pixelsWide).filter { x in
                 rep.colorAt(x: x, y: rowMid)?.usingColorSpace(.sRGB).map { near($0, (accent.redComponent, accent.greenComponent, accent.blueComponent), 0.05) } ?? false
             }
             let first = try XCTUnwrap(orange.first, "\(look.name): the lit stub is drawn")
-            // The stub is the first run of orange (its countdown's letters leave gaps
-            // of a few columns); the lit key at the far end is another.
             var last = first
             for x in orange where x - last <= 24 { last = x }
             func topRows(at x: Int) -> [NSColor] {
                 guard let top = (0..<rep.pixelsHigh).first(where: { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.95 }) else { return [] }
                 return (top..<(top + 3)).compactMap { rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) }
             }
-            // Inside the stub's shape, away from its curved end: no clay rim.
             for x in stride(from: first + 40, to: last - 2, by: 8) {
                 let rows = topRows(at: x)
                 XCTAssertEqual(rows.count, 3)
@@ -189,15 +159,12 @@ final class PaneTests: XCTestCase {
                                    "\(look.name): the clay rim crosses the orange at column \(x) row \(row)")
                 }
             }
-            // Outside it: no lit rim, from the square end on.
-            // (The perforation covers the stub's last point, so the end is counted from a little on.)
             for x in (last + 6)..<(last + 60) where x < rep.pixelsWide {
                 for (row, c) in topRows(at: x).enumerated() {
                     XCTAssertFalse(near(c, (litRim.redComponent, litRim.greenComponent, litRim.blueComponent), 0.02),
                                    "\(look.name): the lit rim runs on past the orange at column \(x) row \(row)")
                 }
             }
-            // And the clay rim is there, right beyond it.
             let beyond = topRows(at: last + 10)
             XCTAssertTrue(beyond.contains { near($0, (clayRim.red, clayRim.green, clayRim.blue), 0.03) },
                           "\(look.name): the clay rim begins where the orange ends")
@@ -205,8 +172,6 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    /// The edge: 0.5 point all round, the ink at 10% by day and 8% by
-    /// night, and drawn above the pane's content.
     func testTheEdgeIsAHairlineAboveTheContent() throws {
         for look in GalleryLook.all {
             let steps = look == .night ? Palette.night : Palette.clay
@@ -221,8 +186,6 @@ final class PaneTests: XCTestCase {
             XCTAssertNil(edge.hitTest(NSPoint(x: 80, y: 50)), "it takes no pointer")
             XCTAssertGreaterThan(try XCTUnwrap(edge.layer).zPosition, try XCTUnwrap(content.layer).zPosition,
                                  "above the content in the compositor")
-            // A picture that fills the pane does not cover it: an opaque
-            // view across the top edge, and the hairline still crosses it.
             let picture = NSView(frame: NSRect(x: 60, y: size.height - 12, width: 40, height: 12))
             picture.wantsLayer = true
             picture.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
@@ -236,8 +199,6 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    /// The pane repaints in its own look: the same pane in a day window and
-    /// a night window draws two looks, with no colour baked in at creation.
     func testAPaneRepaintsInTheLookItIsIn() throws {
         GalleryLook.day.apply()
         let root = NSView(frame: NSRect(origin: .zero, size: size))
@@ -252,8 +213,6 @@ final class PaneTests: XCTestCase {
         XCTAssertNotEqual(try srgb(edge.edgeColor).alphaComponent, dayEdge.alphaComponent, "the edge followed too")
     }
 
-    /// The shadow: one, following the outline, 24 blur and 8 down; quiet ink
-    /// at 14% by day, espresso's ground at 40% by night.
     func testTheShadowIsOneSoftShadowFollowingTheOutline() throws {
         for look in GalleryLook.all {
             look.apply()
@@ -284,9 +243,6 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    /// The well: the pane darkened by 0.05 of OKLab lightness by day and 0.04
-    /// by night (never below the ground by night), opaque, with an edge at
-    /// ink 14% by day and 12% by night.
     func testTheWellIsOneStepBelowThePane() throws {
         for (steps, drop) in [(Palette.clay, 0.05), (Palette.night, 0.04)] {
             let well = steps.well
@@ -316,15 +272,11 @@ final class PaneTests: XCTestCase {
             near(drawn, steps.well, "\(look.name): the theme's well is the palette's")
             XCTAssertEqual(edge.alphaComponent, steps.wellEdgeAlpha, accuracy: 0.002, "\(look.name): the well's edge")
             near(edge, steps.ink, "\(look.name): the ink", tolerance: 0.01)
-            // A placeholder in quiet ink still reads in the well.
             XCTAssertGreaterThanOrEqual(Readability.contrast(steps.quietInk.luminance, steps.well.luminance), 5,
                                         "\(look.name): quiet ink clears 5 : 1 in a well")
         }
     }
 
-    /// The well the caret is in draws its edge at twice its resting weight, at
-    /// once: day ink 28% against 14%, night ink 24% against 12%. No ring, no
-    /// accent, no change of fill (design/12-well.md).
     func testTheFocusedWellsEdgeIsTwiceTheRestingWeightInEachLook() throws {
         XCTAssertEqual(Palette.clay.wellFocusedEdgeAlpha, 0.28, accuracy: 0.0001)
         XCTAssertEqual(Palette.night.wellFocusedEdgeAlpha, 0.24, accuracy: 0.0001)
@@ -377,10 +329,6 @@ final class PaneTests: XCTestCase {
     }
 }
 
-/// The system's accessibility settings, honoured: more contrast means
-/// captions in the label colour, and a mark's accent never sits on its
-/// ground. (There is no transparency setting to honour: nothing is
-/// translucent.)
 final class AccessibilitySettingsTests: XCTestCase {
     override func tearDown() {
         Accessibility.reset()
@@ -388,8 +336,6 @@ final class AccessibilitySettingsTests: XCTestCase {
     }
 
     func testIncreaseContrastSetsCaptionsInTheInk() {
-        // The grey resolves when drawn, so it is compared as drawn: in the
-        // app's appearance, in sRGB.
         func drawn(_ color: NSColor) -> NSColor {
             var out = color
             NSApplication.shared.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -438,8 +384,6 @@ final class AccessibilitySettingsTests: XCTestCase {
     }
 }
 
-/// The strip's shadows: the window casts none, every card casts its own,
-/// one, following its outline.
 final class StripShadowTests: XCTestCase {
     func testTheWindowCastsNoShadowAndEveryCardDoes() {
         let stage = Stage()
@@ -457,7 +401,6 @@ final class StripShadowTests: XCTestCase {
     }
 }
 
-/// The chip's words and Lodestar's own accent, as the app draws them.
 final class AccentAndChipWordsTests: XCTestCase {
     func testTheOrangeAccentIsMeasuredForTheCurrentGround() {
         XCTAssertEqual(BarTheme.readableAccent.usingColorSpace(.sRGB),
@@ -499,8 +442,6 @@ final class AccentAndChipWordsTests: XCTestCase {
     }
 }
 
-/// The accent never drifts: there is no setting, so the accent is
-/// International Orange, and the Mac's own colour reaches no surface.
 final class AccentDriftTests: XCTestCase {
     func testNoSurfaceReadsTheSystemAccentDirectly() throws {
         let sources = URL(fileURLWithPath: #filePath)
@@ -521,12 +462,9 @@ final class AccentDriftTests: XCTestCase {
     }
 }
 
-/// Text over the accent fill is chosen by measure, so a selected row
-/// reads on any accent a person picks.
 final class OnAccentTests: XCTestCase {
     override func tearDown() { BarTheme.accentColor = { BarTheme.internationalOrange } }
 
-    /// The letter as it resolves where it is drawn here.
     private var onAccent: NSColor { BarTheme.onAccent.usingColorSpace(.sRGB)! }
 
     private func contrast(_ text: NSColor, on fill: NSColor) -> Double {
@@ -543,9 +481,6 @@ final class OnAccentTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast(onAccent, on: orange), 4.5, "reading text on a fill")
     }
 
-    /// On clay the orange is deep enough to read as text on the pane (4.65
-    /// to 1), one accent for every use, and a lit key's letter is clay's
-    /// key face (5.01 to 1), not white. A deep blue takes the key face too.
     func testTheClayOrangeReadsAsTextAndTakesTheKeyFace() {
         let deep = Palette.clay.orange.color
         BarTheme.accentColor = { deep }
@@ -568,15 +503,12 @@ final class OnAccentTests: XCTestCase {
     }
 }
 
-/// The settings' switches are Lodestar's own, drawn in the accent.
 final class AccentSwitchTests: XCTestCase {
     override func tearDown() {
         BarTheme.accentColor = { BarTheme.internationalOrange }
         Accessibility.reset()
     }
 
-    /// A switch on screen, the way the settings window holds one: layers
-    /// animate only inside a hosted tree.
     private func hosted() -> (NSWindow, AccentSwitch) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 60, height: 40),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -642,7 +574,6 @@ final class AccentSwitchTests: XCTestCase {
     }
 }
 
-/// A switch survives the pane's rebuild, so its slide is seen.
 final class SettingsSwitchSurvivalTests: XCTestCase {
     func testTheSameSwitchStandsAcrossRenders() {
         let controller = SettingsController.preview(0)
@@ -655,8 +586,6 @@ final class SettingsSwitchSurvivalTests: XCTestCase {
         XCTAssertNotNil(second?.superview, "and it is on the pane")
     }
 
-    /// The slide a press started is still running after the write's
-    /// render re-hosts the switch — which is the whole point of keeping it.
     func testASlideOutlivesTheRenderAWriteCauses() {
         Accessibility.reduceMotion = { false }
         defer { Accessibility.reset() }
@@ -673,11 +602,9 @@ final class SettingsSwitchSurvivalTests: XCTestCase {
     }
 }
 
-/// The one key: resting a quiet cap, lit a piece of the mark.
 final class KeyColourTests: XCTestCase {
     func testALitKeyIsTheAccentWithItsReadableInk() {
         let saved = BarTheme.accentColor
-        // The night's look, put in force: the accent resolves against it.
         GalleryLook.night.apply()
         BarTheme.accentColor = { BarTheme.internationalOrange }
         defer { BarTheme.accentColor = saved; GalleryLook.reset() }
@@ -694,9 +621,6 @@ final class KeyColourTests: XCTestCase {
         XCTAssertNotEqual(standing?.sideColor, standing?.faceColor)
     }
 
-    /// A caption's grey is resolved when drawn: the same colour object
-    /// reads dark on paper and light on charcoal, so a title built in one
-    /// appearance is right after the Mac switches to the other.
     func testTheSecondaryGreyFollowsTheAppearance() {
         func resolved(_ name: NSAppearance.Name) -> NSColor {
             var out = NSColor.clear
@@ -710,8 +634,6 @@ final class KeyColourTests: XCTestCase {
         XCTAssertEqual(dark, Palette.night.quietInk.color.usingColorSpace(.sRGB), "espresso's on espresso")
     }
 
-    /// Every surface with the drawn shadow is gated by construction: the
-    /// shadow's margin passes the pointer through, the glass takes it.
     func testAHostedSurfaceTakesThePointerOnlyOverItsGlass() {
         let panel = Ceramic.makePanel(level: .floating)
         let gate = SoftShadow.host(NSView(), in: panel, cornerRadius: BarTheme.surfaceRadius)
@@ -732,8 +654,6 @@ final class KeyColourTests: XCTestCase {
     }
 }
 
-/// The app's icon: the mark in the accent on the plate of the appearance
-/// in force, flat.
 final class AppIconArtTests: XCTestCase {
     private func pixels(_ image: NSImage) -> NSBitmapImageRep {
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256, bitsPerSample: 8,
@@ -746,7 +666,6 @@ final class AppIconArtTests: XCTestCase {
         return rep
     }
 
-    /// Slip at night, clay by day, sampled on the plate clear of the mark.
     func testThePlateIsThePaletteInForce() throws {
         let orange = NSColor(srgbRed: 1, green: 0.31, blue: 0, alpha: 1)
         let night = try XCTUnwrap(pixels(AppIconArt.current(dark: true, accent: orange)).colorAt(x: 40, y: 128)?
@@ -759,7 +678,6 @@ final class AppIconArtTests: XCTestCase {
         XCTAssertEqual(clay.blueComponent, 0xE7 / 255, accuracy: 0.02)
     }
 
-    /// The mark wears whatever accent it is given.
     func testTheMarkWearsTheAccent() {
         func count(_ rep: NSBitmapImageRep, _ wanted: (NSColor) -> Bool) -> Int {
             var n = 0
@@ -778,8 +696,6 @@ final class AppIconArtTests: XCTestCase {
     }
 }
 
-/// Light and dark are whichever the Mac shows now, not whichever it showed
-/// when Lodestar started.
 final class ToneFollowsAppearanceTests: XCTestCase {
     func testAToneViewRepaintsWhenTheLookChanges() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [.borderless],
@@ -795,9 +711,6 @@ final class ToneFollowsAppearanceTests: XCTestCase {
         XCTAssertGreaterThan(dark.first ?? 0, 0.5, "light ink on the dark look")
     }
 
-    /// The bug that hid the draft's cursor: a colour with an alpha applied
-    /// is fixed when it is made, so a surface that stored one kept the look
-    /// it was made in. Made again at each paint, it follows.
     func testAColourWithAnAlphaFollowsTheLookToo() throws {
         let app = NSApplication.shared
         let before = app.appearance
@@ -825,7 +738,6 @@ final class ToneFollowsAppearanceTests: XCTestCase {
     }
 }
 
-/// The clay pictures wear the look in force: pale by night, Slip by day.
 final class TonedPictureTests: XCTestCase {
     private func solid(_ color: NSColor) -> NSImage {
         NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
@@ -857,7 +769,6 @@ final class TonedPictureTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("packaging")
         for folder in ["places", "doors"] {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(folder).path)) ?? []
-            // The pictures themselves: place-name.png, door-name.png.
             let pale = names.filter { $0.range(of: #"^(place|door)-[a-z]+\.png$"#, options: .regularExpression) != nil }
             XCTAssertFalse(pale.isEmpty)
             for name in pale {

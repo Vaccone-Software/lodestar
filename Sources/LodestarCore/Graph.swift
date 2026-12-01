@@ -2,7 +2,6 @@ import Foundation
 
 public enum GraphTarget: Equatable {
     case app(String)
-    /// A Chromium profile, carried whole: the reference names it.
     case browserProfile(BrowserProfile)
 
     public var label: String {
@@ -13,13 +12,6 @@ public enum GraphTarget: Equatable {
         }
     }
 
-    /// What a config line writes to bind this target: a plain app name, or
-    /// `brave:Xonar` for a browser profile.
-    ///
-    /// Deliberately distinct from `label`. "Brave (Xonar)" is nothing anyone
-    /// has installed, so anything that commits the label instead lands in
-    /// `AppIndex.entry(named:)`, misses on the exact match, and fuzzy-ranks
-    /// its way to plain Brave — binding the wrong thing without a word.
     public var configValue: String {
         switch self {
         case .app(let name): return name
@@ -28,10 +20,6 @@ public enum GraphTarget: Equatable {
     }
 }
 
-/// The chain trie. Built from config, so it is acyclic by construction; the
-/// only structural error possible is a letter bound twice — as leaf, as
-/// branch, or one of each — which the builder reports and resolves
-/// deterministically: the first spelling in its sorted walk wins.
 public final class GraphNode {
     public var children: [String: GraphNode] = [:]
 
@@ -41,8 +29,6 @@ public final class GraphNode {
     public static func build(from table: [String: ConfigValue], path: String,
                              problems: inout [String]) -> GraphNode {
         let node = GraphNode()
-        // Singles first, then multi-letter sugar, alphabetical within each —
-        // deterministic merging whatever the dictionary order.
         let ordered = table.keys.sorted { ($0.count, $0) < ($1.count, $1) }
         for key in ordered {
             let value = table[key]!
@@ -65,10 +51,6 @@ public final class GraphNode {
                     }
                     node.children[lowered] = child
                 case .table(let sub):
-                    // The same twice-bound guard the string branch has: JSON
-                    // keys are case-sensitive, so "E" and "e" both reach
-                    // here, and the table silently swallowing the leaf left
-                    // an app unreachable with no problem reported.
                     if node.children[lowered] != nil {
                         problems.append("graph '\(path)\(lowered)' is bound twice — keeping the first")
                         continue
@@ -81,9 +63,6 @@ public final class GraphNode {
                 }
                 continue
             }
-            // Sugar: "eo: Outlook" is e → o. Valid only while no letter on
-            // the way is already a destination — a leaf resolves instantly,
-            // so nothing can live past it.
             guard case .string(let raw) = value else {
                 problems.append("graph '\(path)\(lowered)' — multi-letter keys take a target, not a table")
                 continue
@@ -117,15 +96,10 @@ public final class GraphNode {
                 cursor.children[last] = child
             }
         }
-        // Sugar splices its intermediate letters in before the target is
-        // resolved, so a target that turns out to be bogus left the
-        // letters behind — an "E →" row in the chain panel leading
-        // nowhere, waiting for a letter that could never complete it.
         node.prune()
         return node
     }
 
-    /// Drop branches that lead to nothing: no target, no children.
     func prune() {
         for (letter, child) in children {
             child.prune()
@@ -147,7 +121,6 @@ public final class GraphNode {
         }
         for browser in Browser.allCases
         where trimmed.lowercased().hasPrefix("\(browser.rawValue):") {
-            // The prefix matched but the name half is empty.
             problems.append("graph '\(path)' names \(browser.label) but no profile — write \(browser.rawValue):Name")
             return nil
         }
@@ -162,7 +135,6 @@ public final class GraphNode {
         return .app(trimmed)
     }
 
-    /// Walk a chain. Returns the outcome of the letters typed so far.
     public enum Resolution {
         case leaf(GraphTarget)
         case deeper(GraphNode)
@@ -180,10 +152,6 @@ public final class GraphNode {
         return .deeper(node)
     }
 
-    /// Every destination in the trie as (chain, target), depth-first and
-    /// sorted at each level. The one walk the searcher's teaching chips and
-    /// the ⌘K card both build on; sorting is what makes an app bound to two
-    /// equal-length chains show the same address every run.
     public func leaves() -> [(chain: [String], target: GraphTarget)] {
         var found: [(chain: [String], target: GraphTarget)] = []
         func walk(_ node: GraphNode, path: [String]) {
@@ -201,7 +169,6 @@ public final class GraphNode {
         return found
     }
 
-    /// Chains bound to one app, shortest first.
     public func chains(toAppNamed name: String) -> [[String]] {
         let lowered = name.lowercased()
         return leaves()
@@ -210,13 +177,6 @@ public final class GraphNode {
             .sorted { ($0.count, $0.joined()) < ($1.count, $1.joined()) }
     }
 
-    /// Everything bound to one browser — the bare app and each of its
-    /// profiles alike — shortest first. To the ⌘K card a browser row owns
-    /// all of them: the bindings are told apart by target, and the bare
-    /// app is the inherit binding. `aliasResolves` answers for app names
-    /// that are not the browser's own — a hand-written "b": "brave"
-    /// summons the browser through the app index's fuzzy resolve, and a
-    /// card that cannot see it would offer the duplicate it refuses.
     public func chains(toBrowser browser: Browser, appNamed name: String,
                        aliasResolves: (String) -> Bool = { _ in false })
         -> [(chain: [String], target: GraphTarget)] {
@@ -232,14 +192,12 @@ public final class GraphNode {
             .sorted { ($0.chain.count, $0.chain.joined()) < ($1.chain.count, $1.chain.joined()) }
     }
 
-    /// Guide rows for the persistent chain panel: keycap → destination.
     public func guideRows() -> [(String, String)] {
         children.keys.sorted().map { key in
             let child = children[key]!
             if let target = child.target, child.children.isEmpty {
                 return (key, target.label)
             }
-            // As typed: a bare key is lowercase.
             let letters = child.children.keys.sorted().joined(separator: " ")
             return (key, "→ \(letters)")
         }

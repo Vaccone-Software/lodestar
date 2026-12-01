@@ -1,17 +1,11 @@
 import XCTest
 @testable import LodestarCore
 
-/// The grammar, exercised without a window server: a scripted world answers
-/// the core's questions, and every test asserts (state, effects) exactly.
 final class WorldStub: EngineWorld {
-    /// joined letters → resolution ("sg" for [s, g]).
     var graph: [String: GraphResolution] = [:]
-    /// scripted outcomes per operation, keyed "op:path" (e.g. "markGo:q").
     var outcomes: [String: ChainStep] = [:]
-    /// every world call, in order.
     var calls: [String] = []
 
-    /// joined letters → the address that replaced them.
     var superseded: [String: String] = [:]
 
     var searcherVisible = false
@@ -47,7 +41,6 @@ final class WorldStub: EngineWorld {
         return selectCopyStep
     }
 
-    /// What the controller would say: copy-on-complete on, a start anchored.
     var selectEscapeCopiesNow = false
     var selectEscapeCopies: Bool { selectEscapeCopiesNow }
     func selectEscapeCopy() {
@@ -91,8 +84,6 @@ final class WorldStub: EngineWorld {
         return pasteAvailable
     }
 
-    /// Addresses with a card behind them right now. Default covers the
-    /// first three recents and pin one.
     var pasteCards: Set<String> = ["a", "s", "d", "1"]
 
     func pasteCardExists(address: String) -> Bool {
@@ -100,51 +91,38 @@ final class WorldStub: EngineWorld {
         return pasteCards.contains(address)
     }
 
-    /// Whether the card whose actions stand is an image.
     var panelIsImage = false
     func pastePanelIsImage() -> Bool {
         calls.append("pastePanelIsImage")
         return panelIsImage
     }
 
-    /// Bring's cards on show, by label; nil is every label.
     var bringCards: Set<String>?
     func bringCardExists(_ label: String) -> Bool { bringCards?.contains(label) ?? true }
-    /// Keep's cards that have a reading, by address ("best" for nil);
-    /// nil is every card.
     var readings: Set<String>?
     func pasteReadingExists(address: String?) -> Bool { readings?.contains(address ?? "best") ?? true }
 
-    /// Whether the search has a best match for ⏎ to take.
     var bestMatch = true
     func pasteBestMatchExists() -> Bool { bestMatch }
 
-    /// Whether Keep's search is empty.
     var queryEmpty = true
     func pasteQueryIsEmpty() -> Bool { queryEmpty }
 
-    /// Whether Bring finds a window to read.
     var bringSucceeds = true
     func enterBring(carryingQuery: Bool) -> Bool {
         calls.append("enterBring:\(carryingQuery)")
         return bringSucceeds
     }
 
-    /// Whether the card whose actions stand is a copy of files, and whether
-    /// the Finder is in front for it to move into.
     var panelIsFiles = false
     var panelMovesHere = false
     func pastePanelIsFiles() -> Bool { panelIsFiles }
-    /// Whether that copy of files is one file, which opens.
     var panelOpens = false
     func pastePanelOpens() -> Bool { panelOpens }
-    /// Whether the door that stands is open on a file rather than a kept
-    /// picture.
     var doorIsFile = false
     func pasteDoorIsFile() -> Bool { doorIsFile }
     func pastePanelMovesHere() -> Bool { panelMovesHere }
 
-    /// Whether the card whose actions stand is a keepsake.
     var panelIsKept = false
     func pastePanelIsKept() -> Bool {
         calls.append("pastePanelIsKept")
@@ -174,8 +152,6 @@ final class EngineTests: XCTestCase {
     private func press(_ key: String, held: Bool = true, shift: Bool = false) -> [EngineEffect] {
         core.keyDown(key: key, held: held, shift: shift, world: world)
     }
-
-    // MARK: - Trigger classification
 
     func testRightCommandDeviceBitTriggers() {
         let flags = CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | EngineCore.rightCommandBit)
@@ -221,8 +197,6 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(EngineCore.chainShift([]))
     }
 
-    // MARK: - Idle dispatch
-
     func testUnheldKeysPassThrough() {
         XCTAssertEqual(press("s", held: false), [.passThrough])
         XCTAssertEqual(core.state, .idle)
@@ -230,7 +204,6 @@ final class EngineTests: XCTestCase {
 
     func testUnboundKeysPassThroughWhileHeld() {
         XCTAssertEqual(press("down"), [.passThrough])
-        // Plain / spent its reservation in 0.15.0: it enters select now.
         _ = press("/")
         XCTAssertEqual(core.state, .select)
     }
@@ -264,9 +237,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(press("space"), [.hideBars], "visible searcher hides, not reopens")
     }
 
-    /// `.` opens the draft speaking, `⇧.` opens it editing; once it is up
-    /// the same keys set its posture instead of reopening it, because a
-    /// reopen would drop the text and a toggle would need reading first.
     func testDraftDoorsAndPosture() {
         XCTAssertEqual(press("."), [.hideBars, .showDraft(door: .speak)])
         XCTAssertEqual(press(".", shift: true), [.hideBars, .showDraft(door: .edit)])
@@ -309,8 +279,6 @@ final class EngineTests: XCTestCase {
     }
 
     func testTabWithTheEditorOffBelongsToTheApp() {
-        // The tabs door was retired: the key is the editor's lens alone,
-        // and with the editor off it passes through.
         XCTAssertEqual(press("tab"), [.passThrough])
         XCTAssertEqual(core.state, .idle)
     }
@@ -328,9 +296,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// The number row is one sentence: 0 collapses to one window, 1…9 pick
-    /// among many. Nothing sweeps, and the old claim key is free; the minus
-    /// beside it took the commands bar in 0.26.
     func testEqualsIsFreeAndMinusIsCommands() {
         XCTAssertEqual(press("="), [.passThrough])
         XCTAssertEqual(press("-"), [.hideBars, .showCommandsBar])
@@ -358,8 +323,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .chain(kind: .breath, letters: [], deleting: false))
     }
 
-    /// Undo moved to the arrows in 0.17 and the attention timeline was
-    /// retired, so every letter is an ordinary chain starter again.
     func testEveryLetterWalksTheGraph() {
         for letter in ["x", "z", "o"] {
             XCTAssertEqual(press(letter),
@@ -367,8 +330,6 @@ final class EngineTests: XCTestCase {
             XCTAssertEqual(core.state, .idle)
         }
     }
-
-    // MARK: - Graph chains
 
     func testGraphLeafSummonsImmediately() {
         world.graph = ["s": .leaf]
@@ -409,10 +370,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// A tap macOS disabled dropped the letters that would have finished
-    /// the chain, and a sticky chain waits forever — swallowing every key
-    /// after it. Reset is what the engine does when it stops being sure it
-    /// heard everything.
     func testResetAbandonsWhateverIsInFlight() {
         XCTAssertEqual(core.reset(), [], "idle resets to nothing at all")
 
@@ -439,8 +396,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(press("3"), [])
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
     }
-
-    // MARK: - Chain mechanics (breaths carry them now)
 
     func testBreathGoContinuesThenLands() {
         world.outcomes["breathGo:q"] = .continuing(hint: nil)
@@ -494,8 +449,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
     }
 
-    // MARK: - Breaths
-
     func testBreathDoubleTapUpdatesLatest() {
         world.outcomes["breathUpdateLatest"] = .done(flash: "◎ updated")
         _ = press("'")
@@ -529,8 +482,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(press("w"), [.hideGuide])
         XCTAssertEqual(world.calls, ["breathBind:w", "breathGo:w"])
     }
-
-    // MARK: - Scroll mode
 
     private func enterScrollMode() {
         _ = press("`")
@@ -608,8 +559,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .select)
     }
 
-    // MARK: - The sheet inside a lens
-
     func testQuestionInsideScrollTogglesTheSheetAndStays() {
         enterScrollMode()
         XCTAssertEqual(press("/", held: false, shift: true), [.scrollCancelPendingG],
@@ -681,14 +630,10 @@ final class EngineTests: XCTestCase {
     }
 
     func testScrollTabIsSwallowedLikeAnyOtherKey() {
-        // Pane cycling was retired: the tree names no panes in a web view
-        // or an Electron app, so the key never had anything to cycle.
         enterScrollMode()
         XCTAssertEqual(press("tab", held: false), [.scrollCancelPendingG])
         XCTAssertEqual(core.state, .scroll)
     }
-
-    // MARK: - The aim band
 
     private func enterAim() {
         enterScrollMode()
@@ -824,8 +769,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(effects, [.scrollExit(reason: .toggle), .hideGuide, .hideBars, .enterScroll, .scrollGuide])
         XCTAssertEqual(core.state, .scroll, "backtick exits and immediately re-enters — a toggle")
     }
-
-    // MARK: - The chord
 
     func testLettersUnderOneHoldJoinBeside() {
         world.graph = ["g": .leaf, "b": .leaf, "s": .leaf]

@@ -3,20 +3,12 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The foundations drawn from the code that decides them: every colour of
-/// the palette and of the theme with its hex and lightness, the text pairs
-/// that matter with their measured contrast, and every font the theme
-/// defines. Nothing here is typed in as a value; a change to Palette.swift
-/// or BarTheme changes the picture.
 enum GalleryFoundations {
-    // MARK: - Measuring
-
     static func hex(_ color: Readability.RGB) -> String {
         func byte(_ v: Double) -> Int { Int((v * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue))
     }
 
-    /// OKLab lightness, the measure Palette.swift's steps are spaced by.
     static func lightness(_ color: Readability.RGB) -> Double {
         ColorNames.oklab(red: color.red, green: color.green, blue: color.blue).l
     }
@@ -25,9 +17,6 @@ enum GalleryFoundations {
         Readability.contrast(a.luminance, b.luminance)
     }
 
-    /// A colour as the look draws it: resolved in `appearance`, and laid
-    /// over `background` when it is not opaque (ink at 85 per cent, a key's
-    /// white at 8), which is the colour the eye gets.
     static func resolved(_ color: NSColor, over background: Readability.RGB,
                          in appearance: NSAppearance) -> Readability.RGB {
         var out = background
@@ -41,17 +30,12 @@ enum GalleryFoundations {
         return out
     }
 
-    // MARK: - The sheet
-
-    /// A view that paints by a closure and is flipped, so a sheet is laid
-    /// down the page from its top.
     final class Sheet: NSView {
         var paint: (NSRect) -> Void = { _ in }
         override var isFlipped: Bool { true }
         override func draw(_ dirtyRect: NSRect) { paint(bounds) }
     }
 
-    /// Lays a sheet down a page, top to bottom; run once to measure and once to draw.
     struct Page {
         let width: CGFloat
         let draws: Bool
@@ -89,8 +73,6 @@ enum GalleryFoundations {
             y += 6
         }
 
-        /// Swatches in rows of `perRow`: the colour, its name, its hex and
-        /// its OKLab lightness.
         mutating func swatches(_ items: [(name: String, color: Readability.RGB, note: String?)], perRow: Int = 5) {
             let cell = (width - margin * 2) / CGFloat(perRow)
             for (index, item) in items.enumerated() {
@@ -106,8 +88,6 @@ enum GalleryFoundations {
             y += 8
         }
 
-        /// One measured pair: the colours as a sample, what they are, the
-        /// ratio, and the floor it is held to.
         mutating func pair(_ name: String, foreground: Readability.RGB, background: Readability.RGB, floor: Double) {
             let measured = GalleryFoundations.ratio(foreground, background)
             fill(NSRect(x: margin, y: y, width: 74, height: 26), background)
@@ -123,8 +103,6 @@ enum GalleryFoundations {
         }
     }
 
-    /// A window of `look` holding a sheet that paints `body`, sized by a
-    /// dry run of it.
     static func sheet(look: GalleryLook, width: CGFloat,
                       _ body: @escaping (inout Page, NSAppearance) -> Void) -> (NSWindow, [AnyObject]) {
         let appearance = NSAppearance(named: look.appearance)!
@@ -142,19 +120,10 @@ enum GalleryFoundations {
         return (window, [window, view])
     }
 
-    // MARK: - Colour
-
-    /// design/01-colour.md as a picture: every step of the look with its
-    /// hex and lightness, International Orange and the letter on it, what
-    /// the theme resolves in this look, and every pair of the measured
-    /// contrast table with its ratio and its floor. All of it is read from
-    /// Palette.swift and BarTheme, so the sheet is the code.
     static func colour(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         sheet(look: look, width: 1040) { page, appearance in
             let steps = BarTheme.steps(for: appearance)
             let night = steps.isDark
-            // The other look as it stands at the same level: what a chosen
-            // thing's marks are drawn in.
             let other = BarTheme.steps(for: NSAppearance(named: night ? .aqua : .darkAqua)!)
             let id = night ? "night" : "clay"
             let level = EyeComfortState.shared.level
@@ -230,9 +199,6 @@ enum GalleryFoundations {
         }
     }
 
-    // MARK: - Type
-
-    /// A font's weight by name, from the weight trait the font carries.
     static func weightName(_ font: NSFont) -> String {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
         let value = (traits?[.weight] as? CGFloat) ?? 0
@@ -242,7 +208,6 @@ enum GalleryFoundations {
         return named.min { abs(CGFloat($0.1.rawValue) - value) < abs(CGFloat($1.1.rawValue) - value) }!.0
     }
 
-    /// The face's own kind: the system's sans, its serif, its mono.
     static func faceName(_ font: NSFont) -> String {
         let name = font.fontName.lowercased()
         if name.contains("newyork") { return "serif" }
@@ -251,13 +216,11 @@ enum GalleryFoundations {
         return "sans"
     }
 
-    /// Whether every digit is as wide as every other.
     static func isTabular(_ font: NSFont) -> Bool {
         let widths = "0123456789".map { (String($0) as NSString).size(withAttributes: [.font: font]).width }
         return widths.allSatisfy { abs($0 - widths[0]) < 0.001 }
     }
 
-    /// What each role says, set in it: the sample is what the role is for.
     static let samples: [BarTheme.Role: String] = [
         .field: "Search apps and windows", .voice: "Notes could be one key away", .title: "Switch to a window",
         .roomTitle: "Send feedback", .body: "Safari  Slack  Ghostty", .quietVoice: "Product sync",
@@ -288,12 +251,6 @@ enum GalleryFoundations {
         }
     }
 
-    // MARK: - Geometry
-
-    /// design/03-geometry.md as a picture, drawn from the tokens: the ladder
-    /// of radii on the pill's curve, the nesting rule on a pane and a row, the
-    /// grid's steps, and the sizes everything is cut to. A change to
-    /// Geometry.swift changes the picture.
     static func geometry(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         sheet(look: look, width: 1040) { page, _ in
             func round(_ rect: NSRect, _ radius: CGFloat, fill: NSColor, edge: NSColor = BarTheme.hairline) {
@@ -323,7 +280,6 @@ enum GalleryFoundations {
                 page.text("\(name) · \(number(radius))", at: NSPoint(x: x, y: page.y + size.height + 8), color: Page.ink)
                 x += size.width + Grid.section * 2
             }
-            // The pill, whose ends the surface radius is; and a hairline, round to half its width.
             round(NSRect(x: x, y: page.y, width: 150, height: BarTheme.pillHeight), BarTheme.surfaceRadius, fill: BarTheme.well)
             page.text("pill · \(Int(BarTheme.pillHeight)) tall, ends \(number(BarTheme.pillHeight / 2))",
                       at: NSPoint(x: x, y: page.y + 96 + 8), color: Page.ink)
@@ -341,7 +297,6 @@ enum GalleryFoundations {
             let field = NSRect(x: pane.minX + inset, y: row.maxY + Grid.close, width: pane.width - inset * 2,
                                height: pane.maxY - inset - row.maxY - Grid.close)
             round(field, BarTheme.nested(outer: BarTheme.surfaceRadius, inset: inset, rung: BarTheme.controlRadius), fill: BarTheme.well)
-            // A key inside the row stands at its own rung: the row's radius less the inset falls below it.
             round(NSRect(x: row.maxX - Grid.part - 44, y: row.minY + (row.height - BarTheme.keyHeight) / 2, width: 44, height: BarTheme.keyHeight),
                   BarTheme.controlRadius, fill: BarTheme.keyFill)
             page.text("pane \(number(BarTheme.surfaceRadius)), inset \(Int(inset)): row and field \(number(BarTheme.paneRowRadius)); key keeps \(number(BarTheme.controlRadius))",

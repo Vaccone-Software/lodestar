@@ -4,25 +4,17 @@ import StoicSealed
 import StoicStore
 import Synchronization
 
-/// SHA-256 of what a plaintext file held, which is how a migration knows a
-/// file has already been taken into a sealed journal (and so how an
-/// interrupted one is finished instead of repeated).
 enum Digest {
     static func sha256(_ bytes: [UInt8]) -> [UInt8] {
         Array(SHA256.hash(data: bytes))
     }
 }
 
-/// Sealed values that would not open, counted for the run and logged, so a
-/// key that does not fit or a file that was altered is never read as an empty
-/// one. `lodestar diagnose` prints the counts; nothing here ever deletes.
 public enum SealedFailures {
     public struct Tally: Sendable, Equatable {
-        /// Sealed values that failed to open, by what failed.
         public var tampered = 0
         public var unknownKey = 0
         public var other = 0
-        /// Files that could not be read at all (a journal that would not open).
         public var files = 0
         public var total: Int { tampered + unknownKey + other + files }
     }
@@ -36,7 +28,6 @@ public enum SealedFailures {
 
     public static var tally: Tally { state.withLock { $0.tally } }
 
-    /// Tests, and a command that wants its own count.
     public static func reset() { state.withLock { $0 = State() } }
 
     static func note(_ failures: [SealedJournal.Replay.Failure], file: String) {
@@ -70,25 +61,15 @@ public enum SealedFailures {
     }
 }
 
-/// How a sealed journal is read by anyone who is not its writer: the app's
-/// own readers, the command line, the export. `readOnlyReplay`, never
-/// `open`: it repairs nothing and creates nothing, so a second process never
-/// cuts the tail of an append in flight.
+// Readers use readOnlyReplay, never open: open repairs the tail and would cut another process's append in flight.
 enum SealedRead {
     enum Outcome {
-        /// There is no such journal.
         case absent
-        /// The journal is there and no key can be asked for it: the ring is
-        /// paused or missing. Not empty.
         case unavailable
         case opened(SealedJournal.Replay)
-        /// The journal's own files could not be read (damaged beyond what its
-        /// open repairs).
         case failed(String)
     }
 
-    /// The options every reader and writer of one journal must share: the
-    /// record size is part of what a frame is valid as.
     static func replay(
         at path: String, context: SealContext, ring: Vault.Ring?, fileSystem: any FileSystem,
         options: Journal.Options
@@ -104,9 +85,6 @@ enum SealedRead {
             }
         }
         var seen = look()
-        // The app rotates its ring; a long-running reader holds the one it
-        // opened with. An unknown key may only mean "newer than mine": reload
-        // once, and look again.
         if case .success(let replay) = seen, replay.failures.contains(where: { if case .unknownKey = $0.error { true } else { false } }) {
             if (try? keyring.reload()) != nil { seen = look() }
         }

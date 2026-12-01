@@ -1,30 +1,11 @@
 import ApplicationServices
 import CoreGraphics
 
-/// An accessibility element is an opaque, immutable handle: a reference to an
-/// object in another process, whose every question is a message to that
-/// process. The type is not marked `Sendable` by the SDK, and the model
-/// holds the same elements on main and on the per-app queues that read them
-/// (`WindowModel`), the layout's move lane and the observer's callbacks, so
-/// the conformance is stated here, once, rather than at each of those.
-///
-/// What this does not promise: that the other process answers promptly (see
-/// `setGlobalAXTimeout`) or that the element is still live. It promises that
-/// the handle itself, which has no state of ours to race on, may be passed
-/// between threads.
 // stoic:allow(unchecked-sendable): an AXUIElement is an immutable CF handle to an object in another process, and this code keeps no state on it, so passing it between threads shares nothing of ours to race on
 extension AXUIElement: @retroactive @unchecked Sendable {}
 
-/// Thin, synchronous wrappers over the C Accessibility API.
-///
-/// Known trap: every one of these calls blocks on the target app's event
-/// loop, so one hung app can freeze whatever is calling. Two mitigations are
-/// in place: `setGlobalAXTimeout` bounds each call, and `WindowModel` keeps
-/// the cached model that answers most questions without calling at all.
 public enum AX {
-    /// The system-wide element, for asking what is focused or what is at
-    /// a point. Never set a messaging timeout on it: that sets the whole
-    /// process's (see `globalAXTimeout`). Set one on the element it returns.
+    // A timeout set on the system-wide element becomes the whole process's AX timeout; set it on the element returned.
     public static func systemWide() -> AXUIElement { AXUIElementCreateSystemWide() }
 
     public static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
@@ -97,31 +78,14 @@ public enum AX {
     }
 }
 
-/// The process-wide messaging timeout, set once at launch.
-///
-/// A timeout set on a system-wide element is not that element's: it is the
-/// default for every element in the process. Measured 2026-09-28 against a
-/// hung app: 0.2 s set on a separate system-wide element cut an unrelated
-/// app element's call from 1.52 s to 0.22 s. Four helpers once set their
-/// own "short leash" that way (0.1 s and 0.25 s) and silently replaced
-/// launch's 1 s for the whole app within the first 90 s of every run. One
-/// value now, set in one place: 0.25 s is longer than what actually ran for
-/// weeks, and short enough that tracking one hung app's window (about eleven
-/// calls) stays well inside the main-thread watchdog.
+// The AX timeout is process-wide; 0.25 s keeps ~11 calls to one hung app inside the main-thread watchdog.
 public let globalAXTimeout: Float = 0.25
 
-/// Sets `globalAXTimeout` for every AX call from this process. Without it,
-/// a single hung app blocks callers for the system default (several seconds).
 public func setGlobalAXTimeout(_ seconds: Float = globalAXTimeout) {
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), seconds)
 }
 
 extension CGRect {
-    /// Whether a frame another app reported can be turned into whole
-    /// numbers. Accessibility frames are the other app's word: an infinite
-    /// or absurd size passes a size minimum and an overlap test, and then
-    /// traps at the first `Int(...)`. Nothing on a screen is a million
-    /// points from its origin.
     public var isOnAScreensScale: Bool {
         [minX, minY, width, height].allSatisfy { $0.isFinite && abs($0) < 1_000_000 }
     }

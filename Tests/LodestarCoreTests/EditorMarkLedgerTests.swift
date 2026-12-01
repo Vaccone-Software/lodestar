@@ -9,7 +9,6 @@ final class EditorMarkLedgerTests: XCTestCase {
         EditorIssue(range: NSRange(location: location, length: 7), original: "recieve", replacement: "receive", kind: kind)
     }
 
-    /// Place one standing mark in "We need to recieve them." at second 0.
     private func ledgerWithMark(text: String = "We need to recieve them.") -> (EditorMarkLedger, EditorIssue) {
         var ledger = EditorMarkLedger()
         let issue = typo(at: (text as NSString).range(of: "recieve").location)
@@ -63,7 +62,6 @@ final class EditorMarkLedgerTests: XCTestCase {
         var (ledger, _) = ledgerWithMark()
         let fixed = "We need to receive them."
         ledger.edit(from: "We need to recieve them.", to: fixed, at: at(3))
-        // Still typing: judged only when the text is quiet.
         XCTAssertTrue(ledger.sync(drawn: [], all: [], text: fixed, caret: fixed.utf16.count, quiet: false, at: at(3.2)).endings.isEmpty)
         let ending = try XCTUnwrap(ledger.sync(drawn: [], all: [], text: fixed, caret: fixed.utf16.count, quiet: true, at: at(5)).endings.first)
         XCTAssertEqual(ending.outcome, .byHand)
@@ -72,13 +70,11 @@ final class EditorMarkLedgerTests: XCTestCase {
     }
 
     func testAWordNoLongerMarkedIsFixedByHandButGrammarNeedsTheFix() throws {
-        // Spelling: rewritten as another word the checker accepts.
         var (spelling, _) = ledgerWithMark()
         let other = "We need to relieve them."
         spelling.edit(from: "We need to recieve them.", to: other, at: at(2))
         XCTAssertEqual(spelling.sync(drawn: [], all: [], text: other, caret: other.utf16.count, quiet: true, at: at(4)).endings.first?.outcome, .byHand)
 
-        // Grammar: the model has not read the new sentence, so only the fix counts.
         var grammar = EditorMarkLedger()
         let text = "Their going to push it."
         let issue = EditorIssue(range: NSRange(location: 0, length: 5), original: "Their", replacement: "They're", kind: .grammar)
@@ -102,7 +98,7 @@ final class EditorMarkLedgerTests: XCTestCase {
         var (ledger, _) = ledgerWithMark()
         let text = "We need to recive them."
         ledger.edit(from: "We need to recieve them.", to: text, at: at(2))
-        let caret = 16   // inside the word
+        let caret = 16
         XCTAssertTrue(ledger.sync(drawn: [], all: [], text: text, caret: caret, quiet: true, at: at(4)).endings.isEmpty)
         XCTAssertEqual(ledger.sync(drawn: [], all: [], text: text, caret: 24, quiet: true, at: at(5)).endings.count, 1)
     }
@@ -157,8 +153,6 @@ final class EditorMarkLedgerTests: XCTestCase {
         XCTAssertTrue(brief.clear(text: text, all: [issue], at: at(0.5)).isEmpty, "stood half a second: never read")
     }
 
-    // MARK: - A mark stands only while it is drawn
-
     func testAMarkHiddenSoonAfterItWasDrawnWritesNothingWhenItIsCleared() {
         var (ledger, issue) = ledgerWithMark()
         ledger.hide(at: at(0.3))
@@ -176,12 +170,10 @@ final class EditorMarkLedgerTests: XCTestCase {
     }
 
     func testAnEndingGivenTheMomentTheMarksCameDownStopsTheClockThere() throws {
-        // The ledger was not told of the hiding.
         var (ledger, issue) = ledgerWithMark()
         let ending = try XCTUnwrap(ledger.clear(text: "We need to recieve them.", all: [issue], at: at(3.5), until: at(1.5)).first)
         XCTAssertEqual(ending.stood, 1.5, accuracy: 0.001, "not 3.5")
 
-        // And one it heard of later than the moment it was cleared to.
         var (later, laterIssue) = ledgerWithMark()
         _ = later.sync(drawn: [laterIssue], all: [laterIssue], text: "We need to recieve them.", caret: 24, quiet: true, at: at(2.5))
         let ended = try XCTUnwrap(later.clear(text: "We need to recieve them.", all: [laterIssue], at: at(3.5), until: at(1.5)).first)
@@ -210,7 +202,6 @@ final class EditorMarkLedgerTests: XCTestCase {
     }
 
     func testTheFixAllBatchDoesNotEndTheMarksBetweenItsEdits() throws {
-        // Two fixes at either end of the text, a mark left standing between them.
         let text = "Teh cat sat on recieve mat adn went."
         let ns = text as NSString
         let first = EditorIssue(range: ns.range(of: "Teh"), original: "Teh", replacement: "The", kind: .spelling)
@@ -256,7 +247,7 @@ final class EditorRecordTests: XCTestCase {
         mark("punctuation", ending: "away")
         mark("punctuation", ending: "applied")
         mark("word", ending: "byhand")
-        mark(nil, ending: "applied")                       // an older build's: no sort
+        mark(nil, ending: "applied")
         mark(nil, ending: "applied", kind: "spelling")
         events.append(event("stood", kind: "grammar", sort: "capital", at: t))
         events.append(event("dismissed", kind: "sentence", seconds: 2, source: "grammar", sort: "capital", at: t + 1))
@@ -275,11 +266,9 @@ final class EditorRecordTests: XCTestCase {
 
     func testTheOldEraIsKeptApartAndTheNewOneCountsOutcomes() throws {
         var events: [ObservationEvent] = []
-        // Before: counted on placement.
         for t in 0..<10 { events.append(event("shown", at: Double(t))) }
         events.append(event("applied", via: "keys", at: 11))
         events.append(event("dismissed", kind: "name", at: 12))
-        // After: one mark each way.
         events.append(event("stood", at: 100)); events.append(event("applied", via: "keys", seconds: 5, at: 100))
         events.append(event("stood", at: 101)); events.append(event("byhand", seconds: 2, at: 101))
         events.append(event("stood", kind: "grammar", at: 102)); events.append(event("changed", kind: "grammar", seconds: 40, at: 102))
@@ -324,8 +313,6 @@ final class EditorRecordTests: XCTestCase {
         XCTAssertEqual(EditorRecord(events: []).report(), [])
     }
 
-    // MARK: - How a mark was left
-
     func testHowAMarkWasLeftIsCountedApartAndTheOlderLeftStaysItsOwn() {
         let events = [event("stood", at: 100), event("left", seconds: 9, at: 100),
                       event("stood", at: 101), event("replaced", seconds: 4, at: 101),
@@ -339,7 +326,6 @@ final class EditorRecordTests: XCTestCase {
         XCTAssertEqual(t.standing, 4, "left standing, however it was recorded")
     }
 
-    /// A small record, as the report prints it: two eras of "left" in it.
     private var small: [ObservationEvent] {
         var events: [ObservationEvent] = []
         func mark(_ outcome: String, kind: String, app: String, t: TimeInterval, seconds: Double = 5) {
@@ -373,10 +359,6 @@ final class EditorRecordTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("left standing 100%") }, "\(lines)")
     }
 
-    /// The log moves lines as the bytes they are and reads only their stamp,
-    /// so an outcome it has no name for is carried through a compaction. A
-    /// record from before the outcomes were told apart and one from after
-    /// fold into one count.
     func testAnOlderMonthWithLeftAndANewerWithReplacedAndAwayFoldTogetherThroughACompaction() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("record-\(UUID().uuidString)", isDirectory: true)

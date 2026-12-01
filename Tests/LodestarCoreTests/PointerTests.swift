@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The pointer's reaches, measured: the tracker reads homing, travel,
-/// settle, press, drag and return off a stream of motion, presses and
-/// keys, and the moments fold them without ever keeping a position.
 final class PointerTrackerTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
     private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
@@ -30,31 +27,25 @@ final class PointerTrackerTests: XCTestCase {
         let click = tracker.down(at: CGPoint(x: 10, y: 0), at: at(0.8))
         XCTAssertEqual(click.homing ?? -1, 0.45, accuracy: 1e-6)
 
-        // A key that lands after the reach began is not a homing.
         tracker.moved(to: CGPoint(x: 0, y: 0), at: at(5))
         tracker.keyed(at: at(5.1))
         tracker.moved(to: CGPoint(x: 10, y: 0), at: at(5.2))
         XCTAssertNil(tracker.down(at: CGPoint(x: 10, y: 0), at: at(5.3)).homing)
     }
 
-    /// Every report the device made lands in one record: a reach when a
-    /// press claimed it, a run when it rested or a button was held.
     func testMotionThatPressesNothingIsKeptAsARun() {
         var tracker = PointerTracker()
         tracker.moved(to: CGPoint(x: 0, y: 0), dx: 1, dy: 0, at: at(0))
         tracker.moved(to: CGPoint(x: 5, y: 0), dx: 5, dy: 0, at: at(0.1))
         XCTAssertTrue(tracker.takeEnded().isEmpty, "still open")
-        // A rest, then new motion: the first run pressed nothing.
         tracker.moved(to: CGPoint(x: 9, y: 0), dx: 4, dy: 0, at: at(2))
         let rested = tracker.takeEnded()
         XCTAssertEqual(rested.count, 1)
         XCTAssertEqual(rested[0].motion.dx, [1, 5])
         XCTAssertFalse(rested[0].held)
-        // The motion a press claims is the reach's, never a run's too.
         let click = tracker.down(at: CGPoint(x: 9, y: 0), at: at(2.2))
         XCTAssertEqual(click.motion?.dx, [4])
         XCTAssertTrue(tracker.takeEnded().isEmpty)
-        // A drag is a run with the button held.
         tracker.moved(to: CGPoint(x: 20, y: 0), dx: 11, dy: 0, at: at(2.3))
         tracker.moved(to: CGPoint(x: 30, y: 0), dx: 10, dy: 0, at: at(2.4))
         XCTAssertNotNil(tracker.up(at: CGPoint(x: 30, y: 0), at: at(2.5))?.drag)
@@ -73,11 +64,9 @@ final class PointerTrackerTests: XCTestCase {
         XCTAssertTrue(tracker.down(at: .zero, at: at(7)).stationary, "the motion went to the run, not the press")
         XCTAssertTrue(tracker.takeEnded().isEmpty, "and only once")
         _ = tracker.up(at: .zero, at: at(7.1))
-        // Motion too old for the press that follows is a run as well.
         tracker.moved(to: .zero, dx: 1, dy: 0, at: at(10))
         XCTAssertTrue(tracker.down(at: .zero, at: at(10 + PointerTracker.settleCeiling + 1)).stationary)
         XCTAssertEqual(tracker.takeEnded().count, 1)
-        // Shutdown closes what is open.
         tracker.moved(to: .zero, dx: 1, dy: 0, at: at(30))
         tracker.closeRested(now: at(30.1), all: true)
         XCTAssertEqual(tracker.takeEnded().count, 1)
@@ -87,7 +76,6 @@ final class PointerTrackerTests: XCTestCase {
         var tracker = PointerTracker()
         tracker.moved(to: CGPoint(x: 0, y: 0), at: at(0))
         tracker.moved(to: CGPoint(x: 100, y: 0), at: at(0.2))
-        // Longer than the rest gap: the reach that matters starts here.
         tracker.moved(to: CGPoint(x: 100, y: 0), at: at(2))
         tracker.moved(to: CGPoint(x: 110, y: 0), at: at(2.1))
         let click = tracker.down(at: CGPoint(x: 110, y: 0), at: at(2.2))
@@ -103,7 +91,6 @@ final class PointerTrackerTests: XCTestCase {
         let again = tracker.down(at: CGPoint(x: 0, y: 0), at: at(0.3))
         XCTAssertTrue(again.stationary, "a double click's second press closed no reach")
 
-        // Motion long ago is not this press's aim either.
         tracker.moved(to: CGPoint(x: 5, y: 0), at: at(1))
         let late = tracker.down(at: CGPoint(x: 5, y: 0), at: at(1 + PointerTracker.settleCeiling + 1))
         XCTAssertTrue(late.stationary)
@@ -277,16 +264,12 @@ final class ClickPulsePointerTests: XCTestCase {
             return XCTFail("timed reaches are a pointing channel")
         }
         XCTAssertTrue(pointing.measured)
-        // 80 reaches at 0.3 + 0.5 + 0.2 plus 100 presses at 0.1: 90s,
-        // and not a KLM constant in it.
         XCTAssertEqual(pointing.actualSecondsPerDay, 90, accuracy: 1e-6)
         XCTAssertEqual(pointing.ratio ?? 0, 1.5, accuracy: 1e-6, "against 100 keyed acts at 0.6s")
     }
 
     func testTheMeasuredFromKeysShareSupersedesTheTripFlag() {
         var pulse = ClickPulse()
-        // Two reaches from the keys, two from an already-resting pointer;
-        // the trip flag says three by order, the measured share says half.
         _ = pulse.click(app: "brave", role: "AXLink", trip: true,
                         act: .init(travel: 0.4, settle: 0.1, homing: 0.3, path: 10, displacement: 10), at: start)
         _ = pulse.click(app: "brave", role: "AXLink", trip: true,

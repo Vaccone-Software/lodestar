@@ -1,23 +1,5 @@
 import AppKit
 
-// The pictures of the places and the doors: each a few rounded slabs of
-// Lodestar's own things, seen from a little above, in one light.
-//
-// Every slab is a face and the side that face stands on (design/04-material.md:
-// depth is a visible side). Faces are filled in the key's colour, sides a step
-// darker and engraved along their depth, each stretch of side as dark as the
-// way its edge turns from the mark's light. The one part where the hand goes
-// is orange, shaded by Mark.fill the way the mark's own faces are. A part sits
-// wholly on a face or clear of it, never across an edge, and no picture holds
-// words. Night is drawn, not tinted: with light lines on a dark ground the
-// lines carry light, so the side is engraved the other way round.
-//
-//   ./scripts/make-pictures.sh        writes packaging/places and packaging/doors
-//
-// Each picture is a 100 x 75 box (the overview's 4:3), y down; the files are
-// 768 x 576 with nothing behind the drawing. The night picture is the plain
-// name and its day twin is `-sand`, as SettingsController.picture reads them.
-
 func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
 func circle(_ c: CGPoint, _ r: CGFloat) -> CGPath { CGPath(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), transform: nil) }
 func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) -> CGPath {
@@ -42,7 +24,6 @@ func pt(_ c: CGPoint, _ r: CGFloat, _ a: CGFloat) -> CGPoint { P(c.x + r * cos(a
 func arcStroke(_ c: CGPoint, _ r: CGFloat, _ a0: CGFloat, _ a1: CGFloat, _ w: CGFloat) -> CGPath {
     strokeP(w) { p in p.move(to: pt(c, r, a0)); p.addArc(center: c, radius: r, startAngle: a0 * .pi / 180, endAngle: a1 * .pi / 180, clockwise: a1 < a0) }
 }
-/// An arrowhead: base centred on `b`, aimed at `deg`. The tip aims, so it stays sharp.
 func head(_ b: CGPoint, _ deg: CGFloat, _ len: CGFloat, _ w: CGFloat) -> CGPath {
     let d = P(cos(deg * .pi / 180), sin(deg * .pi / 180)), n = P(-d.y, d.x)
     return roundedPoly([P(b.x + d.x * len, b.y + d.y * len), P(b.x + n.x * w / 2, b.y + n.y * w / 2), P(b.x - n.x * w / 2, b.y - n.y * w / 2)], [0.6, 2, 2])
@@ -58,7 +39,6 @@ func wave(_ x0: CGFloat, _ x1: CGFloat, _ y: CGFloat, _ amp: CGFloat, _ period: 
         }
     }
 }
-/// A leaf from base to tip, fuller on one side.
 func leaf(_ b: CGPoint, _ t: CGPoint, _ w: CGFloat) -> CGPath {
     let d = P(t.x - b.x, t.y - b.y), l = hypot(d.x, d.y), n = P(-d.y / l, d.x / l)
     func at(_ f: CGFloat, _ s: CGFloat) -> CGPoint { P(b.x + d.x * f + n.x * s, b.y + d.y * f + n.y * s) }
@@ -80,11 +60,6 @@ func cut(_ a: CGPath, _ bs: [CGPath]) -> CGPath { bs.reduce(a) { $0.subtracting(
 func meet(_ a: CGPath, _ b: CGPath) -> CGPath { a.intersection(b, using: .winding) }
 func lines(_ x: CGFloat, _ ys: [CGFloat], _ ws: [CGFloat], _ w: CGFloat = 2) -> CGPath { union(zip(ys, ws).map { y, l in stroke([P(x, y), P(x + l, y)], w) }) }
 
-// MARK: - The burin
-
-/// Parallel lines across `shape` at `angle`, each swelling to `width(p)` and
-/// tapering to a point at both ends, kept `inset` clear of the contour; `bow`
-/// bends them round the form.
 func hatch(_ shape: CGPath, angle: CGFloat, spacing: CGFloat, inset: CGFloat, bow: CGFloat = 0, width: (CGPoint) -> CGFloat) -> CGPath {
     let out = CGMutablePath(), bb = shape.boundingBox.insetBy(dx: -2, dy: -2)
     let keepOut = shape.copy(strokingWithWidth: inset * 2, lineCap: .round, lineJoin: .round, miterLimit: 1)
@@ -117,25 +92,17 @@ func hatch(_ shape: CGPath, angle: CGFloat, spacing: CGFloat, inset: CGFloat, bo
     return out
 }
 
-// MARK: - Slabs
-
-/// The one viewpoint: every slab stands this far down and to the right of its face.
 let depth = P(1.8, 5.5)
 let depthAngle = atan2(depth.y, depth.x) * 180 / .pi
-/// Toward the mark's light, in the picture's plane: up and to the left.
 let towardLight = { () -> CGPoint in let l = hypot(0.55, 0.7); return P(-0.55 / l, -0.7 / l) }()
 
-/// Something drawn on a face: a solid mark, or a knock that clears the face
-/// to show what is behind it.
 struct Detail { let path: CGPath; var accent = false; var knock = false }
 func ink(_ p: CGPath) -> Detail { Detail(path: p) }
 func lit(_ p: CGPath) -> Detail { Detail(path: p, accent: true) }
 func knock(_ p: CGPath) -> Detail { Detail(path: p, knock: true) }
 
 struct Slab { let face: CGPath; var accent = false; var marks: [Detail] = []; var lift: CGFloat = 1 }
-/// A part mounted on a face stands only a little proud of it.
 func raised(_ face: CGPath, accent: Bool = true, marks: [Detail] = []) -> Slab { Slab(face: face, accent: accent, marks: marks, lift: 0.36) }
-/// Marks with no face of their own: a stem, a route.
 func loose(_ marks: [Detail]) -> Slab { Slab(face: CGMutablePath(), marks: marks) }
 
 struct Look {
@@ -149,7 +116,6 @@ let day = Look(night: false, ink: hex(0x231B16), face: hex(0xFCF8F4), side: hex(
 let night = Look(night: true, ink: hex(0xF1EBE2), face: hex(0x2E2824), side: hex(0x14110F), orange: Mark.RGB(hex: 0xFA5617))
 
 func sweep(_ face: CGPath, _ d: CGPoint) -> CGPath { union((0...14).map { k in moved(face, P(d.x * CGFloat(k) / 14, d.y * CGFloat(k) / 14)) }) }
-/// Which way the face's edge faces at a point just outside it.
 func outward(_ shape: CGPath, _ q: CGPoint) -> CGPoint {
     var n = P(0, 0)
     for i in 0..<16 {
@@ -158,8 +124,6 @@ func outward(_ shape: CGPath, _ q: CGPoint) -> CGPoint {
     }
     let l = hypot(n.x, n.y); return l > 0 ? P(n.x / l, n.y / l) : P(0, 1)
 }
-/// How heavily a point on a slab's side is engraved: walk back along the
-/// depth to the face's edge and ask which way that edge faces the light.
 func sideWeight(_ face: CGPath, _ p: CGPoint, _ d: CGPoint, night: Bool) -> CGFloat {
     var q = p
     for k in 0...14 {
@@ -171,14 +135,10 @@ func sideWeight(_ face: CGPath, _ p: CGPoint, _ d: CGPoint, night: Bool) -> CGFl
     let t = 0.3 + 0.62 * away
     return night ? 0.8 - t * 0.42 : t
 }
-/// How much shade a face takes toward its lower right.
 func faceShade(_ p: CGPoint, _ bb: CGRect) -> CGFloat {
     max(0, min(1, (p.x - bb.minX) / bb.width * 0.55 + (p.y - bb.minY) / bb.height * 0.55))
 }
 
-/// Draws slabs back to front. Every clearance is cut through to nothing, so a
-/// picture lies on whatever ground it is shown on: the page, or the slab of
-/// a place that is chosen.
 func draw(_ slabs: [Slab], look: Look, in ctx: CGContext) {
     for (k, s) in slabs.enumerated() {
         let d = P(depth.x * s.lift, depth.y * s.lift)
@@ -198,7 +158,6 @@ func draw(_ slabs: [Slab], look: Look, in ctx: CGContext) {
                                face.copy(strokingWithWidth: 1.1, lineCap: .round, lineJoin: .round, miterLimit: 1)])
             ctx.addPath(edges); ctx.setFillColor(s.accent ? rgb(Mark.fill(tone: -0.85, accent: look.orange)) : look.ink); ctx.fillPath()
         }
-        // On an orange face an orange mark would vanish, so it takes the mark's darkest orange.
         let markOrange = s.accent ? rgb(Mark.fill(tone: -0.8, accent: look.orange)) : rgb(look.orange)
         for (i, m) in s.marks.enumerated() {
             if i > 0 && !m.knock {
@@ -213,8 +172,6 @@ func draw(_ slabs: [Slab], look: Look, in ctx: CGContext) {
     }
 }
 
-// MARK: - The pictures
-
 let body: CGFloat = 8.4, part: CGFloat = 3.2
 let pictures: [(file: String, folder: String, slabs: [Slab])] = {
     let bars: [CGFloat] = [4, 9, 14, 8, 16, 11, 6, 12, 7, 3]
@@ -227,46 +184,37 @@ let pictures: [(file: String, folder: String, slabs: [Slab])] = {
     let document = rect(8, 5, 80, 60, body), front = rect(28, 20, 64, 46, body), route = rect(50, 17, 44, 36, body)
     let dots = union([circle(P(35, 34.5), 1.3), circle(P(39, 34.5), 1.3)])
     return [
-        // General: Lodestar starts with your Mac. The Mac, and the star on its screen.
         ("place-general", "places", [
             Slab(face: rect(20, 3, 60, 40, 6)),
             raised(star(P(50, 22), 4, 10, 2.8)),
             Slab(face: rect(8, 52, 84, 9, 4.5), marks: [ink(stroke([P(42, 56.5), P(58, 56.5)], 1.6))])]),
-        // Write: a page with one word marked.
         ("door-write", "doors", [Slab(face: document, marks: [
             ink(lines(16, [16, 26, 51], [62, 52, 40])), ink(lines(16, [35.5], [16])), ink(lines(37, [35.5], [22])), ink(lines(64, [35.5], [12])),
             lit(wave(36, 61, 42, 1.3, 4, 1.4))])]),
-        // Switch: two windows, the front one wearing its hint key.
         ("door-switch", "doors", [
             Slab(face: rect(4, 4, 56, 40, body), marks: [ink(lines(4, [13], [56], 1)), ink(union([circle(P(10, 8.6), 1.5), circle(P(15, 8.6), 1.5), circle(P(20, 8.6), 1.5)]))]),
             Slab(face: front, marks: [ink(lines(28, [30], [64], 1)), ink(lines(35, [40, 48, 56], [26, 20, 24]))]),
             raised(rect(66, 38, 19, 19, 5.5), marks: [knock(grow(star(P(75.5, 47.5), 4, 6.5, 1.9), 1.6)), lit(star(P(75.5, 47.5), 4, 6.5, 1.9))])]),
-        // Keep: what you copied, the newest card in front.
         ("door-keep", "doors", [
             Slab(face: rect(26, 3, 64, 38, body), marks: [ink(lines(50, [12], [30]))]),
             Slab(face: rect(8, 21, 64, 42, body), marks: [ink(lines(36, [32, 41, 50], [28, 22, 26]))]),
             raised(rect(15, 31, 15, 15, 4))]),
-        // Speak: the pill, listening.
         ("door-speak", "doors", [
             Slab(face: rect(6, 22, 86, 28, 14), marks: [ink(union(bars.enumerated().map { i, h in stroke([P(38 + CGFloat(i) * 4.8, 36 - h / 2), P(38 + CGFloat(i) * 4.8, 36 + h / 2)], 2) }))]),
             raised(circle(P(21, 36), 8))]),
-        // Operate: a key, and the pointer it moves.
         ("place-operate", "places", [
             Slab(face: rect(6, 24, 44, 42, 9), marks: [ink(stroke([P(20, 49), P(28, 40), P(36, 49)], 3))]),
             Slab(face: scaled(pointer, 0.7, 59 - 40 * 0.7, 18 - 10 * 0.7), accent: true)]),
-        // Routing: a link, sent along to the window it belongs in.
         ("place-web", "places", [
             Slab(face: rect(56, 4, 40, 28, 6.4), marks: [ink(lines(56, [12], [40], 1))]),
             Slab(face: route, marks: [lit(meet(route, rect(50, 17, 44, 9))), ink(lines(57, [33, 40], [26, 18]))]),
             Slab(face: rect(2, 28, 28, 13, 6.5), marks: [ink(circle(P(9.5, 34.5), 2.1)), ink(stroke([P(15.5, 34.5), P(23, 34.5)], 2))]),
             loose([ink(dots), ink(head(P(41.5, 34.5), 0, 5, 7))])]),
-        // Input: the keyboard in its two halves, the lode key under the thumb.
         ("place-keys", "places", [
             Slab(face: turn(rect(2, 15, 42, 34, body), P(23, 32), 6),
                  marks: [ink(turn(union([leftGrid, rect(26, 38, 12, 5.2, 1.4).copy(strokingWithWidth: 0.9, lineCap: .round, lineJoin: .round, miterLimit: 1)]), P(23, 32), 6))]),
             Slab(face: turn(rect(54, 15, 42, 34, body), P(75, 32), -6), marks: [ink(turn(moved(leftGrid, P(52, 0)), P(75, 32), -6))]),
             raised(turn(rect(57, 35.5, 18, 8, 3), P(75, 32), -6))]),
-        // Wellbeing: a sprout, growing.
         ("place-observations", "places", [
             Slab(face: rect(31, 55, 38, 14, 7)),
             Slab(face: leaf(P(48, 45), P(8, 12), 13), marks: [ink(stroke([P(46, 43), P(18, 20)], 1.2))]),
@@ -274,8 +222,6 @@ let pictures: [(file: String, folder: String, slabs: [Slab])] = {
             loose([ink(stroke([P(50, 54.5), P(50, 41)], 2.6))])]),
     ]
 }()
-
-// MARK: - Writing
 
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "packaging")
 let pixels = (w: 768, h: 576)

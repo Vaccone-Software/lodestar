@@ -2,42 +2,14 @@ import Foundation
 import Synchronization
 import XCTest
 
-/// Swift's cooperative pool, watched for the whole test run.
-///
-/// A task handed to the pool runs only when one of its threads is free, and
-/// the pool is as wide as the machine has cores: six in the virtual Mac, three
-/// or four on a hosted runner. Code that blocks a pool thread (a semaphore, a
-/// sleep, a synchronous wait inside an async function) costs nothing on a desk
-/// with ten cores and stalls every task in the process on a small one, and the
-/// test that fails is whichever happened to need the pool next, not the one
-/// that blocked it: it says only that something "never settled".
-///
-/// The pool's width is counted for each priority apart: tasks made on the
-/// main thread run among the user-initiated ones, a detached task among the
-/// default ones, and one set can be starved while another runs freely.
-///
-/// So a timer on a queue of Dispatch's own, which the pool cannot hold up,
-/// hands the pool a task that does nothing once a second at each priority.
-/// If one has not run in `patience`, the pool is starved at that priority:
-/// the process is sampled, once,
-/// while it still is, and the file says what every thread was doing. The
-/// sample lands beside the shard logs, where a failed run's results are kept
-/// (`.build/test-shards/pool-starved-<pid>.txt`), and a line in the log names
-/// the test that was running.
 enum PoolWatch {
-    /// How long a task that does nothing may wait for a thread. Long enough
-    /// that a loaded machine does not trip it, far short of the minute a
-    /// scenario waits before it gives up.
     static let patience: TimeInterval = 8
 
-    /// The priorities tasks are made at here: on the main thread, by default
-    /// and detached, and for work that can wait.
     private static let priorities: [(name: String, priority: TaskPriority)] = [
         ("user-initiated", .userInitiated), ("medium", .medium), ("utility", .utility), ("background", .background),
     ]
 
     private struct State {
-        /// When the task asked of each priority was asked, until it runs.
         var askedAt: [String: Date] = [:]
         var sampled = false
         var running = ""
@@ -57,7 +29,6 @@ enum PoolWatch {
             made.resume()
             timer = made
         }
-        // The observation centre is the main thread's.
         DispatchQueue.main.async {
             guard observer == nil else { return }
             let made = Observer()
@@ -76,8 +47,6 @@ enum PoolWatch {
                 return (asked, state.running)
             }
             if let starved { sample(priority: name, since: starved.since, test: starved.test) }
-            // Asked only when the one before has answered, so a starved pool
-            // is not handed a queue of these.
             let ask = state.withLock { state -> Bool in
                 guard state.askedAt[name] == nil else { return false }
                 state.askedAt[name] = now
@@ -113,8 +82,6 @@ enum PoolWatch {
     }
 }
 
-// A constructor in the bundle's own image, like LeakGuard's: it runs when
-// xctest loads the bundle.
 @section("__DATA,__mod_init_func")
 @used
 private let installPoolWatch: @convention(c) () -> Void = { PoolWatch.install() }

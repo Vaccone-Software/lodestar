@@ -1,42 +1,4 @@
 #!/bin/bash
-# The GitHub half of a ship: a draft release, its two artifacts, the
-# verification on every macOS the build claims, and the publish. Every
-# step can be repeated and every network call is retried, so a timeout in
-# the middle is a delay, and a ship that stopped is resumed by running
-# ship.sh again.
-#
-# It exists because 0.39.4 died uploading its zip: `gh release create`
-# made the draft, the upload timed out, and the empty draft that was left
-# made every later `gh release create` fail with "already exists". Now:
-#
-#   - The draft is made bare and looked for first: an empty draft from a
-#     stopped ship is finished, not fought. A create that errored after
-#     the server made it is found, not repeated.
-#   - Each artifact is uploaded on its own and only counts once GitHub
-#     lists it whole (name and byte size match the file). One that landed
-#     but errored is not sent again; one that half-landed is replaced.
-#   - The verification run is waited on by asking, not by holding one
-#     connection open: a blip while waiting is one missed question.
-#   - A release already published is never touched: published releases
-#     are immutable, and the answer is a version bump.
-#
-#   ./scripts/github-release.sh check   <version>
-#   ./scripts/github-release.sh ci      <version> <commit>
-#   ./scripts/github-release.sh publish <version> <notes-file> <zip> <dmg>
-#
-# `check` is what ship.sh asks before it spends minutes building. Exit
-# status: 0 fine, 1 a real problem, 2 GitHub could not be reached.
-#
-# `ci` waits for the CI run on the commit being shipped and fails unless it
-# passed. 0.44.0, 0.45.0 and 0.45.1 shipped while CI was red, because
-# nothing between the push and the publish ever read it.
-#
-# Environment: REPO (Vaccone-Software/lodestar), RELEASE_TRIES,
-# RELEASE_RETRY_DELAY (see retry.sh), RELEASE_POLL_DELAY (20 s between
-# looks at the verification), RELEASE_FIND_DELAY (2 s while the run
-# appears), RELEASE_VERIFY_SECONDS (3600), RELEASE_CI_SECONDS (1800),
-# RELEASE_TARGET (the commit the tag is made on, so the tag names the
-# source that was built and not whatever the default branch holds).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/retry.sh
@@ -60,9 +22,6 @@ case "$VERSION" in 0.*) PRERELEASE="--prerelease";; esac
 RELEASE_ID=""
 RELEASE_STATE="none"
 
-# Sets RELEASE_ID and RELEASE_STATE (none, draft or published) from the
-# newest releases, drafts included (they are only in the list, never at
-# releases/tags/). Nonzero only when GitHub could not be asked.
 lookup_release() {
     local line
     line=$(gh api "repos/$REPO/releases?per_page=30" \
@@ -130,9 +89,6 @@ for f in "$NOTES" "$ZIP" "$DMG"; do
 done
 
 REUSED=0
-# A draft for the tag, made if there is none. A create that timed out may
-# still have made the draft, so a failed create is followed by a look, not
-# by a second create.
 ensure_draft() {
     lookup_release || return 1
     if [ "$RELEASE_STATE" = none ]; then
@@ -146,7 +102,6 @@ ensure_draft() {
     fi
 }
 
-# Whether GitHub lists this file whole: the name and the byte size.
 asset_ok() {
     local listing
     listing=$(gh api "repos/$REPO/releases/$RELEASE_ID" \
@@ -154,8 +109,6 @@ asset_ok() {
     grep -qxF "$(basename "$1") $(stat -f %z "$1")" <<<"$listing"
 }
 
-# Each artifact on the draft, whole. `--clobber` replaces a half-sent one;
-# a whole one is not sent again, whatever the last error said.
 upload_assets() {
     local f
     for f in "$ZIP" "$DMG"; do
@@ -181,7 +134,6 @@ find_run() {
     [ -n "$RUN" ]
 }
 
-# Asks until the run has finished, tolerating questions that fail.
 VERIFY_RESULT=""
 wait_for_verify() {
     local deadline=$((SECONDS + VERIFY_SECONDS)) answer

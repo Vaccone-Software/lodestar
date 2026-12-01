@@ -2,39 +2,17 @@ import AppKit
 import LodestarCore
 import Stoic
 
-/// The settings window: `SettingsModel` (LodestarCore) decides what exists
-/// and what the keys mean; this draws it and translates. One keyable glass
-/// window, born centered every time. It opens on the overview: the nine
-/// places on a ring around the mark, each with its picture and one line
-/// saying what that part of Lodestar is doing. A digit opens a place from
-/// anywhere; a place is its picture and sentence on the left and its rows,
-/// grouped under headers, on the right, each wearing the letter the catalog
-/// gave it. `/` searches, escape steps back one level: a page to its place,
-/// a place to the overview, the overview to closed. Every write goes
-/// through the same pruning path ⌘K uses, and the tables' add grammars
-/// pick from ground truth wherever the machine knows the answer better.
 final class SettingsController: NSObject, NSTextFieldDelegate {
-    /// The window's keys live on the sheet: ? asks the engine for it, and
-    /// escape takes the sheet down before it closes the window.
     var dismissSheet: () -> Bool = { false }
 
     var config = Config() {
         didSet { if panel.isVisible { render() } }
     }
 
-    // Wired by the app delegate.
-    /// Write one config value at a dotted path. Returns an error, or nil.
     var apply: ((String, ConfigValue) -> String?)?
-    /// Free-table entry edits, batched into one write: removals first,
-    /// then sets, each addressed by path components — a key holding dots
-    /// (a bundle id, a route pattern) cannot ride a dotted string.
     var applyEntries: (([[String]], [([String], ConfigValue)]) -> String?)?
     var machineState: () -> SettingsModel.MachineState = { .init() }
-    /// The letters' edits, made the way ⌘K makes them: a chain removed, or
-    /// letters bound to an app. Returns a problem, or nil.
     var editLetters: ((_ remove: [String]?, _ add: (letters: [String], app: String)?) -> String?)?
-    /// The Mac's folder panel, opened at a folder: the one chosen, or nil
-    /// when it was cancelled. A seam, so a test answers in its place.
     var chooseFolder: (URL) -> URL? = { start in
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -46,39 +24,18 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         SystemEvents.activateLodestar()
         return panel.runModal() == .OK ? panel.url : nil
     }
-    /// The machine's calendars and accounts, once access is granted.
     var calendarChoices: () -> [String] = { [] }
-    /// A bundle identifier's human name and icon, for the app lists: an
-    /// app is shown as people know it, never by its identifier.
     var appDisplayName: (String) -> String? = { _ in nil }
     var appIcon: (String) -> NSImage? = { _ in nil }
-    /// The doctor's findings, rendered beside the rows that fix them.
     var problems: () -> [String] = { [] }
-    /// The boards the Keyboards page can speak for: attached right now by
-    /// the roster, plus any the config has declared keys for. Its own
-    /// closure rather than a field of the machine state, because the
-    /// machine state is memoized and this must never be.
     var attachedKeyboards: () -> [SettingsModel.Keyboard] = { [] }
-    /// The mice and apps the Mice group can speak for, ticked or heard, and
-    /// whether each is here: asked on every render and never memoized, for
-    /// the same reason.
     var heardWheels: () -> [SettingsModel.Wheel] = { [] }
-    /// The sources whose wheels are turning now, by id: their rows are lit.
     var litWheels: () -> Set<String> = { [] }
-    /// The Input place is on screen or it is not: the mice are listened for
-    /// only while it is, so that the group can list them and light the one
-    /// whose wheel turns.
     var miceShowing: (Bool) -> Void = { _ in }
-    /// Running apps, for the clipboard exclusion picker.
     var appChoices: () -> [(name: String, bundleID: String)] = { [] }
-    /// A row's verb that is not a config write: a permission's pane, a
-    /// record deleted. Wired by the app delegate.
     var perform: (String) -> Void = { _ in }
-    /// ⌘Z and ⇧⌘Z: the window's own last change, undone and made again.
     var undo: () -> Bool = { false }
     var redo: () -> Bool = { false }
-    /// A question in plain words, answered with the name of the row it
-    /// means, or nil. Apple's on-device model where macOS 26 has it.
     var ask: ((String, [SettingsModel.Section], @escaping (String?) -> Void) -> Void)?
 
     private let panel = KeyablePanel(
@@ -87,35 +44,24 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let root = NSView()
 
     private var sections: [SettingsModel.Section] = []
-    /// Where the window is and who has its keys, moved only by `send`:
-    /// every move to another place rebuilds the focus, so no list, arm,
-    /// question or edit outlives the place it was made in.
     private var nav = SettingsModel.Navigation()
     private func send(_ event: SettingsModel.NavigationEvent) {
         if case .to(let next, _) = SettingsModel.transition(from: nav, on: event) { nav = next }
     }
-    /// The place open, or the place a page returns to; nil on the overview.
     private var place: Int? { nav.place }
-    /// Where a page returns to: the place it was opened from.
     private var pageReturn: Int? {
         if case .page(_, let returnTo) = nav.location { return returnTo }
         return nil
     }
-    /// A destructive row's verb, waiting for its letter a second time.
     private var armedAction: Int? {
         if case .armed(let action) = nav.focus { return action }
         return nil
     }
-    /// The row a search landed on, and the place and page it is on: it
-    /// wears the accent's border there, and only there, until the next key
-    /// or click.
     private var landed: (place: Int?, page: String?, row: Int)?
-    /// The landed row, when it is on what is showing.
     private var landedRow: Int? {
         guard let landed, landed.place == place, landed.page == openPage else { return nil }
         return landed.row
     }
-    /// The model's answer for the query standing in the field.
     private var suggestion: SettingsModel.Hit?
     private var asking: Bool { nav.asking }
     private var layer: SettingsModel.Layer { nav.layer }
@@ -123,15 +69,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private var rowViews: [Int: NSView] = [:]
     private var fields: [Int: NSTextField] = [:]
     private var popups: [Int: NSPopUpButton] = [:]
-    /// The switches, kept across renders by their config path. A render
-    /// rebuilds every control, and a switch rebuilt mid-slide arrived at
-    /// rest before the eye saw it move; the same view survives instead,
-    /// and only its state is told.
     private var switches: [String: AccentSwitch] = [:]
     private var recycledSwitches: [String: AccentSwitch] = [:]
-    /// Every editable field on screen, for first-responder tracking: a
-    /// field entered by mouse must enter the editing layer exactly as one
-    /// entered by letter does, or arrows die in it.
     private var editableFields: [NSTextField] = []
     private var searchField: NSTextField?
     private var hits: [SettingsModel.Hit] = []
@@ -139,30 +78,19 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private var hitsStack: NSStackView?
     private var highlightRow: Int?
     private var placeViews: [NSView] = []
-    /// The add-bars' live inputs, keyed by table kind.
     private var addInputs: [String: NSControl] = [:]
-    /// The bars themselves, so focus anywhere inside one reads as editing.
     private var addBars: [NSView] = []
-    /// The entry rendered as inline fields instead of text. Its add bar
-    /// is editing it: Add then replaces it, which is what lets a rename be
-    /// one gesture.
     private var inlineEdit: (kind: SettingsModel.TableKind, key: String)? {
         if case .inline(let kind, let key) = nav.focus { return (kind, key) }
         return nil
     }
-    /// The entry of `kind` its add bar is editing, if one is.
     private func editing(_ kind: SettingsModel.TableKind) -> String? {
         inlineEdit.flatMap { $0.kind == kind ? $0.key : nil }
     }
-    /// Keyboard focus within a list: (pane row, entry index).
     private var listFocus: (row: Int, entry: Int)? {
         if case .list(let row, let entry) = nav.focus { return (row, entry) }
         return nil
     }
-    /// A search landing armed this row: return activates it, and only where
-    /// it was armed. The arm names the place and page it was made in and the
-    /// row by index and config path, so a hand that has moved on, or rows a
-    /// render has changed, leave nothing for return to work.
     private struct ArmedRow: Equatable {
         var place: Int?
         var page: String?
@@ -170,68 +98,38 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         var path: String
     }
     private var armedRow: ArmedRow?
-    /// The add bars' profile choosers, the browser then its profiles, so a
-    /// selection resolves to its reference.
     private var profilePairs: [String: ProfilePair] = [:]
     private var lastRenderedPane: Int? = -1
-    /// The pages behind the panes, rebuilt with them; the one open, by
-    /// name, or nil while a pane is showing; and what the window has
-    /// chosen on it, which the config does not own.
     private var pages: [SettingsModel.Section] = []
     private var openPage: String? { nav.page }
     private var selectedKeyboard: String?
     private var lastRenderedPage: String?
-    /// The Keyboards page's and the Input place's watch: the rule in
-    /// `KeyboardWatch`, and the turns that feed it while either stands.
     private var deviceWatch = KeyboardWatch()
     private var deviceTurns: Timer?
     private var miceAreShowing = false
-    /// The sources the Mice group lists, for the name a ticked one is kept under.
     private var wheelEntries: [SettingsModel.WheelEntry] = []
-    /// The config paths of the rows lit as this render was made.
     private var lit: Set<String> = []
 
-    /// What the pane column is showing: the open page, or the pane the
-    /// rail has lit. Every handler that reads a row by index reads it
-    /// from here, never from `sections[pane]` directly.
     private var current: SettingsModel.Section {
         openPage.flatMap { name in pages.first { $0.name == name } } ?? sections[place ?? 0]
     }
-    /// See render(): the doctor's findings and the machine probes, memoized
-    /// for one second so per-keystroke renders stop re-reading the disk.
     private var doctorCache: (machine: SettingsModel.MachineState,
                               problems: [String], at: AnyClock.Instant)?
     private weak var paneScroll: NSScrollView?
-    /// The wrapping sentences of the page being built, each told the room its
-    /// track gives it once the page is laid out: no width is computed for them.
     private var inTrack: [NSTextField] = []
 
     private static let width: CGFloat = 1000
     private static let height: CGFloat = 680
-    /// The room's margin, and what is left inside it.
     private static let margin = Grid.margin
     private static let contentWidth = width - margin * 2
     private static let contentHeight = height - margin * 2
-    /// The place's own column: its picture, name and sentence.
     private static let leftColumn: CGFloat = 224
-    /// The place's picture on its page, and a place's on the overview.
     private static let pageCard = NSSize(width: leftColumn, height: 176)
     private static let pagePicture = NSSize(width: 192, height: 144)
     private static let placePicture = NSSize(width: 120, height: 90)
-    /// Every place is the same tile, and its slab when the pointer is on it is
-    /// the same size for all nine: as wide as the longest line under a name
-    /// and its margins, so no place is a bigger target than another.
     private static let placeTile = NSSize(width: 180, height: 136)
-    /// How far a place's slab reaches past its tile, above and below.
     private static let placeSlabReach: CGFloat = Grid.tight * 2
-    /// The ring the nine places stand on, around the mark. The closest
-    /// neighbours are the pairs either side of the horizontal (Write and
-    /// Switch, Input and Wellbeing), ry·(sin 50° − sin 10°) apart: at 242 that
-    /// is 143, room for a place's slab without touching the line above it.
-    /// Any taller and the top and bottom places leave the field; the tile's
-    /// width is what lets it be 370 wide.
     private static let ring = NSSize(width: 370, height: 242)
-    /// The most a readout's value takes before it wraps.
     private static let readoutWidth: CGFloat = 224
 
     override init() {
@@ -242,13 +140,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.isReleasedWhenClosed = false
         panel.isMovable = true
         panel.isMovableByWindowBackground = true
-        // Settings is a room, not a bar: it may activate the app, which is
-        // what lets popup menus track their clicks. The bars stay
-        // nonactivating; this one window trades that for working controls.
+        // Activating panel: popup menus do not track clicks in a nonactivating panel.
         panel.styleMask.remove(.nonactivatingPanel)
         panel.autorecalculatesKeyViewLoop = true
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
-        // A room floats like every other object, on its own drawn shadow.
         SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius)
         _ = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
         panel.onKeyDown = { [weak self] event in
@@ -259,8 +154,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     var isVisible: Bool { panel.isVisible }
 
-    /// Clicking back into settings after visiting another app must take
-    /// focus again, or hover and keys both die quietly.
     private var clickMonitor: Any?
 
     private func watchClicks() {
@@ -268,7 +161,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) {
             [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            // A click moves on from a landing, as a key does.
             self.clearLanding()
             guard !self.panel.isKeyWindow else { return event }
             SystemEvents.activateLodestar()
@@ -282,7 +174,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         clickMonitor = nil
     }
 
-    /// `lode ,`: the place for whatever is in front, or the overview.
     func toggle(place name: String? = nil) {
         if isVisible { close(); return }
         open(place: name.flatMap { SettingsModel.placeIndex($0) })
@@ -291,8 +182,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     func open(atPane index: Int) { open(place: index) }
 
     func open(place index: Int? = nil) {
-        // Nothing survives from the last visit: a window that opens into
-        // a stale editor is a window that lies.
         send(.open(place: index.map { max(0, min($0, SettingsModel.paneKeys.count - 1)) }))
         highlightRow = nil
         armedRow = nil
@@ -304,9 +193,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         SystemEvents.activateLodestar()
         watchClicks()
         panel.makeKeyAndOrderFront(nil)
-        // AppKit hands focus to the first field in the key loop, which
-        // would swallow the row letters. Browsing owns the keys until a
-        // letter or a click asks for a field.
         panel.makeFirstResponder(nil)
     }
 
@@ -316,24 +202,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.orderOut(nil)
     }
 
-    // MARK: - The device lists' watch
-
-    /// The Input place is the one on screen, not a page of it: where the Mice
-    /// group is drawn, and so where the mice are listened for.
     private var miceOnScreen: Bool {
         openPage == nil && place != nil && place == SettingsModel.placeIndex("Input")
     }
 
-    /// The devices what is on screen is drawn from, each with whether it is
-    /// here; nil when it shows none.
     private func watchedDevices() -> [String]? {
         if openPage == SettingsModel.keyboardsPage { return attachedKeyboards().map(\.id) }
         return miceOnScreen ? heardWheels().map { "\($0.id) \($0.present)" }.sorted() : nil
     }
 
-    /// Start or stop the watch to match what the window is showing.
-    /// Called at the end of every render, so opening a device list starts
-    /// it and leaving it — or the window — ends it.
     private func updateDeviceWatch() {
         setMiceShowing(miceOnScreen)
         guard let ids = watchedDevices() else {
@@ -347,9 +224,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// One turn. The window's own going is not checked: the panel is
-    /// borderless and every way out of it — escape, the menu item, a
-    /// click outside — is `close`, which stops the watch itself.
     private func deviceWatchTick() {
         guard let ids = watchedDevices() else {
             stopDeviceWatch()
@@ -371,21 +245,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         miceShowing(on)
     }
 
-    // MARK: - Keys: three layers, escape pops one
-
-    /// Which field the window's field editor is serving right now. The
-    /// stored layer cannot answer this: a field entered by mouse never
-    /// announced itself, and escape then closed the window instead of
-    /// unfocusing — found by the first person who clicked into one.
     private func activeField() -> NSTextField? {
         guard let editor = panel.firstResponder as? NSTextView,
               let field = editor.delegate as? NSTextField else { return nil }
         return field
     }
 
-    /// Focus is inside an add bar or inline editor when the first
-    /// responder is one of its controls or their field editors — the
-    /// state where tab must walk the bar rather than feed the page.
     private func inEditingContext() -> Bool {
         if let field = activeField(), field !== searchField { return true }
         guard let responder = panel.firstResponder as? NSView else { return false }
@@ -394,35 +259,22 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return addBars.contains { responder.isDescendant(of: $0) }
     }
 
-    /// Shift as it arrived with the key being handled, for the branches
-    /// below the responder checks that see only the key's name.
     private var shiftHeld = false
 
     private func handle(key: String, event: NSEvent) -> Bool {
-        // The landing border stands until the next key, wherever that key
-        // goes: the row's own field took the keys after a landing on a
-        // number or text, and the border used to outlive it. Return works
-        // the landed row and moves on after.
         if key != "return" { clearLanding() }
         if event.modifierFlags.contains(.command) {
-            // ⌘Z in a field is the field's; on the page it is the window's.
             guard key == "z", !inEditingContext(), layer != .searching else { return false }
             if event.modifierFlags.contains(.shift) { _ = redo() } else if !undo() { NSSound.beep() }
             return true
         }
         shiftHeld = event.modifierFlags.contains(.shift)
-        // A popup or button holding key focus owns the keys that operate
-        // it: space and return press, arrows choose, tab moves on, escape
-        // hands the keys back. One inside an add bar owns letters too —
-        // jumping the page mid-add would throw the half-typed entry away.
         if let control = panel.firstResponder as? NSControl,
            control.window === panel, !(control is NSTextField) {
             let inBar = addBars.contains { control.isDescendant(of: $0) }
             switch key {
             case "space", "return":
-                // Pressed here rather than left to AppKit: a focused
-                // button takes space but not return on its own, and the
-                // two must not behave differently.
+                // A focused NSButton takes space but not return on its own, so press it here for both.
                 control.performClick(nil)
                 return true
             case "up", "down", "left", "right", "tab":
@@ -445,9 +297,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 render()
                 return true
             }
-            return false // the bar owns typing, tab, and space
+            return false
         }
-        if key == "tab" { return false } // let AppKit start the key loop
+        if key == "tab" { return false }
         switch layer {
         case .browsing:
             return browsingKey(key)
@@ -461,8 +313,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func browsingKey(_ key: String) -> Bool {
         if listFocus != nil { return listKey(key) }
-        // A destructive verb asks twice: its own letter again performs it,
-        // any other key lets it go. No timer: the ask stands until answered.
         if let armed = armedAction {
             send(.browse)
             if place != nil || openPage != nil, current.rows.indices.contains(armed),
@@ -528,16 +378,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.makeFirstResponder(nil)
     }
 
-    /// A digit is a place's address, everywhere but inside a field.
     private func paneAddress(_ key: String) -> Int? {
         SettingsModel.pane(forKey: key, count: sections.count)
     }
 
-    /// Inside a list: arrows select, return edits, delete removes, a is
-    /// the add line, escape steps back out.
     private func listKey(_ key: String) -> Bool {
-        // A render may have changed the rows under the list (a write, a
-        // reload): a row that is no longer a table lets the keys go.
         guard let focus = listFocus, current.rows.indices.contains(focus.row),
               case .table(let kind, let entries) = current.rows[focus.row].control
         else { send(.browse); return true }
@@ -558,20 +403,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
         case "delete":
             guard entries.indices.contains(focus.entry) else { break }
-            // Focus settles before the remove: the write renders, and the
-            // render must already know where the selection lands.
             send(entries.count <= 1 ? .browse : .moveList(entry: max(0, focus.entry - 1)))
             removeEntry(kind: kind, key: entries[focus.entry].key)
         case "a":
             send(.browse)
-            // Repaint before the field takes over: without it the row
-            // keeps its focus tint and the window shows two focuses.
             render()
             if let input = addInputs[addKey(kind)] {
                 panel.makeFirstResponder(input)
             }
         default:
-            // A digit is a place's address everywhere, list mode included.
             if let index = paneAddress(key) { go(to: index) }
         }
         return true
@@ -610,16 +450,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// The model's pick first, then the plain matches, twelve in all.
     private var shownHits: [SettingsModel.Hit] {
         var list = hits
         if let suggestion { list.removeAll { $0 == suggestion }; list.insert(suggestion, at: 0) }
         return Array(list.prefix(12))
     }
 
-    /// Go to a hit's place and light its row: the accent's border, drawn
-    /// once, standing until the next key. Return then does what the row's
-    /// letter would.
     private func land(on hit: SettingsModel.Hit) {
         send(.land(place: hit.section))
         suggestion = nil
@@ -627,8 +463,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         landed = (hit.section, nil, hit.row)
         render()
     }
-
-    // MARK: - Field focus
 
     func controlTextDidChange(_ notification: Notification) {
         guard layer == .searching, let field = searchField,
@@ -638,8 +472,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         hitSelection = 0
         suggestion = nil
         renderHits()
-        // A question in words, not a name: Apple's model reads it against
-        // every row and answers with the row it means.
         let words = query.split(separator: " ").count
         guard words >= 3, let ask else { return }
         send(.ask)
@@ -655,8 +487,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    // MARK: - Activation and writes
-
     private func activate(row index: Int) {
         guard current.rows.indices.contains(index) else { return }
         let row = current.rows[index]
@@ -665,9 +495,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .toggle(let value):
             toggle(row, to: !value)
         case .choice:
-            // Open, never cycle: cycling wrote values that skipped the
-            // path where tokens resolve, and a menu is what a person
-            // expects a letter to summon anyway.
             popups[index]?.performClick(nil)
         case .number, .text:
             if let field = fields[index] {
@@ -698,10 +525,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// Return is the only commit. A field left any other way — tab,
-    /// click, teardown — writes nothing, which is what makes tab safe to
-    /// walk a bar with: the first draft fired the field's action on every
-    /// end of editing, so tabbing out of a half-typed link *added* it.
     func control(_ control: NSControl, textView: NSTextView,
                  doCommandBy commandSelector: Selector) -> Bool {
         guard commandSelector == #selector(NSResponder.insertNewline(_:)),
@@ -710,9 +533,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return true
     }
 
-    /// A row field abandoned without return snaps back to what the config
-    /// says, so what the window shows is never a value that was not
-    /// written. Bar fields keep their text — tab walks a bar mid-thought.
     func controlTextDidEndEditing(_ notification: Notification) {
         guard let field = notification.object as? NSTextField,
               field !== searchField,
@@ -729,12 +549,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// Resolved by the config path stamped on the field, never by index:
-    /// end-editing fires during pane switches and re-renders, when any
-    /// index into the current pane is a lie — found by a crash log.
     private func commit(_ field: NSTextField) {
         if let id = field.identifier?.rawValue, id.hasPrefix("bar|") {
-            // Return inside an add bar means Add: type, tab, type, return.
             performAdd(String(id.dropFirst(4)))
             return
         }
@@ -754,9 +570,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         send(.browse)
     }
 
-    /// A switch written. A source in the Mice group is ticked by
-    /// being an entry of its table, under the name it is listed by, and
-    /// unticked by the entry's absence.
     private func toggle(_ row: SettingsModel.Row, to on: Bool) {
         guard let id = wheelID(of: row.path) else { return write(row.path, .bool(on)) }
         guard on else { return writeEntries(remove: [wheelPath(id)]) }
@@ -764,8 +577,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         writeEntries(set: [(wheelPath(id), .string(name))])
     }
 
-    /// The id a Mice row's path ends in. An app's holds dots, so
-    /// it is cut off the table's path and never split.
     private func wheelID(of path: String) -> String? {
         let table = SettingsModel.wheelsPath + "."
         return path.hasPrefix(table) ? String(path.dropFirst(table.count)) : nil
@@ -810,8 +621,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         render()
     }
 
-    /// The folder panel, opened where the row's folder is; the choice is
-    /// written with the home folder as `~`, as the file has always said it.
     private func chooseFolder(for path: String, from value: String) {
         let start = URL(fileURLWithPath: (value as NSString).expandingTildeInPath, isDirectory: true)
         guard let chosen = chooseFolder(start) else { return }
@@ -832,24 +641,17 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         write(parts[1], .string(parts[2]))
     }
 
-    /// Back to the default, read from the same tree the dot compares
-    /// against — resetting is a write like any other.
     @objc private func resetPressed(_ sender: NSButton) {
         guard let dotted = sender.identifier?.rawValue, !dotted.isEmpty else { return }
         let path = dotted.split(separator: ".").map(String.init)
-        // A declared key placement has no default to write back to:
-        // standard is the line's absence.
         if dotted.hasPrefix("health.keyboards.") {
             writeEntries(remove: [path])
             return
         }
-        // A fact about you is sealed with the health record, not a config
-        // line: resetting it is the field left empty.
         if Person.paths.contains(dotted) {
             write(dotted, .string(""))
             return
         }
-        // A key with no default: resetting it is the line's absence.
         guard let value = ConfigFile.defaultTree.value(at: path) else {
             writeEntries(remove: [path])
             return
@@ -863,7 +665,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if case .toggle(let value) = row.control, !row.dimmed {
             toggle(row, to: !value)
         } else {
-            render() // a dimmed switch snaps back
+            render()
         }
     }
 
@@ -872,13 +674,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let row = current.rows[index]
         guard case .choice(let options, _, _) = row.control,
               options.indices.contains(sender.indexOfSelectedItem) else { return }
-        // Every option is the value the config stores — a mode word, or a
-        // profile reference like brave:Xonar.
         let chosen = options[sender.indexOfSelectedItem]
         if row.path.hasPrefix("health.keyboards.") {
-            // A key's placement is one entry of a free table: standard
-            // is the entry's absence, so choosing it removes the line
-            // rather than writing an empty one.
             let path = row.path.split(separator: ".").map(String.init)
             if chosen.isEmpty {
                 writeEntries(remove: [path])
@@ -887,9 +684,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             return
         }
-        // Not set, for a key with no default, removes the line rather
-        // than writing an empty string the schema refuses. A fact about
-        // you is not a line at all, and empty is how it is cleared.
         if chosen.isEmpty, !Person.paths.contains(row.path), ConfigFile.defaultTree.value(at: row.path.split(separator: ".").map(String.init)) == nil {
             writeEntries(remove: [row.path.split(separator: ".").map(String.init)])
             return
@@ -919,8 +713,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.makeFirstResponder(nil)
     }
 
-    /// A page opens from the place it was reached from, and escape
-    /// returns there: Words is one page, behind both Write and Speak.
     private func open(page name: String) {
         guard let page = pages.first(where: { $0.name == name }) else { return }
         send(.openPage(name, returnTo: place ?? page.parent.flatMap { parent in sections.firstIndex { $0.name == parent } }))
@@ -934,12 +726,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         rowViews.first { control.isDescendant(of: $0.value) }?.key
     }
 
-    // MARK: - Table edits (one entry at its own path, never the whole table)
-
-    /// Rewriting a table whole from the parsed config silently erased any
-    /// sibling the loader had rejected — a link the doctor flagged as
-    /// fixable vanished when its neighbor was edited. Every edit now
-    /// touches only the entry it names.
     private func entryPath(_ kind: SettingsModel.TableKind, _ key: String) -> [String] {
         switch kind {
         case .links: return ["web", "links", key]
@@ -964,8 +750,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func removeEntry(kind: SettingsModel.TableKind, key: String) {
         if kind == .letters {
-            // A chain may be written nested or as one key; the graph's own
-            // editor finds whichever spelling the file has.
             if let problem = editLetters?(key.split(separator: " ").map(String.init), nil) {
                 Log.error("settings", ["write": "letters", "problem": problem])
             }
@@ -974,10 +758,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         writeEntries(remove: [entryPath(kind, key)])
     }
 
-    /// Always the table form: the schema declares a link as a section
-    /// with keys, and the editor once wrote bare strings that the loader
-    /// dropped and the doctor flagged — a problem this window created and
-    /// could not fix.
     private func linkValue(url: String, profile: String?) -> ConfigValue {
         var table: [String: ConfigValue] = ["url": .string(url)]
         if let profile, !profile.isEmpty {
@@ -987,19 +767,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return .table(table)
     }
 
-    /// A reference as the file writes it, wearing the browser's own casing.
     private func reference(_ key: String) -> String {
         config.browserProfiles[key]?.reference ?? key
     }
 
-    // MARK: - Drawing
-
-    /// Re-entrancy latch. Tearing down a focused field ends its editing,
-    /// and anything that fires from there — a write, a config reload —
-    /// can ask for another render while this one is mid-surgery. The
-    /// second request runs after, whole, instead of interleaving two
-    /// view trees into the window: the interleaving is exactly what once
-    /// left a frozen copy of the pane floating over the live one.
+    // Removing a focused field ends its editing, which can ask for another render mid-render; latch it.
     private var inRender = false
     private var renderQueued = false
 
@@ -1016,17 +788,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 DispatchQueue.main.async { [weak self] in self?.render() }
             }
         }
-        // A landing belongs to the place it was found in: leaving ends it.
         if let landed, landed.place != place || landed.page != openPage { self.landed = nil }
         let keepScroll = lastRenderedPane == place && lastRenderedPage == openPage
         let offset = paneScroll?.contentView.bounds.origin
         lastRenderedPane = place
         lastRenderedPage = openPage
-        // The doctor and the machine probes hit disk and LaunchServices;
-        // render runs per keystroke while the window is up. A one-second
-        // memo keeps them fresh at human speed and off the key path — a
-        // commit reloads the config, which pushes fresh state through the
-        // next render anyway.
         let now = Ambient.current.clock.now
         var machine: SettingsModel.MachineState
         let findings: [String]
@@ -1037,18 +803,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             findings = problems()
             doctorCache = (machine, findings, now)
         }
-        // The probe above is memoized because it hits disk and
-        // LaunchServices and this runs per keystroke. The device list is
-        // not, ever: it is a registry read, it is what the Keyboards page
-        // is *about*, and a memo of it is how that page came to name a
-        // keyboard that had been unpaired for hours while the one in the
-        // hands was missing. Read here, outside the memo, so that opening
-        // the page — which renders — cannot draw a stale one.
         machine.keyboards = attachedKeyboards()
         machine.wheels = heardWheels()
         wheelEntries = SettingsModel.wheelSources(config: config, machine: machine)
-        // A wheel turning lights its row with the border a search landing
-        // wears, and only where the group is on screen.
         lit = miceOnScreen ? Set(litWheels().map { "\(SettingsModel.wheelsPath).\($0)" }) : []
         sections = SettingsModel.catalog(config: config, machine: machine,
                                          problems: findings)
@@ -1056,8 +813,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                                     view: SettingsModel.ViewState(selectedKeyboard: selectedKeyboard))
         recycledSwitches = switches
         switches = [:]
-        // End any editing before the views under it go away — a field
-        // editor serving a removed field is how ghost text gets drawn.
+        // End editing before removing views, or the field editor keeps drawing ghost text.
         if let responder = panel.firstResponder as? NSView,
            responder !== root, responder.isDescendant(of: root) {
             panel.makeFirstResponder(nil)
@@ -1094,8 +850,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             content.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.margin),
             content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.margin),
         ])
-        // A sentence that shares a row with a control wraps in the room the
-        // control leaves: laid out once to find it, then told it.
         root.layoutSubtreeIfNeeded()
         for field in inTrack where field.frame.width > 0 { field.preferredMaxLayoutWidth = field.frame.width }
         root.layoutSubtreeIfNeeded()
@@ -1104,10 +858,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             paneScroll.reflectScrolledClipView(paneScroll.contentView)
         }
         updateDeviceWatch()
-        // A reload mid-search rebuilt the field; typing must not die with
-        // the old one. The hits die with it, though: results standing for
-        // a query the empty field no longer shows would be an answer with
-        // no question.
         if layer == .searching, let searchField {
             if searchField.stringValue.isEmpty, !hits.isEmpty {
                 hits = []
@@ -1117,11 +867,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// A choice, behaving as the system's popup does (keys, tabbing, the
-    /// tokens the rows store) and drawn as Lodestar's: a key, a face on a
-    /// side, and a menu whose rows stand up like the bars' rows with the
-    /// accent's dot on the current one, rather than the system's bezel and
-    /// a highlight in the Mac's accent.
     private final class KeyPopUp: NSPopUpButton, NSMenuDelegate, CeramicDepth {
         private let standing = Standing(rest: Ceramic.Side.control, drawsBody: true)
         private var pressing = false { didSet { tint() } }
@@ -1129,8 +874,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         var depth: Ceramic.Depth { .standsUp(side: standing.side) }
         var drawnSide: CGFloat { standing.visibleSide }
 
-        /// The popup's chevron is drawn here, so its words can stand 12 from
-        /// the border and the chevron 8 from the words.
         private let chevron = NSImageView()
         private static let chevronImage: NSImage? = NSImage.glyph(.choose, size: BarTheme.glyph) { BarTheme.secondaryColor }
 
@@ -1156,14 +899,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             standing.fit(bounds, radius: BarTheme.controlRadius, flipped: isFlipped)
         }
 
-        /// Pressed while its menu is held open: the face goes down onto its side.
         override func highlight(_ flag: Bool) {
             super.highlight(flag)
             pressing = flag
             needsLayout = true
         }
 
-        /// The words are drawn on the face, wherever the face stands.
         override func draw(_ dirtyRect: NSRect) {
             standing.drawBody()
             NSGraphicsContext.current?.cgContext.saveGState()
@@ -1198,14 +939,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             ink()
         }
 
-        /// A choice that waits on another keeps its value, drawn in the quiet ink.
         var quiet = false { didSet { if quiet != oldValue { ink() } } }
 
-        /// The popup draws its chosen title in the system's control text
-        /// colour; each item names its own, in the ink and the popup's font.
         private func ink() {
             for item in itemArray where !item.isSeparatorItem {
-                // A choice that cannot be taken is quiet, whatever the row is.
                 let color = quiet || !item.isEnabled ? BarTheme.secondaryColor : BarTheme.ink
                 item.attributedTitle = NSAttributedString(
                     string: item.title, attributes: BarTheme.attributes(typeStyle?.role ?? .control, color: color))
@@ -1233,8 +970,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
         }
 
-        /// The menu's choice moves with the pointer and the arrow keys alike:
-        /// the slab is on the row it has highlighted, and on no other.
         func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
             for other in menu.items {
                 (other.view as? ChoiceMenuItemView)?.choose(other === item)
@@ -1242,8 +977,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// A popup's words stand `wordPadding` from its border, and end a chevron
-    /// and its gap before the other side.
     private final class KeyPopUpCell: NSPopUpButtonCell {
         override func titleRect(forBounds rect: NSRect) -> NSRect {
             var title = super.titleRect(forBounds: rect)
@@ -1255,7 +988,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private final class HandStack: NSStackView {
-        /// Told when the pointer comes onto the stack and leaves it.
         var onHover: ((Bool) -> Void)?
         private var tracking: NSTrackingArea?
 
@@ -1277,22 +1009,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
 
-    /// A search result: a row that can be clicked.
     private final class HitRow: ListRow {
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .pointingHand)
         }
     }
 
-    // MARK: - The overview
-
-    /// The places on a ring around the mark: each its picture, its
-    /// digit and name, and one line saying what it is doing. A place that
-    /// needs the person wears a dot beside its name; nothing points.
     private func buildOverview() -> NSView {
         let field = FlippedView()
         let width = Self.contentWidth, height = Self.contentHeight
-        // Sized so neighbours never touch, even with one of them raised (see `ring`).
         let center = NSPoint(x: width / 2, y: height / 2 - Grid.part)
         let rx = Self.ring.width, ry = Self.ring.height
 
@@ -1310,9 +1035,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             let angle = (-90 + 360 / CGFloat(sections.count) * CGFloat(index)) * .pi / 180
             let point = NSPoint(x: center.x + rx * cos(angle), y: center.y + ry * sin(angle))
             let tile = buildPlaceTile(section, index: index)
-            // The picture sits on the ring; its name and line hang below.
-            // As tall as what it holds, so the line under the name keeps its
-            // descenders (a g, a y) inside the tile rather than cut at its foot.
             tile.frame = NSRect(x: point.x - Self.placeTile.width / 2, y: point.y - Self.placePicture.height / 2,
                                 width: Self.placeTile.width, height: max(Self.placeTile.height, tile.fittingSize.height.rounded(.up)))
             field.addSubview(tile)
@@ -1323,7 +1045,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         title.sizeToFit()
         title.frame.origin = .zero
         field.addSubview(title)
-        // The room's ways are its keys, drawn as every footer draws them.
         let searchRow = Keycaps.line([
             .init(["/"], "Search", action: { [weak self] in self?.searchPressed() }),
         ])
@@ -1363,8 +1084,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         tile.setAccessibilityRole(.button)
         tile.setAccessibilityLabel("\(section.name), \(section.status)\(section.attention ? ", needs attention" : "")")
         tile.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(placeClicked(_:))))
-        // The place the pointer is on is the slab, the window's one way of
-        // saying chosen, and is drawn in the other look on it.
         tile.onHover = { [weak self, weak tile] inside in
             guard let self, let tile else { return }
             self.hoveredPlace?.removeFromSuperview()
@@ -1377,11 +1096,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return tile
     }
 
-    /// The place slab rises into place (design/05-motion.md, allowed to
-    /// move): it is already where it ends, and the motion is a picture of
-    /// getting there, a little smaller and lower to full size on the one
-    /// curve. Nothing fades; it leaves at once; under Reduce Motion it is
-    /// simply there.
     private static func rise(_ step: NSView, in tile: NSView) {
         guard !Motion.reduced else { return }
         tile.layoutSubtreeIfNeeded()
@@ -1398,11 +1112,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         layer.add(rise, forKey: "rise")
     }
 
-    // MARK: - A place
-
-    /// The door page: the place's picture, name and sentence on the left;
-    /// its rows on the right, a header above every group and each group
-    /// in one card.
     private func buildPlacePage() -> NSView {
         let section = current
         let columns = NSStackView()
@@ -1422,14 +1131,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             if groups.last?.name == name { groups[groups.count - 1].rows.append(index) }
             else { groups.append((name, [index])) }
         }
-        // The scroll view takes what the left column and the gap leave; the
-        // cards stand a step inside it, so a landing's reach is never cut.
         let scrollWidth = Self.contentWidth - Self.leftColumn - Grid.column
         let cardWidth = scrollWidth - Grid.close * 2
-        // The cards' rows are a pane's rows: a step in from the card, and
-        // their words a step in from the row.
         let rowsWidth = cardWidth - BarTheme.paneInset * 2
-        // The letters of this place are one column, as wide as its widest.
         let letters = section.rows.compactMap(\.letter)
         let letterWidth = letters.map { Key.width(of: $0) }.max() ?? 0
         for group in groups {
@@ -1460,7 +1164,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 let row = section.rows[index]
                 if let letter = row.letter { labeled[letter] = index }
                 let line = buildRow(row, index: index, width: rowsWidth, letterWidth: letterWidth)
-                // The row's own container, which a landing rises behind.
                 let view = NSView()
                 view.translatesAutoresizingMaskIntoConstraints = false
                 view.addSubview(line)
@@ -1480,16 +1183,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                     let control = row.control
                     switch control {
                     case .number, .text:
-                        // Focus waits for the field to be in the window,
-                        // which it is once this render has finished.
                         DispatchQueue.main.async { [weak self] in
                             guard let self, let field = self.fields[index] else { return }
                             self.panel.makeFirstResponder(field)
                         }
                     case .toggle, .choice, .folder:
-                        // The arm is state, not focus: set now, so the
-                        // return that works it never depends on the main
-                        // queue having had its turn first.
                         armedRow = ArmedRow(place: place, page: openPage, row: index, path: row.path)
                     default:
                         break
@@ -1508,14 +1206,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         scroll.documentView = FlippedView.wrapping(list, width: scrollWidth)
         scroll.widthAnchor.constraint(equalToConstant: scrollWidth).isActive = true
         scroll.heightAnchor.constraint(equalToConstant: Self.contentHeight).isActive = true
-        // A long place fades into the window's foot rather than being cut
-        // by it: the last few points go soft, and scrolling brings them up.
         scroll.wantsLayer = true
         let fade = CAGradientLayer()
         let height = Self.contentHeight, soft = Grid.margin
         fade.frame = CGRect(x: 0, y: 0, width: scrollWidth, height: height)
-        // The scroll view's layer is flipped: location 0 is the top.
-        // A mask: only its alpha is read.
         fade.colors = [BarTheme.lightest.cgColor, BarTheme.lightest.cgColor, NSColor.clear.cgColor]
         fade.locations = [0, NSNumber(value: Double(1 - soft / height)), 1]
         scroll.layer?.mask = fade
@@ -1543,8 +1237,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         column.addArrangedSubview(backRow)
         column.setCustomSpacing(Grid.section, after: backRow)
 
-        // The place's picture stands on the column as it does on the
-        // overview: slabs on their own sides, never set in a box.
         let card = NSView()
         card.translatesAutoresizingMaskIntoConstraints = false
         card.widthAnchor.constraint(equalToConstant: Self.leftColumn).isActive = true
@@ -1592,19 +1284,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return column
     }
 
-    /// One setting: its letter, its title with whatever follows it, and its
-    /// control. The leading letter, the title and the trailing parts stand
-    /// on the centre of the title's first line, however many lines of
-    /// detail follow, so a row that grows grows downward and nothing slides
-    /// to its middle. Laid out by constraints, not a stack: a stack centres
-    /// every part on the whole row.
     private func buildRow(_ row: SettingsModel.Row, index: Int, width: CGFloat, letterWidth: CGFloat) -> NSView {
         let line = NSView()
         line.translatesAutoresizingMaskIntoConstraints = false
         line.widthAnchor.constraint(equalToConstant: width).isActive = true
-        // A row that cannot act now is quiet, never faded (design/13-row.md):
-        // its title and detail in the quiet ink, its keys quiet, its control
-        // keeping its value in the quiet ink. Nothing is drawn translucent.
         let quiet = row.dimmed
         let padding = Grid.part
 
@@ -1619,7 +1302,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         titleRow.spacing = Grid.close
         let title = label(row.title, role: .label, color: quiet ? BarTheme.secondaryColor : BarTheme.ink)
         titleRow.addArrangedSubview(title)
-        // The title's own keys are one sequence, 4 apart, 8 after the title.
         if !row.keycaps.isEmpty { titleRow.addArrangedSubview(KeyStrokes(row.keycaps, quiet: quiet)) }
         text.addArrangedSubview(titleRow)
         let armed = armedAction == index
@@ -1645,9 +1327,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             text.addArrangedSubview(flaggedRow)
             inTrack.append(flagged)
         }
-        // The presets are the words' own, under them in their column, but
-        // below the line the control at the trailing edge stands on: they may
-        // run the row's whole width, where the words stop short of it.
         var presetRow: NSStackView?
         if !row.presets.isEmpty {
             let stack = NSStackView()
@@ -1668,14 +1347,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
         line.addSubview(text)
 
-        // The parts at the trailing edge, in the order they read: the way
-        // back for a value that is yours and its mark, then the control.
         var trailing: [NSView] = []
         if !row.isDefault, !row.path.isEmpty {
             switch row.control {
             case .choice, .number, .text, .folder:
-                // An action is a key, never a word in grey that happens
-                // to be clickable.
                 let reset = RoomButton(glyph: .undo, named: "Reset", target: self, action: #selector(resetPressed(_:)))
                 reset.identifier = NSUserInterfaceItemIdentifier(row.path)
                 trailing.append(reset)
@@ -1699,7 +1374,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             trailing.append(button)
         } else if case .table = row.control {
-            // The table renders under the title: nothing stands at the edge.
         } else {
             let control = buildControl(row, index: index)
             if case .readout = row.control {
@@ -1708,18 +1382,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             trailing.append(control)
         }
 
-        // A setting stands at least 48 tall and grows with its detail: its text
-        // is centred on the row between the padding above and below it, so a
-        // short one is centred in the 48 and a tall one has 12 above and below.
         var constraints = [
             line.heightAnchor.constraint(greaterThanOrEqualToConstant: BarTheme.settingMinimumHeight),
             text.centerYAnchor.constraint(equalTo: line.centerYAnchor),
             text.topAnchor.constraint(greaterThanOrEqualTo: line.topAnchor, constant: padding),
             text.bottomAnchor.constraint(lessThanOrEqualTo: line.bottomAnchor, constant: -padding),
         ]
-        // The letter is a key at rest, in a column as wide as the widest key of
-        // the place and no wider; the column holds no room when no row in the
-        // place has one.
         if letterWidth > 0 {
             let letter = Key(row.letter ?? "", state: quiet ? .quiet : .resting)
             letter.isHidden = row.letter == nil
@@ -1740,8 +1408,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             part.setContentHuggingPriority(.required, for: .horizontal)
             part.setContentCompressionResistancePriority(.required, for: .horizontal)
             line.addSubview(part)
-            // A readout's value stands where the title does and hangs down
-            // as it wraps; every other part is centred on the first line.
             let first = part === readout?.column ? readout!.first : part
             constraints += [
                 part.trailingAnchor.constraint(equalTo: next, constant: -edge),
@@ -1750,11 +1416,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 part.bottomAnchor.constraint(lessThanOrEqualTo: line.bottomAnchor, constant: -Grid.hair),
             ]
             next = part.leadingAnchor
-            // Trailing parts are 8 apart.
             edge = Grid.close
         }
-        // The words stop short of the trailing control; the presets, under
-        // it, only short of the row's edge.
         for part in text.arrangedSubviews where part !== presetRow {
             constraints.append(part.trailingAnchor.constraint(lessThanOrEqualTo: next, constant: -Grid.part))
         }
@@ -1810,7 +1473,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             return holder
         case .text(let value, let placeholder):
-            // As wide as what it holds: a year, a folder, an address.
             let width = row.path == "web.search-url" ? BarTheme.Field.wide
                 : row.path == "health.born" ? BarTheme.Field.number : BarTheme.Field.regular
             let field = editableField(value, width: width, quiet: row.dimmed)
@@ -1837,13 +1499,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             return column
         case .table:
-            return NSView() // the table renders under the title column
+            return NSView()
         case .page(let name):
             let open = RoomButton(title: "Open", target: self, action: #selector(pagePressed(_:)))
             open.identifier = NSUserInterfaceItemIdentifier(name)
             return open
         case .folder(let value):
-            // The folder as the Finder names it, and the key that changes it.
             let holder = NSStackView()
             holder.orientation = .horizontal
             holder.alignment = .centerY
@@ -1870,8 +1531,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    // MARK: - Tables
-
     private func addKey(_ kind: SettingsModel.TableKind) -> String { "\(kind)" }
 
     private func buildTable(kind: SettingsModel.TableKind,
@@ -1892,7 +1551,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 column.addArrangedSubview(title)
                 lastHeader = header
             }
-            // The entry being edited becomes its own fields, in place.
             if let inlineEdit, inlineEdit.kind == kind, inlineEdit.key == entry.key {
                 column.addArrangedSubview(buildInlineEditor(kind: kind))
                 continue
@@ -1904,9 +1562,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             var display = entry.display
             let sub = entry.sub
             if kind == .excludeApps || kind == .editorSkipApps {
-                // The app's icon and name, as the Dock shows it. The
-                // identifier is shown only for an app no longer on this
-                // Mac, when it is all there is to recognise.
                 if let name = appDisplayName(entry.key) { display = name }
                 let icon = NSImageView(image: appIcon(entry.key) ?? NSImage())
                 icon.translatesAutoresizingMaskIntoConstraints = false
@@ -1926,8 +1581,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 row.addArrangedSubview(detail)
             }
             if kind == .links || kind == .routes {
-                // On the words, never the row: a recognizer spanning the
-                // row raced the Remove button living inside it.
                 for target in [name, subLabel].compactMap({ $0 }) {
                     let click = NSClickGestureRecognizer(
                         target: self, action: #selector(entryClicked(_:)))
@@ -1940,16 +1593,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                                     action: #selector(removePressed(_:)))
             button.identifier = NSUserInterfaceItemIdentifier("\(addKey(kind))|\(entry.key)")
             row.addArrangedSubview(button)
-            // The entry the keys are on is the slab, as the launcher's chosen
-            // row is, never the accent washed across it.
             if let focus = listFocus, focus.row == paneRow, focus.entry == entryIndex {
                 raise(row, sides: Grid.close, ends: Grid.tight)
             }
             column.addArrangedSubview(row)
         }
-        // One editor at a time: while an entry is being edited inline,
-        // its fields are the add inputs, and a second bar would steal
-        // them back.
         if inlineEdit?.kind != kind {
             if let last = column.arrangedSubviews.last {
                 column.setCustomSpacing(Grid.close, after: last)
@@ -1959,8 +1607,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return column
     }
 
-    /// The inline editor an entry becomes: the same fields the add line
-    /// has, prefilled, with Save and Cancel.
     private func buildInlineEditor(kind: SettingsModel.TableKind) -> NSView {
         let bar = buildAddBar(kind: kind, inline: true)
         switch kind {
@@ -2008,7 +1654,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if let kind { removeEntry(kind: kind, key: parts[1]) }
     }
 
-    /// An add bar's popup, as every other one there is drawn.
     static func makePopUp(width: CGFloat = BarTheme.Field.profile) -> NSPopUpButton {
         let popup = KeyPopUp()
         popup.setRole(.control)
@@ -2016,12 +1661,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return popup
     }
 
-    /// A browser popup and a popup of that browser's profiles. One flat
-    /// list grew past what a menu reads at a glance once Safari and
-    /// Firefox joined Brave, so the browser comes first, starting on the
-    /// default, and the second popup lists only its profiles. Each profile's
-    /// token *is* the value the config stores (`brave:Xonar`), so choosing
-    /// is writing, with nothing in between.
     private func profilePair(_ name: String, inherit: Bool = false) -> ProfilePair {
         let pair = ProfilePair(detected: machineState().detectedProfiles,
                                defaultBrowser: config.webDefault.browser, inherit: inherit)
@@ -2029,18 +1668,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return pair
     }
 
-    /// Select the pair's rows matching a stored reference (nil is inherit).
     private func selectToken(popup name: String, key: String?) {
         profilePairs[name]?.select(key)
     }
 
-    /// The chosen reference, or "inherit".
     private func chosenToken(_ name: String) -> String? {
         profilePairs[name]?.token
     }
 
-    /// One compact line per table: the fields an entry needs, then Add —
-    /// or Save and Cancel when it stands in for an entry being edited.
     private func buildAddBar(kind: SettingsModel.TableKind, inline: Bool = false) -> NSView {
         let bar = NSStackView()
         bar.orientation = .horizontal
@@ -2120,8 +1755,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             addBars.append(bar)
             return bar
         }
-        // The editor's fields already fill the column; the verbs get
-        // their own line rather than falling off its right edge.
         let cancel = RoomButton(title: "Cancel", target: self,
                                 action: #selector(cancelInlinePressed(_:)))
         let verbs = NSStackView(views: [commit, cancel])
@@ -2157,10 +1790,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             if let token = chosenToken("links.profile"), token != "inherit" {
                 profileKey = token
             }
-            // Editor state clears before the write: the write renders,
-            // and a render that still believes in the editor redraws it.
-            // A rename removes the old entry and sets the new in the same
-            // write — one reload, no window where the link is gone.
             let replacing = editing(.links)
             if inlineEdit != nil { send(.browse) }
             writeEntries(
@@ -2180,7 +1809,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                   let profile = chosenToken("calendars.profile") else { return }
             writeEntries(set: [(entryPath(.calendars, calendar), .string(reference(profile)))])
         case "letters":
-            // Letters only, each its own step: "bx" is lode B then X.
             let letters = fieldText("letters").lowercased().filter(\.isLetter).map(String.init)
             let app = popupChoice("letters.app")
             guard !letters.isEmpty, !app.isEmpty else { return }
@@ -2216,8 +1844,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    // MARK: - Search pane
-
     private func buildSearchPane() -> NSView {
         let list = NSStackView()
         list.orientation = .vertical
@@ -2229,8 +1855,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         ])
         list.addArrangedSubview(backRow)
 
-        // The search is a field like every other: a well 32 tall holding the
-        // key that opens it, 12 in, and the words 12 after it.
         let well = WellView()
         let field = InputField()
         field.setPlaceholder(ask == nil ? "Search every setting" : "Search, or ask in your own words")
@@ -2257,7 +1881,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let results = NSStackView()
         results.orientation = .vertical
         results.alignment = .leading
-        // Rows in a pane stand 2 apart, so a slab's side never touches the next.
         results.spacing = BarTheme.rowGap
         results.translatesAutoresizingMaskIntoConstraints = false
         hitsStack = results
@@ -2285,11 +1908,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let width = Self.contentWidth
         for (index, hit) in shownHits.enumerated() {
             let selected = index == hitSelection
-            // A result is a row of the row contract: what it is (its title, and
-            // the place it lives in, quiet), then its keys at the end, the
-            // acting key last. The chosen result is the launcher's chosen row:
-            // the slab, and ⏎ on it, the key that lands there, lit. The address
-            // rests, one key per keystroke, 4 apart.
             let row = HitRow(height: BarTheme.rowHeight, titleRole: .label)
             row.widthAnchor.constraint(equalToConstant: width).isActive = true
             row.title.stringValue = hit.title
@@ -2323,15 +1941,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    // MARK: - The landing
-
     private weak var landing: NSView?
-    /// The slab under the place the pointer is on, on the overview.
     private weak var hoveredPlace: NSView?
 
-    /// The row a search landed on is the slab, the way a bar's chosen row
-    /// is: there at once and gone at once. It is a chosen row, not an alarm,
-    /// so it neither glows nor settles.
     private func addLanding(to row: NSView) {
         landing = raise(row, sides: 0, ends: 0)
         DispatchQueue.main.async { [weak row] in
@@ -2339,11 +1951,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// Make a row the slab, the one way this window says chosen: a landing,
-    /// the entry the keys are on, the result picked. The step reaches `sides`
-    /// past the row's sides and `ends` past its top and bottom; a negative
-    /// reach tucks it inside. The side stands inside the step's frame, as
-    /// every side does.
     @discardableResult
     private func raise(_ row: NSView, sides: CGFloat, ends: CGFloat) -> NSView {
         let step = LandingStep()
@@ -2360,7 +1967,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return step
     }
 
-    /// The landing is over: the row settles back, and is not raised again.
     private func clearLanding() {
         guard landed != nil else { return }
         landed = nil
@@ -2372,10 +1978,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         landing = nil
     }
 
-    // MARK: - Pieces
-
-    /// The mark in the accent, its faces shaded the way the icon
-    /// is, from the one definition everything draws the mark from.
     static func markImage(size: CGFloat) -> NSImage {
         let rgb = BarTheme.accentMark
         return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
@@ -2399,9 +2001,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// A place's picture: shipped in the app's resources beside the
-    /// doors. A bare build (the tests, `swift run`) finds them in the
-    /// checkout's packaging folder, and without either the card is empty.
     static func picture(_ name: String) -> NSImage? {
         guard !name.isEmpty, let night = file(name) else { return nil }
         return TonedPicture.make(night: night, day: file(name + "-sand"))
@@ -2420,9 +2019,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return nil
     }
 
-    /// One group's card: a flat pane of its own on the window's, rounded on
-    /// the ladder, with a hairline round it. It is not pressed, so it stands
-    /// on nothing.
     static func card() -> NSView {
         let card = ToneView(fill: BarTheme.paneFill,
                             edge: BarTheme.hairline, edgeWidth: Ceramic.Edge.line,
@@ -2452,9 +2048,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         field.setRole(.body)
         field.textColor = quiet ? BarTheme.secondaryColor : BarTheme.ink
         field.delegate = self
-        // No target/action on purpose: an action fires on *every* end of
-        // editing, so a re-render or a tab committed half-typed values.
-        // Return commits through the delegate instead.
+        // No target/action: NSTextField fires its action on every end of editing, so return commits via the delegate.
         field.widthAnchor.constraint(equalToConstant: width).isActive = true
         editableFields.append(field)
         return field
@@ -2477,10 +2071,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return field
     }
 
-    // MARK: - Staging
-
     #if DEBUG
-    /// `lodestar __strip-preview 89` stages the overview, 90…98 each place.
     static func preview(_ index: Int) -> SettingsController {
         let controller = SettingsController()
         let (config, _) = Config.load()
@@ -2504,8 +2095,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         DispatchQueue.main.async {
             controller.open(place: index < 0 ? nil : index)
             let env = ProcessInfo.processInfo.environment
-            // LODESTAR_SETTINGS_SEARCH stages the search with a query typed;
-            // LODESTAR_SETTINGS_LAND ("5 d") stages a landing on that row.
             if let query = env["LODESTAR_SETTINGS_SEARCH"] {
                 controller.searchPressed()
                 controller.searchField?.stringValue = query
@@ -2526,8 +2115,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     #endif
 }
 
-/// AppKit scroll views grow content upward without this; settings read
-/// top-down like every document.
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 
@@ -2547,11 +2134,8 @@ private final class FlippedView: NSView {
 }
 
 extension SettingsController {
-    /// For the tests: a key pressed while browsing, as the panel delivers it.
     @discardableResult
     func pressForTesting(_ key: String) -> Bool { browsingKey(key) }
-    /// For the tests: a key as the panel's key handler takes it, before
-    /// any field or layer sees it.
     @discardableResult
     func keyForTesting(_ key: String) -> Bool {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
@@ -2559,40 +2143,27 @@ extension SettingsController {
                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
         return handle(key: key, event: event)
     }
-    /// For the tests: a search landing on a row.
     func landForTesting(place: Int, row: Int) {
         land(on: SettingsModel.Hit(section: place, row: row, title: "", sectionName: "", address: ""))
     }
-    /// For the tests: is a landing border on screen, and on which row?
     var landingForTesting: Int? { landing?.superview == nil ? nil : landedRow }
-    /// For the tests: whether a list has the keys.
     var inListForTesting: Bool { listFocus != nil }
-    /// For the tests: words typed into the search field, as typing tells it.
     func typeSearchForTesting(_ query: String) {
         guard let searchField else { return }
         searchField.stringValue = query
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchField))
     }
-    /// For the tests: the place open, nil on the overview.
     var placeForTesting: Int? { place }
-    /// For the tests: the page open, by name.
     var pageForTesting: String? { openPage }
 
-    /// A table entry's Remove, and an add line's inputs and its Add.
     func removeEntryForTesting(kind: SettingsModel.TableKind, key: String) { removeEntry(kind: kind, key: key) }
     func addInputForTesting(_ key: String) -> NSControl? { addInputs[key] }
     func addForTesting(_ id: String) { performAdd(id) }
-    /// For the tests: the place the scoped door chose.
     func openForTesting(place name: String?) { open(place: name.flatMap { SettingsModel.placeIndex($0) }) }
-    /// For the tests: a page opened from the place it was reached from.
     func openForTesting(page name: String) { open(page: name) }
 
-    /// For the tests: the switch standing for a config path right now.
     func switchView(for path: String) -> AccentSwitch? { switches[path] }
-    /// For the tests: the places as the model made them.
     var sectionsForTesting: [SettingsModel.Section] { sections }
-    /// For the tests: every menu the drawn place holds, with its row's path
-    /// and the values its items stand for, in the row's order.
     var choicesForTesting: [(path: String, options: [String], popup: NSPopUpButton)] {
         popups.sorted { $0.key < $1.key }.compactMap { index, popup in
             guard current.rows.indices.contains(index),
@@ -2600,30 +2171,22 @@ extension SettingsController {
             return (current.rows[index].path, options, popup)
         }
     }
-    /// For the tests and the pictures: one setting as a place draws it.
     func settingRowForTesting(_ row: SettingsModel.Row, index: Int = 0, width: CGFloat, letterWidth: CGFloat) -> NSView {
         buildRow(row, index: index, width: width, letterWidth: letterWidth)
     }
-    /// For the tests: a render, the way a config write causes one.
     func rerender() { render() }
-    /// For the tests: a place drawn without the window ever being shown.
     func renderForTesting(place index: Int?) {
         nav.location = index.map { .place($0) } ?? .overview
         render()
     }
-    /// For the tests: a search with a query typed and its first result
-    /// picked, drawn without the window being shown.
     func searchForTesting(_ query: String) {
         searchPressed()
         searchField?.stringValue = query
-        // As typed: the caret stands at the end of the words.
         searchField?.currentEditor()?.selectedRange = NSRange(location: (query as NSString).length, length: 0)
         hits = SettingsModel.search(query, in: sections)
         hitSelection = 0
         renderHits()
     }
-    /// For the tests: every word drawn in the window, and every view of a
-    /// kind, found by walking the views.
     var shownTextsForTesting: [String] { Self.views(in: root, of: NSTextField.self).map(\.stringValue) }
     func viewsForTesting<T: NSView>(of kind: T.Type) -> [T] { Self.views(in: root, of: kind) }
     var searchRowsForTesting: [NSView] { hitsStack?.arrangedSubviews ?? [] }
@@ -2631,21 +2194,12 @@ extension SettingsController {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(in: $0, of: kind) }
     }
 
-    /// Machine state moved (a model downloading): drawn again when the
-    /// pane is open and nothing is being typed into it — a render
-    /// rebuilds the fields, and a half-typed word must not be lost to a
-    /// progress figure.
     func machineStateChanged() {
         guard panel.isVisible, layer != .editing else { return }
         render()
     }
 }
 
-
-/// The slab a Settings row is when a search lands on it or the keys are on
-/// it: the bars' own chosen row. It lies behind the row's own content, which
-/// someone else built, so it takes the row into the look inside a slab, and
-/// gives it back when it goes.
 final class LandingStep: SlabRow {
     private var held: Slab.Flip?
 
@@ -2669,15 +2223,10 @@ final class LandingStep: SlabRow {
     }
 }
 
-
-/// An add bar's profile choice in two popups: the browser, starting on the
-/// default, then only its profiles. A link may instead inherit, which hides
-/// the second popup: there is no profile to choose.
 final class ProfilePair: NSObject {
     let browserPopup = SettingsController.makePopUp()
     let profilePopup = SettingsController.makePopUp()
     private let inherit: Bool
-    /// Browser label → (profile name, reference), in the browser popup's order.
     private let shelves: [(label: String, profiles: [(name: String, token: String)])]
 
     init(detected: [SettingsModel.DetectedProfile], defaultBrowser: Browser?, inherit: Bool) {
@@ -2701,8 +2250,6 @@ final class ProfilePair: NSObject {
         browserPopup.action = #selector(browserChanged)
         browserPopup.setAccessibilityLabel("Browser")
         profilePopup.setAccessibilityLabel("Profile")
-        // A new link follows the rules until a profile is chosen for it; a
-        // rule or a calendar starts on the default browser.
         browserPopup.selectItem(at: 0)
         fillProfiles()
     }
@@ -2724,7 +2271,6 @@ final class ProfilePair: NSObject {
         profilePopup.addItems(withTitles: shelves[index].profiles.map(\.name))
     }
 
-    /// The chosen reference, "inherit", or nil when nothing can be chosen.
     var token: String? {
         guard let index = shelfIndex else { return inherit ? "inherit" : nil }
         let profiles = shelves[index].profiles
@@ -2732,8 +2278,6 @@ final class ProfilePair: NSObject {
         return profiles[profilePopup.indexOfSelectedItem].token
     }
 
-    /// Show a stored reference. Case folds away: the config may hold
-    /// `brave:xonar` for a profile the browser spells `Xonar`.
     func select(_ key: String?) {
         guard let key else {
             browserPopup.selectItem(at: 0)

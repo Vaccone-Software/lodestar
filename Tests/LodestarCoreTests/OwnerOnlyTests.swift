@@ -2,9 +2,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// A note waiting in the outbox is private, so every file a store makes
-/// through `OwnerOnly.fileSystem` is 0o600 from its first byte, and what an
-/// earlier build made open is closed by `OwnerOnly.tighten`.
 final class OwnerOnlyTests: XCTestCase {
     private var directory: URL!
 
@@ -37,8 +34,6 @@ final class OwnerOnlyTests: XCTestCase {
     }
 
     func testPlainStoicWouldHaveLeftThemReadable() throws {
-        // The reason `OwnerOnly.fileSystem` is the default of every store, held
-        // so a Stoic that changes its own default is noticed.
         let path = directory.appendingPathComponent("plain").path
         let journal = try Journal.open(at: path)
         try journal.append([1])
@@ -83,9 +78,6 @@ final class OwnerOnlyTests: XCTestCase {
         XCTAssertEqual(Paths.feedbackOutbox.deletingLastPathComponent().path, Paths.data.path)
     }
 
-    /// The updater's record says what each release did on this Mac: restored from a backup onto another,
-    /// it would tell a machine that never ran a release that the release failed there. Its journal, its
-    /// outbox and their locks are all kept out.
     func testTheReleaseRecordsAreBehavioralAndKeptOutOfBackups() {
         XCTAssertEqual(ReleaseRecords.standardPath, Paths.data.appendingPathComponent("releases").path)
         for name in ["releases", "releases.effects", "releases.lock", "releases.effects.lock", "releases.snapshot"] {

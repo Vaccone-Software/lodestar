@@ -2,18 +2,7 @@ import Foundation
 import NaturalLanguage
 import Synchronization
 
-/// Whether a word is an ordinary English word, for the two questions
-/// dictation asks of every word it might change: may its capital be
-/// lowered (it is not a name), and may it be swapped for a name (only
-/// when it is not an everyday word the speaker meant).
-///
-/// Ordinary means in both the system's word list (`/usr/share/dict/words`)
-/// and Apple's own English word vectors (about 33,000 everyday words, on
-/// every Mac): the first alone holds every obscure word ever printed, the
-/// second alone holds names. Nothing is shipped or downloaded.
 public enum CommonWords {
-    /// The lists load once, on first use, from whichever thread asks first,
-    /// so the lists, the embedding and the URL they load from share one lock.
     private struct State {
         var frequentListURL: URL?
         var frequent: [String: Int]?
@@ -22,21 +11,13 @@ public enum CommonWords {
     }
     private static let state = Mutex(State())
 
-    /// The everyday-words list, most frequent first (`packaging/common-words.txt`).
-    /// Set before first use; without it every dictionary word counts as frequent.
     public static var frequentListURL: URL? {
         get { state.withLock { $0.frequentListURL } }
         set { state.withLock { $0.frequentListURL = newValue } }
     }
 
-    /// Load both lists now, off the main thread, so the first dictation
-    /// does not pay for it.
     public static func warm() { _ = isCommon("the") }
 
-    /// Whether a word is frequent enough that, written as a name, it is
-    /// more often meant as the word: "compass", "telegram", "convex" are;
-    /// "lodestar", "asana", "raycast" are not. Such a name is capitalized by
-    /// its context, never by its sound alone.
     public static func isFrequent(_ word: String) -> Bool {
         let w = word.lowercased()
         let table = state.withLock { state -> [String: Int] in

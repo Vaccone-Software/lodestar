@@ -3,28 +3,19 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The key contract (design/10-key.md), held by what is drawn: a key's
-/// legend is rendered into a bitmap in every state and both looks and read
-/// back by its ink, so a legend that is off its face, a baseline that
-/// wanders with a descender, or a key wider than what it says fails here.
 final class KeyTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
     static let legends = ["a", "g", "y", "e", "s", "A", "⏎", "⇧", "1", "esc", "⌘K", "'", ";"]
     static let states: [KeyState] = [.resting, .lit, .quiet]
 
-    /// What a key's legend drew: its ink in the key's own coordinates
-    /// (points, y up), the face it sits on, and the key itself.
     struct Drawn {
         let key: Key
         let ink: CGRect
         let face: CGRect
-        /// The brightness (0…1) of the legend's strongest pixel.
         var inkBrightness: CGFloat = 0
     }
 
-    /// The legend's ink, read by drawing the key with and without it and
-    /// keeping the pixels that differ.
     static func draw(_ legend: String, state: KeyState, size: KeySize = .standard, look: GalleryLook,
                      pointer: Keycaps.CapState = .resting) -> Drawn {
         look.apply()
@@ -63,7 +54,6 @@ final class KeyTests: XCTestCase {
             }
         }
         guard maxX >= 0 else { return Drawn(key: key, ink: .null, face: face) }
-        // Pixel rows count from the top; points count from the bottom.
         let height = CGFloat(with.pixelsHigh)
         let ink = CGRect(x: CGFloat(minX) / scale - margin, y: (height - CGFloat(maxY) - 1) / scale - margin,
                          width: CGFloat(maxX - minX + 1) / scale,
@@ -71,11 +61,6 @@ final class KeyTests: XCTestCase {
         return Drawn(key: key, ink: ink, face: face, inkBrightness: brightness)
     }
 
-    // MARK: - The legend is centred on the face, on one band
-
-    /// Letters and digits are drawn with their own ink, so the rendered ink
-    /// is their band: the x-height for a lowercase letter, the cap height
-    /// for a capital or a digit.
     private static let inkIsTheBand: Set<String> = ["a", "e", "s", "A", "1"]
 
     func testALegendIsCentredOnTheFaceInEveryStateAndLook() {
@@ -86,11 +71,9 @@ final class KeyTests: XCTestCase {
                     let drawn = Self.draw(legend, state: state, look: look)
                     let name = "\(legend) \(state) \(look.name)"
                     guard !drawn.ink.isNull else { wrong.append("\(name): nothing drawn"); continue }
-                    // Across: by its ink.
                     if abs(drawn.ink.midX - drawn.face.midX) > 0.5 {
                         wrong.append("\(name): ink centre \(drawn.ink.midX) is off the face's \(drawn.face.midX)")
                     }
-                    // Up and down: the band's centre, from the font's metrics.
                     let band = drawn.key.placement.band
                     if abs((band.lowerBound + band.upperBound) / 2 - drawn.face.midY) > 0.5 {
                         wrong.append("\(name): band centre is off the face's \(drawn.face.midY)")
@@ -98,8 +81,6 @@ final class KeyTests: XCTestCase {
                     if Self.inkIsTheBand.contains(legend), abs(drawn.ink.midY - drawn.face.midY) > 0.5 {
                         wrong.append("\(name): ink centre \(drawn.ink.midY) is off the face's \(drawn.face.midY)")
                     }
-                    // A glyph is drawn within its band, give or take what a
-                    // symbol's own design adds.
                     if drawn.ink.minY < band.lowerBound - 2 && !["g", "y", ";"].contains(legend)
                         || drawn.ink.maxY > band.upperBound + 2 {
                         wrong.append("\(name): ink \(drawn.ink.minY)…\(drawn.ink.maxY) leaves its band \(band)")
@@ -123,9 +104,6 @@ final class KeyTests: XCTestCase {
         }
     }
 
-    /// A legend is drawn in the ink of the look the key is in: light on
-    /// espresso, dark on clay (and not the other look's, which a colour
-    /// resolved outside the view's own appearance would give).
     func testALegendIsInTheInkOfItsLook() {
         let day = Self.draw("e", state: .resting, look: .day), night = Self.draw("e", state: .resting, look: .night)
         XCTAssertLessThan(day.inkBrightness, 0.35, "dark ink on clay")
@@ -141,8 +119,6 @@ final class KeyTests: XCTestCase {
         XCTAssertEqual(key.drawnSide, Ceramic.Side.control)
     }
 
-    // MARK: - Width
-
     func testAKeyIsAsWideAsItsLegendPlusEightEachSideAndNeverNarrowerThanTall() {
         var wrong: [String] = []
         for look in GalleryLook.all {
@@ -153,7 +129,6 @@ final class KeyTests: XCTestCase {
                 let ink = KeyLegend.measure(legend, size: .standard, night: night).ink.width
                 let expected = max(KeySize.standard.height, ceil(ink) + 16)
                 if key.width != expected { wrong.append("\(legend) \(look.name): \(key.width) is not \(expected)") }
-                // And what is drawn agrees: the rendered ink is the measured ink.
                 if abs(drawn.ink.width - ink) > 1.25 {
                     wrong.append("\(legend) \(look.name): drew \(drawn.ink.width) of ink, measured \(ink)")
                 }
@@ -168,8 +143,6 @@ final class KeyTests: XCTestCase {
         XCTAssertGreaterThan(Key("esc").width, 24)
         XCTAssertEqual(Key("a").width, Key("e").width, "no minimum beyond square")
     }
-
-    // MARK: - Sizes and parts
 
     func testTheStandardKeyIs24TallOn21AndThreeAndTheLargeIs36OnThirtyOneAndFive() {
         GalleryLook.day.apply()
@@ -204,8 +177,6 @@ final class KeyTests: XCTestCase {
             }
         }
     }
-
-    // MARK: - Punctuation
 
     func testPunctuationAloneIsDrawnAtTheTitleStepAndStandsOnTheCapBandLikeOnARealKeycap() {
         for look in GalleryLook.all {
@@ -245,8 +216,6 @@ final class KeyTests: XCTestCase {
         for mark in ["'", "`", ";", "/", ".", ",", "-", "="] { XCTAssertEqual(KeyLegend.band(of: mark), .capHeight, mark) }
     }
 
-    // MARK: - States
-
     func testTheThreeStatesAreWhatTheContractSays() {
         GalleryLook.day.apply()
         let resting = Key("a"), lit = Key("a", state: .lit), quiet = Key("a", state: .quiet)
@@ -279,11 +248,6 @@ final class KeyTests: XCTestCase {
         XCTAssertEqual(pressed.state, .resting, "pressing is the pointer's response, not a state")
     }
 
-    // MARK: - The quiet key: a resting key left unfilled
-
-    /// The pixel at a point of a key's own coordinates (y up) in a render of
-    /// it standing 8 points inside a transparent host, as an un-premultiplied
-    /// colour and its alpha.
     private static func pixel(_ rep: NSBitmapImageRep, x: CGFloat, y: CGFloat, hostHeight: CGFloat)
         -> (alpha: CGFloat, color: NSColor)? {
         let scale = CGFloat(rep.pixelsWide) / rep.size.width
@@ -292,11 +256,6 @@ final class KeyTests: XCTestCase {
         return (color.alphaComponent, color)
     }
 
-    /// A quiet key keeps the resting key's size, shape and baseline: the same
-    /// frame, the same 21-point face on 3 of side, the same legend centred on
-    /// the face. It leaves the face unfilled and outlines it by a hairline, and
-    /// stands on a side drawn in the hairline's tone, not the side colour. Read
-    /// off the pixels, in both looks, at both sizes.
     func testAQuietKeyIsTheRestingKeysShapeLeftUnfilled() {
         for look in GalleryLook.all {
             look.apply()
@@ -313,7 +272,6 @@ final class KeyTests: XCTestCase {
                 XCTAssertEqual(drawnQuiet.ink.minY, drawnResting.ink.minY, accuracy: 0.01, "\(look.name) \(size): the legend's baseline")
                 XCTAssertEqual(drawnQuiet.ink.midY, drawnQuiet.face.midY, accuracy: 0.5, "\(look.name) \(size): centred on the face")
 
-                // Pixels: drawn on its own over nothing.
                 let host = NSView(frame: NSRect(x: 0, y: 0, width: quiet.width + margin * 2, height: quiet.size.height + margin * 2))
                 quiet.translatesAutoresizingMaskIntoConstraints = true
                 quiet.frame = NSRect(x: margin, y: margin, width: quiet.width, height: quiet.size.height)
@@ -326,16 +284,13 @@ final class KeyTests: XCTestCase {
                 func at(_ x: CGFloat, _ y: CGFloat) -> (alpha: CGFloat, color: NSColor)? {
                     Self.pixel(rep, x: margin + x, y: margin + y, hostHeight: host.frame.height)
                 }
-                // No fill: the middle of the face, and beside where a legend stands, is clear.
                 for x in [quiet.width * 0.3, quiet.width * 0.5, quiet.width * 0.7] {
                     XCTAssertEqual(at(x, face.midY)?.alpha ?? 1, 0, accuracy: 0.01, "\(look.name) \(size): the face has no fill at \(x)")
                 }
-                // Outlined: the face's top edge is drawn, in a hairline's share of the ink.
                 let share = BarTheme.steps(for: window.effectiveAppearance).hairlineAlpha
                 let edge = at(quiet.width / 2, face.maxY - 0.25)?.alpha ?? 0
                 XCTAssertGreaterThan(edge, 0.3 * share, "\(look.name) \(size): the face is outlined")
                 XCTAssertLessThan(edge, 3 * share)
-                // The side: the band beneath the face, in the hairline's tone and nothing like the side colour.
                 let band = at(quiet.width / 2, side / 2)
                 XCTAssertEqual(band?.alpha ?? 0, share, accuracy: 0.03, "\(look.name) \(size): a side of the hairline's share of the ink")
                 let ink = BarTheme.steps(for: window.effectiveAppearance).ink.color.usingColorSpace(.sRGB)!
@@ -345,7 +300,6 @@ final class KeyTests: XCTestCase {
                 }
                 XCTAssertEqual(at(quiet.width / 2, side + 1.25)?.alpha ?? 1, 0, accuracy: 0.01, "\(look.name) \(size): and no band under the face itself")
                 XCTAssertEqual(at(quiet.width / 2, -0.5)?.alpha ?? 0, 0, accuracy: 0.01, "\(look.name) \(size): nothing below the frame")
-                // The side is as tall as a resting key's: 3 and 5 points.
                 var tall: CGFloat = 0
                 for step in 0..<Int(side * 4) {
                     let y = CGFloat(step) / 4 + 0.125
@@ -378,8 +332,6 @@ final class KeyTests: XCTestCase {
         XCTAssertNotNil(quiet.standing.faceColor, "over another app's window a quiet key keeps a ground, or the content runs through its letter")
     }
 
-    // MARK: - A sequence, a double tap
-
     private func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
 
     func testAHintDrawsItsTypedLettersQuietInsideTheOneKey() {
@@ -394,7 +346,6 @@ final class KeyTests: XCTestCase {
             let window = GalleryHost.window(host, size: host.frame.size, look: look)
             defer { window.close() }
             let rep = GalleryRender.bitmap(of: host)
-            // The face's left half holds `j`, the right `k`: the quiet one is dimmer.
             func strongest(_ columns: Range<Int>) -> CGFloat {
                 var best: CGFloat = 0
                 let face = BarTheme.markFill.usingColorSpace(.sRGB)!
@@ -406,8 +357,6 @@ final class KeyTests: XCTestCase {
                 }
                 return best
             }
-            // `jk` is about 13 points of ink in the middle of the key: `j` is its
-            // first third, `k` its last.
             let left = Int((8 + key.width / 2 - 6.5) * 2), right = Int((8 + key.width / 2 + 6.5) * 2)
             XCTAssertLessThan(strongest(left..<(left + 6)), strongest((right - 14)..<right),
                               "\(look.name): the typed j is quieter than the k still to press")
@@ -478,13 +427,6 @@ final class KeyTests: XCTestCase {
         XCTAssertEqual(GuideRow(key: "h j k l", label: "x").groups, [["h"], ["j"], ["k"], ["l"]])
     }
 
-    // MARK: - Every surface
-
-    /// Every key on every gallery surface, in both looks: none spaces
-    /// letters inside one key ("e p"), none stands next to an identical
-    /// "lode" where a double tap is meant, none is wider than its legend
-    /// needs or narrower than it is tall, and no other view is shaped like
-    /// a key.
     func testEveryKeyOnEverySurfaceFollowsTheContract() throws {
         var wrong: [String] = []
         var seen = 0
@@ -501,8 +443,6 @@ final class KeyTests: XCTestCase {
                     }
                     if key.frame.width < key.size.height - 0.01 { wrong.append("\(name): \"\(legend)\" is narrower than tall") }
                     if key.frame.width > key.width + 0.5 { wrong.append("\(name): \"\(legend)\" is wider than its legend") }
-                    // Only a hint holds several bare letters in one key; a sequence
-                    // anywhere else is a key a keystroke.
                     let named: Set<String> = ["esc", "tab", "space", "lode", "fn", "return", "delete"]
                     if legend.count > 1, legend.allSatisfy({ $0.isLetter && $0.isLowercase }),
                        !named.contains(legend), !key.overContent {

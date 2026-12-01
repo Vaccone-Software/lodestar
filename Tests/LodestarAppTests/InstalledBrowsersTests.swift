@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Which copies of a browser count as installed: the Applications folders
-/// and the system's own, where macOS's Default web browser list also finds
-/// test browsers in caches and old builds in project folders (measured on
-/// 2026-11-30).
 final class InstalledBrowsersTests: XCTestCase {
     func testOnlyInstalledCopiesCount() {
         XCTAssertTrue(InstalledBrowsers.isInstalled("/Applications/Mullvad Browser.app"))

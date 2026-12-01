@@ -3,116 +3,43 @@ import Carbon.HIToolbox
 import CoreGraphics
 import LodestarCore
 
-/// The event tap and the chain state machine.
-///
-/// Chains are deliberately sticky: once a traversal starts (`lode W`,
-/// `lode M`, …) it waits — for as long as it takes — until a letter
-/// completes it or Escape clears it. No timeout, so the gesture is identical
-/// every single time; the persistent guide panel is the state made visible.
-/// Holding lode alone peeks the top-level guide: the system teaches itself.
 final class HotkeyEngine {
-    /// The editor for the app's field, and the one inside the draft: with
-    /// the draft open, lode ⇥ letters the draft's marks.
     weak var appEditor: EditorLens?
     weak var draftEditor: EditorLens?
 
-    /// Fires when the engine leaves idle or comes back to it — the menu
-    /// bar wears the state. Sent from one place, the end of the outermost
-    /// `apply`, read off the grammar itself, and only on a change.
     var onChainActive: ((Bool) -> Void)?
-    /// What the lamp was last told.
     private var lampLit = false
-    /// Where observations land. Nil until the app wires one, so the engine
-    /// works identically with nobody watching.
     var observations: ObservationStore?
-    /// ⌘⇥ is the system's own road to a window; the tap sees it go by and
-    /// says so, so the focus change that follows is charged to it.
     var roads: RoadTracker?
-    /// The walk listens here for the real gestures its steps wait on. One
-    /// closure, fed at the same seams observations are — the walk's card is
-    /// never key and swallows nothing, so this is its only sense. (The old
-    /// deck's keyboard interceptor is gone with the deck: a surface that
-    /// owns no keys needs no machinery for owning them safely.)
     var walkSignal: ((Walk.Signal) -> Void)?
-    /// lode , — the settings window, opened by the app delegate.
-    /// `lode ,`: the place for the surface that was up when it was pressed.
     var onOpenSettings: ((String?) -> Void)?
-    /// The chips the shell owns (the coach's, the meeting's), named by
-    /// the place that configures them.
     var chipScope: () -> String? = { nil }
 
-    /// Chain timing, for the one measurement that says whether an address has
-    /// compiled into muscle memory: the pauses inside it. The first stamp is
-    /// the trigger itself, because the gap between lode and the first letter
-    /// is the recall, and single letter addresses have no other gap to offer.
     private var chainStamps: [Date] = []
     private var chainLetters: [String] = []
-    /// The map was up when a letter landed: a labeled "reconstruction, not
-    /// recall" that the mixture model builds on. Captured before the peek
-    /// tears down, because by observation time it is already gone.
     private var chainSawPeek = false
-    /// An app excluded from the clipboard from inside the panel; the app
-    /// delegate writes it to the config so the choice survives a restart.
     var onExcludeApp: ((String) -> Void)?
 
-    /// The coach's two gestures. Double-tap lode = assent to the standing
-    /// offer; lode ⌫ answers "not this one" only while a chip is up (the
-    /// closure returns whether it acted, and only then is the key
-    /// swallowed). And whenever the engine claims a surface — a chain
-    /// guide, a bar, the peek — the chip yields first.
     var onLodeDoubleTap: (() -> Void)?
-    /// A key struck under lode, or inside a chain, by a hand rather than a
-    /// posted event: the daily count's use. Called from the tap.
     var onHumanGesture: (() -> Void)?
     var coachDelete: (() -> Bool)?
     var onSurfaceClaimed: (() -> Void)?
     private var coachTaps = LodeTapDetector()
 
-    /// A hardware keystroke passed through the tap; true when it was the
-    /// correction key, and whether the OS repeated it. The health pulse
-    /// counts these — a count and one anonymous flag, never the key
-    /// itself — at the moment the event says it happened, not the
-    /// moment the tap got around to it.
     var onHumanKey: ((Bool, Bool, Date) -> Void)?
 
-    /// A hardware press released, and how long it was held. Hold time is
-    /// the psychomotor channel of the health pulse; the key itself never
-    /// leaves this method, and a press the OS repeated never arrives at
-    /// all — a held key's release is seconds after its press and would
-    /// read as one impossibly slow keystroke.
     var onHumanKeyHold: ((Double) -> Void)?
-    /// Every hardware press, at its release (or when the release is
-    /// known never to come), as the raw record keeps it: stamps, hand,
-    /// kind and circumstances. The keycode is read here to name the hand
-    /// and the kind and goes no further.
     var onHumanPress: ((KeyPress) -> Void)?
-    /// The same press, with its keycode and keydown stamp for the health
-    /// record's exact keyboard attribution, which compares them in memory
-    /// and keeps neither.
     var onHumanPressMatch: ((KeyPress, Int64, Double?) -> Void)?
-    /// How late this callback ran after the event's own stamp.
     var onStampJitter: ((Double) -> Void)?
-    /// The tap was disabled and re-enabled.
     var onTapReset: (() -> Void)?
-    /// The tap was off from (at the latest) the first date to the second,
-    /// learned when it came back: a notice from macOS, or the watchdog
-    /// finding it off. The start is a bound, the last moment the tap was
-    /// known to see (an event it handled, or the watchdog's last look).
     var onTapOutage: ((Date, Date) -> Void)?
-    /// No tap at all, since (at the latest) the date: `untrusted` when
-    /// accessibility is gone, `tapOff` when the tap would not come back.
     var onTapLost: ((BlindKind, Date) -> Void)?
-    /// The watchdog has a tap again.
     var onTapRestored: ((Date) -> Void)?
-    /// The last moment the tap was known to see: an event it handled, or
-    /// the watchdog finding it on. Five seconds is the watchdog's grain.
     private var tapSeenAt: Date?
 
-    /// A press in flight, everything its release will need.
     private struct Press {
         var down: Date
-        /// The keydown's own stamp on the monotonic clock, for the hold;
-        /// nil for an event with none (the scenario harness's).
         var stamp: Double?
         var repeated = false
         var shift = false
@@ -120,16 +47,11 @@ final class HotkeyEngine {
         var lens = false
         var keyboardType = 0
         var swallowed = false
-        /// The key arrived under a tapped lode, not a held one.
         var armed = false
-        /// The modifiers that were down when the key was struck.
         var modifiers: Keys.Modifiers = []
-        /// For a modifier's own press: which one it is. Empty for a key.
         var modifier: Keys.Modifiers = []
-        /// For a modifier's own press: keys struck while it was held.
         var struck = 0
 
-        /// Down to `up`, from the stamps when both have one.
         func hold(until up: Date, stamp: Double?) -> TimeInterval {
             EventTime.interval(from: (down, self.stamp), to: (up, stamp))
         }
@@ -145,7 +67,6 @@ final class HotkeyEngine {
         }
     }
 
-    /// The modifier set an event's flags describe.
     private static func modifiers(of flags: CGEventFlags) -> Keys.Modifiers {
         var set: Keys.Modifiers = []
         if flags.contains(.maskCommand) { set.insert(.command) }
@@ -155,75 +76,33 @@ final class HotkeyEngine {
         if flags.contains(.maskSecondaryFn) { set.insert(.fn) }
         return set
     }
-    /// Presses in flight, by keycode: when each went down, and whether
-    /// the OS repeated it. Bounded by the hand — at most a few keys are
-    /// down at once — and cleared on every release and on every reset,
-    /// so a release the tap never saw (a key held through a tap
-    /// re-enable) cannot strand an entry that later times a press at
-    /// minutes.
     private var pressedAt: [Int64: Press] = [:]
 
-    /// The grammar lives in LodestarCore, pure and tested; this class is
-    /// the AppKit shell that feeds it keys and executes its effects.
     private var core = EngineCore()
     private var tap: CFMachPort?
     private var peekWork: DispatchWorkItem?
     private(set) var isPeeking = false
-    /// The guide's training wheels (GuideFade, core): the paint of a
-    /// chain guide waits longer as its subtree is learned, so recall gets
-    /// its chance before reading does. A stumble brings it back at once.
     private var guideFade = GuideFade()
     private var guideWork: DispatchWorkItem?
-    /// A tapped lode, waiting for the key it arms: when it was tapped,
-    /// and the expiry that ends it in silence.
     private var armedAt: Date?
     private var armExpiry: DispatchWorkItem?
-    /// How long a tap keeps the next key. Past it the arm expires
-    /// silently, so a tap followed by nothing costs nothing.
     static let armSeconds: TimeInterval = 1.0
     private var tapWatchdog: Timer?
-    /// Latched so a tap we cannot revive is reported once, not every tick.
     private var tapWasDead = false
 
-    /// The last moment the engine acted on the user's behalf; the update
-    /// gate reads this to find a quiet stretch.
     private(set) var lastActivityAt = Date.distantPast
-    /// The last moment hardware input came through the tap — the only
-    /// honest answer to "is a person here". Stamped by every real key
-    /// anywhere on the machine and never by a posted one, which is exactly
-    /// what the system's own idle clock cannot promise. A timestamp only:
-    /// no keycode, no content.
     private(set) var lastHumanInputAt = Date.distantPast
-    /// The provenance of the last event through the tap, as the system
-    /// reported it. What these two mean, and which of them is load-bearing,
-    /// is written down once in `Coach.isHumanOrigin` — read it there rather
-    /// than keeping a second account here that can drift out of step.
     private var lastEventSourceStateID =
         Int64(CGEventSourceStateID.hidSystemState.rawValue)
     private var lastEventPostingPID: Int64 = 0
 
-    /// The rule and its measurements live in `Coach.isHumanOrigin`.
     private var lastInputWasHuman: Bool {
         Coach.isHumanOrigin(sourceStateID: lastEventSourceStateID,
                             postingPID: lastEventPostingPID)
     }
 
-    /// Whose keystroke the effect now running is acting on. The coach asks
-    /// before spending an offer: a navigation an agent drove is a boundary
-    /// with nobody in the chair.
-    ///
-    /// Deliberately not "the last event seen". Window-moving effects run a
-    /// main-queue turn after the tap has returned, and in that gap another
-    /// process's key can arrive — so an agent's navigation would borrow the
-    /// presence of whoever happened to type next, which is the one reading
-    /// that must never be wrong. `dispatch` freezes the value with the key
-    /// that caused the effect and restores it immediately before the effect
-    /// lands; the tap runs on the main run loop, so nothing can interleave
-    /// between the two.
     private(set) var actingInputWasHuman = true
 
-    /// Nothing in flight: no chain, no scroll, no hints, no panel, no
-    /// peek, no cheat sheet — a restart right now would be invisible.
     var isQuiet: Bool {
         core.isIdle && !anyBarVisible && !isPeeking && !cheat.isVisible
     }
@@ -237,28 +116,15 @@ final class HotkeyEngine {
     private let webBar: WebBarSurface
     private let commandsBar: BarSurface
     private let scroller: ScrollController
-    /// Internal, not private: the scenarios read its door and its chips.
     let select: SelectController
     private let clipboard: ClipboardController
     private let draft: DraftController
-    /// Internal for the tests, which read what the strip shows.
     let strip = ClipboardStrip()
-    /// Each clip folded once for the strip's search, kept across searches.
     private let searchIndex = ClipboardSearchIndex()
-    /// The last answer `stripClips` gave, and what it was an answer to.
     private var stripMemo: (generation: Int, source: String?, query: String?, clips: [Clipboard.Clip])?
-    /// How many times the strip's cards were worked out rather than
-    /// remembered, for the tests.
     private(set) var stripSearches = 0
-    /// The grammar's state, for the tests.
     var grammarState: EngineCore.State { core.state }
     private var pasteQuery: String?
-    /// The strip's own observation: when it opened, when the hand first
-    /// moved, what it typed, and how it ended. Counts and timings, never
-    /// a clip. The search is measured too: how many cards answered the
-    /// last query, how many recents were on show, how many exist, and
-    /// how far down the history a card pasted from the search was —
-    /// which is what says whether search fails to find or fails to show.
     private struct StripSession {
         var openedAt: Date
         var firstKeyAt: Date?
@@ -268,26 +134,10 @@ final class HotkeyEngine {
         var visible = 0
         var recents = 0
         var depth: Int?
-        /// When Keep was turned to Bring. The session is held, not
-        /// closed, while Bring stands, so that stepping back is the same
-        /// opening resumed; if it ends still having acted by Bring, this
-        /// is when it did.
         var handedToBringAt: Date?
     }
     private var stripSession: StripSession?
-    /// Why the opening is ending, set by whoever knows it for the length of
-    /// the call that ends it: the key that reached the grammar, the click.
-    /// Read once by `recordStripSession` and never left standing, so an
-    /// ending nobody named (a reset, a ⌘ chord the door declined) is
-    /// `other` and not whatever the last one was.
     private var stripClosing: String?
-    /// An opening that has ended and is waiting to be written, until the
-    /// hand's next key says what it did with the ending: looked and pasted
-    /// by itself, went to copy the clip again, or took back a paste. A
-    /// look and a miss are the same record until then.
-    ///
-    /// Held in memory only. If the app quits inside the window the opening
-    /// is lost, which costs one record in a measurement of hundreds.
     private struct StripWatch {
         var record: StripRecord
         var pasted: Bool
@@ -311,57 +161,29 @@ final class HotkeyEngine {
         var at: Date
     }
     private var stripWatch: StripWatch?
-    /// How long the hand is watched after an opening that pasted nothing,
-    /// and after one that pasted. A paste is judged sooner because what it
-    /// is looked for is a correction, and a correction comes at once.
     static let watchSecondsAfterNothing: TimeInterval = 10
     static let watchSecondsAfterPaste: TimeInterval = 5
     private var pasteSelection = 0
     private var panelClip: Clipboard.Clip?
-    /// The card open in the clip door, lit on the strip beneath it.
     private var doorClip: Clipboard.Clip?
-    /// The card open large in the image door, while it stands.
     private var imageDoorClip: Clipboard.Clip?
-    /// The card the save band is naming a file for, and the name so far.
     private var saveClip: Clipboard.Clip?
     private var saveName = ""
-    /// The app the clips are filtered to, by name; nil is All apps.
     private var pasteSource: String?
-    /// The list of sources while it is open: what was typed into it and
-    /// which row is chosen.
     private var sourceTyped: String?
     private var sourceSelection = 0
-    /// The keepsake whose name is being written: the text so far, whether
-    /// the offered name still stands selected, whether it was kept just
-    /// now (so `esc` lets it go), and its name and place before.
     private struct Naming {
         let id: String
         var text: String
         var selected: Bool
         let fresh: Bool
-        /// All four places were full: the clip waits for ⌘1–⌘4 to choose one.
         var placed = true
-        /// Every keepsake as it stood before this naming, so `esc` can put
-        /// back every place a move or a replacement changed.
         var keepsakesBefore: [String: (slot: Int, name: String?)] = [:]
     }
     private var naming: Naming?
-    /// The modifier held over Keep, which changes what the cards show.
     private var heldOverStrip: ClipboardStrip.Held = .none
-    /// The ⇧ ⌘ ⌥ ⌃ still down from the gesture that opened Keep. Keep opens
-    /// on ⇧⌘V with the hand still on its keys, and a modifier carried in
-    /// that way is not a choice made over the cards: it neither shows nor
-    /// acts until it has been let go and pressed again. ⌘ is among them
-    /// because it is the one the opening always leaves down, and the ⌘
-    /// finger is the slowest to lift: the first letter struck before it
-    /// had would open that card's actions instead of pasting it, or, on a
-    /// key that names no card, close the strip and be swallowed.
     private var carriedIntoKeep: CGEventFlags = []
 
-    /// The flags Keep reads. A modifier carried in from the opening is
-    /// dropped from them while it is still down, and forgotten the moment
-    /// an event shows it up. Outside Keep, and in the draft Keep's door
-    /// opens (where shift is typing), the flags are the event's own.
     private func keepReads(_ flags: CGEventFlags) -> CGEventFlags {
         guard !carriedIntoKeep.isEmpty else { return flags }
         if core.isIdle { carriedIntoKeep = []; return flags }
@@ -369,9 +191,6 @@ final class HotkeyEngine {
         carriedIntoKeep.formIntersection(flags)
         return flags.subtracting(carriedIntoKeep)
     }
-    /// Bring: the reader of every other window, the words typed, the app
-    /// the answers are filtered to, its list while open, and the app the
-    /// text is typed into, taken at the moment Bring opened.
     let bringReader = BringReader()
     private var bringQuery = ""
     private var bringSource: String?
@@ -379,38 +198,22 @@ final class HotkeyEngine {
     private var bringSourceSelection = 0
     private var bringTarget: pid_t = 0
     private var bringOpenedAt: ContinuousClock.Instant?
-    /// The lines Bring searches, rebuilt only when the windows or the
-    /// source change, not on every keystroke.
     private var bringIndex: (key: String, sources: [Bring.Source], lines: [Bring.Line])?
-    /// The last answer, kept while the words, the source and the windows
-    /// stand: a held ⇧ only relabels the cards, and never searches again.
     private var bringFound: (key: String, matches: [Bring.Match], total: Int)?
     private var bringRedrawPending = false
-    /// `esc` in Bring steps back to Keep: a return, not a new open, so it
-    /// is not counted as one.
     private var returningToKeep = false
-    /// The windows Bring reads, and how its text lands: the machine's in
-    /// the app, the stage's in the tests.
     var bringWindows: (() -> [BringReader.Window])?
     var bringTypes: (String, pid_t) -> Void = { BringTyping.land($0, into: $1) }
-    /// Whether a field holds Secure Keyboard Entry: typed input is refused.
     var bringSecureInput: () -> Bool = { IsSecureEventInputEnabled() }
     var bringFront: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-    /// Whether Keep covers where the hand will paste, read once per open
-    /// off the main thread. The stage answers for itself.
     var caretCover: (NSRect, CGFloat) -> String = CaretCover.verdict
     let imageDoor = ImageDoor()
-    /// Live only while the strip is up; see `watchClicks`.
     private var clickMonitor: Any?
     private let badges = IndexBadges()
     private let cheat = CheatSheet()
-    /// The one object every lens wears. Scroll drives it from here;
-    /// select's machine drives it for its three doors.
     let pill = ModePill()
-    /// Every wait and every stamp; the harness owns it, the app runs live.
     let clock: Clock
 
-    /// Verbose tap tracing for E2E runs.
     static var traceTap = ProcessInfo.processInfo.environment["LODESTAR_TRACE"] != nil
 
     init(config: Config, actions: EngineActions, hud: HUD, searcher: SearcherSurface,
@@ -431,21 +234,14 @@ final class HotkeyEngine {
         self.select = select
         self.clipboard = clipboard
         clipboard.onCapture = { [weak self] in self?.refreshStripIfOpen() }
-        // No card leaves the history while the strip or a door of it is up:
-        // the letters under the hand would shift to other cards.
         clipboard.history.removalsHeld = { [weak self] in self?.stripIsUp ?? false }
         draft.onActivity = { [weak self] in
             guard let self else { return }
             self.lastActivityAt = self.clock.now()
         }
-        // The clip door's endings land in the history, never the pasteboard.
         draft.replaceClip = { [weak self] clip, text in self?.clipboard.replaceText(of: clip, with: text) }
         draft.fileClip = { [weak self] clip, text in self?.clipboard.fileEdit(of: clip, text: text) }
         draft.onClipDoorClosed = { [weak self] in self?.clipDoorClosed() }
-        // The aim door's landing: select names the point, the scroller
-        // moves the pointer. A landing off the keystroke steps scroll
-        // mode back through the grammar, the way the clip door's closing
-        // does.
         select.pill = pill
         select.aim = { [weak self] point, label in
             self?.scroller.aimed(at: point, label: label)
@@ -484,10 +280,6 @@ final class HotkeyEngine {
         searcher.hide()
         webBar.hide()
         commandsBar.hide()
-        // The draft is not hidden with them: it has exactly two exits, and
-        // another bar or mode over it borrows the keys, then gives them
-        // back. Pressing `lode ;` to click into the field you mean to
-        // paste into is the whole point of that.
     }
 
     func start() -> Bool {
@@ -498,9 +290,6 @@ final class HotkeyEngine {
             let engine = Unmanaged<HotkeyEngine>.fromOpaque(refcon).takeUnretainedValue()
             return engine.handle(type: type, event: event)
         }
-        // Armed before the attempt, not after it: a tap that could not be
-        // created at launch is exactly the case that needs to keep
-        // trying, because the grant it is waiting on arrives later.
         startTapWatchdog()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -525,21 +314,12 @@ final class HotkeyEngine {
         return true
     }
 
-    /// Is the tap still listening?
-    ///
-    /// macOS announces the disablements it knows about, and those are
-    /// handled in `handle`. It does not announce a tap killed out from
-    /// under us — revoking and re-granting Accessibility does exactly
-    /// that, and it is routine after a self-update swaps the bundle.
-    /// Nothing checked afterwards, so Lodestar sat in the menu bar looking
-    /// alive and completely inert until the user thought to relaunch it.
+    // macOS sends no notice when an Accessibility revoke and re-grant kills the tap, so it is polled.
     private func startTapWatchdog() {
         tapWatchdog?.invalidate()
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             self?.checkTapAlive()
         }
-        // The tap is what makes the app an app; keep checking through a
-        // menu tracking loop or a resize, not only when the run loop idles.
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         tapWatchdog = timer
@@ -558,24 +338,14 @@ final class HotkeyEngine {
                 let now = clock.now()
                 onTapOutage?(tapSeenAt ?? now, now)
                 tapSeenAt = now
-                // Keys were dropped while it was off, so anything in
-                // flight is waiting on a letter that never arrived — the
-                // same reason the tapDisabled branch resets.
                 resetToIdle(reason: "tap revived")
                 tapWasDead = false
                 return
             }
-            // Re-enabling did not take: the port is gone. Drop it and
-            // fall through to the rebuild.
             Log.error("hotkeys: tap would not re-enable — rebuilding")
             CFMachPortInvalidate(tap)
             self.tap = nil
         }
-        // No tap at all. Keep trying on every tick rather than latching:
-        // the thing that takes a tap away is an accessibility revoke, and
-        // the user can undo that at any moment without relaunching us —
-        // which is exactly the case this watchdog exists for. Only the
-        // announcement is rate-limited, never the retry.
         guard Permissions.isTrusted else {
             announceDeadTap(.untrusted)
             return
@@ -592,7 +362,6 @@ final class HotkeyEngine {
         hud.flash("✓ Gestures work again")
     }
 
-    /// Said once per outage, not once every five seconds.
     private func announceDeadTap(_ kind: BlindKind) {
         guard !tapWasDead else { return }
         tapWasDead = true
@@ -601,31 +370,17 @@ final class HotkeyEngine {
         hud.flash("⚠ Lodestar lost its keyboard access\nTurn it back on in Privacy & Security, under Accessibility")
     }
 
-    /// Drop any chain, peek, or mode in flight and go quiet.
     private func resetToIdle(reason: String) {
-        // Whatever lode did while the tap was off is not known: its release
-        // may have fallen in the dark, so the phrase is over and the next
-        // hold is a new one. Before the early return below, which an idle
-        // engine takes, and a phrase stands on an idle engine.
         core.lodeLost()
-        // A merely *scheduled* peek counts too: with the release event lost
-        // to a tap outage, the pending work would fire into an idle world
-        // and stand a phantom guide with lode already up.
         disarm()
         guard !core.isIdle || isPeeking || peekWork != nil else { return }
         Log.info("hotkeys: engine reset", ["reason": reason])
         cancelPeek(hideGuide: true)
-        // The guide of what was reset, and nothing else: a flash or a chip
-        // standing beside it is not the reset's. So the grammar's own
-        // `hideGuide`, which takes the glass from whoever holds it, is
-        // done here for the guide alone.
         _ = apply(core.reset().filter { $0 != .hideGuide }, event: nil)
         guideWork?.cancel()
         guideWork = nil
         hud.hide(.guide)
     }
-
-    // MARK: - Trigger classification
 
     private var coreTrigger: EngineCore.Trigger {
         config.trigger == .leftCommand ? .leftCommand : .rightCommand
@@ -639,32 +394,17 @@ final class HotkeyEngine {
         EngineCore.chainShift(flags)
     }
 
-    // MARK: - Event handling
-
-    /// The tap's callback, and the scenario harness's door: a synthesized
-    /// event fed here walks exactly the path a hardware one does, verdict
-    /// included.
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // A key is attention: the pill and the meeting's chip, if they have
-        // grown quiet, come back at once (design/06-eye-comfort.md).
         if type == .keyDown { Attention.key() }
         let verdict = route(type: type, event: event)
-        // A press the engine kept is a gesture. The verdict is known only
-        // once the whole route has run, so it is written back onto the
-        // press here and read at its release.
         if type == .keyDown, verdict == nil {
             pressedAt[event.getIntegerValueField(.keyboardEventKeycode)]?.swallowed = true
         }
         return verdict
     }
 
-    /// Presses whose release will never be seen — the tap reset, or a key
-    /// that has been down longer than any keystroke — leave as records
-    /// with no hold, so the coverage line can count them.
     private func strand(all: Bool = false, olderThan: TimeInterval = 5, now: Date) {
         for (keycode, press) in pressedAt {
-            // A modifier held for a minute is a chord being worked, not a
-            // release the tap missed; a key held that long is.
             let ceiling = press.modifier.isEmpty ? olderThan : Self.modifierStrandSeconds
             guard all || now.timeIntervalSince(press.down) > ceiling else { continue }
             emitPress(press, keycode: keycode, hold: nil)
@@ -680,11 +420,6 @@ final class HotkeyEngine {
         onHumanPressMatch?(record, keycode, press.stamp)
     }
 
-    /// A modifier went down or came up: its own press record, timed
-    /// from the flags transitions the way a key's is from its keydown
-    /// and keyup. Its hold is the sustained load the letters' records
-    /// cannot show, so it goes to the raw store and the windows and
-    /// never into the typing hold channel.
     private func noteModifier(_ event: CGEvent, at: Date, stamp: Double?) {
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
         guard let modifier = Keys.modifier(for: keycode) else { return }
@@ -705,20 +440,11 @@ final class HotkeyEngine {
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
             Log.info("tap: type=\(type.rawValue) key=\(keycode) flags=\(String(event.flags.rawValue, radix: 16))")
         }
-        // Lodestar's own drag-and-copy, marked at the post: not input, and
-        // it must reach the app untouched.
         if event.getIntegerValueField(.eventSourceUserData) == SelectController.ownMark {
             return Unmanaged.passUnretained(event)
         }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // The tap dropped events while it was off, so a chain in
-            // flight is now missing letters it will wait for forever.
-            // Clearing is the honest recovery: the gesture is stateless by
-            // design, and a stranded chain swallows every key that follows.
             resetToIdle(reason: type == .tapDisabledByTimeout ? "tap timed out" : "tap interrupted")
-            // Releases that fell in the dark would otherwise strand their
-            // presses, and a stranded press times at however long the tap
-            // was out.
             strand(all: true, now: clock.now())
             onTapReset?()
             let now = clock.now()
@@ -730,39 +456,21 @@ final class HotkeyEngine {
             return Unmanaged.passUnretained(event)
         }
         tapSeenAt = clock.now()
-        // Past the disable notices, everything here is input. Who made it is
-        // recorded before it is acted on, so the coach can ask later.
         lastEventSourceStateID = event.getIntegerValueField(.eventSourceStateID)
         lastEventPostingPID = event.getIntegerValueField(.eventSourceUnixProcessID)
         actingInputWasHuman = lastInputWasHuman
         if actingInputWasHuman { lastHumanInputAt = clock.now() }
-        // The event's own stamp, for anything that measures the hand: the
-        // handler runs on the main run loop and reads the scheduler's
-        // delay into every interval it times from its own clock.
         let at = EventTime.date(of: event) ?? clock.now()
         let stamp = EventTime.monotonic(of: event)
         if type == .flagsChanged {
-            // The coach's assent gesture watches the classified lode state
-            // and consumes nothing — fed first, so no other path can
-            // starve it.
             let (lodeHeld, _) = classify(event.flags)
-            // Assent writes a config line, so it is the one gesture that
-            // must be a hand's. The detector is still fed every transition —
-            // it is a state machine, and starving it would desync the
-            // gesture — but a posted double-tap agrees to nothing.
             let doubled = coachTaps.lodeChanged(held: lodeHeld,
                                                 at: clock.now().timeIntervalSinceReferenceDate)
             if doubled {
-                // The second tap is assent or nothing; it never leaves a
-                // key armed behind it.
                 disarm()
                 if actingInputWasHuman { onLodeDoubleTap?() }
             } else if coachTaps.justTapped, config.lodeTap, core.isIdle, !anyBarVisible,
                       actingInputWasHuman {
-                // One tap — shorter than a peek, nothing struck inside it —
-                // arms the next key as the gesture it would be under the
-                // hold. A posted tap arms nothing, for the reason a posted
-                // double-tap agrees to nothing.
                 arm()
             }
             if actingInputWasHuman { noteModifier(event, at: at, stamp: stamp) }
@@ -770,13 +478,7 @@ final class HotkeyEngine {
             return Unmanaged.passUnretained(event)
         }
         if type == .keyUp {
-            // Only scroll mode cares about releases (smooth velocity stops
-            // the instant a direction key lifts). Swallow the key-ups whose
-            // key-downs we swallowed; everything else passes untouched.
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
-            // The press is timed here, whatever happens to the event
-            // next: a swallowed key was still pressed by a hand, and the
-            // pulse measures the hand and not the effect.
             if let press = pressedAt.removeValue(forKey: keycode), actingInputWasHuman {
                 let hold = press.hold(until: at, stamp: stamp)
                 if !press.repeated { onHumanKeyHold?(hold) }
@@ -788,44 +490,22 @@ final class HotkeyEngine {
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
 
-        // A tapped lode spends itself on this key, whatever the key is:
-        // the gesture it arms, the escape that cancels it, or a key the
-        // table cannot name. One key, then the hand is on its own again.
         let armed = armedAt != nil
         if armed { disarm() }
-        // Every key says where lode is, whichever road it takes from here
-        // (the draft's, the strip's, one the grammar never sees): a key
-        // without lode ends the phrase even when lode's release never
-        // reached the tap. The thumb's own state: a tapped lode's key is
-        // under lode for the grammar's call alone, and lode is up again
-        // after it (below).
         core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
         if isPeeking { chainSawPeek = true }
 
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
         let named = Keys.name(for: keycode)
-        // What the hand does after Keep closes is the record's last word on
-        // it. Only the hand's own keys: Lodestar's ⌘V from a paste, the
-        // draft's, and anything an agent posts are told apart by the
-        // posting pid, as the pulse does, so the paste that closed an
-        // opening is never mistaken for the hand pasting again.
         if stripWatch != nil, actingInputWasHuman,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
             watchHand(keycode: keycode, flags: event.flags,
                       lode: armed || classify(event.flags).held)
         }
         if actingInputWasHuman {
-            // Autorepeat keydowns are the OS's, not the hand's: holding a
-            // key emits one every ~30ms, and a pulse that counted them
-            // would read a held key as typing at the repeat rate. The
-            // pulse takes the flag and keeps the press, not the storm.
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             onHumanKey?(named == "delete", repeated, at)
-            // The press's clock starts here and is read at its release.
-            // A repeat marks the press contaminated rather than
-            // replacing its stamp: the hold that matters is the one the
-            // hand made, and a held key has no measurable one.
             strand(now: at)
             if repeated {
                 pressedAt[keycode]?.repeated = true
@@ -840,127 +520,57 @@ final class HotkeyEngine {
                 press.modifiers = Self.modifiers(of: event.flags)
                 press.armed = armed
                 pressedAt[keycode] = press
-                // The chord's size, counted on the modifier that holds it.
                 for (held, open) in pressedAt where !open.modifier.isEmpty {
                     pressedAt[held]?.struck += 1
                 }
             }
         }
-        // A chord carrying ⌘⌥⌃ together is a hyper-key shim's, never typing:
-        // under LODESTAR_TRACE it is logged as it arrived, name or not, so
-        // a chord that "does nothing" can be read back.
         if Self.traceTap, event.flags.contains([.maskCommand, .maskAlternate, .maskControl]) {
             Log.info("chord", ["keycode": keycode, "key": named ?? "?",
                                "flags": String(event.flags.rawValue, radix: 16)])
         }
 
-        // lode ⌫ answers a standing chip, and it is asked *before* the peek
-        // comes down.
-        //
-        // The order used to be the other way, and the teardown answered the
-        // gesture first: cancelling a peek hides the glass, hiding the glass
-        // is a handover away from `.coach`, and that handover retires the
-        // chip. So `coachDelete` arrived to find nothing standing, said it
-        // had not acted, and the key was let through — which is not a
-        // no-op, because lode is a command key. The dismissal a person
-        // asked for became ⌘⌫ delivered to whatever was in front, and in
-        // Finder ⌘⌫ is move to trash.
-        //
-        // `core.isIdle` stays. It is not paranoia: ⌫ inside a breath chain
-        // arms that chain's deletion (EngineCore.chainPress), and inside
-        // hints, select, and paste search it edits. Only an idle keyboard
-        // has a spare ⌫ to give.
+        // Ask coachDelete before cancelPeek: the teardown retires the chip, and lode ⌫ then reaches the app as ⌘⌫.
         var dismissedChip = false
         if classify(event.flags).held, named == "delete", core.isIdle,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-            // Provenance is not asked here, unlike the double tap. Assent
-            // writes a config line and must be a hand's; a dismissal writes
-            // nothing but its own record, and a gesture that silently does
-            // nothing under a keyboard remapper is the worse failure.
             dismissedChip = coachDelete?() == true
             if !dismissedChip {
-                // Declined, and silence is what made this hard to report.
-                // One line naming it, only ever on a real lode ⌫.
                 Log.info("lode-delete", ["acted": false, "reason": "nothing standing"])
             }
         }
-        // Always, and exactly once, whichever way that went.
         cancelPeek(hideGuide: isPeeking)
-        // Only an answered gesture is swallowed. A declined one falls
-        // through the rest of this function untouched, which is what a
-        // standing select highlight relies on: it dissolves on any key that
-        // is not ⌘C, and an early return here would have kept it alive.
         if dismissedChip { return nil }
 
         guard let key = named else {
-            // Unmapped keys pass through untouched, even mid-chain — but
-            // never under a held highlight: Page Down scrolls the page out
-            // from beneath the ghost, so a key the table cannot name still
-            // dissolves it on the way through (nil ghost costs one check).
             _ = select.ghostHandleKey(key: "", held: false, flags: event.flags)
             return Unmanaged.passUnretained(event)
         }
-        // Lode is classified off the event as it came; what Keep reads of
-        // ⇧ ⌥ ⌃ is the same flags less any still carried from its opening.
         let keepFlags = keepReads(event.flags)
         let (physicallyHeld, _) = classify(event.flags)
         let shift = keepFlags.contains(.maskShift)
-        // Under a tapped lode the key is a gesture, exactly as if the
-        // thumb were still down — the same routing, the same effects,
-        // and the release stamped right after (below), so a sticky chain
-        // finishing later is a plain summon the way it is after a lift.
         let held = physicallyHeld || armed
-        // Escape under an arm is the hand changing its mind: the arm is
-        // already gone, and the key was aimed at the instrument.
         if armed, key == "escape" { return nil }
 
-        // ⌘⇥ with the ordinary ⌘, not lode: the app switcher's road. Noted
-        // and passed through untouched — the switcher is the system's.
         if !held, key == "tab", event.flags.contains(.maskCommand) {
             roads?.cmdTabbed(at: clock.now())
         }
 
-        // A held lode+letter autorepeats like any key, and every repeat
-        // used to arrive as a fresh gesture: another summon, another
-        // deferred retile, another gap-less completion in the observation
-        // log. Repeats die here while lode is down; scroll keeps its
-        // repeats because its direction keys ride without lode.
         if held, event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
             return nil
         }
-        // One line per lode gesture, with the flags as they arrived: the
-        // record that settles "the chord did nothing" without a debugger.
         if Self.traceTap, held {
             Log.info("lode", ["key": key, "shift": shift,
                               "flags": String(event.flags.rawValue, radix: 16)])
         }
 
-        // A held select highlight answers ⌘C and dissolves on anything
-        // else. First line inside is a nil-check — this costs nothing on
-        // the 99.99% of keystrokes with no highlight standing.
         if select.ghostHandleKey(key: key, held: held, flags: event.flags) {
             return nil
         }
 
-        // ⇧⌘V opens the clipboard strip — but only while lode is *not* the
-        // command being held. Right ⌘ is the lode trigger, so lode ⇧V has to
-        // stay a beside-summon of the graph's V; the device bit is what
-        // tells the two apart.
         if !held, key == "v", config.clipboardEnabled,
            event.flags.contains(.maskShift), event.flags.contains(.maskCommand) {
             lastActivityAt = clock.now()
-            // The strip over an open draft feeds it: the clip's ⌘V comes
-            // back through this tap and lands in the draft, so the draft
-            // stays up rather than being hidden with the other bars.
-            // A copy made in the last third of a second has not been polled
-            // yet and would land after Keep is drawn, moving every card one
-            // place under a hand that has just read which letter is which.
-            // So the board is looked at once, now: a changeCount comparison
-            // when nothing was copied, the usual capture when something was.
-            // It happens out here because a capture tells the strip to
-            // redraw, which reads the engine's state while the engine is
-            // mid-change. Copies that arrive while Keep is open still
-            // refresh it live.
             clipboard.capture()
             stripClosing = "toggle"
             defer { stripClosing = nil }
@@ -970,14 +580,8 @@ final class HotkeyEngine {
             observeChain(effects, key: key, at: arrived)
             return verdict
         }
-        // The clip door: every unheld key is the draft's, and the strip
-        // beneath waits. A ⌘ chord the draft does not take is the strip's
-        // rule — the door closes with the edit kept, and the strip goes
-        // with it — and anything else it declines is swallowed, since it
-        // was aimed at a card under glass.
         if case .pasteDoor = core.state, !held {
             guard draft.isOpen else {
-                // The door failed to open and nobody said so: back to the strip.
                 clipDoorClosed()
                 return nil
             }
@@ -992,20 +596,8 @@ final class HotkeyEngine {
             }
             return nil
         }
-        // The draft reads its keys here, the way the strip does: never key,
-        // so the app underneath keeps its cursor. Lode gestures pass on to
-        // the engine untouched — `lode s` mid-draft summons Slack and the
-        // live destination follows — and ⌘ chords go to the system, which
-        // is how ⌘⇥ changes where ⏎ will land.
-        // Another bar on top of the draft (the window chooser, the cheat
-        // sheet) owns the keys while it stands; the draft waits underneath.
-        // And the door key's own autorepeat, arriving after lode lifted a
-        // beat before the finger did, is not typing.
         if draft.isOpen, !held, !anyKeyBarVisible, !cheat.isVisible,
            core.isIdle || core.isChain {
-            // A graph chain with lode already up, over an open draft, is a
-            // chain the hand abandoned: unheld letters here are text, so
-            // the chain ends (guide down) and the draft takes the key.
             if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide(.guide) }
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, draft.justOpened(clock.now()) {
                 return nil
@@ -1019,15 +611,9 @@ final class HotkeyEngine {
                                         repeating: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
             return taken ? nil : Unmanaged.passUnretained(event)
         }
-        // Mid-chain and mid-scroll, lode may or may not still be down —
-        // shift keeps its meaning either way.
         let effectiveShift = core.isIdle ? shift : chainShift(keepFlags)
-        // Ordinary typing is not engine activity; lode gestures and
-        // anything mid-chain are.
         if held || !core.isIdle {
             lastActivityAt = clock.now()
-            // A gesture from a hand is a use of Lodestar (`DailyCount`); one
-            // comparison after the day's first.
             if actingInputWasHuman { onHumanGesture?() }
         }
 
@@ -1041,18 +627,11 @@ final class HotkeyEngine {
                                    control: keepFlags.contains(.maskControl), world: self)
         let arrived = clock.now()
         let verdict = dispatch(effects, event: event)
-        // The thumb was never down: the phrase a hold would have kept open
-        // ends with the key, the way it ends when lode lifts.
         if armed, !physicallyHeld { core.lode(held: false) }
         observeChain(effects, key: key, at: arrived)
         return verdict
     }
 
-    /// Which verb an effect belongs to, for the count that lets a feature
-    /// nobody has ever touched say so. These are the report's own short
-    /// words, not the gesture roster's — ninety days of recorded events
-    /// already speak them, so any future join against roster names (for a
-    /// "disable X?" suggestion) maps here rather than renaming the data.
     private static func verb(for effect: EngineEffect) -> String? {
         switch effect {
         case .showSearcher, .openWindowChooser: return "launcher"
@@ -1072,18 +651,8 @@ final class HotkeyEngine {
         }
     }
 
-    /// What the grammar's own decisions say about how well an address is
-    /// known. A completion carries its pauses and whether the map was
-    /// consulted, a wrong letter carries the key the hand believed in, and
-    /// an escape carries how long the hand hovered first — the difference
-    /// between "wrong tool" and "couldn't recall".
     private func observeChain(_ effects: [EngineEffect], key: String, at now: Date) {
         guard let observations else { return }
-        // Decided before the walk, not during it. A completing chain emits
-        // hideGuide *before* summonGraph, so a flag set as the loop went along
-        // let the guide's own teardown wipe the timestamps a moment before the
-        // completion asked for them: every abandon recorded, every completion
-        // arrived with no timing at all.
         let completed = effects.contains {
             if case .summonGraph = $0 { return true }
             return false
@@ -1095,21 +664,10 @@ final class HotkeyEngine {
             switch effect {
             case .summonGraph(let letters, _, _):
                 chainStamps.append(now)
-                // Every pause counts, including the ones where the guide
-                // appeared. Excluding those was the second mistake in this
-                // feature: the guide shows up after 0.45s of holding lode, so
-                // "the map was open" describes almost every deliberate gesture,
-                // and discarding them threw away exactly the slow addresses
-                // worth finding. A chain that needed the map is a chain that
-                // was not fluent — so the pause counts, and the consultation
-                // itself rides along as a label.
                 var gaps: [TimeInterval] = []
                 for (index, stamp) in chainStamps.enumerated() where index > 0 {
                     gaps.append(stamp.timeIntervalSince(chainStamps[index - 1]))
                 }
-                // A canary, kept: a completion with nothing to time means the
-                // trigger stamp went missing, which is how this feature was
-                // silently blind twice.
                 if chainStamps.count < 2 {
                     Log.info("observations", ["untimed-chain-keys": letters.count,
                                               "stamps": chainStamps.count])
@@ -1130,8 +688,6 @@ final class HotkeyEngine {
                 if !completed, !chainLetters.isEmpty {
                     let hover = chainStamps.last.map { now.timeIntervalSince($0) } ?? 0
                     observations.chainAbandoned(chainLetters, hover: hover, at: now)
-                    // An abandon is a stumble too: the map owes the hand
-                    // immediacy here for a while.
                     guideFade.stumbled(prefix: chainLetters, at: now)
                 }
                 if !completed { chainStamps = []; chainLetters = []; chainSawPeek = false }
@@ -1141,21 +697,8 @@ final class HotkeyEngine {
         }
     }
 
-    /// Whether an effect moves windows through the Accessibility API.
-    ///
-    /// These are the only effects whose cost is unbounded: each one walks
-    /// out to `Layout.retile` → `AXMover.setFrame`, roughly ten AX round
-    /// trips per layout member, and an AX call against an app that is not
-    /// answering blocks for the full messaging timeout. The tap callback
-    /// runs on the main run loop as a `.defaultTap`, so blocking inside it
-    /// stalls keyboard delivery for *every* app until the window server
-    /// gives up on us — the user's chain letters then land as literal text
-    /// in whatever is in front.
-    ///
-    /// Everything else stays synchronous on purpose. The clipboard verbs
-    /// synthesize a ⌘V through `CGEvent.post`, and ordering between a
-    /// run-loop source callback and a dispatched block is not guaranteed,
-    /// so deferring those could land a paste after the next keystroke.
+    // An AX call can block for its whole messaging timeout, and this tap runs on main: window moves wait a turn.
+    // Effects that post ⌘V stay synchronous: a run-loop source and a dispatched block have no order.
     private static func mutatesWindows(_ effect: EngineEffect) -> Bool {
         switch effect {
         case .summonGraph, .maximizeFocused, .indexJump, .reorder,
@@ -1166,14 +709,6 @@ final class HotkeyEngine {
         }
     }
 
-    /// Decide the event's fate now, do the slow part after.
-    ///
-    /// The verdict is the only thing the tap owes the window server, and
-    /// it is knowable from the effect list without running anything. So
-    /// the window-moving effects go out on the next main-queue turn and
-    /// the callback returns immediately. Relative order is preserved:
-    /// `core` has already advanced synchronously, so the state machine
-    /// stays exact, and only the AX work lags.
     private func dispatch(_ effects: [EngineEffect], event: CGEvent?) -> Unmanaged<CGEvent>? {
         let deferred = effects.filter(Self.mutatesWindows)
         guard !deferred.isEmpty else { return apply(effects, event: event) }
@@ -1181,26 +716,15 @@ final class HotkeyEngine {
         let verdict = apply(immediate, event: event)
         let human = lastInputWasHuman
         DispatchQueue.main.async { [weak self] in
-            // Restored right before the effects land, so a keystroke that
-            // arrived during the hop cannot lend them its provenance.
             self?.actingInputWasHuman = human
             _ = self?.apply(deferred, event: nil)
         }
         return verdict
     }
 
-    /// The lens a world callback agreed to start during the core's call.
-    /// The callbacks answer whether a session can start and record which;
-    /// the session starts here, once every effect of the list has run, so
-    /// the lens that was ending has ended first and nothing it tears down
-    /// belongs to the one beginning. The core's call is a mutating access
-    /// to `core`, and a session started inside it could read none of it.
     private var pendingEntry: (() -> Void)?
     private var applyDepth = 0
 
-    /// The lamp follows the grammar: lit anywhere but idle. Asked once
-    /// every effect of a call has run, so whatever ended a lens (a key, a
-    /// click, the wheel, a lens closing itself) is the same one place.
     private func showLamp() {
         let lit = !core.isIdle
         guard lit != lampLit else { return }
@@ -1214,10 +738,6 @@ final class HotkeyEngine {
         entry()
     }
 
-    /// Execute the core's decisions, in order. The one routing effect:
-    /// .passThrough hands the event back to the system.
-    /// Which Settings place the surface in front belongs to, read before
-    /// the effects hide the bars: `lode ,` opens there.
     private var settingsScope: String? {
         if draft.isOpen { return "Speak" }
         if strip.isVisible { return "Keep" }
@@ -1229,10 +749,6 @@ final class HotkeyEngine {
         return nil
     }
 
-    /// The opening's record, made once when it ends and written when the
-    /// hand's next key has said what came after it (see `StripWatch`). An
-    /// opening that ended by turning to Bring, and was not taken back, is
-    /// timed to the turn rather than to the end of Bring.
     private func recordStripSession() {
         guard let session = stripSession else { return }
         stripSession = nil
@@ -1255,8 +771,6 @@ final class HotkeyEngine {
             firstKey: session.firstKeyAt.map { $0.timeIntervalSince(session.openedAt) },
             matches: session.matches, visible: session.visible,
             recents: session.recents, depth: session.depth,
-            // How it closed is asked only of an opening that did nothing:
-            // a paste or an act closed it by being what it was.
             closed: action == "pasted" || action == "acted" ? nil : (closing ?? "other"),
             at: now)
         endStripWatch(after: nil)
@@ -1268,8 +782,6 @@ final class HotkeyEngine {
         clock.after(seconds, expiry)
     }
 
-    /// The watch is over, whichever way: write the opening with what the
-    /// hand did, or nil if it did nothing in time.
     private func endStripWatch(after: String?) {
         guard let watch = stripWatch else { return }
         stripWatch = nil
@@ -1283,15 +795,8 @@ final class HotkeyEngine {
             closed: record.closed, after: after, at: record.at)
     }
 
-    /// Writes an opening still being watched, as a quit would not. For the
-    /// scenario harness, which reads the record without waiting out the clock.
     func settleStripWatch() { endStripWatch(after: nil) }
 
-    /// What the hand's next key was, in the few words the record keeps and
-    /// never the key itself. Anything with lode in it is a gesture and so
-    /// `typed`, like any key that is none of these. ⌘Z counts only after a
-    /// paste: it is how a wrong card shows itself, and after a look it is
-    /// some other work.
     static func nextWord(key: String?, flags: CGEventFlags, lode: Bool,
                          pasted: Bool, keepOpens: Bool) -> String {
         guard !lode, let key else { return "typed" }
@@ -1299,7 +804,6 @@ final class HotkeyEngine {
         let command: CGEventFlags = .maskCommand
         switch key {
         case "v":
-            // ⌘V, or ⌥⇧⌘V (paste and match style), and ⇧⌘V is Keep again.
             if held == command || held == [.maskCommand, .maskShift, .maskAlternate] { return "paste" }
             if held == [.maskCommand, .maskShift], keepOpens { return "reopen" }
         case "c", "x":
@@ -1312,8 +816,6 @@ final class HotkeyEngine {
         return "typed"
     }
 
-    /// A key the hand struck while an opening is being watched. The first
-    /// one decides; a key after the window is no part of it.
     private func watchHand(keycode: Int64, flags: CGEventFlags, lode: Bool) {
         guard let watch = stripWatch else { return }
         guard clock.now() < watch.until else { endStripWatch(after: nil); return }
@@ -1340,22 +842,13 @@ final class HotkeyEngine {
                 pass = true
             case .enterPaste:
                 if returningToKeep {
-                    // Back from Bring is the opening it was, resumed: the
-                    // session was held while Bring stood, so a paste from
-                    // here is that opening's paste and leaving from here
-                    // leaves it as it was, acted by Bring. Counting the
-                    // return as a second opening put a phantom, usually
-                    // abandoned, in the record for every Bring used.
                     returningToKeep = false
                     if stripSession == nil { stripSession = StripSession(openedAt: clock.now()) }
                     renderStrip()
                     break
                 }
-                // Whatever the last opening was waiting to learn, this is
-                // the answer: the hand came back to Keep.
                 endStripWatch(after: "reopen")
                 stripSession = StripSession(openedAt: clock.now())
-                // Whatever the opening gesture left down does not count.
                 carriedIntoKeep = (event?.flags ?? CGEventSource.flagsState(.combinedSessionState))
                     .intersection([.maskShift, .maskCommand, .maskAlternate, .maskControl])
                 let began = ContinuousClock.now
@@ -1365,8 +858,6 @@ final class HotkeyEngine {
                                       seconds: began.secondsElapsed)
                 walkSignal?(.clipboardOpened)
             case .exitPaste:
-                // Keep turning to Bring is not Keep ending: the session is
-                // held for Bring to end or to hand back.
                 if case .bring = core.state {
                     stripSession?.handedToBringAt = clock.now()
                 } else {
@@ -1382,13 +873,11 @@ final class HotkeyEngine {
                 naming = nil
                 heldOverStrip = .none
                 imageDoor.hide()
-                // Keep handing its words to Bring leaves the panel to Bring.
                 if case .bring = core.state {} else {
                     carriedIntoKeep = []
                     stopWatchingClicks()
                     strip.hide()
                 }
-                // With the strip down, cards whose files are gone can leave.
                 clipboard.history.pruneGoneFilesSoon()
             case .bringType(let text):
                 bringQuery += text
@@ -1455,9 +944,7 @@ final class HotkeyEngine {
                 bringSource = nil
                 bringSourceTyped = nil
                 heldOverStrip = .none
-                // esc steps back to Keep, on the same panel.
                 if case .paste = core.state { returningToKeep = true } else {
-                    // Bring was where the opening ended.
                     recordStripSession()
                     carriedIntoKeep = []
                     stopWatchingClicks()
@@ -1465,8 +952,6 @@ final class HotkeyEngine {
                 }
             case .pasteRecent(let label, let action):
                 noteStripKey()
-                // The label names a position, not a card — one index
-                // lookup answers it.
                 let index = ClipboardStrip.labels.firstIndex(of: label)
                 let clip = index.flatMap { index in
                     strip.shownRecents.indices.contains(index) ? strip.shownRecents[index] : nil
@@ -1482,8 +967,6 @@ final class HotkeyEngine {
                 pasteSelection = 0
                 renderStrip()
             case .pasteSearchEnd:
-                // One escape ends the whole search: the words and the
-                // source together.
                 pasteQuery = nil
                 pasteSource = nil
                 renderStrip()
@@ -1494,8 +977,6 @@ final class HotkeyEngine {
                 pasteSelection = 0
                 renderStrip()
             case .pasteSearchPaste:
-                // ⌘V into the band: the pasteboard's text, folded to one
-                // line, joins the query the way it joins any input.
                 noteStripKey()
                 let pasted = Clipboard.pastedQuery(
                     SystemEvents.pasteboard.string(forType: .string) ?? "")
@@ -1534,7 +1015,6 @@ final class HotkeyEngine {
             case .pastePanelAct(let panelAction):
                 performPanel(panelAction)
             case .pasteDoorClose(let reason):
-                // Ended from outside its own two keys: as escape would.
                 draft.cancel(reason: reason)
             case .pasteImageShow:
                 noteStripKey()
@@ -1658,8 +1138,6 @@ final class HotkeyEngine {
                 endSave()
             case .exitHints:
                 select.exit()
-                // The walk's inside step completes when the mode ends, by
-                // a press or by escape. Entry alone proved nothing was seen.
                 walkSignal?(.hintsEnded)
             case .exitSelect:
                 select.exit()
@@ -1700,10 +1178,6 @@ final class HotkeyEngine {
             case .maximizeFocused(let beside):
                 actions.maximizeFocused(beside: beside)
             case .enterScroll:
-                // The session starts here, after the exit of the one it
-                // replaces (`lode backtick` inside scroll) and before the guide
-                // that reads it. Then the watch for the hand leaving the
-                // keys.
                 runPendingEntry()
                 watchScrollInterrupts()
             case .scrollGuide:
@@ -1747,8 +1221,6 @@ final class HotkeyEngine {
             case .summonGraph(let letters, let beside, let phrase):
                 if case .leaf(let target) = config.graph.resolve(letters) {
                     if phrase.joins {
-                        // A letter joining a phrase: counted and logged. Its
-                        // placement rides its phrase's first step, by id.
                         observations?.verbUsed("chord", at: clock.now())
                         Log.info("chord", ["letters": letters.joined()])
                     }
@@ -1768,10 +1240,6 @@ final class HotkeyEngine {
                 if delay <= 0 {
                     showGuide(kind: kind, letters: letters, deleting: deleting, note: note)
                 } else {
-                    // The chain state is already advanced and visible in
-                    // the menu bar; only the map waits, and only while the
-                    // hand is being given its chance to recall. A fluent
-                    // completion cancels the paint entirely.
                     let work = DispatchWorkItem { [weak self] in
                         guard let self else { return }
                         self.guideWork = nil
@@ -1792,28 +1260,16 @@ final class HotkeyEngine {
         return pass ? event.map { Unmanaged.passUnretained($0) } : nil
     }
 
-    // MARK: - Peek (hold lode to see your world)
-
     private func handleFlagsChanged(_ event: CGEvent) {
         let (held, _) = classify(event.flags)
-        // The phrase ends with the thumb: letters after this are single
-        // summons again. Lode is the grammar's to keep, read here from
-        // every flags change, so a release lost to an outage heals here.
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
         let freshHold = LodePhase.isFreshHold(from: core.lode, held: held,
                                               shiftChanged: Keys.modifier(for: keycode) == .shift)
         core.lode(held: held)
-        // The thumb going down is the hold taking over from any tap
-        // before it; a tap is armed only on the way up.
         if freshHold { disarm() }
-        // Shift is live while a direction key is held: pressing it mid-glide
-        // sprints, releasing it settles, without lifting the key.
         if case .scroll = core.state {
             scroller.shiftChanged(event.flags.contains(.maskShift))
         }
-        // Over Keep, a held modifier shows on every card what it would
-        // paste: `⌥` the chords, `⌃` the readings, `⇧` as copied. Lode is
-        // a gesture, not a form, and changes nothing here.
         let keepFlags = keepReads(event.flags)
         if case .bring = core.state, !held {
             let next: ClipboardStrip.Held = keepFlags.contains(.maskShift) ? .shift : .none
@@ -1833,11 +1289,6 @@ final class HotkeyEngine {
             }
         }
         guard core.isIdle else {
-            // Inside a chain the stamps are the measurement — leave them.
-            // Inside any other mode there is no chain to clock, and the
-            // clock from before the mode must not survive it: a summon
-            // that exits the mode would read the minutes-old stamp as one
-            // enormous pause.
             let chaining: Bool
             if case .chain = core.state { chaining = true } else { chaining = false }
             if freshHold, !chaining {
@@ -1848,10 +1299,6 @@ final class HotkeyEngine {
             return
         }
         if held {
-            // The clock for a chain starts when lode goes down, not when the
-            // first letter arrives — and only when it goes *down*: a shift
-            // pressed mid-hold lands here too, and restamping on it
-            // under-measured exactly the shifted gestures.
             if freshHold {
                 chainStamps = [clock.now()]
                 chainLetters = []
@@ -1863,8 +1310,6 @@ final class HotkeyEngine {
                 self.isPeeking = true
                 self.lastActivityAt = self.clock.now()
                 self.onSurfaceClaimed?()
-                // The peek is the root guide: lode held, its map. The verbs
-                // it once listed in a footer live on the sheet, behind lode ?.
                 self.hud.showGuide(keys: ["lode"], rows: self.actions.graphGuideRows(self.config.graph))
                 self.badges.show(self.actions.indexBadgeItems())
             }
@@ -1881,23 +1326,10 @@ final class HotkeyEngine {
         if isPeeking {
             isPeeking = false
             badges.hide()
-            // The peek's own guide: a flash that arrived while lode was
-            // down is not the peek's to take with it.
             if hideGuide { hud.hide(.guide) }
         }
     }
 
-    // MARK: - Tap (tap lode to arm the next key)
-
-    /// A tap has just completed: the next key is a gesture for
-    /// `armSeconds`, and nothing appears on screen.
-    ///
-    /// A mark saying lode is armed was built and taken out again. Nine
-    /// gestures in ten strike inside 300 ms, so it would have been
-    /// motion on almost every one; and what bounds the invisible state
-    /// is the second the arm lives, not something the eye has to find —
-    /// a tap the hand forgets is gone before it can cost anything. The
-    /// hold keeps the map, which is the surface that has a job.
     private func arm() {
         armedAt = clock.now()
         armExpiry?.cancel()
@@ -1906,7 +1338,6 @@ final class HotkeyEngine {
         clock.after(Self.armSeconds, expire)
     }
 
-    /// The arm is spent, cancelled, or expired. Always silent.
     private func disarm() {
         guard armedAt != nil else { return }
         armedAt = nil
@@ -1914,18 +1345,6 @@ final class HotkeyEngine {
         armExpiry = nil
     }
 
-    // MARK: - Idle presses
-
-    // MARK: - Chain presses
-
-    // MARK: - Scroll mode
-
-    /// The lens ends when the hand reaches for the pointer. A click, or a
-    /// wheel burst of the hand's own — never Lodestar's synthesized wheel,
-    /// told apart by the posting pid the way the pulse tells them — means
-    /// the keys are no longer what is scrolling, and a mode left up would
-    /// swallow the typing that follows the click. The strip already ends
-    /// itself on a click for the same reason.
     private var scrollClickMonitor: Any?
     private var scrollWheelMonitor: Any?
 
@@ -1956,22 +1375,15 @@ final class HotkeyEngine {
         scrollWheelMonitor = nil
     }
 
-    /// The pointer moved on its own while the lens was up. The seam the
-    /// monitors call and a stage can call directly.
     func pointerInterrupted(_ reason: ScrollExit) {
         _ = apply(core.leaveScroll(reason: reason), event: nil)
     }
 
-    /// Scroll's pill: standing while nothing has been said, folded to the
-    /// aimed word once something has. The word is shown on the glass and
-    /// never logged. Every key the mode owns is on the sheet, lode ?.
     private func showScrollPill() {
         pill.show(ModePill.State(mode: .scroll, app: scroller.appName, icon: scroller.appIcon,
                                  listening: false, text: scroller.aimLabel.map { String($0.prefix(24)) }))
     }
 
-    /// The keys a lens owns, for the sheet on ? while that lens is up.
-    /// Idle gets the whole system.
     func cheatSections(for state: EngineCore.State) -> [CheatSheet.Section] {
         let leaving = GuideRow(key: "esc", label: "Leave the mode · any other lode verb acts and leaves")
         switch state {
@@ -2052,13 +1464,6 @@ final class HotkeyEngine {
         }
     }
 
-    // MARK: - Guide
-
-    /// How long this guide paint should wait. Zero for everything except
-    /// a clean mid-chain graph guide over a learned subtree — and zero
-    /// whenever the panel already shows a guide, because delaying an
-    /// *update* would leave a stale map standing, which is worse than any
-    /// map at all.
     private func guideDelay(kind: ChainKind, letters: [String],
                             deleting: Bool, note: String?) -> TimeInterval {
         guard kind == .graph, note == nil, !deleting, config.guideFade,
@@ -2085,18 +1490,12 @@ final class HotkeyEngine {
             if letters.isEmpty && !deleting {
                 rows.insert(GuideRow(key: "'", label: "Update the latest breath"), at: 0)
             }
-            // The header is every key pressed so far, ⌫ included: a delete
-            // armed is a key that was typed, and reads as one.
             let keys = ["lode", "'"] + (deleting ? ["⌫"] : []) + typed
             hud.showGuide(mark: BarTheme.breathGlyph, keys: keys, rows: rows, footer: note)
         }
     }
 
-    /// Everything on one sheet, from live config and state.
     private func cheatSections() -> [CheatSheet.Section] {
-        // A gesture the hand has not fired in a season draws quiet and
-        // names the line that would retire it. The sheet says it; nothing
-        // turns off on its own.
         let disabled = Set(Gestures.roster
             .filter { !$0.keys.isEmpty && Set($0.keys).isSubset(of: config.disabledGestures) }
             .map(\.name))
@@ -2139,15 +1538,8 @@ final class HotkeyEngine {
         ]
     }
 
-    /// The settings window's keys, on the sheet: a slow surface with its
-    /// own key handling, so it asks the engine for the glass rather than
-    /// drawing a legend of its own.
-    /// Whether the settings window is up: lode ? there shows its keys.
     var settingsUp: () -> Bool = { false }
 
-    /// The keys of wherever the hand is. One door, lode ?, and what it
-    /// opens depends on what is standing: a bar's keys, the settings
-    /// window's, a lens's, or at idle the whole system.
     func sheetSections() -> [CheatSheet.Section] {
         if draft.isOpen {
             return Self.draftSections(style: draft.sessionStyle, editor: draft.vim.mode, card: draft.editingClip != nil)
@@ -2159,12 +1551,7 @@ final class HotkeyEngine {
         return cheatSections(for: core.state)
     }
 
-    /// lode ?: a standing bar grows to hold its keys, a lens's pill grows
-    /// to hold its own, and with nothing standing the sheet is its own
-    /// panel at the middle of the screen.
     private func toggleKeys() {
-        // The draft stands over everything while it is open, and it owns
-        // the keys the hand is actually holding.
         if draft.isOpen {
             draft.toggleKeys(sheetSections())
             return
@@ -2187,24 +1574,15 @@ final class HotkeyEngine {
         pill.hideKeys()
     }
 
-    /// The draft's own keys. The legend that used to sit under the text
-    /// said three of these and had room for no more; behind `lode ?`
-    /// there is room for the editor the draft actually is.
     static func draftSections(style: Draft.EditingStyle, editor: Vim.Mode, card: Bool) -> [CheatSheet.Section] {
         let commit = card ? "Save to the card" : "Paste where ⏎ lands"
         let leave = card ? "Back to the clipboard" : "Close, kept in the clipboard"
         switch editor {
         case .insert:
-            // No typing group. ⌘Z, ⌘A and ⌥⌫ are the Mac's keys, not
-            // Lodestar's, and a sheet that spends a column saying undo is
-            // ⌘Z is a column nobody reads. The doors are named for what
-            // they do from in here: inside an open draft `lode .` turns
-            // the microphone on and `lode ⇧.` turns it off.
             return [
                 .init(header: "Draft", rows: [
                     GuideRow(key: "⏎", label: commit),
                     GuideRow(key: "⇧⏎", label: "Start a new line"),
-                    // Standard has no normal mode to start editing in.
                     GuideRow(key: "esc", label: style == .vim ? "Stop typing, start editing" : leave),
                 ]),
                 .init(header: "Dictation", rows: [
@@ -2214,9 +1592,6 @@ final class HotkeyEngine {
                      ? [GuideRow(key: "⇧← ⇧→", label: "Select, then speak to replace it")] : [])),
             ]
         case .normal:
-            // The verbs stand alone and the group says what follows them.
-            // Naming a verb by an example of itself teaches one
-            // combination and hides the rule.
             return [
                 .init(header: "Draft", rows: [
                     GuideRow(key: "⏎", label: commit),
@@ -2237,7 +1612,6 @@ final class HotkeyEngine {
                     GuideRow(keys: ["s", "a"], label: "Wrap · sd unwrap · sr swap"),
                     GuideRow(key: "crp crc crs", label: "A name in code: PascalCase · camelCase · snake_case · cr- kebab"),
                 ]),
-                // The editor's marks, by vim's own spelling keys.
                 .init(header: "Marks", rows: [
                     GuideRow(key: "]s [s", label: "Next mark · the one before"),
                     GuideRow(key: "z=", label: "Take its fix"),
@@ -2298,15 +1672,12 @@ final class HotkeyEngine {
             GuideRow(key: "esc", label: "Close"),
         ]), everywhereSection]
 
-    /// The sheet came down because the settings window's escape asked;
-    /// true when there was one to take down.
     func dismissSheet() -> Bool {
         guard cheatVisible else { return false }
         dismissKeys()
         return true
     }
 
-    /// For the SIGUSR1 diagnostics dump.
     var stateDescription: String {
         switch core.state {
         case .idle: return "idle\(isPeeking ? "+peek" : "")"
@@ -2340,8 +1711,6 @@ final class HotkeyEngine {
     }
 }
 
-// MARK: - The world, as the grammar sees it
-
 extension HotkeyEngine: EngineWorld {
     func resolveGraph(_ letters: [String]) -> GraphResolution {
         switch config.graph.resolve(letters) {
@@ -2351,9 +1720,6 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// The ledger answers this, not a stored tombstone — see
-    /// `Observations.supersededBy`. Reached only when the graph missed,
-    /// which is rare, so the walk costs nothing worth caching.
     func supersededBy(_ letters: [String]) -> String? {
         observations.map { Coach.supersededBy(observations: $0.observations, letters: letters) } ?? nil
     }
@@ -2363,9 +1729,6 @@ extension HotkeyEngine: EngineWorld {
     func breathDelete(_ letters: [String]) -> ChainStep { actions.deleteBreathStep(letters) }
     func breathUpdateLatest() -> ChainStep { actions.updateLatestBreath() }
 
-    /// Something new landed on the pasteboard. If the strip is up it is a
-    /// live view, so it shows the arrival immediately — copy with the cards
-    /// open and the new clip is simply the first one.
     private func refreshStripIfOpen() {
         switch core.state {
         case .paste, .pastePanel, .pasteDoor, .pasteImage, .pasteSave, .pasteSource, .pasteName: renderStrip()
@@ -2373,17 +1736,12 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// Redraw the strip for the current query and selection. Cheap: the
-    /// previews are already in memory and the thumbnails already decoded.
     private func renderStrip() {
-        // The image door covers the display; the strip is not drawn under
-        // it, and comes back the moment the door closes.
         guard imageDoorClip == nil else { return }
         let history = clipboard.history
         let recents = stripClips(history)
         pasteSelection = max(0, min(pasteSelection, max(0, min(recents.count, ClipboardStrip.labels.count) - 1)))
 
-        // One band, whichever of its three jobs applies right now.
         let band: ClipboardStrip.Band
         if let clip = panelClip {
             band = .actions(Self.panelActions(for: clip, finderInFront: Self.finderInFront))
@@ -2411,23 +1769,15 @@ extension HotkeyEngine: EngineWorld {
                    pinsHidden: doorClip != nil, held: heldOverStrip,
                    source: pasteSource, matches: pasteQuery == nil ? nil : recents.count,
                    sourceMenu: menu, naming: named)
-        // The search, measured: the last query's answer count stands
-        // until the strip closes, whichever way the band went.
         if pasteQuery != nil { stripSession?.matches = recents.count }
         stripSession?.visible = strip.shownRecents.count
         stripSession?.recents = history.recents.count
     }
 
-    /// What the cards are drawn from, kept while nothing it depends on has
-    /// moved: the history (its generation), the source and the words. A
-    /// key that only moves the selection redraws the same cards, and
-    /// searching the whole history again for them was most of its cost.
     private func stripClips(_ history: ClipboardStore) -> [Clipboard.Clip] {
         if let memo = stripMemo, memo.generation == history.generation,
            memo.source == pasteSource, memo.query == pasteQuery { return memo.clips }
         stripSearches += 1
-        // The source narrows first, then the words rank what is left: an
-        // empty search with a source is that app's clips, newest first.
         let clips: [Clipboard.Clip]
         if let query = pasteQuery {
             let pool = pasteSource.map { name in history.recents.filter { $0.sourceAppName == name } }
@@ -2442,7 +1792,6 @@ extension HotkeyEngine: EngineWorld {
 
     static let allApps = "All apps"
 
-    /// The states in which Keep's cards are what the hand is looking at.
     static func isKeepState(_ state: EngineCore.State) -> Bool {
         switch state {
         case .paste, .pastePanel, .pasteName, .pasteSource: return true
@@ -2450,14 +1799,9 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    // MARK: - Bring
-
     func enterBring(carryingQuery: Bool) -> Bool {
-        // The app the text will land in: whatever was in front when Bring
-        // opened, never Lodestar itself.
         guard let front = bringFront(), front != getpid() else { return false }
         bringTarget = front
-        // Turning Keep to Bring is something Keep did, not a Keep abandoned.
         if stripSession != nil {
             let named = stripSession?.outcome
             stripSession?.outcome = ("acted", "bring", "bring", named?.rank)
@@ -2469,7 +1813,6 @@ extension HotkeyEngine: EngineWorld {
         if carryingQuery { strip.hide() }
         if bringWindows == nil {
             bringReader.onUpdate = { [weak self] in
-                // Windows land in bursts: one redraw for each burst.
                 guard let self, !self.bringRedrawPending else { return }
                 self.bringRedrawPending = true
                 onMain(after: .milliseconds(60)) { [weak self] in
@@ -2483,8 +1826,6 @@ extension HotkeyEngine: EngineWorld {
                               patterns: clipboard.excludedPatterns)
         }
         watchClicks()
-        // Asked from inside the grammar's keystroke, so the state is not
-        // read here: it is about to become Bring.
         renderBring(opening: true)
         return true
     }
@@ -2506,8 +1847,6 @@ extension HotkeyEngine: EngineWorld {
         return (sources, lines)
     }
 
-    /// The apps Bring has read, alphabetical, each with how many of its
-    /// lines answer the words typed (or how many windows, before any).
     private func bringSourceRows() -> [(name: String, count: Int)] {
         let windows = bringRead
         var counts: [String: Int] = [:]
@@ -2548,9 +1887,6 @@ extension HotkeyEngine: EngineWorld {
                         source: bringSource, sourceMenu: menu, held: heldOverStrip)
     }
 
-    /// The text goes where the hand was: Bring closes first so nothing of
-    /// it is on the glass, then the token, or with ⇧ the line, is typed
-    /// into the app that was in front. The pasteboard is never touched.
     private func landBring(_ match: Bring.Match?, line: Bool, rank: Int) {
         guard let match else {
             hud.flash(bringQuery.count < Bring.minimumQuery ? "✕ type what you saw first" : "✕ nothing there to bring")
@@ -2559,8 +1895,6 @@ extension HotkeyEngine: EngineWorld {
         let text = line ? match.lineText : match.tokenText
         let target = bringTarget
         strip.hide()
-        // The text goes only where the hand was: if another app has come
-        // in front since, nothing is typed into it unseen.
         guard bringFront() == target else {
             Log.info("bring", ["outcome": "refused", "why": "front changed"])
             hud.flash("✕ The app you were typing in is no longer in front")
@@ -2578,9 +1912,6 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// Keep's whole block, as it stands, against the focused field: a
-    /// word in the log per open, so how often Keep covers the caret is a
-    /// count rather than a guess.
     private func recordCaretCover() {
         guard let layout = strip.lastLayout else { return }
         let block = layout.places.values.reduce(layout.bar) { $0.union($1) }
@@ -2592,9 +1923,6 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// The list of sources: All apps, then every app a clip came from,
-    /// alphabetically, with how many clips each holds; narrowed by what
-    /// was typed into the list, by the start of any word in the name.
     private func sourceRows() -> [(name: String, count: Int)] {
         let counts = clipboard.history.sourceCounts
         let total = counts.values.reduce(0, +)
@@ -2609,27 +1937,20 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// `K` on a clip keeps it in the free place, or `R` on a keepsake
-    /// renames it: either way the name is written in the card's place,
-    /// offered from the clip's own words and standing selected.
     private func beginNaming(fresh: Bool) {
         noteStripKey()
         guard let clip = panelClip else { core.doorClosed(); return }
-        // The actions are done: the menu goes before the name is drawn.
         panelClip = nil
         let snapshot = clipboard.history.keepsakes()
         var placed = true
         if fresh {
             if !clipboard.history.pin(clip.id) {
-                // Full: Keep stays, and a place is chosen by its number.
                 placed = false
                 hud.flash("⌂ All four keepsake places are full\n[⌘][1] to [⌘][4] replaces one")
             }
             let named = stripSession?.outcome
             stripSession?.outcome = ("acted", named?.source, "keep", named?.rank)
         } else {
-            // Renaming a keepsake is something the panel did, not a panel
-            // opened and left: it was recorded as an abandoned opening.
             let named = stripSession?.outcome
             stripSession?.outcome = ("acted", named?.source, "rename", named?.rank)
         }
@@ -2651,8 +1972,6 @@ extension HotkeyEngine: EngineWorld {
         if case .paste = core.state { renderStrip() }
     }
 
-    /// `esc` while naming: a clip kept just now is let go again; a
-    /// keepsake being renamed keeps the name and place it had.
     private func cancelNaming() {
         guard let current = naming else { return }
         naming = nil
@@ -2660,13 +1979,6 @@ extension HotkeyEngine: EngineWorld {
         if case .paste = core.state { renderStrip() }
     }
 
-    /// The rare half of a card's life. The strip draws these beside the
-    /// card they act on — a pin's to its right, a recent's above it — and
-    /// lights that card at the same weight, so the menu and its subject
-    /// read as one object rather than two.
-    /// Benign first, destructive after — the strip draws the rule between
-    /// them, so the order here is what puts an action on the right side of
-    /// it.
     static func panelActions(for clip: Clipboard.Clip, finderInFront: Bool = false) -> [ClipboardStrip.Action] {
         var actions = [ClipboardStrip.Action(
             key: "k",
@@ -2676,9 +1988,6 @@ extension HotkeyEngine: EngineWorld {
         if clip.isPinned {
             actions.append(.init(key: "r", label: "Rename", symbol: .rename))
         }
-        // Text cards open in the draft; a copy of files carries paths as
-        // its text, and an image has none — it opens large instead, and
-        // can be written to disk under a name.
         if clip.isEditable {
             actions.append(.init(key: "e", label: "Edit", symbol: .edit))
         }
@@ -2688,15 +1997,10 @@ extension HotkeyEngine: EngineWorld {
             actions.append(.init(key: "s", label: "Save as",
                                  symbol: .save))
         }
-        // One file is viewed large on the image door's glass; a group is not,
-        // for the reason it does not open.
         if clip.pastesAsFiles, clip.itemCount == 1 {
             actions.append(.init(key: "e", label: "View",
                                  symbol: .expand))
         }
-        // Files: where they are, what one opens in (a group does not open),
-        // and, with the Finder in front, a move into the folder it shows,
-        // which is the Finder's own Move Item Here, undone with ⌘Z there.
         if clip.pastesAsFiles {
             actions.append(.init(key: "f", label: "Show in Finder", symbol: .showInFinder))
             if clip.itemCount == 1 {
@@ -2719,8 +2023,6 @@ extension HotkeyEngine: EngineWorld {
         renderStrip()
     }
 
-    /// The strip's first key, whichever it was — the hesitation the
-    /// record keeps for every surface.
     private func noteStripKey() {
         guard stripSession != nil, stripSession?.firstKeyAt == nil else { return }
         stripSession?.firstKeyAt = clock.now()
@@ -2741,16 +2043,10 @@ extension HotkeyEngine: EngineWorld {
         let named = stripSession?.outcome
         stripSession?.outcome = ("acted", named?.source, verb, named?.rank)
         switch action {
-        // Pin and delete stay here on purpose: both are in-memory edits with
-        // a debounced save behind them, and delete already unlinks its files
-        // off the main thread.
         case .pin: clipboard.togglePin(clip)
         case .delete: clipboard.history.delete(clip.id)
         case .excludeApp:
             if let bundleID = clipboard.excludeApp(of: clip) {
-                // The set decides the very next capture, so it is written
-                // now; only the config edit — read, parse, atomic replace —
-                // waits for the tap to be done with the keyboard.
                 clipboard.excludedApps.insert(bundleID)
                 OffTap.run { [weak self] in self?.onExcludeApp?(bundleID) }
             }
@@ -2763,11 +2059,6 @@ extension HotkeyEngine: EngineWorld {
         panelClip = nil
     }
 
-    /// One card, one verb. A panel action leaves the strip up; a paste has
-    /// already closed it by the time this runs.
-    /// The clip door: the card's whole text in the draft, standing above
-    /// the strip with the card lit beneath it and the pin column stepped
-    /// aside. What cannot open says why and leaves the strip as it was.
     private func openClipDoor(_ clip: Clipboard.Clip) {
         panelClip = nil
         guard !draft.isOpen else {
@@ -2788,20 +2079,12 @@ extension HotkeyEngine: EngineWorld {
         Log.info("strip", ["door": "clip", "characters": text.count])
     }
 
-    /// The door closed on its own keys, or never opened: the strip is
-    /// what the hand is looking at again, its search band as it was.
     private func clipDoorClosed() {
         doorClip = nil
         core.doorClosed()
         if case .paste = core.state { renderStrip() }
     }
 
-    /// The image door: the card's pixels across the display, the strip
-    /// gone beneath it until the door closes. The decode is off the tap —
-    /// an image near the ceiling takes hundreds of milliseconds — and the
-    /// door is drawn on the next turn; a key that arrives first finds the
-    /// grammar already in the door and is answered by it. What cannot
-    /// open says why and leaves the strip as it was.
     private func openImageDoor(_ clip: Clipboard.Clip) {
         if clip.pastesAsFiles { return openFileDoor(clip) }
         panelClip = nil
@@ -2829,11 +2112,6 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// The same door for one file: where it is now is asked of the disk with
-    /// a deadline, and what is shown is chosen by what the file is. The
-    /// door's clip is set at once, so the strip stays gone and `S` is
-    /// refused while the disk answers; a file that cannot be had says why
-    /// and leaves the strip as it was.
     private func openFileDoor(_ clip: Clipboard.Clip) {
         panelClip = nil
         imageDoorClip = clip
@@ -2856,14 +2134,12 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// The image door failed to open: back to the strip.
     private func imageDoorClosed() {
         imageDoorClip = nil
         core.doorClosed()
         if case .paste = core.state { renderStrip() }
     }
 
-    /// The grammar closed the image door, from inside or out.
     private func closeImageDoor(reason: String) {
         guard imageDoorClip != nil || imageDoor.isVisible else { return }
         let ofFile = imageDoorClip?.pastesAsFiles == true
@@ -2876,8 +2152,6 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    /// `S` on an image: the band becomes the file's name. The card is
-    /// whichever one is in hand — the panel's, or the door's.
     private func beginSave() {
         guard let clip = panelClip ?? imageDoorClip ?? saveClip else {
             core.doorClosed()
@@ -2886,16 +2160,11 @@ extension HotkeyEngine: EngineWorld {
         }
         noteStripKey()
         saveClip = clip
-        // The offered name is text, not a placeholder: the caret stands
-        // at its end, so a name is edited rather than retyped, and ⌘⌫
-        // clears it for a fresh one.
         saveName = clipboard.offeredImageName(for: clip)
         panelClip = nil
         renderStrip()
     }
 
-    /// `⏎` in the band: written off the tap, under the name typed or the
-    /// one offered.
     private func commitSave() {
         guard let clip = saveClip else { renderStrip(); return }
         let typed = saveName
@@ -2916,8 +2185,6 @@ extension HotkeyEngine: EngineWorld {
     private func actOnClip(_ clip: Clipboard.Clip?, action: PasteAction,
                            source: String, rank: Int?) {
         guard let clip else {
-            // Nothing behind that label. A paste closes the strip anyway; a
-            // panel request must not strand the mode in a panel with no card.
             if action == .panel { core.dismissPastePanel() } else { strip.hide() }
             return
         }
@@ -2925,8 +2192,6 @@ extension HotkeyEngine: EngineWorld {
         case .plain, .native:
             stripSession?.outcome = ("pasted", source,
                                      action == .native ? "native" : "plain", rank)
-            // A paste from the search says how deep the card was: the
-            // measure of what the nine visible recents could not show.
             if source == "search" {
                 stripSession?.depth = clipboard.history.recents.firstIndex { $0.id == clip.id }
             }
@@ -2934,8 +2199,6 @@ extension HotkeyEngine: EngineWorld {
             clipboard.paste(clip, action: action)
         case .reading:
             strip.hide()
-            // A copy of files reads as its paths, found where they are now
-            // at the moment of the paste.
             if clip.pastesAsFiles {
                 stripSession?.outcome = ("pasted", source, "reading", rank)
                 clipboard.pastePaths(of: clip)
@@ -2949,18 +2212,13 @@ extension HotkeyEngine: EngineWorld {
             stripSession?.outcome = ("pasted", source, "reading", rank)
             clipboard.pasteText(reading)
         case .panel:
-            // The card is named now; the verb comes when the panel acts.
             stripSession?.outcome = ("abandoned", source, nil, rank)
             panelClip = clip
         }
     }
 
-    /// Said instead of "nothing copied yet" while the history is still opening,
-    /// or is paused because its key cannot be asked for.
     var historyNotice: String? { clipboard.history.statusLine }
 
-    /// Whether the strip, or anything standing on it, is showing cards by
-    /// letter.
     private var stripIsUp: Bool {
         switch core.state {
         case .paste, .pastePanel, .pasteDoor, .pasteImage, .pasteSave, .pasteSource, .pasteName, .bring: return true
@@ -2973,8 +2231,6 @@ extension HotkeyEngine: EngineWorld {
         pasteQuery = nil
         pasteSelection = 0
         panelClip = nil
-        // Whether a file card's files are still there is asked afresh each
-        // time the strip opens, and kept until it closes.
         clipboard.history.forgetFilePresence()
         watchClicks()
         renderStrip()
@@ -2994,7 +2250,6 @@ extension HotkeyEngine: EngineWorld {
     func pasteDoorIsFile() -> Bool { imageDoorClip?.pastesAsFiles == true }
     func pastePanelMovesHere() -> Bool { pastePanelIsFiles() && Self.finderInFront }
 
-    /// Whether the Finder is the app in front: the one place files move to.
     static var finderInFront: Bool {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     }
@@ -3016,32 +2271,18 @@ extension HotkeyEngine: EngineWorld {
             let index = address.flatMap { ClipboardStrip.labels.firstIndex(of: $0) } ?? pasteSelection
             clip = strip.shownRecents.indices.contains(index) ? strip.shownRecents[index] : nil
         }
-        // A card of files always reads as its paths; where they are is
-        // asked when it pastes.
         return clip.map { $0.pastesAsFiles || Clipboard.reading(of: $0, units: strip.units) != nil } ?? false
     }
 
-    /// A click means the user is looking at something else now, and the
-    /// strip is a thing you read — leaving it up over the window they just
-    /// reached for is the one state it should never be in.
-    ///
-    /// Observed, never intercepted: the tap watches keys only, and the strip
-    /// takes no mouse events at all, so the click lands exactly where it was
-    /// aimed and the mode simply ends behind it.
     private func watchClicks() {
         guard clickMonitor == nil else { return }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
-            // Off the callback before touching the monitor: tearing it down
-            // from inside its own handler is asking for trouble.
             DispatchQueue.main.async { self?.clickedAway() }
         }
     }
 
-    /// A click landed elsewhere: the mode ends behind it, and the record
-    /// says a click ended it. The monitor's body, apart so a scenario can
-    /// click without the window server.
     func clickedAway() {
         stripClosing = "click"
         defer { stripClosing = nil }
@@ -3053,11 +2294,6 @@ extension HotkeyEngine: EngineWorld {
         clickMonitor = nil
     }
 
-    /// The `;` door enters the same machine as `/` — same capture, same
-    /// sensor, same grammar — with the verb declared at the door: a
-    /// capital clicks here where it anchors there. The old tree-only
-    /// hints controller keeps only its harvest and its press, both
-    /// borrowed by the door for entry chips and the commit layer.
     func enterHints(sticky: Bool) -> Bool {
         guard let opening = select.opening(door: .click, sticky: sticky) else { return false }
         pendingEntry = { [weak self] in
@@ -3100,8 +2336,6 @@ extension HotkeyEngine: EngineWorld {
             guard let self else { return }
             self.select.letters = KeyboardLayout.chipAlphabet()
             self.select.commitOnUnique = self.config.selectCommitOnUnique
-            // Read at mode entry, the way scroll reads its physics: a reload
-            // mid-session is honored by the next `lode /`.
             self.select.start(opening)
         }
         return true
@@ -3131,10 +2365,6 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    /// Scroll mode's `/`: the same machine as `lode /`, at the door whose
-    /// pick moves the pointer and nothing else. Uniqueness commits here
-    /// as it does at the anchor door, because landing a pointer early
-    /// costs nothing.
     func enterScrollAim() -> Bool {
         guard let opening = select.opening(door: .aim) else { return false }
         pendingEntry = { [weak self] in

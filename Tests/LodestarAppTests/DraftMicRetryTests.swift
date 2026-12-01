@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// A microphone that would not start, or stopped mid-take, is asked for
-/// again by the draft itself. Closing the draft and opening it again was
-/// the only way to ask, and the hand had to know to do it.
 final class DraftMicRetryTests: XCTestCase {
     private func note(_ stage: Stage) -> String {
         DraftPanel.note(for: DraftView(buffer: stage.draft.buffer, mode: stage.draft.mode,
@@ -27,7 +24,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false, "listening ends the asking")
     }
 
-    /// Soon at first, then every few seconds, for as long as the draft is open.
     func testTheAskingBacksOffAndNeverStops() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -44,8 +40,6 @@ final class DraftMicRetryTests: XCTestCase {
         }
     }
 
-    /// A take whose microphone stopped keeps every word it had, and the
-    /// words after the retry land behind them.
     func testAMicrophoneLostMidTakeKeepsTheWords() {
         let stage = Stage()
         stage.lode(".")
@@ -62,7 +56,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertTrue(text.contains("and after"), text)
     }
 
-    /// `lode .` asks at once, without waiting out the retry.
     func testTheDoorAsksAtOnce() {
         let stage = Stage()
         stage.lode(".")
@@ -74,7 +67,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.openSessions, 1)
     }
 
-    /// Muted, the draft does not open a microphone on its own; the door does.
     func testAMutedDraftWaitsForTheDoor() {
         let stage = Stage()
         stage.lode(".")
@@ -87,8 +79,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2)
     }
 
-    /// The wait running out while muted asks nothing and stops nothing:
-    /// the failed session stands, and the door's press is the next ask.
     func testAWaitThatRunsOutMutedLeavesTheSessionStanding() {
         let stage = Stage()
         stage.lode(".")
@@ -114,9 +104,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.openSessions, 0)
     }
 
-    /// What asking cannot fix is not asked again: a refused grant, no
-    /// recognizer, a model that would not install (asking would start the
-    /// download again).
     func testWhatAskingCannotFixIsNotAsked() {
         for state in [SpeechState.denied, .unavailable, .failed(SpeechState.modelNotInstalled)] {
             XCTAssertFalse(state.retries, "\(state)")
@@ -133,7 +120,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 1)
     }
 
-    /// A retry that is itself silent is watched like the first start was.
     func testARetryThatNeverSpeaksIsCaughtByTheWatchdog() {
         let stage = Stage()
         stage.lode(".")
@@ -147,9 +133,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 3, "and asked again")
     }
 
-    /// The watchdog runs from the ask: a microphone that comes alive late
-    /// in the wait and still never says it is listening is stopped when
-    /// the wait the start began runs out, not a whole wait after the sound.
     func testSoundLateInTheWatchdogsWaitDoesNotPutItOff() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -163,8 +146,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.draft.speechState, .failed("the microphone did not start"))
     }
 
-    /// The retry runs from the failure: a failed session's first signal or
-    /// word does not put the asking off.
     func testSoundAfterAFailureDoesNotPutTheRetryOff() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -178,8 +159,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2, "asked again at the schedule's first wait")
     }
 
-    /// A second failure while the retry waits is the same failure: one ask,
-    /// at the first wait.
     func testASecondFailureWhileTheRetryWaitsChangesNothing() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -194,9 +173,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 3, "the next wait is the schedule's second, not its third")
     }
 
-    /// What a session being let go says is not the draft's mic any more:
-    /// its failure schedules nothing and its listening starts nothing, and
-    /// the next session starts when its stop is done.
     func testReportsFromASessionBeingLetGoAreIgnored() {
         let stage = Stage()
         stage.lode(".")
@@ -218,8 +194,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2, "no stray retry")
     }
 
-    /// A session the watchdog stopped is not brought back by a late word
-    /// of its own: the retry it is resting for still comes.
     func testALateAnswerFromASessionTheWatchdogStoppedIsIgnored() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -239,9 +213,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2, "and only it")
     }
 
-    /// ⏎ freezes the mic as it stood: a failure while the last words
-    /// drain does not turn the foot into a retry, and nothing is asked for
-    /// after the draft has gone.
     func testAFailureDuringTheDrainKeepsTheLandingFoot() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -261,8 +232,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 1)
     }
 
-    /// A retried session still starting is left to land: `lode .` while
-    /// the line still shows the old failure does not start it over.
     func testTheDoorLeavesARetryThatIsStillStarting() {
         let stage = Stage()
         stage.lode(".")
@@ -276,7 +245,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["listening"] as? Bool, true)
     }
 
-    /// A session that recovers on its own before the retry comes is kept.
     func testListeningCancelsTheRetry() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -288,7 +256,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.openSessions, 1)
     }
 
-    /// Muted while the failed session stops: nothing opens the microphone.
     func testMutedDuringTheStopOpensNothing() {
         let stage = Stage()
         stage.lode(".")
@@ -302,13 +269,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2, "the door asks")
     }
 
-    // MARK: - An audio stack that has stopped answering
-
-    /// A wedge is not a start that failed. The timer asked again every few
-    /// seconds for about a minute, each ask rebuilding the whole recognizer
-    /// against an audio stack that refused it in the same millisecond, until
-    /// the app was relaunched. Now the line says what is wrong and the
-    /// draft waits for a hand.
     func testAWedgeIsNotAskedForAgainOnATimer() {
         let stage = Stage()
         stage.lode(".")
@@ -323,7 +283,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 1)
     }
 
-    /// A retry already waiting when the wedge is said is let go with it.
     func testAWedgeCancelsTheRetryAlreadyWaiting() {
         let stage = Stage()
         stage.lode(".")
@@ -333,7 +292,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 1)
     }
 
-    /// A press still asks, at once, and the failed session is stopped first.
     func testThePressAsksAgainWhileWedged() {
         let stage = Stage()
         stage.lode(".")
@@ -345,8 +303,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.openSessions, 1, "the wedged session was stopped before the next began")
     }
 
-    /// The wedge clears when a stuck call returns: the next ask listens,
-    /// and the failures after it are retried on the timer as before.
     func testWhenTheWedgeClearsTheNextAskProceedsAndRetriesAreBack() {
         let stage = Stage()
         stage.lode(".")
@@ -362,8 +318,6 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 3, "an ordinary failure is asked for again on the timer")
     }
 
-    /// A wedge stays said while the draft stays wedged: asking again and
-    /// finding it still stuck is not a new entry.
     func testAStillWedgedAskIsStillWedged() {
         let stage = Stage()
         stage.lode(".")
@@ -385,8 +339,6 @@ final class DraftMicRetryTests: XCTestCase {
         }
     }
 
-    /// The session says it: a start that was refused for a wedge is the
-    /// wedge's state, any other that landed nothing the ordinary failure.
     func testASessionWithNoStartSaysWedgedOnlyForAWedge() {
         XCTAssertEqual(SpeechStart.unstarted(wedged: true), .wedged)
         XCTAssertEqual(SpeechStart.unstarted(wedged: false), .failed("the microphone could not start"))

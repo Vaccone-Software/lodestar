@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the poll does with a copy on the main thread, and what it leaves
-/// for after the card exists.
 final class ClipboardCaptureTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -83,9 +81,6 @@ final class ClipboardCaptureTests: XCTestCase {
         XCTAssertEqual(store.plainText(id), text)
     }
 
-    /// A card whose blob will not open pastes nothing, and the board keeps
-    /// what the hand copied last: the paste used to clear the board before
-    /// it knew it had anything to write, so a failed paste wiped it.
     func testACardThatWillNotOpenLeavesTheBoardAsItWas() throws {
         copy("the card that will not open")
         store.flushIO()
@@ -108,8 +103,6 @@ final class ClipboardCaptureTests: XCTestCase {
         XCTAssertEqual(board.changeCount, before, "the board was never touched")
     }
 
-    /// A browser's Copy Image: one item that leads with the HTML of an
-    /// `<img>` and carries the picture after it, in that order on the board.
     private func copyBrowserImage() throws -> (clip: Clipboard.Clip, html: Data, png: Data) {
         let rep = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
@@ -132,8 +125,6 @@ final class ClipboardCaptureTests: XCTestCase {
         return (clip, html, png)
     }
 
-    /// Pastes the clip over a board that holds something else, and gives
-    /// the one item the paste wrote.
     private func paste(_ clip: Clipboard.Clip, action: PasteAction) throws -> NSPasteboardItem {
         let board = SystemEvents.pasteboard
         board.clearContents()
@@ -148,9 +139,6 @@ final class ClipboardCaptureTests: XCTestCase {
         return try XCTUnwrap(items.first)
     }
 
-    /// A plain paste of an image card is the picture, not whatever form
-    /// led the copy: a browser leads with the HTML of an `<img>`, and an
-    /// app that takes pictures but not that HTML got nothing, or a link.
     func testAPlainPasteOfABrowserImageIsThePicture() throws {
         let (clip, _, png) = try copyBrowserImage()
         let pasted = try paste(clip, action: .plain)
@@ -158,7 +146,6 @@ final class ClipboardCaptureTests: XCTestCase {
         XCTAssertNil(pasted.data(forType: .html), "and not the HTML that led the copy")
     }
 
-    /// ⇧ pastes as copied: every form, the HTML and the picture both.
     func testAPasteAsCopiedOfABrowserImageIsEveryForm() throws {
         let (clip, html, png) = try copyBrowserImage()
         let pasted = try paste(clip, action: .native)
@@ -167,11 +154,6 @@ final class ClipboardCaptureTests: XCTestCase {
     }
 }
 
-/// A copy is written in two steps the poll can fall between: the board is
-/// cleared (the change count moves, the board is empty) and then written,
-/// which does not move the count again (measured). A read that finds the
-/// board cleared and not yet written must not spend the change, or that
-/// copy is never seen.
 final class ClipboardUnfilledCopyTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -202,7 +184,6 @@ final class ClipboardUnfilledCopyTests: XCTestCase {
         XCTAssertEqual(store.clips.first?.preview, "written after the poll saw the clear")
     }
 
-    /// A board that stays empty is read again only for a while, then let be.
     func testABoardThatStaysEmptyIsLetBe() {
         final class Counting: PasteboardReading {
             var reads = 0

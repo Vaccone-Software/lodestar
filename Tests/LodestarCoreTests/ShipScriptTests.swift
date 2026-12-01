@@ -1,19 +1,11 @@
 import XCTest
 
-/// The GitHub half of a ship, run against a stand-in for `gh` that keeps a
-/// release's state in a folder and can be told to time out on its next N
-/// calls. 0.39.4 died uploading its zip: the draft `gh release create`
-/// made stayed, empty, and every later create failed with "already
-/// exists". These hold each way a ship can stop and be run again.
 final class ShipScriptTests: XCTestCase {
     private var root: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// GitHub, as far as the script asks of it. `gh api ... --jq` is real
-    /// gh applying a filter; here the filter's result is what is printed,
-    /// so the script's filters are checked against the live API by hand.
     private static let fakeGH = #"""
     #!/bin/bash
     S="$FAKE_GH_STATE"
@@ -110,9 +102,6 @@ final class ShipScriptTests: XCTestCase {
         try? FileManager.default.removeItem(at: scratch)
     }
 
-    /// One run of the script. `failing` is how many of a call's next
-    /// attempts time out; `flags` are one-shot behaviours the stand-in
-    /// reads (a create that lands then errors).
     private func run(_ arguments: [String], state: String = "none", failing: [String: Int] = [:],
                      flags: [String] = [], verify: String = "success", polls: Int = 0,
                      verifySeconds: Int = 3, ci: String? = nil, ciPolls: Int = 0,
@@ -182,9 +171,6 @@ final class ShipScriptTests: XCTestCase {
         XCTAssertEqual(result.count("workflow run"), 1)
     }
 
-    /// 0.39.4: the create made the draft and the upload timed out, so the
-    /// next ship found an empty draft and could not create another.
-    /// 0.44.0, 0.45.0 and 0.45.1 shipped with CI red: nothing read it.
     func testAShipWaitsForCIOnItsCommitAndGoesOnWhenItPassed() throws {
         let result = try run(["ci", "9.9.9", "abc1234"], ci: "success", ciPolls: 2)
         XCTAssertEqual(result.status, 0, result.output)
@@ -211,8 +197,6 @@ final class ShipScriptTests: XCTestCase {
         XCTAssertTrue(result.output.contains("did not finish"), result.output)
     }
 
-    /// The tag names the commit that was built, not whatever the default
-    /// branch holds by the time the draft is made.
     func testTheDraftIsTaggedOnTheShippedCommit() throws {
         let result = try run(publish, environment: ["RELEASE_TARGET": "abc1234"])
         XCTAssertEqual(result.status, 0, result.output)
@@ -220,8 +204,6 @@ final class ShipScriptTests: XCTestCase {
                       result.calls.joined(separator: "\n"))
     }
 
-    /// A draft an earlier ship left was made at that ship's commit; the
-    /// refresh moves its tag to this one.
     func testAReusedDraftIsRetargetedAtTheShippedCommit() throws {
         let result = try run(publish, state: "draft", environment: ["RELEASE_TARGET": "abc1234"])
         XCTAssertEqual(result.status, 0, result.output)
@@ -245,7 +227,6 @@ final class ShipScriptTests: XCTestCase {
         XCTAssertEqual(result.assets.count, 2)
     }
 
-    /// The server took the file and the answer was lost: not sent twice.
     func testAnUploadThatLandedButErroredIsNotSentAgain() throws {
         let result = try run(publish, failing: ["upload_lands_then_errors": 1])
         XCTAssertEqual(result.status, 0, result.output)
@@ -318,8 +299,6 @@ final class ShipScriptTests: XCTestCase {
         XCTAssertEqual(result.status, 0, result.output)
         XCTAssertEqual(result.state, "published")
     }
-
-    // MARK: - The question ship.sh asks before it builds
 
     func testTheCheckPassesForAVersionNotYetOnGitHub() throws {
         XCTAssertEqual(try run(["check", "9.9.9"]).status, 0)

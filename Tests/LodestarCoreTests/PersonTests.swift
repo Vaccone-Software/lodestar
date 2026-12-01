@@ -3,9 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The facts about you are sealed with the health record, take only the
-/// values their rows offer, and move in from an older config without
-/// overwriting what was set since.
 final class PersonTests: XCTestCase {
     private var directory: URL!
 
@@ -41,7 +38,6 @@ final class PersonTests: XCTestCase {
         let person = Person(born: 1990, hand: "right")
         XCTAssertEqual(String(decoding: person.encoded(), as: UTF8.self), #"{"born":1990,"hand":"right"}"#)
         XCTAssertEqual(Person.decoded(person.encoded()), person)
-        // A value this build does not take reads as not given.
         XCTAssertEqual(Person.decoded(Array(#"{"born":1990,"sex":"robot","extra":1}"#.utf8)), Person(born: 1990))
         XCTAssertNil(Person.decoded(Array("not json".utf8)))
     }

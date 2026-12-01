@@ -1,18 +1,9 @@
 import Foundation
 import StoicStore
 
-/// The health record read whole, for a process that only reads it
-/// (`lodestar health`): every month of the health log, the archive months
-/// an earlier ring retired, and what could not be opened, said rather than
-/// read as empty. Nothing is written, repaired or migrated; a journal the
-/// running app is appending to is read as it stands.
 public enum HealthRecord {
     public struct Contents {
-        /// Every health event, oldest first, each once.
         public var events: [ObservationEvent] = []
-        /// The files that did not open: the key was unavailable, or values
-        /// in them did not decrypt. Nonempty means `events` is not the
-        /// whole record.
         public var problems: [String] = []
     }
 
@@ -26,10 +17,6 @@ public enum HealthRecord {
             if !contents.whole { out.problems.append(problem(stem, unavailable: contents.unavailable, failures: contents.failures)) }
             logged += LineStore.lines(contents.bytes)
         }
-        // An archive month and the log can both hold a line, when a
-        // retirement stopped between its two writes: the same line twice is
-        // one event. Never the same instant and kind: one quarter hour's
-        // clicks are one event per app, all stamped at its start.
         let inLog = Set(logged)
         var archived: [Data] = []
         for name in RecordFiles.healthArchives(in: data, fileSystem: fileSystem) {
@@ -56,9 +43,6 @@ public enum HealthRecord {
         return out
     }
 
-    /// One health day of the raw press record, each press with the roster id
-    /// of the keyboard its `keyboard` index names in its segment's header
-    /// (nil when the index is 0, unattributed, or past the roster).
     public static func presses(day: String, in data: URL, ring: Vault.Ring,
                                fileSystem: any FileSystem = PosixFileSystem())
         -> (presses: [(press: KeyPress, keyboard: String?)], problem: String?) {
@@ -76,7 +60,6 @@ public enum HealthRecord {
         return (rows, problem)
     }
 
-    /// The health days the raw press record holds, oldest first.
     public static func pressDays(in data: URL, fileSystem: any FileSystem = PosixFileSystem()) -> [String] {
         KeyStore.days(in: data.appendingPathComponent(KeyStore.subdirectory, isDirectory: true), fileSystem: fileSystem)
     }

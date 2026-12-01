@@ -5,8 +5,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// One select session, from entry to its end: what it counts, what it
-/// records, and what it leaves behind.
 final class SelectSessionTests: XCTestCase {
     private var stage: Stage!
     private var directory: URL!
@@ -41,10 +39,6 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// Sticky `lode ⇧;`: each fire rescans. The rescan began a new session
-    /// over the old one without ending it, so N fires counted the verb
-    /// N + 1 times and wrote one record. Each session now ends as every
-    /// session does before the next begins: as many records as verbs.
     func testEachStickyRescanEndsTheSessionBeforeTheNextBegins() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"),
                                      vault: SealedFixture.vault(directory))
@@ -61,8 +55,6 @@ final class SelectSessionTests: XCTestCase {
         XCTAssertEqual(sessions, 4, "one record for each session counted")
     }
 
-    /// What a session's reading finds, handed in when the test says: the
-    /// readings asked for, in order, each still waiting for its words.
     private final class Reader {
         private(set) var asked: [CheckedContinuation<[SelectController.Found]?, Never>] = []
         @MainActor func read() async -> [SelectController.Found]? {
@@ -75,8 +67,6 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// Spin until `condition`, and at every turn hold that no words have
-    /// landed in the session standing.
     private func settleReadingNothing(_ what: String, file: StaticString = #filePath, line: UInt = #line,
                                       until condition: () -> Bool) {
         settle(what, file: file, line: line) {
@@ -85,10 +75,6 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// The reading of a session that has ended answers late: its words land
-    /// nowhere, and the next session reads only its own. The session's
-    /// machine ends the reading's work when the session ends; that the
-    /// words come back to the main thread after it must not matter.
     func testWordsReadForASessionThatEndedLandNowhere() {
         let select = stage.engine.select
         let reader = Reader()
@@ -98,16 +84,11 @@ final class SelectSessionTests: XCTestCase {
         select.exit()
         reader.answer(0, "stale harbor")
         XCTAssertTrue(select.enter(door: .anchor))
-        // The next session's reading starts only once the last one's work
-        // has stopped, so by its ask the late words have come and gone.
         settleReadingNothing("the second session asked") { reader.asked.count == 2 }
         reader.answer(1, "fresh quartz")
         settle("the second session's words landed") { select.world == .ax }
     }
 
-    /// A sticky click door's rescan ends the fired session's reading. Its
-    /// words arriving during the beat before the next session, or after,
-    /// land in neither.
     func testWordsReadForASessionARescanEndedLandNowhere() {
         let select = stage.engine.select
         let reader = Reader()
@@ -121,10 +102,6 @@ final class SelectSessionTests: XCTestCase {
         settle("the rescan's session's words landed") { select.world == .ax }
     }
 
-    /// Sticky fires closer together than the beat: the session the first
-    /// one fired from rescans once, a beat after that first fire. Each fire
-    /// restarting the beat left the old chips standing for as long as the
-    /// hand kept firing, every pick landing on a screen read before it.
     func testFiresInsideTheBeatRescanOnceABeatAfterTheFirst() throws {
         let time = TestClock()
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"),
@@ -153,11 +130,6 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// A pick that uniqueness made mid-word leaves the word's tail to be
-    /// absorbed, so the hand finishing the word it planned types nothing
-    /// into the app. Where no highlight stands (an aim, a native
-    /// selection) nothing ended the tail, and a letter long after was
-    /// swallowed. The tail lasts while the hand is still spelling.
     func testTheWordsTailIsLetGoOnceTheHandHasMovedOn() throws {
         let time = TestClock()
         let select = stage.engine.select
@@ -179,9 +151,6 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
-    /// The second reading, counted: the first answer corrects the pixels,
-    /// and any later one would not, so a reading asked for again shows. The
-    /// first may be held, to press ⌘C while it is still reading.
     private final class Reading {
         private(set) var count = 0
         var holdsFirst = false
@@ -194,15 +163,12 @@ final class SelectSessionTests: XCTestCase {
         func release() { held?(); held = nil }
     }
 
-    /// A pick on "he1lo" copied, the mode ended, the highlight standing.
     private func holdCopied(_ reading: Reading) {
         let select = stage.engine.select
         select.copyOnComplete = true
         select.commitOnUnique = true
         select.rereading = { reading.read($0, $1) }
         XCTAssertTrue(select.enter(door: .anchor))
-        // Beyond the focused window's edge, so the app is never asked to
-        // drag over it: the second reading is the only one.
         select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 1700, y: 20, width: 200, height: 20),
                        text: "he1lo", settable: false, bounded: false, lineTier: true)])
         _ = select.key("h", shift: false)
@@ -211,10 +177,6 @@ final class SelectSessionTests: XCTestCase {
         select.exit()
     }
 
-    /// A held span's copy is read twice, and the second reading corrects
-    /// what the pixels said. ⌘C on the highlight still standing served the
-    /// raw pixels again over the corrected text, and asked for the readings
-    /// again with nothing left to read them from.
     func testCommandCOnAStandingHighlightServesTheCorrectedText() throws {
         let reading = Reading()
         let board = SystemEvents.pasteboard
@@ -225,9 +187,6 @@ final class SelectSessionTests: XCTestCase {
         XCTAssertEqual(reading.count, 1, "the settled copy is served as it is, never read again")
     }
 
-    /// ⌘C while the copy is still being read: what stands is served, and
-    /// the reading under way finishes it, rather than starting over from
-    /// the pixels with nothing to read them from.
     func testCommandCWhileTheCopyIsStillReadingLetsThatReadingFinishIt() throws {
         let reading = Reading()
         reading.holdsFirst = true

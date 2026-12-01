@@ -2,12 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the editor costs while nothing happens: reads of the focused
-/// field per minute, and what one read costs, on the real accessibility
-/// path with the real notifications. On demand — it watches whatever is
-/// frontmost for a minute:
-///
-///     LODESTAR_EDITOR_MEASURE=60 swift test --filter EditorCostTests
 final class EditorCostTests: XCTestCase {
     private final class Counting: EditorFieldSource, @unchecked Sendable {
         let real = AXFieldSource()

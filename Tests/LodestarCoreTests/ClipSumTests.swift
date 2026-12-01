@@ -1,7 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Arithmetic is read as its answer; what only looks like arithmetic is not.
 final class ClipSumTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
     private func answer(_ text: String) -> String? { ClipSum.parse(text)?.voice(locale: english) }

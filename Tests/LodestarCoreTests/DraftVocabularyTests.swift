@@ -1,7 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Which thirty of the speaker's words the models are told.
 final class DraftVocabularyTests: XCTestCase {
     private func words(_ count: Int) -> [String] {
         (0..<count).map { String(format: "word%02d", $0) }

@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A press is charged to the keyboard its own type names, and to
-/// nobody when the list cannot show that keyboard.
 final class KeyboardAttributionTests: XCTestCase {
     private let builtIn = DeviceRoster.Device(
         id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad", transport: "SPI",
@@ -26,7 +24,6 @@ final class KeyboardAttributionTests: XCTestCase {
     }
 
     func testAnExternalPressIsNeverChargedToTheOnlyListedBuiltIn() {
-        // The board typed, the list never showed it: 492 windows of this.
         XCTAssertEqual(charge([builtIn], lid: false, type: 40), 0)
         XCTAssertEqual(charge([builtIn], lid: true, type: 40), 0)
         XCTAssertEqual(charge([builtIn], lid: false, type: 91), 1)
@@ -49,9 +46,6 @@ final class KeyboardAttributionTests: XCTestCase {
     }
 }
 
-/// A device is on the list of what it primarily is, not of every
-/// interface it carries (measured: the Adv360 is 1:6 with a 1:2 mouse
-/// interface; the ProtoArc and the built-in trackpad are 1:2).
 final class RosterMembershipTests: XCTestCase {
     private let desktop = kHIDPage_GenericDesktop
     private let pointers: Set<Int> = [kHIDUsage_GD_Keyboard, kHIDUsage_GD_Keypad]
@@ -73,10 +67,6 @@ final class RosterMembershipTests: XCTestCase {
     }
 }
 
-/// Exact attribution (`health.exact-keyboards`): a press matched to one
-/// physical keyboard's own report is charged to it; anything less falls
-/// back to the roster's attribution, unchanged, and that writes zero when
-/// it cannot tell either. Never a guess.
 final class ExactKeyboardAttributionTests: XCTestCase {
     private let builtIn = DeviceRoster.Device(
         id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad", transport: "SPI",
@@ -90,8 +80,6 @@ final class ExactKeyboardAttributionTests: XCTestCase {
 
     private var three: [DeviceRoster.Device] { [builtIn, kinesis, keychron] }
 
-    /// Two Bluetooth boards share a type: the roster writes zero, the
-    /// report names the board.
     func testAnExactMatchDecidesWhatTheRosterCouldNot() {
         XCTAssertEqual(DeviceRoster.charge(three, exact: nil, lidClosed: true, keyboardType: 40), 0)
         XCTAssertEqual(DeviceRoster.charge(three, exact: .device(keychron.id), lidClosed: true, keyboardType: 40), 3)
@@ -105,13 +93,10 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         }
     }
 
-    /// A matched keyboard the roster's list does not show cannot be an
-    /// index into it.
     func testAMatchedKeyboardOffTheListFallsBack() {
         XCTAssertEqual(DeviceRoster.charge([builtIn], exact: .device(kinesis.id), lidClosed: false, keyboardType: 40), 0)
     }
 
-    /// Without the setting the press carries no match and nothing changes.
     func testWithoutAMatchItIsExactlyTheRostersAttribution() {
         for (lid, type) in [(true, 40), (false, 91), (false, 40), (nil, 0)] as [(Bool?, Int)] {
             XCTAssertEqual(DeviceRoster.charge(three, exact: nil, lidClosed: lid, keyboardType: type),
@@ -119,7 +104,6 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         }
     }
 
-    /// A remapper's keyboard is not a board a hand types on.
     func testARemappersKeyboardIsVirtual() {
         XCTAssertTrue(DeviceRoster.isVirtual(transport: "Virtual", product: "Karabiner DriverKit VirtualHIDKeyboard 1.8.0", flagged: false))
         XCTAssertTrue(DeviceRoster.isVirtual(transport: nil, product: "Karabiner-VirtualHIDKeyboard", flagged: false))
@@ -128,8 +112,6 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         XCTAssertFalse(DeviceRoster.isVirtual(transport: "SPI", product: "Apple Internal Keyboard / Trackpad", flagged: false))
     }
 
-    /// The era says whether the column was written by exact matches: it is
-    /// part of the fingerprint when on, and an era from before reads as off.
     func testTheEraSaysWhetherExactAttributionWasActive() {
         let off = EraInfo(appVersion: "0.46.0", keySchema: 3, pointerSchema: 2)
         var on = off
@@ -140,9 +122,6 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         XCTAssertEqual(explicitOff.fingerprint, off.fingerprint)
     }
 
-    /// The live monitor: exact attribution has no switch. Health on without
-    /// Input Monitoring asks macOS once a launch and opens nothing; health
-    /// off asks nothing.
     func testHealthOnAsksForTheKeyboardsOnceAndWithoutThemNothingListens() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("exact-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -151,11 +130,9 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         var asked = 0
         health.canListen = { false }
         health.requestListening = { asked += 1 }
-        // The permission is read off the main thread, answered on main, and
-        // the request, when there is one, goes off main again.
         func settle() {
             health.drainPermissionForTesting()
-            Stage.pump() // not a wait on an expectation: XCTest ends the process when main stays in one call that long
+            Stage.pump()
             health.drainPermissionForTesting()
         }
         XCTAssertEqual(asked, 0, "health off asks nothing")
@@ -175,8 +152,6 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         settle()
     }
 
-    /// An older config that set the switch loads clean, and the next write
-    /// leaves the key behind.
     func testTheRetiredSwitchLoadsClean() {
         XCTAssertEqual(ConfigFile.problems(in: ["health": .table(["exact-keyboards": .bool(true)])]), [])
     }

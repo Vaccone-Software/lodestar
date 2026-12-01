@@ -1,25 +1,8 @@
 import Accelerate
 import Foundation
 
-// Nemotron's log-mel front-end, computed here rather than by a Core ML model.
-//
-// Derived from FluidAudio (https://github.com/FluidInference/FluidAudio,
-// commit 16780f0: `Shared/AudioMelSpectrogram.swift`, the center-padded
-// `computeFlatTransposed` path, and `NemotronMelExtractor.swift`), Copyright
-// FluidInference, licensed under the Apache License, Version 2.0
-// (http://www.apache.org/licenses/LICENSE-2.0). Only the one configuration
-// Nemotron uses is kept; the arithmetic and its order are kept exactly, so
-// the features are FluidAudio's to the bit and the words come out the same.
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 
-/// NeMo's `AudioToMelSpectrogramPreprocessor` as configured for
-/// nvidia/nemotron-speech-streaming-en-0.6b: 16 kHz, `n_fft` 512, a 400
-/// sample symmetric Hann window every 160 samples, 128 Slaney mel bins,
-/// pre-emphasis 0.97, `log(x + 2^-24)`, and no normalization. Each chunk is
-/// heard on its own: zero-padded by 256 samples on each side, its
-/// pre-emphasis started from silence.
-///
-/// Holds its FFT buffers, so it is not for two threads at once; the stream
-/// owns one.
 final class NemotronMel {
     static let sampleRate = 16_000
     static let nFFT = 512
@@ -30,7 +13,6 @@ final class NemotronMel {
 
     let mels: Int
     let hann: [Float]
-    /// `[mels, nFFT / 2 + 1]`, row-major.
     let filterbank: [Float]
     private let fft: vDSP_DFT_Setup?
 
@@ -61,13 +43,10 @@ final class NemotronMel {
         if let fft { vDSP_DFT_DestroySetup(fft) }
     }
 
-    /// How many frames `count` samples make: `1 + (count + nFFT - window) / hop`.
     static func frames(for count: Int) -> Int {
         1 + (count + nFFT - window) / hop
     }
 
-    /// The log-mel of one chunk, `[mels, frames]` row-major (element
-    /// `[m, t]` at `m * frames + t`), as the encoder's `mel` input wants it.
     func logMel(_ samples: [Float]) -> (values: [Float], frames: Int) {
         let flat = timeMajor(samples)
         var values = [Float](repeating: 0, count: flat.values.count)
@@ -79,7 +58,6 @@ final class NemotronMel {
         return (values, frames)
     }
 
-    /// The log-mel `[frames, mels]` row-major, as FluidAudio computes it.
     func timeMajor(_ samples: [Float]) -> (values: [Float], frames: Int) {
         let count = samples.count
         guard let first = samples.first else { return ([Float](repeating: 0, count: mels), 1) }
@@ -87,8 +65,6 @@ final class NemotronMel {
         let paddedCount = count + 2 * pad
         let frames = 1 + (paddedCount - Self.window) / Self.hop
 
-        // Pre-emphasis, y[n] = x[n] - 0.97 x[n-1], written into the padded
-        // buffer; the sample before the chunk is taken as silence.
         var padded = [Float](repeating: 0, count: paddedCount)
         padded[pad] = first
         if count > 1 {
@@ -133,7 +109,6 @@ final class NemotronMel {
         return (out, frames)
     }
 
-    /// `|FFT(frame)|²` for the first `nFFT / 2 + 1` bins, into `power`.
     private func powerSpectrum() {
         guard let fft else { return }
         frame.withUnsafeBufferPointer { src in
@@ -149,14 +124,11 @@ final class NemotronMel {
         vDSP_vadd(power, 1, imagSquared, 1, &power, 1, bins)
     }
 
-    /// NeMo's symmetric Hann window: `0.5 (1 - cos(2π i / (n - 1)))`.
     static func hannWindow(length: Int) -> [Float] {
         let divisor = Float(length - 1)
         return (0..<length).map { i in 0.5 * (1.0 - cos(2.0 * Float.pi * Float(i) / divisor)) }
     }
 
-    /// Slaney-scale triangles from 0 Hz to Nyquist, each scaled by
-    /// `2 / (right - left)` (librosa's default), `[mels, bins]` row-major.
     static func slaneyFilterbank(mels: Int) -> [Float] {
         let bins = nFFT / 2 + 1
         let linear: Float = 200.0 / 3.0

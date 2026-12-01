@@ -2,26 +2,6 @@ import Foundation
 import StoicSealed
 import StoicStore
 
-/// What a sealed clipboard history is made of: the **entries** the index
-/// holds, the **operations** its journal records, the **container** a blob
-/// file holds, and the contexts everything is sealed under. Pure; the disk
-/// work is `SealedClipboard`.
-///
-/// ```text
-/// clipboard/
-///   v2/
-///     index.sj            SealedJournal, ring `clipboard`, context ("lodestar.clipboard.index")
-///     index.sj.snapshot   (and Stoic's other sidecars)
-///     items/<storage>     one sealed file per clip: every item and representation,
-///                         under the clip's own key, context ("lodestar.clipboard.blob", storage)
-///     thumbs/<storage>    the clip's thumbnail (a PNG), same key, context ("lodestar.clipboard.thumb", storage)
-/// ```
-///
-/// `storage` is 16 random bytes in hex and `blobKey` a per-clip `SealingKey`
-/// (`exportedForWrapping()`); **both exist only inside sealed records**, so a
-/// file name says nothing of what is in it, and a clip is made unrecoverable
-/// by dropping its record and compacting with a key rotation (the clip's key
-/// was in a record the rotation made unreadable).
 public enum ClipboardSealed {
     public static let indexPurpose = "lodestar.clipboard.index"
     public static let blobPurpose = "lodestar.clipboard.blob"
@@ -29,22 +9,14 @@ public enum ClipboardSealed {
 
     public static var indexContext: SealContext { SealContext(indexPurpose) }
     public static func blobContext(_ storage: String) -> SealContext { SealContext(blobPurpose, storage) }
-    /// The first thumbnail of a clip is named by the storage alone, as it
-    /// always was; a file copy's later pictures add their number, so no
-    /// picture can be opened as another's.
     public static func thumbContext(_ storage: String, index: Int = 0) -> SealContext {
         index == 0 ? SealContext(thumbPurpose, storage) : SealContext(thumbPurpose, storage, String(index))
     }
 
-    /// A thumbnail's file name: the storage name for the first (every image
-    /// clip's only one), `<storage>-<n>` for the n-th picture of a file copy.
     public static func thumbName(_ storage: String, index: Int = 0) -> String {
         index == 0 ? storage : "\(storage)-\(index)"
     }
 
-    /// The storage a name in `thumbs/` belongs to — the name itself, or one
-    /// of the numbered pictures — or nil if it is not one of ours. A write
-    /// cut short (`<name>.<token>`) belongs to the same storage.
     public static func storage(ofThumbName name: String) -> String? {
         let stem = name.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? name
         if isStorageName(stem) { return stem }
@@ -54,29 +26,19 @@ public enum ClipboardSealed {
         return String(parts[0])
     }
 
-    /// Every reader and writer of the index agrees on this: the record size
-    /// is part of what a frame is valid as. The snapshot is the whole index
-    /// (a few megabytes), so it is far above what an operation needs.
+    // The record size is part of what a frame on disk is valid as: never lower it, or existing journals stop reading.
     public static let journalOptions = Journal.Options(maxRecordSize: 64 << 20)
 
-    /// A fresh storage name: 16 random bytes, in hex.
     public static func newStorage() -> String {
         var rng = SystemRandomNumberGenerator()
         return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &rng)) }.joined()
     }
 
-    /// Whether `name` is a storage name this build makes (so that nothing
-    /// else a person or a tool dropped in `items/` is ever mistaken for one
-    /// and removed).
     public static func isStorageName(_ name: String) -> Bool {
         name.utf8.count == 32 && name.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 }
 
-// MARK: - The container
-
-/// What one pasteboard item holds, as it is stored and put back: the plain
-/// text form, and every richer form the source app offered beside it.
 public enum ClipboardContent {
     public struct Item: Sendable {
         public var plain: Data?
@@ -87,7 +49,6 @@ public enum ClipboardContent {
             self.natives = natives
         }
 
-        /// The same bytes, whatever the order they arrived in the arrays.
         public func sameBytes(as other: Item) -> Bool {
             plain == other.plain && natives.count == other.natives.count
                 && zip(natives, other.natives).allSatisfy { $0.type == $1.type && $0.data == $1.data }
@@ -98,13 +59,6 @@ public enum ClipboardContent {
         lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { $0.sameBytes(as: $1) }
     }
 
-    /// The blob's plaintext, before it is sealed:
-    ///
-    /// ```text
-    /// version:u8 (1) | items:u32 | items × item          little-endian
-    /// item = flags:u8 (bit 0: has a plain form) | [plain length:u64 | plain]
-    ///        | natives:u16 | natives × (type length:u16 | type (UTF-8) | length:u64 | bytes)
-    /// ```
     public static func encode(_ items: [Item]) -> [UInt8] {
         var size = 5
         for item in items {
@@ -133,7 +87,6 @@ public enum ClipboardContent {
         return out
     }
 
-    /// The items a blob's plaintext holds, or nil if it is not one.
     public static func decode(_ bytes: [UInt8]) -> [Item]? {
         var offset = 0
         func take(_ count: Int) -> Range<Int>? {
@@ -177,14 +130,9 @@ public enum ClipboardContent {
     }
 }
 
-// MARK: - The index
-
-/// A clip, and where its bytes are and what opens them.
 public struct ClipEntry: Codable, Equatable, Sendable {
     public var clip: Clipboard.Clip
-    /// The blob's (and the thumbnail's) file name.
     public var storage: String
-    /// The clip's own `SealingKey`, exported (`exportedForWrapping()`).
     public var blobKey: Data
 
     public init(clip: Clipboard.Clip, storage: String, blobKey: Data) {
@@ -196,30 +144,13 @@ public struct ClipEntry: Codable, Equatable, Sendable {
     public var key: SealingKey? { SealingKey(importing: [UInt8](blobKey)) }
 }
 
-/// One change to the index, as the journal records it: a few hundred bytes
-/// for a copy, instead of the whole index rewritten.
-///
-/// The operations carry the clip **as the caller's own rules left it** (a
-/// re-copy's merge with the card it lands on, an edit keeping its card's
-/// place and pin), and replaying them only places it, so the rules live in one
-/// place (`Clipboard.merging`, `Clipboard.replacing`) and a replay can never
-/// disagree with what was on screen.
 public enum ClipboardOp: Codable, Equatable {
-    /// A copy: the card with this id (if there is one) goes, this one is the newest.
     case front(ClipEntry)
-    /// The v1 migration: the next card in the old order, after the others.
     case tail(ClipEntry)
-    /// The downgrade merge: this card, by its age, among the others.
     case ordered(ClipEntry)
-    /// A card changed where it stands (a keepsake, a name, a caption, counts).
-    /// A card that is no longer there stays gone.
     case set(ClipEntry)
-    /// An edit: this card takes the place of `old`.
     case replace(old: String, ClipEntry)
     case delete([String])
-    /// A v1 index (by the SHA-256 of its bytes) whose clips are all in here:
-    /// what lets a migration that was interrupted after this record only
-    /// remove the old files, and a merge that was repeated not repeat itself.
     case imported(digest: String)
 
     private struct Wire: Codable {
@@ -264,7 +195,6 @@ public enum ClipboardOp: Codable, Equatable {
         try wire.encode(to: encoder)
     }
 
-    /// The storage names this operation points at.
     public var storages: [String] {
         switch self {
         case .front(let entry), .tail(let entry), .ordered(let entry), .set(let entry), .replace(_, let entry): [entry.storage]
@@ -273,11 +203,8 @@ public enum ClipboardOp: Codable, Equatable {
     }
 }
 
-/// The index as the operations leave it.
 public struct ClipboardIndexState: Equatable {
-    /// Newest first.
     public var entries: [ClipEntry] = []
-    /// The v1 indexes (digests) already folded in.
     public var imported: Set<String> = []
 
     public init(entries: [ClipEntry] = [], imported: Set<String> = []) {
@@ -302,7 +229,6 @@ public struct ClipboardIndexState: Equatable {
         case .replace(let old, let entry):
             if let position = entries.firstIndex(where: { $0.clip.id == old }) {
                 entries[position] = entry
-                // The new text may already be a card of its own: one card per id.
                 entries = entries.enumerated().filter { $0.offset == position || $0.element.clip.id != entry.clip.id }
                     .map(\.element)
             }
@@ -331,16 +257,11 @@ public struct ClipboardIndexState: Equatable {
         return ClipboardIndexState(entries: decoded.entries, imported: Set(decoded.imported))
     }
 
-    /// What a replay held: the state, and how many of its values were not
-    /// what the format says (counted; never read as nothing).
     public struct Folded {
         public var state: ClipboardIndexState
         public var malformed: Int
-        /// Records applied after the snapshot.
         public var records: Int
         public var snapshotBytes: Int
-        /// Deletes and replacements among those records: clips whose keys are
-        /// still in a record that opens, until the next fold rotates the key.
         public var removals: Int
     }
 

@@ -2,9 +2,7 @@ import AVFoundation
 import XCTest
 @testable import lodestar
 
-/// A file made ready for an ear, and the names it leans toward.
 final class TranscribeTests: XCTestCase {
-    /// Whatever it was recorded as, an ear gets 16 kHz mono.
     func testAFileBecomesSixteenKilohertzMono() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("transcribe-\(UUID().uuidString).caf")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -32,7 +30,6 @@ final class TranscribeTests: XCTestCase {
         }
     }
 
-    /// The caller's names lead, then dictation's, each once.
     func testTheCallersNamesLead() {
         XCTAssertEqual(Transcribe.names(["PrivateLink", "tsnet"], dictation: ["Lodestar", "privatelink"]),
                        ["PrivateLink", "tsnet", "Lodestar"])

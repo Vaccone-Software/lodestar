@@ -1,17 +1,11 @@
 import Foundation
 
-/// The editor scored against sentences whose right answer is known: the
-/// fixture the tests hold (Tests/LodestarCoreTests/Fixtures), each case
-/// read the way the app reads a field — sentence by sentence, the model's
-/// answer through the real session, the spell checker merged in.
 public enum EditorBench {
     public struct Case: Codable {
         public var text: String
         public var want: String
         public var kind: String
         public var src: String
-        /// Per engine, each sentence the app would ask about and the
-        /// model's reply ("" when it gave none).
         public var answers: [String: [String: String]]
     }
 
@@ -27,9 +21,7 @@ public enum EditorBench {
         public var misses: [String] = []
         public var falseMarks: [String] = []
 
-        /// Of the marks shown, how many would fix the slip on their own.
         public var precision: Double { Double(right) / Double(max(1, right + wrong)) }
-        /// Of the slips, how many got a mark that fixes it.
         public var recall: Double { Double(caught) / Double(max(1, slips)) }
         public var falsePerClean: Double { Double(cleanMarks) / Double(max(1, cleanCases)) }
 
@@ -39,7 +31,6 @@ public enum EditorBench {
         }
     }
 
-    /// The sentences the app would send the model for this text.
     public static func questions(_ text: String) -> [String] {
         EditorSession().sentencesToCheck(text: text, caret: nil, paused: true)
     }
@@ -61,8 +52,6 @@ public enum EditorBench {
                 continue
             }
             score.slips += 1
-            // Some slips take two marks ("Me and him" → "He and I"): when
-            // every mark together fixes the sentence, each was right.
             var all = item.text as NSString
             for issue in issues.sorted(by: { $0.range.location > $1.range.location }) {
                 all = all.replacingCharacters(in: issue.range, with: issue.replacement) as NSString
@@ -88,8 +77,6 @@ public enum EditorBench {
         return score
     }
 
-    /// Two readings are the same when their words are: case and the
-    /// punctuation around words aside, commas counted.
     static func normalized(_ text: String) -> String {
         text.replacingOccurrences(of: "\u{2019}", with: "'")
             .split(whereSeparator: \.isWhitespace)

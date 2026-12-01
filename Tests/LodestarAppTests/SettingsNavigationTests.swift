@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Where the window is and where its keys go. Every way of moving to
-/// another place leaves a list's focus behind, so the next key is the new
-/// place's, never a list's that is not there.
 final class SettingsNavigationTests: XCTestCase {
     private let general = 0
     private let keep = SettingsModel.placeIndex("Keep")!
@@ -28,11 +25,6 @@ final class SettingsNavigationTests: XCTestCase {
         try XCTUnwrap(settings.sectionsForTesting[place].rows.first { $0.path == path }, path)
     }
 
-    /// A list entered, the Search keycap clicked, a hit landed on in another
-    /// place: the list's focus came along, and the next key read the new
-    /// place's row at the list's number unchecked (a trap where the place
-    /// is shorter, a removal from another table where that row is one, and
-    /// here a key swallowed).
     func testALandingFromAListLeavesTheListBehind() throws {
         var written: [String] = []
         let settings = window { written.append($0) }
@@ -49,19 +41,15 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertEqual(written, ["app.sounds"], "the key is General's row's")
     }
 
-    /// A question asked of the model and left with escape before it was
-    /// answered: the next search said it was still reading the question.
     func testAQuestionLeftWithEscapeIsNoLongerBeingRead() throws {
         let settings = window { _ in }
         defer { settings.close() }
-        settings.ask = { _, _, _ in } // never answers
+        settings.ask = { _, _, _ in }
         settings.renderForTesting(place: general)
         settings.searchForTesting("")
         settings.typeSearchForTesting("where do sounds live")
         XCTAssertTrue(settings.shownTextsForTesting.contains("Reading the question"))
         settings.keyForTesting("escape")
-        // Opened again by its key, as the hand does: the keycap's own
-        // press would start the search afresh whatever escape left.
         settings.keyForTesting("/")
         settings.typeSearchForTesting("zqxj")
         XCTAssertFalse(settings.shownTextsForTesting.contains("Reading the question"), "nothing is being read")

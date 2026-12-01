@@ -1,35 +1,10 @@
 import Foundation
 
-/// Your names put back where the recognizer misheard them, by sound,
-/// with precision first: a correct word swapped for a name is worse than
-/// a name missed.
-///
-/// It looks at every run of one to three words and asks whether it
-/// sounds like one of your terms ("load star" → Lodestar, "super base" →
-/// Supabase, "Cloud Code" → Claude Code). The gates are what make it
-/// safe as the list grows, measured on 175 recordings with a list of 312
-/// terms: no false swaps with them, 41–49 without.
-///
-/// - A name within 0.20 of the heard sounds is taken.
-/// - A single ordinary word is replaced only when the match is very
-///   close (0.10) and the recognizer was unsure of it (below 0.6).
-/// - Two or three ordinary words read as one name need a very close match.
-/// - It never fuzzes into a term that is itself an ordinary word
-///   (Compass, Convex): those are capitalized by context, not by sound.
-/// - A run never starts or ends on a function word, and never swallows
-///   another of your terms.
-///
-/// It replaces `Vocabulary`, whose spelling distance turned "ghostly"
-/// into Ghostty and "Lodestar 0.39.5" into "Lodestar.39.5".
 public struct NameMatcher: Sendable {
     public struct Term: Sendable, Equatable {
         public let text: String
-        /// The user's own words outrank terms gathered automatically.
         public let isOwn: Bool
-        /// What it sounds like, as written ("Zonar" for Xonar), when the
-        /// spelling is no guide. The term's own spelling is always tried.
         public let soundsLike: [String]
-        /// Mishearings learned from corrections, lower-cased words.
         public let aliases: [[String]]
 
         public init(_ text: String, isOwn: Bool = true, soundsLike: [String] = [], aliases: [[String]] = []) {
@@ -40,8 +15,6 @@ public struct NameMatcher: Sendable {
         }
     }
 
-    /// One change, for the record and for the marks. Never stored with
-    /// its words.
     public struct Edit: Equatable, Sendable {
         public let heard: String
         public let term: String
@@ -67,7 +40,6 @@ public struct NameMatcher: Sendable {
         }
     }
 
-    // Thresholds, as measured.
     static let nameDistance = 0.20
     static let autoDistance = 0.12
     static let commonDistance = 0.10
@@ -87,9 +59,6 @@ public struct NameMatcher: Sendable {
     let pronouncer: Pronouncer
     let isCommon: @Sendable (String) -> Bool
 
-    /// `isCommon` says whether a lower-case word is an ordinary English
-    /// word; `isFrequent`, whether it is everyday enough that, written as
-    /// a name, it is more often meant as the word (Compass, Telegram).
     public init(terms: [Term], pronouncer: Pronouncer, isCommon: @escaping @Sendable (String) -> Bool,
                 isFrequent: (@Sendable (String) -> Bool)? = nil) {
         self.pronouncer = pronouncer
@@ -111,7 +80,6 @@ public struct NameMatcher: Sendable {
 
     public var isEmpty: Bool { entries.isEmpty }
 
-    /// The text with your terms put back, and what changed.
     public func apply(_ text: String) -> (text: String, edits: [Edit]) {
         apply(tokens: text.split(separator: " ", omittingEmptySubsequences: true).map { Token(String($0)) })
     }
@@ -129,8 +97,6 @@ public struct NameMatcher: Sendable {
         }
         return (out.joined(separator: " "), edits.reversed())
     }
-
-    // MARK: - Candidates
 
     struct Candidate {
         let start: Int
@@ -176,7 +142,6 @@ public struct NameMatcher: Sendable {
         let parts = tokens.map { Self.split($0.text) }
         for i in tokens.indices {
             for n in 1...3 where i + n <= tokens.count {
-                // A run of plain words: no punctuation inside it, no code.
                 var ok = true
                 for k in 0..<n {
                     let part = parts[i + k]
@@ -202,20 +167,17 @@ public struct NameMatcher: Sendable {
                 var spanPhones: [String]?
                 for entry in entries {
                     if surface == entry.term.text { continue }
-                    // A correct term inside the run belongs to that term.
                     if !hits.isEmpty, hits.contains(where: { !entry.lower.contains($0) }) { continue }
                     if n > entry.words.count,
                        (0...(n - entry.words.count)).contains(where: { Array(low[$0..<($0 + entry.words.count)]) == entry.words }) {
-                        continue    // "Tell Claude Code" never becomes "Claude Code"
+                        continue
                     }
                     let make = { (distance: Double, kind: Edit.Kind, poss: String) in
                         Candidate(start: i, count: n, entry: entry, distance: distance, confidence: confidence, kind: kind,
                                   lead: parts[i].lead, trail: parts[i + n - 1].trail, possessive: poss,
                                   surface: surface, allCommon: allCommon)
                     }
-                    // Casing and joining: "lodestar", "Swift UI", "proton pass".
                     if joined == entry.lower.replacingOccurrences(of: " ", with: "") {
-                        // An ordinary word's case needs its context, not this.
                         if entry.isCommon, n == 1, !entry.lower.contains(" ") { continue }
                         if !entry.term.isOwn,
                            !(entry.term.text.range(of: #"[a-z][A-Z]|[A-Z]{2}"#, options: .regularExpression) != nil
@@ -276,8 +238,6 @@ public struct NameMatcher: Sendable {
         return true
     }
 
-    /// No two changes overlap: the closest first, then the shorter run,
-    /// then your own terms over gathered ones.
     static func select(_ found: [Candidate]) -> [Candidate] {
         let sorted = found.sorted {
             let a = $0.distance + ($0.entry.term.isOwn ? 0 : 0.1)

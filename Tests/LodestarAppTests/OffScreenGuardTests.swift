@@ -3,13 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The tripwire (OffScreenGuard) finds a window where it is told a person's
-/// display is, and the seam keeps the suite's windows from being there.
-///
-/// The "real display" in these is the stand-in, passed in, so that proving
-/// the guard fires does not put a window on a real screen: the guard's own
-/// reading of `NSScreen` is the one thing not under test here, and the
-/// whole suite runs under it.
 final class OffScreenGuardTests: XCTestCase {
     private func show(at origin: NSPoint, title: String = "") -> NSWindow {
         let window = NSPanel(contentRect: NSRect(origin: origin, size: NSSize(width: 200, height: 100)),
@@ -44,9 +37,6 @@ final class OffScreenGuardTests: XCTestCase {
                                                primaryHeight: Stage.screen.maxY), [])
     }
 
-    /// A layer the window server has on screen for this process that is not
-    /// in `NSApp.windows` is found too, by its Quartz bounds; another process's
-    /// is not, and neither is one an `NSWindow` already accounts for.
     func testALayerTheServerListsIsFoundWithoutAnNSWindow() {
         let primaryHeight: CGFloat = 1000
         func entry(_ pid: Int32, number: Int, at quartz: CGRect) -> [String: Any] {

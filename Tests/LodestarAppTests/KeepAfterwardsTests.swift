@@ -2,13 +2,9 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the record keeps of the hand after Keep closes: how a left opening
-/// closed, and the first thing the hand did next. The opening's event waits
-/// for that word and keeps the time it ended at, not the watch's.
 final class KeepAfterwardsTests: XCTestCase {
     private let command: CGEventFlags = .maskCommand
 
-    /// Every strip record written so far, without settling the watch.
     private func written(_ stage: Stage) -> [ObservationEvent] {
         stage.observations.flush()
         return stage.observations.log.recent(days: 30, now: stage.clock.now.addingTimeInterval(1))
@@ -83,24 +79,20 @@ final class KeepAfterwardsTests: XCTestCase {
     }
 
     func testHowAnOpeningClosed() {
-        // The toggle.
         var stage = opened()
         stage.openStrip()
         stage.press("q")
         XCTAssertEqual(written(stage).last?.closed, "toggle")
-        // A click.
         stage = opened()
         stage.engine.clickedAway()
         stage.press("q")
         XCTAssertEqual(written(stage).last?.closed, "click")
-        // A lode gesture.
         stage = opened()
         stage.hold()
         stage.press("s")
         stage.release()
         stage.press("q")
         XCTAssertEqual(written(stage).last?.closed, "lode")
-        // The tap going dark.
         stage = opened()
         stage.tapDisabled()
         stage.press("q")
@@ -148,8 +140,6 @@ final class KeepAfterwardsTests: XCTestCase {
     func testLodestarsOwnPasteAfterThePasteIsNotTheHandPasting() {
         let stage = opened()
         stage.press("j")
-        // The ⌘V a paste posts, arriving through the tap a moment later,
-        // from this process and not from a hand.
         stage.chord("v", command, posted: true)
         XCTAssertTrue(written(stage).isEmpty, "a posted key does not end the watch")
         stage.clock.advance(by: 1)

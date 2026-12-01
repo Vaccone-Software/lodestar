@@ -99,10 +99,8 @@ final class EditorSessionTests: XCTestCase {
     func testOnlyFinishedSentencesAreSentToTheModel() {
         let session = EditorSession()
         let text = "Their going to push it. Let me know if your"
-        // The caret sits in the unfinished second sentence.
         XCTAssertEqual(session.sentencesToCheck(text: text, caret: (text as NSString).length, paused: false),
                        ["Their going to push it."])
-        // A pause finishes it.
         XCTAssertEqual(session.sentencesToCheck(text: text, caret: (text as NSString).length, paused: true).count, 2)
         session.record(sentence: "Their going to push it.", corrected: "They're going to push it.")
         XCTAssertEqual(session.sentencesToCheck(text: text, caret: (text as NSString).length, paused: true),
@@ -158,18 +156,12 @@ final class EditorSessionTests: XCTestCase {
     }
 }
 
-/// The cases a real field throws at the editor: what it must mark, where,
-/// and what it must leave alone.
-/// The sentence being written keeps its marks between readings, the
-/// sentence at the caret is read first, and a typo the spell checker marked
-/// is not taken back by a reading that left it alone.
 final class EditorSessionSteadinessTests: XCTestCase {
     func testAMarkStandsWhileTheSentenceIsWrittenOn() {
         let session = EditorSession()
         session.record(sentence: "I has a", corrected: "I have a")
         let read = session.issues(text: "I has a", caret: 7)
         XCTAssertEqual(read.map(\.replacement), ["have"])
-        // The next keystrokes make a sentence the model has not read.
         let on = "I has a dog and"
         let carried = session.issues(text: on, caret: (on as NSString).length)
         XCTAssertEqual(carried.map(\.replacement), ["have"], "the mark stays until the next reading")
@@ -188,7 +180,6 @@ final class EditorSessionSteadinessTests: XCTestCase {
         let session = EditorSession()
         session.record(sentence: "I has", corrected: "I have")
         XCTAssertEqual(session.issues(text: "I has", caret: nil).map(\.replacement), ["have"])
-        // "has" became "hash": not the word that was read.
         let on = "I hash it"
         XCTAssertFalse(session.issues(text: on, caret: (on as NSString).length).contains { $0.replacement == "have" })
     }
@@ -282,8 +273,6 @@ final class EditorCasesTests: XCTestCase {
         return EditorText.sentences(in: text).map { ns.substring(with: $0) }
     }
 
-    // MARK: Offsets
-
     func testEmojiCountsInUTF16LikeEveryAccessibilityRange() {
         let text = "🎉 Their going to push it."
         let found = EditorSession().issuesAfter(recording: text, as: "🎉 They're going to push it.")
@@ -300,8 +289,6 @@ final class EditorCasesTests: XCTestCase {
         XCTAssertEqual((text as NSString).substring(with: found[0].range), "your")
     }
 
-    // MARK: Apostrophes
-
     func testCurlyAndStraightApostrophesAreTheSameWord() {
         XCTAssertTrue(issues("It’s fine, I’ll look.", "It's fine, I'll look.").isEmpty)
     }
@@ -311,8 +298,6 @@ final class EditorCasesTests: XCTestCase {
                        ["you’re"], "a writer who curls gets a curled fix")
         XCTAssertEqual(issues("Your welcome.", "You're welcome.").map(\.replacement), ["You're"])
     }
-
-    // MARK: Lines, greetings, sign-offs
 
     func testALineBreakEndsASentence() {
         XCTAssertEqual(sentences("Hi Sam,\nThanks for the notes.\nBest,\nRocco"),
@@ -336,8 +321,6 @@ final class EditorCasesTests: XCTestCase {
         XCTAssertEqual(session.sentencesToCheck(text: text, caret: nil, paused: false),
                        ["Hi Sam,", "Thanks for the notes."])
     }
-
-    // MARK: Casual writing
 
     func testChatWordsAreNotMistakes() {
         XCTAssertTrue(spelling("lol ok np, lmk tmrw if the pr is lgtm. gonna ship it rn.").isEmpty)
@@ -366,8 +349,6 @@ final class EditorCasesTests: XCTestCase {
                       "a shortcode is not a word to fix")
     }
 
-    // MARK: The model's answer
-
     func testTheSameSentenceTwiceIsMarkedTwice() {
         let text = "Their going. Their going."
         let found = EditorSession().issuesAfter(recording: "Their going.", as: "They're going.", in: text)
@@ -382,14 +363,11 @@ final class EditorCasesTests: XCTestCase {
     }
 
     func testTheRewriteGuardsEdgeIsTwoWordsInFive() {
-        // Ten words: four changed is a correction, five is a rewrite.
         let text = "me and him goes to the store on monday morning"
         let four = issues(text, "he and I go to a store on monday morning")
         XCTAssertFalse(four.isEmpty, "four in ten stands")
         XCTAssertTrue(issues(text, "he and I go to a shop on monday morning").isEmpty, "five in ten is refused")
     }
-
-    // MARK: Commas
 
     func testACommaIsTakenOnlyWhenTheModelRemovesIt() {
         XCTAssertEqual(issues("The report, is ready now.", "The report is ready now.").map(\.shown), ["remove comma"])
@@ -397,8 +375,6 @@ final class EditorCasesTests: XCTestCase {
                              "The report is ready now, however, we wait.").isEmpty, "added commas are tidying")
     }
 
-    /// Keeping a grammar or punctuation mark quiets it in its sentence
-    /// and teaches nothing: the same change elsewhere is marked.
     func testAKeptCommaStaysKeptInItsSentenceOnly() {
         let session = EditorSession()
         let text = "I pet a small, cat. We saw a small, dog."
@@ -408,25 +384,19 @@ final class EditorCasesTests: XCTestCase {
         XCTAssertEqual(marks.count, 2)
         session.dismissOnce(marks[0], in: text)
         XCTAssertEqual(session.issues(text: text, caret: nil).map(\.range.location), [marks[1].range.location])
-        // Written on past the kept words, the keep stands.
         let longer = "I pet a small, grey cat. We saw a small, dog."
         session.record(sentence: "I pet a small, grey cat.", corrected: "I pet a small grey cat.")
         XCTAssertEqual(session.issues(text: longer, caret: nil).count, 1)
-        // Edited before them, the sentence is read afresh.
         let edited = "Today I pet a small, cat. We saw a small, dog."
         session.record(sentence: "Today I pet a small, cat.", corrected: "Today I pet a small cat.")
         XCTAssertEqual(session.issues(text: edited, caret: nil).count, 2)
     }
-
-    // MARK: Names
 
     func testNamesThatAreWordsKeepTheirCapital() {
         XCTAssertTrue(issues("I asked Will about it.", "I asked will about it.").isEmpty)
         XCTAssertTrue(issues("I saw May yesterday.", "I saw may yesterday.").isEmpty)
         XCTAssertTrue(issues("Send it to Bill today.", "Send it to bill today.").isEmpty)
     }
-
-    // MARK: Other languages and other people's words
 
     func testASentenceInAnotherLanguageIsNotRead() {
         XCTAssertTrue(EditorText.isForeign("Nos vemos mañana en la oficina."))
@@ -454,7 +424,6 @@ final class EditorCasesTests: XCTestCase {
 }
 
 private extension EditorSession {
-    /// Record one model answer and read the text.
     func issuesAfter(recording sentence: String, as corrected: String, in text: String? = nil) -> [EditorIssue] {
         record(sentence: sentence, corrected: corrected)
         return issues(text: text ?? sentence, caret: nil)
@@ -481,8 +450,6 @@ final class EditorUnansweredTests: XCTestCase {
 }
 
 final class EditorAnsweredPromptTests: XCTestCase {
-    /// A small model answers a sentence that is itself a request. That
-    /// reply marks nothing, and it does not silence the spell checker.
     func testAModelThatAnsweredTheSentenceDidNotReadIt() {
         let session = EditorSession()
         let text = "Rewrite this paragraaph so it is easier to read out loud."
@@ -492,8 +459,6 @@ final class EditorAnsweredPromptTests: XCTestCase {
 }
 
 final class EditorSettingsTests: XCTestCase {
-    /// The model is the Mac's to choose (0.57): no Model row in Write or
-    /// Speak, and each switch says in one sentence what runs on this Mac.
     func testTheModelsAreASentenceUnderEachSwitchNotARow() throws {
         var machine = SettingsModel.MachineState()
         machine.editorModels = "It runs on a model on this Mac (2.6 GB)"
@@ -516,7 +481,6 @@ final class EditorSettingsTests: XCTestCase {
     }
 }
 
-/// The slips that need no model.
 final class EditorRulesTests: XCTestCase {
     private func rules(_ text: String, caret: Int? = nil) -> [EditorIssue] {
         EditorRules.issues(in: text, caret: caret, protected: EditorText.protectedRanges(in: text))
@@ -561,15 +525,12 @@ final class EditorRulesTests: XCTestCase {
         XCTAssertTrue(rules("Run `echo the the` now.").isEmpty)
     }
 
-    /// One mark where a rule and the spell checker both see a slip: the
-    /// rule knows the phrase.
     func testARuleSpeaksOnceOverTheSpellChecker() {
         let found = EditorSession().issues(text: "There's alot of work left.", caret: nil)
         XCTAssertEqual(found.map(\.replacement), ["a lot"])
     }
 }
 
-/// Which English the editor holds you to, inferred from the Mac.
 final class EditorRegionTests: XCTestCase {
     func testTheMacsFirstEnglishDecides() {
         XCTAssertEqual(EditorRegion.inferred(preferredLanguages: ["en-US"], region: "US"), "en_US")
@@ -591,8 +552,6 @@ final class EditorRegionTests: XCTestCase {
         XCTAssertTrue(EditorRegion.instruction(for: "en_CA")?.contains("organize") == true)
     }
 
-    /// The editor spells as the Mac does since 0.57: a file that chose a
-    /// dictionary loads clean, and nothing in Settings offers one.
     func testTheSpellingFollowsTheMacAndAChosenOneLoadsClean() throws {
         var problems: [String] = []
         _ = Config.build(from: try Json.parse(#"{"editor": {"language": "en_GB", "enabled": true}}"#), problems: &problems)
@@ -602,8 +561,6 @@ final class EditorRegionTests: XCTestCase {
     }
 }
 
-/// What the spell checker may mark: a typo's repair and nothing the writer
-/// chose, a casing, an apostrophe, a name.
 final class EditorSpellingMarksTests: XCTestCase {
     private func marks(_ word: String, caret: Int? = nil) -> [EditorIssue] {
         EditorSession().issues(text: "we said \(word) here today", caret: caret)
@@ -668,8 +625,6 @@ final class EditorSpellingMarksTests: XCTestCase {
         XCTAssertFalse(EditorSpelling.skips("recieve"))
     }
 
-    // MARK: Sigils
-
     private func bare(_ text: String) -> [EditorIssue] {
         EditorSpelling.issues(in: text, caret: nil, language: "en_US", guards: EditorGuards(), protected: [])
     }
@@ -685,8 +640,6 @@ final class EditorSpellingMarksTests: XCTestCase {
     func testALabelsColonIsPunctuationNotASigil() {
         XCTAssertEqual(bare("Note: recieve now").map(\.replacement), ["receive"])
     }
-
-    // MARK: Vocabulary
 
     func testEachWordOfAMultiWordEntryReachesTheChecker() {
         XCTAssertEqual(bare("we recieve them").map(\.replacement), ["receive"], "the control")
@@ -706,8 +659,6 @@ final class EditorSpellingMarksTests: XCTestCase {
     }
 }
 
-/// The model's marks wait for the word the caret is in, as the spell
-/// checker's and the rules' do.
 final class EditorModelCaretTests: XCTestCase {
     func testAModelMarkOnTheWordBeingTypedWaits() {
         let session = EditorSession()
@@ -730,7 +681,6 @@ final class EditorModelCaretTests: XCTestCase {
     }
 }
 
-/// A keep outlives the typing of the sentence it was made in.
 final class EditorKeepTests: XCTestCase {
     func testAKeepOnTheModelsMarkHoldsAsTheSentenceGrows() {
         let session = EditorSession()
@@ -809,7 +759,6 @@ final class EditorKeepTests: XCTestCase {
     }
 }
 
-/// A question the model did not answer is asked again, a little later.
 final class EditorRetryTests: XCTestCase {
     private final class Clock: @unchecked Sendable {
         var at = Date(timeIntervalSince1970: 1_000_000)
@@ -873,9 +822,6 @@ final class EditorRetryTests: XCTestCase {
     }
 }
 
-/// The writer's register and punctuation are theirs: what the Standard
-/// model marked in 265 passages of the maker's dictated text that were
-/// style, not slips, are not offered.
 final class EditorStyleTests: XCTestCase {
     private func issues(_ text: String, _ corrected: String) -> [EditorIssue] {
         let ns = text as NSString

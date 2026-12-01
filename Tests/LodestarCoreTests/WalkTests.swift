@@ -14,14 +14,10 @@ final class WalkTests: XCTestCase {
         .selectEnded, .commandsOpened, .scrollEnded,
     ]
 
-    // MARK: - The doors
-
     func testTheFourDoorsAreNamedAndAddressedAsTheSiteSaysThem() {
         XCTAssertEqual(Walk.Door.allCases.map(\.name), ["Write", "Switch", "Keep", "Speak"])
         XCTAssertEqual(Walk.Door.allCases.map(\.rawValue), ["write", "switch", "keep", "speak"])
     }
-
-    // MARK: - Switch: the launcher, then letters
 
     func testSwitchRunsLauncherThenTheOfferedLetters() {
         var walk = Walk(door: .switcher, proposals: drafted)
@@ -70,8 +66,6 @@ final class WalkTests: XCTestCase {
                        "declined suggestions must not be taught as if kept")
     }
 
-    // MARK: - Write: a typo, a fix, then the closer reader
-
     func testWriteWaitsForAMarkThenAFixThenOffersTheEngine() {
         var walk = Walk(door: .write, grammar: "standard")
         XCTAssertEqual(walk.step, .typo)
@@ -99,8 +93,6 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(walk.handle(.editorFixed), [.stepChanged, .completed])
     }
 
-    // MARK: - Keep and Speak
-
     func testKeepWaitsForACopyThenTheStrip() {
         var walk = Walk(door: .keep)
         XCTAssertEqual(walk.handle(.clipboardOpened), [], "the strip before a copy teaches nothing")
@@ -116,8 +108,6 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(walk.step, .land)
         XCTAssertEqual(walk.handle(.draftLanded), [.stepChanged, .completed])
     }
-
-    // MARK: - Every door
 
     func testEveryDoorCanBePassedToTheEnd() {
         for door in Walk.Door.allCases {
@@ -145,8 +135,6 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(walk.step, .copy)
     }
 
-    // MARK: - Resume
-
     func testResumeLandsOnThePersistedStepOfItsDoor() {
         XCTAssertEqual(Walk(door: .switcher, proposals: drafted, resumeAt: 1).step, .graphOffer(drafted))
         XCTAssertEqual(Walk(door: .write, grammar: "minimal", resumeAt: 2).step, .grammar(engine: "minimal"))
@@ -159,9 +147,6 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(Walk(door: .write, resumeAt: 2).isDone, "no engine to offer, nothing after the fix")
     }
 
-    /// A walk whose saved place is past its door's steps now (the engine it
-    /// would have offered is gone) is finished, and owes what finishing owes:
-    /// unmarked, it came back at every boot.
     func testAResumeThatLandsOnTheCloseOwesTheCompletion() {
         XCTAssertEqual(Walk(door: .write, resumeAt: 2).owedOnResume, [.completed])
         XCTAssertEqual(Walk(door: .switcher, existing: ownGraph, resumeAt: 3).owedOnResume, [.completed])

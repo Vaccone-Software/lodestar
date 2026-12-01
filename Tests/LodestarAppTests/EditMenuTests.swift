@@ -2,8 +2,6 @@ import AppKit
 import XCTest
 @testable import lodestar
 
-/// The Edit menu an accessory app installs for itself, so the field
-/// editor under a key panel hears the chords every text field answers.
 final class EditMenuTests: XCTestCase {
     func testTheEditMenuCarriesTheChordsATextFieldAnswers() {
         let menu = EditMenu.make()

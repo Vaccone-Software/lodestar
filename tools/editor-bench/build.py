@@ -138,8 +138,6 @@ The coffee shop switched to paper cups last year.
 Good documentation answers the question before it is asked.
 The train was quiet except for the sound of pages turning.""".splitlines()
 
-# Slips written by hand, with what they should read: the ones a keyboard
-# and a hurry make that injection does not.
 HAND = [
     ("This is a test message, where I'm happy.", "This is a test message where I'm happy."),
     ("I like This message, haha.", "I like this message, haha."),
@@ -183,7 +181,6 @@ HAND = [
     ("It was a honor to work with you.", "It was an honor to work with you."),
 ]
 
-# Casual writing that must stand exactly as written.
 CASUAL_CLEAN = """lol ok np
 idk tbh, lmk what you think
 gonna ship it rn
@@ -253,7 +250,6 @@ for i, (s, src) in enumerate(pool):
 cases += [{"text": t, "want": w, "kind": "hand", "src": "hand"} for t, w in HAND]
 cases += [{"text": s, "want": s, "kind": "clean", "src": "casual"} for s in CASUAL_CLEAN]
 
-# Keep answers already recorded for a case whose text has not changed.
 old = {}
 if os.path.exists(OUT):
     for c in json.load(open(OUT))["cases"]:

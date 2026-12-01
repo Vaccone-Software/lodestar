@@ -3,12 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/05-motion.md. Lodestar answers at once: nothing it does often
-/// moves, nothing fades, and motion is kept for a live level (the draft's
-/// voice meter) and a rare change of state (the switch's knob). This holds
-/// the rule in the sources, the two allowed motions to their time and
-/// curve, and every surface that used to grow or fade to its end state the
-/// moment it is asked.
 final class MotionTests: XCTestCase {
     private var frameOverride: NSRect?
 
@@ -25,10 +19,6 @@ final class MotionTests: XCTestCase {
         super.tearDown()
     }
 
-    // MARK: - Helpers
-
-    /// Every animation attached to any layer under `view`, named by layer
-    /// and key; empty means nothing is moving.
     static func animations(in view: NSView?) -> [String] {
         var found: [String] = []
         func walk(_ layer: CALayer, _ path: String) {
@@ -43,8 +33,6 @@ final class MotionTests: XCTestCase {
         return found
     }
 
-    /// Views under `view` that are drawn at less than full strength: a
-    /// fade caught part-way, or one that never finished.
     static func dimmed(in view: NSView?) -> [String] {
         var found: [String] = []
         func visit(_ view: NSView) {
@@ -66,16 +54,10 @@ final class MotionTests: XCTestCase {
         return out
     }
 
-    /// The run loop turned for a while: a motion that was going to start
-    /// or finish late has had its chance to.
     private func spin(_ seconds: TimeInterval = 0.35) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    // MARK: - The sources (rules 1 and 2)
-
-    /// What would move or fade a surface. `CABasicAnimation` is the one
-    /// tool of the two allowed motions and is counted per file below.
     private static let forbidden: [(String, String)] = [
         ("an animator proxy", #"\.animator\(\)"#),
         ("an animation group", #"runAnimationGroup"#),
@@ -86,8 +68,6 @@ final class MotionTests: XCTestCase {
         ("an alpha fade", #"alphaValue\s*+=\s*+"#),
     ]
 
-    /// Where a basic animation may be made, and how many: the meter's fall
-    /// (one per stroke end, in one loop), the knob's slide and a place's rise.
     private static let basicAnimations = ["DraftPanel.swift": 1, "Ceramic.swift": 1, "SettingsController.swift": 1]
 
     private func offenders(in text: String) throws -> [String] {
@@ -133,8 +113,6 @@ final class MotionTests: XCTestCase {
         }
     }
 
-    // MARK: - The two that move (rule 3, the curve)
-
     func testTheCurveIsTheOneDecelerationAndNothingSprings() {
         XCTAssertEqual(Motion.curvePoints, [0.25, 0.1, 0.25, 1])
         XCTAssertEqual(controlPoints(Motion.curve), [0.25, 0.1, 0.25, 1])
@@ -162,7 +140,6 @@ final class MotionTests: XCTestCase {
             XCTAssertEqual(fall.duration, 0.15, accuracy: 1e-9)
             XCTAssertEqual(controlPoints(fall.timingFunction), [0.25, 0.1, 0.25, 1])
         }
-        // The picture is of getting there: the end is already true.
         let end = falls.first { $0.keyPath == "strokeEnd" }?.toValue as? CGFloat
         XCTAssertEqual(end ?? -1, 0.5 + light.length / 2, accuracy: 0.0001)
         light.show(level: 0.95)
@@ -187,7 +164,6 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(light.fallingAnimations.count, 0, "nothing moves")
     }
 
-    /// A switch on screen, as the settings window holds one.
     private func hosted() -> (NSWindow, AccentSwitch) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 60, height: 40),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -207,8 +183,6 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(slide.duration, 0.12, accuracy: 1e-9)
         XCTAssertEqual(controlPoints(slide.timingFunction), [0.25, 0.1, 0.25, 1])
         XCTAssertFalse(slide is CASpringAnimation, "nothing springs")
-        // The end state is set first: the knob's model is already across,
-        // and the track already wears the new colour, with nothing under it.
         XCTAssertEqual((slide.toValue as? NSValue)?.pointValue, knob.position)
         XCTAssertNotEqual(track.backgroundColor, before)
         XCTAssertNil(track.animationKeys(), "the track's colour does not cross-fade")
@@ -225,11 +199,6 @@ final class MotionTests: XCTestCase {
         _ = window
     }
 
-    // MARK: - Implicit actions on layers the app owns
-
-    /// A layer of our own animates its properties by itself in a window
-    /// unless its actions are off: resizing the views that own one leaves
-    /// nothing running.
     func testResizingAViewThatOwnsALayerAnimatesNothing() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -244,11 +213,6 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(Self.animations(in: window.contentView), [])
     }
 
-    // MARK: - Surfaces take their end state at once (rules 1 and 4)
-
-    /// A bar's keys sheet: the window is at its end frame the moment the
-    /// keys are asked for, nothing is left running, and it is where it was
-    /// when they go.
     private func holdsAKeysSheetAtOnce(_ make: () -> (panel: () -> NSPanel?, toggle: ([CheatSheet.Section]) -> Void,
                                                         shown: () -> Bool),
                                        sections: [CheatSheet.Section], _ name: String,
@@ -256,8 +220,6 @@ final class MotionTests: XCTestCase {
         let (panelOf, toggle, shown) = make()
         guard let panel = panelOf() else { return XCTFail("\(name) made no panel", file: file, line: line) }
         panel.orderFrontRegardless()
-        // Once round first, so the bar stands where it stands for what it
-        // holds (a bar is placed the first time it is laid out).
         toggle(sections)
         toggle(sections)
         let closed = panel.frame
@@ -403,8 +365,6 @@ final class MotionTests: XCTestCase {
         pill.hideKeys()
         XCTAssertEqual(pill.frame.size, row.size, "the glass is the row's again at once")
     }
-
-    // MARK: - Motion sheet
 
     func testTheMotionSheetListsWhatTheCodeCanRun() {
         XCTAssertEqual(Motion.allowed.map(\.what), ["the draft's voice meter", "the switch's knob", "a place's slab on the Settings overview"])

@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// When the instrument could not see: spans recorded with their kind and
-/// edges and nothing else, closed on the next start whatever the last run
-/// left open, and never read by the pulse as the hands resting.
 final class BlindnessTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_790_000_000)
     private func at(_ seconds: Double) -> Date { t0.addingTimeInterval(seconds) }
@@ -18,15 +15,12 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(event.blind?.end, at(42))
         XCTAssertEqual(event.blind?.blindKind, .secureInput)
         XCTAssertEqual(event.blind?.resolution, 2)
-        // Nothing about where: no app, no title, no field.
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(event.blind)) as! [String: Any]
         XCTAssertEqual(Set(json.keys), ["kind", "end", "resolution"])
         XCTAssertNil(event.app)
         XCTAssertNil(ledger.end(.secureInput, at: at(50)), "closed once")
     }
 
-    /// A quit is noted at its moment; what it left open ends there, and the
-    /// time away runs from it to the next start, every edge seen.
     func testACleanQuitIsClosedAtItsOwnMomentOnTheNextStart() {
         var ledger = BlindLedger()
         _ = ledger.start(at: at(0))
@@ -44,16 +38,12 @@ final class BlindnessTests: XCTestCase {
         XCTAssertNil(ledger.stopped)
     }
 
-    /// A crash writes no stop: what was open ends at the last heartbeat,
-    /// marked as a bound, and the time away starts there, also a bound.
-    /// Never open-ended, never stretched past what was seen.
     func testACrashIsBoundedByTheLastHeartbeat() {
         var ledger = BlindLedger()
         _ = ledger.start(at: at(0))
         ledger.begin(.secureInput, at: at(30), resolution: 2)
         ledger.heartbeat(at: at(60))
         ledger.heartbeat(at: at(120))
-        // The process dies here; the next one starts much later.
         let events = ledger.start(at: at(4000))
         XCTAssertEqual(events.count, 2)
         XCTAssertEqual(events[0].blind?.blindKind, .secureInput)
@@ -88,9 +78,6 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(back, ledger)
     }
 
-    // MARK: - The pulse
-
-    /// A gap across a span nobody could see is not a typing gap.
     func testAGapAcrossABlindSpanIsNeitherRhythmNorPause() {
         var pulse = HealthPulse()
         _ = pulse.key(at: at(0), backspace: false)
@@ -104,9 +91,6 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(pulse.ikN, 2, "the rhythm resumes after it")
     }
 
-    /// Blind time is not quiet time: four minutes of typing, seven blind,
-    /// five quiet. The quiet alone is under the bout gap, so the bout runs
-    /// on; read as rest, sixteen minutes would have ended it.
     func testAShortBlindSpanDoesNotCountAsRest() {
         var pulse = HealthPulse()
         _ = pulse.key(at: at(0), backspace: false)
@@ -117,8 +101,6 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(pulse.boutStart, bout, "the same bout")
     }
 
-    /// A span at or past the bout gap ends the bout, censored: the window
-    /// closes there and the next input opens a new bout.
     func testALongBlindSpanEndsTheBoutWithoutCallingItRest() {
         var pulse = HealthPulse()
         _ = pulse.key(at: at(0), backspace: false)
@@ -130,8 +112,6 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(pulse.boutStart, at(2000))
     }
 
-    // MARK: - Archive and printout
-
     func testTheRollupKeepsSpansAndSecondsByKind() throws {
         let asleep = BlindSpan.event(.asleep, from: at(0), to: at(3600))
         let secure = BlindSpan.event(.secureInput, from: at(4000), to: at(4030), resolution: 2)
@@ -140,7 +120,6 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(month.blindSpans, ["asleep": 1, "secureInput": 1])
         XCTAssertEqual(month.blindSeconds["asleep"], 3600)
         XCTAssertEqual(month.blindSeconds["secureInput"], 30)
-        // A month archived before the spans existed still reads.
         var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(month)) as! [String: Any]
         json.removeValue(forKey: "blindSpans")
         json.removeValue(forKey: "blindSeconds")

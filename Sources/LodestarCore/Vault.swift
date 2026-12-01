@@ -7,73 +7,17 @@ import StoicStore
 import StoicTime
 import Synchronization
 
-/// Where the keys of the sealed records live, and what each state of them
-/// means for the data.
-///
-/// The health record, the logbook, the clipboard history and the state file
-/// are sealed at rest (`StoicSealed`,
-/// design/24 of Stoic): AES-256-GCM under a key ring each, the rings kept in
-/// the **login keychain** (Lodestar is Developer ID signed with no
-/// application identifier, so the data-protection keychain refuses it with
-/// `missingEntitlement`). A ring is never beside the data it seals, and it
-/// follows the person's backups the way the login keychain does.
-///
-/// The one rule: **a key that cannot be asked for is not a key that is
-/// gone.** A locked keychain, a refused prompt, a differently signed build
-/// that the system asks about and the person turns down, all leave the ring
-/// where it is. What each state does:
-///
-/// - **ready**: the ring is held; the store reads and writes sealed files.
-/// - **paused** (custody unavailable, or the ring is damaged or newer than
-///   this build): *for this launch* the store reads nothing, writes nothing
-///   sealed, deletes nothing and migrates nothing. It is tried again at the
-///   next launch (and when the screen unlocks, if the keychain was merely
-///   locked). Never a reason to create a ring: a new one would orphan
-///   everything sealed under the real one.
-/// - **no ring and nothing sealed**: the first run, or the day after a
-///   clear. The ring is made.
-/// - **no ring and sealed files exist**: the key is gone. For the *health
-///   record*, which nothing can recompute, the store refuses (`keyLost`),
-///   deletes nothing, and says so until the person asks to start a new
-///   record, which moves the unreadable files into a dated folder (never
-///   deletes them) and makes a new ring. For the *logbook*, which is derived
-///   behavioral data, the unreadable files are moved aside the same way and
-///   a new ring is made, with one log line and a note in `diagnose`. For the
-///   *clipboard history* the store applies the same policy itself, before it
-///   asks for a key to write with (`SealedClipboard`): `v2/` moves into
-///   `clipboard-unreadable-YYYY-MM-DD/` (inside the clipboard folder), a new
-///   ring is made, and the person is told once. For the *state file*
-///   (breaths, parked windows, frecency: `StateStore`) the unreadable files
-///   are moved aside the same way (`state-unreadable-YYYY-MM-DD/`), a new
-///   ring is made, and the store says so once (`bootWarning`); breaths are
-///   the person's own, so nothing is deleted, but a store that refused until
-///   asked would leave the walk, the editor's consent and every address
-///   asking again.
-///
-/// Tests and a test run's scratch home use `InMemoryKeyCustody`; the real
-/// keychain is refused under `TestRun` (`Vault.system`).
+// Login keychain, not data-protection: a Developer ID app without an application identifier gets missingEntitlement.
 public final class Vault: Sendable {
-    /// One key ring per record. A ring is the unit of destruction: clearing
-    /// the health record destroys the health ring and nothing else.
     public enum RingName: String, CaseIterable, Sendable {
         case health
         case logbook
-        /// The clipboard history's index journal, and the draft in flight. The
-        /// blobs and thumbnails are sealed under keys of their own, which live
-        /// inside the sealed index records (`SealedClipboard`).
         case clipboard
-        /// `state.sealed` and its backup: breaths, parked windows, frecency,
-        /// the walk and the meetings' record. A ring of its own, not the
-        /// logbook's: the ring is the unit of destruction, and *deleting the
-        /// logbook destroys its key*, which would make the breaths unreadable
-        /// with it.
         case state
 
-        /// The custody item this ring is kept in.
         public var custodyName: String { "lodestar.ring.\(rawValue)" }
     }
 
-    /// The service the login keychain files the rings under.
     public static let keychainService = "com.vaccone.lodestar"
 
     public let directory: URL
@@ -90,9 +34,6 @@ public final class Vault: Sendable {
         rings = made
     }
 
-    /// The login keychain, for the app and its command-line tool. Refused
-    /// under a test run: a test that reached the real keychain could create,
-    /// read or destroy the key of a person's actual record.
     public static func system(directory: URL = Paths.data) throws -> Vault {
         guard !TestRun.active else { throw VaultError.realKeychainUnderTest }
         let secrets = KeychainSecretStore(loginKeychainService: keychainService)
@@ -101,58 +42,31 @@ public final class Vault: Sendable {
 
     public func ring(_ name: RingName) -> Ring { rings[name]! }
 
-    /// What `eraseAllKeys` did to one ring's item.
     public struct Erasure: Sendable, Equatable {
         public let ring: RingName
-        /// Nil when the item is gone (or there was none); otherwise why it
-        /// is still in the keychain.
         public let failure: String?
 
         public var erased: Bool { failure == nil }
     }
 
-    /// Delete every key Lodestar keeps in the custody, one item per ring,
-    /// for `lodestar uninstall --purge`: the data a key opens is being
-    /// removed, so the key has no use left, and a Mac that has had Lodestar
-    /// removed should not keep a secret of its own in the keychain. Goes
-    /// straight to the custody and opens no ring, so a damaged or newer ring
-    /// is removed too. **Not for the main thread** (the keychain may wait).
-    ///
-    /// Every ring is tried whatever the others did; a ring the custody would
-    /// not delete is named in the result, never skipped silently. Deleting an
-    /// item that is not there is a success.
     public func eraseAllKeys() -> [Erasure] {
         RingName.allCases.map { Erasure(ring: $0, failure: ring($0).erase()) }
     }
 
-    /// Ask every named ring again after a pause that can lift (`Ring.retry`),
-    /// each whatever the others answered. True when any went back to unopened.
     @discardableResult
     public func retry(_ names: [RingName]) -> Bool {
-        // Every ring is asked: `contains(where:)` would stop at the first that
-        // answered, and leave the rest paused for the launch.
         names.map { ring($0).retry() }.contains(true)
     }
 
-    /// Decide every ring's state, off the main thread (`Ring.settle`).
     public func settle() {
         for name in RingName.allCases where name != .clipboard { ring(name).settle() }
     }
 
-    // MARK: - A ring
-
-    /// One ring of the vault: lazily opened, remembered for the launch.
     public final class Ring: Sendable {
         public enum Availability: Sendable, Equatable {
-            /// Nobody has asked for the key yet.
             case unopened
             case ready
-            /// The custody cannot be asked, or the ring cannot be used:
-            /// nothing is read, written, deleted or migrated until the next
-            /// launch (or `retry`, when the reason was a lock).
             case paused(Pause)
-            /// No ring, and sealed files that need one. Health only: refused
-            /// until the person starts a new record.
             case keyLost
         }
 
@@ -160,8 +74,6 @@ public final class Vault: Sendable {
             case custody(CustodyError)
             case unusableRing(String)
 
-            /// Whether asking again could change the answer without the
-            /// person doing something: a lock lifts, a refusal does not.
             public var retryable: Bool {
                 switch self {
                 case .custody(let error): error.retryDecision == .retry
@@ -190,16 +102,11 @@ public final class Vault: Sendable {
         private struct State {
             var availability = Availability.unopened
             var keyring: Keyring?
-            /// Where unreadable logbook (or state) files were moved when the
-            /// key was missing, for `diagnose`.
             var movedAside: String?
             var loggedPause = false
         }
 
         private let state = Mutex(State())
-        /// Serialises the slow part (the custody may prompt) without holding
-        /// the state lock, so a reader of `availability` never waits on a
-        /// prompt.
         private let opening = Mutex<Void>(())
 
         fileprivate init(name: RingName, custody: any KeyCustody, directory: String, fileSystem: any FileSystem) {
@@ -211,35 +118,20 @@ public final class Vault: Sendable {
 
         public var availability: Availability { state.withLock { $0.availability } }
 
-        /// Where the unreadable logbook (or state) went when its key was missing.
         public var movedAside: String? { state.withLock { $0.movedAside } }
 
-        // MARK: Asking
-
-        /// The ring to write with, made if this is the first run. Nil when
-        /// paused or refused. **Not for the main thread**: the first call
-        /// may wait on a keychain prompt.
         public func keyring() -> Keyring? {
             open(.write)
         }
 
-        /// The ring to read with, never made and never acted on: a reader
-        /// (the command line, a report) must not create a key or move a
-        /// file. Nil when there is none, or paused.
         public func existing() -> Keyring? {
             open(.read)
         }
 
-        /// Decide the key's state at launch, off the main thread: ask the
-        /// custody once, and apply the policy for a ring that is missing
-        /// while sealed files need it (see the type's note). Makes no ring
-        /// where there is nothing sealed: the first ring is made by the first
-        /// thing that has something to seal.
         public func settle() {
             _ = open(.settle)
         }
 
-        /// The ring if it is already held, without asking the custody.
         public var held: Keyring? { state.withLock { $0.keyring } }
 
         private enum Mode { case read, settle, write }
@@ -275,8 +167,6 @@ public final class Vault: Sendable {
             }
         }
 
-        /// No ring is in the custody (it answered "nothing there"). Decide
-        /// by the data, never by the custody's silence.
         private func missing(creatingIfEmpty: Bool) -> Keyring? {
             let sealed = RecordFiles.sealed(of: name, in: directory, fileSystem: fileSystem)
             if sealed.isEmpty {
@@ -295,8 +185,6 @@ public final class Vault: Sendable {
                 Log.error("vault: the \(name.rawValue) key is gone — \(sealed.count) sealed files moved aside, starting a new \(name == .state ? "state" : "logbook")",
                           ["ring": name.rawValue, "files": sealed.count, "folder": moved ?? "(could not move)"])
                 guard moved != nil else {
-                    // Nothing was moved: do not make a ring over files
-                    // that still need the old one.
                     become(.keyLost, keyring: nil)
                     return nil
                 }
@@ -339,11 +227,6 @@ public final class Vault: Sendable {
             }
         }
 
-        // MARK: Changing
-
-        /// Ask again after a pause whose reason can lift (a locked keychain
-        /// that has been unlocked). A refusal stays refused until the next
-        /// launch. True when the state went back to unopened.
         @discardableResult
         public func retry() -> Bool {
             state.withLock { state in
@@ -354,11 +237,6 @@ public final class Vault: Sendable {
             }
         }
 
-        /// The key is destroyed (`Keyring.destroy`): everything sealed under
-        /// it is unreadable for ever. Done after the files are removed, as the
-        /// last step of clearing a record; the next write makes a new ring.
-        /// False when the custody could not be asked, in which case the old
-        /// key stays where it is (harmless: no data is left under it).
         @discardableResult
         public func destroy() -> Bool {
             opening.withLock { _ -> Bool in
@@ -374,7 +252,6 @@ public final class Vault: Sendable {
                         return false
                     }
                 }
-                // Not held: ask for it, to destroy it. Never create one to do so.
                 do throws(KeyringError) {
                     let opened = try Keyring.open(name: name.custodyName, custody: custody, ifMissing: .fail)
                     try opened.keyring.destroy()
@@ -388,11 +265,6 @@ public final class Vault: Sendable {
             }
         }
 
-        /// The ring's item is deleted from the custody without opening it,
-        /// whatever state it is in (`Vault.eraseAllKeys`). Nil when it is
-        /// gone or was never there; otherwise the reason it is not. The ring
-        /// is forgotten in this process either way it succeeds: a failed
-        /// delete leaves the held key and the state as they were.
         func erase() -> String? {
             opening.withLock { _ -> String? in
                 do throws(CustodyError) {
@@ -407,10 +279,6 @@ public final class Vault: Sendable {
             }
         }
 
-        /// The person's explicit choice after the health key was lost: the
-        /// sealed files that nothing can open move into
-        /// `health-unreadable-YYYY-MM-DD/` (never deleted), and the next
-        /// write makes a new ring. Returns the folder.
         @discardableResult
         public func startNewRecord(now: Date = Moment.now.date) -> String? {
             opening.withLock { _ -> String? in
@@ -443,10 +311,6 @@ public enum VaultError: Error, Sendable, CustomStringConvertible {
     }
 }
 
-/// A secret store that refuses every call under a test run: the second lock
-/// on the same door. `Vault.system` already refuses to be built, and whatever
-/// else builds a custody over the keychain still never reaches it from a test
-/// (`SecretStoreCustody` reads this as the keychain refusing access).
 struct TestGuardedSecrets: SecretStore {
     let secrets: any SecretStore
 

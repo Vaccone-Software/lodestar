@@ -3,11 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The state file is sealed at rest, under the `state` ring, and every state
-/// of the key means what the vault says it means: a key that cannot be asked
-/// for is paused (nothing read, written, removed; the app runs on memory),
-/// a key that is gone moves the sealed files aside, and what an earlier build
-/// left in the clear is taken in only after its sealed form has been read back.
 final class StateSealingTests: XCTestCase {
     private var directory: URL!
     private var file: URL { directory.appendingPathComponent("state.json") }
@@ -22,8 +17,6 @@ final class StateSealingTests: XCTestCase {
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
-
-    // MARK: Fixtures
 
     private func breath(_ path: String, title: String = "a window") -> BreathRecord {
         BreathRecord(path: path, orientation: "horizontal", members: [
@@ -40,7 +33,6 @@ final class StateSealingTests: XCTestCase {
         ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber)?.intValue ?? -1
     }
 
-    /// What a build older than the sealing wrote: the state in the clear.
     private func writePlain(_ state: PersistedState, to url: URL? = nil) throws {
         var state = state
         state.version = Lodestar.stateVersion
@@ -53,7 +45,6 @@ final class StateSealingTests: XCTestCase {
         try JSONDecoder().decode(PersistedState.self, from: Data(try XCTUnwrap(SealedFixture.openedState(url))))
     }
 
-    /// A state whose every field says something, to see none is dropped.
     private func richState() -> PersistedState {
         let json = """
         {"version":1,"breaths":[{"path":"a","orientation":"horizontal","members":[]}],"latestBreath":"a",
@@ -64,8 +55,6 @@ final class StateSealingTests: XCTestCase {
         """
         return try! JSONDecoder().decode(PersistedState.self, from: Data(json.utf8))
     }
-
-    // MARK: Sealed at rest
 
     func testASaveIsSealedAndNothingIsLeftInTheClear() throws {
         let store = SealedFixture.stateStore(file)
@@ -82,7 +71,7 @@ final class StateSealingTests: XCTestCase {
     func testBothFilesAreOwnerOnlyAndLeftOutOfBackups() throws {
         let store = SealedFixture.stateStore(file)
         store.setBreath(breath("q"))
-        store.load()   // the boot that makes the backup
+        store.load()
         XCTAssertEqual(mode(sealed), 0o600)
         XCTAssertEqual(mode(backup), 0o600)
         for url in [sealed, backup] {
@@ -97,9 +86,9 @@ final class StateSealingTests: XCTestCase {
 
     func testEveryFieldSurvivesASealedRoundTrip() throws {
         try writePlain(richState())
-        _ = SealedFixture.stateStore(file)           // taken in, sealed
-        let store = SealedFixture.stateStore(file)   // read sealed
-        store.save()                                 // and written sealed again
+        _ = SealedFixture.stateStore(file)
+        let store = SealedFixture.stateStore(file)
+        store.save()
         let again = SealedFixture.stateStore(file)
         XCTAssertEqual(again.state.breaths.map(\.path), ["a"])
         XCTAssertEqual(again.state.latestBreath, "a")
@@ -127,14 +116,11 @@ final class StateSealingTests: XCTestCase {
     func testTheFileOnlyOpensAsTheStateItIs() throws {
         let store = SealedFixture.stateStore(file)
         store.setBreath(breath("q"))
-        // The same bytes under another name do not open as the state.
         let other = directory.appendingPathComponent("era.json")
         try FileManager.default.copyItem(at: sealed, to: other)
         let ring = SealedFixture.vault(directory).ring(.state)
         XCTAssertNil(SealedValueFile(url: other, name: "era.json", ring: ring).read().bytes)
     }
-
-    // MARK: Taking in what an earlier build wrote
 
     func testPlaintextFromAnEarlierBuildIsSealedVerifiedAndRemoved() throws {
         var old = richState()
@@ -160,8 +146,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(try decoded(sealed).version, Lodestar.stateVersion)
     }
 
-    /// The plaintext is only removed after the sealed form is back in hand: a
-    /// key that cannot be made leaves it exactly where it was.
     func testAKeyThatCannotBeMadeLeavesThePlaintextUntouched() throws {
         try writePlain(richState())
         let before = try Data(contentsOf: file)
@@ -173,7 +157,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(names(), ["state.json"], "nothing sealed was left half made")
     }
 
-    /// A ring in the custody that is not a ring pauses the store, and the plaintext stays.
     func testADamagedRingLeavesThePlaintextWhereItIs() throws {
         try writePlain(richState())
         let custody = InMemoryKeyCustody(["lodestar.ring.state": [1, 2, 3]])
@@ -188,7 +171,6 @@ final class StateSealingTests: XCTestCase {
         old.usage = ["com.example.app": UsageRecord(count: 3, last: Date(timeIntervalSince1970: 1_700_000_000))]
         try writePlain(old)
         _ = SealedFixture.stateStore(file)
-        // The crash: sealed is there, and so is the plaintext, as before.
         try writePlain(old)
         let store = SealedFixture.stateStore(file)
         XCTAssertEqual(store.state.usage?["com.example.app"]?.count, 3, "a count is not added to itself")
@@ -216,13 +198,10 @@ final class StateSealingTests: XCTestCase {
         XCTAssertFalse(names().contains("state.json.bak"), "taken in, then removed")
     }
 
-    // MARK: A build older than the sealing runs again (a downgrade)
-
     func testWhatAnOlderBuildWroteIsMergedInAndTheSealedStateKeepsWhatItHad() throws {
         try writePlain(richState())
         let store = SealedFixture.stateStore(file)
         store.setBreath(breath("b", title: "old b"))
-        // The older build finds no state of its own, starts empty and records some.
         var older = PersistedState()
         older.breaths = [breath("b", title: "new b"), breath("c")]
         older.latestBreath = "c"
@@ -267,8 +246,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(once.latestBreath, "a")
         XCTAssertEqual(once.editorConsentAt, base.editorConsentAt)
     }
-
-    // MARK: The keychain cannot be asked
 
     private func sealedState(custody: InMemoryKeyCustody, breaths: [String]) throws -> Data {
         let seed = SealedFixture.stateStore(file, vault: SealedFixture.vault(directory, custody: custody))
@@ -321,7 +298,7 @@ final class StateSealingTests: XCTestCase {
         let store = StateStore(file: file, vault: Vault(custody: locked, directory: directory))
         store.load()
         store.setBreath(breath("b"))
-        _ = store.deleteBreath(at: "z")          // z is on disk, unread: it must not come back
+        _ = store.deleteBreath(at: "z")
         store.setWalkStep(3)
 
         let settled = expectation(description: "the keychain answered")
@@ -339,9 +316,6 @@ final class StateSealingTests: XCTestCase {
     }
 
     func testAFreshMacWhoseFirstSaveFindsTheKeychainLockedWritesItWhenItUnlocks() throws {
-        // Nothing on disk: the read finds no ring and needs none, so the store
-        // is ready, and the first save is what makes the ring. The keychain
-        // locked between the two refuses to keep it.
         let custody = InMemoryKeyCustody()
         let store = StateStore(file: file, vault: SealedFixture.vault(directory, custody: custody))
         store.load()
@@ -373,13 +347,10 @@ final class StateSealingTests: XCTestCase {
         guard case .paused = store.condition else { return XCTFail("a refusal stays refused: \(store.condition)") }
     }
 
-    // MARK: The key is gone
-
     func testAKeyThatIsGoneMovesTheSealedFilesAsideNeverDeletesThemAndStartsFresh() throws {
         let custody = InMemoryKeyCustody()
         _ = try sealedState(custody: custody, breaths: ["a"])
         let before = try Data(contentsOf: sealed)
-        // The custody has lost the ring: a restore without the keychain.
         let empty = InMemoryKeyCustody()
         let store = SealedFixture.stateStore(file, vault: SealedFixture.vault(directory, custody: empty))
 
@@ -409,8 +380,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertFalse(names().contains("state.json"))
     }
 
-    // MARK: Damage
-
     func testATamperedSealedFileIsKeptAsEvidenceAndTheBackupIsUsed() throws {
         let store = SealedFixture.stateStore(file)
         store.setBreath(breath("q"))
@@ -437,8 +406,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertNotNil(again.bootWarning)
     }
 
-    // MARK: Opening in the background
-
     func testTheBackgroundOpenIsAdoptedByTheBootsWait() throws {
         _ = try sealedState(custody: InMemoryKeyCustody(), breaths: ["a"])
         let store = StateStore(file: file, vault: SealedFixture.vault(directory))
@@ -449,7 +416,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertTrue(store.waitForOpen(upTo: 5))
         XCTAssertEqual(store.state.breaths.map(\.path), ["a"])
         XCTAssertEqual(settled, 1)
-        // The completion that follows on the main queue finds nothing left to adopt.
         let drained = expectation(description: "main drained")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 5)
@@ -468,7 +434,7 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(store.condition, .loading)
         XCTAssertFalse(store.isKnown)
 
-        store.setBreath(breath("b"))   // held, not lost, and nothing is written yet
+        store.setBreath(breath("b"))
         let settled = expectation(description: "answered")
         store.onSettled = { settled.fulfill() }
         gate.open()
@@ -476,8 +442,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertEqual(store.state.breaths.map(\.path).sorted(), ["a", "b"])
         XCTAssertEqual(try decoded(sealed).breaths.map(\.path).sorted(), ["a", "b"])
     }
-
-    // MARK: Readers that must change nothing
 
     func testAReaderSeesTheSealedStateAndChangesNothing() throws {
         let custody = InMemoryKeyCustody()
@@ -515,9 +479,6 @@ final class StateSealingTests: XCTestCase {
         }
     }
 
-    /// A `state.json` left in the config folder by a build from before the
-    /// folders were split is moved to the data folder, as ever, unless the
-    /// state is sealed there: it would be merged in over everything newer.
     func testAPreSplitStateFileIsNotMovedBesideASealedState() throws {
         Paths.prepare()
         let old = Paths.config.appendingPathComponent("state.json")
@@ -539,8 +500,6 @@ final class StateSealingTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: landed.path), "beside a sealed state it is left where it is")
         XCTAssertTrue(fm.fileExists(atPath: old.path))
     }
-
-    // MARK: The files, by name
 
     func testTheRecordFilesNameTheStateInBothForms() throws {
         let store = SealedFixture.stateStore(file)
@@ -575,7 +534,6 @@ final class StateSealingTests: XCTestCase {
     }
 }
 
-/// A keychain that waits (as one with a prompt up does) until `open()`.
 final class GatedCustody: KeyCustody, @unchecked Sendable {
     private let base: InMemoryKeyCustody
     private let gate = DispatchSemaphore(value: 0)

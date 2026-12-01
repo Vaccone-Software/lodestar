@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Forgetting a clip unlinks its sealed blob and thumbnail and nothing that is
-/// another clip's, and forgetting many (a trim) is one change to the index
-/// and one record.
 final class ClipboardStoreDeleteTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -27,8 +24,6 @@ final class ClipboardStoreDeleteTests: XCTestCase {
         ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).sorted()
     }
 
-    /// A clip under a name of the test's choosing: a plain form and one rich
-    /// form on each of two items, one sealed blob, and a thumbnail beside it.
     private func seed(_ id: String) {
         let form = [("public.html", Data("<b>\(id)</b>".utf8))]
         store.record(id: id, kind: .text,
@@ -64,7 +59,6 @@ final class ClipboardStoreDeleteTests: XCTestCase {
         let ids = (0..<12).map { "t\($0)" }
         for id in ids { seed(id) }
         let before = store.generation
-        // Newest first, so the oldest are the last: all but three go.
         store.trim(maxBytes: Int.max, maxItems: 3)
         store.flushIO()
         XCTAssertEqual(store.clips.count, 3)

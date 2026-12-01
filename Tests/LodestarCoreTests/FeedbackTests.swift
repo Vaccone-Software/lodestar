@@ -3,7 +3,6 @@ import StoicHTTP
 import XCTest
 @testable import LodestarCore
 
-/// The note on its way: what may go, what goes, and the door it goes to.
 final class FeedbackTests: XCTestCase {
     private func decoded(_ feedback: Feedback) -> [String: String] {
         (try? JSONSerialization.jsonObject(with: feedback.payload)) as? [String: String] ?? [:]
@@ -87,8 +86,6 @@ final class FeedbackTests: XCTestCase {
     }
 
     func testTheAppNamesNoAddressOfItsMaker() {
-        // The address lives in the site's environment. The only address
-        // the request may carry is one the person typed.
         let body = String(data: Feedback(message: "hi").payload, encoding: .utf8) ?? ""
         XCTAssertFalse(body.contains("@"))
     }

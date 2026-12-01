@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The dictation channel and the abandonment view: the two halves of
-/// pricing the text and effort the scorecard used to omit.
 final class DictationChannelTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -17,8 +15,6 @@ final class DictationChannelTests: XCTestCase {
     }
 
     func testDictationPricesSpokenSecondsAgainstWordsKept() {
-        // Two landed drafts of 150 words in 90s each, and one empty draft
-        // that cost 30s and kept nothing.
         let events = [
             draft("pasted", words: 150, seconds: 90),
             draft("pasted", words: 150, seconds: 90),
@@ -31,8 +27,6 @@ final class DictationChannelTests: XCTestCase {
             return XCTFail("spoken drafts are a dictation channel")
         }
         XCTAssertTrue(dictation.measured)
-        // 300 words at 2.5/s is a 120s floor; the actual is 210s of open
-        // time, empty draft included.
         XCTAssertEqual(dictation.actualSecondsPerDay, 210, accuracy: 1e-6)
         XCTAssertEqual(dictation.floorSecondsPerDay, 120, accuracy: 1e-6)
         XCTAssertEqual(dictation.ratio ?? 0, 1.75, accuracy: 1e-6,
@@ -71,19 +65,15 @@ final class AbandonmentTests: XCTestCase {
 
     func testEachSurfaceCountsAndPricesItsAbandons() {
         let events = [
-            // Dictation: one landed, two abandoned costing 30s.
             event(.draft, action: "pasted", source: "speak", seconds: 90),
             event(.draft, action: "empty", source: "speak", seconds: 20),
             event(.draft, action: "cancelled", source: "speak", seconds: 10),
-            // Select: three done, one abandoned at 2s.
             event(.select, action: "completed", seconds: 3),
             event(.select, action: "completed", seconds: 3),
             event(.select, action: "completed", seconds: 3),
             event(.select, action: "abandoned", seconds: 2),
-            // Nav: a chain and a hovered abandon.
             event(.chain),
             event(.abandon, hover: 1.5),
-            // Launcher: one committed, one abandoned (untimed).
             event(.reach, route: "searcher"),
             event(.launcherAbandon),
         ]
@@ -105,9 +95,7 @@ final class AbandonmentTests: XCTestCase {
         XCTAssertEqual(byName["launcher"]?.timed, false, "the launcher does not stamp open seconds")
         XCTAssertEqual(byName["launcher"]?.secondsWasted ?? -1, 0, "untimed, not invented")
 
-        // Dictation led the leak, so it sorts first by wasted seconds.
         XCTAssertEqual(leaks.surfaces.first?.name, "dictation")
-        // All events share one day, so the honest denominator is 1.
         XCTAssertEqual(leaks.days, 1)
         XCTAssertEqual(leaks.wastedSecondsPerDay, 33.5, accuracy: 1e-6)
     }

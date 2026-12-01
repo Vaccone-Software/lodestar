@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The Mac selection of the Standard editing style, with no app: what makes
-/// one, what moves it, and what a deletion or an insertion does to it.
 final class DraftSelectionTests: XCTestCase {
     private func buffer(_ text: String, cursor: Int) -> Draft.Buffer {
         Draft.Buffer(text: text, cursor: cursor)
@@ -16,8 +14,6 @@ final class DraftSelectionTests: XCTestCase {
     private func selected(_ buffer: Draft.Buffer) -> String? {
         buffer.selection.map(buffer.slice)
     }
-
-    // MARK: - Making a selection
 
     func testShiftArrowsSelectByCharacterAndShrinkBack() {
         var b = buffer("hello world", cursor: 5)
@@ -72,8 +68,6 @@ final class DraftSelectionTests: XCTestCase {
         XCTAssertEqual(b.cursor, 7)
     }
 
-    // MARK: - Moving without one
-
     func testCommandUpAndDownMoveToTheTextEnds() {
         var b = buffer("first\nsecond", cursor: 8)
         XCTAssertTrue(press("up", in: &b, command: true))
@@ -119,8 +113,6 @@ final class DraftSelectionTests: XCTestCase {
         }
     }
 
-    /// On a Mac every plain move from a selection starts at its edge in the
-    /// direction it goes, whichever end the cursor was left at.
     func testEveryPlainMoveStartsFromTheSelectionsEdgeInItsDirection() {
         let moves: [(String, (inout Draft.Buffer) -> Void, Int)] = [
             ("⌥←", { $0.moveWordLeft() }, 0),
@@ -159,8 +151,6 @@ final class DraftSelectionTests: XCTestCase {
         XCTAssertFalse(press("return", in: &b, shift: true))
         XCTAssertEqual(b, buffer("hello", cursor: 2))
     }
-
-    // MARK: - Replacing and deleting it
 
     func testTypingASettledResultOrANewlineReplacesTheSelection() {
         var b = buffer("hello world", cursor: 5)
@@ -228,8 +218,6 @@ final class DraftSelectionTests: XCTestCase {
         b.restore(characters: Array("hello"), cursor: 2)
         XCTAssertNil(b.selection, "an undo leaves nothing selected")
     }
-
-    // MARK: - Vim
 
     func testVimsKeysNeverMakeAMacSelection() {
         var vim = Vim()

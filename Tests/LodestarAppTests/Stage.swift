@@ -3,12 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A clock the test owns.
-///
-/// Work scheduled through it runs when the test advances time — in
-/// order, each item at its own moment, with the main queue drained
-/// between steps so the engine's next-turn hops land as well. Nothing
-/// here waits on the wall: a minute passes when the test says it does.
 final class VirtualClock {
     private(set) var now: Date
     private var queue: [(at: Date, seq: Int, work: DispatchWorkItem)] = []
@@ -16,12 +10,6 @@ final class VirtualClock {
 
     init(start: Date = Date()) { now = start }
 
-    /// Weak, not unowned: a controller can outlive the test that made it
-    /// (a hop it queued runs after the rig is gone), and reading an unowned
-    /// clock then ends the whole shard process, every test after it unrun
-    /// (seen with the editor's compute hop under scheduling jitter). Once its
-    /// owner is gone it answers the moment it was handed out and schedules
-    /// nothing.
     var clock: Clock {
         let start = now
         return Clock(now: { [weak self] in self?.now ?? start },
@@ -49,17 +37,14 @@ final class VirtualClock {
     }
 }
 
-/// The window world, as a ledger of what it was asked. It moves nothing.
 final class FakeActions: EngineActions {
     var summoned: [(target: GraphTarget, beside: Bool)] = []
     var indexJumps: [Int] = []
     var maximized = 0
     var focused: (pid: pid_t, name: String)? = (pid: 1, name: "Ghostty")
-    /// What `Actions` does once a summon has landed: tell the coach.
     var coachBoundary: ((String?) -> Void)?
 
     func focusedAppInfo() -> (pid: pid_t, name: String)? { focused }
-    /// Every phrase a graph summon carried, in order.
     private(set) var phrases: [LodePhase.Phrase?] = []
     func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
                 phrase: LodePhase.Phrase?) {
@@ -86,42 +71,24 @@ final class FakeActions: EngineActions {
     func updateLatestBreath() -> ChainStep { .failed(flash: "✕ no breaths on this stage") }
 }
 
-/// A recognizer the test drives by hand: `hear` is a volatile word,
-/// `settle` a final one. It never touches a microphone.
 final class FakeSpeech: SpeechSession {
     var isAvailable = true
     private(set) var listens = 0
     private(set) var pauses = 0
     private(set) var resumes = 0
     private(set) var stops = 0
-    /// How many sessions were opened and never stopped: every listen
-    /// must be matched by a stop, or a microphone stays on.
     var openSessions: Int { listens - stops }
     private var onState: ((SpeechState) -> Void)?
     private var onLevel: ((Float, Double) -> Void)?
     private var onAlive: (() -> Void)?
     private var onVolatile: ((String) -> Void)?
     private var onSettled: ((Heard) -> Void)?
-    /// The session before this one, the way a real recognizer's late
-    /// results still reach the closures it was given.
     private var previousSettled: ((Heard) -> Void)?
-    /// Whether `stop` settles the standing ghost before completing, the
-    /// way a real finalization does.
     var settlesOnStop = true
-    /// Finals the recognizer still owes when it is stopped, delivered
-    /// after the ghost's and before the completion, the way the stop's
-    /// drain hands them over.
     var finalsOnStop: [Heard] = []
-    /// Hold the listening state back, the way a model download or the
-    /// first-run microphone prompt does; `ready()` releases it.
     var slowToListen = false
-    /// Hold `stop`'s completion back, the way finalization does; `finish()`
-    /// releases it.
     var slowToStop = false
     private var pendingStop: (() -> Void)?
-    /// The closure of the session a slow stop is finishing: its last words
-    /// go to the session that was stopped, as the real recognizer's box
-    /// delivers them, even after a new session has begun.
     private var stoppingSettled: ((Heard) -> Void)?
     private var ghost: String?
 
@@ -139,21 +106,14 @@ final class FakeSpeech: SpeechSession {
         if !slowToListen { onState(.listening(input: "Stage Microphone")) }
     }
     func ready() { onState?(.listening(input: "Stage Microphone")) }
-    /// The session says it failed, the way a microphone that would not
-    /// start, or stopped mid-take, does.
     func fail(_ why: String = "the microphone could not start") { onState?(.failed(why)) }
-    /// The audio stack has stopped answering, the way a headset start that
-    /// never came back and the starts queued behind it say it.
     func wedge() { onState?(.wedged) }
-    /// The grant was refused, the way a denied microphone prompt or a
-    /// switch turned off in Privacy & Security reports it.
     func deny() { onState?(.denied) }
     func pause() { pauses += 1 }
     func resume() { resumes += 1 }
     func stop(completion: @escaping () -> Void) {
         stops += 1
         if slowToStop {
-            // Finalization takes a moment: the ghost settles when it ends.
             pendingStop = completion
             stoppingSettled = onSettled
             return
@@ -178,22 +138,16 @@ final class FakeSpeech: SpeechSession {
         pendingStop = nil
     }
     func feed(file: URL) -> Bool { false }
-    /// The meter's reading; `db` defaults to what the level maps back
-    /// to on the meter's scale, so older scenarios need not name it.
     func level(_ value: Float, db: Double? = nil) {
         onLevel?(value, db ?? Double(value) * 45 - 55)
     }
-    /// The first buffer with signal: the microphone is live.
     func alive() { onAlive?() }
-    /// A final from the session before this one, arriving late.
     func settleFromPreviousSession(_ text: String) { previousSettled?(Heard(text)) }
     func hear(_ text: String) { ghost = text; onVolatile?(text) }
     func settle(_ text: String) { ghost = nil; onSettled?(Heard(text)) }
-    /// A result with when each word was said, as the recognizer gives it.
     func settle(_ heard: Heard) { ghost = nil; onSettled?(heard) }
 }
 
-/// A bar that knows only whether it is up.
 final class FakeBar: SearcherSurface, WebBarSurface {
     private(set) var isVisible = false
     var config = Config()
@@ -203,31 +157,13 @@ final class FakeBar: SearcherSurface, WebBarSurface {
     func showWindowChooser(pid: pid_t, appName: String) { isVisible = true; shows += 1 }
 }
 
-/// The app's surfaces, wired the way the app wires them, on a world that
-/// never moves a window.
-///
-/// The engine, the glass, and the coach are the real classes — the ones
-/// that ship — and the wiring between them is `SurfaceWiring`, the same
-/// call the app delegate makes. Only the window world and the bars are
-/// stand-ins, and every wait runs on a clock the test advances by hand.
-/// Keystrokes go in as synthesized `CGEvent`s through the tap's own
-/// callback, so a scripted `lode s` walks exactly the path a hardware one
-/// does, verdict included.
-///
-/// The glass panel is real too, which means it briefly appears on screen
-/// while these run. That is the point: a test that stubbed the panel
-/// would be testing the stub.
 final class Stage {
     let clock = VirtualClock()
     let hud: HUD
     let engine: HotkeyEngine
-    /// The health pulse, fed from the real engine, and every hold time
-    /// the tap measured on the way.
     var pulse = HealthPulse()
     private(set) var holds: [Double] = []
-    /// The raw record's view of every press, as the store would keep it.
     private(set) var presses: [KeyPress] = []
-    /// The real health monitor, at the scratch directory.
     let health: HealthMonitor
     private(set) var pulses: [ObservationEvent] = []
     let coach: CoachController
@@ -236,47 +172,25 @@ final class Stage {
     let webBar = FakeBar()
     let commandsBar = FakeBar()
     let speech = FakeSpeech()
-    /// The window model the engine reads; `stand` puts a window in front.
     let model: WindowModel
     let draft: DraftController
-    /// Both editors, the real ones, wired by `SurfaceWiring.wireEditors`
-    /// as the app wires them: the one over every app reads the field
-    /// `editorSource` names, the one inside the draft reads the draft,
-    /// and both ask one proofreader. Off until a test turns one on. A
-    /// kept name reaches the engine's config the way the app's reload
-    /// sets it, so a keep that re-enters the engine is caught here.
     let editorSource = FakeFieldSource()
     let proofreader = FakeProofreader()
     let appEditor: EditorController
     let draftEditor: DraftEditor
-    /// The real clipboard history, on a store in the stage's own directory.
     let clipboard: ClipboardController
-    /// Every paste the strip landed: the keystroke, never the system.
     private(set) var stripPastes = 0
-    /// Every keystroke the draft posted to the system (⌘V, ⌘A).
     var posted: [(key: String, flags: CGEventFlags)] = []
-    /// Every pasteboard write the draft made.
     var pasteboard: [String] = []
-    /// What the stage's focused field holds, for the draft to pull.
     var field: DraftController.Field?
-    /// What the app in front shows as focused when ⏎ asks, and whether it
-    /// answers at all: a text field, unless a test says otherwise.
     var target: Draft.Target = .focus(role: "AXTextField", text: true)
     var targetAnswers = true
     private(set) var targetAsks = 0
-    /// Every input chosen on the register line (nil = system default).
     var chosenInputs: [String?] = []
-    /// The playback world: which players say they are playing, whether
-    /// the route is a shared Bluetooth radio, the output's nominal
-    /// rate, and every pause and play the pauser sent. Pausing and
-    /// playing move the fake players' state the way the real ones obey.
     var playing: Set<String> = []
     var sharedRoute = false
     private(set) var pausedPlayers: [String] = []
     private(set) var playedPlayers: [String] = []
-    /// The browser: how many tabs are labelled as making sound, and what
-    /// the ⏯ does. By default it toggles one tab; a test that wants the
-    /// press to go elsewhere replaces it.
     var audibleTabs = 0
     private(set) var playPausePresses = 0
     lazy var onPlayPause: () -> Void = { [unowned self] in
@@ -284,24 +198,17 @@ final class Stage {
     }
     private var outputRate: Double = 44_100
     private var rateWatcher: ((Double) -> Void)?
-    /// The profile flips: the rate changes and any watcher hears it.
     func setOutputRate(_ rate: Double) {
         outputRate = rate
         rateWatcher?(rate)
     }
     let observations: ObservationStore
     let scroller: ScrollController
-    /// Every pointer script a pick posted, caught before the screen.
     var clicks: [[SyntheticPointer.Step]] = []
-    /// Every wheel delta scroll mode posted, caught before the window
-    /// server saw it.
     var wheel: [(dx: Int32, dy: Int32)] = []
-    /// Every config line the coach asked the app to write.
     private(set) var edits: [ConfigEdit] = []
     let directory: URL
 
-    /// The graph on this stage: `lode s` is a leaf, `lode b` is a branch
-    /// with `x` and `g` under it, `q` is nowhere.
     static func graph() -> GraphNode {
         let graph = GraphNode()
         let slack = GraphNode()
@@ -318,9 +225,6 @@ final class Stage {
         return graph
     }
 
-    /// A suggestion with an edit behind it, so an assent has something to
-    /// write. `.bind` cues on its app, and the stage stands it with the
-    /// cue wait already over.
     static let offer = Recommendation(
         kind: .bind, target: "notes", detail: "bind Notes at lode N",
         secondsPerWeek: 40, probability: 0.9,
@@ -329,21 +233,11 @@ final class Stage {
 
     init(voices: [Voice] = []) {
         _ = NSApplication.shared
-        // What the process had before the first stage stood on it, which the
-        // last one to go puts back (LeakGuard fails a test that leaves them).
         if Self.live == nil { Self.before = (ActivePolicy.frameOverride, NSApplication.shared.appearance) }
-        // The screen every scenario is laid out on, whatever machine runs
-        // it: a runner's virtual display is narrower than a desk's. It sits
-        // far off every real display, so the suite's panels are laid out
-        // and drawn without crossing the screen of the person running it.
+        // A runner's virtual display is narrower than a desk's; this off-screen frame also keeps panels off the person's screen.
         ActivePolicy.frameOverride = Self.screen
         DisplayScale.pin()
-        // And the look: a card's words are measured before it is in a window
-        // and styled in the window's look, so a process whose own look and
-        // its windows' disagree (a runner's) sizes in one weight and draws
-        // in the other, and a label that fit is cut off. The suite's look is
-        // night's, as at the desk it was written at; the gallery tests set
-        // each look they mean themselves.
+        // AppKit measures words in the process's look but draws them in the window's; when they differ, labels clip.
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-stage-\(UUID().uuidString)", isDirectory: true)
@@ -358,32 +252,18 @@ final class Stage {
         hud = HUD(clock: clock.clock)
         let model = WindowModel()
         self.model = model
-        // The world never moves a window, so a fresh ask for the focused
-        // one finds no app in front: the model knows only what a test told it.
         model.frontmostApp = { nil }
-        // The run's own board, never the general one, and empty as each
-        // stage begins: the controller pastes onto the board it reads its
-        // copies from, so a board of the stage's own would have Keep, which
-        // looks at the board as it opens, compare one board's count with
-        // another's and take in whatever an earlier test left behind.
         SystemEvents.pasteboard.clearContents()
         let clipboard = ClipboardController(
             store: SealedFixture.clipboardStore(directory.appendingPathComponent("clipboard")))
         clipboard.frontmost = { (nil, nil) }
-        // Secure Keyboard Entry is the machine's: a locked screen turns it
-        // on (loginwindow holds it) and every paste scenario would read
-        // "secure". The stage answers for itself; a test that wants the
-        // secure ending sets it.
+        // A locked screen turns on Secure Keyboard Entry (loginwindow holds it), so every paste would read as secure.
         clipboard.secureInput = { false }
         self.clipboard = clipboard
         scroller = ScrollController(model: model)
         draft = DraftController(speech: speech, clock: clock.clock)
-        // Most of what the stage's scenarios prove is the modal editor's;
-        // a scenario of Standard's says so.
         draft.editingStyle = .vim
         draft.secureInput = { false }
-        // The draft's matcher, built at once and from the repository's
-        // dictionary, so a scenario's names are put back as the app's are.
         draft.buildMatcher = { build, done in done(build()) }
         appEditor = EditorController(source: editorSource, queue: DispatchQueue(label: "stage-editor"),
                                      proofreader: proofreader, drawing: FakeMarksDrawing(), hover: nil,
@@ -396,7 +276,6 @@ final class Stage {
                               select: SelectController(model: model),
                               clipboard: clipboard, draft: draft, clock: clock.clock)
         engine.observations = observations
-        // The stage never asks the real machine where its caret is.
         engine.caretCover = { _, _ in "unknown" }
         engine.bringSecureInput = { false }
         scroller.observations = observations
@@ -411,10 +290,6 @@ final class Stage {
             return nil
         }
         actions.coachBoundary = { [unowned self] app in self.coach.noteBoundary(app: app) }
-        // The hands' pulse, fed the way the app feeds it. The monitor
-        // that sits between them in production is three lines of
-        // plumbing; the seam worth exercising is the tap's own press
-        // timing reaching a real accumulator.
         engine.onHumanKey = { [unowned self] backspace, autorepeat, at in
             if let flushed = self.pulse.key(at: self.clock.now, backspace: backspace,
                                             autorepeat: autorepeat) {
@@ -435,9 +310,6 @@ final class Stage {
         }
         engine.onStampJitter = { [unowned self] seconds in self.health.noteJitter(seconds) }
         engine.onTapReset = { [unowned self] in self.health.noteTapReset() }
-        // The real monitor, on its real queue, writing to the scratch
-        // directory: every scenario drives the health path the app does,
-        // short of the mouse tap itself.
         health.observations = observations
         health.listensToTheMouse = false
         health.context = { HealthMonitor.WindowContext(app: "Stage", dictation: false) }
@@ -495,8 +367,6 @@ final class Stage {
         appEditor.observations = observations
         draftEditor.observations = observations
         SurfaceWiring.wireEditors(engine: engine, draft: draft, app: appEditor, inDraft: draftEditor) { [weak self] word in
-            // What the app's config reload does with a kept name: the
-            // engine takes the new config, the editors the new words.
             guard let self else { return }
             var config = self.engine.config
             config.draftWords = Array(Set(config.draftWords + [word])).sorted()
@@ -504,27 +374,16 @@ final class Stage {
         }
     }
 
-    /// The stand-in screen: 1920 by 1050, off every real display. It is the
-    /// one `Screens` answers with under a test run, so a surface that asks no
-    /// override for its screen is laid out here too.
     static let screen = Screens.standIn
 
-    /// A display `width` by `height` that starts where the stand-in does: off
-    /// every real display, for a test that wants a smaller or larger screen
-    /// than the stand-in's own.
     static func screen(_ width: CGFloat, _ height: CGFloat) -> NSRect {
         NSRect(x: screen.minX, y: screen.minY, width: width, height: height)
     }
 
-    /// The stage that set the globals last. One stage can replace another
-    /// (`stage = Stage()`): the new one's init runs before the old one's
-    /// deinit, which must then leave the new one's settings alone.
     private static var live: ObjectIdentifier?
     private static var before: (frame: NSRect?, appearance: NSAppearance?)?
 
     deinit {
-        // What this stage pointed at itself goes back: a later post through
-        // the pointer would otherwise reach a stage that is gone.
         let last = Self.live == ObjectIdentifier(self)
         if last {
             Pointer.post = Pointer.postToSystem
@@ -534,21 +393,10 @@ final class Stage {
         health.setEnabled(false)
         clipboard.stop()
         hud.hide()
-        // Every panel this stage ever ordered in is still in the
-        // application's window list — a panel that is not released when
-        // closed, and was only ever ordered out, stays there for the life
-        // of the process. Three hundred stages left a hundred of them,
-        // and every run-loop turn paid for all of them: the same suite
-        // ran in two seconds alone and twenty-seven late in the run.
-        // Tests run one at a time, so at this moment every live window is
-        // this stage's; close them all.
-        // Unless a newer stage has taken over (stage = Stage()): then the
-        // windows are its too, and it closes them all when it goes.
+        // AppKit keeps a panel that was only ordered out, never released, in the window list; every run-loop turn then pays for it.
         if Self.live == nil || Self.live == ObjectIdentifier(self) {
             for window in NSApplication.shared.windows { window.close() }
         }
-        // The look goes back after the windows are closed: a window that is
-        // gone does not answer a change of look.
         if last, let before = Self.before {
             NSApplication.shared.appearance = before.appearance
             Self.before = nil
@@ -556,10 +404,6 @@ final class Stage {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    // MARK: - The keyboard
-
-    /// Right ⌘ as macOS reports it: the command mask plus the device bit
-    /// that says which one.
     private static let lodeFlags: CGEventFlags =
         [.maskCommand, CGEventFlags(rawValue: EngineCore.rightCommandBit)]
     private static let rightCommandKeycode: CGKeyCode = 54
@@ -573,9 +417,6 @@ final class Stage {
         return CGKeyCode(code)
     }
 
-    /// One event, built the way the tap would see it. Hardware origin by
-    /// default — no posting process, HID system state — which is the one
-    /// thing the coach checks before trusting a navigation.
     private func event(type: CGEventType, keycode: CGKeyCode, flags: CGEventFlags,
                        posted: Bool) -> CGEvent {
         let source = CGEventSource(stateID: .hidSystemState)
@@ -589,9 +430,6 @@ final class Stage {
         return event
     }
 
-    /// Feed one event through the tap's callback; true when it was
-    /// swallowed. The main queue is drained afterwards so a deferred
-    /// window effect has landed by the time the test looks.
     @discardableResult
     private func send(_ event: CGEvent) -> Bool {
         let verdict = engine.handle(type: event.type, event: event)
@@ -599,11 +437,6 @@ final class Stage {
         return verdict == nil
     }
 
-    /// macOS switches the tap off (it took too long, or the person's input
-    /// interrupted it) and tells the callback so. Events that fell while it
-    /// was off never arrive, so the held lode is forgotten here too.
-    /// `lodeStillDown`: the finger stayed on lode through the outage, so
-    /// the next key arrives carrying its flags.
     func tapDisabled(byTimeout: Bool = true, lodeStillDown: Bool = false) {
         guard let event = CGEvent(source: nil) else { return }
         event.type = byTimeout ? .tapDisabledByTimeout : .tapDisabledByUserInput
@@ -611,9 +444,6 @@ final class Stage {
         send(event)
     }
 
-    /// The lode key goes down (or, held already, shift joins it).
-    /// `keycode`: the key the flags change names, right ⌘ by default; a
-    /// remapper or a hyper-key shim posts lode under codes of its own.
     func hold(shift: Bool = false, posted: Bool = false, keycode: CGKeyCode? = nil) {
         lodeHeld = true
         var flags = Self.lodeFlags
@@ -622,21 +452,16 @@ final class Stage {
                    flags: flags, posted: posted))
     }
 
-    /// The lode key comes up.
     func release(posted: Bool = false) {
         lodeHeld = false
         send(event(type: .flagsChanged, keycode: Self.rightCommandKeycode,
                    flags: [], posted: posted))
     }
 
-    /// Lode comes up and the tap never hears it: no event, the next key
-    /// simply arrives without lode in its flags.
     func releaseUnheard() {
         lodeHeld = false
     }
 
-    /// One key, down then up, under whatever lode is doing. Returns whether
-    /// the key-down was swallowed.
     @discardableResult
     func press(_ name: String, shift: Bool = false, option: Bool = false, command: Bool = false,
                posted: Bool = false) -> Bool {
@@ -650,9 +475,6 @@ final class Stage {
         return swallowed
     }
 
-    /// One key, down then up, each event carrying the HID stamp a real
-    /// keyboard's would (monotonic nanoseconds), so the hold is timed from
-    /// the stamps and not from the virtual clock.
     func pressStamped(_ name: String, down: CGEventTimestamp, up: CGEventTimestamp) {
         let code = Self.keycode(name)
         let flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
@@ -664,9 +486,6 @@ final class Stage {
         send(upEvent)
     }
 
-    /// One key, down and up with time between them — the shape a hold
-    /// is measured from. The clock moves between the two events, which
-    /// is the whole difference from `press`.
     @discardableResult
     func pressHeld(_ name: String, for seconds: Double, shift: Bool = false,
                    posted: Bool = false) -> Bool {
@@ -679,8 +498,6 @@ final class Stage {
         return swallowed
     }
 
-    /// A key held long enough for the OS to repeat it, then released:
-    /// the press whose hold time means nothing.
     func pressRepeatedThenRelease(_ name: String, for seconds: Double) {
         let code = Self.keycode(name)
         send(event(type: .keyDown, keycode: code, flags: [], posted: false))
@@ -691,7 +508,6 @@ final class Stage {
         send(event(type: .keyUp, keycode: code, flags: [], posted: false))
     }
 
-    /// A key-down repeating, the way a held key does, with lode already up.
     @discardableResult
     func pressRepeat(_ name: String) -> Bool {
         let code = Self.keycode(name)
@@ -700,7 +516,6 @@ final class Stage {
         return send(ev)
     }
 
-    /// A ⌃ chord with lode up: the field chords in the draft's insert mode.
     @discardableResult
     func controlPress(_ name: String) -> Bool {
         let code = Self.keycode(name)
@@ -709,7 +524,6 @@ final class Stage {
         return swallowed
     }
 
-    /// An ⌥ chord with lode up: ⌥⌫ in the draft.
     @discardableResult
     func optionPress(_ name: String) -> Bool {
         let code = Self.keycode(name)
@@ -718,8 +532,6 @@ final class Stage {
         return swallowed
     }
 
-    /// A key under any modifiers, lode up: ⌥⌘A addresses a card's
-    /// actions mid-search.
     @discardableResult
     func chord(_ name: String, _ flags: CGEventFlags, posted: Bool = false) -> Bool {
         let code = Self.keycode(name)
@@ -728,11 +540,6 @@ final class Stage {
         return swallowed
     }
 
-    /// ⇧⌘V: the strip's own trigger, the one that lives outside lode, with
-    /// the hand lifted from it as a hand does. Keep does not count a
-    /// modifier still down from the opening, so a scenario that goes on to
-    /// press ⌘ or ⇧ with a key means it fresh; the ones that mean the
-    /// opening's own still down open it with `chord("v", ...)` themselves.
     @discardableResult
     func openStrip() -> Bool {
         let swallowed = chord("v", [.maskShift, .maskCommand])
@@ -740,11 +547,6 @@ final class Stage {
         return swallowed
     }
 
-    // MARK: - The clipboard
-
-    /// A text card in the history, its file on disk before the test goes
-    /// on: the door reads the file, and the store writes it off the main
-    /// thread. Newest first, as copies are.
     @discardableResult
     func seedClip(_ text: String, app: String? = "Example", bundle: String? = "com.example",
                   host: String? = nil, counted: Bool = true) -> Clipboard.Clip {
@@ -760,8 +562,6 @@ final class Stage {
         return clipboard.history.clips.first { $0.id == id }!
     }
 
-    /// An image card: a small PNG nobody drew, recorded the way a copy
-    /// from the pasteboard is, with its pixels as the native form.
     @discardableResult
     func seedImageClip(width: Int = 320, height: Int = 200, app: String? = "Brave",
                        bundle: String? = "com.brave.Browser", host: String? = nil) -> Clipboard.Clip {
@@ -783,8 +583,6 @@ final class Stage {
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                    isPlanar: false, colorSpaceName: .deviceRGB,
                                    bytesPerRow: 0, bitsPerPixel: 0)!
-        // A gradient written straight into the bitmap: a per-pixel
-        // setColor on a large seed took a minute of the suite.
         if let bytes = rep.bitmapData {
             let stride = rep.bytesPerRow
             for y in 0..<height {
@@ -801,18 +599,13 @@ final class Stage {
         return rep.representation(using: .png, properties: [:])!
     }
 
-    /// The last strip record the store wrote.
     var lastPaste: ObservationEvent? {
-        // A paste is written when the hand's next key has said what came
-        // after it; a scenario that reads the record at once means the
-        // opening as it ended.
         engine.settleStripWatch()
         observations.flush()
         return observations.log.recent(days: 30, now: clock.now.addingTimeInterval(1))
             .last { $0.kind == .paste }
     }
 
-    /// A ⌘ chord with lode up — what the draft lets through or takes.
     @discardableResult
     func commandPress(_ name: String) -> Bool {
         let code = Self.keycode(name)
@@ -821,7 +614,6 @@ final class Stage {
         return swallowed
     }
 
-    /// A key goes down and stays down — a held direction in scroll mode.
     @discardableResult
     func keyDown(_ name: String, shift: Bool = false) -> Bool {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
@@ -837,31 +629,16 @@ final class Stage {
 
     private static let leftShiftKeycode: CGKeyCode = 56
 
-    /// The modifiers the hand holds change to exactly these (flags only,
-    /// no lode): a release is the set without it.
     func modifiers(_ flags: CGEventFlags) {
         send(event(type: .flagsChanged, keycode: Self.leftShiftKeycode, flags: flags, posted: false))
     }
 
-    /// Shift alone goes down or up, lode untouched.
     func shift(_ down: Bool) {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
         if down { flags.insert(.maskShift) }
         send(event(type: .flagsChanged, keycode: Self.leftShiftKeycode, flags: flags, posted: false))
     }
 
-    /// Spin the main run loop until `condition` holds or a bounded number
-    /// of turns pass — for the real timers a surface owns (scroll's 120Hz
-    /// glide) that no virtual clock drives.
-    /// Turn the main queue until `condition` holds. Running out of turns
-    /// fails the test: a wait that gave up quietly let an assertion that
-    /// something did *not* happen pass on work that had not run yet. A
-    /// wait for nothing in particular (letting the queue settle) asks for
-    /// it with `settle(turns:)`.
-    ///
-    /// The wait is at least `turns` turns and at least `within` seconds: a
-    /// loaded machine stretches the fakes' real delays, and since running
-    /// out now fails, a long bound costs nothing until something is wrong.
     func pump(until condition: () -> Bool, turns: Int = 200, within seconds: TimeInterval = 5,
               file: StaticString = #filePath, line: UInt = #line) {
         let deadline = Date().addingTimeInterval(seconds)
@@ -876,12 +653,10 @@ final class Stage {
         }
     }
 
-    /// Turn the main queue `turns` times, waiting for nothing in particular.
     func settle(turns: Int) {
         for _ in 0..<turns { Self.pump() }
     }
 
-    /// `lode` + key as one gesture: down, letter, up.
     @discardableResult
     func lode(_ name: String, shift: Bool = false, posted: Bool = false) -> Bool {
         hold(shift: shift, posted: posted)
@@ -890,30 +665,22 @@ final class Stage {
         return swallowed
     }
 
-    /// Lode down and up with nothing between — shorter than a peek.
     func tapLode(posted: Bool = false) {
         hold(posted: posted)
         clock.advance(by: 0.1)
         release(posted: posted)
     }
 
-    /// The assent gesture: two taps inside the detector's window.
     func doubleTapLode(posted: Bool = false) {
         tapLode(posted: posted)
         clock.advance(by: 0.1)
         tapLode(posted: posted)
     }
 
-    // MARK: - The coach
-
-    /// Put the stage's offer in the slot with its cue wait already over.
     func stand() { coach.stand(Self.offer, since: .distantPast) }
 
-    /// A navigation landed on `app`, exactly as `Actions` would report it.
     func boundary(app: String = "slack") { coach.noteBoundary(app: app) }
 
-    /// Stand the offer, cross a boundary, and let the settle pass, so the
-    /// chip is on the glass when the test begins.
     func raiseChip(file: StaticString = #filePath, line: UInt = #line) {
         stand()
         boundary()
@@ -922,17 +689,12 @@ final class Stage {
         XCTAssertTrue(coach.chipVisible, "the coach should know it is up", file: file, line: line)
     }
 
-    /// The ledger's line for the stage's offer, once anything has been
-    /// written about it.
-    /// The last draft record the store wrote, read back off the disk the
-    /// way the analysis would read it.
     var lastDraft: ObservationEvent? {
         observations.flush()
         return observations.log.recent(days: 30, now: clock.now.addingTimeInterval(1))
             .last { $0.kind == .draft }
     }
 
-    /// The last scroll session the store wrote.
     var lastScroll: ObservationEvent? {
         observations.flush()
         return observations.log.recent(days: 30, now: clock.now.addingTimeInterval(1))
@@ -950,11 +712,6 @@ final class Stage {
         }
     }
 
-    /// Drain the main queue: the engine hops window work to the next
-    /// turn. Everything queued before the marker runs, then one short
-    /// real turn so a timer already due fires too — a tenth of what a
-    /// fixed ten milliseconds cost, over the thousands of keystrokes a
-    /// suite sends.
     static func pump() {
         var drained = false
         DispatchQueue.main.async { drained = true }

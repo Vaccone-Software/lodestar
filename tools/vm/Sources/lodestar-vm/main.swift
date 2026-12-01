@@ -2,26 +2,6 @@ import AppKit
 import Foundation
 import Virtualization
 
-// lodestar-vm: boot a macOS virtual machine from a bundle folder, with no
-// third party between Lodestar and Apple's Virtualization framework.
-//
-// A bundle is a folder of three files, the layout Tart also uses, so a
-// provisioned image from it opens here unchanged:
-//
-//   config.json   hardwareModel and ecid (base64 of the framework's own data
-//                 representations), macAddress, cpuCount, memorySize (bytes)
-//   disk.img      the raw disk
-//   nvram.bin     the Mac's auxiliary storage
-//
-//   lodestar-vm run <bundle> [--cpus N] [--memory-gb N] [--window]
-//   lodestar-vm clone <from> <to>      copy on write, with a MAC address of its own
-//   lodestar-vm ip <bundle>            the address the guest leased, once it has one
-//
-// `run` stays in the foreground until the guest stops. SIGINT, SIGTERM,
-// SIGHUP, or the process that started it going away, asks the guest to shut
-// down and stops it outright thirty seconds later: a script killed outright
-// never leaves a guest holding gigabytes of memory behind it.
-
 struct Config: Codable {
     var hardwareModel: String
     var ecid: String
@@ -43,8 +23,6 @@ func readConfig(_ bundle: URL) -> (url: URL, raw: [String: Any], config: Config)
     else { fail("\(url.path) is not a VM bundle's config") }
     return (url, raw, config)
 }
-
-// MARK: - run
 
 @MainActor
 func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
@@ -83,21 +61,13 @@ func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
     network.attachment = VZNATNetworkDeviceAttachment()
     network.macAddress = mac
     vm.networkDevices = [network]
-    // A screen and the keys of its own: the guest's window server, which the
-    // tests take instead of the person's. Always a laptop's screen, 1440 by
-    // 900 points at twice the pixels, so a surface is laid out as on a Mac.
-    // Not the bundle's `display`: Tart writes its own window's size there
-    // (1024 by 768), which would boot a screen no Mac has.
+    // Not the bundle's display: Tart writes its own window's size there (1024 by 768), a screen no Mac has.
     let graphics = VZMacGraphicsDeviceConfiguration()
     graphics.displays = [VZMacGraphicsDisplayConfiguration(widthInPixels: 2880, heightInPixels: 1800,
                                                            pixelsPerInch: 220)]
     vm.graphicsDevices = [graphics]
     vm.keyboards = [VZMacKeyboardConfiguration()]
     vm.pointingDevices = [VZMacTrackpadConfiguration()]
-    // A sound device, so the guest has the built-in microphone and speakers
-    // every Mac has (the dictation fallback is tested against one), joined
-    // to nothing here: its microphone hears silence and its speakers play to
-    // no one, never the person's.
     let sound = VZVirtioSoundDeviceConfiguration()
     sound.streams = [VZVirtioSoundDeviceInputStreamConfiguration(), VZVirtioSoundDeviceOutputStreamConfiguration()]
     vm.audioDevices = [sound]
@@ -124,8 +94,6 @@ func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
         watcher.window = w
     }
 
-    // A signal, or the parent going away, asks the guest to stop as its power
-    // button would, and stops it outright if it has not gone in thirty seconds.
     func stopping() {
         guard !watcher.stopping else { return }
         watcher.stopping = true
@@ -176,12 +144,6 @@ final class Watcher: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 }
 
-// MARK: - clone
-
-/// Every file copied on write (an APFS clone costs no space until written),
-/// then a MAC address of its own, so its lease is never the original's. Made
-/// beside its name and renamed into place whole: a clone that stopped halfway
-/// is never one a later run boots.
 func clone(_ from: URL, _ to: URL) {
     let fm = FileManager.default
     guard !fm.fileExists(atPath: to.path) else { fail("\(to.path) already exists") }
@@ -205,11 +167,7 @@ func clone(_ from: URL, _ to: URL) {
     print(to.path)
 }
 
-// MARK: - ip
-
-/// The address the host's DHCP server leased to the bundle's MAC address
-/// (the server keeps one entry per address and updates it in place). The
-/// leases file writes each byte without its leading zero.
+// The DHCP leases file writes each MAC address byte without its leading zero.
 func ip(_ bundle: URL) {
     let mac = readConfig(bundle).config.macAddress.lowercased()
         .split(separator: ":").map { String(Int($0, radix: 16) ?? 0, radix: 16) }.joined(separator: ":")
@@ -225,8 +183,6 @@ func ip(_ bundle: URL) {
     }
     exit(2)
 }
-
-// MARK: - main
 
 var args = Array(CommandLine.arguments.dropFirst())
 @MainActor

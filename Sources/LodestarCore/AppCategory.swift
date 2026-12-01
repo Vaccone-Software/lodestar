@@ -1,18 +1,5 @@
 import Foundation
 
-/// What kind of app the hands were in, so a record can be compared across
-/// people who use different apps for the same work: one person's Slack is
-/// another's Teams, and a hold time in a terminal is not a hold time in a
-/// chat.
-///
-/// Two answers, kept side by side. **`declared`** is what the app says about
-/// itself (`LSApplicationCategoryType`, without its `public.app-category.`
-/// prefix), kept as provenance and never edited. It is too coarse and too
-/// self-serving to compare on alone: measured on the maker's Mac, Safari,
-/// Mail, Teams and Firefox all declare productivity, 1Password and Asana
-/// declare developer tools, and Brave and Chrome declare nothing. **`kind`**
-/// is Lodestar's class, by bundle identifier for the apps that matter most
-/// and from the declared category for the rest, `other` when neither says.
 public struct AppCategory: Equatable, Sendable {
     public let kind: String
     public let declared: String?
@@ -34,15 +21,12 @@ public struct AppCategory: Equatable, Sendable {
         return AppCategory(kind: declared.flatMap(fromDeclared) ?? "other", declared: declared)
     }
 
-    /// `public.app-category.developer-tools` → `developer-tools`.
     static func short(_ declared: String) -> String {
         let prefix = "public.app-category."
         let lowered = declared.lowercased()
         return lowered.hasPrefix(prefix) ? String(lowered.dropFirst(prefix.count)) : lowered
     }
 
-    /// Only the declared categories that say something true about the hand:
-    /// productivity and developer tools say nothing, so they fall to other.
     static func fromDeclared(_ declared: String) -> String? {
         if declared.hasSuffix("games") { return "game" }
         switch declared {

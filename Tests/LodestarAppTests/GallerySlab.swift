@@ -3,16 +3,9 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/11-slab.md as a picture, made of the real views: a pane with three
-/// rows, the middle one the slab, holding words, quiet words, an icon,
-/// resting keys, the lit ⏎, a dot and a chip; a Keep card as the slab; and a
-/// slab pressed.
 enum GallerySlab {
     static let size = NSSize(width: 720, height: 520)
 
-    /// One row of the pane, a row of the row contract: an icon, a name, a note
-    /// in quiet words, a dot and a chip, the address keys at rest, and ⏎ when
-    /// it is the one chosen.
     static func row(_ name: String, note: String, chosen: Bool, pressed: Bool = false,
                     width: CGFloat = 640) -> (SlabRow, [AnyObject]) {
         let row = ListRow(height: BarTheme.rowHeight)
@@ -51,8 +44,6 @@ enum GallerySlab {
         return (row, [row, enter])
     }
 
-    /// The sheet: the pane of three rows, a Keep card as the slab beside a
-    /// pressed row, the card with its picture as it is.
     static func sheet(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         var made: [AnyObject] = []
         let window = GalleryHost.pane(size: size, look: look) { root in
@@ -103,8 +94,6 @@ enum GallerySlab {
         return (window, [window] + made)
     }
 
-    /// The draft's microphone menu with the pointer on the second row: the
-    /// pointer chooses here, so the pointer moves the slab.
     static func inputMenu() throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {

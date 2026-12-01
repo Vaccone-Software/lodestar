@@ -6,22 +6,13 @@ import Testing
 import XCTest
 @testable import LodestarCore
 
-/// The feed fetch as a Stoic operation over `HTTPClient`: what it retries,
-/// for how long, what it refuses to read, and what it says when it gives up.
-/// The transport is scripted and the clock is the simulation's, so a
-/// quarter-hour of waiting takes no time.
 final class UpdateFeedTests: XCTestCase {
     private typealias Step = ScriptedTransport.Step
 
     private static let feedURL = URL(string: "https://feed.test/releases")!
 
-    /// The instant the pinned wall clock reads: 2026-11-09 12:00:00 UTC, a
-    /// Monday, which is what the HTTP dates below are counted from.
     private static let now = Date(timeIntervalSince1970: 1_794_225_600)
 
-    /// A transport that plays a script, counts what reached it, and can begin
-    /// with a failure the way the system hands one back: an `NSError` of its
-    /// domain, which is what a real `URLSession` throws.
     private final class Rig: HTTPTransport, Sendable {
         let scripted = ScriptedTransport()
         private let nsErrorFirst: Int?
@@ -46,21 +37,14 @@ final class UpdateFeedTests: XCTestCase {
         var sent: [HTTPRequest]
     }
 
-    /// One fetch at `urgency` against `steps`, on virtual time. `others` are
-    /// further routes (where a redirect leads).
     private func fetch(_ steps: [Step], urgency: Urgency = .background, url: URL = feedURL,
                        others: [(URL, [Step])] = [], nsErrorFirst: Int? = nil) async throws -> Outcome {
-        // Uniform, without early timers: what is measured is how long the
-        // operation waits, and a schedule that lets virtual time pass while a
-        // woken task has not run yet would put its own time in the answer.
         try await simulate(schedule: .uniform) { context in
             let rig = Rig(nsErrorFirst: nsErrorFirst)
             rig.scripted.on(.get(url), respond: steps)
             for (other, otherSteps) in others { rig.scripted.on(.get(other), respond: otherSteps) }
             let client = UpdateFeed.client(transport: rig)
             var outcome = Outcome(data: nil, problem: nil, requests: 0, elapsed: .zero, sent: [])
-            // An HTTP-date `Retry-After` is counted from the ambient wall
-            // clock; pinned here, inside the simulation, which sets its own.
             let pinned = WallClock.fixed(Moment(sinceEpoch: .seconds(Int64(UpdateFeedTests.now.timeIntervalSince1970))))
             do {
                 outcome.data = try await withAmbient({ $0.wallClock = pinned }) {
@@ -79,8 +63,6 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     private static let feed = Step.status(200, body: "feed")
-
-    // MARK: - What it has always done
 
     func testAnAnswerIsTheFeedAndCostsOneRequest() async throws {
         let outcome = try await fetch([Self.feed])
@@ -135,9 +117,6 @@ final class UpdateFeedTests: XCTestCase {
                        "the menu item is held to the thirty seconds the single request had")
     }
 
-    /// Erased to `any Error`, which is all `URLSession` hands back, a
-    /// URLError is an NSError on this platform. Stoic reads it as the Swift
-    /// value it stands for, so StoicFoundation's table applies to it.
     func testARefusedCertificateIsNotAskedAgainHoweverItArrives() async throws {
         let direct = try await fetch([.failure(.serverCertificateUntrusted), Self.feed])
         XCTAssertNil(direct.data)
@@ -172,12 +151,6 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(offline.problem, String(describing: URLError(.notConnectedToInternet) as any Error))
     }
 
-    // MARK: - Every status, as the hand-written reading had it
-
-    /// What the hand-written fetch made of each status, kept as it was: the
-    /// retried ones, on the schedule, and the ones that are final. A
-    /// `Retry-After` in seconds is waited for on a 429 and a 503 and is
-    /// read by nothing else.
     func testEveryStatusIsFinalOrRetriedAsItWas() async throws {
         let retried: Set<Int> = [408, 500, 502, 503, 504]
         let statuses = [300, 301, 304, 400, 401, 403, 404, 408, 410, 418, 429, 451, 500, 501, 502, 503, 504, 505]
@@ -215,11 +188,6 @@ final class UpdateFeedTests: XCTestCase {
         }
     }
 
-    // MARK: - The rate limit GitHub answers with
-
-    /// GitHub's limit is a 403, and without a `Retry-After` it is final: the
-    /// next check is the retry. StoicHTTP's own reading of a 403 agrees, and
-    /// is pinned here so that a library that changed it would be heard.
     func testA403WithoutARetryAfterIsFinalAndSaysItIsTheRateLimit() async throws {
         for urgency in [Urgency.background, .userInitiated] {
             let outcome = try await fetch([.status(403, body: #"{"message":"API rate limit exceeded"}"#), Self.feed],
@@ -237,8 +205,6 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(outcome.requests, 1)
     }
 
-    /// Why the updater reads a status itself: `HTTPError` retries a 429 that
-    /// names no time, which is the limit the updater leaves to the next check.
     func testTheLibrariesOwnReadingOfABare429IsNotTheUpdaters() async throws {
         XCTAssertEqual(HTTPError.status(429, excerpt: "", retryAfter: nil, attempts: 1).retryDecision, .retry)
         let outcome = try await fetch([.status(429), Self.feed])
@@ -246,9 +212,9 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     func testARetryAfterThatIsAnHTTPDateIsWaitedOutOnA429AndA503() async throws {
-        let dates = ["Mon, 09 Nov 2026 12:02:00 GMT",          // IMF-fixdate
-                     "Monday, 09-Nov-26 12:02:00 GMT",         // RFC 850
-                     "Mon Nov  9 12:02:00 2026"]               // asctime
+        let dates = ["Mon, 09 Nov 2026 12:02:00 GMT",
+                     "Monday, 09-Nov-26 12:02:00 GMT",
+                     "Mon Nov  9 12:02:00 2026"]
         for status in [429, 503] {
             for date in dates {
                 let outcome = try await fetch([.status(status, headers: ["Retry-After": date]), Self.feed])
@@ -267,8 +233,6 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(busy.requests, 2)
         XCTAssertLessThan(busy.elapsed, .seconds(2), "and a 503 is asked again on the schedule")
     }
-
-    // MARK: - What it will not read
 
     func testAnAnswerLargerThanTheLimitIsRefusedAndNotAskedAgain() async throws {
         let outcome = try await fetch([.oversized(UpdateFeed.byteLimit + 1), Self.feed])
@@ -291,16 +255,10 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     func testTheLimitHoldsTheLargestListGitHubCanSend() {
-        // Ten releases, each with the most notes GitHub keeps (125,000
-        // characters) and 20 KB of author, assets and URLs.
         XCTAssertGreaterThan(UpdateFeed.byteLimit, 10 * (125_000 + 20_000))
     }
 
-    // MARK: - Where it will go
-
     func testARedirectFromHTTPSToHTTPIsRefusedAndNothingIsSentInTheClear() async throws {
-        // A route is a host and a path, not a scheme: another path keeps the
-        // two apart.
         let plain = URL(string: "http://feed.test/in-the-clear/releases")!
         let outcome = try await fetch([.status(302, headers: ["Location": plain.absoluteString])],
                                       others: [(plain, [Self.feed])])
@@ -326,12 +284,6 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(outcome.sent.first?.method, .get)
     }
 
-    // MARK: - How long it will wait
-
-    /// An attempt that hears nothing is cut at the thirty seconds a request
-    /// has always had, at the daily check's urgency (whose own attempt timer
-    /// is a minute) and at the menu item's (whose is ten seconds), and asked
-    /// again.
     func testAnAttemptThatHearsNothingIsCutAtThirtySecondsAtMost() async throws {
         let daily = try await fetch([.hang, Self.feed], urgency: .background)
         XCTAssertEqual(daily.data, Data("feed".utf8))
@@ -350,8 +302,6 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(configuration.timeoutIntervalForResource, 180)
         XCTAssertLessThanOrEqual(UpdateFeed.attemptTimeout, .seconds(30))
     }
-
-    // MARK: - What is made of what was fetched
 
     private func stable(tag: String = "v1.47.1", version: String = "1.47.1", zipURL: String? = nil,
                         digest: String? = nil) -> String {

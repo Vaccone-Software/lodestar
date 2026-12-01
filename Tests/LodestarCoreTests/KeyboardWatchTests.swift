@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The rule behind the Keyboards page's watch: redraw when the boards
-/// differ from what the page was drawn from, and never otherwise.
 final class KeyboardWatchTests: XCTestCase {
     private let apple = "1452:834:bc1af98d"
     private let kinesis = "7504:24926:782ec294"
@@ -42,7 +40,6 @@ final class KeyboardWatchTests: XCTestCase {
         XCTAssertFalse(watch.shouldRedraw([apple, kinesis]), "the page has gone; nothing to draw")
     }
 
-    /// A page redrawn from the same boards is not a page that changed.
     func testDrawingAgainRebasesTheComparison() {
         var watch = KeyboardWatch()
         watch.drew([apple])

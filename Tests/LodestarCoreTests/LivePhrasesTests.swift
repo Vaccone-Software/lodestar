@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A streaming recognizer's pieces become the draft's open phrase and its
-/// settled phrases, ended at a pause the way Apple's recognizer ends them.
 final class LivePhrasesTests: XCTestCase {
     private typealias Piece = LivePhrases.Piece
 

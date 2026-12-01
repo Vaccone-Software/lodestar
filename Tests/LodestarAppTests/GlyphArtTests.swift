@@ -3,12 +3,9 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// The glaze, drawn: every glyph shows at the size text wears, in both
-/// looks, and wears the accent only where its shape says the hand goes next.
 final class GlyphArtTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
-    /// The pixels of a glyph drawn at 13 points, at 2x, in a look.
     private func pixels(_ glyph: Glyph, dark: Bool) -> [(r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat)] {
         let image = NSImage.glyph(glyph, size: BarTheme.glyph)
         let side = Int(image.size.width * 2)
@@ -39,8 +36,6 @@ final class GlyphArtTests: XCTestCase {
         }
     }
 
-    /// Ink is a warm grey and the accent is orange: a pixel far redder than
-    /// it is green is the accent, and only a glyph with an accent has one.
     func testOnlyTheAccentGlyphsWearOrange() {
         for glyph in Glyph.allCases {
             for dark in [false, true] {
@@ -50,7 +45,6 @@ final class GlyphArtTests: XCTestCase {
         }
     }
 
-    /// A glyph view takes its ink from its tint, as a symbol did.
     func testAGlyphViewIsTintedByItsTint() {
         let view = GlyphView(.done)
         XCTAssertEqual(view.image?.size.width, (BarTheme.glyph * 1.2).rounded())

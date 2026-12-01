@@ -13,18 +13,13 @@ private func contrast(_ a: Readability.RGB, _ b: Readability.RGB) -> Double {
     Readability.contrast(a.luminance, b.luminance)
 }
 
-/// Where the sun is: by the almanac, to a few minutes, and where the Mac is,
-/// from its time zone alone.
 final class SunTests: XCTestCase {
-    /// Minutes after local midnight.
     private func minutes(_ instant: Date, in zone: TimeZone) -> Double {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         return instant.timeIntervalSince(calendar.startOfDay(for: instant)) / 60
     }
 
-    /// Days whose times the NOAA calculator publishes to the minute for the
-    /// city's own coordinates; ours is allowed three.
     func testTheSunRisesAndSetsWhereTheAlmanacSaysItDoes() {
         let newYork = Coordinate(latitude: 40.7128, longitude: -74.0060)
         let cases: [(String, Coordinate, (Int, Int, Int), Double, Double)] = [
@@ -52,8 +47,6 @@ final class SunTests: XCTestCase {
         XCTAssertEqual(Sun.day(containing: wallDate(2026, 12, 21, in: tz), at: tromso, in: tz), .polarNight)
     }
 
-    /// Where the sun does not set or rise the day is fixed: up at 07:00,
-    /// down at 21:00, and bedtime is the latest it can be.
     func testThePolarFallbackIsSevenAndNine() {
         let oslo = tzNamed("Europe/Oslo"), tromso = Coordinate(latitude: 69.6492, longitude: 18.9553)
         var calendar = Calendar(identifier: .gregorian)
@@ -71,8 +64,6 @@ final class SunTests: XCTestCase {
         }
     }
 
-    /// A zone wider than its sun: a western place's sunset can be after
-    /// midnight by the zone's clock, and it is still that day's.
     func testASunsetAfterMidnightIsStillThatDays() {
         let tz = tzNamed("Asia/Shanghai"), kashgar = Coordinate(latitude: 39.47, longitude: 75.99)
         guard case .rises(let up, let down) = Sun.day(containing: wallDate(2026, 6, 21, in: tz), at: kashgar, in: tz) else {
@@ -82,8 +73,6 @@ final class SunTests: XCTestCase {
         XCTAssertGreaterThan(minutes(down, in: tz), 22 * 60, "late by the zone's clock")
         XCTAssertLessThan(down.timeIntervalSince(up), 17 * 3_600, "and the day is the day's length, not a day more")
     }
-
-    // MARK: - Where the Mac is
 
     func testACoordinateIsReadFromTheTableAsItIsWritten() {
         let ny = ZoneCoordinates.coordinate(iso6709: "+404251-0740023")!
@@ -126,10 +115,7 @@ final class SunTests: XCTestCase {
         XCTAssertEqual(ZoneCoordinates.fallback(standardOffset: 14 * 3_600, southern: false).longitude, 180, "clamped to the globe")
     }
 
-    /// The tables the Mac really carries name every zone a Mac can be in; a
-    /// zone the first merged away is in the second.
     func testTheMacsOwnTablesPlaceTheZonesItCanBeIn() throws {
-        // zone.tab is the one a Mac is sure to carry; zone1970.tab where it has it.
         let tables = ["/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"]
             .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }
         guard !tables.isEmpty else { throw XCTSkip("this Mac has no zone tables") }
@@ -143,8 +129,6 @@ final class SunTests: XCTestCase {
     }
 }
 
-/// The schedule: when the evening begins, where bedtime falls and how much of
-/// its luminance a bright colour keeps at every minute.
 final class EyeComfortScheduleTests: XCTestCase {
     private let tz = tzNamed("America/New_York")
     private let newYork = Coordinate(latitude: 40.7128, longitude: -74.0060)
@@ -152,8 +136,6 @@ final class EyeComfortScheduleTests: XCTestCase {
     private func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Date { wallDate(y, m, d, h, min, in: tz) }
     private func level(_ instant: Date) -> Double { EyeComfort.level(at: instant, place: newYork, zone: tz) }
 
-    /// The wall clock's hour, in hours and fractions, counted from the
-    /// midnight of `day` when given (so half past midnight after is 24.5).
     private func clock(_ instant: Date, from day: Date? = nil, in zone: TimeZone? = nil) -> Double {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone ?? tz
@@ -165,9 +147,6 @@ final class EyeComfortScheduleTests: XCTestCase {
         return Double(parts.day ?? 0) * 24 + Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
     }
 
-    // MARK: - Bedtime
-
-    /// Sunset and four hours, held between half past nine and half past twelve.
     func testBedtimeIsFourHoursAfterSunsetHeldBetweenHalfPastNineAndHalfPastTwelve() {
         let winter = EyeComfort.times(onDayOf: at(2026, 12, 21), at: newYork, in: tz)
         XCTAssertEqual(clock(winter.sunset), 16.53, accuracy: 0.06)
@@ -181,8 +160,6 @@ final class EyeComfortScheduleTests: XCTestCase {
         XCTAssertEqual(summer.bedtime.timeIntervalSince(summer.sunset) / 3_600, 4, accuracy: 0.6, "a few hours after the sun is down")
     }
 
-    // MARK: - The level
-
     func testTheDayIsFullAndTheEveningEasesDownToTheContractsLevels() {
         let times = EyeComfort.times(onDayOf: at(2026, 10, 21), at: newYork, in: tz)
         XCTAssertEqual(level(at(2026, 10, 21, 12)), 1)
@@ -195,7 +172,7 @@ final class EyeComfortScheduleTests: XCTestCase {
     }
 
     func testBedtimeEasesToTheDeepestAndHoldsUntilTheSunIsUp() {
-        let times = EyeComfort.times(onDayOf: at(2026, 12, 21), at: newYork, in: tz)  // bedtime 21:30, the clamp
+        let times = EyeComfort.times(onDayOf: at(2026, 12, 21), at: newYork, in: tz)
         let wake = EyeComfort.times(onDayOf: at(2026, 12, 22), at: newYork, in: tz).sunrise
         XCTAssertEqual(level(times.bedtime.addingTimeInterval(-60)), 0.88, accuracy: 0.0005)
         XCTAssertEqual(level(times.bedtime.addingTimeInterval(EyeComfort.bedtimeEase / 2)), 0.84, accuracy: 0.0005)
@@ -212,8 +189,6 @@ final class EyeComfortScheduleTests: XCTestCase {
         XCTAssertEqual(level(at(2026, 10, 22, 10)), 1)
     }
 
-    /// Where bedtime comes before the evening has finished easing (a sunset
-    /// at half past ten), the deeper dim waits for it rather than cutting in.
     func testALateSunsetNeverJumpsToTheDeepest() {
         let stockholm = tzNamed("Europe/Stockholm"), place = Coordinate(latitude: 59.3293, longitude: 18.0686)
         var instant = wallDate(2026, 6, 21, 12, in: stockholm)
@@ -225,8 +200,6 @@ final class EyeComfortScheduleTests: XCTestCase {
         }
     }
 
-    /// The level at every minute of a day, at four places and every season:
-    /// never above full nor under the deepest, and no step of five minutes seen.
     func testTheLevelAtEveryMinuteOfADayStaysInTheScheduleAndNeverStepsByOnePercent() {
         let places: [(String, Coordinate)] = [
             ("America/New_York", newYork), ("Europe/London", Coordinate(latitude: 51.5074, longitude: -0.1278)),
@@ -244,20 +217,15 @@ final class EyeComfortScheduleTests: XCTestCase {
                     let before = EyeComfort.level(at: instant.addingTimeInterval(-EyeComfort.beat), place: place, zone: tz)
                     XCTAssertGreaterThanOrEqual(now, EyeComfort.bedtime - 1e-9, "\(id) \(month)/\(day) +\(minute)m")
                     XCTAssertLessThanOrEqual(now, 1 + 1e-9, "\(id) \(month)/\(day) +\(minute)m")
-                    // A step of five minutes, the beat, is under 1% of the
-                    // luminance there was.
                     XCTAssertLessThan(abs(now - before) / before, 0.01, "\(id) \(month)/\(day) +\(minute)m")
                 }
             }
         }
-        // And the day is full: noon, wherever there is a noon.
         for (id, place) in places.dropLast() {
             XCTAssertEqual(EyeComfort.level(at: wallDate(2026, 3, 20, 13, in: tzNamed(id)), place: place, zone: tzNamed(id)), 1, id)
         }
     }
 
-    /// A clock change or a zone change gives a level with no memory of the
-    /// old clock: the same instant in another zone is the schedule there.
     func testTheLevelIsAFunctionOfTheInstantThePlaceAndTheZoneAlone() {
         let instant = at(2026, 10, 21, 21, 45)
         let here = EyeComfort.level(at: instant, place: newYork, zone: tz)
@@ -269,13 +237,10 @@ final class EyeComfortScheduleTests: XCTestCase {
     }
 }
 
-/// What the level does to the looks: luminance and nothing else, and the
-/// floors at every level.
 final class EyeComfortLooksTests: XCTestCase {
     private let looks: [(name: String, steps: Palette.Steps, other: Palette.Steps)] = [
         ("clay", Palette.clay, Palette.night), ("espresso", Palette.night, Palette.clay),
     ]
-    /// Every level the schedule can reach, a thousandth apart.
     private var levels: [Double] { stride(from: 1.0, through: EyeComfort.bedtime - 1e-9, by: -0.001).map { $0 } }
 
     private func resolved(_ steps: Palette.Steps, _ level: Double) -> Palette.Steps { EyeComfort.steps(steps, level: level) }
@@ -286,8 +251,6 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertEqual(EyeComfort.steps(Palette.clay, level: 1.2), Palette.clay, "never brighter than full")
     }
 
-    /// The contract's own numbers: the pane in the evening and at bedtime,
-    /// and what the inks measure on it.
     func testTheContractsNumbersHold() {
         func hex(_ c: Readability.RGB) -> String {
             String(format: "#%02X%02X%02X", Int((c.red * 255).rounded()), Int((c.green * 255).rounded()), Int((c.blue * 255).rounded()))
@@ -298,18 +261,13 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertEqual(contrast(evening.quietInk, evening.pane), 5.3, accuracy: 0.05)
         XCTAssertEqual(hex(bed.pane), "#DFD9D2")
         XCTAssertEqual(contrast(bed.ink, bed.pane), 12.5, accuracy: 0.05)
-        // The dark look: the ink dims to 80% of its luminance, about 12 to 1, quiet ink 5.5.
         let night = resolved(Palette.night, 0.80)
         XCTAssertEqual(night.ink.luminance, Palette.night.ink.luminance * 0.8, accuracy: 1e-9)
         XCTAssertEqual(contrast(night.ink, night.pane), 12.0, accuracy: 0.1)
         XCTAssertEqual(contrast(night.quietInk, night.pane), 5.5, accuracy: 0.05)
-        // By day the quiet ink reaches its floor near 72% of luminance.
         XCTAssertEqual(contrast(Palette.clay.quietInk, Palette.clay.pane.scaled(luminanceBy: 0.72)), 4.5, accuracy: 0.1)
     }
 
-    /// The dimming is luminance: every channel together in linear light, so
-    /// hue and saturation (chroma over lightness) are exactly what they were,
-    /// and luminance is exactly the level.
     func testDimmingScalesLuminanceAndLeavesHueAndSaturationExactlyAlone() {
         func check(_ full: Readability.RGB, _ dimmed: Readability.RGB, level: Double, _ what: String) {
             XCTAssertEqual(dimmed.luminance, full.luminance * level, accuracy: 1e-9, "\(what) luminance at \(level)")
@@ -331,8 +289,6 @@ final class EyeComfortLooksTests: XCTestCase {
         }
     }
 
-    /// Which colours dim: the surfaces by day; the ink, the slab by night.
-    /// Nothing else moves except what a floor makes it.
     func testByDayTheSurfacesDimAndByNightTheInkAndTheSlab() {
         let day = resolved(Palette.clay, 0.8), night = resolved(Palette.night, 0.8)
         for (full, now) in [(Palette.clay.ground, day.ground), (Palette.clay.pane, day.pane), (Palette.clay.key, day.key),
@@ -353,9 +309,6 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertEqual(night.isDark, true)
     }
 
-    /// The orange calms by up to 10% of its chroma at the same hue; its
-    /// lightness falls only as far as the floor asks. By night it dims with
-    /// the ink and keeps its hue and saturation.
     func testTheOrangeCalmsByDayAndDimsWithTheInkByNightAtTheSameHue() {
         for level in levels {
             let day = resolved(Palette.clay, level)
@@ -376,15 +329,10 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertEqual(resolved(Palette.clay, 0.96).orange.chroma / Palette.clay.orange.chroma, 0.98, accuracy: 0.011)
     }
 
-    /// The floors, at every level in both looks: ink 7 to 1 and quiet ink 4.5
-    /// on every surface they stand on, the orange 4.5 as text on the pane, a
-    /// lit fill 3 to 1 on its pane and key, the letter on it 4.5, and the
-    /// other look's marks on this look's slab.
     func testEveryFloorHoldsAtEveryLevelInBothLooks() {
         for level in levels { assertFloors(at: level, "level \(level)") }
     }
 
-    /// The floors for one level, in both looks.
     private func assertFloors(at level: Double, _ when: String) {
         for (name, full, otherFull) in looks {
             let look = resolved(full, level), other = resolved(otherFull, level)
@@ -398,11 +346,9 @@ final class EyeComfortLooksTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(look.orange, look.well), 3, "\(name) a lit fill on a well at \(when)")
             XCTAssertGreaterThanOrEqual(contrast(look.letterOnOrange, look.orange), 4.5, "\(name) letter on the orange at \(when)")
             XCTAssertGreaterThanOrEqual(contrast(look.ink, look.key), 7, "\(name) key letter at \(when)")
-            // The other look's marks on this look's slab.
             XCTAssertGreaterThanOrEqual(contrast(other.ink, look.slab), 7, "\(name): other ink on the slab at \(when)")
             XCTAssertGreaterThanOrEqual(contrast(other.quietInk, look.slab), 4.5, "\(name): other quiet ink on the slab at \(when)")
             XCTAssertGreaterThanOrEqual(contrast(other.orange, look.slab), 3, "\(name): other orange on the slab at \(when)")
-            // No step of a look is a grey: each leans warm, at every hour.
             for (step, colour) in [("ink", look.ink), ("quiet ink", look.quietInk), ("pane", look.pane), ("key", look.key),
                                    ("ground", look.ground), ("slab", look.slab), ("orange", look.orange)] {
                 let channels = [colour.red, colour.green, colour.blue]
@@ -411,11 +357,6 @@ final class EyeComfortLooksTests: XCTestCase {
         }
     }
 
-    /// The same floors by the clock: every hour of the day on the solstices
-    /// and the equinoxes, in a mid-latitude city, one in the polar fallback
-    /// and one on the equator, so each hour's colour is held as arithmetic.
-    /// What the design sweeps over the gallery draw for real is the full level and
-    /// bedtime; every hour between is these.
     func testEveryHourOfTheDayHoldsTheFloorsInBothLooks() {
         let places: [(String, Coordinate)] = [
             ("America/New_York", Coordinate(latitude: 40.7128, longitude: -74.0060)),
@@ -439,8 +380,6 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertGreaterThan(Set(levelsSeen.map { ($0 * 1000).rounded() }).count, 6, "and some are between")
     }
 
-    /// The deepest by day: what the contract measures, and that the quiet
-    /// ink is only moved where a floor asks.
     func testTheQuietInkOnlyDeepensWhereAFloorAsksIt() {
         XCTAssertEqual(resolved(Palette.clay, 0.88).quietInk, Palette.clay.quietInk, "untouched at 88%")
         XCTAssertEqual(resolved(Palette.clay, 0.96).quietInk, Palette.clay.quietInk)
@@ -448,8 +387,6 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertLessThan(deepest.quietInk.luminance, Palette.clay.quietInk.luminance, "deepened at 80%, where the well would lose it")
         XCTAssertEqual(deepest.quietInk.hue, Palette.clay.quietInk.hue, accuracy: 1e-6)
     }
-
-    // MARK: - Receding
 
     func testRecedingMovesTheInksToTheirFloorsAndKeepsTheirOrder() {
         for level in levels {
@@ -465,14 +402,11 @@ final class EyeComfortLooksTests: XCTestCase {
                 XCTAssertEqual(receded.ink.hue, look.ink.hue, accuracy: 1e-6, "receding does not tint")
                 XCTAssertEqual(receded.quietInk.hue, look.quietInk.hue, accuracy: 1e-6)
                 XCTAssertNotEqual(receded.ink, look.ink)
-                // Quieter, never louder: a receded ink is nearer its pane.
                 XCTAssertLessThan(ink, contrast(look.ink, look.pane))
             }
         }
     }
 
-    /// An ink already quieter than the floor it would recede to is left
-    /// alone: receding never raises a contrast.
     func testRecedingNeverRaisesAContrast() {
         let pane = Palette.night.pane, quiet = Palette.night.quietInk
         let already = quiet.scaled(luminanceBy: 0.5)

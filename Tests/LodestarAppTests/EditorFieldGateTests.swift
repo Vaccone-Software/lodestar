@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Which fields the editor reads: prose, and the single lines that are still
-/// writing; never a secret, and never a query (a launcher, a search box, an
-/// address bar). The decision is a pure function of the attributes read, so
-/// these run without an app.
 final class EditorFieldGateTests: XCTestCase {
     private func facts(_ role: String, subrole: String = "", roleDescription: String = "", description: String = "",
                        title: String = "", placeholder: String = "", bundle: String? = "com.apple.TextEdit",
@@ -120,9 +116,6 @@ final class EditorFieldGateTests: XCTestCase {
     }
 }
 
-/// Which apps are fixed by typing into a selection instead of by writing
-/// the selected text: the ones that ignore the write, so the editor does
-/// not wait on it with the word left selected.
 final class EditorTypedFixTests: XCTestCase {
     func testChromiumElectronAndOutlookTakeTyping() {
         XCTAssertTrue(EditorAX.fixesByTyping(bundleID: "com.brave.Browser", chromium: true, electron: false))
@@ -136,15 +129,11 @@ final class EditorTypedFixTests: XCTestCase {
         XCTAssertFalse(EditorAX.fixesByTyping(bundleID: nil, chromium: false, electron: false))
     }
 
-    /// A running process answers from its bundle (here the test runner,
-    /// which ships neither a Chromium helper nor the Electron framework).
     func testARunningNativeProcessIsRead() {
         XCTAssertFalse(EditorAX.fixesByTyping(bundleID: "com.apple.dt.xctest", pid: getpid()))
     }
 }
 
-/// A field's place never changes, so the walk up to its web area is made
-/// once, not on every read.
 final class EditorPlaceMemoryTests: XCTestCase {
     func testASecondReadOfTheSameFieldDoesNotWalkAgain() {
         var memory = PlaceMemory()

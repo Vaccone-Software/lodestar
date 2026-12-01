@@ -1,26 +1,14 @@
 import Foundation
 
-/// Which English the editor holds you to: the spell checker's dictionary,
-/// and the model's instruction. Inferred from the Mac's preferred
-/// languages, always (a choice until 0.57: nobody writes in an English
-/// their Mac is not set to) — a Mac set to British English is British, and
-/// a model told nothing would "correct" colour to color.
 public enum EditorRegion {
-    /// The English spellings macOS has dictionaries for, by config code.
     public static let choices: [(code: String, name: String)] = [
         ("en_US", "English (US)"), ("en_GB", "English (UK)"), ("en_CA", "English (Canada)"),
         ("en_AU", "English (Australia)"), ("en_NZ", "English (New Zealand)"), ("en_IN", "English (India)"),
         ("en_ZA", "English (South Africa)"), ("en_SG", "English (Singapore)"),
     ]
 
-    /// Regions whose English has no dictionary of its own here but spells
-    /// the British way.
     static let british: Set<String> = ["IE", "MT", "HK", "NG", "KE", "PK", "BD", "LK", "JM"]
 
-    /// The first English in the Mac's preferred languages, as a code: its
-    /// own region where there is a dictionary for it, the British one where
-    /// its region spells that way, US English otherwise. A bare "en" takes
-    /// the Mac's region.
     public static func inferred(preferredLanguages: [String] = Locale.preferredLanguages,
                                 region: String? = Locale.current.region?.identifier) -> String {
         for language in preferredLanguages {
@@ -34,8 +22,6 @@ public enum EditorRegion {
         return "en_US"
     }
 
-    /// The sentence the model is told about spelling, or nil for US
-    /// English, which its instructions already are.
     public static func instruction(for code: String) -> String? {
         switch code {
         case "en_US": return nil

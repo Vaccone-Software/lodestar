@@ -3,12 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Two taps at once, thousands of times, with a deadline: the mouse side
-/// on one thread, the key side on another, the main thread pinged
-/// throughout. Any call that blocks fails the run instead of hanging it.
-/// This is the general form of the test that would have caught the
-/// first-click freeze; it runs against the real monitor at a scratch
-/// directory, and the raw stores are read back to prove the work landed.
 final class HealthMonitorStressTests: XCTestCase {
     private var directory: URL!
 
@@ -68,15 +62,12 @@ final class HealthMonitorStressTests: XCTestCase {
             keyDone.fulfill()
         }.start()
 
-        // Main keeps turning while both run; a stall here would surface
-        // as the wait timing out.
         wait(for: [mouseDone, keyDone], timeout: 10)
         monitor.drainForTesting()
         monitor.tick(now: base.addingTimeInterval(600))
         monitor.drainForTesting()
         monitor.setEnabled(false)
 
-        // The work landed: presses in the key store, clicks in the pointer store.
         let keyDir = directory.appendingPathComponent(KeyStore.subdirectory)
         let keyDays = KeyStore.days(in: keyDir)
         XCTAssertFalse(keyDays.isEmpty)

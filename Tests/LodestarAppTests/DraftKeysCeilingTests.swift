@@ -3,18 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// `lode ?` on a draft that has nowhere left to grow.
-///
-/// The draft stands 22pt off the bottom of the screen and grows upward
-/// with its text, so a long dictation reaches the top and stops there.
-/// Asking for the keys then cannot make the glass any taller: the room
-/// has to come out of the text instead. The bug this pins was worse than
-/// a crooked frame — the layout used to be corrected in an animation's
-/// completion handler, and a frame animation whose target equals its
-/// current value never runs, so AppKit never called it. The keys were
-/// drawn straight over the last hundred points of the text and stayed
-/// there until something else happened to re-render the panel. There is
-/// no animation now, and the layout is right the moment the keys are.
 final class DraftKeysCeilingTests: XCTestCase {
     private var panel: DraftPanel!
 
@@ -37,12 +25,10 @@ final class DraftKeysCeilingTests: XCTestCase {
                              destination: ("Ghostty", nil), replacing: false)
         view.editor = Vim.Mode.insert
         view.micOn = true
-        // The ceiling is the opened draft's: three lines never reach it.
         view.expanded = true
         return view
     }
 
-    /// Long enough to reach the top of any screen a Mac has.
     private var tall: String {
         Array(repeating: "The quick brown fox jumps over the lazy dog and keeps going.",
               count: 200).joined(separator: " ")
@@ -65,9 +51,6 @@ final class DraftKeysCeilingTests: XCTestCase {
                        "at the ceiling there is no room to take, so the text gives it instead")
     }
 
-    /// The property that actually matters: the keys and the words never
-    /// occupy the same points, from the first frame, which is also the
-    /// last, since the keys' sheet is instant (design/05-motion.md).
     func testTheKeysNeverDrawOverTheText() {
         panel.show(view(tall))
         panel.showKeys(sections)
@@ -75,8 +58,6 @@ final class DraftKeysCeilingTests: XCTestCase {
                                     "the text begins above the keys at the first frame")
     }
 
-    /// A draft with room to grow takes it, which is the ordinary case and
-    /// must not have been broken by fixing the other one.
     func testADraftWithRoomStillGrows() {
         panel.show(view("Two short lines of dictation, and nothing more."))
         let before = panel.frame.height
@@ -86,9 +67,6 @@ final class DraftKeysCeilingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(panel.textFrame.minY, panel.keysFrame.maxY)
     }
 
-    /// The text that no longer fits is scrolled, not lost, and the cursor
-    /// stays in the window — a hand that asks for the keys mid-sentence
-    /// must not lose its place.
     func testTheTextScrollsRatherThanDisappears() {
         panel.show(view(tall))
         panel.showKeys(sections)
@@ -97,10 +75,6 @@ final class DraftKeysCeilingTests: XCTestCase {
                              "the window onto the text has moved down to the cursor")
     }
 
-    /// The keys are capped against the draft's own default width, and a
-    /// draft can be narrower than that — the panel takes the screen's
-    /// width when the screen is small. The columns must stay inside
-    /// whatever glass they are actually in.
     func testTheKeysStayInsideANarrowGlass() {
         var narrow = view("short")
         narrow.width = 380
@@ -111,8 +85,6 @@ final class DraftKeysCeilingTests: XCTestCase {
                                  "the columns may not run out through the side of the glass")
     }
 
-    /// The clip door is a draft that stands above the strip, so its
-    /// ceiling is lower than the screen's by whatever the strip takes.
     func testTheClipDoorKeepsItsCeilingAboveTheStrip() {
         let screen = ActivePolicy.presentationFrame
         var above = view(tall)
@@ -120,14 +92,11 @@ final class DraftKeysCeilingTests: XCTestCase {
         panel.show(above)
         panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: true))
         XCTAssertLessThanOrEqual(panel.frame.maxY, screen.maxY)
-        // Measured from the screen's own floor: a display arranged below
-        // or beside the main one does not start at zero.
         XCTAssertGreaterThanOrEqual(panel.frame.minY - screen.minY, 220,
                                     "the door stands above the strip, keys or no keys (screen at \(screen.minY))")
         XCTAssertGreaterThanOrEqual(panel.textFrame.minY, panel.keysFrame.maxY)
     }
 
-    /// And it all comes back.
     func testTogglingBackRestoresTheLayout() {
         panel.show(view(tall))
         let closed = panel.frame

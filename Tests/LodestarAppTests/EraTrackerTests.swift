@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The era is written when the instrument changes, and when an attached
-/// keyboard's report interval is not yet written down: once per keyboard,
-/// again only if it reports differently, never because one went away.
 final class EraTrackerTests: XCTestCase {
     private var file: URL!
 
@@ -51,8 +48,6 @@ final class EraTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.check(info(["builtin": .microseconds(8000)], version: "0.46.1"))?.era?.reason, "changed")
     }
 
-    /// An era file from before intervals were read: the instrument is the
-    /// same, so the only news is the intervals, written down once.
     func testAnEraFileFromBeforeIntervalsLearnsThemOnce() throws {
         let tracker = EraTracker(file: file, ring: SealedFixture.vault(file.deletingLastPathComponent()).ring(.health))
         _ = tracker.check(info(nil))
@@ -60,7 +55,6 @@ final class EraTrackerTests: XCTestCase {
         let bytes = try XCTUnwrap(SealedValueFile(url: file, ring: ring).read().bytes)
         var stored = try JSONSerialization.jsonObject(with: Data(bytes)) as! [String: Any]
         stored.removeValue(forKey: "intervals")
-        // Written back in the clear, as an older build left it: still read.
         try JSONSerialization.data(withJSONObject: stored).write(to: file)
         XCTAssertEqual(tracker.check(info(["builtin": .microseconds(8000)]))?.era?.reason, "keyboard")
         XCTAssertNil(tracker.check(info(["builtin": .microseconds(8000)])))

@@ -3,10 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The sharded ring: closed months leave the live file for immutable
-/// shards, retention retires whole files, and bounded reads open only
-/// what a window touches. The promises are the old ones — nothing
-/// appended is lost, order holds — over a year instead of ninety days.
 final class EventLogShardTests: XCTestCase {
     private var directory: URL!
 
@@ -25,7 +21,6 @@ final class EventLogShardTests: XCTestCase {
 
     private var ring: Vault.Ring { SealedFixture.vault(directory).ring(.logbook) }
 
-    /// The journal a legacy log or shard name is kept in.
     private func sealed(_ url: URL) -> URL { URL(fileURLWithPath: LineStore.journalPath(forPlaintext: url)) }
 
     private func makeLog() -> EventLog {
@@ -38,7 +33,6 @@ final class EventLogShardTests: XCTestCase {
         return event
     }
 
-    /// A UTC-safe moment inside a month.
     private func day(_ iso: String) -> Date {
         let formatter = ISO8601DateFormatter()
         return formatter.date(from: iso)!
@@ -61,9 +55,6 @@ final class EventLogShardTests: XCTestCase {
                        "the whole ring reads back, oldest first")
     }
 
-    /// A line this build cannot decode (a newer kind, a newer field) is
-    /// moved as the bytes it is: an updater rollback must not erase what
-    /// the newer build wrote.
     func testCompactionCarriesLinesItCannotDecode() throws {
         let log = makeLog()
         let august = day("2026-08-10T12:00:00Z").timeIntervalSince1970
@@ -107,9 +98,6 @@ final class EventLogShardTests: XCTestCase {
         return event
     }
 
-    /// The ring is bounded by size: over the bound, the oldest month
-    /// retires as a whole file — and its health kinds leave first, for
-    /// an archive the bound never touches.
     func testTheBoundRetiresTheOldestShardAndArchivesItsHealth() {
         let log = makeLog()
         let now = day("2026-09-05T12:00:00Z")
@@ -118,7 +106,6 @@ final class EventLogShardTests: XCTestCase {
         log.append(event(at: day("2026-07-10T12:00:00Z")))
         log.append(event(at: day("2026-09-01T12:00:00Z")))
         log.flush()
-        // Rotation first, under a bound nothing reaches.
         log.compact(now: now)
         let june = log.shardFile(for: "2026-06")
         let july = log.shardFile(for: "2026-07")
@@ -130,13 +117,11 @@ final class EventLogShardTests: XCTestCase {
                 $0 + (((try? FileManager.default.attributesOfItem(atPath: $1))?[.size] as? NSNumber)?.int64Value ?? 0)
             }
         }
-        // A bound that July and the live file fit under, but June does not.
         log.behavioralBound = size(july) + size(log.file)
         log.compact(now: now)
         XCTAssertFalse(FileManager.default.fileExists(atPath: sealed(june).path), "the oldest month retired")
         XCTAssertTrue(FileManager.default.fileExists(atPath: sealed(july).path), "and only the oldest")
         XCTAssertEqual(log.readAll().count, 2)
-        // June's pulse survived into the health archive; June's verb did not.
         let archived = EventLog.healthArchive(month: "2026-06", beside: log.file, ring: SealedFixture.vault(directory).ring(.health))
         XCTAssertEqual(archived.map(\.kind), [.pulse])
         XCTAssertEqual(archived.first?.holdN, 10)
@@ -145,7 +130,6 @@ final class EventLogShardTests: XCTestCase {
                        "a month still in the ring has no archive yet")
     }
 
-    /// A shard that has aged, under the bound, stays: age is not a rule.
     func testAgeAloneRetiresNothing() {
         let log = makeLog()
         let now = day("2026-09-05T12:00:00Z")

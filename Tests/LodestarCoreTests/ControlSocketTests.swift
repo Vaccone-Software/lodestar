@@ -1,12 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The protocol, end to end, over a real socket on a temporary path.
-///
-/// Worth the setup because framing is the part that cannot be reasoned
-/// about: a request that arrives in two reads, a reply with no newline, a
-/// client that hangs up early. None of that shows up until something is on
-/// the other end of an actual file descriptor.
 final class ControlSocketTests: XCTestCase {
     private var socket: ControlSocket!
     private var path: URL!
@@ -24,9 +18,6 @@ final class ControlSocketTests: XCTestCase {
         super.tearDown()
     }
 
-    /// `ask` blocks, and the handler runs on main — so the call has to
-    /// happen off main or the two wait for each other forever. That is also
-    /// exactly how the CLI uses it: a separate process entirely.
     private func ask(_ arguments: [String], timeout: TimeInterval = 5) -> [String: Any]? {
         let answered = expectation(description: "reply")
         var reply: [String: Any]?
@@ -46,15 +37,12 @@ final class ControlSocketTests: XCTestCase {
         XCTAssertEqual(reply?["message"] as? String, "go+g")
     }
 
-    /// A verb answered when its work is done: the reply waits for it, and
-    /// a verb it doesn't take is answered by `handle` as ever.
     func testAVerbCanAnswerLater() {
         socket.handle = { _ in ["ok": true, "message": "at once"] }
         socket.handleLater = { args, reply in
             guard args.first == "transcribe" else { return false }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 reply(["ok": true, "message": "heard"])
-                // A second reply is dropped, not written to a closed socket.
                 reply(["ok": true, "message": "again"])
             }
             return true
@@ -64,7 +52,6 @@ final class ControlSocketTests: XCTestCase {
         XCTAssertEqual(ask(["go", "g"])?["message"] as? String, "at once")
     }
 
-    /// The handler decides failure; the transport carries it either way.
     func testFailureIsCarriedNotThrown() {
         socket.handle = { _ in ["ok": false, "error": "no such thing"] }
         socket.start()
@@ -80,14 +67,12 @@ final class ControlSocketTests: XCTestCase {
         XCTAssertEqual(reply?["result"] as? [String], ["go", "Proton Mail", "→ ⌫"])
     }
 
-    /// Nothing is listening: the client says so rather than hanging.
     func testNoServerIsNilNotAHang() {
         let missing = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("lodestar-absent-\(UUID().uuidString.prefix(8)).sock")
         XCTAssertNil(ControlSocket.ask(["state"], at: missing, timeout: 1))
     }
 
-    /// A stale socket file from a crash must not stop the next start.
     func testStartUnlinksAStaleNode() throws {
         try Data("not a socket".utf8).write(to: path)
         socket.handle = { _ in ["ok": true, "message": "alive"] }
@@ -102,7 +87,6 @@ final class ControlSocketTests: XCTestCase {
         XCTAssertEqual(mode as? NSNumber, 0o600)
     }
 
-    /// Malformed and hostile inputs are answered, not crashed on.
     func testGarbageIsRefused() {
         XCTAssertNil(ControlSocket.arguments(from: Data()))
         XCTAssertNil(ControlSocket.arguments(from: Data("not json\n".utf8)))
@@ -113,8 +97,6 @@ final class ControlSocketTests: XCTestCase {
                        ["go", "g"])
     }
 
-    /// Two clients in a row on one listener — the accept loop has to keep
-    /// serving after it has served.
     func testSerialClients() {
         var seen = 0
         socket.handle = { _ in seen += 1; return ["ok": true, "message": "\(seen)"] }

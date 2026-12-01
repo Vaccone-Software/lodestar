@@ -1,10 +1,4 @@
 #!/bin/zsh
-# RECOVERED VERBATIM from transcript d6f88618-a0d2-4811-8ace-83f8ba3b2979.jsonl
-# (2026-09-26 session scratchpad float/encode.sh, now deleted). Paths are relative to
-# that scratchpad: float/ held scene3.py, r3/ (hero loops), r4/ (close-ups),
-# site3/ (hero media), ../doorpages/ (door-page media). See STYLE.md.
-# Each loop as VP9 with alpha (Chrome, Firefox), HEVC with alpha (Safari),
-# and its first frame as a WebP poster; then the page with the crops.
 cd "$(dirname "$0")"
 mkdir -p site3
 for k in markroot write move keep speak; do

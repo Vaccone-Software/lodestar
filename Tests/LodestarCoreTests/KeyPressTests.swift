@@ -1,7 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The keycode is read once, to name a hand and a kind, and no more.
 final class KeyPressTests: XCTestCase {
     func testTheHomeRowSplitsByHand() {
         XCTAssertEqual(Keys.hand(for: Keys.codes["a"]!), .left)
@@ -15,21 +14,21 @@ final class KeyPressTests: XCTestCase {
     }
 
     func testFingersFollowTheTouchTypingColumns() {
-        XCTAssertEqual(Keys.finger(for: 0), .pinky)   // a
-        XCTAssertEqual(Keys.finger(for: 1), .ring)    // s
-        XCTAssertEqual(Keys.finger(for: 2), .middle)  // d
-        XCTAssertEqual(Keys.finger(for: 3), .index)   // f
-        XCTAssertEqual(Keys.finger(for: 5), .index)   // g
-        XCTAssertEqual(Keys.finger(for: 4), .index)   // h
-        XCTAssertEqual(Keys.finger(for: 38), .index)  // j
-        XCTAssertEqual(Keys.finger(for: 40), .middle) // k
-        XCTAssertEqual(Keys.finger(for: 37), .ring)   // l
-        XCTAssertEqual(Keys.finger(for: 41), .pinky)  // ;
-        XCTAssertEqual(Keys.finger(for: 49), .thumb)  // space
-        XCTAssertEqual(Keys.finger(for: 56), .pinky)  // left shift
-        XCTAssertEqual(Keys.finger(for: 59), .pinky)  // left control
-        XCTAssertEqual(Keys.finger(for: 58), .ring)   // left option
-        XCTAssertEqual(Keys.finger(for: 55), .thumb)  // left command
+        XCTAssertEqual(Keys.finger(for: 0), .pinky)
+        XCTAssertEqual(Keys.finger(for: 1), .ring)
+        XCTAssertEqual(Keys.finger(for: 2), .middle)
+        XCTAssertEqual(Keys.finger(for: 3), .index)
+        XCTAssertEqual(Keys.finger(for: 5), .index)
+        XCTAssertEqual(Keys.finger(for: 4), .index)
+        XCTAssertEqual(Keys.finger(for: 38), .index)
+        XCTAssertEqual(Keys.finger(for: 40), .middle)
+        XCTAssertEqual(Keys.finger(for: 37), .ring)
+        XCTAssertEqual(Keys.finger(for: 41), .pinky)
+        XCTAssertEqual(Keys.finger(for: 49), .thumb)
+        XCTAssertEqual(Keys.finger(for: 56), .pinky)
+        XCTAssertEqual(Keys.finger(for: 59), .pinky)
+        XCTAssertEqual(Keys.finger(for: 58), .ring)
+        XCTAssertEqual(Keys.finger(for: 55), .thumb)
         XCTAssertEqual(Keys.finger(for: 123), .unknown, "arrows are not guessed")
     }
 
@@ -65,9 +64,9 @@ final class KeyPressTests: XCTestCase {
                 else { XCTAssertEqual(kind, .punctuation, name) }
             }
         }
-        XCTAssertEqual(Keys.kind(for: 122), .function) // F1
-        XCTAssertEqual(Keys.kind(for: 82), .keypad) // keypad 0
-        XCTAssertEqual(Keys.kind(for: 63), .modifier) // fn is a modifier now, with its own record
+        XCTAssertEqual(Keys.kind(for: 122), .function)
+        XCTAssertEqual(Keys.kind(for: 82), .keypad)
+        XCTAssertEqual(Keys.kind(for: 63), .modifier)
     }
 
     func testTypingIsTheHabitAndNothingElse() {

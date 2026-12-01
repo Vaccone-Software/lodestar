@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft while speaking holds three whole lines, so the screen behind
-/// stays in view; stopping to read opens the whole text, and it stays
-/// open through typing until the voice comes back.
 final class DraftFoldTests: XCTestCase {
     private var panel: DraftPanel!
 
@@ -14,9 +11,6 @@ final class DraftFoldTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        // The machine's own screen and settings are not the test's: a CI
-        // runner's display is smaller than a desk's, and its Reduce Motion
-        // is on. The stage's screen, and motion as most people have it.
         frame = ActivePolicy.frameOverride
         ActivePolicy.frameOverride = Stage.screen
         reduceMotion = Accessibility.reduceMotion
@@ -50,8 +44,6 @@ final class DraftFoldTests: XCTestCase {
         return view
     }
 
-    /// The lines the panel shows, read off its own layout: which are
-    /// whole and which are cut by the window's edges.
     private func visibleLines() -> (whole: Int, cut: Int) {
         let text = panel.textView
         guard let layout = text.layoutManager else { return (0, 0) }
@@ -73,8 +65,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(lines.cut, 0, "no line is cut by the window's edges")
     }
 
-    /// The panel shows what the view says and guesses nothing: escape,
-    /// muting or a door are the controller's to weigh, not the glass's.
     func testThePanelShowsWhatTheViewSays() {
         panel.show(view(long, ghost: "spoken"))
         let folded = panel.frame.height
@@ -99,9 +89,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertLessThan(panel.frame.height, 160)
     }
 
-    /// The input is named whenever the microphone is on, heard or not:
-    /// it is the one thing about the mic the keys cannot choose, and it
-    /// is read before a word is said.
     func testTheInputIsNamedWhileTheMicIsWanted() {
         var opening = DraftView(buffer: Draft.Buffer(), mode: .insert, speech: .preparing(progress: nil),
                                 destination: ("Ghostty", nil), replacing: false)
@@ -131,7 +118,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.lightLength, 0, "normal mode: the mic waits, the light is out")
     }
 
-    /// The light is visual; VoiceOver hears the same fact in words.
     func testTheLightSaysItsStateToVoiceOver() {
         let light = VoiceLight(frame: NSRect(x: 0, y: 0, width: 200, height: 60))
         XCTAssertEqual(light.accessibilityValue() as? String, "off")
@@ -142,9 +128,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(light.accessibilityValue() as? String, "off")
     }
 
-    /// Three states, three looks: out while turned off, a grey floor
-    /// while wanted and not hearing (opening or failed), the accent once
-    /// it hears.
     func testTheLightWaitsInGreyWhileTheMicrophoneOpens() {
         var opening = view("")
         opening = DraftView(buffer: opening.buffer, mode: .insert, editor: .insert, speech: nil,
@@ -171,8 +154,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.lightState, .off)
     }
 
-    /// The window is the glass plus the shadow's margin; the glass lands
-    /// where the draft has always stood.
     func testTheGlassStandsWhereTheDraftAlwaysStood() {
         panel.show(view(long))
         let screen = ActivePolicy.presentationFrame
@@ -182,8 +163,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertFalse(panel.panel.hasShadow, "the shadow is drawn, not the system's")
     }
 
-    /// The shadow's margin is not a target: a click there belongs to the
-    /// app beneath, the Dock's top edge among them.
     func testOnlyTheGlassTakesThePointer() {
         panel.show(view("hello"))
         let glass = panel.frame
@@ -195,8 +174,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertFalse(panel.takesPointer)
     }
 
-    /// The fold is instant: the window is where the layout said the moment
-    /// `show` returns, with no motion to wait for (design/05-motion.md).
     func testAFoldIsInstantAndEndsWhereTheLayoutSaid() {
         panel.show(view(long, ghost: "spoken"))
         let folded = panel.frame
@@ -211,9 +188,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.frame.height, folded.height, accuracy: 0.5)
     }
 
-    /// The input menu is drawn: the foot names the microphone, the card
-    /// opens beside the draft (never over its words), marks the chosen
-    /// one, and choosing reports the device and closes it.
     func testTheInputMenuIsDrawnBesideTheDraft() {
         var v = view("hello")
         v.inputs = ["MacBook Pro Microphone", "AirPods"]
@@ -238,9 +212,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertFalse(menu.isVisible, "the menu goes with the draft")
     }
 
-    /// The cursor's own line is the window's last, wherever on the line
-    /// the cursor stands: at its start (after ⇧⏎, `o`, `0`) the character
-    /// before it belongs to the line above, and that once hid it.
     func testTheCursorsLineStaysInViewAtTheStartOfALine() {
         let lines = (1...8).map { "line \($0)" }.joined(separator: "\n")
         var buffer = Draft.Buffer(text: lines)
@@ -262,15 +233,11 @@ final class DraftFoldTests: XCTestCase {
 
     private func lineOfCaretIsVisible() -> Bool {
         let clip = panel.textView.enclosingScrollView!.contentView
-        // The caret and the scroll view are both placed in the panel's
-        // root, so their frames compare directly.
         let scroll = panel.textFrame
         return panel.caretFrame.minY >= scroll.minY - 0.5 && panel.caretFrame.maxY <= scroll.maxY + 0.5
             && clip.bounds.height > 0
     }
 
-    /// After `zo` then `zc` the glass shows the last lines again, not the
-    /// first: the scroll is laid out for the glass as it now stands.
     func testFoldingBackShowsTheLastLines() {
         var open = view(long)
         open.expanded = true
@@ -283,8 +250,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertTrue(lineOfCaretIsVisible())
     }
 
-    /// Speaking over a selection is the microphone writing, so the light
-    /// says listening, not off.
     func testTheLightBurnsWhileSpeakingOverASelection() {
         var buffer = Draft.Buffer(text: "change these words")
         buffer.setCursor(7)
@@ -296,8 +261,6 @@ final class DraftFoldTests: XCTestCase {
         if case .listening = panel.lightState {} else { XCTFail("over a selection the mic writes: lit") }
     }
 
-    /// A draft as wide as the screen leaves no room beside it: the menu
-    /// stands above it, on screen.
     func testTheInputMenuStaysOnScreenBesideAWideDraft() {
         let screen = ActivePolicy.presentationFrame
         var v = view("let value = compute(input)")
@@ -317,8 +280,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.lightLength, VoiceLight.floor, accuracy: 0.001)
     }
 
-    /// Under Reduce Motion the light holds still at its whole length: it
-    /// still says listening, and nothing moves.
     func testReduceMotionHoldsTheLightWhole() {
         Accessibility.reduceMotion = { true }
         var quiet = view("")
@@ -327,12 +288,8 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.lightLength, 1, accuracy: 0.001)
     }
 
-    // MARK: - The window holds still
-
     private func numbered(_ count: Int) -> String { (1...count).map { "line \($0)" }.joined(separator: "\n") }
 
-    /// A silent insert-mode view of `count` numbered lines with the cursor at
-    /// the start of line `line`, one-based.
     private func standing(on line: Int, of count: Int = 12) -> DraftView {
         var buffer = Draft.Buffer(text: numbered(count))
         buffer.setCursor(buffer.lineStartOfLine(line - 1))
@@ -342,7 +299,6 @@ final class DraftFoldTests: XCTestCase {
         return view
     }
 
-    /// Where the layout puts the top of a line, one-based.
     private func top(ofLine line: Int) -> CGFloat {
         var tops: [CGFloat] = []
         let layout = panel.textView.layoutManager!
@@ -352,9 +308,6 @@ final class DraftFoldTests: XCTestCase {
         return tops[line - 1]
     }
 
-    /// The fold ended on the cursor's line every time, so clicking the top
-    /// visible line scrolled the text three lines under the pointer. The
-    /// window now stays where it stood while the cursor is inside it.
     func testAMoveInsideTheWindowLeavesItWhereItStood() {
         panel.show(standing(on: 12))
         XCTAssertEqual(panel.textScrollOrigin, top(ofLine: 10), accuracy: 0.5, "ends on the cursor's line")
@@ -375,8 +328,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.textScrollOrigin, top(ofLine: 8), accuracy: 0.5, "below: ends on the cursor's line")
     }
 
-    /// The common case, and the reason the old rule was right for a long
-    /// time: words arriving at the end always show the last three lines.
     func testTextArrivingAtTheEndStillShowsTheLastLines() {
         panel.show(standing(on: 12))
         for count in 13...15 {
@@ -419,9 +370,6 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.textScrollOrigin, top(ofLine: 8), accuracy: 0.5)
     }
 
-    /// A wheel may have moved the text since the last render. The press
-    /// takes the window as the hand left it, so the line it lands on is
-    /// the line it was over and the render after it does not take it back.
     func testTheWindowTheHandScrolledToIsAdoptedBeforeTheNextRender() {
         panel.show(standing(on: 12))
         let clip = panel.textView.enclosingScrollView!.contentView

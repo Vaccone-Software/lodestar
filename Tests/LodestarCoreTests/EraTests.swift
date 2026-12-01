@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The instrument writing itself down: an era survives the ring as JSON,
-/// its fingerprint changes with the build, the formats, the settings,
-/// the screens and the layout, and not with the devices that come and
-/// go on a radio.
 final class EraTests: XCTestCase {
     private func era() -> EraInfo {
         EraInfo(appVersion: "0.35.0", keySchema: 2, pointerSchema: 1, layout: "com.apple.keylayout.US",
@@ -51,8 +47,6 @@ final class EraTests: XCTestCase {
         var layout = base
         layout.layout = "com.apple.keylayout.Dvorak"
         XCTAssertNotEqual(layout.fingerprint, base.fingerprint)
-        // A declared key placement changes what the finger column means;
-        // nothing declared is the era the record already had.
         var fingers = base
         fingers.fingerMap = "kb=enter:right thumb"
         XCTAssertNotEqual(fingers.fingerprint, base.fingerprint)
@@ -70,8 +64,6 @@ final class EraTests: XCTestCase {
                        + "and so is the record of when the instrument could not see, and the voice")
     }
 
-    /// A keyboard's report interval is what the registry states, or
-    /// "unknown": a number or the word in the JSON, never a guess.
     func testAReportIntervalIsTheRegistrysOrUnknown() throws {
         XCTAssertEqual(ReportInterval(registry: 8000), .microseconds(8000))
         XCTAssertEqual(ReportInterval(registry: nil), .unknown)
@@ -85,7 +77,6 @@ final class EraTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(ReportInterval.self, from: Data("\"fast\"".utf8)))
     }
 
-    /// An era written before intervals were read still reads, with none.
     func testAnEraFromBeforeIntervalsStillReads() throws {
         var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(era())) as! [String: Any]
         old.removeValue(forKey: "reportIntervals")

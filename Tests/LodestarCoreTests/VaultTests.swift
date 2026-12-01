@@ -5,9 +5,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// What each state of a key means for the data it seals. The safety core:
-/// a key that cannot be asked for is never a key that is gone, and nothing
-/// is ever deleted because a read failed.
 final class VaultTests: XCTestCase {
     private var directory: URL!
     private let fs = PosixFileSystem()
@@ -32,7 +29,6 @@ final class VaultTests: XCTestCase {
         ((try? FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent(folder).path)) ?? []).sorted()
     }
 
-    /// A sealed health record under `custody`: one day of two presses.
     @discardableResult
     private func sealedHealth(custody: InMemoryKeyCustody) -> String {
         let vault = Vault(custody: custody, directory: directory)
@@ -44,8 +40,6 @@ final class VaultTests: XCTestCase {
         store.close()
         return KeyStore.day(of: press(0).down, calendar: { var c = Calendar(identifier: .gregorian); c.timeZone = utc; return c }())
     }
-
-    // MARK: The real keychain
 
     func testTheRealKeychainIsRefusedUnderATestRun() {
         XCTAssertThrowsError(try Vault.system(directory: directory)) { error in
@@ -59,8 +53,6 @@ final class VaultTests: XCTestCase {
         XCTAssertThrowsError(try custody.store([1], name: "x"))
         XCTAssertThrowsError(try custody.delete(name: "x"))
     }
-
-    // MARK: Present, missing, unavailable
 
     func testAMissingRingWithNothingSealedIsMade() {
         let custody = InMemoryKeyCustody()
@@ -88,7 +80,6 @@ final class VaultTests: XCTestCase {
             XCTAssertEqual(ring.availability, .paused(.custody(.unavailable(reason))))
             XCTAssertTrue(custody.names.isEmpty, "a ring that may exist is never replaced by a new one")
             XCTAssertFalse(custody.calls.contains { $0.operation == .store }, "\(reason): nothing was written")
-            // Paused for the launch: the custody works now, and it is not asked again.
             XCTAssertNil(ring.keyring())
             XCTAssertTrue(custody.names.isEmpty)
         }
@@ -128,14 +119,12 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(custody.contents(of: "lodestar.ring.health"), [1, 2, 3])
     }
 
-    // MARK: A lost health key
-
     func testAHealthKeyThatIsGoneRefusesAndDeletesNothing() throws {
         sealedHealth(custody: InMemoryKeyCustody())
         let before = names("keys")
         XCTAssertEqual(before.count, 1)
 
-        let custody = InMemoryKeyCustody() // the key did not travel
+        let custody = InMemoryKeyCustody()
         let vault = Vault(custody: custody, directory: directory)
         vault.settle()
         XCTAssertEqual(vault.ring(.health).availability, .keyLost)
@@ -143,7 +132,6 @@ final class VaultTests: XCTestCase {
         XCTAssertTrue(custody.names.isEmpty, "no new ring over data the old one sealed")
         XCTAssertEqual(names("keys"), before, "nothing deleted")
 
-        // A store on the refused ring drops its presses and writes nothing.
         let installAsked = Locked(false)
         let store = KeyStore(directory: directory.appendingPathComponent("keys"),
                              installID: { installAsked.set(true); return "i" }(), timeZone: utc, ring: vault.ring(.health))
@@ -168,7 +156,6 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(names(folder + "/keys").count, 1, "moved, never deleted")
         XCTAssertNotNil(ring.keyring())
         XCTAssertEqual(custody.names, ["lodestar.ring.health"])
-        // Only an explicit act from the refused state: a ready ring does not move anything.
         XCTAssertNil(ring.startNewRecord())
     }
 
@@ -182,8 +169,6 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("health-unreadable") }.count, 2)
     }
 
-    // MARK: A lost logbook key
-
     func testALogbookKeyThatIsGoneMovesTheFilesAsideAndStartsFresh() throws {
         let first = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         let log = EventLog(file: directory.appendingPathComponent("events.jsonl"), ring: first.ring(.logbook))
@@ -193,7 +178,6 @@ final class VaultTests: XCTestCase {
         log.flush()
         log.close()
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("events.sj").path))
-        // And a plaintext file an earlier build wrote, which the lost key says nothing about.
         try Data("plain\n".utf8).write(to: directory.appendingPathComponent("observations.json"))
 
         let custody = InMemoryKeyCustody()
@@ -217,8 +201,6 @@ final class VaultTests: XCTestCase {
         XCTAssertTrue(RecordStatus.logbookLines(RecordStatus.logbook(vault: vault, directory: directory)).joined().contains("logbook-unreadable"))
     }
 
-    // MARK: Destroying
-
     func testDestroyingARingShredsItAndTheNextWriteMakesANewOne() throws {
         let custody = InMemoryKeyCustody()
         let ring = Vault(custody: custody, directory: directory).ring(.health)
@@ -229,8 +211,6 @@ final class VaultTests: XCTestCase {
         let next = try XCTUnwrap(ring.keyring())
         XCTAssertNotEqual(next.keyIDs, key, "a new key, not the old one")
     }
-
-    // MARK: Erasing every key (uninstall --purge)
 
     func testErasingEveryKeyRemovesEachRingsItemAndNothingElse() throws {
         let custody = InMemoryKeyCustody()
@@ -275,7 +255,6 @@ final class VaultTests: XCTestCase {
         let custody = InMemoryKeyCustody()
         let vault = Vault(custody: custody, directory: directory)
         for name in Vault.RingName.allCases { XCTAssertNotNil(vault.ring(name).keyring()) }
-        // The first delete is refused, as a keychain the person said no to would.
         custody.failNext(with: .unavailable(.accessDenied), on: .delete)
 
         let result = vault.eraseAllKeys()

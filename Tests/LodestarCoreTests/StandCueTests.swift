@@ -1,14 +1,10 @@
 import XCTest
 @testable import LodestarCore
 
-/// The walk: due at thirty minutes of unbroken work, given at the next
-/// stopping point, twice at most in a stretch, and a two minute break
-/// starts it over.
 final class StandCueTests: XCTestCase {
     let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
     func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
 
-    /// Input every half minute from `from` to `to`, as working looks.
     func work(_ cue: inout StandCue, from: Double, to: Double) {
         var m = from
         while m <= to { cue.input(at: at(m)); m += 0.5 }
@@ -45,7 +41,6 @@ final class StandCueTests: XCTestCase {
         var cue = StandCue()
         work(&cue, from: 0, to: 31)
         XCTAssertNotNil(cue.boundary(.appSwitch, at: at(31)))
-        // A walk: two and a half minutes with no input.
         XCTAssertTrue(cue.input(at: at(33.5)))
         work(&cue, from: 34, to: 50)
         XCTAssertNil(cue.boundary(.appSwitch, at: at(50)), "the new stretch is sixteen minutes old")
@@ -61,11 +56,6 @@ final class StandCueTests: XCTestCase {
         XCTAssertNotNil(cue.boundary(.appSwitch, at: at(31)))
     }
 
-    /// Input reaches the cue by more than one road (the key's own time
-    /// off the tap, a click's, the draft's now), so it can arrive out of
-    /// order. A late report of an earlier moment says nothing new: the
-    /// last input stays the latest, and the gap after it is measured from
-    /// there, never from the late report's older time.
     func testAnInputReportedLateDoesNotMoveTheLastInputBack() {
         var cue = StandCue()
         work(&cue, from: 0, to: 10)
@@ -81,7 +71,6 @@ final class StandCueTests: XCTestCase {
         var cue = StandCue()
         work(&cue, from: 0, to: 44)
         XCTAssertNil(cue.check(at: at(44.1)), "still within the wait for a stopping point")
-        // Typing pauses for twenty seconds at forty five minutes.
         cue.input(at: at(45))
         XCTAssertNil(cue.check(at: at(45.1)), "the hand has not paused yet")
         let given = cue.check(at: at(45.4))

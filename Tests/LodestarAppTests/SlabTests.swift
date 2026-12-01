@@ -3,17 +3,11 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/11-slab.md. The chosen thing is a slab of the other look's ground
-/// on a four-point side inside its frame, everything in it in the other look,
-/// and only the key that acts lit. Every test here is offscreen: the real
-/// views drawn into bitmaps and read back, never put on screen.
 final class SlabTests: XCTestCase {
     override func tearDown() {
         GalleryLook.reset()
         EyeComfortState.shared.set(enabled: false, level: 1)
     }
-
-    // MARK: - Reading a slab
 
     typealias RGB = Readability.RGB
 
@@ -31,9 +25,6 @@ final class SlabTests: XCTestCase {
         return RGB(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
     }
 
-    /// The part of `root` the pixel rules read for `slabs`: each slab's frame, which holds its face, its
-    /// side and the one point beneath it, and every field that stands on it. Nothing else is drawn, and
-    /// a rule that reads a pixel outside it fails naming the pixel (`GalleryRegion`).
     private func region(for slabs: [NSView], in root: NSView, named name: String) -> GalleryRegion {
         var rects: [NSRect] = []
         for slab in slabs {
@@ -52,7 +43,6 @@ final class SlabTests: XCTestCase {
         for sub in view.subviews { walk(sub, visit) }
     }
 
-    /// Every chosen slab standing in `root`.
     private func slabs(in root: NSView) -> [NSView] {
         var out: [NSView] = []
         walk(root) { view in
@@ -61,10 +51,8 @@ final class SlabTests: XCTestCase {
         return out
     }
 
-    /// What a slab holds: itself, or for a step laid behind a row, the row.
     private func content(of slab: NSView) -> NSView { slab is LandingStep ? (slab.superview ?? slab) : slab }
 
-    /// A view is not shown when it or what holds it is hidden.
     private func shown(_ view: NSView, below top: NSView) -> Bool {
         var up: NSView? = view
         while let v = up {
@@ -75,14 +63,11 @@ final class SlabTests: XCTestCase {
         return true
     }
 
-    /// The frame of a view in `root`'s coordinates, y counted from the top of the picture.
     private func picture(_ view: NSView, in root: NSView, bounds: NSRect? = nil) -> NSRect {
         let rect = root.convert(bounds ?? view.bounds, from: view)
         return NSRect(x: rect.minX, y: root.bounds.height - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    /// Where a view is drawn: its frame in `root`, moved up by what the rows
-    /// above it lift their content by (a row's layers rise by half its side).
     private func rendered(_ view: NSView, in root: NSView) -> NSRect {
         var rect = picture(view, in: root)
         var above = view.superview
@@ -99,7 +84,6 @@ final class SlabTests: XCTestCase {
         [look.ground, look.pane, look.key, look.side, look.ink, look.quietInk, look.orange, look.well, look.letterOnOrange]
     }
 
-    /// Content is not material: a picture, an app's icon, a file's sheet.
     private func isContent(_ view: NSView) -> Bool {
         view is PictureView || view is SheetView || view is NSImageView
     }
@@ -113,23 +97,16 @@ final class SlabTests: XCTestCase {
         return false
     }
 
-    // MARK: - Every surface with a chosen thing, in both looks and at every hour
-
-    /// What each gallery surface shows chosen: how many slabs. A surface with
-    /// nothing chosen shows none, and none shows two.
     private func expectedSlabs(_ shot: GalleryShot) -> Int? {
         let state = shot.state
         switch shot.surface {
         case "launcher": return state.contains("no-match") ? 0 : 1
         case "commands": return 1
         case "ask": return nil
-        // Bring's cards are not yet a chosen thing (the slab contract's table
-        // does not list them), and an empty keepsake wall has no card.
         case "keep": return ["empty-keepsakes-no-clips", "bring-search"].contains(state) ? 0 : 1
         case "coach": return 1
         case "walk": return state.hasPrefix("welcome-tile-chosen") ? 1 : (state.hasPrefix("welcome") ? 0 : nil)
         case "settings":
-            // A search with nothing typed yet has no result to choose.
             return state == "search-empty" ? 0 : (state.hasPrefix("search") || state == "landing-row" ? 1 : nil)
         case "choice", "inputmenu": return 1
         case "foundation": return state.hasPrefix("slab") ? 3 : nil
@@ -160,7 +137,6 @@ final class SlabTests: XCTestCase {
                 let frame = rendered(slab, in: root)
                 let depth = slab as? CeramicDepth
                 let side = depth?.drawnSide ?? (slab as? ObjectSurface)?.pane?.side ?? 0
-                // The face is the slab step of the look around it; the side is 4 points, inside the frame.
                 do {
                     let x = frame.minX + 3, y = frame.minY + (frame.height - side) / 2
                     if let face = pixel(region, x: x, y: y) {
@@ -168,7 +144,6 @@ final class SlabTests: XCTestCase {
                     } else { wrong.append("\(name): no face under \(type(of: slab))") }
                     XCTAssertEqual(side, (slab as? SlabRow)?.pressed == true ? Ceramic.Side.pressed : Ceramic.Side.row,
                                    "\(name): a slab stands on 4 points, 1 pressed")
-                    // Down the middle of the bottom straight, the side shows 4 points, and nothing below the frame.
                     let sx = frame.midX
                     var shownSide = 0.0
                     var yy = frame.maxY - 0.25
@@ -184,7 +159,6 @@ final class SlabTests: XCTestCase {
                     }
                 }
                 let held = content(of: slab)
-                // Everything inside is in the other look.
                 walk(held) { view in
                     guard self.shown(view, below: held), !self.isContent(view), !self.isInsideContent(view, below: held) else { return }
                     if view !== held, BarTheme.isNight(view.effectiveAppearance) == night, !(view is PictureView) {
@@ -216,7 +190,6 @@ final class SlabTests: XCTestCase {
                             }
                         }
                     }
-                    // No colour of the look around survives in a layer.
                     func inspect(_ layer: CALayer) {
                         var colours = [layer.backgroundColor, layer.borderColor]
                         if let shape = layer as? CAShapeLayer { colours += [shape.fillColor, shape.strokeColor] }
@@ -232,7 +205,6 @@ final class SlabTests: XCTestCase {
                         for sub in layer.sublayers ?? [] where !(sub.delegate is NSView) { inspect(sub) }
                     }
                 }
-                // One lit key, and it is the one that acts, or none.
                 var lit: [Key] = []
                 walk(held) { if let key = $0 as? Key, key.lit, self.shown(key, below: held) { lit.append(key) } }
                 litKeys += lit.count
@@ -256,12 +228,6 @@ final class SlabTests: XCTestCase {
         XCTAssertGreaterThan(litKeys, 10)
     }
 
-    // MARK: - Words on the face
-
-    /// The ink rows of a word as drawn: the top and bottom of what differs
-    /// from the slab inside the field's frame, found in the bitmap at its own
-    /// resolution (half a point) with the edge taken where the ink is half
-    /// as strong as at its strongest.
     private func inkSpan(in rect: NSRect, of region: GalleryRegion, over slab: RGB) -> (top: CGFloat, bottom: CGFloat)? {
         let scale = region.scale
         var rows: [(y: Int, strength: Double)] = []
@@ -281,9 +247,6 @@ final class SlabTests: XCTestCase {
         return (CGFloat(first.y) / scale, CGFloat(last.y + 1) / scale)
     }
 
-    /// A single line of words stands on the middle of the slab's face: the
-    /// middle of its cap-height band, as a key's legend does, is the face's
-    /// middle within half a point, measured on the pixels.
     func testASingleLineOfWordsIsCentredOnTheFaceOfItsSlab() throws {
         var wrong: [String] = []
         var measured = 0
@@ -297,8 +260,6 @@ final class SlabTests: XCTestCase {
             for slab in slabsHere {
                 let frame = rendered(slab, in: root)
                 let side = (slab as? CeramicDepth)?.drawnSide ?? 0
-                // The face: the frame less the side beneath it.
-                // A pressed face lies lower by what its side gave up.
                 let reserved = (slab as? SlabRow)?.reservedTop ?? 0
                 let face = NSRect(x: frame.minX, y: frame.minY + reserved + (Slab.side - side), width: frame.width,
                                   height: frame.height - Slab.side - reserved)
@@ -309,7 +270,6 @@ final class SlabTests: XCTestCase {
                         fields.append(f)
                     }
                 }
-                // Words stacked in lines are centred as a block, not each on its own.
                 let areas = fields.map { rendered($0, in: root) }.filter { face.intersects($0) }
                 let stacked = areas.enumerated().contains { one in
                     areas.enumerated().contains { other in
@@ -323,7 +283,6 @@ final class SlabTests: XCTestCase {
                     guard area.height < (field.font?.boundingRectForFont.height ?? 40) * 1.6,
                           let font = field.font,
                           let span = inkSpan(in: area, of: region, over: host.slab) else { continue }
-                    // Where the ink's bottom stands below the baseline, from the glyphs themselves.
                     let line = CTLineCreateWithAttributedString(NSAttributedString(string: field.stringValue,
                                                                                    attributes: [.font: font]))
                     let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
@@ -332,8 +291,6 @@ final class SlabTests: XCTestCase {
                     let off = band - face.midY
                     measured += 1
                     surfaces.insert(shot.surface)
-                    // The largest words of a row are centred to the half point; a smaller word
-                    // beside them stands on the same middle of its box, a point at most off.
                     let largest = fields.map { $0.font?.pointSize ?? 0 }.max() ?? 0
                     if abs(off) > ((font.pointSize >= largest) ? 0.5 : 1.0) {
                         wrong.append("\(shot.name(in: look)): \"\(field.stringValue.prefix(24))\" is \(String(format: "%.2f", off)) points off the face's middle")
@@ -348,11 +305,6 @@ final class SlabTests: XCTestCase {
         }
     }
 
-    // MARK: - The floors, by the palette
-
-    /// Eye comfort's rule for each look at the one level: the slab's face is
-    /// the surrounding look's, what stands on it the other's. Every floor
-    /// holds at full, in the evening and at bedtime.
     func testTheFloorsHoldOnTheSlabAtEveryLevel() {
         for level in [1.0, GalleryShots.evening, GalleryShots.bedtime] {
             EyeComfortState.shared.set(enabled: level < 1, level: level)
@@ -373,7 +325,6 @@ final class SlabTests: XCTestCase {
         XCTAssertEqual(Palette.clay.slabSide, Palette.rgb(0x120D0A))
         XCTAssertEqual(Palette.night.slab, Palette.rgb(0xF1E8DF))
         XCTAssertEqual(Palette.night.slabSide, Palette.rgb(0xADA093))
-        // As the full-level contract measures it.
         XCTAssertEqual(contrast(Palette.night.ink, Palette.clay.slab), 13.18, accuracy: 0.05)
         XCTAssertEqual(contrast(Palette.night.quietInk, Palette.clay.slab), 5.99, accuracy: 0.05)
         XCTAssertEqual(contrast(Palette.clay.ink, Palette.night.slab), 14.51, accuracy: 0.05)
@@ -381,8 +332,6 @@ final class SlabTests: XCTestCase {
         XCTAssertEqual(contrast(Palette.night.orange, Palette.clay.slab), 4.76, accuracy: 0.05)
         XCTAssertEqual(contrast(Palette.clay.orange, Palette.night.slab), 4.38, accuracy: 0.05)
     }
-
-    // MARK: - Pressing
 
     private func chosenRow(look: GalleryLook = .day) -> (SlabRow, NSWindow) {
         look.apply()
@@ -457,11 +406,8 @@ final class SlabTests: XCTestCase {
         XCTAssertEqual(key.frame.minY, y, accuracy: 0.001)
     }
 
-    // MARK: - Following the choice
-
     func testThePointerMovesTheSlabInTheInputMenu() throws {
         GalleryLook.night.apply()
-        // Built as the gallery builds it: the card is put away as soon as it is made.
         let (_, keep) = try GallerySlab.inputMenu()
         let menu = try XCTUnwrap(keep.compactMap { $0 as? InputMenu }.first)
         menu.slabRows.forEach { $0.choose(false) }
@@ -511,8 +457,6 @@ final class SlabTests: XCTestCase {
         XCTAssertEqual(sources.lit, [])
     }
 
-    /// The night sets words a step heavier than the day, so a day slab holds
-    /// wider words than the layout was cut for: none is clipped to the old width.
     func testWordsOnADaySlabAreNotCutShortByTheHeavierLook() throws {
         GalleryLook.day.apply()
         for state in ["source-menu", "clips-newest-chosen", "card-actions"] {
@@ -529,7 +473,6 @@ final class SlabTests: XCTestCase {
                     cell.attributedStringValue = NSAttributedString(
                         string: field.stringValue,
                         attributes: BarTheme.attributes(style.role, tabular: style.tabular, in: field.effectiveAppearance))
-                    // A field may be shorter than its words only where the card has no more room.
                     if field.frame.width < ceil(cell.cellSize.width) - 0.5 {
                         XCTAssertGreaterThan(field.frame.maxX + Grid.group, slab.bounds.width - 40,
                                              "\(state): \"\(field.stringValue)\" is cut short with room to spare")
@@ -563,15 +506,11 @@ final class SlabTests: XCTestCase {
         XCTAssertEqual(rgb(row.faceColor).map { near($0, Palette.night.slab) }, true, "and its face is the night's slab step")
     }
 
-    // MARK: - The drift guard: a chosen state drawn any other way
-
     private func code(_ files: [URL]) throws -> [(name: String, lines: [String])] {
         try files.map { ($0.lastPathComponent, DesignDriftTests.code(try String(contentsOf: $0, encoding: .utf8))
             .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)) }
     }
 
-    /// Selections that are not a chosen thing: the text selection of a field,
-    /// a lens's wash over another app's words.
     private static let notAChosenThing: Set<String> = [
         "SelectOverlay.swift", "SelectController.swift", "HintTargets.swift", "EditorMarks.swift", "EditorModel.swift",
         "DraftPanel.swift", "DraftController.swift", "DraftModel.swift", "DraftEditor.swift",
@@ -591,9 +530,7 @@ final class SlabTests: XCTestCase {
         var found: [String] = []
         for (file, lines) in sources where !Self.notAChosenThing.contains(file) {
             for (number, line) in lines.enumerated() {
-                // A line that names the slab is the slab being drawn.
                 if line.contains("slabFill") || line.contains("slabSideFill") { continue }
-                // A field editor's own text selection is not a chosen thing.
                 if line.contains("selectedTextAttributes") { continue }
                 for (what, pattern) in patterns where line.range(of: pattern, options: .regularExpression) != nil {
                     found.append("\(file):\(number + 1): \(what): \(line.trimmingCharacters(in: .whitespaces))")

@@ -1,12 +1,5 @@
 #!/bin/bash
-# scripts/desk-lanes.py's own rules, checked on fixtures without building or
-# running a test: the races a Thread Sanitizer log holds (deduplicated by top
-# frame), the tests read out of an xctest log, the allowlist's timing lane and
-# live rules, and the guard that says a test has failed run after run.
-#
-#   scripts/desk-lanes-selftest.sh
-#
-# Exit status: 0 when every check holds. CI runs it beside test.sh's.
+# scripts/desk-lanes-selftest.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -14,7 +7,6 @@ trap 'rm -rf "$work"' EXIT
 broken=0
 helper() { python3 "$here/desk-lanes.py" "$@"; }
 
-# check <what> <expected substring or "-" for none> <actual>
 has() {
     if grep -qF -- "$2" <<<"$3"; then echo "  ok   $1"; else echo "  FAIL $1: wanted \"$2\" in:"; sed 's/^/         /' <<<"$3"; broken=$((broken + 1)); fi
 }
@@ -92,7 +84,6 @@ helper pin "$work/pin.swift" full > /dev/null 2>&1
 if [ $? -ne 0 ]; then echo "  ok   an unknown manifest is an error"; else echo "  FAIL an unknown manifest passed"; broken=$((broken + 1)); fi
 
 echo "the guard"
-# report <date> <lane> <status> <rows...>: one dated run, rows as name:verdict
 report() {
     local day=$1 lane=$2 state=$3
     shift 3

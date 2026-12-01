@@ -14,8 +14,6 @@ final class PresenceTests: XCTestCase {
                                                now: now))
     }
 
-    /// The whole point: a device that never closes must not silence the
-    /// coach for the rest of the week.
     func testPastTheCeilingItStopsCounting() {
         let stuck = now.addingTimeInterval(-Presence.microphoneCeiling - 1)
         XCTAssertFalse(Presence.microphoneHolds(openSince: stuck, now: now))
@@ -26,7 +24,6 @@ final class PresenceTests: XCTestCase {
         XCTAssertTrue(Presence.microphoneHolds(openSince: exactly, now: now))
     }
 
-    /// Long enough that a real call is never cut off by it.
     func testTheCeilingOutlastsAnyPlausibleCall() {
         XCTAssertGreaterThanOrEqual(Presence.microphoneCeiling, 3 * 3600)
     }

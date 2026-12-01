@@ -3,12 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/12-well.md. Wherever Lodestar takes words it is a well, one radius,
-/// holding one caret (the readable accent, 1.5 wide, never blinking) and one
-/// selection (ink at 30%), its placeholder quiet at the words' size, its edge
-/// twice as firm while the caret is in it. Every test here is offscreen: the
-/// real views, drawn into bitmaps and read back; a panel that has the keys for
-/// a picture stands where no display is.
 final class WellTests: XCTestCase {
     override func tearDown() {
         GalleryLook.reset()
@@ -37,16 +31,10 @@ final class WellTests: XCTestCase {
         return out
     }
 
-    /// The text that holds the words of an editable field or text view.
     private func editor(of view: NSView) -> WellText? {
         (view as? NSTextField).flatMap { $0.currentEditor() as? WellText } ?? view as? WellText
     }
 
-    // MARK: - The placeholder
-
-    /// The placeholder is quiet ink in the words' role and size, so typing
-    /// replaces it in place, and it holds 4.5 : 1 on the well at every Eye
-    /// comfort level, in both looks.
     func testThePlaceholderHoldsFourAndAHalfOnTheWellAtEveryLevel() {
         for look in GalleryLook.all {
             look.apply()
@@ -55,7 +43,6 @@ final class WellTests: XCTestCase {
                 let steps = EyeComfortState.shared.steps(dark: look == .night)
                 XCTAssertGreaterThanOrEqual(Readability.contrast(steps.quietInk.luminance, steps.well.luminance), 4.5,
                                             "\(look.name), \(hour): the palette's quiet ink on its well")
-                // What is drawn: the placeholder a field wears, resolved where it is drawn.
                 let field = InputField()
                 field.setRole(.field)
                 field.setPlaceholder("Search apps and windows")
@@ -79,9 +66,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    // MARK: - The caret
-
-    /// Where the accent would fall under 3 : 1 on the well, the caret is ink.
     func testTheCaretIsInkWhereTheAccentWouldFallUnderThreeToOneOnTheWell() {
         for look in GalleryLook.all {
             look.apply()
@@ -93,7 +77,6 @@ final class WellTests: XCTestCase {
             XCTAssertEqual(drawn.red, accent.red, accuracy: 0.01, "\(look.name): the caret is the accent")
             XCTAssertEqual(drawn.green, accent.green, accuracy: 0.01)
             XCTAssertEqual(drawn.blue, accent.blue, accuracy: 0.01)
-            // An accent that sat on the well falls back to the ink.
             BarTheme.accentColor = { BarTheme.wellFill }
             let fallback = rgb(BarTheme.caretFill, in: look)
             BarTheme.accentColor = { BarTheme.internationalOrange }
@@ -102,7 +85,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// The selection is one wash: ink at 30%.
     func testTheSelectionIsInkAtThirtyPercent() {
         XCTAssertEqual(BarTheme.washShare, 0.3)
         for look in GalleryLook.all {
@@ -122,9 +104,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// One caret in every real field a cell of the sheet holds: the readable
-    /// accent, 1.5 wide, as tall as the line, standing at the insertion point,
-    /// and the system's own set clear.
     func testTheCaretOfARealFieldIsTheReadableAccentOnePointFiveWide() throws {
         for look in GalleryLook.all {
             look.apply()
@@ -134,7 +113,6 @@ final class WellTests: XCTestCase {
                 XCTAssertTrue(text.holdsCaret, cell.caption)
                 XCTAssertEqual(text.insertionPointColor, .clear, "the system's caret is set clear: \(cell.caption)")
                 let mark = text.caret
-                // A selection has no caret, in any field: the wash says it.
                 let selected = text.selectedRange().length > 0
                 if selected {
                     XCTAssertTrue(mark.isHidden, "\(cell.caption): a selection has no caret")
@@ -145,7 +123,6 @@ final class WellTests: XCTestCase {
                                "as tall as the words' line: \(cell.caption)")
                 XCTAssertFalse(mark.isHidden, cell.caption)
 
-                // Drawn: the caret's columns are the accent, 1.5 points of them.
                 let rep = GalleryRender.bitmap(of: cell.root)
                 let scale = CGFloat(rep.pixelsWide) / rep.size.width
                 let box = text.convert(mark.frame, to: cell.root)
@@ -158,7 +135,6 @@ final class WellTests: XCTestCase {
                     let isAccent = abs(color.red - accent.red) < 0.05 && abs(color.green - accent.green) < 0.05
                         && abs(color.blue - accent.blue) < 0.05
                     if isAccent { accentColumns += 1 }
-                    // A saturated pixel that is not ours is a system caret.
                     else if max(color.red, color.green, color.blue) - min(color.red, color.green, color.blue) > 0.3 {
                         otherSaturated += 1
                     }
@@ -170,8 +146,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// The caret never blinks: held for longer than a blink's period it is
-    /// there, whole, every time it is looked at, and nothing animates it.
     func testTheCaretNeverBlinks() throws {
         GalleryLook.day.apply()
         let cells = GalleryWell.cells(look: .day).filter { $0.focus != nil }.prefix(3)
@@ -190,8 +164,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// The caret comes in and leaves with the field's focus, and the well's
-    /// edge follows at once.
     func testTheFocusedWellsEdgeFollowsTheCaret() throws {
         GalleryLook.day.apply()
         let steps = Palette.clay
@@ -201,8 +173,6 @@ final class WellTests: XCTestCase {
         func edgeAlpha() throws -> CGFloat {
             let rep = GalleryRender.bitmap(of: panel.contentView!)
             let scale = CGFloat(rep.pixelsWide) / rep.size.width
-            // The edge is half a point, one row of pixels at twice the size: the
-            // top row of the field, the ink laid over the well at the edge's share.
             let x = Int(field.frame.midX * scale)
             let top = rep.colorAt(x: x, y: 0)?.usingColorSpace(.sRGB) ?? .clear
             let well = steps.well.color.usingColorSpace(.sRGB) ?? .clear
@@ -217,11 +187,6 @@ final class WellTests: XCTestCase {
         XCTAssertEqual(try edgeAlpha(), steps.wellEdgeAlpha, accuracy: 0.03, "back to the resting weight")
     }
 
-    // MARK: - Every field of every surface
-
-    /// The pictures the contract lists exist, in both looks: the sheet, Settings'
-    /// search, Feedback with the caret in a field, Keep's search, Bring's, the
-    /// list of sources, the save band, and a card being named.
     func testTheGalleryHasEveryStateTheContractNames() {
         let wanted: [(String, String)] = [
             ("foundation", "well"), ("settings", "search-clipboard"), ("settings", "search-empty"),
@@ -240,9 +205,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// Whether a field sits in a well: it is one, it is inside one, or it
-    /// stands on one a bar lays under it (the field is laid over the well,
-    /// within its frame).
     private func isInWell(_ field: NSView, root: NSView) -> Bool {
         if field is WellField { return true }
         let mine = field.convert(field.bounds, to: root)
@@ -257,10 +219,6 @@ final class WellTests: XCTestCase {
         return false
     }
 
-    /// Every editable text view on every gallery surface sits in a well (the
-    /// draft, a page you write on, is not a field, and is not editable text
-    /// either), draws no bezel, border or focus ring of the system's, is
-    /// edited in the one editor, and its caret is the one caret.
     func testEveryEditableTextViewOnEverySurfaceIsAWellWithTheOneCaret() throws {
         var found: [String] = [], wrong: [String] = []
         var surfaces = Set<String>()
@@ -297,8 +255,6 @@ final class WellTests: XCTestCase {
                 if !text.holdsCaret { wrong.append("\(name): the text does not hold the caret") }
                 if mark.layer?.animationKeys() != nil { wrong.append("\(name): the caret is animated") }
             }
-            // The caret was taken to be looked at. It is given back, so that the picture every
-            // later sweep is served is the one that was built, with no caret in it.
             picture.root.window?.makeFirstResponder(nil)
         }
         GallerySweep.expectNone(wrong, "every field is a well with the one caret")
@@ -308,13 +264,6 @@ final class WellTests: XCTestCase {
         XCTAssertGreaterThan(found.count, 40)
     }
 
-    /// Every input well rounds at 8.4 (the control's rung) and every field
-    /// band at 12.4 (8.4 and the field's 4-point inset in it): Keep's search
-    /// and save bands and Bring's, Settings' fields and search, Feedback's
-    /// note and reply. A well that stands in a rounded surface's corners
-    /// nests in them instead, at the outer radius less its inset, as the
-    /// chosen line beside it does: the bars' wells, 12 inside a pane of 22,
-    /// at 10, and the list of sources' field, 8 inside its menu, at 14.
     func testEveryInputWellRoundsAtEightPointFourOrNestsInTheCornersItStandsIn() throws {
         XCTAssertEqual(BarTheme.controlRadius, 8.4, accuracy: 0.01)
         XCTAssertEqual(BarTheme.bandRadius, BarTheme.controlRadius + 4, accuracy: 0.0001)
@@ -373,8 +322,6 @@ final class WellTests: XCTestCase {
         XCTAssertGreaterThan(bands, 6, "Keep's and Bring's bands were found")
     }
 
-    /// The words of every field stand 12 inside the well; a key or a symbol at
-    /// its leading edge stands 12 in, and the words start 12 after it.
     func testWordsStandTwelveInsideEveryWell() throws {
         GalleryLook.day.apply()
         for cell in GalleryWell.cells(look: .day) {
@@ -388,7 +335,6 @@ final class WellTests: XCTestCase {
                                BarTheme.wordPadding, "a note's words are 12 in")
             }
         }
-        // Settings' search: no key, the words 12 in.
         let (root, keep) = try GallerySettings.window(look: .day) {
             $0.renderForTesting(place: nil)
             $0.searchForTesting("")
@@ -398,10 +344,8 @@ final class WellTests: XCTestCase {
         XCTAssertEqual(well.frame.height, BarTheme.fieldHeight, "the search is a field, 32 tall")
         XCTAssertTrue(find(Key.self, in: well).isEmpty, "a search field holds no key: / was pressed to get here")
         let field = try XCTUnwrap(find(InputField.self, in: well).first)
-        // A field's words begin at its alignment rect, which the constraints lay out.
         XCTAssertEqual(field.alignmentRect(forFrame: field.frame).minX, BarTheme.wordPadding, "the words are 12 in")
         _ = keep
-        // Feedback: the note and the reply.
         let (feedback, held) = try GalleryChrome.feedback(45)
         feedback.layoutSubtreeIfNeeded()
         let note = try XCTUnwrap(find(NoteWell.self, in: feedback).first)
@@ -415,8 +359,6 @@ final class WellTests: XCTestCase {
         _ = held
     }
 
-    /// Where the first line of a note sits, from the well's top edge to its
-    /// baseline, in points.
     private func firstBaseline(of well: NoteWell) throws -> CGFloat {
         well.layoutSubtreeIfNeeded()
         let text = well.text
@@ -432,9 +374,6 @@ final class WellTests: XCTestCase {
         return well.bounds.height - inWell.y
     }
 
-    /// A note's first line stands 12 from the well's top edge, its ascent
-    /// below it: on the sheet, where the note is pinned by both sides, and in
-    /// Feedback, where it has a width of its own.
     func testANotesFirstLineStandsTwelveFromTheTopHoweverItIsConstrained() throws {
         for look in GalleryLook.all {
             look.apply()
@@ -452,10 +391,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// Keep's drawn fields hold the caret as a CaretMark, still, in the
-    /// accent, at the words' line height; the list of sources' field and the
-    /// name of a keepsake being written too, and the selected name is the
-    /// one wash and has no caret.
     func testKeepsDrawnFieldsHoldTheOneCaret() throws {
         for look in GalleryLook.all {
             look.apply()
@@ -476,7 +411,6 @@ final class WellTests: XCTestCase {
                         XCTAssertNil(mark.layer?.animationKeys())
                         XCTAssertEqual(mark.frame.midY, well.bounds.midY, accuracy: 0.5, "centred in its well")
                     }
-                    // The caret is in a well whose edge is the deeper one.
                     XCTAssertTrue(well.isFocused)
                 }
             }
@@ -484,8 +418,6 @@ final class WellTests: XCTestCase {
         }
     }
 
-    /// The list of sources has the caret while it is open, and the band over
-    /// the right hand, which it covers, rests: one caret on the surface.
     func testOnlyOneCaretStandsInKeepWhileTheListOfSourcesIsOpen() throws {
         GalleryLook.day.apply()
         let shot = try XCTUnwrap(GalleryShots.all.first { $0.surface == "keep" && $0.state == "source-menu" })

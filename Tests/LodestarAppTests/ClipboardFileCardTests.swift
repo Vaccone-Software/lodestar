@@ -3,11 +3,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Where a card of files puts its sheets. Pure geometry: no window is made,
-/// so the numbers can be held without a strip on the display.
 final class ClipboardFileCardTests: XCTestCase {
-    /// The body of a card the narrowest a card gets and the shortest: what
-    /// `makeCard` lays out in, twelve in from each side.
     private let body = NSRect(x: 12, y: 26, width: 126, height: 86)
 
     func testTheSheetsStandInACascadeTheFirstInFrontAtTheLowerLeft() {
@@ -28,8 +24,6 @@ final class ClipboardFileCardTests: XCTestCase {
             for sheet in sheets {
                 XCTAssertEqual(sheet, sheet.integral, "whole points")
                 XCTAssertLessThanOrEqual(sheet.maxX, body.maxX, "inside the card's width")
-                // The key stands six points above the body; the highest
-                // sheet may use that room and no more.
                 XCTAssertLessThanOrEqual(sheet.maxY, body.maxY + 6)
             }
         }
@@ -54,8 +48,6 @@ final class ClipboardFileCardTests: XCTestCase {
     }
 }
 
-/// The card itself, built and looked into without being shown: a strip's
-/// panel is made and never ordered front, so nothing reaches the display.
 final class ClipboardFileCardLayoutTests: XCTestCase {
     private let wide = NSSize(width: 314, height: 189)
     private let narrow = NSSize(width: 152, height: 150)
@@ -95,8 +87,6 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         return (strip, card)
     }
 
-    /// What the card shows of its files is one view; the sheets and the
-    /// names are in it. Everything else on the card is its own.
     private func content(of card: NSView) -> NSView? {
         card.subviews.first { !($0 is SheetView) && !($0 is NSTextField) && !($0 is Key) && $0.subviews.contains { $0 is SheetView } }
     }
@@ -113,7 +103,6 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         XCTAssertEqual(strip.shownSheets[made.id], 3)
         let stood = sheets(in: card)
         XCTAssertEqual(stood.count, 3)
-        // The first file is the last drawn: in front of the others.
         XCTAssertEqual(stood.last?.frame.size, NSSize(width: 50, height: 64))
         XCTAssertEqual(stood.map(\.frame.minX), stood.map(\.frame.minX).sorted(by: >), "later files stand further right, behind")
         XCTAssertTrue(labels(in: card).contains("3 files"), "the count stays beside the key")
@@ -161,10 +150,6 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         XCTAssertEqual(roomy.shownSources[made.id], "Finder")
     }
 
-    /// Seen on the display 2026-10-19: a card a little wider than the
-    /// narrowest drew "Reven…" and "and 5…" beside its stack. A name cut to
-    /// its first letters names nothing, so a card shows names only where a
-    /// name can stand.
     func testACardWithRoomOnlyForTheFirstLettersOfNamesShowsNone() {
         let made = clip([fact("Revenue chart.png"), fact("Beach.jpeg"), fact("Q3 report.pdf"), fact("Notes.txt")])
         let (strip, card) = build(made, size: NSSize(width: 190, height: 150))
@@ -181,7 +166,6 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         XCTAssertEqual(roomy.shownFiles[made.id]?.last, "and 128 more")
     }
 
-    /// Seen on the display: "Find…" in the foot. The source is whole or absent.
     func testTheSourceOfACardOfFilesIsWholeOrNotThere() {
         let made = clip([fact("a.pdf"), fact("b.pdf")])
         for width in stride(from: 150, through: 260, by: 2) {
@@ -209,20 +193,16 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         let (strip, card) = build(made, size: wide, present: [false, false])
         XCTAssertTrue(strip.shownQuiet.contains(made.id))
         XCTAssertEqual(strip.shownCaptions[made.id], "Missing", "in place of its size and age")
-        // Quiet, never faded: nothing on the card is translucent; its words and
-        // its key are the quiet ink.
         XCTAssertEqual(content(of: card)?.alphaValue, 1)
         XCTAssertTrue(sheets(in: card).allSatisfy { $0.alphaValue == 1 })
         let words = (content(of: card)?.subviews ?? []).compactMap { $0 as? NSTextField }
         XCTAssertFalse(words.isEmpty)
         XCTAssertTrue(words.allSatisfy { $0.textColor == BarTheme.secondaryColor }, "its words are quiet")
         XCTAssertTrue(card.subviews.compactMap { $0 as? Key }.allSatisfy { $0.state == .quiet }, "and its key")
-        // A group with one file still there is drawn as it is.
         let (partial, partialCard) = build(made, size: wide, present: [false, true])
         XCTAssertFalse(partial.shownQuiet.contains(made.id))
         XCTAssertEqual(partial.shownCaptions[made.id], "6 MB · just now")
         XCTAssertEqual(content(of: partialCard)?.alphaValue, 1)
-        // And one not yet asked about is not missing.
         let (unknown, _) = build(made, size: wide, present: nil)
         XCTAssertFalse(unknown.shownQuiet.contains(made.id))
     }

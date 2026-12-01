@@ -3,41 +3,15 @@ import Foundation
 import LodestarCore
 import Synchronization
 
-/// Parakeet TDT 0.6B on the Neural Engine, through Core ML.
-///
-/// Four compiled models from FluidInference's conversion (CC-BY-4.0, after
-/// NVIDIA's parakeet-tdt-0.6b-v2): the mel spectrogram, the FastConformer
-/// encoder (a fixed 15 s window, 128 × 1501 mel frames in, 188 frames of
-/// 80 ms out), the two-layer LSTM decoder, and the joint, which already
-/// picks the token, its probability and how many frames it lasts. The
-/// greedy loop in between is ours. Longer audio is heard in overlapping
-/// windows and joined at the seams (`ParakeetSeams`).
-///
-/// Measured on the maker's recordings: about 0.1 s for a phrase after its
-/// audio ends, and the first load compiles for the Neural Engine (about
-/// 30 s, once per OS and build; Core ML caches it).
-///
-/// The decode loop is derived from FluidAudio (https://github.com/FluidInference/FluidAudio,
-/// commit 0b1f462: `TdtDecoderV3.swift`, `AsrManager+Pipeline.swift`,
-/// `ChunkProcessor.swift`), Copyright FluidInference, licensed under the
-/// Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
-/// Rewritten for Lodestar without the streaming, language-filter and
-/// vocabulary-boost paths; the decisions and constants are kept exactly.
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 public final class ParakeetEar: SettlingEar, Sendable {
-    /// Which Parakeet: the files differ only in the joint's name and the
-    /// vocabulary's size.
     public struct Variant: Sendable, Equatable {
         public let name: String
         let joint: String
-        /// The blank token: one past the last real token.
         let blank: Int
         public let manifest: EarManifest
 
         public static let v2 = Variant(name: "parakeet-v2", joint: "JointDecision", blank: 1024, manifest: manifestV2)
-        /// v3 is multilingual. It loads and decodes with the same code, but
-        /// FluidAudio joins v3's long windows differently (silence-aligned
-        /// starts, an end-aligned last window, a retry for windows that
-        /// decode blank), which this does not do; measured on short phrases.
         public static let v3 = Variant(name: "parakeet-v3", joint: "JointDecisionv3", blank: 8192, manifest: manifestV3)
     }
 
@@ -77,9 +51,7 @@ public final class ParakeetEar: SettlingEar, Sendable {
         let vocabulary = try ParakeetVocabulary(json: data)
         guard (0..<variant.blank).allSatisfy({ vocabulary[$0] != nil }) else { throw Failure.badVocabulary }
 
-        // The mel spectrogram is all CPU work; the rest is pinned to the
-        // Neural Engine. Left to `.all`, Core ML may put them on the GPU,
-        // where they crawl while the editor's model is running.
+        // Pinned to the Neural Engine: left to .all, Core ML may use the GPU, where they crawl beside the editor's model.
         func model(_ file: String, _ units: MLComputeUnits) async throws -> MLModel {
             let url = folder.appendingPathComponent("\(file).mlmodelc")
             guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.missing(url.path) }
@@ -93,8 +65,6 @@ public final class ParakeetEar: SettlingEar, Sendable {
             decoder: try await model("Decoder", .cpuAndNeuralEngine),
             joint: try await model(variant.joint, .cpuAndNeuralEngine),
             vocabulary: vocabulary, blank: variant.blank)
-        // One silent second through every model, so the first phrase does
-        // not pay for the Neural Engine's first run.
         _ = try loaded.decode(Array(repeating: 0, count: ParakeetTiming.sampleRate), declaredLength: ParakeetTiming.sampleRate,
                               audioFrames: ParakeetTiming.sampleRate / ParakeetTiming.samplesPerFrame,
                               startFrame: 0, frameOffset: 0, isLast: true)
@@ -106,17 +76,12 @@ public final class ParakeetEar: SettlingEar, Sendable {
     }
 
     public func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
-        // `context` is not used: Parakeet has no prompt, and names are the
-        // draft's own matcher's work.
         guard let models = models.withLock({ $0 }) else { throw Failure.notLoaded }
         let tokens = try await models.tokens(samples)
         return ParakeetTiming.heard(tokens, vocabulary: models.vocabulary)
     }
 }
 
-/// The loaded models, and the work done with them. Every buffer a decode
-/// writes is its own; the models themselves take predictions from several
-/// windows at once.
 // stoic:allow(unchecked-sendable): every stored property is a `let`, set in `init`, and each decode allocates the buffers it writes; the shared MLModels take `prediction`s from up to `ParakeetSeams.hearingLimit` windows at once, which this ear has done since it shipped, though Apple's CoreML headers do not state that concurrent predictions on one MLModel are safe
 private final class Models: @unchecked Sendable {
     let preprocessor: MLModel
@@ -128,14 +93,9 @@ private final class Models: @unchecked Sendable {
     let spliceSafe: Set<Int>
     let caseVariants: [Int: Int]
 
-    /// TDT's duration head: bin i means advance i frames.
     static let durationBins = [0, 1, 2, 3, 4]
-    /// At most this many tokens at one frame before the loop is pushed on.
     static let maxSymbolsPerStep = 10
-    /// A runaway guard per window (a 15 s window holds about 60 tokens).
     static let maxTokensPerWindow = 150
-    /// After the last window's frames run out, the flush stops at this
-    /// many blanks in a row.
     static let flushBlankLimit = 5
     static let decoderHidden = 640
     static let encoderHidden = 1024
@@ -153,20 +113,15 @@ private final class Models: @unchecked Sendable {
         caseVariants = ParakeetSeams.caseVariants(vocabulary)
     }
 
-    /// Every token in `samples`, in order, frames counted from its start.
     func tokens(_ samples: [Float]) async throws -> [ParakeetToken] {
         guard !samples.isEmpty else { return [] }
         let frame = ParakeetTiming.samplesPerFrame
         if samples.count <= ParakeetSeams.windowSamples {
-            // One window: the audio padded to a whole frame (when that
-            // still fits), and declared that long.
             var aligned = (samples.count + frame - 1) / frame * frame
             if aligned > ParakeetSeams.windowSamples { aligned = samples.count }
             return try decode(samples, declaredLength: aligned, audioFrames: (aligned + frame - 1) / frame,
                               startFrame: 0, frameOffset: 0, isLast: true)
         }
-        // Overlapping windows, heard a few at a time (ParakeetSeams.hear),
-        // then joined in order.
         let windows = ParakeetSeams.windows(total: samples.count)
         let heard = try await ParakeetSeams.hear(windows) { window in
             let audio = Array(samples[window.contextStart..<window.end])
@@ -185,8 +140,6 @@ private final class Models: @unchecked Sendable {
         return merged
     }
 
-    /// Re-hear the gaps a join left where there was speech, with a fresh
-    /// window placed at each, and keep only what falls inside the gap.
     private func repairGaps(_ tokens: [ParakeetToken], samples: [Float]) throws -> [ParakeetToken] {
         let threshold = ParakeetSeams.speechThreshold(samples)
         let frame = ParakeetTiming.samplesPerFrame
@@ -225,22 +178,7 @@ private final class Models: @unchecked Sendable {
         return working
     }
 
-    // MARK: - One window
-
-    /// One window through the mel, the encoder and the greedy TDT loop.
-    ///
-    /// - Parameters:
-    ///   - samples: the window's audio (at most 15 s), padded here to 15 s.
-    ///   - declaredLength: the samples the preprocessor is told are audio.
-    ///   - audioFrames: encoder frames that hold this window's own audio.
-    ///   - startFrame: the first frame decoded (1 skips the left context).
-    ///   - frameOffset: added to every frame, to count from the recording's start.
-    ///   - isLast: the last window flushes what the decoder still holds.
-    ///
-    /// Core ML hands back its outputs autoreleased, a few hundred per
-    /// window. A caller that does not suspend between phrases never drains
-    /// them: measured, 2.5 MB a phrase, 365 MB after 128 phrases. So each
-    /// window drains its own.
+    // Core ML autoreleases its outputs; without a pool per window a caller that never suspends leaks them.
     func decode(_ samples: [Float], declaredLength: Int, audioFrames: Int, startFrame: Int,
                 frameOffset: Int, isLast: Bool) throws -> [ParakeetToken] {
         try autoreleasepool {
@@ -267,7 +205,6 @@ private final class Models: @unchecked Sendable {
         var safeTime = min(time, lastFrame)
         var emittedAt = time
 
-        // The decoder starts from the blank, as RNN-T does.
         try runDecoder(blank, state: &state, into: step, options: options)
 
         var lastEmission = -1
@@ -285,8 +222,6 @@ private final class Models: @unchecked Sendable {
             time += duration
             safeTime = min(time, lastFrame)
             active = time < effectiveLength
-            // Blanks do not change what was said: skip through them with
-            // the same decoder output.
             while active, isBlank {
                 emittedAt = time
                 decision = try runJoint(step, frame: safeTime, options: options)
@@ -320,8 +255,6 @@ private final class Models: @unchecked Sendable {
             active = time < effectiveLength
         }
 
-        // The last window: ask again at the final frames for anything the
-        // decoder still holds, until it says blank five times running.
         if isLast {
             var steps = 0
             var blanks = 0
@@ -354,7 +287,6 @@ private final class Models: @unchecked Sendable {
 
     static func clamp(_ p: Float) -> Float { p.isFinite ? max(0, min(1, p)) : 0 }
 
-    /// The mel spectrogram and the encoder: [1, 1024, 188] and its length.
     private func encode(_ samples: [Float], declaredLength: Int) throws -> (MLMultiArray, Int) {
         let window = ParakeetSeams.windowSamples
         let audio = try MLMultiArray(shape: [1, NSNumber(value: window)], dataType: .float32)
@@ -381,8 +313,6 @@ private final class Models: @unchecked Sendable {
         return (output, outputLength[0].intValue)
     }
 
-    /// The decoder's output for `token` written into the joint's input, and
-    /// its state advanced.
     private func runDecoder(_ token: Int, state: inout DecoderState, into step: Step,
                             options: MLPredictionOptions) throws {
         state.target[0] = NSNumber(value: token)
@@ -420,8 +350,6 @@ private extension Int32 {
     var asInt: Int { Int(self) }
 }
 
-/// The LSTM's two layers of hidden and cell state, double-buffered so a
-/// prediction never writes the arrays it reads.
 private struct DecoderState {
     var h: MLMultiArray
     var c: MLMultiArray
@@ -449,8 +377,6 @@ private struct DecoderState {
     }
 }
 
-/// The joint's input, one encoder frame and the decoder's last output,
-/// kept in two arrays that every step rewrites in place.
 private final class Step: NSObject, MLFeatureProvider {
     let encoderStep: MLMultiArray
     let decoderStep: MLMultiArray
@@ -482,7 +408,6 @@ private final class Step: NSObject, MLFeatureProvider {
         try frames.copy(frame: frame, into: encoderStep)
     }
 
-    /// The decoder's [1, 640, 1] (or [1, 1, 640]) projection, copied in.
     func setDecoder(_ projection: MLMultiArray) throws {
         let shape = projection.shape.map(\.intValue)
         guard shape.count == 3, projection.dataType == .float32,
@@ -496,7 +421,6 @@ private final class Step: NSObject, MLFeatureProvider {
     }
 }
 
-/// The encoder's output read frame by frame, whatever its layout.
 private struct EncoderFrames {
     let count: Int
     private let array: MLMultiArray

@@ -4,14 +4,7 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// The editor's model, asked under the process's one MLX lane: a question's
-/// deadline bounds the answer and not the line it stood in, a generation
-/// that overruns is cancelled and lets the lane go, a model that stopped
-/// answering recovers on its own, and a load that hangs gives up. The
-/// clock is virtual and the lane is the test's own, so nothing here waits
-/// in real time or on another test.
 final class EditorModelRecoveryTests: XCTestCase {
-    /// Counts what the model was asked, and how the answers behave.
     private final class Probe: @unchecked Sendable {
         private let lock = NSLock()
         private var _started = 0
@@ -30,8 +23,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         }
         func end() { lock.withLock { _inside -= 1 } }
         func sawCancel() { lock.withLock { _cancelled += 1 } }
-        /// Waits and never looks at its cancellation, like a generation
-        /// stuck in an evaluation.
         func park() async {
             await withCheckedContinuation { continuation in lock.withLock { parked.append(continuation) } }
         }
@@ -44,8 +35,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         }
     }
 
-    /// How a question is answered: promptly, by waiting for its
-    /// cancellation, or stuck for good.
     private enum Mood: Sendable { case prompt, cooperative, stubborn }
 
     private struct Fake: EditorBackend {
@@ -93,8 +82,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         var total: Int { lock.withLock { count } }
     }
 
-    /// Waits, in real time and briefly, for something an unstructured task
-    /// does after the virtual clock moved.
     private func eventually(_ what: String, _ condition: @Sendable () -> Bool) async {
         for _ in 0..<500 {
             if condition() { return }
@@ -103,17 +90,10 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTFail("never: \(what)")
     }
 
-    /// The one timer a test is about to move the clock past: the deadline's.
-    /// An `EditorModel` also has its idle release waiting on this clock (the
-    /// models here are given an hour, and no test moves it that far), so with
-    /// one in the test there are two sleepers; `ModelCalls` and `DraftModel`
-    /// alone have none.
     private func oneSleeper(_ clock: TestClock, besideAnIdleRelease: Bool = true) async {
         let expected = besideAnIdleRelease ? 2 : 1
         await eventually("the deadline's timer sleeps", { clock.sleeperCount == expected })
     }
-
-    // MARK: - The deadline bounds the answer, not the line
 
     func testAQuestionStuckInTheQueueIsNilWithinTheBoundAndNeverAbandoned() async {
         let clock = TestClock()
@@ -122,7 +102,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             let probe = Probe()
             let model = model(gate: gate, probe: probe)
             await model.prepare()
-            let lane = await gate.acquire()!          // the ear is mid-phrase
+            let lane = await gate.acquire()!
             let asking = Task { await model.correct("Their going.") }
             await eventually("the question queues", { gate.waiting == 1 })
             await oneSleeper(clock)
@@ -169,8 +149,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertEqual(probe.mostInside, 1, "one evaluation at a time")
     }
 
-    // MARK: - An overrun is cancelled and lets go
-
     func testAGenerationThatOverrunsIsCancelledAndTheLaneGoesOn() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -204,14 +182,12 @@ final class EditorModelRecoveryTests: XCTestCase {
             let asking = Task { await model.correct("Their going.") }
             await eventually("the question queues", { gate.waiting == 1 })
             await oneSleeper(clock)
-            await clock.advance(by: .seconds(2))      // two of its three seconds in line
+            await clock.advance(by: .seconds(2))
             gate.release(lane)
             let answer = await asking.value
             XCTAssertEqual(answer, "They're going.", "the two seconds in line did not come off the eight")
         }
     }
-
-    // MARK: - A wedge heals
 
     func testAModelThatStoppedAnsweringRecoversWithAFreshBackend() async {
         let clock = TestClock()
@@ -222,8 +198,6 @@ final class EditorModelRecoveryTests: XCTestCase {
             let gate = MLXGate()
             let probe = Probe()
             let loads = LoadCount()
-            // The first backend's generation is stuck for good; the second
-            // is well.
             let model = model(gate: gate, probe: probe, moods: [.stubborn, .prompt], loads: loads)
             let first = Task { await model.correct("Their stuck.") }
             await eventually("the generation begins", { probe.started == 1 })
@@ -233,7 +207,6 @@ final class EditorModelRecoveryTests: XCTestCase {
             XCTAssertNil(a)
             XCTAssertTrue(gate.isHeld, "the stuck generation still holds the lane: it cannot be cancelled")
 
-            // Behind it, a question is turned away quickly, not counted.
             let second = Task { await model.correct("Their busy.") }
             await eventually("it queues", { gate.waiting == 1 })
             await oneSleeper(clock)
@@ -242,8 +215,6 @@ final class EditorModelRecoveryTests: XCTestCase {
             XCTAssertNil(b)
             XCTAssertEqual(loads.total, 1, "not yet given up on: twenty seconds have not passed")
 
-            // Twenty seconds after it was abandoned, the next sentence
-            // finds the model lost and loads another.
             await clock.advance(by: .seconds(20))
             let c = await model.correct("Their back.")
             XCTAssertEqual(c, "They're back.", "a fresh backend answers")
@@ -290,8 +261,6 @@ final class EditorModelRecoveryTests: XCTestCase {
             probe.unpark()
         }
     }
-
-    // MARK: - Loads
 
     func testALoadThatHangsGivesUpAndCallersAreNotLeftWaiting() async {
         let clock = TestClock()
@@ -341,8 +310,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertEqual(loads.total, 1)
     }
 
-    // MARK: - The draft's own copy
-
     func testTheDraftsModelAlsoTakesTheLaneAndTurnsAwayAQuestionItCannotStart() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -366,9 +333,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         }
     }
 
-    // MARK: - A prompt read is the weights' that read it
-
-    /// Counts the prompt readings; the first waits to be let through.
     private final class Warms: @unchecked Sendable {
         private let lock = NSLock()
         private var _count = 0
@@ -401,10 +365,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         func warm(_ prompt: IntentPass.Prompt) async throws { await warms.warm() }
     }
 
-    /// The draft's model was let go while it read a prompt's beginning:
-    /// the weights loaded next read it themselves. Before, the reading was
-    /// recorded after the release cleared the record, so the next weights
-    /// skipped it and paid for it under the answer's deadline.
     func testTheDraftsModelLetGoMidReadingHasTheNextWeightsReadThePrompt() async {
         let warms = Warms()
         let draft = DraftModel(model: .gemma, gate: MLXGate(), loader: { _ in Warming(warms: warms) }, clearCache: {})
@@ -422,8 +382,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertEqual(warms.count, 2, "the new weights read the prompt themselves")
     }
 
-    /// The same for the editor's model, which recorded the reading before
-    /// it looked whether the weights were still there.
     func testTheEditorsModelLetGoMidReadingHasTheNextWeightsReadThePrompt() async {
         let warms = Warms()
         let model = EditorModel(engine: .standard, idleRelease: 3600, gate: MLXGate(),
@@ -442,11 +400,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertEqual(warms.count, 2, "the new weights read the prompt themselves")
     }
 
-    /// Let go and loaded again while the prompt is read: the weights there
-    /// now are others than the ones that read it, so the reading is not
-    /// theirs and the answer is not asked of the weights let go. (The
-    /// minimal engine loads without the lane, so its load can land while
-    /// the reading holds it; the draft's model has no such load.)
     func testTheEditorsModelReloadedMidReadingGivesNoAnswerFromTheWeightsLetGo() async {
         let warms = Warms()
         let model = EditorModel(engine: .standard, idleRelease: 3600, gate: MLXGate(),
@@ -464,9 +417,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertNil(answer, "not the answer of weights let go")
     }
 
-    // MARK: - Clearing MLX's cache takes the lane too
-
-    /// What happened, in order, with whether the lane was held at the time.
     private final class Events: @unchecked Sendable {
         private let lock = NSLock()
         private var lines: [String] = []
@@ -485,9 +435,6 @@ final class EditorModelRecoveryTests: XCTestCase {
         await model.release(reason: "test")
         await eventually("the cache is cleared", { events.all.count == 1 })
         XCTAssertEqual(events.all, ["clear held"], "the clear waited its turn on the lane like any evaluation")
-        // The event is written inside the clear, which runs holding the lane,
-        // so the lane is let go only after the event is seen: wait for that,
-        // and a lane never let go still fails here.
         await eventually("the lane is let go after the clear", { !gate.isHeld })
     }
 
@@ -499,9 +446,9 @@ final class EditorModelRecoveryTests: XCTestCase {
                                 loader: { _ in events.add("load"); return Fake(probe: probe, mood: .prompt) },
                                 clearCache: { events.add("clear") })
         await model.prepare()
-        let lane = await gate.acquire()!              // the ear is mid-phrase
+        let lane = await gate.acquire()!
         await model.release(reason: "test")
-        let loading = Task { await model.prepare() }  // typing resumes at once
+        let loading = Task { await model.prepare() }
         await eventually("the load queues", { gate.waiting >= 1 })
         XCTAssertEqual(events.all, ["load"], "neither the clear nor the second load ran under the ear")
         gate.release(lane)

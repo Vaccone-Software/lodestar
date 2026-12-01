@@ -1,14 +1,5 @@
 import AppKit
 
-/// The app in front, kept as the system announces it rather than asked for.
-///
-/// `NSWorkspace.frontmostApplication` answers through LaunchServices: the
-/// pid, the bundle id and the name are each a synchronous round trip to
-/// the service. The editor asked for them once a second on the main thread,
-/// and under memory pressure the round trips took seconds: sampled on 26
-/// October 2026, three of twenty seconds of main went to them, in two
-/// stalls of 1.4 and 2.1 s. Activation is announced, so the answer is read
-/// once per switch. Main thread.
 final class FrontmostApp {
     struct App: Equatable {
         let pid: pid_t

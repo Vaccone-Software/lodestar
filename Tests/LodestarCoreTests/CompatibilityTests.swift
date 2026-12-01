@@ -8,86 +8,21 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-// Schema compatibility (Stoic design/32): a released format is a promise, and
-// this is the test that keeps it.
-//
-// Four formats are written by one build and read by another, and the
-// outbox's reader deletes what it cannot read (`onUndecodable: .discard`), so
-// a format that drifts costs a person something silently:
-//
-//   feedback-entry  a note waiting in the outbox (FeedbackEntry's codec). An
-//                   update that is rolled back runs the older decoder over
-//                   what the newer build queued, and a note it cannot read is
-//                   dropped.
-//   config          lodestar.json, as the store reads it (ConfigFile.schema).
-//                   A person's file outlives every release that touched it.
-//   state           the machine's state (PersistedState, StateFiles.decode;
-//                   StateMigrations lifts an old version before the decode).
-//   release-record  the updater's record of a release (ReleaseOnThisMac): the
-//                   head, an entry of its history, and an announcement owed.
-//                   A rollback runs an older build over the file this one kept,
-//                   and a state or an event the older build does not know makes
-//                   it keep the record untouched and unreadable; one it does
-//                   know must mean the same.
-//
-// What is checked, per format:
-//
-//   - Every released payload under Compatibility/<format>/<release>/ reads
-//     with today's reader, through the reader's own entry (the store's read
-//     for the config, the codec for the entry, StateFiles.decode for the
-//     state). A failure names the release, the sample, the path and why.
-//   - What today writes is read by the release before: against the reader
-//     kept as `_schema.json` (the JSON Schema of that release's decoder), and,
-//     for the entry and the state, against that release's Codable decoder kept
-//     verbatim in CompatibilityReleased.swift.
-//
-// The fixtures. One folder per format, one per release, one file per payload,
-// exactly the bytes that release wrote, and its reader as `_schema.json`.
-// Compatibility/README.md says which release each folder stands for and how a
-// shape that predates the tests was rebuilt from git.
-//
-// RECORDING, at release time, from the release's own commit:
-//
-//     scripts/record-compat-fixtures.sh 0.54.23
-//
-// which is `STOIC_RECORD_COMPATIBILITY=0.54.23 swift test --filter
-// LodestarCoreTests.CompatibilityTests`. Each format's samples are written by
-// the format's real writer (the outbox codec, the settings store, StateFiles)
-// as <format>/0.54.23/<sample>.json beside the reader. A file already there
-// with the same bytes passes; one with other bytes is refused, because a
-// released promise is not rewritten. A run that wrote anything fails, so a
-// recording is never mistaken for a pass, and CI never sets the variable. Then
-// `git add Tests/LodestarCoreTests/Compatibility` with the tag. (The wiring
-// into release.sh is the release's own business.)
-//
-// The records are made here, not by Stoic's `expectCompatibility`, because
-// that is a Swift Testing call and the app's test runner is XCTest's; the
-// rules (what is written, what is refused, that the run fails) are the same,
-// and the checking is Stoic's own (`CompatibilityCheck`).
 final class CompatibilityTests: XCTestCase {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("Compatibility").path
 
-    // MARK: - The formats
-
     private struct Format<Value: Sendable> {
         var name: String
         var schema: Schema<Value>
-        /// Today's values: written by the real writer, and what the older readers are offered.
         var samples: [(name: String, value: Value)]
-        /// The bytes the real writer writes for a value.
         var write: (Value) -> [UInt8]?
-        /// What a recording keeps as `_schema.json`: this build's reader as JSON Schema.
         var reader: JSONValue
         var reading: (@Sendable ([UInt8]) -> Decoded<Value>)?
         var verify: (@Sendable (CompatibilityFixture, Value) -> [String])?
         var olderReadersMayRefuse: [String: String] = [:]
-        /// How many of the schema's own generated documents are offered to the older readers as well.
         var generated = 50
-        /// Whether a warning on reading a released payload fails too: for a format whose
-        /// promise is that an old file loads clean, not merely that it loads.
         var warningsFail = false
-        /// Codes of the older readers' refusals that are not breaks: the reader keeps what it knows.
         var tolerated: Set<String> = []
     }
 
@@ -112,7 +47,6 @@ final class CompatibilityTests: XCTestCase {
             return XCTFail("\(error)", file: file, line: line)
         }
         let report = check.report(set)
-        // A note on the fixtures themselves (a release with no reader kept) is not a break.
         let broken = (report.failures.filter { !($0.direction == .olderReader && format.tolerated.contains($0.code)) })
             + (format.warningsFail ? report.warnings.filter { $0.direction == .olderWriter } : [])
         for finding in broken {
@@ -123,8 +57,6 @@ final class CompatibilityTests: XCTestCase {
                              file: file, line: line)
     }
 
-    /// The recording run: writes what is not there, refuses what differs, and
-    /// fails when it wrote anything.
     private func record<Value: Sendable>(_ format: Format<Value>, release text: String, file: StaticString, line: UInt) {
         guard let release = ReleaseVersion(text) else {
             return XCTFail("STOIC_RECORD_COMPATIBILITY=\(text) is not a release version", file: file, line: line)
@@ -162,9 +94,6 @@ final class CompatibilityTests: XCTestCase {
         }
     }
 
-    // MARK: - The feedback entry
-
-    /// Today's notes. Their `version` is this build's, which is what a note carries.
     private static let notes: [(name: String, value: FeedbackEntry)] = [
         ("typical", FeedbackEntry(Feedback(message: "The strip is quicker than I expected.", replyTo: "reader@example.com",
                                             version: Lodestar.version, macos: "27.0.0"))),
@@ -176,9 +105,6 @@ final class CompatibilityTests: XCTestCase {
                                             replyTo: "réponse@example.com", version: Lodestar.version, macos: "27.0.0"))),
     ]
 
-    /// The entry's decoder as JSON Schema: a `schema` of 1 or more and a note
-    /// with its four strings, the report optional, and keys it does not know
-    /// left alone (the codec says a later format may only add fields).
     private static let entryReader: JSONValue = parse("""
         {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["feedback", "schema"],
          "properties": {"schema": {"type": "integer", "minimum": 1},
@@ -195,7 +121,6 @@ final class CompatibilityTests: XCTestCase {
             write: { try? FeedbackEntry.codec.encode($0) },
             reader: Self.entryReader,
             reading: nil,
-            // The outbox does not read an entry with the schema's decoder: it reads it with the codec's.
             verify: { fixture, _ in
                 do {
                     let entry = try FeedbackEntry.codec.decode(fixture.bytes)
@@ -206,7 +131,6 @@ final class CompatibilityTests: XCTestCase {
             }))
     }
 
-    /// The release the updater rolls back to opens an outbox this build wrote.
     func testTheReleaseBeforeReadsTheNotesThisBuildQueues() throws {
         for (name, entry) in Self.notes {
             let written = try FeedbackEntry.codec.encode(entry)
@@ -220,8 +144,6 @@ final class CompatibilityTests: XCTestCase {
         }
     }
 
-    /// The promise in the codec's own words: a later format may only add
-    /// fields, and this build reads it; a format older than the first is not a note.
     func testALaterEntryFormatIsReadAndAnEarlierOneIsNot() throws {
         let later = Array(#"{"feedback":{"macos":"27.0.0","message":"hi","newer":[1,2],"replyTo":"","version":"9.9.9"},"future":true,"schema":2}"#.utf8)
         let read = try FeedbackEntry.codec.decode(later)
@@ -231,9 +153,6 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertThrowsError(try FeedbackEntry.codec.decode(earlier))
     }
 
-    /// A deterministic writer writes the very bytes the release wrote from the
-    /// same values (design/32: that is the reverse direction for a record with
-    /// no reader to offer documents to).
     func testTodaysWriterWritesTheBytesReleasesWroteForTheSameNote() throws {
         let folder = URL(fileURLWithPath: Self.root).appendingPathComponent("feedback-entry/0.50.0")
         for name in ["typical", "with-report", "no-reply", "unicode"] {
@@ -243,8 +162,6 @@ final class CompatibilityTests: XCTestCase {
                            "release 0.50.0's sample \"\(name)\" is not what this build writes for the same note")
         }
     }
-
-    // MARK: - The config
 
     private static let configSamples: [(name: String, value: ConfigFile)] = {
         var tuned = ConfigFile()
@@ -266,14 +183,12 @@ final class CompatibilityTests: XCTestCase {
         return [("defaults", ConfigFile()), ("tuned", tuned)]
     }()
 
-    /// The bytes the settings store writes for a value: the real writer, into a file of its own.
     private static func configBytes(_ value: ConfigFile) -> [UInt8]? {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("compat-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let url = directory.appendingPathComponent("lodestar.json")
-            // A first launch leaves the header and the defaults; a change is written over it.
             try ConfigStore.materialize(at: url)
             if value != ConfigFile() {
                 _ = try ConfigStore.store(at: url).blockingUpdate { $0 = value }
@@ -291,12 +206,10 @@ final class CompatibilityTests: XCTestCase {
             samples: Self.configSamples,
             write: Self.configBytes,
             reader: ConfigFile.jsonSchema(),
-            // As the store reads a file: its lenient options, its header set aside.
             reading: { bytes in
                 ConfigStore.Store.read(bytes, schema: ConfigFile.schema, format: .handEdited, options: ConfigStore.options())
             },
             verify: { fixture, file in
-                // What a key meant must not move: the keys every release wrote the same way.
                 var problems: [String] = []
                 if fixture.name == "defaults", file != ConfigFile() {
                     problems.append("a file with only its header reads as something other than the defaults")
@@ -306,27 +219,12 @@ final class CompatibilityTests: XCTestCase {
                 }
                 return problems
             },
-            // A release that wrote a key this build has since retired is read by the
-            // schema's `retired` list and its renames, and none of them may be an error.
             olderReadersMayRefuse: [:],
-            // The graph is a free-form leaf (`.json`), so the generator draws any JSON
-            // for it, and a document with a number for the graph is not a file anyone
-            // could write; the samples above are the files that can be.
             generated: 0,
-            // The schema's promise, in its own words, is that a file written before a
-            // retirement or a rename "keeps loading clean": an unknown key reported on a
-            // released file is a break, though the file still loads.
             warningsFail: true,
-            // A key this build has that an older one does not is how every setting arrives, and
-            // the older store reads such a file with an unknown-key warning and everything it
-            // knows (its exported schema closes the object, which is stricter than it behaves).
-            // A key it knows that now reads differently (a type, a range, a spelling, a missing
-            // required one) is a break.
             tolerated: ["additionalProperties"]))
     }
 
-    /// The old spellings still mean what they meant: the same switch under its
-    /// new word, not a key that is merely tolerated.
     func testOlderSpellingsStillMeanWhatTheyMeant() throws {
         func read(_ release: String, _ name: String) throws -> ConfigFile {
             let url = URL(fileURLWithPath: Self.root).appendingPathComponent("config/\(release)/\(name).json")
@@ -345,8 +243,6 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertFalse(switches.gestures["commands"], "gestures.menu-search is the commands bar's switch")
         XCTAssertFalse(switches.observations.logbook, "observations.enabled is the logbook's switch")
     }
-
-    // MARK: - The state
 
     private static let stateSamples: [(name: String, value: PersistedState)] = {
         let session = "1730000000.0"
@@ -379,9 +275,6 @@ final class CompatibilityTests: XCTestCase {
         return [("typical", state), ("empty", PersistedState())]
     }()
 
-    /// What PersistedState's decoder asks of a file: `breaths` and `parked` (a
-    /// non-optional Codable property has no default when its key is absent),
-    /// a number for each date, and nothing else it does not name.
     private static let stateReader: JSONValue = parse("""
         {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["breaths", "parked"],
          "properties": {"version": {"type": "integer"}, "breaths": {"type": "array"}, "latestBreath": {"type": "string"},
@@ -399,7 +292,6 @@ final class CompatibilityTests: XCTestCase {
             write: { StateFiles.encode($0) },
             reader: Self.stateReader,
             reading: nil,
-            // The store reads a file through StateMigrations first, then JSONDecoder.
             verify: { fixture, state in
                 guard StateFiles.decode(fixture.bytes) != nil else { return ["StateFiles.decode cannot read it"] }
                 guard state.breaths.allSatisfy({ !$0.members.isEmpty }) else { return ["a breath lost its members"] }
@@ -420,7 +312,6 @@ final class CompatibilityTests: XCTestCase {
         }
     }
 
-    /// A release whose shape is today's writes the very bytes it read.
     func testTheStateRewritesAsTheReleaseWroteIt() throws {
         for (release, name) in [("0.54.5", "typical"), ("0.54.11", "typical"), ("0.54.11", "empty")] {
             let url = URL(fileURLWithPath: Self.root).appendingPathComponent("state/\(release)/\(name).json")
@@ -430,8 +321,6 @@ final class CompatibilityTests: XCTestCase {
         }
     }
 
-    /// A file from before the chain had a step, with no version, is lifted to
-    /// the current one and still reads.
     func testAStateWithNoVersionIsLiftedAndRead() throws {
         let bytes = Array(#"{"breaths":[],"parked":[]}"#.utf8)
         let lifted = StateMigrations.lift(Data(bytes))
@@ -440,13 +329,8 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertNotNil(StateFiles.decode(bytes))
     }
 
-    // MARK: - The release record
-
     private typealias Release = ReleaseOnThisMac
 
-    /// One document the release record writes: a head, an entry of its history, or an announcement
-    /// handed to the outbox. Coded as the document itself, which is told by its keys: only a head
-    /// has `lifecycle`, and only an announcement has `effect`.
     private enum ReleaseDocument: Sendable, Codable, Hashable {
         case record(Release.Record)
         case entry(Release.Entry)
@@ -478,20 +362,16 @@ final class CompatibilityTests: XCTestCase {
             }
         }
 
-        // An announcement is not Hashable, so a document is what it writes.
         static func == (lhs: Self, rhs: Self) -> Bool { CompatibilityTests.releaseBytes(lhs) == CompatibilityTests.releaseBytes(rhs) }
         func hash(into hasher: inout Hasher) { hasher.combine(CompatibilityTests.releaseBytes(self)) }
     }
 
-    /// The bytes the store writes for a document: its own encoder's settings (sorted keys, slashes as they are).
     private static func releaseBytes(_ document: ReleaseDocument) -> [UInt8]? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try? Array(encoder.encode(document))
     }
 
-    /// A record with a key of the test's own, so the same release is written byte for byte every
-    /// time: the key a record draws at random is made once, and is the root of its effect keys.
     private static func fixedKey(_ record: Release.Record) throws -> Release.Record {
         let encoder = JSONEncoder()
         var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: encoder.encode(record)) as? [String: Any])
@@ -499,8 +379,6 @@ final class CompatibilityTests: XCTestCase {
         return try JSONDecoder().decode(Release.Record.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
-    /// A release's whole life, and the two ways it can end other than running, with the documents each
-    /// step writes: made by the definition itself, at moments the test names.
     private static let releaseSamples: [(name: String, value: ReleaseDocument)] = {
         do {
             let start = Moment(sinceEpoch: .seconds(1_767_225_600))
@@ -513,7 +391,6 @@ final class CompatibilityTests: XCTestCase {
                 for entry in change.entries { samples.append(("entry-\(name)", .entry(entry))) }
                 return change.record
             }
-            // The life of a release that took: offered, downloaded, verified, swapped in, confirmed.
             let offered = try fixedKey(.new(in: .offered, by: .updater, because: "the stable feed offered it", at: start))
             samples.append(("record-offered", .record(offered)))
             var record = try step(offered, .download, by: .updater, because: "the download began", at: at(1), "downloading")
@@ -523,22 +400,16 @@ final class CompatibilityTests: XCTestCase {
                               at: at(40), "applying")
             let running = try step(record, .confirm, by: .successor(pid: 4_243),
                                    because: "this build, 0.54.25, is the one the update applied", at: at(41), "running")
-            // The watchdog's verdict reaching a release already confirmed, and what a release owes the person.
             let rolledBack = try step(running, .rollBack, by: .watchdog,
                                       because: "0.54.25 never took the pid file, and 0.54.24 was put back", at: at(42), "rolled-back")
-            // A build that did not change the binary.
             _ = try step(record, .unchanged, by: .successor(pid: 4_243),
                          because: "relaunched as 0.54.24, which is not the 0.54.25 it applied", at: at(41), "refused")
-            // A refusal the tombstone left, made a record by the importer.
             let imported = try fixedKey(.new(in: .refused, by: .importer,
                                              because: "the refusal tombstone an earlier build left names it", at: at(5)))
             samples.append(("record-imported", .record(imported)))
-            // An apply an earlier build made, known only from its marker, and one that nobody confirmed:
-            // the timeout that falls due is an entry by the timeout.
             let applied = try fixedKey(.new(in: .applying, by: .importer, because: "applied by an earlier build; from its marker", at: at(0)))
             samples.append(("record-imported-applying", .record(applied)))
             if let timed = applied.read(at: at(31)).pending.first { samples.append(("entry-stall", .entry(timed))) }
-            // The announcements, as the outbox holds them.
             let rolling = try running.applying(.rollBack, by: .watchdog, because: "a test", at: at(42))
             let confirming = try record.applying(.confirm, by: .successor(pid: 1), because: "a test", at: at(41))
             for (name, change) in [("running", confirming), ("rolled-back", rolling)] {
@@ -556,7 +427,6 @@ final class CompatibilityTests: XCTestCase {
         }
     }()
 
-    /// What the store's decoders ask of each document: the keys they require and the names they know.
     private static let releaseReader: JSONValue = {
         let states = Release.State.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
         let events = Release.Event.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
@@ -579,10 +449,6 @@ final class CompatibilityTests: XCTestCase {
             """)
     }()
 
-    /// Until the first release that writes this format records it (at its version bump, by
-    /// `scripts/record-compat-fixtures.sh`, which release.sh insists on), there is no released payload
-    /// to read, so the check against releases cannot run. What can is held: the documents round-trip
-    /// through the decoders the store uses.
     func testTheReleaseRecordStillReadsWhatEveryReleaseWrote() throws {
         let recording = !(ProcessInfo.processInfo.environment["STOIC_RECORD_COMPATIBILITY"] ?? "").isEmpty
         let recorded = FileManager.default.fileExists(atPath: Self.root + "/release-record")
@@ -600,7 +466,6 @@ final class CompatibilityTests: XCTestCase {
             write: Self.releaseBytes,
             reader: Self.releaseReader,
             reading: nil,
-            // The store reads a head, an entry and an announcement with its own decoders.
             verify: { fixture, document in
                 switch document {
                 case .record(let record):
@@ -614,8 +479,6 @@ final class CompatibilityTests: XCTestCase {
             generated: 0))
     }
 
-    /// The names on disk are the promise: a state, an event or an effect renamed (or a case
-    /// removed) is a record an older build cannot read, and one it can read must keep its meaning.
     func testTheNamesTheReleaseRecordWritesAreFrozen() throws {
         XCTAssertEqual(Release.name, "lodestar.release")
         XCTAssertEqual(Release.version, 1)
@@ -631,8 +494,6 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertEqual(try json(Release.Principal.successor(pid: 7)), #"{"successor":{"pid":7}}"#)
         XCTAssertEqual(try json(Release.Principal.watchdog), #"{"watchdog":{}}"#)
     }
-
-    // MARK: - Helpers
 
     private static func parse(_ text: String) -> JSONValue {
         do {

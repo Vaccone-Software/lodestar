@@ -1,12 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// The browsers Lodestar addresses by profile: the Chromium family's title
-/// convention and Local State shape, and how every family's read is sorted
-/// into profiles, a refusal, or nothing there.
 final class BrowsersTests: XCTestCase {
-    // MARK: - Title matching
-
     func testTitleSuffixMatchesPerBrowser() {
         XCTAssertTrue(Browser.brave.windowMatches(
             title: "Inbox - Brave - Personal", profile: "Personal"))
@@ -41,8 +36,6 @@ final class BrowsersTests: XCTestCase {
             "the profile suffix must end the title")
     }
 
-    // MARK: - Local State
-
     private let localState = """
     {"profile": {"info_cache": {
         "Default": {"name": "Personal", "avatar_icon": "x"},
@@ -64,8 +57,6 @@ final class BrowsersTests: XCTestCase {
             fromLocalState: Data(#"{"profile": {}}"#.utf8)), [:])
     }
 
-    // MARK: - Identity
-
     func testConfigKeysAndLabelsAreDistinct() {
         XCTAssertEqual(Set(Browser.allCases.map(\.rawValue)).count,
                        Browser.allCases.count)
@@ -75,8 +66,6 @@ final class BrowsersTests: XCTestCase {
         XCTAssertEqual(Set(chromium.compactMap(\.titleName)).count, chromium.count,
                        "every Chromium browser stamps its own name")
     }
-
-    // MARK: - Families
 
     func testFamiliesAndBundleIDs() {
         XCTAssertEqual(Browser.safari.family, .safari)
@@ -101,8 +90,6 @@ final class BrowsersTests: XCTestCase {
         XCTAssertNil(BrowserProfile.parse(reference: "safari:"))
     }
 
-    // MARK: - Reading a profile list
-
     private func scratch() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("browsers-\(UUID().uuidString)", isDirectory: true)
@@ -124,10 +111,6 @@ final class BrowsersTests: XCTestCase {
         XCTAssertEqual(ProfileListing.chromium(localState: file), .notInstalled)
     }
 
-    /// A refusal is never "no profiles": it is the one answer a person can
-    /// fix, and Settings and the doctor say how. A file the user cannot
-    /// read stands in for macOS's refusal; both arrive as a permission
-    /// error.
     func testUnreadableLocalStateIsRefused() throws {
         let file = try scratch().appendingPathComponent("Local State")
         try localState.write(to: file)

@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What runs for the Reversed wheels setting, and when. Nothing here makes a
-/// real tap or opens a real HID manager: the pieces refuse under a test run,
-/// and what is asked of them is read off `applied`.
 final class ReversedWheelsTests: XCTestCase {
     private let protoarc = "9639:64160:ab12cd34"
     private let logi = "app:com.example.mousetool"
@@ -14,8 +11,6 @@ final class ReversedWheelsTests: XCTestCase {
         let wheels = ReversedWheels()
         wheels.trusted = { trusted }
         wheels.attached = { [] }
-        // What a read off the main thread will say too, so that a late answer
-        // agrees with the one the test gave.
         wheels.canListen = { granted ?? false }
         if let granted { wheels.applyPermission(granted) }
         return wheels
@@ -28,8 +23,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.applied, WheelPlan(listens: false, tap: .off))
     }
 
-    /// The page open with nothing ticked listens and turns nothing; the tap
-    /// that turns exists only for a ticked source.
     func testThePageFindsMiceWithoutAnActiveTap() {
         let wheels = wheels()
         wheels.setDiscovering(true)
@@ -74,7 +67,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.applied, WheelPlan(listens: true, tap: .listen))
     }
 
-    /// The permission is read off the main thread and the answer comes back.
     func testThePermissionIsReadOffMainAndApplied() {
         let wheels = wheels(granted: nil)
         var onMain: [Bool] = []
@@ -88,9 +80,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.applied, WheelPlan(listens: true, tap: .turn))
     }
 
-    // MARK: - What the page lists
-
-    /// A mouse's scroll, attributed by the tap and told to the page.
     private func attribute(_ wheels: ReversedWheels, _ id: String, name: String, at stamp: UInt64 = 9_000_000_000) throws {
         wheels.described(device: id, name: name)
         wheels.tap.hear(device: id, stamp: stamp - 1_000_000)
@@ -113,8 +102,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.sources().first { $0.id == logi }?.present, true)
     }
 
-    /// A mouse whose wheel is heard but never scrolls on its own, because an
-    /// app swallows it, is not listed: it would be a switch that does nothing.
     func testAMouseThatIsOnlyHeardIsNotListed() {
         let wheels = wheels()
         wheels.described(device: protoarc, name: "ProtoArc EM11 NL")
@@ -140,12 +127,8 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(told, 1)
     }
 
-    // MARK: - A row lights while its wheel turns
-
     private func uptime() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
-    /// Lit on the first attributed scroll, unlit once the wheel has been
-    /// quiet, and never while the Input place is not on screen.
     func testAWheelTurningLightsItsSourceOnlyWhileInputIsOnScreen() throws {
         let wheels = wheels()
         let base = uptime()
@@ -166,8 +149,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.lit, [], "leaving Input puts the light out")
     }
 
-    /// A burst is two draws of the window, one lit and one unlit, however
-    /// many scrolls it holds.
     func testABurstDrawsTheWindowTwice() throws {
         let wheels = wheels()
         wheels.setDiscovering(true)
@@ -187,7 +168,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.lit, [])
     }
 
-    /// An app's posted scrolls light its row under its own id.
     func testAnAppsPostedScrollsLightItsRow() throws {
         let wheels = wheels()
         wheels.setDiscovering(true)
@@ -200,8 +180,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.lit, [])
     }
 
-    // MARK: - The tap hears it
-
     private func scroll(pid: Int64 = 0, stamp: UInt64) throws -> CGEvent {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                                           wheel1: 2, wheel2: 0, wheel3: 0))
@@ -210,8 +188,6 @@ final class ReversedWheelsTests: XCTestCase {
         return event
     }
 
-    /// The listener's report reaches the tap and the ticked mouse's scroll
-    /// is turned, end to end but for the real tap and the real manager.
     func testATickedMiceReportsReachTheTap() throws {
         let wheels = wheels()
         wheels.configure([protoarc: "ProtoArc EM11 NL"])
@@ -221,8 +197,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), -2)
     }
 
-    /// A ticked app's pid is the one it is running as when it posts: the
-    /// pids are told to the tap off the callback.
     func testATickedAppsPostedScrollsAreTurned() throws {
         let wheels = wheels()
         wheels.configure([logi: "Logi Options+"])
@@ -238,12 +212,6 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(other.getIntegerValueField(.scrollWheelEventDeltaAxis1), 2)
     }
 
-    // MARK: - LaunchServices stays off main
-
-    /// An app's bundle id and the running list are LaunchServices reads, the
-    /// class of round trip that held main for seconds under memory pressure
-    /// (0.54.6). A launch is looked into only when an app is ticked or the
-    /// page is open, and the running list is read on the resolver's queue.
     func testLaunchServicesIsNotAskedOnMainWhenTheFeatureIsNotInUse() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("ReversedWheels.swift")
         let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))

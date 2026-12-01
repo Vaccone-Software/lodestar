@@ -2,24 +2,11 @@ import Foundation
 import LodestarCore
 import StoicProcess
 
-// The one-copy rule, with real processes. `copy` is a stand-in for a running
-// Lodestar: it takes over the way the app does on launch, says so on its
-// standard output a line at a time, and on SIGTERM shuts down the way the app
-// does (a pause for the windows it restores, the pid file removed if it is
-// still its own, exit 0). With `--lock` it is a build that holds the instance
-// lock (`SingleInstance`); without, it is an older build, which takes over by
-// the pid file alone, as every build before the lock did. `stranger` is an
-// unrelated process that writes down every signal it is sent. Both take their
-// files from the command line, never from the person's folders, and neither
-// writes the person's log.
-
 private func option(_ name: String, in arguments: [String]) -> String? {
     guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
     return arguments[index + 1]
 }
 
-/// One line, on its way out at once: the test reads these to know what the
-/// process has done.
 private func say(_ line: String) {
     print(line)
     fflush(stdout)
@@ -38,7 +25,6 @@ func runCopy(_ arguments: inout [String]) {
     let quitSeconds = option("--quit-seconds", in: arguments).flatMap(Double.init) ?? 0
     let maxSeconds = option("--max-seconds", in: arguments).flatMap(Double.init) ?? 60
     let me = ProcessInfo.processInfo.processIdentifier
-    // A probe that a failed test leaves behind ends itself.
     after(.seconds(maxSeconds), on: .global()) { exit(3) }
 
     say("BOOT \(me)")
@@ -50,9 +36,6 @@ func runCopy(_ arguments: inout [String]) {
         olderBuildTakeOver(pidFile: pidFile, selfPid: me, wait: waitSeconds)
     }
     if arguments.contains("--spawn-child") {
-        // A child that outlives this process, started the way the app starts
-        // its helpers (`DetachedProcess`): it must not keep the lock this
-        // process dies holding.
         let command = Command("/bin/sleep", ["300"], environment: Programs.environment,
                               output: .discard, errors: .discard, lifetime: .detached)
         let child: ChildProcess
@@ -65,8 +48,6 @@ func runCopy(_ arguments: inout [String]) {
         say("CHILD \(child.pid)")
     }
 
-    // The app installs its handler well after the takeover; a signal before
-    // it takes the default action, which is to end.
     signal(SIGTERM, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     source.setEventHandler {
@@ -124,9 +105,6 @@ func runStranger(_ arguments: inout [String]) {
     dispatchMain()
 }
 
-/// What every build before the lock did on launch, as it was: read the pid
-/// file, ask whatever process it names to quit, wait for it to go, write this
-/// pid. Kept here as the older build that the tests launch beside a newer one.
 private func olderBuildTakeOver(pidFile: URL, selfPid: Int32, wait: Double) {
     if let text = try? String(contentsOf: pidFile, encoding: .utf8),
        let oldPid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),

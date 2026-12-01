@@ -7,15 +7,10 @@ import StoicHTTP
 import StoicStore
 import Synchronization
 
-/// A model's files, pinned: the revision the accuracy fixture was recorded
-/// against, each file's size and hash. A download is these bytes or it is
-/// nothing — a model that changed upstream would be a different editor.
 struct EditorManifest: Equatable {
     struct File: Equatable {
         let path: String
         let size: Int64
-        /// Large files are checked by SHA-256, small ones by the git blob
-        /// hash Hugging Face serves as their name.
         let sha256: String?
         let gitSHA1: String?
 
@@ -32,7 +27,6 @@ struct EditorManifest: Equatable {
     let revision: String
     let files: [File]
     var total: Int64 { files.reduce(0) { $0 + $1.size } }
-    /// The folder the model lives in under the models root.
     var folder: String { repo.split(separator: "/").last.map(String.init) ?? repo }
 
     func url(for file: File) -> URL {
@@ -87,17 +81,6 @@ struct EditorManifest: Equatable {
             .init(path: "vocab.json", size: 6_722_759, gitSHA1: "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"),
         ])
 
-    /// The pinned file as a download is told to check it: its size, and
-    /// the SHA-256 or git blob hash it was recorded with.
-    ///
-    /// It also adopts what an earlier build left: the staging folder is that
-    /// build's, with each file part-way at its own name and no record of where
-    /// it came from. The downloader resumes a file only with a record, and
-    /// would remove those, so the gigabytes would be fetched again from
-    /// nothing. The manifest pins the URL, the size and the digest, which is
-    /// all the assurance there is: the bytes are believed, and the digest,
-    /// checked as the rest arrives, says whether the splice was right (a file
-    /// that fails it is fetched again from the start).
     func download(of file: File, in manifest: EditorManifest) throws(ContentDigest.Invalid) -> DownloadBundle.File {
         let digest: ContentDigest
         if let sha256 = file.sha256 {
@@ -109,8 +92,6 @@ struct EditorManifest: Equatable {
             .adoptingUnrecordedPartial()
     }
 
-    /// The whole model as one bundle, staged in `.<folder>.partial` beside
-    /// where it goes: model files are readable by every user, 0o644.
     func bundle(in root: URL, requiredFreeBytes: UInt64? = nil) throws(ContentDigest.Invalid) -> DownloadBundle {
         var parts: [DownloadBundle.File] = []
         for file in files { parts.append(try download(of: file, in: self)) }
@@ -120,14 +101,9 @@ struct EditorManifest: Equatable {
     }
 }
 
-/// What a download fetches: one of the editor's models or one of the
-/// draft's settling ears. One downloader serves both kinds, each with its
-/// own instance and folder.
 enum ModelID: Hashable {
     case editor(EditorEngine)
-    /// A settling ear, by its engine name (`EarEngines`).
     case ear(String)
-    /// The model dictation asks what was meant.
     case cleanup(CleanupModel)
 
     var name: String {
@@ -148,29 +124,16 @@ enum ModelID: Hashable {
 }
 
 extension EditorManifest {
-    /// An ear's pinned files, fetched the way the editor's are.
     init(_ ear: EarManifest) {
         self.init(repo: ear.repo, revision: ear.revision,
                   files: ear.files.map { File(path: $0.path, size: $0.size, sha256: $0.sha256) })
     }
 }
 
-/// Fetches a model's pinned files into Lodestar's models folder, in the
-/// background, after the editor is turned on and agreed to: Stoic's
-/// `Downloader`, with this file's words for what it is doing.
-///
-/// Resumable by byte range: a download cut off by sleep, a network change
-/// or a quit continues where it stopped, next launch included. Never over
-/// a metered connection or in Low Data Mode — twenty gigabytes on a phone's
-/// hotspot is not the hand's intent. Each file is checked against its
-/// pinned hash as it arrives, and the folder is swapped into place only
-/// when every one is whole, so a model folder that exists is a whole model.
-/// One model at a time; asking for another cancels the first and deletes
-/// its partial files.
 final class EditorDownload {
     enum State: Equatable {
         case idle
-        case waiting                         // for a connection that is not metered
+        case waiting
         case downloading(done: Int64, total: Int64)
         case verifying
         case failed(String)
@@ -179,10 +142,7 @@ final class EditorDownload {
 
     private(set) var state: State = .idle { didSet { if state != oldValue { changed() } } }
     private(set) var model: ModelID?
-    /// The editor model on its way, if that is what this one fetches.
     var engine: EditorEngine? { if case .editor(let engine)? = model { return engine } else { return nil } }
-    /// Main thread: the state moved (Settings redraws), and the model is
-    /// whole and in place.
     var changed: () -> Void = {}
     var finished: (EditorEngine) -> Void = { _ in }
     var finishedEar: (String) -> Void = { _ in }
@@ -194,13 +154,8 @@ final class EditorDownload {
     private let downloader: Downloader
     private let spaceMargin: UInt64
     private let waitingGrace: Duration
-    /// How the download's reports reach the main thread, where the state
-    /// changes: the main queue, but for a test that holds them.
     private let onMain: (@escaping @Sendable () -> Void) -> Void
 
-    /// Which fetch is current: bumped by fetch and cancel on the main
-    /// thread, read by the download, so a late report from a cancelled
-    /// fetch changes nothing.
     private let lock = NSLock()
     private var _generation = 0
     private var generation: Int {
@@ -208,25 +163,9 @@ final class EditorDownload {
         set { lock.withLock { _generation = newValue } }
     }
 
-    /// Main thread: the download going now, and the end of the line of
-    /// everything started (a fetch, or the clearing a cancel asks for), so
-    /// that one never begins before the one it replaced has let go of the
-    /// files.
     private var running: Task<Void, Never>?
     private var line: Task<Void, Never>?
 
-    /// - Parameters:
-    ///   - transport: The network; the app's own session by default
-    ///     (`sessionConfiguration`), a script in tests.
-    ///   - fileSystem: Where the files go. Model files are 0o644.
-    ///   - policy: Retries, verification and progress. `retryPolicy`'s by default.
-    ///   - spaceMargin: Room to leave on the volume beyond what is left to fetch.
-    ///   - waitingGrace: How long a request may wait for its answer before
-    ///     Settings says it is waiting for a connection: a request is always
-    ///     "waiting" for the first moments, and that is not worth saying.
-    ///   - onMain: Runs a block on the main thread. A test holds the blocks,
-    ///     to have a report in flight when the fetch it came from is
-    ///     cancelled or replaced.
     init(root: URL = EditorModels.root,
          transport: (any HTTPTransport)? = nil,
          fileSystem: any FileSystem = PosixFileSystem(newFileMode: 0o644, newDirectoryMode: 0o755),
@@ -241,25 +180,14 @@ final class EditorDownload {
         self.fileSystem = fileSystem
         self.spaceMargin = spaceMargin
         self.waitingGrace = waitingGrace
-        // One try for each request: the downloader is the retry layer. The
-        // wait for an answer is the minute the session always allowed.
         var clientPolicy = HTTPPolicy.singleAttempt
         clientPolicy.attemptTimeout = .seconds(60)
         let client = HTTPClient(base: URL(string: "https://huggingface.co")!, policy: clientPolicy,
                                 transport: transport ?? URLSessionTransport(configuration: Self.sessionConfiguration()),
                                 label: "model-download")
-        // No operation: a download declared as a `.long` operation without a
-        // deadline gets design/22's safety net (90 s at user-initiated), and
-        // this one is a person's agreed twenty gigabytes. Without one it
-        // runs under the caller's deadline alone, and the caller sets none:
-        // what ends it is the fetch finishing, a failure that cannot improve,
-        // or the person turning the editor off.
         downloader = Downloader(client: client, fileSystem: fileSystem, policy: policy, label: "model-download")
     }
 
-    /// Never over a metered connection or in Low Data Mode, never cached,
-    /// waiting for the network rather than failing without one, and a
-    /// minute of silence is a cut.
     static func sessionConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.default
         configuration.waitsForConnectivity = true
@@ -271,28 +199,13 @@ final class EditorDownload {
         return configuration
     }
 
-    /// How long a failed fetch waits before it resumes: ten seconds, then
-    /// sixty, then the five-minute ceiling. Equal jitter (half to all of
-    /// each wait), so a fleet of Macs cut off together by the same outage
-    /// does not come back to Hugging Face in the same second. Unbounded on
-    /// purpose, and started over whenever bytes arrive: the person turned
-    /// the editor on and agreed to the download, the fetch resumes by byte
-    /// range, and a Mac that is offline for a day should still finish it
-    /// when the network returns while the app runs. What cannot get better
-    /// by waiting stops instead: the downloader does not retry a client
-    /// error but 408 and 429.
     static let defaultRetrySchedule = Schedule
         .exponential(base: .seconds(10), factor: 6)
         .capped(at: .seconds(300))
         .jittered(.equal)
 
-    /// The downloader's numbers: its own, but for the schedule above. One
-    /// fetch again after a digest that does not match, progress every half
-    /// second.
     static var retryPolicy: DownloadPolicy { DownloadPolicy(schedule: defaultRetrySchedule) }
 
-    /// What Settings says while a model is on its way, or nil when there
-    /// is nothing to say.
     var status: String? {
         guard let model else { return nil }
         let name = model.name
@@ -310,8 +223,6 @@ final class EditorDownload {
         root.appendingPathComponent(".\(manifest.folder).partial", isDirectory: true)
     }
 
-    /// Fetch this engine's model, unless it is already on its way. Asked
-    /// again after a failure, it resumes from what it has. Main thread.
     func fetch(_ engine: EditorEngine) { fetch(.editor(engine)) }
 
     func fetch(_ wanted: ModelID) {
@@ -334,8 +245,6 @@ final class EditorDownload {
 
     private var isFailed: Bool { if case .failed = state { return true } else { return false } }
 
-    /// Stop. What was half fetched is deleted, unless it is kept to resume
-    /// later — the editor turned off, not another model chosen. Main thread.
     func cancel(keepingPartial: Bool = false) {
         generation += 1
         let fetching = model
@@ -354,8 +263,6 @@ final class EditorDownload {
         }
     }
 
-    // MARK: - The work
-
     private func post(_ state: State, generation: Int) {
         onMain { [weak self] in
             guard let self, self.generation == generation else { return }
@@ -372,7 +279,6 @@ final class EditorDownload {
 
     private func fetch(_ manifest: EditorManifest, generation: Int) async {
         guard generation == self.generation else { return }
-        // Already whole: nothing to fetch.
         let final = root.appendingPathComponent(manifest.folder, isDirectory: true)
         if manifest.files.allSatisfy({ Self.size(of: final.appendingPathComponent($0.path)) == $0.size }) {
             post(.ready, generation: generation)
@@ -380,8 +286,6 @@ final class EditorDownload {
         }
         let staging = self.staging(manifest)
         EditorModels.excludeFromBackup(root)
-        // Room for what is left, and two gigabytes besides: a full disk
-        // breaks more than the editor.
         let have = manifest.files.reduce(Int64(0)) { sum, file in
             let path = staging.appendingPathComponent(file.path)
             return sum + min(file.size, max(Self.size(of: path), Self.size(of: path.appendingPathExtension("partial"))))
@@ -400,7 +304,6 @@ final class EditorDownload {
             Log.info("editor", ["downloaded": manifest.folder, "bytes": manifest.total, "durable": result.isDurable])
             post(.ready, generation: generation)
         } catch is CancellationError {
-            // Stopped by a newer fetch or a cancel, which say what is next.
             progress.end()
         } catch {
             progress.end()
@@ -410,7 +313,6 @@ final class EditorDownload {
         }
     }
 
-    /// What Settings says when a fetch ends without a model.
     static func words(for error: any Error, placing: Bool) -> String {
         if placing { return "could not be put in place" }
         guard let error = error as? DownloadError else { return "could not be downloaded" }
@@ -435,30 +337,20 @@ final class EditorDownload {
     }
 }
 
-// MARK: - Reports
-
-/// The download's phase as the last report said it, for the failure that
-/// ends it: a swap that failed is not a failed download.
 private final class Phase: Sendable {
     private let phase = Mutex(DownloadProgress.Phase.waiting)
     func set(_ new: DownloadProgress.Phase) { phase.withLock { $0 = new } }
     var value: DownloadProgress.Phase { phase.withLock { $0 } }
 }
 
-/// What the downloader's reports and events become in the editor's state,
-/// on the downloading task, handed to the main thread by `post`.
 // stoic:allow(unchecked-sendable): `model` (weak) and `manifest` are set once in `init` and only read; off the main thread the only things done through `model` are `post`, which hands the state to `onMain`, and a read of `waitingGrace`, a `let`; `retrying`, `sequence` and `ended` are touched only under `lock`
 private final class Progress: @unchecked Sendable {
     private weak var model: EditorDownload?
     private let manifest: EditorManifest
     let generation: Int
     private let lock = NSLock()
-    /// The retry the downloader is waiting out, if any: said instead of
-    /// "waiting" until bytes arrive.
     private var retrying: String?
-    /// Counts reports, so a wait that has been answered since is not said.
     private var sequence = 0
-    /// Set when the fetch ends, so no wait is said after it.
     private var ended = false
 
     init(model: EditorDownload, manifest: EditorManifest, generation: Int) {
@@ -488,9 +380,6 @@ private final class Progress: @unchecked Sendable {
         }
     }
 
-    /// The downloader is about to wait out a failure: what Settings has
-    /// always said of it. Events are the downloader's own account of it, the
-    /// status or error that ended the request.
     func observe(_ event: Event) {
         guard event.name == "download.retry", case .string(let reason)? = event["reason"] else { return }
         let words: String
@@ -513,9 +402,6 @@ private final class Progress: @unchecked Sendable {
 
     func isCurrent(_ number: Int) -> Bool { lock.withLock { !ended && sequence == number && retrying == nil } }
 
-    /// The fetch is over, however it ended: a grace still running says
-    /// nothing, since what the fetch said last (ready, failed) is the answer
-    /// and "waiting" no longer is. Called before that answer is posted.
     func end() { lock.withLock { ended = true } }
 }
 
@@ -524,12 +410,6 @@ extension EditorDownload {
 
     fileprivate var grace: Duration { waitingGrace }
 
-    /// "Waiting for a connection", once a request has waited past the grace
-    /// with nothing newer said. Judged on the main thread, where the state is
-    /// changed, so that a report or a retry that came while the grace ran
-    /// cannot be written over; and for the fetch the report is from, not the
-    /// one now current, so a report that comes late from a cancelled fetch
-    /// does not pass for a new one.
     fileprivate func applyWaiting(number: Int, from progress: Progress) {
         let generation = progress.generation
         onMain { [weak self] in
@@ -539,7 +419,6 @@ extension EditorDownload {
     }
 }
 
-/// Events pass through, and the editor reads the ones it words.
 private struct Tee: Instrumentation {
     let base: any Instrumentation
     let observe: @Sendable (Event) -> Void

@@ -1,12 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// Where a key sits on one keyboard, declared, and what that declaration
-/// is allowed to touch: the finger column, and nothing the windows read.
 final class FingerMapTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// A press the way the tap names it from a keycode.
     private func press(code: Int64, at seconds: Double = 0, hold: Double? = 0.1) -> KeyPress {
         let modifier = Keys.modifier(for: code)
         return KeyPress(down: start.addingTimeInterval(seconds), hold: hold,
@@ -15,8 +12,6 @@ final class FingerMapTests: XCTestCase {
                         finger: Keys.finger(for: code),
                         modifiers: modifier ?? [])
     }
-
-    // MARK: - The words
 
     func testAPlacementReadsAsSideAndFinger() {
         let placed = FingerMap.Placement(.right, .thumb)
@@ -35,10 +30,6 @@ final class FingerMapTests: XCTestCase {
         }
     }
 
-    // MARK: - The keys the record can name
-
-    /// The two ways in agree: the keycode at the tap and the stored
-    /// press name the same key, for every key the map covers.
     func testASpecialKeyIsNamedTheSameFromTheKeycodeAndFromTheRow() {
         for key in Keys.SpecialKey.allCases {
             XCTAssertEqual(Keys.SpecialKey(keycode: key.keycode), key)
@@ -56,8 +47,6 @@ final class FingerMapTests: XCTestCase {
         XCTAssertNil(Keys.SpecialKey(keycode: 123), "arrows are not placed")
     }
 
-    /// The convention the map deviates from, read from the same tables
-    /// the tap reads, so the two can never disagree.
     func testTheStandardPlacementIsTheConventions() {
         XCTAssertEqual(Keys.SpecialKey.enter.standard, FingerMap.Placement(.right, .pinky))
         XCTAssertEqual(Keys.SpecialKey.backspace.standard, FingerMap.Placement(.right, .pinky))
@@ -75,10 +64,6 @@ final class FingerMapTests: XCTestCase {
         }
     }
 
-    // MARK: - What the map touches
-
-    /// A split board's enter is under the right thumb: the finger moves,
-    /// the hand column — the windows' class — stays exactly as it was.
     func testTheMapMovesTheFingerAndNeverTheHand() {
         let map = FingerMap(["kb": [.enter: FingerMap.Placement(.right, .thumb),
                                     .leftCommand: FingerMap.Placement(.either, .thumb),
@@ -129,8 +114,6 @@ final class FingerMapTests: XCTestCase {
         XCTAssertTrue(FingerMap(["kb": [:]]).isEmpty, "a board with nothing declared declares nothing")
     }
 
-    /// The fingerprint joins the era's: the same declaration in any
-    /// order is the same era, and nothing declared adds nothing.
     func testTheFingerprintIsOrderFreeAndEmptyWhenNothingIsDeclared() {
         XCTAssertEqual(FingerMap().fingerprint, "")
         XCTAssertEqual(FingerMap(["kb": [:]]).fingerprint, "")
@@ -147,10 +130,6 @@ final class FingerMapTests: XCTestCase {
         XCTAssertNotEqual(c.fingerprint, a.fingerprint)
     }
 
-    // MARK: - The windows are not moved
-
-    /// The doctrine test: a window fed relabeled presses puts enter in
-    /// the thumb bin and reports the sides and the pairs identically.
     func testAWindowKeepsItsSidesAndPairsUnderTheMap() {
         let map = FingerMap(["kb": [.enter: FingerMap.Placement(.right, .thumb),
                                     .space: FingerMap.Placement(.right, .thumb),
@@ -178,8 +157,6 @@ final class FingerMapTests: XCTestCase {
         XCTAssertEqual(mapped.fingers?[thumb], (plain.fingers?[thumb] ?? 0) + 3,
                        "two enters and a shift moved to the thumb")
     }
-
-    // MARK: - The file
 
     private func build(_ json: String) throws -> (Config, [String]) {
         var problems: [String] = []

@@ -15,8 +15,6 @@ final class ControlVerbTests: XCTestCase {
         return nil
     }
 
-    /// A file and the names to lean toward, each `--name` one term however
-    /// many words it holds, in any order around the file.
     func testTranscribeTakesAFileAndItsNames() {
         XCTAssertEqual(verb("transcribe", "/tmp/a.wav"), .transcribe(path: "/tmp/a.wav", names: []))
         XCTAssertEqual(verb("transcribe", "--name", "PrivateLink Setup Plan", "/tmp/a.wav", "--name", "tsnet, Go"),
@@ -35,7 +33,6 @@ final class ControlVerbTests: XCTestCase {
                        .go(query: ["Proton", "Mail"], beside: false))
     }
 
-    /// A shell does not enforce flag order and neither should this.
     func testBesideIsPositionIndependent() {
         XCTAssertEqual(verb("go", "g", "--beside"), .go(query: ["g"], beside: true))
         XCTAssertEqual(verb("go", "--beside", "g"), .go(query: ["g"], beside: true))
@@ -74,7 +71,6 @@ final class ControlVerbTests: XCTestCase {
         XCTAssertEqual(verb("layout", "index", "3"), .layout(.index(3)))
     }
 
-    /// The socket may name exactly the addresses a hand may name.
     func testIndexIsBoundedToTheKeysThatExist() {
         XCTAssertNotNil(failure("layout", "index", "0"))
         XCTAssertNotNil(failure("layout", "index", "10"))
@@ -118,7 +114,6 @@ final class ControlVerbTests: XCTestCase {
 }
 
 final class ReviseDoorVerbTests: XCTestCase {
-    /// lode ⇧. is the revise door; scripts written when it was "edit" still work.
     func testTheReviseDoorAnswersToItsNameAndItsOldOne() {
         for word in ["revise", "edit"] {
             guard case .success(let verb) = ControlParse.parse(["draft", word]) else { return XCTFail(word) }

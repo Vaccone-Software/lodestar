@@ -1,19 +1,5 @@
 #!/bin/bash
-# scripts/test.sh's own rules, checked without building or running a test:
-# the results file, the quarantine, and the guarantees it already made
-# (executed equals listed, a shard that runs nothing fails, an unlisted skip
-# fails, a stopped shard is a hang, a failed run's shards replay).
-#
-# test.sh is run for real, in a scratch copy of the tree, with a fake `swift`
-# and `xcrun xctest` first on PATH: the fake build succeeds, the fake list is
-# scripts/test-sh-fixtures/tests.txt, and each fake shard prints the fixture
-# log it was given and exits with the status it was given. The fixture logs
-# are xctest's own lines (the failure, the skip and the interleaved output
-# are from a real CI shard); died.log is a shard stopped inside a test.
-#
-#   scripts/test-sh-selftest.sh
-#
-# Exit status: 0 when every check holds. CI runs it before the build.
+# scripts/test-sh-selftest.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 fix="$here/test-sh-fixtures"
@@ -21,14 +7,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 broken=0
 
-# Dates the quarantine rules are checked against, as the script sees them.
 day() { python3 -c "import datetime,sys; print(datetime.date.today() + datetime.timedelta(days=int(sys.argv[1])))" "$1"; }
 
-# A scratch tree to run test.sh in: its scripts, an allowlist that allows the
-# one skip in failing.log, the shipped quarantine file's header (no entries),
-# and the fake toolchain. `fresh <name>` leaves $root with a clean run: an app
-# shard and the core shard, both passing, and a list of exactly their tests.
-# Every case then changes one thing, so a run that fails fails for that.
 fresh() {
     root="$work/$1"
     mkdir -p "$root/scripts" "$root/Tests" "$root/fake/bin/LodestarAppTests.xctest" "$root/fake/bin/LodestarCoreTests.xctest" \
@@ -44,9 +24,6 @@ case "$1 $2" in
     "test list") cat "$FAKE/tests.txt";;
 esac
 SH
-    # The shard is told apart by the classes it was given, which the plan's
-    # lists hold; it prints its fixture and exits as it was told. A shard
-    # with a .hang file prints and then never moves again.
     cat > "$root/fake/xbin/xcrun" <<'SH'
 #!/bin/bash
 while [ $# -gt 0 ]; do [ "$1" = -XCTest ] && list=$2; shift; done
@@ -63,16 +40,13 @@ SH
     listing "AbandonmentTests|RetirementTests"
 }
 
-# The app shard becomes the one that fails: two failing tests and a skip.
 failing_app() {
     shard app0 "LodestarAppTests.MainThreadWatchdogTests" failing.log "${1:-1}"
     listing "AbandonmentTests|MainThreadWatchdogTests"
 }
 
-# listing <regex>: the fake test list is the fixture's lines that match.
 listing() { grep -E "$1" "$fix/tests.txt" > "$root/fake/tests.txt"; }
 
-# shard <name> <classes> <fixture log> [exit status]
 shard() {
     echo -n "$2" > "$root/fake/plan/$1.list"
     cp "$fix/$3" "$root/fake/$1.log"
@@ -88,7 +62,6 @@ run() {
     status=$?
 }
 
-# expect <what> <exit status wanted> [pattern in the output]...
 expect() {
     local what=$1 want=$2 bad=""
     shift 2

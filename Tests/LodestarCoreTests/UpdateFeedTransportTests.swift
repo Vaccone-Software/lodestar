@@ -4,12 +4,6 @@ import StoicHTTP
 import XCTest
 @testable import LodestarCore
 
-/// The feed through the real transport, `URLSessionTransport` on the session
-/// `UpdateFeed` makes, with a stub where the network would be: what the
-/// scripted transport cannot say, that the headers, the declared length and
-/// the bytes of a real `URLSession` reach the client as it reads them. Every
-/// case here ends at once (a final answer or a refusal), so none waits on a
-/// clock.
 final class UpdateFeedTransportTests: XCTestCase {
     private final class Stub: URLProtocol {
         struct Reply {
@@ -18,7 +12,6 @@ final class UpdateFeedTransportTests: XCTestCase {
             var body = Data()
         }
 
-        /// By host, so that tests that run together never meet each other's.
         nonisolated(unsafe) static var replies: [String: Reply] = [:]
         nonisolated(unsafe) static var requests: [URLRequest] = []
         static let lock = NSLock()
@@ -48,8 +41,6 @@ final class UpdateFeedTransportTests: XCTestCase {
         configuration.protocolClasses = [Stub.self]
         let client = UpdateFeed.client(transport: URLSessionTransport(configuration: configuration))
         let url = URL(string: "https://\(host)/api/stable")!
-        // A registry and budgets of their own, on the real clock: no other
-        // test's breaker can be open here.
         return await withAmbient({ $0.backends = BackendRegistry(); $0.budgets = RetryBudgets() }) {
             do {
                 let data = try await withUrgency(urgency) { try await UpdateFeed.data(from: url, client: client) }
@@ -107,8 +98,6 @@ final class UpdateFeedTransportTests: XCTestCase {
         let none = await answer(.init(status: 429))
         XCTAssertEqual(none.problem, "HTTP 429, GitHub's rate limit")
         XCTAssertEqual(sent(to: none.host).count, 1)
-        // Named, and longer than the menu item will wait: given up on at
-        // once, saying what it was told (the header crossed the transport).
         let told = await answer(.init(status: 429, headers: ["Retry-After": "120"]))
         XCTAssertNil(told.data)
         XCTAssertTrue(told.problem?.contains("retry after 120.0 seconds") == true, told.problem ?? "nil")

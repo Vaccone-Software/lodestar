@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What the foot of the draft says about the microphone, in what order, and
-/// where the hand can go when the answer is no.
 final class DraftFootTests: XCTestCase {
     private func note(_ speech: SpeechState?, replacing: Bool = false, silent: Bool = false,
                       input: String? = "Cypress") -> String {
@@ -11,8 +9,6 @@ final class DraftFootTests: XCTestCase {
                                        micOn: true, silent: silent, retrying: false,
                                        destination: nil, replacing: replacing))
     }
-
-    // MARK: - Priority
 
     func testAFaultInTheMicrophoneOutranksTheReplacesHint() {
         XCTAssertEqual(note(.failed("the microphone could not start"), replacing: true),
@@ -37,8 +33,6 @@ final class DraftFootTests: XCTestCase {
             XCTAssertFalse(note(state).contains("macOS"), "\(state)")
         }
     }
-
-    // MARK: - A denied microphone
 
     private func deniedStage(granted: Bool) -> (Stage, () -> [URL]) {
         let stage = Stage()

@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The updater refuses a build this Mac cannot run, from the bundle's own
-/// architectures and minimum macOS.
 final class UpdaterCompatibilityTests: XCTestCase {
     private let sonoma = OperatingSystemVersion(majorVersion: 14, minorVersion: 5, patchVersion: 0)
     private let ventura = OperatingSystemVersion(majorVersion: 13, minorVersion: 6, patchVersion: 0)

@@ -3,22 +3,10 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A screen of click hints, the dense case the key contract puts on trial
-/// (design/10-key.md, Open): a page of links, buttons and list rows, every
-/// target wearing its two-letter hint, laid over as the door lays them.
-///
-/// The page under the hints is a stand-in for any busy web page: a nav bar,
-/// a sidebar of links, tabs and filters, a list of rows with a title and an
-/// author each, a rail of settings. Targets are the frames a page's links
-/// really have (a text link is its text, a button its box, a sidebar row its
-/// whole row), and the hints are the door's own: `SelectOverlay.compose` places
-/// them, pinned at each target's top-left corner, with labels from
-/// `HintLabels` on the home row. A hint is one key with its letters set tight.
 final class MockPage: NSView {
     override var isFlipped: Bool { true }
 
     let night: Bool
-    /// What a hand can press, in the page's own coordinates (top left origin).
     private(set) var targets: [CGRect] = []
 
     private var ground: NSColor { night ? NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1) : .white }
@@ -39,8 +27,6 @@ final class MockPage: NSView {
 
     private func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: size, weight: weight) }
 
-    /// One drawing pass records the targets and draws the page; `drawing` off
-    /// only records.
     private var drawing = false
 
     private func layoutTargets() {
@@ -58,7 +44,6 @@ final class MockPage: NSView {
         if drawing {
             ground.setFill(); bounds.fill()
         }
-        // Nav bar.
         if drawing {
             panel.setFill(); NSRect(x: 0, y: 0, width: width, height: 56).fill()
             rule.setFill(); NSRect(x: 0, y: 56, width: width, height: 1).fill()
@@ -73,7 +58,6 @@ final class MockPage: NSView {
         _ = item("Sign in", at: NSPoint(x: 996, y: 18), size: 14, color: text, target: true)
         button(NSRect(x: 1084, y: 11, width: 96, height: 34), "Sign up", filled: true)
 
-        // Sidebar.
         let side = ["Overview", "Issues", "Pull requests", "Actions", "Projects", "Wiki", "Security", "Insights", "Settings", "Releases"]
         for (index, name) in side.enumerated() {
             let row = NSRect(x: 16, y: 84 + CGFloat(index) * 36, width: 200, height: 32)
@@ -89,7 +73,6 @@ final class MockPage: NSView {
             record(row)
         }
 
-        // Header, tabs, filters.
         _ = item("Pull requests", at: NSPoint(x: 256, y: 88), size: 24, color: text, weight: .semibold)
         button(NSRect(x: 1020, y: 84, width: 180, height: 36), "New pull request", filled: true)
         let open = tab("Open  12", at: NSPoint(x: 256, y: 144), selected: true)
@@ -102,7 +85,6 @@ final class MockPage: NSView {
         }
         if drawing { rule.setFill(); NSRect(x: 256, y: 182, width: 744, height: 1).fill() }
 
-        // The list: a title and an author a row, a label on some.
         let rows: [(String, String, String?)] = [
             ("Fix the retry loop when the queue drains", "#412 opened 2 days ago by mara", "bug"),
             ("Add pagination to the activity feed", "#409 opened 3 days ago by joel", nil),
@@ -137,7 +119,6 @@ final class MockPage: NSView {
             if drawing { rule.setFill(); NSRect(x: 256, y: y + 52, width: 744, height: 1).fill() }
         }
 
-        // The rail.
         for (index, name) in ["Assignees", "Labels", "Projects", "Milestone"].enumerated() {
             let y = 200 + CGFloat(index) * 64
             let row = NSRect(x: 1032, y: y, width: 220, height: 28)
@@ -149,15 +130,12 @@ final class MockPage: NSView {
         }
     }
 
-    // MARK: pieces
-
     private func measure(_ string: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular) -> CGFloat {
         ceil((string as NSString).size(withAttributes: [.font: font(size, weight)]).width)
     }
 
     private func record(_ rect: CGRect) { if !drawing { targets.append(rect) } }
 
-    /// Text at a point; a link when `target`, whose frame is its text.
     @discardableResult
     private func item(_ string: String, at point: NSPoint, size: CGFloat, color: NSColor,
                       weight: NSFont.Weight = .regular, target: Bool = false) -> NSRect {
@@ -209,15 +187,11 @@ final class MockPage: NSView {
 enum GalleryHints {
     static let size = NSSize(width: 1280, height: 760)
 
-    /// The door's own labels, on the home row, in reading order.
     static func labels(_ count: Int) -> [String] { HintLabels.labels(count: count, alphabet: HintLabels.homeRow) }
 
-    /// The page with its hints. `typed` is what the hand has typed of them:
-    /// only the hints it can still complete stand, their letters so far quiet.
     static func screen(night: Bool, typed: String) -> (NSView, [AnyObject]) {
         let page = MockPage(size: size, night: night)
         let rects = page.targets
-        // Reading order: top to bottom, then left to right, in bands of a line.
         let ordered = rects.enumerated().sorted {
             let a = $0.element, b = $1.element
             if abs(a.minY - b.minY) > 10 { return a.minY < b.minY }

@@ -3,13 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A second letter struck before the editor has read the field again.
-/// The real editor's marks keep their pre-fix ranges until its next beat,
-/// so a fix that changed the text's length ("alot" to "a lot", "dont" to
-/// "don't", a doubled word removed) left every later mark one or more
-/// characters off, and the next pick failed with "The text changed". The
-/// fake here holds a real text and refuses a fix whose words are not where
-/// the mark says, as `EditorAX.replace` does.
 final class EditorLensStaleRangeTests: XCTestCase {
     private final class TextLens: EditorLens {
         var enabled = true
@@ -17,7 +10,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
         var lensMarks: [EditorController.Mark]
         var refused: [EditorIssue] = []
         var applied: [EditorIssue] = []
-        /// A fix that reports later, as one that waits on the app does.
         var deferred = false
         var waiting: [() -> Void] = []
 
@@ -41,7 +33,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
             }
             text = (text as NSString).replacingCharacters(in: issue.range, with: issue.replacement)
             applied.append(issue)
-            // The marks are not read again until a beat: they stay as they were.
             if deferred { waiting.append { completion(true) } } else { completion(true) }
         }
         func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
@@ -95,8 +86,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
                        "a fix of the same length moves nothing")
     }
 
-    /// Three length-changing fixes struck one after another with no beat
-    /// between: each lands where its words are.
     func testASecondLetterStruckAtOnceLandsAfterALengthChangingFix() throws {
         let lens = TextLens("I alot dont recieve it", [("alot", "a lot"), ("dont", "don't"), ("recieve", "receive")])
         let stage = stage(lens)
@@ -110,11 +99,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
         }
     }
 
-    /// A hand that reads each tag before it strikes: the lens letters
-    /// again after every pick, before the editor's beat has read the field,
-    /// and the marks it letters are still where the fixes moved them. On CI
-    /// at c751173 a loaded runner took longer than that relabel between
-    /// presses and the third fix met a stale range.
     func testALetterStruckAfterThePauseLandsBeforeTheEditorReadsAgain() throws {
         let lens = TextLens("I alot dont recieve it", [("alot", "a lot"), ("dont", "don't"), ("recieve", "receive")])
         let stage = stage(lens)
@@ -142,7 +126,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
         }
     }
 
-    /// A doubled word removed pulls the rest back.
     func testADoubledWordRemovedPullsTheNextMarkBack() {
         let text = "this this is recieve"
         let doubled = EditorController.Mark(
@@ -160,9 +143,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
         }
     }
 
-    /// What was answered is remembered by the words the editor knows it
-    /// by, so the look after the fix, which still holds the stale mark,
-    /// does not letter it again.
     func testAMovedMarkAnsweredIsNeverLetteredAgain() {
         let lens = TextLens("I alot dont recieve it", [("alot", "a lot"), ("dont", "don't"), ("recieve", "receive")])
         let stage = stage(lens)
@@ -177,10 +157,6 @@ final class EditorLensStaleRangeTests: XCTestCase {
     }
 }
 
-/// The last fix of an app that takes typing lands over a beat: the word
-/// stands selected until it has, and a key struck inside it must neither
-/// reach the app and replace the word nor be lost. What the hand types
-/// meanwhile is kept and put into the field, in order, after the fix.
 final class EditorFixSettlingTests: XCTestCase {
     private func stand(_ stage: Stage) {
         stage.model.stand(WindowModel.Window(
@@ -205,7 +181,6 @@ final class EditorFixSettlingTests: XCTestCase {
         func learn(_ mark: EditorController.Mark) {}
     }
 
-    /// What reached the app, and whether the fix had landed when it did.
     private final class App {
         var log: [(keys: [SelectController.HeldKey], paced: Bool)] = []
         var landedBefore: [Bool] = []
@@ -250,9 +225,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// Keys typed while the fix lands arrive in the app in order, after
-    /// the fixed word: characters (shift capitalizing), a space, a ⌫ and a
-    /// ⏎, none lost.
     func testKeysTypedWhileTheFixLandsArriveInOrder() throws {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
@@ -273,7 +245,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// The hand typed on, and the lens is over: the next ⌫ is the hand's.
     func testTheLensEndsOnceWhatWasTypedIsIn() throws {
         let (stage, lens, _) = rig(marks: 1)
         try withExtendedLifetime(lens) {
@@ -286,8 +257,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// Nothing typed: the lens stands while the fix lands, offering
-    /// nothing, and ends the moment it has. The next ⌫ is the app's.
     func testNothingTypedEndsTheLensOnceTheFixLands() throws {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
@@ -302,8 +271,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// A ⌘ key is not typing: the hold ends, what was typed goes in first,
-    /// and the key passes through after it.
     func testACommandKeyEndsTheHoldAndPassesAfterTheReplay() throws {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
@@ -354,8 +321,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// ⏎ with nothing typed: the lens stands while the fixes land, then
-    /// ends, and a second ⏎ is the app's (it sends the message).
     func testFixAllEndsTheLensOnceTheFixesLand() {
         let (stage, lens, _) = rig(marks: 2)
         withExtendedLifetime(lens) {
@@ -368,8 +333,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// Too many keys for the hold to keep: the one past the cap ends it,
-    /// and everything kept goes in before it.
     func testTheHoldIsCappedAndNothingPastItIsLost() throws {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
@@ -382,8 +345,6 @@ final class EditorFixSettlingTests: XCTestCase {
         }
     }
 
-    /// A fix that never reports: after the limit the hold lifts, and what
-    /// was typed is put in all the same.
     func testTheLimitLiftReplaysToo() throws {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {

@@ -4,12 +4,7 @@ import Stoic
 import XCTest
 @testable import lodestar
 
-/// The draft's off-main-thread work runs inside Stoic's ambient context,
-/// the clock, the events and the task ledger the app binds at launch, so
-/// what it records reaches Lodestar's log. A detached task starts without
-/// it: the work still ran, and said nothing anywhere.
 final class DraftAmbientTests: XCTestCase {
-    /// An ear that says which ambient context its work ran in.
     private final class TaggedEar: SettlingEar, @unchecked Sendable {
         let name = "tagged"
         let isLoaded = true
@@ -42,8 +37,6 @@ final class DraftAmbientTests: XCTestCase {
             stage.pump(until: { !ear.tags.isEmpty })
         }
         XCTAssertEqual(ear.tags, [Self.tag], "the ear heard in the context the draft was driven in, not a bare one")
-        // The priority a detached task had, not the main thread's: the ear
-        // does not outrank the hand it is heard beside.
         XCTAssertEqual(ear.priorities, [.medium])
     }
 

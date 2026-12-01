@@ -5,8 +5,6 @@ import StoicProcess
 import StoicTesting
 import XCTest
 
-/// The one way Lodestar runs another program, from a thread that cannot
-/// await (a dispatch queue, the launch path).
 final class ProgramsTests: XCTestCase {
     func testARunReturnsWhatTheProgramPrintedAndHowItEnded() throws {
         let command = Command("/bin/sh", ["-c", "echo hello; exit 3"], environment: Programs.environment)
@@ -30,8 +28,6 @@ final class ProgramsTests: XCTestCase {
         XCTAssertLessThan(began.duration(to: .now), .seconds(5), "returned at the deadline, not when sleep ended")
     }
 
-    /// Run from a dispatch queue, which carries no Stoic context, the events
-    /// go to the context named.
     func testEventsGoToTheContextNamed() {
         let events = RecordingInstrumentation()
         var ambient = Ambient.current
@@ -46,8 +42,6 @@ final class ProgramsTests: XCTestCase {
         XCTAssertEqual(events.events(named: "process.exited").first?.label, "named", "events: \(events.names)")
     }
 
-    /// The code names come from git; outside a repository there are none,
-    /// and git's complaint is not taken for a name.
     func testGitOutsideARepositoryGivesNothing() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("not-a-repo-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

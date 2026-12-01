@@ -2,20 +2,12 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// What the draft does between ⏎ or esc and the text reaching its place:
-/// the door keys wait with the keyboard, the words the recognizer still
-/// owes land in the draft they were said into, ⏎ keeps what esc would,
-/// and a quit does not take back what esc promised.
 final class DraftEndingScenarioTests: XCTestCase {
-    /// The Standard style, where esc ends the draft rather than leaving
-    /// insert mode.
     private func standard() -> Stage {
         let stage = Stage()
         stage.draft.editingStyle = .standard
         return stage
     }
-
-    // MARK: - Door keys during the wait
 
     func testADoorKeyWhileReturnWaitsNeverStartsTheMicrophone() {
         let stage = Stage()
@@ -47,9 +39,6 @@ final class DraftEndingScenarioTests: XCTestCase {
                       "words said into a committed draft land in it: \(stage.pasteboard)")
     }
 
-    /// A stop that never completes, and no second ⏎: the stopping stage's
-    /// own wait lands what the draft has, ghost included, at its bound and
-    /// not before, and the late completion lands nothing twice.
     func testAStopThatNeverCompletesLandsAtItsBound() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -66,10 +55,6 @@ final class DraftEndingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"], "landed once")
     }
 
-    // MARK: - ⏎ keeps what esc keeps
-
-    /// A ghost stands while the session is not listening: the input was
-    /// changed and the new one has not said it listens yet.
     private func ghostBetweenSessions() -> Stage {
         let stage = standard()
         stage.speech.settlesOnStop = false
@@ -92,8 +77,6 @@ final class DraftEndingScenarioTests: XCTestCase {
         XCTAssertEqual(landed.pasteboard, ["sent so far and these."], "⏎ lands the words esc would keep, its last sentence ended")
         XCTAssertEqual(landed.speech.openSessions, 0)
     }
-
-    // MARK: - A quit while esc waits
 
     func testAQuitWhileEscWaitsKeepsTheText() {
         let stage = standard()

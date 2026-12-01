@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Keep opens on ⇧⌘V with the hand still on its keys. A modifier still
-/// down from that gesture is not a choice made over the cards: they are
-/// drawn, and act, as if it were not held, until it has been let go and
-/// pressed again.
 final class KeepCarriedModifierTests: XCTestCase {
     private func opened(_ flags: CGEventFlags = [.maskShift, .maskCommand]) -> Stage {
         let stage = Stage()
@@ -22,7 +18,6 @@ final class KeepCarriedModifierTests: XCTestCase {
     func testShiftStillDownFromOpeningShowsNothingAndPastesPlain() {
         let stage = opened()
         XCTAssertEqual(stage.engine.strip.shownHeld, .none)
-        // ⌘ comes up first, as it does: shift is all that is left down.
         stage.modifiers(.maskShift)
         XCTAssertEqual(stage.engine.strip.shownHeld, .none, "the opening's shift is not held over the cards")
         XCTAssertTrue(stage.chord("return", .maskShift))
@@ -78,9 +73,6 @@ final class KeepCarriedModifierTests: XCTestCase {
         close(stage)
     }
 
-    /// ⌘ is the one the opening always leaves down, and its finger is the
-    /// slowest to lift: a letter struck before it has pastes that card
-    /// rather than opening its actions.
     func testCommandStillDownFromOpeningPastesTheLetterAndDoesNotOpenItsActions() {
         let stage = opened()
         XCTAssertEqual(stage.engine.strip.shownHeld, .none)
@@ -91,8 +83,6 @@ final class KeepCarriedModifierTests: XCTestCase {
         XCTAssertEqual(stage.engine.grammarState, .idle, "and the actions never opened")
     }
 
-    /// A key that names no card was closing the strip and being swallowed
-    /// while ⌘ was still the opening's; now it is an ordinary dead key.
     func testCommandStillDownFromOpeningDoesNotMakeAnyKeyAShortcut() {
         let stage = opened()
         stage.modifiers(.maskCommand)
@@ -113,8 +103,6 @@ final class KeepCarriedModifierTests: XCTestCase {
         close(stage)
     }
 
-    /// With ⌘ carried and ⇧ struck fresh, the cards wear the form ⇧ asks
-    /// for: ⌘ no longer hides it as a held ⌘ would.
     func testShiftPressedOverACarriedCommandShowsAtOnce() {
         let stage = opened()
         stage.modifiers(.maskCommand)

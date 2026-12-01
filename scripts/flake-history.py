@@ -97,8 +97,6 @@ def list_runs(repo, limit):
             skipped += 1
             continue
         runs.append(Run(r["databaseId"], r["attempt"], r["headSha"], r["headBranch"], r["event"], r["startedAt"], r["conclusion"]))
-        # A re-run replaces the run in the list; the attempts before it are
-        # still there to be asked for.
         for k in range(1, r["attempt"]):
             code, out2, _ = gh("api", f"repos/{repo}/actions/runs/{r['databaseId']}/attempts/{k}")
             if code:
@@ -191,9 +189,6 @@ def from_log(repo, run, keep_source=False):
 def read(repo, run):
     if from_artifact(repo, run):
         if run.conclusion == "failure":
-            # The file names the tests that failed; a run red with none in it
-            # (a step before the tests, or one of test.sh's own gates) is read
-            # from its log for the reason.
             from_log(repo, run, keep_source=True)
     elif run.conclusion == "success":
         run.all_passed, run.source = True, "green"
@@ -245,7 +240,6 @@ def main():
         list(pool.map(lambda r: read(args.repo, r), runs))
     runs.sort(key=lambda r: r.created)
 
-    # Where each failing test lives, from any run that named the file.
     files = {}
     for r in runs:
         for test, (_, file) in r.failed.items():

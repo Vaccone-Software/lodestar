@@ -4,24 +4,6 @@ import Speech
 import Stoic
 import Synchronization
 
-/// `probe speech` — the questions the draft's shape depends on, asked of
-/// the macOS 26 Speech framework before a line of the bar is written:
-///
-///   1. How long from "open" to the first volatile word? (model prepare,
-///      audio-engine start, first result)
-///   2. How do volatile results revise: does settled text ever change,
-///      how many volatile updates precede a final one?
-///   3. Does stopping the audio engine and restarting it (the mic falling
-///      silent in normal mode) cost a fresh warm-up?
-///   4. Do contextual strings actually land a word the model would
-///      otherwise miss ("Ghostty", "Lodestar")?
-///   5. SpeechTranscriber vs DictationTranscriber: which one punctuates,
-///      and which one is quicker to the first word.
-///   6. Does any of it need the speech-recognition TCC grant, or only the
-///      microphone?
-///
-/// Speak into the mic while it runs; the run prints every result with
-/// its age and a summary at the end.
 func runSpeech(_ args: inout [String]) {
     guard #available(macOS 26, *) else {
         print("probe speech: needs macOS 26 (SpeechAnalyzer)")
@@ -70,12 +52,7 @@ final class SpeechProbe: Sendable {
     let dictation: Bool
     let cycle: Bool
     let requestSpeechAuth: Bool
-    /// An audio file streamed at real-time pace instead of the microphone,
-    /// so revision behavior and vocabulary can be measured unattended.
     let file: String?
-    /// Everything the probe measures and holds changes from more than one
-    /// thread (the audio tap, the results task, the run), so all of it is
-    /// behind one lock, and each name below reads and writes through it.
     private struct Measured {
         var firstAudioAt: ContinuousClock.Instant?
         var firstResultAt: ContinuousClock.Instant?
@@ -152,7 +129,6 @@ final class SpeechProbe: Sendable {
         get { measured.withLock { $0.analyzerFormat } }
         set { measured.withLock { $0.analyzerFormat = newValue } }
     }
-    /// Create and start the engine on the main thread, the way the app does.
     var onMain: Bool {
         get { measured.withLock { $0.onMain } }
         set { measured.withLock { $0.onMain = newValue } }
@@ -175,7 +151,6 @@ final class SpeechProbe: Sendable {
             log("requested speech auth → \(status.rawValue)")
         }
 
-        // 1. module + assets
         let module: any SpeechModule
         if dictation {
             guard let loc = await DictationTranscriber.supportedLocale(equivalentTo: locale) else {
@@ -204,7 +179,6 @@ final class SpeechProbe: Sendable {
                 let progress = request.progress
                 let ticker = Task {
                     while !Task.isCancelled {
-                        // The sleep throws only CancellationError: the ticker was cancelled.
                         do { try await Ambient.sleep(for: .seconds(2)) } catch { break }
                         self.log(String(format: "  %.0f%%", progress.fractionCompleted * 100))
                     }
@@ -215,7 +189,6 @@ final class SpeechProbe: Sendable {
             }
         }
 
-        // 2. microphone (unless a file stands in for it)
         if file == nil {
             let micBefore = AVCaptureDevice.authorizationStatus(for: .audio)
             log("mic auth before: \(micBefore.rawValue) (0 notDetermined 1 restricted 2 denied 3 authorized)")
@@ -224,7 +197,6 @@ final class SpeechProbe: Sendable {
             guard granted else { return }
         }
 
-        // 3. analyzer
         let context = AnalysisContext()
         if !words.isEmpty { context.contextualStrings[.general] = words }
         let analyzer = SpeechAnalyzer(modules: [module],
@@ -237,7 +209,6 @@ final class SpeechProbe: Sendable {
         try await analyzer.prepareToAnalyze(in: format)
         log(String(format: "prepareToAnalyze took %.0fms", prepStart.secondsElapsed * 1000))
 
-        // 4. results
         let resultsTask: Task<Void, Never>
         if let t = module as? SpeechTranscriber {
             resultsTask = Task { [weak self] in
@@ -251,12 +222,6 @@ final class SpeechProbe: Sendable {
             }
         } else { return }
 
-        // 5. audio
-        // Bounded for a recognizer that stops taking audio: the file is paced
-        // at real time and the microphone is live, so a healthy run keeps the
-        // buffer nearly empty, and a wedged one drops the oldest past 4096
-        // converted buffers (a minute and a half of the shortest the tap
-        // delivers) instead of growing for the length of the run.
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(4096))
         continuation = cont
         try await analyzer.start(inputSequence: stream)
@@ -268,7 +233,6 @@ final class SpeechProbe: Sendable {
         }
 
         if file != nil {
-            // The file has been streamed; give the analyzer a beat.
             try await Ambient.sleep(for: .milliseconds(500))
         } else if cycle {
             try await Ambient.sleep(for: .seconds(seconds * 0.4))
@@ -283,7 +247,6 @@ final class SpeechProbe: Sendable {
             try await Ambient.sleep(for: .seconds(seconds))
         }
 
-        // 6. finish
         stopEngine()
         cont.finish()
         let finStart = ContinuousClock.now
@@ -294,8 +257,6 @@ final class SpeechProbe: Sendable {
         summary()
     }
 
-    /// Stream a file in 100ms slices at real-time pace, the way a mic
-    /// would deliver it, converted to the analyzer's format.
     private func streamFile(_ path: String, into cont: AsyncStream<AnalyzerInput>.Continuation) async throws {
         let url = URL(fileURLWithPath: path)
         let audio = try AVAudioFile(forReading: url)
@@ -324,7 +285,6 @@ final class SpeechProbe: Sendable {
             }
             if firstAudioAt == nil { firstAudioAt = ContinuousClock.now }
             if error == nil, out.frameLength > 0 { cont.yield(AnalyzerInput(buffer: out)) }
-            // Real-time pacing: sleep until the wall clock catches up with the audio clock.
             let audioClock = Double(streamedFrames) / audio.processingFormat.sampleRate
             let ahead = audioClock - wall.secondsElapsed
             if ahead > 0 { try await Ambient.sleep(for: .milliseconds(Int(ahead * 1000))) }
@@ -397,7 +357,6 @@ final class SpeechProbe: Sendable {
             volatileCount += 1
             if let prev = lastTextByStart[start], prev != text { revisions += 1 }
             lastTextByStart[start] = text
-            // Does a volatile result ever reach back into already-settled audio?
             if let lastSettled = settled.last, start < lastSettled.start + 0.001 {
                 settledChangedLater += 1
             }

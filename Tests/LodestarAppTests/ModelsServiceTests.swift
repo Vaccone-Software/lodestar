@@ -7,33 +7,11 @@ import XCTest
 @testable import LodestarCore
 @testable import LodestarEars
 
-/// The models run in an XPC service. Here the service's own object
-/// (`ModelsService`) runs on a real `XPCHost` with a fake engine, behind
-/// StoicXPC's simulated service, and the app's client (`ModelsClient`, on a
-/// real `XPCPeer`) talks to it on a virtual clock: no MLX, no GPU and no
-/// sleeping, but every request crosses the wire's encoding, with its
-/// handshake, its cancels, its crashes and its idle exit.
-///
-/// What the library decides is tested in Stoic (design/25's failure-mode
-/// table: a lost run, an ended one, the retry by repeat safety, the stuck
-/// verdict, the watchdog, the idle exit, the build handshake). What is
-/// tested here is what Lodestar says to the library and what it makes of
-/// its answers: each method's declaration, the failures the editor and
-/// dictation see, what the app loads again when a run is lost, and what the
-/// service holds against its idle exit. Only the launch by name, and MLX
-/// finding its kernels in the service's bundle, are left to the signed app's
-/// self-test (`SelfTest.modelsService`).
 final class ModelsServiceTests: XCTestCase {
-    // MARK: - The fake engine
-
-    /// How a question is answered.
     enum Mood: Sendable {
         case prompt
-        /// Waits until cancelled, as a generation does at its next token.
         case cooperative
-        /// Never stops, cancelled or not: an evaluation stuck in MLX.
         case stubborn
-        /// The service's process ends while it answers, as a crash would.
         case ending
     }
 
@@ -43,7 +21,6 @@ final class ModelsServiceTests: XCTestCase {
         private var parked: [CheckedContinuation<Void, Never>] = []
         var specs: [LanguageModelSpec] = []
         var heard: [([Float], [String])] = []
-        /// What `.ending` does: the test crashes the service's process.
         var end: @Sendable () -> Void = {}
 
         func note(_ what: String) { lock.withLock { counts[what, default: 0] += 1 } }
@@ -79,9 +56,6 @@ final class ModelsServiceTests: XCTestCase {
         func warm(_ prompt: IntentPass.Prompt) async throws {
             gauge.note("warm")
         }
-        /// Any fix far likelier than the text as written, as a model finds a
-        /// plain correction (so the editor's gate keeps it); the text itself
-        /// less the instructions' length, proof they crossed.
         func logLikelihoods(of answers: [String], to text: String, prompt: IntentPass.Prompt) async throws -> [Double] {
             gauge.note("score")
             try await behave()
@@ -121,7 +95,6 @@ final class ModelsServiceTests: XCTestCase {
         let moods: [Mood]
         let earMood: Mood
         let earLoadParks: Bool
-        /// How many of the first loads end the service's process.
         let loadCrashes: Int
         init(gauge: Gauge, moods: [Mood] = [.prompt], earMood: Mood = .prompt, earLoadParks: Bool = false,
              loadCrashes: Int = 0) {
@@ -151,7 +124,6 @@ final class ModelsServiceTests: XCTestCase {
         func check() throws -> String { "sum of squares 30 on fake" }
     }
 
-    /// Said once, by a task, that something is over.
     private final class Over: @unchecked Sendable {
         private let lock = NSLock()
         private var _said = false
@@ -159,9 +131,6 @@ final class ModelsServiceTests: XCTestCase {
         func say() { lock.withLock { _said = true } }
     }
 
-    // MARK: - The rig
-
-    /// A client over a simulated service, on a test clock.
     struct Rig {
         let clock: TestClock
         let events: RecordingInstrumentation
@@ -169,12 +138,6 @@ final class ModelsServiceTests: XCTestCase {
         let service: XPCSimulatedService
         let client: ModelsClient
 
-        /// Moves the clock by `duration`, once a timer is asleep: work woken
-        /// by the test's last step (a grace, a backoff, an idle period) goes
-        /// to sleep on a task of its own, and a clock moved before it does
-        /// leaves it asleep past the advance. `expecting: false` for an
-        /// advance over a service that holds something, which has no timer
-        /// to wait for.
         func advance(by duration: Duration, expecting: Bool = true, file: StaticString = #filePath, line: UInt = #line) async {
             if expecting {
                 let asleep = await ModelsServiceTests.eventually("no timer went to sleep for the advance of \(duration)", file: file, line: line) {
@@ -185,21 +148,12 @@ final class ModelsServiceTests: XCTestCase {
             await clock.advance(by: duration)
         }
 
-        /// Waits until every release the client sent is answered. A model
-        /// lets go from its deinit, on a task of its own, and the service
-        /// notes the cache cleared before its answer is back: a clock moved
-        /// past the release's deadline while the answer is on its way reads
-        /// the handler as wedged, and the host's watchdog ends the service
-        /// (seen in the VM: `deadline_exceeded` on the release, then exit 1).
         func released(file: StaticString = #filePath, line: UInt = #line) async {
             let over = Over()
             Task { await client.released(); over.say() }
             await ModelsServiceTests.eventually("a release was still on its way", file: file, line: line) { over.said }
         }
 
-        /// Waits until the peer is watching a request its caller left, which
-        /// it starts on a task of its own once the caller has gone: a clock
-        /// moved before it does counts the verdict from a later moment.
         func watching(for grace: Duration, file: StaticString = #filePath, line: UInt = #line) async {
             await ModelsServiceTests.eventually("the stuck watch of \(grace) never began", file: file, line: line) {
                 clock.pendingDeadlines.contains { clock.now.duration(to: $0) == grace }
@@ -223,9 +177,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// Runs `body` with a client of build `build` over a service whose
-    /// hosts are build `hostBuild`, each run with a fresh engine state and
-    /// a fresh MLX lane, as a fresh process has.
     private func withRig(
         moods: [Mood] = [.prompt], earMood: Mood = .prompt, earLoadParks: Bool = false, loadCrashes: Int = 0,
         sessionsEndFirst: Bool = false,
@@ -260,8 +211,6 @@ final class ModelsServiceTests: XCTestCase {
         gauges = []
     }
 
-    /// Polls `condition` in real time, briefly: for what another task does
-    /// after the virtual clock moved or a message was sent.
     @discardableResult
     static func eventually(_ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
                            _ condition: () -> Bool) async -> Bool {
@@ -277,16 +226,10 @@ final class ModelsServiceTests: XCTestCase {
         await Self.eventually(what, file: file, line: line, condition)
     }
 
-    /// The memory reading, which blocks its thread, taken off the pool's.
     private func reading(_ client: ModelsClient) async -> ModelsStats? {
         await Task.detached { client.memoryReading() }.value
     }
 
-    // MARK: - What crosses
-
-    /// Load, respond, rewrite and warm each cross and come back; the
-    /// service is told the folder, so a fresh one could be told again; and
-    /// a model let go in the app is let go in the service, its cache cleared.
     func testALanguageModelLoadsAndAnswersThroughTheService() async throws {
         try await withRig { rig in
             var model: ServiceLanguageModel? = try await rig.client.loadLanguageModel(LanguageModelSpec(
@@ -324,7 +267,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// The ear's samples cross as their bytes, exactly, with the names.
     func testTheEarLoadsHearsAndUnloadsThroughTheService() async throws {
         try await withRig { rig in
             let ear = rig.ear()
@@ -345,10 +287,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A stats reading never starts a service: with nothing loaded it is
-    /// nil at once, and a reading that does ask (`ifRunning`) of a service
-    /// that is not running fails at once, starting nothing. The status line
-    /// would otherwise launch the model it reports on.
     func testAMemoryReadingNeverStartsAService() async throws {
         try await withRig { rig in
             let none = await reading(rig.client)
@@ -359,11 +297,8 @@ final class ModelsServiceTests: XCTestCase {
             } catch ModelsError.unavailable {}
             XCTAssertEqual(rig.service.runs, 0, "no process was started")
             XCTAssertEqual(rig.service.sessions, 0)
-            // `editor check` does want one.
             _ = try await rig.client.stats()
             XCTAssertEqual(rig.service.runs, 1)
-            // With one running and nothing of ours in it, there is nothing to
-            // say about: the line is nil, and the service is not asked.
             let sessions = rig.service.sessions
             let still = await reading(rig.client)
             XCTAssertNil(still)
@@ -371,17 +306,12 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// Letting a model go after its service ended is nothing to tell the
-    /// service: the next process holds no such model, and a release must
-    /// not start one to say so.
     func testLettingAModelGoAfterItsServiceEndedStartsNothing() async throws {
         try await withRig { rig in
             var model: ServiceLanguageModel? = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
             await rig.service.crash()
             await eventually("the client heard") { rig.client.run == nil }
             model = nil
-            // The release is asked from the model's deinit on a task of its
-            // own: give it the moment it needs, then look.
             try await Task.sleep(for: .milliseconds(100))
             XCTAssertEqual(rig.service.runs, 1, "no process was started to let a model go")
             XCTAssertNil(model)
@@ -395,8 +325,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// The service the signed bundle is checked by: it answers the GPU
-    /// evaluation the self-test asks, from the process that ran it.
     func testTheCheckThatTheSelfTestAsksIsAnsweredByTheService() async throws {
         try await withRig { rig in
             let check = try await rig.client.check()
@@ -405,13 +333,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - When the service fails
-
-    /// The service ends while it answers: the editor hears at once (the
-    /// clock never moved, so it was not the deadline), the generation is not
-    /// sent again (it names a handle only the run that ended held), and the
-    /// next sentence loads the model again in the fresh service and is
-    /// answered.
     func testAServiceThatEndsMidGenerationIsLostNotResentAndTheNextQuestionLoadsAgain() async throws {
         try await withRig(moods: [.ending, .prompt]) { rig in
             let model = rig.editor()
@@ -429,8 +350,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// The same for the intent pass's model: lost when its service ends,
-    /// and loaded again by the next dictation.
     func testTheDraftsModelIsLoadedAgainAfterItsServiceEnded() async throws {
         try await withRig { rig in
             let client = rig.client
@@ -453,8 +372,6 @@ final class ModelsServiceTests: XCTestCase {
             XCTAssertEqual(meant, "hi [0]")
             XCTAssertEqual(rig.gauge.count("load"), 2)
 
-            // Ended again, and the next dictation starts before any pass asks:
-            // its load is the one that finds the model lost.
             await rig.service.crash()
             await eventually("the client heard again") { client.run == nil }
             await model.load()
@@ -464,8 +381,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// The ear, lost with its service, loads itself again at the next
-    /// phrase: a draft open across the restart keeps hearing.
     func testTheEarLoadsAgainAtTheNextPhraseAfterItsServiceEnded() async throws {
         try await withRig { rig in
             let ear = rig.ear()
@@ -480,13 +395,8 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A load holds nothing yet, so one lost with its service is sent to
-    /// the next (`idempotent`); a generation is not (`notRepeatable`). The
-    /// first request of each kind reaches a run that crashes under it.
     func testALoadLostWithItsServiceIsSentOnceMoreButAGenerationIsNot() async throws {
         try await withRig(moods: [.ending]) { rig in
-            // The first load's run crashes while the model is answering; the
-            // model itself loaded on that run, which is gone.
             let model = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
             do {
                 _ = try await model.respond(to: "Their going.", instructions: "x")
@@ -496,12 +406,10 @@ final class ModelsServiceTests: XCTestCase {
             XCTAssertEqual(rig.gauge.count("respond"), 1, "not sent again")
         }
         try await withRig(loadCrashes: 1) { rig in
-            // The first run crashes under the load; the load holds nothing
-            // yet, so it is sent again, to a new run, which holds the model.
             let client = rig.client
             let loading = Task { try await client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s")) }
             await eventually("the first attempt was lost with its run") { rig.events.count("retry.attempt_failed") >= 1 }
-            await rig.advance(by: .seconds(3))  // past the backoff before the second attempt
+            await rig.advance(by: .seconds(3))
             let model = try await loading.value
             XCTAssertEqual(rig.gauge.count("load"), 2)
             XCTAssertEqual(rig.service.runs, 2)
@@ -511,14 +419,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// What tells the app that a service is gone is two signals, the replies
-    /// that fail and the session that ends, and the system delivers them in
-    /// either order (the old client was caught by it: XPC reported a dead
-    /// endpoint as an interruption in some runs and as an invalidation in
-    /// others, and a retry that kept the connection of the first met the
-    /// dead one again). A load lost with its run is sent to a new run
-    /// whichever signal comes first, and the model is held by the run that
-    /// answered.
     func testALoadLostWithItsServiceIsSentAgainWhicheverSignalOfTheLossComesFirst() async throws {
         for sessionsEndFirst in [false, true] {
             let order = sessionsEndFirst ? "the session ending first" : "the replies failing first"
@@ -526,7 +426,7 @@ final class ModelsServiceTests: XCTestCase {
                 let client = rig.client
                 let loading = Task { try await client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s")) }
                 await eventually("the first attempt was lost with its run, \(order)") { rig.events.count("retry.attempt_failed") >= 1 }
-                await rig.advance(by: .seconds(3))  // past the backoff before the second attempt
+                await rig.advance(by: .seconds(3))
                 let model = try await loading.value
                 XCTAssertEqual(rig.gauge.count("load"), 2, order)
                 XCTAssertEqual(rig.service.runs, 2, "a new run, \(order)")
@@ -537,9 +437,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A question whose deadline passes is cancelled in the service: the
-    /// cancel crosses, the generation stops at its next token, and the
-    /// model answers the next question.
     func testADeadlineCancelsTheGenerationInTheService() async throws {
         try await withRig(moods: [.cooperative]) { rig in
             let model = rig.editor(answerDeadline: 0.3)
@@ -555,12 +452,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A generation that never stops, cancelled or not, is the one the app
-    /// cannot stop by asking. Once its caller has given up on it for the
-    /// time the method declares (`ModelsAPI.stuckAfter`), the peer ends the
-    /// service, while the generation is still stuck; and the question after
-    /// loads a fresh model in a fresh service. (The host's own watchdog is
-    /// held off here, so it is the declaration that ends it.)
     func testAWedgedGenerationEndsTheServiceWhileItIsStillStuck() async throws {
         try await withRig(moods: [.stubborn, .prompt], host: XPCHostPolicy(watchdogGrace: .seconds(600))) { rig in
             let model = rig.editor(answerDeadline: 1.0)
@@ -579,16 +470,13 @@ final class ModelsServiceTests: XCTestCase {
             XCTAssertEqual(rig.events.count("xpc.call_stuck"), 1)
             await eventually("the peer reported the end it decided") { rig.events.count("xpc.run_ended") == 1 }
             XCTAssertEqual(rig.events.events(named: "xpc.run_ended").first?.text("reason"), "models.respond was stuck")
-            let answer = await model.correct("Their going.")  // finds it stuck, loads again, in a fresh service
+            let answer = await model.correct("Their going.")
             XCTAssertEqual(answer?.hasPrefix("They're going."), true)
             XCTAssertEqual(rig.gauge.count("load"), 2)
             XCTAssertEqual(rig.service.runs, 2)
         }
     }
 
-    /// A generation that ignores its cancellation past its budget and the
-    /// host's grace ends the service from the inside, which is the only way
-    /// a wedged service ends in a sandbox: the app sees its run lost.
     func testAGenerationThatIgnoresItsCancellationEndsTheServiceFromTheInside() async throws {
         try await withRig(moods: [.stubborn]) { rig in
             let model = rig.editor(answerDeadline: 2.0)
@@ -598,16 +486,12 @@ final class ModelsServiceTests: XCTestCase {
             let answer = await asking.value
             XCTAssertNil(answer)
             XCTAssertEqual(rig.service.exits, [])
-            // Its budget was two seconds; the host's grace is ten.
             await rig.advance(by: .seconds(10))
             await eventually("the host ended its own process") { rig.service.exits == [1] }
             XCTAssertEqual(rig.events.events(named: "xpc.watchdog_exit").first?.text("method"), "models.respond")
         }
     }
 
-    /// An ear phrase that does not come back by its deadline is cancelled
-    /// and, when it does not stop in the grace the method declares, ends the
-    /// service: it is the only way a stuck evaluation stops.
     func testAnEarPhrasePastItsDeadlineEndsTheService() async throws {
         try await withRig(earMood: .stubborn, host: XPCHostPolicy(watchdogGrace: .seconds(600))) { rig in
             let ear = rig.ear(phraseDeadline: 0.3)
@@ -630,10 +514,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - What the failures are to the editor and dictation
-
-    /// A request the service answers with a model it does not hold says so,
-    /// and the model is lost for good: its owner loads another.
     func testAHandleTheServiceDoesNotHoldSaysNotLoadedAndTheModelIsLost() async throws {
         try await withRig { rig in
             let model = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
@@ -649,8 +529,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A caller that leaves is cancelled (`CancellationError`, which the
-    /// editor already treats as nothing), and the service is told.
     func testACallerThatLeavesIsCancelledAndTheServiceStopsTheGeneration() async throws {
         try await withRig(moods: [.cooperative]) { rig in
             let model = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
@@ -666,9 +544,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// The app ending the service (the peer's `end`, which the stuck verdict
-    /// and a quit use) is an interruption to what was waiting on it, and
-    /// not a failure of the service.
     func testWhatIsWaitingWhenTheAppEndsTheServiceIsInterrupted() async throws {
         try await withRig(moods: [.cooperative], host: XPCHostPolicy(watchdogGrace: .seconds(600))) { rig in
             let model = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
@@ -686,8 +561,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A service of another build than the app is refused, and what the
-    /// editor sees says to restart, and nothing is sent again.
     func testAServiceOfAnotherBuildIsUnavailableWithTheReasonAndNothingIsRepeated() async throws {
         try await withRig(build: "0.0.0-older", hostBuild: Build.id) { rig in
             do {
@@ -708,7 +581,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A service the bundle does not carry is unavailable at once.
     func testAServiceNotInTheBundleIsUnavailable() async throws {
         try await withRig { rig in
             rig.service.refusesConnections = "no such service"
@@ -720,8 +592,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A request the service has no handler for is a bug in this build,
-    /// and says so: unreadable, not a service that ended.
     func testARequestTheServiceDoesNotKnowIsUnreadable() async throws {
         let clock = TestClock()
         try await withTestAmbient(clock: clock, seed: 7) { () async throws in
@@ -735,13 +605,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - Memory
-
-    /// A warning lets the model go (`EditorController.memoryPressure`
-    /// releases the proofreader), and a service that then holds nothing
-    /// ends itself after the idle period, so every page MLX held goes with
-    /// the process. One that still holds the ear stays: a warning keeps
-    /// the ear (`EarHost`).
     func testAWarningLetsTheModelGoAndAnEmptyServiceEnds() async throws {
         try await withRig(host: XPCHostPolicy(idleExit: Models.idleExit)) { rig in
             let ear = rig.ear()
@@ -761,8 +624,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// What the service holds is held against its idle exit by the model and
-    /// by the ear each, and only the last release starts the period.
     func testAnyOneThingHeldKeepsTheServiceAndTheLastReleaseStartsTheIdlePeriod() async throws {
         try await withRig(host: XPCHostPolicy(idleExit: Models.idleExit)) { rig in
             let first = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "a"))
@@ -792,7 +653,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// Asked something while it waits to end, it does not end.
     func testAServiceAskedAgainBeforeItEndsStays() async throws {
         try await withRig(host: XPCHostPolicy(idleExit: .seconds(10))) { rig in
             var model: ServiceLanguageModel? = try await rig.client.loadLanguageModel(LanguageModelSpec(directory: "/m", label: "s"))
@@ -808,9 +668,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// A model is released before the next is loaded, whatever order the
-    /// tasks that say so run in: the service never holds the old one and the
-    /// new one at once.
     func testALoadFollowsTheReleaseAskedBeforeIt() async throws {
         try await withRig { rig in
             let spec = LanguageModelSpec(directory: "/m", label: "s")
@@ -825,8 +682,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// And an ear's unload before its next load: one that came after it let
-    /// go the ear just loaded, and the next phrase was lost to it.
     func testAnEarsLoadFollowsTheUnloadAskedBeforeIt() async throws {
         try await withRig { rig in
             let spec = EarSpec(name: "qwen3-asr-1.7b", directory: "/q")
@@ -840,10 +695,6 @@ final class ModelsServiceTests: XCTestCase {
         }
     }
 
-    /// An unload that overtakes an ear's load lets the loaded ear go when
-    /// it lands, rather than hold it for no one: the load is answered
-    /// `cancelled`, which the caller sees as a cancellation, and the service
-    /// holds nothing of it (so nothing keeps it from idling out).
     func testAnUnloadThatOvertakesAnEarLoadLetsItGo() async throws {
         try await withRig(earLoadParks: true, host: XPCHostPolicy(idleExit: Models.idleExit)) { rig in
             let loading = Task { try await rig.client.loadEar(EarSpec(name: "qwen3-asr-1.7b", directory: "/q")) }

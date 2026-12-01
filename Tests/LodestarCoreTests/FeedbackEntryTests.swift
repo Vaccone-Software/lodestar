@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A note as the outbox keeps it: the bytes on disk are the note and a
-/// version, and read back as exactly what was written.
 final class FeedbackEntryTests: XCTestCase {
     private func roundTrip(_ feedback: Feedback) throws -> FeedbackEntry {
         let codec = FeedbackEntry.codec
@@ -22,8 +20,6 @@ final class FeedbackEntryTests: XCTestCase {
     }
 
     func testWhatIsSentAfterReadingIsWhatWouldHaveBeenSent() throws {
-        // The queue sends the entry's note, possibly days and a relaunch
-        // later: the body must not depend on the trip through the file.
         let note = Feedback(message: "  padded \n", replyTo: " me@example.com ", version: "0.49.1", macos: "27.0.0",
                             diagnostics: "OLDEST\n" + String(repeating: "x", count: Feedback.diagnosticsLimit) + "\nNEWEST")
         XCTAssertEqual(try roundTrip(note).feedback.payload, note.payload)

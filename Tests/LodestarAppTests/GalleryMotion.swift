@@ -3,11 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/05-motion.md as a list, read from the code: every animation the
-/// app can run, with its time and its curve, and what arrives at once. A
-/// still cannot show motion, so the sheet names it; the surfaces' pictures
-/// show the end states, which is the point. Nothing here is typed in as a
-/// value: a change to `Motion` changes the sheet.
 extension GalleryFoundations {
     static func motion(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         sheet(look: look, width: 1040) { page, _ in
@@ -15,7 +10,6 @@ extension GalleryFoundations {
             page.heading("Motion · \(look.name)",
                          "Lodestar answers at once. Motion is kept for a level changing now and a rare change of state.")
 
-            // The curve, drawn from its own control points.
             page.text("The one curve", at: NSPoint(x: margin, y: page.y), role: .body, color: Page.ink)
             page.text(Motion.curveText + " · decelerating · nothing springs, bounces or overshoots",
                       at: NSPoint(x: margin + 190, y: page.y + 2))

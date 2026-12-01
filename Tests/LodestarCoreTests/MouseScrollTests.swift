@@ -2,9 +2,6 @@ import CoreGraphics
 import XCTest
 @testable import LodestarCore
 
-/// Whose a scroll is, and what is done to the ones the person ticked. The
-/// decision is a pure function of what the tap's callback can read, so every
-/// way it can go wrong is reached here without a tap.
 final class MouseScrollTests: XCTestCase {
     private let own: Int64 = 4242
     private let now: UInt64 = 10_000_000_000
@@ -24,10 +21,6 @@ final class MouseScrollTests: XCTestCase {
         return reports
     }
 
-    // MARK: - The decision
-
-    /// The measured case: the wheel's report stamped within a millisecond of
-    /// the scroll it became.
     func testOneDeviceInTheWindowIsTheSource() {
         let heard = reports([(protoarc, now - ms)])
         XCTAssertEqual(attribution(heard), .device(protoarc))
@@ -36,8 +29,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertFalse(MouseScroll.turns(.device(protoarc), devices: [], pids: []), "nothing ticked turns nothing")
     }
 
-    /// Fifty milliseconds before the scroll to five after: a report just
-    /// outside either edge vouches for nothing.
     func testTheWindowIsFiftyMillisecondsBeforeToFiveAfter() {
         XCTAssertEqual(attribution(reports([(protoarc, now - 50 * ms)])), .device(protoarc))
         XCTAssertEqual(attribution(reports([(protoarc, now + 5 * ms)])), .device(protoarc))
@@ -46,8 +37,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(attribution(MouseScroll.Reports()), .unknown, "no report at all")
     }
 
-    /// Two wheels inside one window cannot be told apart, so neither is
-    /// turned, whatever is ticked. One device reporting twice is still one.
     func testTwoDevicesInTheWindowAreNeverTurned() {
         let both = reports([(protoarc, now - 2 * ms), (logitech, now - ms)])
         XCTAssertEqual(attribution(both), .ambiguous)
@@ -57,8 +46,6 @@ final class MouseScrollTests: XCTestCase {
                        "a report out of the window is not a second device")
     }
 
-    /// A touch surface phases its scrolls and a wheel never does: a phase or
-    /// a momentum phase rules the scroll out even beside a ticked wheel's report.
     func testAPhasedScrollIsNeverTurned() {
         let heard = reports([(protoarc, now - ms)])
         XCTAssertEqual(attribution(phase: 2, heard), .touch)
@@ -67,15 +54,12 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertFalse(MouseScroll.turns(.touch, devices: [protoarc], pids: [911]))
     }
 
-    /// Scroll mode's own scrolls already have the direction their key names.
     func testLodestarsOwnScrollIsNeverTurned() {
         let heard = reports([(protoarc, now - ms)])
         XCTAssertEqual(attribution(pid: own, heard), .own)
         XCTAssertFalse(MouseScroll.turns(.own, devices: [protoarc], pids: [own]), "not even if the pid were ticked")
     }
 
-    /// A mouse utility swallows the wheel and posts its own scrolls: the
-    /// process that posted one is the source.
     func testAScrollAnotherAppPostedIsThatApps() {
         XCTAssertEqual(attribution(pid: 911, MouseScroll.Reports()), .posted(pid: 911))
         XCTAssertTrue(MouseScroll.turns(.posted(pid: 911), devices: [], pids: [911]))
@@ -83,9 +67,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertFalse(MouseScroll.turns(.posted(pid: 911), devices: [protoarc], pids: []))
     }
 
-    /// The poster outranks a report: its pid cannot be forged and covers all
-    /// of a utility's scrolls, so a ticked device's report beside one makes it
-    /// the app's and never the device's.
     func testAPosterOutranksAReportInTheWindow() {
         let heard = reports([(protoarc, now - ms)])
         XCTAssertEqual(attribution(pid: 911, heard), .posted(pid: 911))
@@ -94,15 +75,11 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(attribution(pid: 911, reports([(protoarc, now - ms), (logitech, now - ms)])), .posted(pid: 911))
     }
 
-    /// Nothing posted it and no wheel reported: a scroll from a surface the
-    /// listener cannot hear, or from a mouse that was not listened to. Never guessed.
     func testAScrollNothingVouchesForIsNeverTurned() {
         XCTAssertEqual(attribution(MouseScroll.Reports()), .unknown)
         XCTAssertFalse(MouseScroll.turns(.unknown, devices: [protoarc], pids: [911]))
     }
 
-    /// Only the vertical wheel is a wheel report: a sideways pan is not one,
-    /// so it never vouches for a scroll.
     func testOnlyTheVerticalWheelIsAWheelReport() {
         XCTAssertTrue(MouseScroll.isVerticalWheel(page: 0x01, usage: 0x38))
         XCTAssertFalse(MouseScroll.isVerticalWheel(page: 0x0C, usage: 0x238), "AC Pan")
@@ -110,7 +87,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertFalse(MouseScroll.isVerticalWheel(page: 0x0C, usage: 0x38))
     }
 
-    /// The ring forgets its oldest report when it is full, in place.
     func testTheRingKeepsTheNewestReports() {
         var ring = MouseScroll.Reports()
         ring.add(device: logitech, stamp: now - ms)
@@ -120,14 +96,11 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(attribution(ring), .device(protoarc), "the first report was overwritten")
     }
 
-    // MARK: - The reversal
-
     private func wheel(line: Int32 = 3, horizontal: Int32 = 5) throws -> CGEvent {
         try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
                               wheel1: line, wheel2: horizontal, wheel3: 0))
     }
 
-    /// Vertical only, in every field an app might read: line, fixed point and point.
     func testReverseVerticalTurnsEveryVerticalFieldAndNoHorizontalOne() throws {
         let event = try wheel()
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 2.5)
@@ -144,7 +117,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2), sidewaysPoints)
     }
 
-    /// Turned twice, the scroll is as it came.
     func testReversingTwiceIsTheIdentity() throws {
         let event = try wheel(line: -4, horizontal: 0)
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -3.25)
@@ -156,10 +128,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), -9)
     }
 
-    // MARK: - A burst of scrolls
-
-    /// Lit on the first, unlit once quiet, and the window drawn twice
-    /// however long the burst: the rule on its own, with the clock handed in.
     func testABurstIsTwoChangesHoweverLongItRuns() {
         var burst = WheelBurst()
         var drawn = 0
@@ -195,8 +163,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(burst.lit, ["app:com.example.mousetool"])
     }
 
-    /// A source whose last scroll is not known has no burst left, and leaving
-    /// the list unlights everything.
     func testAnUnknownSourceIsUnlitAndResetPutsTheLightsOut() {
         var burst = WheelBurst()
         _ = burst.began(protoarc)
@@ -206,8 +172,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(burst.lit, [])
         XCTAssertFalse(burst.reset(), "nothing was lit")
     }
-
-    // MARK: - Sources and the plan
 
     func testASourceIsAMouseByItsRosterIdOrAnAppByItsBundleId() {
         XCTAssertTrue(WheelSource.isValid("9639:64160:ab12cd34"))
@@ -222,8 +186,6 @@ final class MouseScrollTests: XCTestCase {
         }
     }
 
-    /// Off is off: with nothing ticked and no page open, nothing runs, and
-    /// no active tap exists for anything but a ticked source.
     func testNothingRunsUntilSomethingIsTickedOrThePageIsOpen() {
         func plan(_ ticked: Bool, _ page: Bool, im: Bool = true, ax: Bool = true) -> WheelPlan {
             WheelPlan(ticked: ticked, discovering: page, inputMonitoring: im, accessibility: ax)
@@ -236,7 +198,6 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(plan(true, true, ax: false), WheelPlan(listens: true, tap: .listen))
     }
 
-    /// Without Input Monitoring nothing is heard, so nothing is run or turned.
     func testWithoutInputMonitoringNothingRuns() {
         for ticked in [false, true] {
             for page in [false, true] {

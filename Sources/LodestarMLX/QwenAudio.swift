@@ -3,35 +3,22 @@ import MLX
 import MLXFast
 import MLXNN
 
-// Qwen3-ASR's ear: the log-mel front end and the audio encoder.
-//
-// Ported from mlx-audio's qwen3_asr.py (MIT, Prince Canuma and
-// contributors) and checked against soniqo/speech-swift's
-// Sources/Qwen3ASR (Apache-2.0, Copyright soniqo): the encoder's chunking,
-// windowed attention and output lengths follow those two references.
-// Unlike speech-swift's front end, which zero-pads each frame to a
-// 512-point FFT, this one takes the 400-point transform Whisper's feature
-// extractor takes, so the features are the ones the model was trained on.
+// Ported from mlx-audio's qwen3_asr.py (MIT License, Copyright Prince Canuma and contributors).
+// Checked against speech-swift's Qwen3ASR (Apache License 2.0, Copyright soniqo).
+// A 400-point FFT as Whisper's extractor takes, not a padded 512: the model was trained on these features.
 
-/// Whisper's 128-bin log-mel spectrogram, as Qwen3-ASR's processor makes it:
-/// 25 ms Hann windows every 10 ms over 16 kHz audio, centered (reflect
-/// padded), power spectrum, Slaney mel filters to 8 kHz, log10, floored 8
-/// below the loudest bin, then scaled to about -1…1. No padding to 30 s.
 enum QwenMel {
     static let sampleRate = 16_000
     static let fftSize = 400
     static let hop = 160
     static let bins = 128
 
-    /// How many frames `count` samples make: the extractor drops the last.
     static func frames(samples count: Int) -> Int { count / hop }
 
-    /// The features as [bins, frames], float32.
     static func features(_ samples: [Float]) -> MLXArray {
         let frames = frames(samples: samples.count)
         precondition(samples.count > fftSize / 2, "the ear pads short audio before the front end")
         let pad = fftSize / 2
-        // numpy "reflect": the edge sample is not repeated.
         var signal = [Float](repeating: 0, count: samples.count + 2 * pad)
         for i in 0 ..< samples.count { signal[pad + i] = samples[i] }
         for i in 0 ..< pad {
@@ -48,21 +35,18 @@ enum QwenMel {
                 }
             }
         }
-        let spectrum = rfft(MLXArray(framed, [frames, fftSize]), axis: -1)   // [frames, 201]
+        let spectrum = rfft(MLXArray(framed, [frames, fftSize]), axis: -1)
         let power = square(abs(spectrum))
-        let mel = matmul(power, filters)                                      // [frames, 128]
+        let mel = matmul(power, filters)
         var logMel = log10(maximum(mel, MLXArray(Float(1e-10))))
         logMel = maximum(logMel, logMel.max() - 8)
         return ((logMel + 4) / 4).transposed(1, 0)
     }
 
-    /// Periodic Hann, as `window_function(400, "hann")`.
     static let hann: [Float] = (0 ..< fftSize).map { i in
         Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(fftSize)))
     }
 
-    /// Slaney-scale, Slaney-normalised triangles, [201, 128], as
-    /// transformers' `mel_filter_bank(norm="slaney", mel_scale="slaney")`.
     static let filters: MLXArray = MLXArray(filterValues, [fftSize / 2 + 1, bins])
 
     static let filterValues: [Float] = {
@@ -89,17 +73,16 @@ enum QwenMel {
     }()
 }
 
-/// The audio tower's shape, from the model's config.json.
 struct QwenAudioConfig: Equatable {
-    var width: Int            // d_model
+    var width: Int
     var layers: Int
     var heads: Int
     var ffn: Int
-    var outputWidth: Int      // the decoder's hidden size
+    var outputWidth: Int
     var melBins = 128
     var downsampleWidth = 480
-    var window = 50           // n_window: chunks are 2 × this many frames
-    var windowInfer = 800     // n_window_infer: attention spans this many frames
+    var window = 50
+    var windowInfer = 800
 
     init(width: Int, layers: Int, heads: Int, ffn: Int, outputWidth: Int) {
         self.width = width; self.layers = layers; self.heads = heads; self.ffn = ffn
@@ -121,14 +104,11 @@ struct QwenAudioConfig: Equatable {
     }
 }
 
-/// Python's floor division, which the length formula depends on at zero.
 @inline(__always) func floorDiv(_ a: Int, _ b: Int) -> Int {
     let q = a / b
     return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
 }
 
-/// How many audio tokens `frames` mel frames become: 13 per full 100-frame
-/// chunk, and the three stride-2 convolutions' length for the rest.
 func qwenAudioTokens(frames: Int, chunk: Int = 100) -> Int {
     let rest = frames % chunk
     let a = floorDiv(rest - 1, 2) + 1
@@ -183,9 +163,6 @@ final class QwenAudioLayer: Module {
     }
 }
 
-/// The audio tower: three stride-2 convolutions over 100-frame chunks
-/// (13 tokens a second), a transformer whose attention stays inside
-/// 8-second windows, and a projection to the decoder's width.
 final class QwenAudioEncoder: Module {
     let config: QwenAudioConfig
     @ModuleInfo var conv2d1: Conv2d
@@ -211,7 +188,6 @@ final class QwenAudioEncoder: Module {
         _proj2.wrappedValue = Linear(c.width, c.outputWidth)
     }
 
-    /// Sinusoidal positions, [sin | cos], restarting in every chunk.
     static func positions(_ count: Int, width: Int) -> MLXArray {
         let half = width / 2
         let step = log(10_000.0) / Double(half - 1)
@@ -220,7 +196,6 @@ final class QwenAudioEncoder: Module {
         return concatenated([sin(time), cos(time)], axis: 1)
     }
 
-    /// Mel [bins, frames] in, [tokens, outputWidth] out.
     func callAsFunction(_ mel: MLXArray) -> MLXArray {
         let frames = mel.dim(1)
         let chunk = config.window * 2
@@ -235,7 +210,7 @@ final class QwenAudioEncoder: Module {
             pieces.append(piece)
             at += length
         }
-        var x = stacked(pieces, axis: 0).expandedDimensions(axis: -1)   // [chunks, bins, time, 1]
+        var x = stacked(pieces, axis: 0).expandedDimensions(axis: -1)
         x = gelu(conv2d1(x))
         x = gelu(conv2d2(x))
         x = gelu(conv2d3(x))
@@ -246,7 +221,6 @@ final class QwenAudioEncoder: Module {
         let valid = lengths.map { qwenAudioTokens(frames: $0, chunk: chunk) }
         var h = concatenated((0 ..< b).map { x[$0, 0 ..< valid[$0]] }, axis: 0)
 
-        // Attention windows: windowInfer frames each, counted after the CNN.
         let total = qwenAudioTokens(frames: frames, chunk: chunk)
         let span = (valid.max() ?? 13) * (config.windowInfer / chunk)
         var bounds = [0]

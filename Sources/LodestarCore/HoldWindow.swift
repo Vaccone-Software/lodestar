@@ -2,33 +2,10 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// Ninety seconds of presses, described exactly.
-///
-/// The hold-time literature measures its signal *locally*: the interesting
-/// thing about a hand is not how even it is over a quarter hour but how
-/// its evenness comes and goes over a minute and a half, and pooling ten
-/// such windows into one number erases precisely that. So presses are
-/// gathered by non-overlapping ninety-second windows (the length the
-/// index was defined on), and each window is written down as exact order
-/// statistics and exact counts — quantiles read from the raw array at
-/// full precision, the distribution function at the four edges the
-/// published features use, the power sums a skew and a kurtosis need —
-/// rather than as bins that would have to be interpolated later. What
-/// leaves the window is a few dozen numbers; the presses themselves live
-/// in the raw store and are never in the event.
-///
-/// Every statistic here is a description, computed on collection because
-/// the raw array is in hand and gone a moment later. Nothing is judged.
 public struct HoldWindow: Equatable {
     public static let length: TimeInterval = 90
-    /// Typing presses a window needs before its statistics are worth
-    /// anything, the published floor (a third of the window's seconds).
     public static let minimum = 30
-    /// Two presses further apart than this are not a pair; the gap is a
-    /// pause, not a rhythm.
     public static let pairGap: TimeInterval = 2.0
-    /// Presses held past this are a held key, not a keystroke, and are
-    /// kept out of the moments while still counted.
     public static let holdCeiling: TimeInterval = 1.0
 
     private var start: Date?
@@ -40,8 +17,6 @@ public struct HoldWindow: Equatable {
     public var openedAt: Date? { start }
     public var count: Int { presses.count }
 
-    /// A press landed. When it falls past the open window's end, that
-    /// window closes and is returned; this press opens the next.
     public mutating func add(_ press: KeyPress) -> WindowStats? {
         var closed: WindowStats?
         if let start, press.down.timeIntervalSince(start) >= Self.length {
@@ -52,8 +27,6 @@ public struct HoldWindow: Equatable {
         return closed
     }
 
-    /// Close the open window whatever its length — a break, a flush, the
-    /// switch going off.
     public mutating func close() -> WindowStats? {
         guard let start else { return nil }
         let stats = Self.stats(start: start, presses: presses)
@@ -62,14 +35,10 @@ public struct HoldWindow: Equatable {
         return stats
     }
 
-    /// Close the window if its ninety seconds have run out with no press
-    /// to close it.
     public mutating func closeIfStale(now: Date) -> WindowStats? {
         guard let start, now.timeIntervalSince(start) >= Self.length else { return nil }
         return close()
     }
-
-    // MARK: - The description
 
     public static func stats(start: Date, presses: [KeyPress]) -> WindowStats {
         var stats = WindowStats(start: start)
@@ -100,7 +69,6 @@ public struct HoldWindow: Equatable {
         stats.modifiers = modifiers
         stats.struck = struck
         stats.modifierHold = modifierHold
-        // The typing habit, with a measured hold under the ceiling.
         let typing = ordered.filter { press in
             press.isTyping && (press.hold.map { $0 > 0 && $0 <= holdCeiling } ?? false)
         }
@@ -116,7 +84,6 @@ public struct HoldWindow: Equatable {
             let iqr = q3 - q1
             stats.outliers = sorted.filter { $0 < q1 - 1.5 * iqr || $0 > q3 + 1.5 * iqr }.count
         }
-        // By hand.
         for hand in [Keys.Hand.left, .right] {
             let side = typing.filter { $0.hand == hand }.map { $0.hold! }.sorted()
             var stat = WindowStats.Side()
@@ -124,7 +91,6 @@ public struct HoldWindow: Equatable {
             stat.q = [0.25, 0.5, 0.75].map { quantile(side, $0) }
             if hand == .left { stats.left = stat } else { stats.right = stat }
         }
-        // Consecutive pairs of the typing habit.
         var fluctuations: [Double] = []
         for i in 1..<max(1, typing.count) {
             let a = typing[i - 1], b = typing[i]
@@ -152,9 +118,6 @@ public struct HoldWindow: Equatable {
         return stats
     }
 
-    /// A quantile of a sorted array, linearly interpolated between the
-    /// two order statistics it falls between. Zero for an empty array,
-    /// which the counts beside it make unambiguous.
     public static func quantile(_ sorted: [Double], _ p: Double) -> Double {
         guard !sorted.isEmpty else { return 0 }
         guard sorted.count > 1 else { return sorted[0] }
@@ -166,8 +129,6 @@ public struct HoldWindow: Equatable {
     }
 }
 
-/// Power sums to the fourth: the sufficient statistics for a mean, a
-/// spread, a skew and a kurtosis, mergeable forever.
 public struct Moments: Codable, Equatable, Sendable {
     public var n = 0
     public var sum = 0.0
@@ -196,13 +157,11 @@ public struct Moments: Codable, Equatable, Sendable {
 
     public var mean: Double? { n > 0 ? sum / Double(n) : nil }
 
-    /// Sample standard deviation.
     public var sd: Double? {
         guard n > 1, let mean else { return nil }
         return max(0, (sumSq - Double(n) * mean * mean) / Double(n - 1)).squareRoot()
     }
 
-    /// Central moments from the power sums.
     private func central(_ k: Int) -> Double? {
         guard n > 0, let m = mean else { return nil }
         let nn = Double(n)
@@ -219,18 +178,15 @@ public struct Moments: Codable, Equatable, Sendable {
         return m3 / pow(m2, 1.5)
     }
 
-    /// Excess kurtosis: zero for a bell.
     public var kurtosis: Double? {
         guard n > 3, let m2 = central(2), m2 > 0, let m4 = central(4) else { return nil }
         return m4 / (m2 * m2) - 3
     }
 }
 
-/// One window's description, as it is written to the ring.
 public struct WindowStats: Codable, Equatable, Sendable {
     public struct Side: Codable, Equatable, Sendable {
         public var hold = Moments()
-        /// p25, p50, p75.
         public var q: [Double] = []
         public init() {}
     }
@@ -248,31 +204,19 @@ public struct WindowStats: Codable, Equatable, Sendable {
     }
 
     public var start: Date
-    /// First press to last press.
     public var seconds = 0.0
     public var presses = 0
-    /// Typing-habit presses with a measured hold.
     public var typing = 0
     public var valid = false
     public var hold = Moments()
-    /// p5, p10, p25, p50, p75, p90, p95.
     public var holdQ: [Double] = []
-    /// Holds under 0.125, 0.25, 0.375, 0.5 seconds — the published
-    /// histogram, as exact counts.
     public var holdCDF: [Int] = []
-    /// Holds beyond 1.5 interquartile ranges from the quartiles.
     public var outliers = 0
-    /// ln(hold₂ ÷ hold₁) over consecutive typing presses.
     public var fluct = Moments()
-    /// p25, p50, p75 of the fluctuations.
     public var fluctQ: [Double] = []
-    /// Release of one press to the press of the next, signed: negative is
-    /// a rollover, the next key down before this one came up.
     public var flight = Moments()
-    /// The rollover, floored at zero — the published coordination term.
     public var overlap = Moments()
     public var overlapN = 0
-    /// Press to press.
     public var latency = Moments()
     public var left = Side()
     public var right = Side()
@@ -280,30 +224,19 @@ public struct WindowStats: Codable, Equatable, Sendable {
     public var lr = Pair()
     public var rl = Pair()
     public var rr = Pair()
-    /// Presses by `Keys.Kind`, indexed by raw value.
     public var kinds = [Int](repeating: 0, count: Keys.Kind.allCases.count)
     public var shift = 0
     public var chord = 0
     public var gesture = 0
     public var lens = 0
     public var repeated = 0
-    /// Presses whose release was never seen.
     public var unseen = 0
     public var keyboardTypes: [String: Int] = [:]
-    /// Presses by `Keys.Finger`, indexed by raw value. Optional, with
-    /// the three beside it, so windows written before the columns decode
-    /// unchanged.
     public var fingers: [Int]?
-    /// Modifiers' own presses: how many, how many keys they covered in
-    /// all, and how long they were held — the sustained load the
-    /// letters' holds cannot show.
     public var modifiers: Int?
     public var struck: Int?
     public var modifierHold: Moments?
-    // Context, filled by the shell at close.
     public var app: String?
-    /// The app's kind, Lodestar's class and what the app declares about
-    /// itself (`AppCategory`).
     public var category: String?
     public var declaredCategory: String?
     public var role: String?
@@ -320,19 +253,14 @@ public struct WindowStats: Codable, Equatable, Sendable {
 
     public init(start: Date) { self.start = start }
 
-    // MARK: - Read-time views, the published features by name
-
-    /// (q2 − q1) ÷ (q3 − q1): where the median sits in the middle half.
     public var vIQR: Double? {
         guard holdQ.count == 7 else { return nil }
         let q1 = holdQ[2], q2 = holdQ[3], q3 = holdQ[4]
         return q3 > q1 ? (q2 - q1) / (q3 - q1) : nil
     }
 
-    /// Outliers as a share of the typing presses.
     public var vOut: Double? { typing > 0 ? Double(outliers) / Double(typing) : nil }
 
-    /// The four-bin normalized histogram, 0 to 0.5 seconds.
     public var vHist: [Double]? {
         guard holdCDF.count == 4, typing > 0 else { return nil }
         var previous = 0
@@ -342,16 +270,12 @@ public struct WindowStats: Codable, Equatable, Sendable {
         }
     }
 
-    /// Left median hold minus right median hold, seconds.
     public var asymmetry: Double? {
         guard left.q.count == 3, right.q.count == 3, left.hold.n > 0, right.hold.n > 0 else { return nil }
         return left.q[1] - right.q[1]
     }
 }
 
-/// The windows read back for the printout: medians of each window's own
-/// spread across the last few weeks, and the spread of those spreads.
-/// Description only; the numbers are what they are.
 public enum WindowSummary {
     public struct Report: Equatable {
         public var windows = 0
@@ -362,7 +286,6 @@ public enum WindowSummary {
         public var fluctSDMedian: Double?
         public var vIQRMedian: Double?
         public var vOutMedian: Double?
-        /// Pairs that rolled over, as a share of all pairs.
         public var overlapShare: Double?
         public var asymmetryMedian: Double?
         public var keyboards: Set<String> = []

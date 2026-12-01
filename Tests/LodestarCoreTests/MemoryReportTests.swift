@@ -101,7 +101,6 @@ final class MemoryReportTests: XCTestCase {
         XCTAssertEqual(reading.topLine, "basalt-mac 7040, Brave Browser 3000")
     }
 
-    /// Off the real Mac, whichever one: the calls must read what they say.
     func testARealReadingFindsThisProcess() {
         let reading = MemoryReport.read(topCount: 2000)
         XCTAssertGreaterThan(reading.footprintMB, 0)

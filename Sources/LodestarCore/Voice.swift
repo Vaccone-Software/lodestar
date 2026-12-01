@@ -3,72 +3,32 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// The voice of one dictation, as numbers: pitch and its steadiness,
-/// loudness, the cycle-to-cycle perturbations the speech literature reads
-/// (jitter, shimmer), how much of the sound is the voice rather than
-/// breath (harmonics-to-noise), and the timing of the speech itself
-/// (pauses, rate). Parkinson's voice is quieter, flatter in pitch and more
-/// perturbed, and its rate and pauses change, so these are the measures
-/// the published voice studies are built on.
-///
-/// Computed in memory from the audio the draft already holds, once the
-/// draft has closed, and never from anything kept: the audio is dropped as
-/// it always was, and only these numbers go into the health record.
-///
-/// The methods follow Praat's definitions without being Praat:
-/// autocorrelation pitch (Boersma 1993) between 75 and 500 Hz with a 0.45
-/// voicing threshold, harmonics-to-noise from the same autocorrelation
-/// peak, and local jitter and shimmer from glottal cycles placed by
-/// cross-correlation within voiced stretches, a pair of cycles counted only
-/// when both periods fall between 2 and 13.3 ms and differ by less than
-/// a factor of 1.3, and their amplitudes by less than 1.6. Loudness is in
-/// dB against the microphone's full scale, so it moves with the microphone
-/// and its distance: `mic` says which kind was listening, and a session
-/// that changed microphones says so.
 public struct VoiceStats: Codable, Equatable, Sendable {
-    /// Seconds of audio analysed.
     public var seconds: Double
-    /// Seconds with sound above the session's own noise floor.
     public var speechSeconds: Double
-    /// Seconds that were voiced (a pitch was found).
     public var voicedSeconds: Double
-    /// Silences of a quarter second or more between the first sound and
-    /// the last, in seconds.
     public var pauses: Moments
-    /// Pitch, in hertz, over voiced frames; and its spread in semitones,
-    /// which compares across voices.
     public var f0: Moments?
     public var f0SpreadSemitones: Double?
-    /// Loudness of the sounding frames, dB against full scale.
     public var intensity: Moments?
-    /// Local jitter and shimmer as fractions (Praat reports percent), and
-    /// how many cycle pairs they rest on.
     public var jitter: Double?
     public var shimmer: Double?
     public var cyclePairs: Int
-    /// Harmonics-to-noise ratio of voiced frames, dB.
     public var hnr: Moments?
-    /// Words per second over the span from the first sound to the last
-    /// (speech rate), and over the sounding time only (articulation rate).
     public var speechRate: Double?
     public var articulationRate: Double?
     public var words: Int
-    /// The microphone's kind: built-in, bluetooth, usb, other.
     public var mic: String?
-    /// The session listened through more than one microphone (the Mac's
-    /// own stood in while a headset woke): loudness is not comparable.
     public var mixed: Bool?
 
     public static let rate = 16_000.0
     static let frame = 640
     static let hop = 160
-    static let minLag = 32 // 500 Hz
-    static let maxLag = 213 // 75 Hz
+    static let minLag = 32
+    static let maxLag = 213
     static let voicingThreshold: Float = 0.45
     static let pauseFloor = 0.25
 
-    /// Nil when there is too little sound to say anything (under a second
-    /// of speech).
     public static func analyse(_ samples: [Float], words: Int, mic: String? = nil, mixed: Bool? = nil) -> VoiceStats? {
         guard samples.count >= frame else { return nil }
         let count = (samples.count - frame) / hop + 1
@@ -92,10 +52,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
                 clarity[i] = r
             }
         }
-        // Sound is what stands clear of the session's own quiet: the tenth
-        // percentile of frame loudness is the room. A take that is nearly
-        // all speech has no room in it to read, so anything within 25 dB of
-        // the loud end counts as sound whatever the percentile says.
         let sorted = dbs.sorted()
         let floor = sorted[count / 10]
         let loud = sorted[min(count - 1, count * 95 / 100)]
@@ -119,7 +75,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
             for hz in f0s { semis.add(12 * log2(hz / median)) }
         }
 
-        // Pauses: quiet runs between the first sound and the last.
         var pauses = Moments()
         if let first = sounding.firstIndex(of: true), let last = sounding.lastIndex(of: true) {
             var run = 0
@@ -145,9 +100,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
             words: words, mic: mic, mixed: mixed)
     }
 
-    /// The frame's period in samples (sub-sample, by a parabola through the
-    /// peak) and the normalised autocorrelation there. The shortest lag
-    /// within a tenth of the best wins, so a period is not read as two.
     static func pitch(_ x: [Float]) -> (lag: Float, r: Float) {
         let n = x.count
         var best: (lag: Int, r: Float) = (0, 0)
@@ -178,12 +130,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
         return (Float(lag) + max(-0.5, min(0.5, shift)), b)
     }
 
-    /// Glottal cycles inside each voiced stretch, each placed where the
-    /// waveform best repeats the cycle before it (the cross-correlation
-    /// Praat's cycle marks use, rather than the tallest peak, which jumps
-    /// between formants on a real voice), and the local jitter and shimmer
-    /// of consecutive pairs. A cycle's amplitude is its peak to peak, over a
-    /// period centred on its mark.
     static func perturbation(_ x: [Float], lags: [Float], voiced: [Bool])
         -> (jitter: Double?, shimmer: Double?, pairs: Int) {
         var periodDiff = 0.0, periodSum = 0.0, ampDiff = 0.0, ampSum = 0.0, pairs = 0
@@ -195,8 +141,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
             defer { i = j }
             guard j - i >= 3 else { continue }
             let end = min(x.count, (j - 1) * hop + frame)
-            // The first mark: the largest peak in the stretch's first
-            // frame, which may begin in the quiet before the voice does.
             guard var mark = peak(x, from: i * hop, to: min(end, i * hop + frame))?.at else { continue }
             var cycles: [(period: Double, amplitude: Double)] = []
             while true {
@@ -208,8 +152,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
                 guard high + length < end,
                       let best = repeatAt(x, cycle: mark, length: length, from: low, to: high),
                       best.r >= 0.6 else { break }
-                // The cycle's amplitude, over a period centred on its mark,
-                // so the next cycle's onset does not leak into it.
                 let span = x[max(0, mark - length / 2)..<min(x.count, mark + length - length / 2)]
                 cycles.append((best.offset, Double((span.max() ?? 0) - (span.min() ?? 0))))
                 mark += Int(best.offset.rounded())
@@ -232,9 +174,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
         return (periodDiff / periodSum, ampDiff / ampSum, pairs)
     }
 
-    /// Where, between `from` and `to` samples on, the cycle starting at
-    /// `cycle` repeats best: the offset from it (sub-sample, by a parabola
-    /// through the peak) and the normalised correlation there.
     static func repeatAt(_ x: [Float], cycle: Int, length: Int, from: Int, to: Int) -> (offset: Double, r: Float)? {
         guard length > 0, from > cycle, to > from, to + length <= x.count else { return nil }
         var rs: [Float] = []
@@ -268,8 +207,6 @@ public struct VoiceStats: Codable, Equatable, Sendable {
 }
 
 extension VoiceStats {
-    /// The doctor's line: how many drafts were measured, and each measure's
-    /// median across them. Description, no verdict.
     public struct Summary: Equatable {
         public var drafts = 0
         public var f0: Double?

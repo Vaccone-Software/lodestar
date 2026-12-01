@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The histogram is the shape the moments could not give. Its edges are
-/// constants rather than data, because two histograms can only be merged
-/// if they agree on their bins and these must merge for the life of the
-/// archive — so the arithmetic of the edges is worth pinning exactly.
 final class HistogramTests: XCTestCase {
     func testFourBinsPerDoubling() {
         XCTAssertEqual(Histogram.index(for: Histogram.base), 0, "the base edge is the first bin")
@@ -59,10 +55,6 @@ final class HistogramTests: XCTestCase {
         XCTAssertEqual(a.bins[Histogram.index(for: 0.5)], 1)
     }
 
-    /// Trailing zeros are trimmed on the way out and restored on the way
-    /// in. A pulse of key presses occupies a dozen bins near the bottom,
-    /// and fifty zeros after them on every pulse forever is the kind of
-    /// cost that is invisible until the year it is not.
     func testCodableTrimsTrailingZeros() throws {
         var hist = Histogram()
         hist.add(0.01)

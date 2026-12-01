@@ -5,25 +5,15 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// An Apple Event to a player has two seconds. The asks share one serial
-/// queue with every pause, resume, route and tab check, so a player that
-/// never answers must cost that queue two seconds, never the two minutes an
-/// Apple Event waits by default. The clock is the test's own, so an ask
-/// overruns when the test moves it and never because a machine was slow.
 final class PlayerAskDeadlineTests: XCTestCase {
     private let clock = TestClock()
     private let silent = Silent()
-    /// Always running in a session with a screen, so `isPlaying` and `pause`
-    /// get as far as asking. Nothing is sent to it: the send is the stand-in.
     private let player = "com.apple.dock"
 
     override func setUp() {
         setOverride(\Players.Type.clock, to: clock.erased)
         let silent = silent
         setOverride(\Players.Type.send, to: { source in silent.hear(source) })
-        // An ask still stuck outlives its test; it lets go of its place under
-        // the player's label when it comes back, which is what this opens,
-        // and the next test starts with nothing of this one's on the ledger.
         let label = "player.\(player)"
         addTeardownBlock { [clock, silent] in
             silent.release()
@@ -34,8 +24,6 @@ final class PlayerAskDeadlineTests: XCTestCase {
         }
     }
 
-    /// A player that never answers: each ask blocks its thread until the test
-    /// lets it go, and says what it was asked.
     private final class Silent: @unchecked Sendable {
         private let lock = NSLock()
         private let gate = DispatchSemaphore(value: 0)
@@ -56,15 +44,12 @@ final class PlayerAskDeadlineTests: XCTestCase {
         func add(_ line: String) { lock.withLock { _all.append(line) } }
     }
 
-    /// The call as the playback queue makes it: from a thread of its own.
     private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
             DispatchQueue.global().async { continuation.resume(returning: work()) }
         }
     }
 
-    /// Real time for what threads and tasks do after the clock moved. A
-    /// hang guard: a condition that does not come fails the test.
     private func eventually(_ condition: @Sendable () -> Bool) async -> Bool {
         for _ in 0..<2000 {
             if condition() { return true }

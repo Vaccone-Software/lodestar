@@ -2,23 +2,16 @@ import ApplicationServices
 import XCTest
 @testable import LodestarCore
 
-/// The window model never waits on another app on the main thread: what
-/// it hears by notification is read on that app's queue and recorded when
-/// the reading lands. A scripted reader plays the apps — slow, hung, or
-/// quick — and each element stands for one window.
 final class WindowModelOffMainTests: XCTestCase {
     final class ScriptedReader: WindowAXReader, @unchecked Sendable {
         let lock = NSLock()
-        var ids: [pid_t: CGWindowID] = [:]            // element pid → window id
-        var delay: [pid_t: TimeInterval] = [:]        // element pid → seconds to answer
+        var ids: [pid_t: CGWindowID] = [:]
+        var delay: [pid_t: TimeInterval] = [:]
         var titles: [pid_t: String] = [:]
         var reads = 0
-        var focused: [pid_t: AXUIElement] = [:]       // app pid → focused element
-        var frames: [pid_t: CGRect] = [:]              // element pid → frame
+        var focused: [pid_t: AXUIElement] = [:]
+        var frames: [pid_t: CGRect] = [:]
         var frameDelay: TimeInterval = 0
-        /// Reads of these elements stay out until the test lets them go,
-        /// so "main never waited" is an order the test sees, not a time
-        /// it measures: the call returned while its read was still held.
         var held = Set<pid_t>()
         var holdFrames = false
         let entered = DispatchSemaphore(value: 0)
@@ -59,7 +52,6 @@ final class WindowModelOffMainTests: XCTestCase {
             wait(element)
             return lock.withLock { titles[pid(element)] }
         }
-        /// The frame as it stood when the question was asked, answered late.
         func frame(of element: AXUIElement) -> CGRect? {
             let (seen, seconds) = lock.withLock {
                 (frames[pid(element)] ?? CGRect(x: 10, y: 10, width: 500, height: 400), frameDelay)
@@ -68,15 +60,11 @@ final class WindowModelOffMainTests: XCTestCase {
             holdIfAsked(pid(element), frames: true)
             return seen
         }
-        var appWindows: [pid_t: [AXUIElement]] = [:]   // app pid → its windows' elements
+        var appWindows: [pid_t: [AXUIElement]] = [:]
         func windows(of pid: pid_t) -> [AXUIElement]? { lock.withLock { appWindows[pid] ?? [] } }
         func focusedWindow(of pid: pid_t) -> AXUIElement? { lock.withLock { focused[pid] } }
-        /// Apps that do not answer for their focused window (busy, a cold
-        /// tree, a timeout). An app pid in `held` keeps its answer back.
         var unanswering = Set<pid_t>()
-        /// Apps that give no answer to their first this-many asks only.
         var unansweredAsks: [pid_t: Int] = [:]
-        /// How many times each app was asked for its focused window.
         var focusAsks: [pid_t: Int] = [:]
         func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
             let asked = lock.withLock { () -> Int in
@@ -94,7 +82,6 @@ final class WindowModelOffMainTests: XCTestCase {
     private let appPid: pid_t = 424_242
     private func app(_ pid: pid_t) -> WindowModel.AppInfo { .init(pid: pid, name: "App \(pid)", bundleID: "test.\(pid)") }
 
-    /// One element per window: an application element for a pid nobody has.
     private func window(_ n: Int32) -> AXUIElement { AXUIElementCreateApplication(900_000 + n) }
 
     private func model(_ reader: ScriptedReader, frontmost: pid_t? = nil) -> WindowModel {
@@ -108,9 +95,6 @@ final class WindowModelOffMainTests: XCTestCase {
         while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     }
 
-    /// A window whose title changed without a notification the model heard
-    /// (its element replaced, say) keeps the old title until the app's
-    /// windows are read again: a profile matched by title looked absent.
     func testRefreshingAnAppsWindowsTakesTheirTitlesAsTheyStand() {
         let reader = ScriptedReader()
         reader.ids[900_021] = 21
@@ -165,9 +149,6 @@ final class WindowModelOffMainTests: XCTestCase {
         model.onCreated = { created.append($0) }
         model.receiveForTesting(kAXWindowCreatedNotification, element: window(2), pid: appPid)
         model.receiveForTesting(kAXUIElementDestroyedNotification, element: window(2), pid: appPid)
-        // The read finishes and its answer has had its turn on main: a
-        // refresh of the same app queues behind it on that app's serial
-        // queue, and its completion comes home after the read's answer.
         var barrier = false
         model.refreshWindows(pids: [appPid]) { barrier = true }
         pump(until: { barrier })
@@ -198,7 +179,6 @@ final class WindowModelOffMainTests: XCTestCase {
         model.frontmostApp = { nil }
         var focused: [CGWindowID] = []
         model.onFocus = { focused.append($0) }
-        // Not the app in front: tracked, focus untouched.
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(5), pid: appPid)
         pump { model.window(15) != nil }
         XCTAssertTrue(focused.isEmpty)
@@ -227,9 +207,6 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(changed, [16])
     }
 
-    /// A, then a new window N, then A again: the known window's focus
-    /// applies at once and N's when its reading lands, which used to leave
-    /// the model on N. The last notice is the one that stands.
     func testFocusEndsWhereTheHandEnded() {
         let reader = ScriptedReader()
         let me = appPid
@@ -247,7 +224,6 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(model.focusedID, 20, "the window focused last, not the one read last")
     }
 
-    /// A drag that ends while its frame is being read is read again.
     func testAMoveDuringAFrameReadIsReadAgain() {
         let reader = ScriptedReader()
         reader.ids[900_012] = 22
@@ -261,8 +237,6 @@ final class WindowModelOffMainTests: XCTestCase {
             reader.holdFrames = true
         }
         model.receiveForTesting(kAXMovedNotification, element: window(12), pid: appPid)
-        // The read is out, and has seen `first`: it says so, rather than a
-        // sleep that hoped so.
         XCTAssertEqual(reader.entered.wait(timeout: .now() + 2), .success, "the frame read started")
         reader.lock.withLock { reader.frames[900_012] = last }
         model.receiveForTesting(kAXMovedNotification, element: window(12), pid: appPid)
@@ -287,16 +261,11 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(reader.lock.withLock { reader.reads }, 1, "one reading for both notices")
     }
 
-    /// Zoom rebuilds its accessibility tree mid-meeting: the meeting window
-    /// keeps its id while the element the model holds dies and is buried.
-    /// A fresh element for that id takes the record over, alive, keeping
-    /// when it was last focused; it was once ignored until pruneDead,
-    /// seven minutes later.
     func testAFreshElementForABuriedWindowRevivesIt() {
         let reader = ScriptedReader()
         let me = appPid
         reader.ids[900_030] = 50
-        reader.ids[900_031] = 50                       // the same window, a new element
+        reader.ids[900_031] = 50
         reader.titles[900_031] = "Zoom Meeting"
         let model = model(reader)
         model.frontmostPid = { me }
@@ -320,14 +289,11 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(pid, 900_031, "the fresh element is the one held")
         XCTAssertNotNil(model.window(50)?.lastFocused, "its history kept")
         XCTAssertEqual(model.focusedID, 50, "and focused again")
-        // The old element's death, heard late, does not bury the revived window.
         model.receiveForTesting(kAXUIElementDestroyedNotification, element: window(30), pid: me)
         XCTAssertEqual(model.window(50)?.isAlive, true)
     }
 }
 
-/// Against the apps really running, on by environment: the launch scan
-/// no longer holds main, and the windows still arrive.
 final class WindowModelLiveTests: XCTestCase {
     func testTheLaunchScanRunsOffMainAndFindsTheWindows() throws {
         guard ProcessInfo.processInfo.environment["LODESTAR_LIVE_MODEL"] != nil else {

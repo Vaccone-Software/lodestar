@@ -4,9 +4,6 @@ import StoicHTTP
 import XCTest
 @testable import LodestarCore
 
-/// What a try at the site came to: delivered, refused for good, or kept
-/// for the next. Every status the site can give, and every way the road to
-/// it can fail, has one answer.
 final class FeedbackOutcomeTests: XCTestCase {
     private func status(_ code: Int) -> HTTPError {
         .status(code, excerpt: "", retryAfter: nil, keyed: true, attempts: 1)
@@ -18,8 +15,6 @@ final class FeedbackOutcomeTests: XCTestCase {
     }
 
     func testAnyOtherTwoHundredIsNotProofOfDelivery() {
-        // A wifi sign-in page answers 200 to everything; acknowledging a note
-        // on its word would lose the note.
         for body in ["<html>Sign in to wifi</html>", "", "{}", #"{"ok":false}"#, #"{"ok":"true"}"#, #"{"ok":1}"#, "[true]"] {
             XCTAssertEqual(FeedbackOutcome.classify(HTTPResponse(status: 200, body: Array(body.utf8))),
                            .unsent(.unrecognized), body)
@@ -35,9 +30,6 @@ final class FeedbackOutcomeTests: XCTestCase {
     }
 
     func testEveryOtherStatusIsKept() {
-        // 503 is "not set up", 502 Resend out of reach, 429 and the 5xx the
-        // site's host gives; the 4xx that are not about the note (a 403 from
-        // a firewall, a 404 in the middle of a deploy) are about the road.
         for code in [401, 403, 404, 405, 408, 409, 413, 422, 425, 429, 500, 502, 503, 504] {
             XCTAssertEqual(FeedbackOutcome.classify(status(code)), .unsent(.status(code)), "\(code)")
         }
@@ -59,7 +51,6 @@ final class FeedbackOutcomeTests: XCTestCase {
     }
 
     func testOnlyDeliveredAndRefusedLeaveTheQueue() {
-        // The queue acknowledges exactly the outcomes that are not `unsent`.
         let leaving: [FeedbackOutcome] = [.delivered, .refused]
         let staying: [FeedbackOutcome] = [.unsent(.network), .unsent(.timeout), .unsent(.status(503)), .unsent(.unrecognized)]
         for outcome in leaving { if case .unsent = outcome { XCTFail("\(outcome)") } }

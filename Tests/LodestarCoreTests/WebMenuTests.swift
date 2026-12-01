@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The ⌘K card's decisions, exercised without an app: which options a row
-/// offers, what every key does in every state, and which write a return
-/// commits.
 final class WebMenuTests: XCTestCase {
     private let brave = { (name: String) in BrowserProfile(browser: .brave, display: name) }
 
@@ -26,30 +23,23 @@ final class WebMenuTests: XCTestCase {
         menu.options(for: row, in: context).items.map(\.key)
     }
 
-    // MARK: - What each row offers
-
     func testOptionsPerRowKind() {
         let menu = WebMenu()
         let context = context()
         XCTAssertEqual(keys(menu, domain, context), ["a", "r", "o"])
         XCTAssertEqual(keys(menu, link, context), ["r", "o", "d"])
-        // A search has no site to name, so it offers the pattern only — and
-        // says why the other one is missing.
         XCTAssertEqual(keys(menu, search, context), ["r", "o"])
         XCTAssertNotNil(menu.options(for: search, in: context).note)
         XCTAssertNil(menu.options(for: domain, in: context).note)
     }
 
     func testARowRoutedByARuleCanUndoThatRule() {
-        // The card knows *why* the row goes where it goes, so the reason it
-        // shows you is the thing it offers to remove.
         let menu = WebMenu()
         let routed = context(routes: ["youtube": "google"])
         XCTAssertEqual(keys(menu, domain, routed), ["a", "r", "o", "x"])
         let remove = menu.options(for: domain, in: routed).items.last
         XCTAssertEqual(remove?.role, .removeRoute)
-        XCTAssertEqual(remove?.detail, "youtube") // the pattern that matched
-        // A pinned link never got there by a rule, so there is nothing to undo.
+        XCTAssertEqual(remove?.detail, "youtube")
         let pinned = WebMenu.Row(kind: .link, raw: "youtube.com", name: "yt",
                                  pinnedProfileKey: "work")
         XCTAssertEqual(keys(menu, pinned, routed), ["r", "o", "d"])
@@ -69,8 +59,6 @@ final class WebMenuTests: XCTestCase {
         }
     }
 
-    // MARK: - Opening and closing
-
     func testToggleOpensAndCloses() {
         var menu = WebMenu()
         let context = context()
@@ -78,7 +66,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.state, .options(domain))
         menu.toggle(on: domain, in: context)
         XCTAssertEqual(menu.state, .closed)
-        // Nothing selected: nothing opens.
         menu.toggle(on: nil, in: context)
         XCTAssertFalse(menu.isOpen)
     }
@@ -99,15 +86,11 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.state, .closed)
     }
 
-    // MARK: - Composing a link
-
     func testAddALinkEndToEnd() {
         var menu = WebMenu()
         let context = context()
         menu.toggle(on: domain, in: context)
         _ = menu.handle(.character("a"), in: context)
-        // The name arrives prefilled from the host, so ⏎ alone is the whole
-        // gesture.
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "youtube")
         XCTAssertEqual(menu.handle(.enter, in: context),
                        .addLink(name: "youtube", url: "youtube.com", profileKey: nil))
@@ -117,7 +100,7 @@ final class WebMenuTests: XCTestCase {
         var menu = WebMenu()
         let context = context()
         menu.toggle(on: domain, in: context)
-        _ = menu.handle(.enter, in: context) // ⏎ takes the primary option
+        _ = menu.handle(.enter, in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "youtube")
         _ = menu.handle(.character("y"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "y")
@@ -136,7 +119,6 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.character("a"), in: context)
         _ = menu.handle(.delete, in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "")
-        // Nothing to commit, and the card says so rather than writing.
         XCTAssertEqual(menu.handle(.enter, in: context), .nothing)
         XCTAssertEqual(menu.rendering(in: context).compose?.problem, true)
     }
@@ -165,8 +147,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "y")
     }
 
-    // MARK: - The profile control
-
     func testProfileDigitsPinAndZeroInherits() {
         var menu = WebMenu()
         let context = context(mostRecent: brave("Google"))
@@ -174,7 +154,6 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.character("a"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Inherit")
         _ = menu.handle(.tab, in: context)
-        // Sorted registry: google, personal, work.
         _ = menu.handle(.character("3"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Work")
         XCTAssertEqual(menu.handle(.enter, in: context),
@@ -205,7 +184,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertNotNil(menu.rendering(in: context).profiles)
         _ = menu.handle(.tab, in: context)
         XCTAssertNil(menu.rendering(in: context).profiles)
-        // The compose card never leaves while the list is open beside it.
         _ = menu.handle(.tab, in: context)
         XCTAssertNotNil(menu.rendering(in: context).compose)
     }
@@ -217,7 +195,7 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.character("a"), in: bare)
         XCTAssertNil(menu.rendering(in: bare).compose?.control)
         _ = menu.handle(.tab, in: bare)
-        XCTAssertNil(menu.rendering(in: bare).profiles) // ⇥ opens nothing
+        XCTAssertNil(menu.rendering(in: bare).profiles)
     }
 
     func testTheInheritRowNamesWhatItWouldResolveTo() {
@@ -234,8 +212,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(inherit?.role, .choice(selected: true))
     }
 
-    // MARK: - Composing a route
-
     func testARouteSeedsTheProfileItAlreadyResolvesTo() {
         var menu = WebMenu()
         let routed = context(routes: ["youtube": "personal"])
@@ -243,7 +219,7 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.character("r"), in: routed)
         let compose = menu.rendering(in: routed).compose
         XCTAssertEqual(compose?.header, "Route by pattern")
-        XCTAssertEqual(compose?.text, "youtube.com") // the whole host
+        XCTAssertEqual(compose?.text, "youtube.com")
         XCTAssertEqual(compose?.control?.detail, "Personal")
     }
 
@@ -251,13 +227,13 @@ final class WebMenuTests: XCTestCase {
         var menu = WebMenu()
         let context = context(mostRecent: brave("Work"))
         menu.toggle(on: search, in: context)
-        XCTAssertEqual(menu.handle(.enter, in: context), .nothing) // begins the compose
+        XCTAssertEqual(menu.handle(.enter, in: context), .nothing)
         XCTAssertEqual(menu.rendering(in: context).compose?.text, "acme")
     }
 
     func testARouteRefusesWithoutAProfile() {
         var menu = WebMenu()
-        let bare = WebContext() // no registry, so nothing to seed with
+        let bare = WebContext()
         menu.toggle(on: domain, in: bare)
         _ = menu.handle(.character("r"), in: bare)
         let compose = menu.rendering(in: bare).compose
@@ -273,7 +249,7 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.character("r"), in: context)
         _ = menu.handle(.tab, in: context)
         let items = menu.rendering(in: context).profiles?.items ?? []
-        XCTAssertEqual(items.first?.title, "Google") // no Inherit ahead of it
+        XCTAssertEqual(items.first?.title, "Google")
         XCTAssertFalse(items.contains { $0.key == "0" })
         _ = menu.handle(.character("0"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Google")
@@ -285,12 +261,10 @@ final class WebMenuTests: XCTestCase {
         menu.toggle(on: search, in: context)
         _ = menu.handle(.character("r"), in: context)
         _ = menu.handle(.tab, in: context)
-        _ = menu.handle(.character("2"), in: context) // personal
+        _ = menu.handle(.character("2"), in: context)
         XCTAssertEqual(menu.handle(.enter, in: context),
                        .addRoute(pattern: "acme", profileKey: "personal"))
     }
-
-    // MARK: - Removing
 
     func testRemoveLinkAndRemoveRouteReportTheirTargets() {
         var menu = WebMenu()
@@ -313,17 +287,12 @@ final class WebMenuTests: XCTestCase {
         let compose = menu.rendering(in: context).compose
         XCTAssertEqual(compose?.problem, true)
         XCTAssertEqual(compose?.verdict, "could not write the config")
-        // And it does not keep trying to write while the reason stands.
         XCTAssertEqual(menu.handle(.enter, in: context), .nothing)
-        // Typing clears it — the next attempt is a fresh one.
         _ = menu.handle(.character("z"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.problem, false)
     }
 
     func testAFailedRemoveSaysWhyRatherThanSwallowingIt() {
-        // A refusal has to land somewhere. The compose card has a verdict
-        // line to take one; the options card needs its own place, or a remove
-        // that could not be written just sits there looking ignored.
         var menu = WebMenu()
         let context = context()
         menu.toggle(on: link, in: context)
@@ -331,7 +300,6 @@ final class WebMenuTests: XCTestCase {
         menu.failed("could not write the config")
         XCTAssertEqual(menu.rendering(in: context).options?.error,
                        "could not write the config")
-        // A stray key leaves the reason up; going somewhere clears it.
         _ = menu.handle(.character("q"), in: context)
         XCTAssertNotNil(menu.rendering(in: context).options?.error)
         _ = menu.handle(.character("r"), in: context)
@@ -343,7 +311,7 @@ final class WebMenuTests: XCTestCase {
     func testKeysThatMeanNothingAreHarmless() {
         var menu = WebMenu()
         let context = context()
-        XCTAssertEqual(menu.handle(.enter, in: context), .nothing) // closed
+        XCTAssertEqual(menu.handle(.enter, in: context), .nothing)
         menu.toggle(on: domain, in: context)
         XCTAssertEqual(menu.handle(.character("q"), in: context), .nothing)
         XCTAssertEqual(menu.handle(.tab, in: context), .nothing)
@@ -351,10 +319,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.state, .options(domain))
     }
 
-    // MARK: - Open in
-
-    /// ⌘K then o: the browser, then the profile, and the destination opens
-    /// there once. Nothing is written.
     func testOpenInChoosesABrowserThenAProfileOnce() {
         var menu = WebMenu()
         var context = WebContext(profiles: ["brave:work": brave("Work"),
@@ -390,15 +354,12 @@ final class WebMenuTests: XCTestCase {
                        "⏎ ⏎ is the default browser, in the profile last used there")
     }
 
-    /// A route's profile list is the same two steps, and past nine profiles
-    /// nothing is out of reach.
     func testARoutesProfileIsChosenInTwoSteps() {
         var profiles: [String: BrowserProfile] = [:]
         for index in 1...11 { profiles["brave:p\(index)"] = brave(String(format: "P%02d", index)) }
         profiles["firefox:test"] = BrowserProfile(browser: .firefox, display: "Test")
         var context = WebContext(profiles: profiles)
         context.browserKeys = ["com.brave.Browser": "a", "org.mozilla.firefox": "d"]
-        // Mullvad is on the Mac, but a rule has to name a profile.
         context.installed = [InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser")]
         var menu = WebMenu()
         menu.toggle(on: domain, in: context)
@@ -417,8 +378,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(firefox.profileKey, "firefox:test")
     }
 
-    /// Open in reaches a browser with no profiles to choose: one key, and
-    /// the destination opens there as it is.
     func testOpenInReachesABrowserWithoutProfiles() {
         var context = WebContext(profiles: ["brave:work": brave("Work")],
                                  defaultBrowser: .browser(.brave, profileKey: nil))
@@ -434,8 +393,6 @@ final class WebMenuTests: XCTestCase {
         XCTAssertFalse(menu.isOpen)
     }
 
-    /// With a default no profile of which can be read, a row goes to the
-    /// browser as it is, and Open in marks it.
     func testADefaultWithoutProfilesIsWhereRowsGo() {
         var context = WebContext(profiles: ["brave:work": brave("Work")],
                                  defaultBrowser: .app(bundleID: "net.mullvad.mullvadbrowser"),

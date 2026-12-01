@@ -1,26 +1,13 @@
 import AppKit
 import LodestarCore
 
-/// Bring's last step: the chosen text put at the caret of the app that
-/// was in front, the pasteboard never touched.
-///
-/// A field that says what it holds takes the text as one insertion
-/// through accessibility, which no autocorrect, smart quote or closing
-/// bracket rewrites; it counts only when the field's text is seen to
-/// change. Everything else — a terminal, a field that will not say — is
-/// typed the way a hand would type it. An app takes a typed string of a
-/// few dozen characters and quietly drops the rest, so the text goes in
-/// short pieces, never cutting a character in two, marked so the tap lets
-/// it through. All of it off the main thread.
+// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.
 enum BringTyping {
     private static let queue = DispatchQueue(label: "com.vaccone.lodestar.bring.land", qos: .userInteractive)
     private static let editable: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
 
     static func land(_ text: String, into pid: pid_t) {
-        // Chromium and Electron report a field's text a beat after it
-        // changes, so an insertion there cannot be seen in time to be
-        // trusted, and trusting it blind could type the text twice. Those
-        // apps are typed into.
+        // Chromium and Electron update AXValue late, so an AX insert cannot be confirmed and could land twice.
         let lateTree = NSRunningApplication(processIdentifier: pid)?.bundleURL.map(reportsLate) ?? true
         queue.async {
             if !lateTree, insert(text, into: pid) { return }
@@ -28,14 +15,12 @@ enum BringTyping {
         }
     }
 
-    /// A Chromium browser or an Electron app.
     static func reportsLate(_ bundle: URL) -> Bool {
         if AXWarmer.isChromiumBrowser(bundle) { return true }
         let frameworks = bundle.appendingPathComponent("Contents/Frameworks/Electron Framework.framework")
         return FileManager.default.fileExists(atPath: frameworks.path)
     }
 
-    /// One insertion at the caret, true only when the field's text changed.
     private static func insert(_ text: String, into pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -48,7 +33,6 @@ enum BringTyping {
               let before = AX.string(field, kAXValueAttribute as String) else { return false }
         guard AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success
         else { return false }
-        // Seen within 150 ms, or typed instead.
         for _ in 0..<10 {
             usleep(15_000)
             if AX.string(field, kAXValueAttribute as String) != before { return true }

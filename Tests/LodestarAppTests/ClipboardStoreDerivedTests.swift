@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What a redraw asks of the whole history — the recents, the keepsakes,
-/// the source counts — is worked out once for each state of the index, and
-/// is never stale: every way the index can change moves it on.
 final class ClipboardStoreDerivedTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -59,8 +56,6 @@ final class ClipboardStoreDerivedTests: XCTestCase {
         XCTAssertEqual(store.derivations, before.1, "a picture arriving redraws, it does not re-derive")
     }
 
-    /// Every door into the index, each followed by the check that what was
-    /// derived is what the clips say.
     func testNothingThatChangesTheIndexLeavesTheDerivedStale() {
         let a = copy("alpha", app: "Safari")
         let b = copy("beta", app: "Notes")

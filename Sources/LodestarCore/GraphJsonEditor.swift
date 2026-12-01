@@ -1,11 +1,7 @@
 import Foundation
 
-/// ⌘K's write path: mutate the graph subtree of the config tree, leaving
-/// every other key exactly as read — the canonical emitter owns the
-/// formatting, so an edit is a tree operation, not a text operation.
 public enum GraphJsonEditor {
     public enum EditError: Error, Equatable, CustomStringConvertible {
-        /// An existing leaf sits on the path — nothing can live past it.
         case blockedByLeaf(String)
         case taken(String)
         case missing(String)
@@ -19,8 +15,6 @@ public enum GraphJsonEditor {
         }
     }
 
-    /// The tree with `letters` → `target` added under graph. Free paths
-    /// only: the exact path and every prefix must not already be a leaf.
     public static func addingPath(_ letters: [String], target: String,
                                   in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
         precondition(!letters.isEmpty)
@@ -31,8 +25,6 @@ public enum GraphJsonEditor {
         return out
     }
 
-    /// The tree with the leaf at `letters` removed; branches left
-    /// childless are pruned so the graph never keeps dead letters.
     public static func deletingPath(_ letters: [String],
                                     in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
         precondition(!letters.isEmpty)
@@ -44,8 +36,6 @@ public enum GraphJsonEditor {
         out["graph"] = .table(updated)
         return out
     }
-
-    // MARK: - Internals
 
     private static func adding(_ letters: [String], target: String,
                                in table: [String: ConfigValue],
@@ -72,34 +62,16 @@ public enum GraphJsonEditor {
         return out
     }
 
-    /// The chain can be written two ways and both have to be removable.
-    ///
-    /// `"eo": "Outlook"` is sugar for the nesting `e → o`, and the trie the
-    /// ⌘K card builds its rows from expands it — so the card offered
-    /// "remove lode E O" for a binding this walk then could not find,
-    /// answering "lode E O is not in the config" about a line plainly in
-    /// it. The Advisor's remove-chain suggestion failed the same way.
-    ///
-    /// The nested spelling is tried first: when a config somehow carries
-    /// both, the builder honours the nesting and drops the sugar as a
-    /// collision, so that is the binding actually in force.
     private static func deleting(_ letters: [String],
                                  in table: [String: ConfigValue],
                                  walked: [String]) throws -> [String: ConfigValue]? {
         let letter = letters[0].lowercased()
         let path = walked + [letter]
-        // A `.missing` raised part-way down the nested spelling must not
-        // end the search: `GraphNode.build` prunes branches that lead
-        // nowhere, so a config holding both a dead nesting and live sugar
-        // ({"e": {"o": {}}, "eo": "X"}) resolves the chain through the
-        // sugar — and that is the binding removal has to find.
         var nestedFailure: Error?
         if let existing = table.first(where: { $0.key.lowercased() == letter }) {
             var out = table
             if letters.count == 1 {
                 guard existing.value.table == nil else {
-                    // A branch is not a leaf; deleting it would take
-                    // children the caller never named.
                     throw EditError.missing(describe(path))
                 }
                 out.removeValue(forKey: existing.key)
@@ -120,8 +92,6 @@ public enum GraphJsonEditor {
                 }
             }
         }
-        // Sugar: the rest of the chain written as one key. Also reached
-        // part-way down, so `{"w": {"gg": "…"}}` gives up its W G G.
         guard letters.count > 1 else {
             if let nestedFailure { throw nestedFailure }
             return nil

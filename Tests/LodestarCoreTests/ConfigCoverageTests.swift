@@ -2,24 +2,7 @@ import StoicJSON
 import XCTest
 @testable import LodestarCore
 
-/// The structural guard over `Config.build`.
-///
-/// `double-tap` shipped with a schema, a default, documentation, a
-/// consumer and a fully tested detector — and no parser. Every binding
-/// validated, wrote, printed back through `lodestar config`, and did
-/// nothing, because nothing connected the section to `Config.doubleTaps`.
-/// No test caught it: the detector's own tests injected their bindings by
-/// hand, so the missing link was invisible.
-///
-/// This suite closes that hole from both ends. `testEverySchemaLeafIsCovered`
-/// fails when a leaf is added to the schema without a case here, so a new
-/// option cannot be shipped unwired. `testEverySchemaLeafReachesConfig`
-/// then proves each case actually lands in a `Config` field.
 final class ConfigCoverageTests: XCTestCase {
-    /// A non-default value for one schema leaf, and the proof it arrived.
-    /// Some leaves only validate against others — a web route names a
-    /// profile that has to exist — so a probe may carry the context its
-    /// leaf needs to be legal.
     struct Probe {
         let path: [String]
         let value: ConfigValue
@@ -97,15 +80,12 @@ final class ConfigCoverageTests: XCTestCase {
         Probe(path: ["web", "links", "gh", "url"], value: .string("https://github.com")) {
             $0.webLinks.contains { $0.name == "gh" && $0.url == "https://github.com" }
         },
-        // A link's profile is a reference; the link needs its url beside it.
         Probe(path: ["web", "links", "gh", "profile"], value: .string("brave:Work"),
               context: ["web": .table(["links": .table(["gh": .table([
                   "url": .string("https://github.com"),
               ])])])]) {
             $0.webLinks.contains { $0.name == "gh" && $0.profileKey == "brave:work" }
         },
-        // Routing clicks with nowhere to send the unrouted ones is refused,
-        // so this leaf can only be probed with its sibling present.
         Probe(path: ["web", "clicks", "enabled"], value: .bool(true),
               context: ["web": .table(["default": .string("brave")])]) {
             $0.webHandleClicks
@@ -127,10 +107,6 @@ final class ConfigCoverageTests: XCTestCase {
         }
     }
 
-    // MARK: - Coverage
-
-    /// Every addressable leaf in the schema has a probe. A new config
-    /// option that nobody wired into `build` fails here.
     func testEverySchemaLeafIsCovered() {
         let declared = ConfigSchemaWalk.leafAddresses()
         let probed = Set(Self.probes.map { ConfigSchemaWalk.address(of: $0.path) })
@@ -140,8 +116,6 @@ final class ConfigCoverageTests: XCTestCase {
                        "probes for leaves the schema no longer declares")
     }
 
-    /// Each probe's value actually reaches a `Config` field. This is the
-    /// half that would have caught `double-tap`.
     func testEverySchemaLeafReachesConfig() {
         for probe in Self.probes {
             var problems: [String] = []
@@ -155,22 +129,16 @@ final class ConfigCoverageTests: XCTestCase {
         }
     }
 
-    /// Every leaf says what it is: the one description the editor's hover,
-    /// `lodestar schema` and the settings window's help all read.
     func testEverySchemaLeafIsDocumented() {
         for leaf in ConfigSchemaWalk.leaves() {
             XCTAssertFalse((leaf.doc ?? "").isEmpty, "\(leaf.address) has no description in the schema")
         }
     }
 
-    /// The schema's reading of a document, before it is decoded.
     private func normalized(_ tree: [String: ConfigValue]) -> JSONValue {
         ConfigFile.schema.normalized(ConfigStore.json(tree))
     }
 
-    /// A retired section is dropped silently by the normalization rather
-    /// than reported as unknown: a file written before the retirement
-    /// keeps parsing clean.
     func testRetiredSectionsAreDroppedSilently() {
         for retired in [["you", "name"], ["double-tap", "cmd"], ["hints", "letters"],
                         ["hints", "rescan-delay"], ["app", "auto-reload"], ["gestures", "tabs"],
@@ -188,8 +156,6 @@ final class ConfigCoverageTests: XCTestCase {
                        "the old hyper trigger folds into the default")
     }
 
-    /// 0.41 named the two records: a file that switched observations off
-    /// keeps the logbook off, and stays valid.
     func testTheOldObservationsSwitchBecomesTheLogbook() {
         let migrated = normalized(Self.tree(["observations", "enabled"], .bool(false)))
         XCTAssertNil(migrated.value(at: jsonPath("observations", "enabled")))
@@ -200,9 +166,6 @@ final class ConfigCoverageTests: XCTestCase {
         XCTAssertFalse(config.logbookEnabled)
     }
 
-    /// The 0.22 registry retirement: every reference written through the
-    /// old profiles table is rewritten to `browser:Name` — the display
-    /// name's own casing — and the section itself is dropped.
     func testProfileRegistryMigratesReferencesThenDrops() {
         let root: [String: ConfigValue] = [
             "profiles": .table(["brave": .table(["work": .string("Xonar")])]),
@@ -230,11 +193,6 @@ final class ConfigCoverageTests: XCTestCase {
         XCTAssertEqual(config.webDefault, .browser(.brave, profileKey: "brave:xonar"))
     }
 
-    /// 0.59 folded Ask's fallback and the clicked links' browser into one
-    /// default. A named fallback profile wins, since it already says which
-    /// browser; most-recent takes the clicked links' browser, by name when
-    /// Lodestar can address it; a browser it cannot stays a bundle id; and a
-    /// file that already says web.default keeps it.
     func testFallbackAndClickBrowserFoldIntoTheDefault() {
         func folded(_ web: [String: ConfigValue]) -> JSONValue {
             normalized(["web": .table(web)])
@@ -262,8 +220,6 @@ final class ConfigCoverageTests: XCTestCase {
         XCTAssertNil(untouched.value(at: jsonPath("web", "default")), "nothing chosen stays unset")
     }
 
-    /// A config already speaking the new form passes through untouched:
-    /// the normalization is idempotent, and most-recent is never a name.
     func testMigrationLeavesModernReferencesAlone() {
         let root: [String: ConfigValue] = [
             "web": .table(["default": .string("brave"),
@@ -273,8 +229,6 @@ final class ConfigCoverageTests: XCTestCase {
         XCTAssertEqual(migrated.value(at: jsonPath("web", "default"))?.string, "brave")
         XCTAssertEqual(migrated.value(at: jsonPath("web", "routes", "x.com"))?.string, "brave:Xonar")
     }
-
-    // MARK: - Helpers
 
     private static func tree(_ path: [String], _ value: ConfigValue) -> [String: ConfigValue] {
         var node = value

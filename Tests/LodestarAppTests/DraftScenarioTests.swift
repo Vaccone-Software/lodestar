@@ -2,19 +2,11 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft, driven through the tap the way a hand drives it: `lode .`
-/// opens it listening, keys land in it while the app underneath keeps
-/// its cursor, `⏎` puts the text on the pasteboard and pastes it into
-/// whatever is frontmost, and `esc esc` keeps it on the pasteboard.
 final class DraftScenarioTests: XCTestCase {
     private func cmd(_ stage: Stage, _ key: String, shift: Bool = false) {
         _ = stage.press(key, shift: shift)
     }
 
-    // MARK: - Learning from the hand
-
-    /// A misheard name respelled by the hand is learned when the draft
-    /// lands: the same sound, spelled right.
     func testARespelledNameIsLearned() {
         let stage = Stage()
         var learned: [String] = []
@@ -28,12 +20,10 @@ final class DraftScenarioTests: XCTestCase {
         for key in ["i", "n", "d", "o", "r", "a"] { cmd(stage, key) }
         XCTAssertEqual(stage.draft.buffer.text, "Ask about Kindora.")
         cmd(stage, "return")
-        // Learned off the main thread, then written on it.
         stage.pump(until: { !learned.isEmpty }, turns: 400)
         XCTAssertEqual(learned, ["Kindora"])
     }
 
-    /// A different word is a change of mind, and nothing is learned.
     func testAChangeOfMindIsNotLearned() {
         let stage = Stage()
         var learned: [String] = []
@@ -50,11 +40,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(learned, [])
     }
 
-    // MARK: - The fold
-
-    /// Four lines from every door; `zo` opens the whole text and `zc`
-    /// folds it, vim's own fold keys, as setters. Escape is a mode and
-    /// nothing else, and the voice folds it again.
     func testZoOpensTheWholeTextAndZcFoldsIt() {
         let stage = Stage()
         stage.lode(".", shift: true)
@@ -143,11 +128,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"], "no enter is ever pressed in the app")
     }
 
-    /// Paragraphs survive the whole round trip. The join rule that makes
-    /// speech read as prose puts a space between a word and the next
-    /// result — and it must put nothing at all after a break, or every
-    /// paragraph would start indented by one space and every blank line
-    /// would quietly fill in.
     func testABlankLineBetweenDictatedParagraphsSurvivesThePaste() {
         let stage = Stage()
         stage.lode(".")
@@ -161,10 +141,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.posted.map(\.key), ["v"])
     }
 
-    /// And the second paragraph keeps its capital. The recognizer
-    /// capitalizes the first word of every result as if it began a
-    /// sentence; mid-sentence that is lowered, but after a break it is
-    /// exactly right and must be left alone.
     func testSpeechAfterABreakKeepsItsCapital() {
         let stage = Stage()
         stage.lode(".")
@@ -175,8 +151,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["Title\nBody text here."])
     }
 
-    /// Without a break the same two results are one paragraph, joined by
-    /// the single space the rule exists for.
     func testTwoResultsWithoutABreakAreOneParagraph() {
         let stage = Stage()
         stage.lode(".")
@@ -186,8 +160,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["First paragraph. Second paragraph."])
     }
 
-    /// A field pulled in whole keeps the paragraphs it already had, so a
-    /// draft opened on prose does not flatten it just by being opened.
     func testAPulledFieldKeepsItsParagraphs() {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: "One.\n\nTwo.",
@@ -228,8 +200,6 @@ final class DraftScenarioTests: XCTestCase {
     }
 
     func testAnEmptyDraftRecordsHowLoudTheMicrophoneWas() {
-        // The two empties the record could not tell apart: a deaf device
-        // delivering zeros, and a live one in a room nobody spoke into.
         let stage = Stage()
         stage.lode(".")
         stage.speech.level(0, db: -140)
@@ -245,9 +215,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.lastDraft?.peakDb, -46, "the loudest moment of this draft, not the last")
     }
 
-    // MARK: - The end line says which empty it was
-
-    /// The `draft end=` line a draft writes as it closes, whole.
     private func endLine(_ stage: Stage, _ body: () -> Void) -> String {
         var lines: [String] = []
         let lock = NSLock()
@@ -263,7 +230,6 @@ final class DraftScenarioTests: XCTestCase {
     }
 
     private func field(_ name: String, in line: String) -> String? {
-        // logfmt: name=value, the value quoted when it has a space.
         guard let range = line.range(of: " \(name)=") else { return nil }
         let rest = line[range.upperBound...]
         if rest.hasPrefix("\"") {
@@ -272,9 +238,6 @@ final class DraftScenarioTests: XCTestCase {
         return rest.prefix { !$0.isWhitespace }.description
     }
 
-    /// An empty draft that heard sound and no words, on a Bluetooth
-    /// headset: the line says how much sound, that no word came, that the
-    /// mic was never paused, that nothing failed, and the kind of input.
     func testTheEndLineSaysHowMuchSoundAndNoWords() {
         let stage = Stage()
         stage.draft.classifyInput = { _ in "bluetooth" }
@@ -289,20 +252,17 @@ final class DraftScenarioTests: XCTestCase {
             }
             stage.clock.advance(by: 0.1)
             stage.speech.level(0, db: -60)
-            // A long silence in the readings is a paused mic, not sound.
             stage.clock.advance(by: 5)
             stage.speech.level(0.2, db: -46.2)
             cmd(stage, "escape"); cmd(stage, "escape")
         }
         XCTAssertEqual(stage.lastDraft?.action, "empty")
-        // The old fields, in their old order, first.
         XCTAssertTrue(line.contains(" draft end=empty words=0 typed=0 seconds="), line)
         let order = ["end", "words", "typed", "seconds", "peakDb", "voiceSeconds", "firstWord", "paused", "startFailure", "input"]
         let positions = order.compactMap { line.range(of: " \($0)=")?.lowerBound }
         XCTAssertEqual(positions.count, order.count, line)
         XCTAssertEqual(positions, positions.sorted(), "existing fields keep their places: \(line)")
         XCTAssertEqual(field("peakDb", in: line), "-46")
-        // Four 0.1 s steps, then the 5 s gap counted as one level step.
         XCTAssertEqual(Double(field("voiceSeconds", in: line) ?? "") ?? -1, 0.4 + DraftController.levelStep, accuracy: 0.051,
                        "four 0.1 s steps and a gap that counts as one level step, to a tenth: \(line)")
         XCTAssertEqual(field("firstWord", in: line), "none")
@@ -311,8 +271,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(field("input", in: line), "bluetooth")
     }
 
-    /// A mic that would not start, never heard anything, and was muted:
-    /// each is said, and the last failure is the one the session said.
     func testTheEndLineSaysAMicThatNeverStartedAndWasMuted() {
         let stage = Stage()
         let line = endLine(stage) {
@@ -329,7 +287,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(field("firstWord", in: line), "none")
     }
 
-    /// Seconds to the first word, and a muted mic, and never the words.
     func testTheEndLineSaysTheFirstWordAndAMutedMicButNotTheWords() {
         let stage = Stage()
         let line = endLine(stage) {
@@ -347,7 +304,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertFalse(line.contains("launch"), line)
     }
 
-    /// A wedge is the failure the line names.
     func testTheEndLineSaysAWedge() {
         let stage = Stage()
         let line = endLine(stage) {
@@ -360,8 +316,6 @@ final class DraftScenarioTests: XCTestCase {
     }
 
     func testADraftWithNoAudioRecordsNoLevel() {
-        // Nothing flowed: a different fact from a deaf device, and the
-        // previous draft's level must not leak into this one.
         let stage = Stage()
         stage.lode(".")
         stage.speech.level(0.5, db: -32)
@@ -392,7 +346,6 @@ final class DraftScenarioTests: XCTestCase {
         stage.lode(".")
         XCTAssertEqual(stage.draft.buffer.text, "old")
         stage.speech.settle("new")
-        // The user switched apps before ⏎: a paste there, not a replacement.
         stage.actions.focused = (pid: 2, name: "Slack")
         cmd(stage, "return")
         XCTAssertEqual(stage.pasteboard, ["old new."])
@@ -457,7 +410,7 @@ final class DraftScenarioTests: XCTestCase {
     func testAChainReleasedOverTheDraftEndsAndTheDraftTakesTheKey() {
         let stage = Stage()
         stage.lode(".")
-        stage.lode("b") // a branch: x and g under it
+        stage.lode("b")
         XCTAssertFalse(stage.engine.isQuiet)
         cmd(stage, "h"); cmd(stage, "i")
         XCTAssertEqual(stage.draft.buffer.text, "hi", "unheld letters over a draft are text, not chain letters")
@@ -504,8 +457,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "open Ghostty and Lodestar, then the Supabase migration")
     }
 
-    /// The words the matcher put back are reported as they were said, so
-    /// the app can tell the models those first.
     func testTheWordsPutBackAreReported() {
         let stage = Stage()
         stage.draft.words = ["Ghostty", "Lodestar", "Supabase"]
@@ -535,7 +486,7 @@ final class DraftScenarioTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         stage.speech.hear("Rename the")
-        stage.press("escape")       // the hand takes over: the ghost is text now
+        stage.press("escape")
         stage.press("a")
         for key in ["space", "x"] { stage.press(key) }
         stage.speech.settle(Heard("Rename the...", words: [Heard.Word("Rename the...", start: 0, end: 1)]))
@@ -576,8 +527,6 @@ final class DraftScenarioTests: XCTestCase {
         let line = SealedFixture.text(of: stage.eventsFile)
         XCTAssertFalse(line.contains("hello"), "the text is never written down")
     }
-
-    // MARK: - The editor, through the tap
 
     func testEditDoorVimDeleteWordAndPutBack() {
         let stage = Stage()
@@ -652,8 +601,6 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "p")
         XCTAssertEqual(stage.draft.buffer.text, "aZb")
     }
-
-    // MARK: - The review's findings, pinned
 
     func testClosingWhileTheRecognizerIsStillPreparingStopsTheSession() {
         let stage = Stage()
@@ -754,10 +701,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.speech.lastInput, nil)
     }
 
-    /// The old session's last words are still settling when an input is
-    /// chosen: the new session starts only once the stop has delivered
-    /// them, so they land in this draft rather than being dropped as a
-    /// previous session's.
     func testChoosingAnInputKeepsTheWordsTheOldSessionStillOwed() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -795,12 +738,9 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen)
     }
 
-    // MARK: - The second review's findings, pinned
-
     func testTheWindowChooserOverTheDraftOwnsTheKeys() {
         let stage = Stage()
         stage.lode(".")
-        // ⇧⇥ since the tabs door took the plain key.
         stage.lode("tab", shift: true)
         XCTAssertTrue(stage.searcher.isVisible, "the chooser opened")
         XCTAssertTrue(stage.draft.isOpen, "the draft waits underneath")
@@ -824,7 +764,6 @@ final class DraftScenarioTests: XCTestCase {
         stage.field = DraftController.Field(selection: nil, value: "composer text", cursor: 0, token: "composer")
         stage.lode(".", shift: true)
         cmd(stage, "escape")
-        // The user clicked into another field of the same app before ⏎.
         stage.field = DraftController.Field(selection: nil, value: "search", cursor: 0, token: "search")
         cmd(stage, "return")
         XCTAssertEqual(stage.posted.map(\.key), ["v"], "a paste there, no select-all")
@@ -845,7 +784,7 @@ final class DraftScenarioTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         cmd(stage, "a")
-        _ = stage.press("v") // no strip: nothing copied yet on the stage, so the toggle flashes
+        _ = stage.press("v")
         XCTAssertTrue(stage.draft.isOpen, "the strip's door never closes the draft")
     }
 
@@ -872,8 +811,6 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "u")
         XCTAssertEqual(stage.draft.buffer.text, "ab", "one undo step")
     }
-
-    // MARK: - The overnight pass
 
     func testMutingTheMicKeepsTheWordsItShowed() {
         let stage = Stage()
@@ -958,10 +895,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["open"] as? Bool, false)
         XCTAssertEqual(stage.pasteboard, ["h"])
     }
-    /// Dictate, type, dictate: words still a ghost when the hand starts
-    /// typing are reserved where they stand, the typed characters land
-    /// after them, and the final that arrives later revises the reserved
-    /// words in place — the order is the order it happened.
     func testTypingWhileWordsAreStillGhostKeepsTheOrder() {
         let stage = Stage()
         stage.lode(".")
@@ -982,11 +915,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["Ship it as now please."],
                        "a second utterance lands after the typing, in spoken order")
     }
-    /// v0.26.7 crashed on every `j`: the layout seam read the
-    /// controller's buffer while the editor held it inout, and Swift's
-    /// exclusivity check aborted the process. This walks the real path —
-    /// controller, editor, panel layout — so that class of crash kills
-    /// the test run instead of the app.
     func testVisualJAndKThroughTheRealPanel() {
         let stage = Stage()
         stage.lode(".")
@@ -1000,8 +928,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertGreaterThan(stage.draft.buffer.cursor, 13, "j walks back down")
         XCTAssertTrue(stage.draft.isOpen)
     }
-    /// The stash trails the draft by half a second and a clean close
-    /// clears it, so anything found at boot is a crash's leavings.
     func testTheStashFollowsTheDraftAndClearsAtClose() {
         let stage = Stage()
         var stashed: [String?] = []
@@ -1018,9 +944,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stashed.last ?? nil, nil, "a clean close leaves nothing to recover")
     }
 
-    /// Continuous words never paused long enough for the old debounce, so a
-    /// draft that died mid-sentence had stashed nothing. The stash now runs
-    /// at most half a second behind, however long the words keep coming.
     func testTheStashKeepsUpWithWordsThatNeverPause() {
         let stage = Stage()
         var stashed: [String?] = []
@@ -1030,7 +953,6 @@ final class DraftScenarioTests: XCTestCase {
             stage.speech.settle(word)
             stage.clock.advance(by: 0.3)
         }
-        // 1.8 s of words 0.3 s apart: a debounce wrote nothing until now.
         XCTAssertGreaterThanOrEqual(stashed.compactMap { $0 }.count, 3,
                                     "written while the words were still coming")
         stage.clock.advance(by: 0.6)
@@ -1038,10 +960,6 @@ final class DraftScenarioTests: XCTestCase {
                        "the write reads the draft as it is when it runs")
     }
 
-    /// A stop the recognizer never completes used to leave the draft
-    /// closing forever, swallowing every key on the machine. The backstop
-    /// lands what the draft has, ghost included, and the late completion
-    /// lands nothing twice.
     func testCommitLandsByBackstopWhenTheRecognizerNeverStops() {
         let stage = Stage()
         stage.speech.slowToStop = true
@@ -1061,9 +979,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.speech.openSessions, 0)
     }
 
-    /// A pasteboard past the pull cap is refused at both doors into the
-    /// buffer: the panel lays the whole text out on every key, and a
-    /// document's worth would stall each one.
     func testAPasteboardPastTheCapIsRefused() {
         let stage = Stage()
         stage.pasteboard = [String(repeating: "x", count: DraftController.pullCap + 1)]
@@ -1079,8 +994,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen)
     }
 
-    /// Insert mode speaks the macOS dialect, and every field answers ⌘Z:
-    /// the insert run so far comes back, in insert mode, mic untouched.
     func testCommandZInInsertModeUndoesTheInsertRun() {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: "one", cursor: 3)
@@ -1105,9 +1018,6 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "", "and the editor's verbs act on it")
     }
 
-    /// A session that never reports listening is stopped and named, so
-    /// the register line cannot say "opening the microphone" forever, and
-    /// the draft starts a fresh session on its own.
     func testASilentSessionIsNamedAndTheDraftRetries() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -1128,9 +1038,6 @@ final class DraftScenarioTests: XCTestCase {
     }
 }
 
-/// A microphone the system names can deliver nothing but zeros, and it
-/// reports listening as happily as a live one. The meter not moving is
-/// what a quiet room looks like too, so the register line has to say it.
 final class DraftHearsNothingScenarioTests: XCTestCase {
     func testSilenceIsSaidOnTheRegisterLineAndSignalTakesItBack() {
         let stage = Stage()
@@ -1145,8 +1052,6 @@ final class DraftHearsNothingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["silent"] as? Bool, false, "and it stays taken back")
     }
 
-    /// A bridge handing over to the headset says listening again: the
-    /// headset is given the whole wait for its signal.
     func testANewInputIsGivenTheWholeWait() {
         let stage = Stage()
         stage.lode(".")
@@ -1158,8 +1063,6 @@ final class DraftHearsNothingScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["silent"] as? Bool, true)
     }
 
-    /// A session already said silent stays said when it fails and listens
-    /// again: nothing has been heard since.
     func testSilenceIsKeptThroughAFailureTheSessionRecoversFrom() {
         let stage = Stage()
         stage.lode(".")
@@ -1191,17 +1094,12 @@ final class DraftHearsNothingScenarioTests: XCTestCase {
                        "outside insert the microphone is not expected to hear, and the light being out says so")
     }
 
-    /// The note has to come after the engine's own watch on a wired
-    /// input, so the engine gets its rebuild first, and before the hand
-    /// gives up, which the record puts at five seconds.
     func testTheNoteWaitsOutTheEngineAndNotTheHand() {
         XCTAssertGreaterThan(DraftController.silenceNoteSeconds, AudioInput.deafnessSeconds)
         XCTAssertLessThan(DraftController.silenceNoteSeconds, 5)
     }
 }
 
-/// The draft carries no legend. Every key it owns lives behind `lode ?`,
-/// the one door, and the glass grows to hold them the way a bar's does.
 final class DraftKeysScenarioTests: XCTestCase {
     func testTheDraftOpensWithNoLegend() {
         let stage = Stage()
@@ -1222,7 +1120,6 @@ final class DraftKeysScenarioTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen)
     }
 
-    /// The keys answer for the mode the hand is actually in.
     func testTheKeysFollowTheEditorsMode() {
         func labels(_ editor: Vim.Mode) -> [String] {
             HotkeyEngine.draftSections(style: .vim, editor: editor, card: false).flatMap { $0.rows }.map(\.label)
@@ -1232,9 +1129,6 @@ final class DraftKeysScenarioTests: XCTestCase {
         XCTAssertTrue(labels(.visual(line: false)).contains("Delete, change, copy it"))
     }
 
-    /// `lode ?` is a question asked of a surface, and the answer must not
-    /// outlive the asking. A draft closed with its keys up used to come
-    /// back with them up.
     func testKeysDoNotSurviveTheDraftClosing() {
         let stage = Stage()
         stage.lode(".")
@@ -1249,7 +1143,6 @@ final class DraftKeysScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.keysShown, "a reopened draft starts with nothing shown")
     }
 
-    /// The same by the other ending, which is the one a hand reaches for.
     func testKeysDoNotSurviveAnEscape() {
         let stage = Stage()
         stage.lode(".")
@@ -1264,8 +1157,6 @@ final class DraftKeysScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.keysShown)
     }
 
-    /// The draft still ends on ⏎ with its keys up: a sheet is a thing to
-    /// read, never a mode to get out of first.
     func testReturnStillPastesWithTheKeysUp() {
         let stage = Stage()
         stage.lode(".")
@@ -1278,12 +1169,6 @@ final class DraftKeysScenarioTests: XCTestCase {
     }
 }
 
-/// What ⌘Z takes back, and what speaking over a selection does.
-///
-/// Vim's `u` undoes a whole insert run, which is right when a run is a
-/// few seconds of typing. A dictation never leaves insert, so the run
-/// was the entire session and one ⌘Z took back every word of it — an
-/// 87-word median, gone on one keystroke.
 final class DraftSpeechUndoTests: XCTestCase {
     private func cmd(_ stage: Stage, _ key: String, shift: Bool = false) {
         _ = stage.press(key, shift: shift)
@@ -1317,8 +1202,6 @@ final class DraftSpeechUndoTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "Words that were said. And more of them.")
     }
 
-    /// Typed characters keep vim's own grammar: a run of typing is one
-    /// step, because that is what a hand expects from a field.
     func testTypingIsStillOneRun() {
         let stage = Stage()
         stage.lode(".")
@@ -1328,8 +1211,6 @@ final class DraftSpeechUndoTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "", "a typed run is one step, as vim's is")
     }
 
-    /// The first hand edit after a settled result is a new step: the
-    /// typed run after a sentence does not join the sentence's step.
     func testBackspacesAfterAResultAreTheirOwnStep() {
         let stage = Stage()
         stage.lode(".")
@@ -1352,8 +1233,6 @@ final class DraftSpeechUndoTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "Thanks for the note.", "the typed run goes, the sentence stays")
     }
 
-    /// The step a hand edit opens is not a second snapshot of the same
-    /// text: in normal mode `u` undoes the edit and not nothing.
     func testNormalModeUndoAfterAnEditAfterSpeechTakesTheEdit() {
         let stage = Stage()
         stage.lode(".")
@@ -1370,8 +1249,6 @@ final class DraftSpeechUndoTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "One two.", "the next takes back x, not nothing")
     }
 
-    // MARK: - Speaking over a selection
-
     func testSpeakingOverASelectionReplacesIt() {
         let stage = Stage()
         stage.lode(".")
@@ -1386,8 +1263,6 @@ final class DraftSpeechUndoTests: XCTestCase {
         XCTAssertEqual(stage.draft.mode, .insert, "and the draft is left where the change ended")
     }
 
-    /// The half that makes it safe to try: one undo brings the selection
-    /// back exactly as it stood.
     func testUndoAfterSpeakingOverASelectionRestoresIt() {
         let stage = Stage()
         stage.lode(".")
@@ -1402,8 +1277,6 @@ final class DraftSpeechUndoTests: XCTestCase {
                        "the spoken words go and the selection comes back, in one step")
     }
 
-    /// Normal mode without a selection is still silent: the microphone
-    /// waits there, as it always has.
     func testSpeechInNormalModeWithNoSelectionStillDoesNotWrite() {
         let stage = Stage()
         stage.lode(".")
@@ -1426,14 +1299,6 @@ final class DraftSpeechUndoTests: XCTestCase {
     }
 }
 
-/// The mic that never opens.
-///
-/// The field log carries 353 speech sessions; 26 of them never reported
-/// any state at all, clustered in the minute after a restart, and the
-/// register line said "opening the microphone" until the draft was
-/// closed and opened again. The watchdog that was meant to catch this
-/// waited eight seconds and fired for none of them — the retries in the
-/// log come 1.4 to 12 seconds apart, so the hand always gave up first.
 final class DraftSilentMicTests: XCTestCase {
     func testASilentRecognizerIsNamedRatherThanWaitedOnForever() {
         let stage = Stage()
@@ -1442,8 +1307,6 @@ final class DraftSilentMicTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen)
         XCTAssertNil(stage.draft.speechState, "nothing said yet, so the line reads as opening")
 
-        // Just short of the watchdog, it is still waiting: a Bluetooth
-        // radio changing profile is allowed its second.
         stage.clock.advance(by: DraftController.listenWatchdogSeconds - 0.5)
         XCTAssertNil(stage.draft.speechState)
 
@@ -1454,8 +1317,6 @@ final class DraftSilentMicTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen, "the draft stays up — the words typed into it are not lost")
     }
 
-    /// And the next door opens a fresh session rather than inheriting the
-    /// wedged one.
     func testTheNextDoorStartsOver() {
         let stage = Stage()
         stage.speech.slowToListen = true
@@ -1471,10 +1332,6 @@ final class DraftSilentMicTests: XCTestCase {
         }
     }
 
-    /// Every step of the start has a deadline, and the watchdog has to
-    /// outlast all of them together or it kills a start that was going to
-    /// land. The recognizer's preparation and its own start are bounded
-    /// once each; the microphone is bounded per attempt.
     func testTheWholeStartPathFitsInsideTheWatchdog() {
         let attempts = Double(SpeechStart.attempts)
         let microphone = attempts * SpeechStart.deadline + (attempts - 1) * SpeechStart.settleSeconds
@@ -1483,28 +1340,17 @@ final class DraftSilentMicTests: XCTestCase {
                           "the watchdog must outlast every deadline under it")
     }
 
-    /// And each of those deadlines has to be short enough that the step
-    /// that wedged names itself long before the backstop does.
     func testEachStepNamesItselfFirst() {
         XCTAssertLessThan(SpeechStart.prepareDeadline, DraftController.listenWatchdogSeconds / 2)
         XCTAssertLessThan(SpeechStart.deadline, SpeechStart.prepareDeadline)
     }
 }
 
-/// Dictation and the hand, interleaved.
-///
-/// The recognizer runs seconds behind the voice, so a hand that types
-/// while words are still in flight is the ordinary case and not the
-/// edge one. What it must never do is reorder what was said, paste an
-/// utterance back over an edit, or run a typed word into a spoken one.
 final class DraftInterleaveTests: XCTestCase {
     private func cmd(_ stage: Stage, _ key: String, shift: Bool = false) {
         _ = stage.press(key, shift: shift)
     }
 
-    /// The one that pasted the session back. Words are still a ghost, the
-    /// hand takes one back, and the recognizer's final — which is for the
-    /// whole utterance, including the word just deleted — must not land.
     func testEditingWordsStillInFlightDoesNotPasteThemBackWhenTheyLand() {
         let stage = Stage()
         stage.lode(".")
@@ -1519,13 +1365,9 @@ final class DraftInterleaveTests: XCTestCase {
                        "the final is for words the hand has edited, so it is dropped, not pasted")
     }
 
-    /// Speak, then type before the recognizer has said anything. The words
-    /// were said first and must land first.
     func testWordsSpokenBeforeTheHandLandBeforeWhatItTyped() {
         let stage = Stage()
         stage.lode(".")
-        // The microphone is hearing a voice, but nothing has been
-        // recognized yet — the seconds the recognizer runs behind.
         stage.speech.level(0.6)
         cmd(stage, "o"); cmd(stage, "k")
         XCTAssertEqual(stage.draft.buffer.text, "ok")
@@ -1535,8 +1377,6 @@ final class DraftInterleaveTests: XCTestCase {
                        "the spoken words go in where the hand cut in, ahead of what it typed")
     }
 
-    /// And the reverse: type into a quiet room, then speak. Nothing was in
-    /// flight, so the words belong after.
     func testWordsSpokenAfterTheHandLandAfterIt() {
         let stage = Stage()
         stage.lode(".")
@@ -1547,8 +1387,6 @@ final class DraftInterleaveTests: XCTestCase {
                        "a quiet microphone when the key came down means nothing was in flight")
     }
 
-    /// An anchor is a reservation for words that are coming. Words that
-    /// never come must not hold the place open forever.
     func testAStaleAnchorIsForgotten() {
         let stage = Stage()
         stage.lode(".")
@@ -1560,8 +1398,6 @@ final class DraftInterleaveTests: XCTestCase {
                        "a reservation older than the words it waits for is not honoured")
     }
 
-    // MARK: - The space between a spoken word and a typed one
-
     func testTypingAfterSpeechStartsANewWord() {
         let stage = Stage()
         stage.lode(".")
@@ -1570,7 +1406,6 @@ final class DraftInterleaveTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "move it to the done column and")
     }
 
-    /// Punctuation attaches, by the same rule that joins speech to speech.
     func testTypedPunctuationStillAttaches() {
         let stage = Stage()
         stage.lode(".")
@@ -1579,7 +1414,6 @@ final class DraftInterleaveTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "that is all.")
     }
 
-    /// A space the hand types is the hand's own; it does not get another.
     func testATypedSpaceIsNotDoubled() {
         let stage = Stage()
         stage.lode(".")
@@ -1588,8 +1422,6 @@ final class DraftInterleaveTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "one two x")
     }
 
-    /// The whole shape the hand asked for: speak, type while it catches
-    /// up, speak again. Everything in the order it happened.
     func testSpeakTypeSpeakLandsInOrder() {
         let stage = Stage()
         stage.lode(".")
@@ -1602,8 +1434,6 @@ final class DraftInterleaveTests: XCTestCase {
     }
 }
 
-/// A field that blocks synthetic input (Secure Keyboard Entry) gets no
-/// keystroke: the draft leaves its text on the pasteboard and says so.
 final class DraftSecureInputTests: XCTestCase {
     func testASecureFieldGetsTheClipboardAndNoKeystroke() {
         let stage = Stage()

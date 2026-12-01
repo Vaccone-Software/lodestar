@@ -1,34 +1,10 @@
 import Foundation
 
-/// How much the record may occupy, in bytes, and what each bound is for.
-///
-/// Two memories, each bounded by size and each saying why. The
-/// **behavioral** ring — app switches, hosts, chains, the coach's
-/// answers — exists for year-over-year questions and is a profile of
-/// hours and hosts on disk, so it is capped where roughly two years fit
-/// at today's rate and its months retire oldest first once it is full;
-/// the monthly rollup keeps their shape forever. The **health** record —
-/// the raw presses and reaches, the pulses and windows extracted from
-/// retired months — is the baseline the instrument exists to keep, and
-/// nothing is recomputable from a summary of it, so its bound is a
-/// safety net a decade out rather than a policy: it is declared here,
-/// measured by `healthUsage`, and the instrument will *warn* as it
-/// nears it. It never prunes health on its own — a baseline deleted by
-/// its own instrument is the one failure this file must make impossible.
 public enum Retention {
-    /// The behavioral ring: `events.jsonl` and its monthly shards.
     public static let behavioralBytes: Int64 = 256 << 20
-    /// The health record: `keys/`, `pointer/`, the health log and its
-    /// shards, and `health-*.jsonl.z`.
     public static let healthBytes: Int64 = 1 << 30
-    /// The smallest bounds the settings allow. The logbook's still holds
-    /// months beyond the coach's ninety-day window at today's rate (about
-    /// 85 MB a year on the maker's Mac); the health record's, the better
-    /// part of a year (about 300 MB a year there, so the default is nearer
-    /// three years out than the decade first assumed).
     public static let logbookMinimumMB = 64
     public static let healthMinimumMB = 256
-    /// The fraction of a bound at which the instrument should say so.
     public static let warnFraction = 0.8
 
     public struct Usage: Equatable {
@@ -42,9 +18,6 @@ public enum Retention {
         }
     }
 
-    /// The ring's bytes: the live file and every shard beside it, sealed
-    /// journals (with their snapshots) and any plaintext an earlier build
-    /// left until migration has taken it in.
     public static func behavioralUsage(in directory: URL, base: String = "events") -> Usage {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         let bytes = names
@@ -57,9 +30,6 @@ public enum Retention {
         return Usage(bytes: bytes, bound: behavioralBytes)
     }
 
-    /// The health record's bytes across its stores: the day journals (and any
-/// plaintext day files not yet sealed), the health log and its shards, and
-/// the archive months, in either form.
     public static func healthUsage(in directory: URL) -> Usage {
         var bytes: Int64 = 0
         for sub in [KeyStore.subdirectory, PointerStore.subdirectory] {
@@ -75,9 +45,6 @@ public enum Retention {
         return Usage(bytes: bytes, bound: healthBytes)
     }
 
-    /// The warning the bound promises, once the record is near it: nil
-    /// until then. It says what is true, that nothing will be trimmed,
-    /// because the person is the only one who may delete a baseline.
     public static func healthWarning(in directory: URL, bound: Int64 = healthBytes) -> String? {
         var usage = healthUsage(in: directory)
         usage.bound = bound

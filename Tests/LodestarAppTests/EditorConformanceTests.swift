@@ -3,18 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The editor's own accessibility code against real apps: read the field,
-/// place a word, fix it, move the caret right, refuse a stale fix, and put
-/// everything back. On demand only — it opens windows and takes focus:
-///
-///     scripts/editor-conformance.sh            TextEdit and two Brave pages
-///     LODESTAR_EDITOR_SLACK=1 scripts/…        also Slack: open your own DM
-///                                              first; its draft is restored
-///                                              and nothing is ever sent
-///
-/// Nothing here presses return. The Brave pages are local files; what the
-/// test opened is closed whatever the outcome, and only that: tabs showing
-/// its local page, the document it wrote.
 final class EditorConformanceTests: XCTestCase {
     static let sentence = "Lodestar probe: We need to recieve the files tomorrow."
     static let title = "Lodestar editor conformance"
@@ -34,12 +22,9 @@ final class EditorConformanceTests: XCTestCase {
         if let directory { try? FileManager.default.removeItem(at: directory) }
     }
 
-    // MARK: - The apps
-
     func testTextEdit() throws {
         let file = directory.appendingPathComponent("conformance.txt")
         try Self.sentence.write(to: file, atomically: true, encoding: .utf8)
-        // Closed whatever happens, never saved: the file is the test's.
         addTeardownBlock { Self.script(#"tell application "TextEdit" to close (every document whose name is "conformance.txt") saving no"#) }
         try open(file, with: "com.apple.TextEdit")
         let field = try XCTUnwrap(waitForField(), "TextEdit's text view never took focus")
@@ -54,8 +39,6 @@ final class EditorConformanceTests: XCTestCase {
         try page("<div contenteditable autofocus style='border:1px solid;padding:8px;width:520px'>\(Self.sentence)</div>")
     }
 
-    /// Slack's composer: the hand opens its own DM and focuses the box
-    /// first. Whatever draft was there is put back.
     func testSlackSelfDM() throws {
         guard ProcessInfo.processInfo.environment["LODESTAR_EDITOR_SLACK"] != nil else {
             throw XCTSkip("LODESTAR_EDITOR_SLACK=1 with your own DM open")
@@ -79,31 +62,22 @@ final class EditorConformanceTests: XCTestCase {
         try exercise(try XCTUnwrap(waitForField()))
     }
 
-    // MARK: - The checks
-
-    /// Every question the editor asks of a field, then the field put back.
     private func exercise(_ field: EditorField, file: StaticString = #filePath, line: UInt = #line) throws {
         let original = field.text
         let ns = original as NSString
         let typo = ns.range(of: "recieve")
         XCTAssertNotEqual(typo.location, NSNotFound, "the field reads its text", file: file, line: line)
 
-        // Placed: the word's rectangle is a word's, inside the field.
         let rect = try XCTUnwrap(onAX { EditorAX.rects(for: [typo], in: field) }.first ?? nil,
                                  "no rectangle for the word", file: file, line: line)
         XCTAssertTrue((20...200).contains(rect.width), "a word's width, not a line's: \(rect)", file: file, line: line)
         if let frame = field.frame { XCTAssertTrue(frame.insetBy(dx: -2, dy: -2).contains(rect), file: file, line: line) }
 
-        // Stale: words that no longer read as expected are never replaced.
         XCTAssertFalse(onAX { AXFieldSource().replace(typo, expected: "zzzzzzz", with: "receive", in: field) },
                        "a stale fix went through", file: file, line: line)
 
-        // Fixed, with the caret where the hand left it.
         let end = ns.length
         onAX { _ = EditorAX.select(field.element, NSRange(location: end, length: 0)) }
-        // Chromium reports a selection one change late: wait for the caret
-        // to read where it was put, as a hand's caret has long settled by
-        // the time a fix is chosen.
         let settle = Date().addingTimeInterval(1)
         while onAX({ EditorAX.selectedRange(field.element) }) != NSRange(location: end, length: 0), Date() < settle {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
@@ -114,14 +88,12 @@ final class EditorConformanceTests: XCTestCase {
                                 file: file, line: line)
         XCTAssertEqual(now.caret, end, "a same-length fix leaves the caret", file: file, line: line)
 
-        // A longer fix before the caret moves it by the difference.
         let need = (now.text as NSString).range(of: "We need")
         XCTAssertTrue(onAX { AXFieldSource().replace(need, expected: "We need", with: "We really need", in: now) },
                       file: file, line: line)
         now = try XCTUnwrap(waitForField(containing: "We really need"), file: file, line: line)
         XCTAssertEqual(now.caret, end + 7, "the caret moved with the text before it", file: file, line: line)
 
-        // Put back, both changes, by the same road ⌫ takes.
         let really = (now.text as NSString).range(of: "We really need")
         XCTAssertTrue(onAX { AXFieldSource().replace(really, expected: "We really need", with: "We need", in: now) },
                       file: file, line: line)
@@ -133,12 +105,8 @@ final class EditorConformanceTests: XCTestCase {
         XCTAssertEqual(now.text, original, "the field is as it was", file: file, line: line)
     }
 
-    // MARK: - Driving
-
     private func onAX<T>(_ work: () -> T) -> T { EditorAX.queue.sync(execute: work) }
 
-    /// The focused field once it reads `text` (the probe sentence by
-    /// default), or nil after five seconds.
     private func waitForField(containing text: String? = "Lodestar probe", within seconds: TimeInterval = 5) -> EditorField? {
         let deadline = Date().addingTimeInterval(seconds)
         repeat {
@@ -159,9 +127,6 @@ final class EditorConformanceTests: XCTestCase {
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration) { _, _ in opened = true }
         let deadline = Date().addingTimeInterval(10)
         while !opened, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        // Under cooperative activation a background process's activate is
-        // only a request, and a test is a background process; the probe
-        // found an Apple Event's is honoured.
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         task.arguments = ["-e", "tell application id \"\(bundleID)\" to activate"]
@@ -173,7 +138,6 @@ final class EditorConformanceTests: XCTestCase {
     private func page(_ body: String) throws {
         let file = directory.appendingPathComponent("page.html")
         try "<!doctype html><title>\(Self.title)</title><body>\(body)</body>".write(to: file, atomically: true, encoding: .utf8)
-        // Closed whatever happens: only tabs showing this local page.
         addTeardownBlock {
             Self.script("""
             tell application "Brave Browser"
@@ -187,21 +151,15 @@ final class EditorConformanceTests: XCTestCase {
             """)
         }
         try open(file, with: "com.brave.Browser")
-        // As the editor's watch does when an app comes forward: Chromium
-        // builds its pages' tree for a client that asks.
         if let brave = NSRunningApplication.runningApplications(withBundleIdentifier: "com.brave.Browser").first {
             EditorAX.wake(brave.processIdentifier)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         }
-        // A page opened from outside may leave the focus in the address
-        // bar: the field is focused through accessibility, the way a click
-        // would.
         if waitForField(within: 1.5) == nil { focusProbeField(in: "com.brave.Browser") }
         let field = try XCTUnwrap(waitForField(), "the page's field never took focus")
         try exercise(field)
     }
 
-    /// Put the focus in the element holding the probe sentence.
     private func focusProbeField(in bundleID: String) {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
         let root = AXUIElementCreateApplication(app.processIdentifier)

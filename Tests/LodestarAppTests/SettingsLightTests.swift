@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Settings says chosen one way and names apps as people know them. Each
-/// place is drawn without the window being shown.
 final class SettingsLightTests: XCTestCase {
     private func settings(excluding apps: Set<String> = []) -> SettingsController {
         let settings = SettingsController()
@@ -18,7 +16,6 @@ final class SettingsLightTests: XCTestCase {
 
     private var keep: Int { SettingsModel.placeIndex("Keep")! }
 
-    /// An app is its icon and its name, never its identifier.
     func testAnExcludedAppIsShownByItsNameNotItsIdentifier() {
         let settings = settings(excluding: ["com.apple.TextEdit"])
         settings.renderForTesting(place: keep)
@@ -27,9 +24,6 @@ final class SettingsLightTests: XCTestCase {
         XCTAssertFalse(texts.contains("com.apple.TextEdit"), "the identifier is not drawn")
     }
 
-    /// The verbs that stand on every line (Remove, Reset, Add) are glyphs on
-    /// square keys, so a page reads as its entries; each still says its
-    /// word on hover and to VoiceOver, and no key spells it out.
     func testTheRepeatedVerbsAreGlyphsThatStillSayTheirNames() {
         let settings = settings(excluding: ["com.apple.TextEdit"])
         settings.config.scrollSpeed = 1200
@@ -47,7 +41,6 @@ final class SettingsLightTests: XCTestCase {
                 XCTAssertEqual(key.intrinsicContentSize.width, key.intrinsicContentSize.height, "a square key")
             }
         }
-        // Drawn, not only named: the key with its glyph is not the bare key.
         for glyph in [Glyph.remove, .undo, .add] {
             let key = RoomButton(glyph: glyph, named: "", target: nil, action: nil)
             let bare = RoomButton(title: "", target: nil, action: nil)
@@ -59,23 +52,18 @@ final class SettingsLightTests: XCTestCase {
                       "no key spells out a verb its glyph says")
     }
 
-    /// An app no longer on this Mac has no name to show; its identifier is
-    /// all there is to recognise it by.
     func testAnAppThatIsGoneFallsBackToItsIdentifier() {
         let settings = settings(excluding: ["com.example.gone"])
         settings.renderForTesting(place: keep)
         XCTAssertTrue(settings.shownTextsForTesting.contains("com.example.gone"))
     }
 
-    /// The picked result is the slab, the launcher's chosen row, and ⏎ on it
-    /// the one lit key; no other result is, and none is outlined.
     func testThePickedSearchResultIsTheSlabWithOnlyEnterLit() throws {
         let settings = settings()
         settings.renderForTesting(place: nil)
         settings.searchForTesting("clipboard")
         let rows = settings.searchRowsForTesting.filter { !($0 is NSTextField) }
         XCTAssertGreaterThan(rows.count, 1, "the query finds several rows")
-        // A result is a row of the row contract, and the picked one is its slab.
         let risen = rows.map { ($0 as? SlabRow)?.chosen }
         XCTAssertEqual(risen.first, true, "the picked result is the slab")
         XCTAssertEqual(risen.dropFirst().filter { $0 == true }.count, 0, "and only it")
@@ -89,7 +77,6 @@ final class SettingsLightTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { ($0.layer?.borderWidth ?? 0) == 0 }, "nothing outlined in the accent")
     }
 
-    /// No wash: nothing in Settings is painted with the accent behind it.
     func testNoRowIsWashedInTheAccent() {
         let settings = settings(excluding: ["com.apple.TextEdit"])
         for place in [nil, keep] {

@@ -1,11 +1,4 @@
 #!/bin/bash
-# Point the Homebrew cask at a release: version + zip sha256, and the
-# requirements the build itself declares (its minimum macOS, and Apple
-# silicon when it has no Intel slice), one commit to the tap. Shared by
-# ship.sh (local) and release.yml (CI).
-#   ./scripts/bump-cask.sh <version> <zip-path>
-# Credentials: gh's, unless TAP_TOKEN is set (CI), in which case that
-# token authenticates the clone and the push.
 set -euo pipefail
 VERSION="${1:?usage: bump-cask.sh <version> <zip>}"
 ZIP="${2:?usage: bump-cask.sh <version> <zip>}"
@@ -17,8 +10,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 if [ -n "${TAP_TOKEN:-}" ]; then
-    # Single-quoted on purpose: the helper reads TAP_TOKEN from its own
-    # environment when git runs it, so the token is never in an argv.
+    # Single-quoted: git runs the helper with TAP_TOKEN in its environment, so the token is never in an argv.
     export TAP_TOKEN
     HELPER='!f() { echo username=x-access-token; echo "password=$TAP_TOKEN"; }; f'
     IDENTITY=(-c user.name=lodestar-release -c user.email=release@lodestar.invalid)
@@ -26,7 +18,6 @@ else
     HELPER='!gh auth git-credential'
     IDENTITY=()
 fi
-# What the build asks of a Mac, read from the build, never assumed.
 mkdir -p "$STAGE/unpacked"
 ditto -x -k "$ZIP" "$STAGE/unpacked"
 APP_PLIST="$STAGE/unpacked/lodestar.app/Contents/Info.plist"
@@ -52,14 +43,11 @@ if not arm_only:
     s = re.sub(r'\n\s*depends_on arch: :arm64', '', s)
 open(path, "w").write(s)
 PY
-# Already at this version: a push that reached the tap while its answer
-# was lost, run again, has nothing to commit — and is done, not failed.
 if git -C "$STAGE/tap" diff --quiet; then
     echo "✓ cask already → $VERSION ($SHA)"
     exit 0
 fi
-# ${arr[@]+...} rather than a bare expansion: macOS bash 3.2 under set -u
-# treats an empty array as unbound.
+# macOS bash 3.2 under set -u treats an empty array as unbound.
 git -C "$STAGE/tap" ${IDENTITY[@]+"${IDENTITY[@]}"} commit -qam "Lodestar $VERSION"
 git -C "$STAGE/tap" -c credential.helper="$HELPER" push -q origin main
 echo "✓ cask → $VERSION ($SHA)"

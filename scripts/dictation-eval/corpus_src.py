@@ -9,18 +9,14 @@ Text conventions
   (what the speaker meant). Pause markers only appear in fluent items.
 """
 
-# The user's own list of names the dictionary gets wrong.
 USER_NAMES = [
     "Lodestar", "Ghostty", "Xonar", "Kindora", "Vaccone", "Supabase", "Asana",
     "MongoDB Compass", "UAT", "Proton Pass", "Claude Code", "SwiftUI", "MLX",
     "Brex", "Kagi", "Raycast", "AeroSpace", "ZMK", "Kinesis", "Convex", "Expo",
     "Telegram",
 ]
-# Other proper nouns that occur in the text and are tagged too.
 EXTRA_NAMES = ["GitHub", "Slack", "TestFlight", "AppleScript", "Maria", "Sam", "San Francisco", "Rocco"]
 
-# Code-ish terms: written form -> how a person says it. Scored as "terms"
-# (exact written form in the hypothesis), never expected from raw ASR.
 TERMS = {
     "DraftController.swift": "draft controller dot swift",
     "ModelStore.swift": "model store dot swift",
@@ -36,8 +32,6 @@ TERMS = {
     "0.40.0": "zero point forty point zero",
 }
 
-# Respellings so the synthetic voices say names the way a person would.
-# Assumption: Vaccone is said "vah-KOHN" (Americanized), Xonar "ZOH-nar".
 PRONUNCIATION = [
     ("MongoDB Compass", "Mongo D B Compass"),
     ("Lodestar's", "Lode star's"),
@@ -78,7 +72,6 @@ def U(uid, category, text, clean=None, tags=()):
 
 
 UTTERANCES = [
-    # ---- (a) names: prompts to the coding agent, plus messages -------------
     U("n01", "names", "Open DraftController.swift and find where settleGhostAsSeen is called, then tell me why the ghost text in Lodestar sticks around after I paste into Ghostty.", tags=["agent"]),
     U("n02", "names", "Can you check whether the Supabase migration ran on staging before we send the UAT build to Kindora?", tags=["agent"]),
     U("n03", "names", "Pull the latest from main, rebase local/dev on top of it, and then rebuild the MLX model loader so the editor stops warming on launch.", tags=["agent"]),
@@ -120,7 +113,6 @@ UTTERANCES = [
     U("n39", "names", "Set up the Kinesis layout in ZMK so the thumb key sends meh, then test it in Lodestar's key viewer.", tags=["agent"]),
     U("n40", "names", "Ask Claude Code to explain why Xonar's dashboard uses Convex while Kindora uses Supabase.", tags=["agent"]),
 
-    # ---- (b) mid-sentence pauses and trailing off --------------------------
     U("p01", "pause", "Open DraftController.swift and look at {p2000} the function that decides when the panel closes.", tags=["agent"]),
     U("p02", "pause", "I want the Lodestar settings to {p2500} remember which tab was open last time.", tags=["agent"]),
     U("p03", "pause", "Run the tests again but this time {p1800} only the shard that covers the editor.", tags=["agent"]),
@@ -132,7 +124,6 @@ UTTERANCES = [
     U("p09", "pause", "Write a test that types into the panel while {p2000} dictation is still running and check that nothing gets dropped.", tags=["agent"]),
     U("p10", "pause", "Send the Xonar team a message saying the UAT build is ready and {p2800} that the release notes are in the Lodestar repo.", tags=["message"]),
 
-    # ---- (c) disfluencies and self-corrections -----------------------------
     U("d01", "disfluency", "Schedule the UAT review for Monday, no wait, I mean Tuesday, at 10 AM.",
       clean="Schedule the UAT review for Tuesday at 10 AM.", tags=["self-correction", "numbers"]),
     U("d02", "disfluency", "Um, can you open the, uh, the SwiftUI file for the settings pane and add a toggle for sounds?",

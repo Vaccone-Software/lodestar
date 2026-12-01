@@ -2,13 +2,7 @@ import XCTest
 @testable import LodestarCore
 @testable import lodestar
 
-/// What the instance does about launchd's side of the login agent, and how it
-/// keeps the `lodestar` command. Both decisions are made by functions that touch
-/// neither launchctl nor the real PATH, so a failure to read launchd and
-/// another tool's file in the way are exercised here.
 final class LoginItemTests: XCTestCase {
-    // MARK: - Reading launchd
-
     func testAJobThatIsLoadedAndRunningAnswersItsPid() {
         let list = """
         {
@@ -37,8 +31,6 @@ final class LoginItemTests: XCTestCase {
         guard case .unknown = LoginAgent.state(exitStatus: 134, output: "") else { return XCTFail("a crash is not an answer") }
     }
 
-    // MARK: - What to do about it
-
     func testNotLoadedBootstrapsAndUnknownDoesNothingAtAll() {
         XCTAssertEqual(LoginAgent.readoption(state: .notLoaded, definitionChanged: false, me: 7), .bootstrap)
         XCTAssertEqual(LoginAgent.readoption(state: .unknown("launchctl could not be run"), definitionChanged: false, me: 7),
@@ -60,11 +52,6 @@ final class LoginItemTests: XCTestCase {
                        .reload(agentPid: 7))
     }
 
-    // MARK: - Starting an update's build
-
-    /// An update boots once: when launchd's job is the instance applying
-    /// it, launchd restarts the job, and the new build is the supervised
-    /// one from its first moment, with no second launch to hand over to.
     func testAnUpdateRestartsTheJobOnlyWhenTheJobIsThisInstance() {
         XCTAssertEqual(LoginAgent.successorStart(state: .loaded(pid: 7), me: 7), .restartJob)
         XCTAssertEqual(LoginAgent.successorStart(state: .loaded(pid: 9), me: 7), .launchApp,
@@ -88,15 +75,10 @@ final class LoginItemTests: XCTestCase {
         XCTAssertEqual(SystemEvents.heldBack, before + 1)
     }
 
-    /// The updater asks launchd only once the app has wired it: until
-    /// then the job is unknown, and an update starts the way that needs
-    /// no answer.
     func testAnUnwiredUpdaterStartsTheNewBuildAsANewInstance() {
         let updater = UpdateController(installURL: nil, records: nil)
         XCTAssertEqual(LoginAgent.successorStart(state: updater.agentState(), me: getpid()), .launchApp)
     }
-
-    // MARK: - The command's link
 
     private var folder: URL!
 
@@ -168,8 +150,6 @@ final class LoginItemTests: XCTestCase {
         _ = CLILink.maintain(link: link, target: target)
         XCTAssertFalse(FileManager.default.fileExists(atPath: link + ".lodestar-new"), "no stray beside it")
     }
-
-    // MARK: - Uninstall removes only what is ours
 
     func testOnlyALinkToALodestarAppIsLodestars() throws {
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target)

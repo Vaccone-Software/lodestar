@@ -1,65 +1,31 @@
 import Foundation
 
-/// What the observation record says the editor did, folded for
-/// `lodestar observations`.
-///
-/// Two eras are in the record and they are never mixed in one rate. Before
-/// `stood`, a mark was counted `shown` the instant it was placed, keyed by
-/// its words and where it stood, so typing before it counted it again and
-/// a field that flickered counted every mark again: 3,314 marks were
-/// shown to 175 fixed (5%), and the number meant nothing. From the first
-/// `stood` event on, a mark is counted once, when it ends, if it stood a
-/// second or more or was answered, and ends in exactly one outcome
-/// (`EditorMarkLedger`). The first `stood` event marks the cut; what came
-/// before it is read as it was written and labelled so.
-///
-/// The draft is kept out of both. Its marks are drawn on its own glass,
-/// are answered in the same breath they are read, and have no standing
-/// life of their own to measure, so its fixes are a line of their own
-/// rather than a numerator over the field's denominator.
 public struct EditorRecord: Equatable {
-    /// Where the draft's events are written.
     public static let draftApp = "draft"
 
-    /// Counts of one kind of mark, or one app's, in the honest era.
     public struct Tally: Equatable {
-        /// Marks that stood a second or more, or were answered.
         public var shown = 0
-        /// Fixed by Lodestar (the lens, the card, ⏎), before any taken back.
         public var applied = 0
         public var takenBack = 0
-        /// Kept as written, or learned.
         public var kept = 0
         public var byHand = 0
         public var edited = 0
-        /// Left standing, as older builds wrote it: sent, cleared or gone
-        /// away, not told apart.
         public var left = 0
-        /// Left standing because the text was written over in place: a
-        /// send, or a cleared field.
         public var replaced = 0
-        /// Left standing because the hand went elsewhere.
         public var away = 0
-        /// Marks the editor withdrew itself: not part of `shown`.
         public var withdrawn = 0
 
-        /// Left standing, however it was recorded.
         public var standing: Int { left + replaced + away }
 
-        /// Fixed by Lodestar and left fixed.
         public var fixed: Int { max(0, applied - takenBack) }
 
-        /// What the hand wanted done, whoever did it: fixed by Lodestar and
-        /// left fixed, or fixed by hand.
         public var useful: Int { fixed + byHand }
 
-        /// The share of marks shown that `count` is, or nil with none shown.
         public func share(_ count: Int) -> Double? {
             shown > 0 ? Double(count) / Double(shown) : nil
         }
     }
 
-    /// The counts as the record kept them before `stood`.
     public struct Legacy: Equatable {
         public var shown = 0
         public var applied = 0
@@ -84,7 +50,6 @@ public struct EditorRecord: Equatable {
         public var isEmpty: Bool { shown == 0 && applied == 0 && kept == 0 && undone == 0 }
     }
 
-    /// The draft's own line.
     public struct Draft: Equatable {
         public var applied = 0
         public var undone = 0
@@ -93,19 +58,12 @@ public struct EditorRecord: Equatable {
         public var isEmpty: Bool { applied == 0 && undone == 0 && kept == 0 }
     }
 
-    /// The first `stood` event: the honest era begins here.
     public let since: Date?
     public let total: Tally
     public let byKind: [String: Tally]
     public let byApp: [String: Tally]
-    /// Each app's tally by the kind of mark, for the lines that must not
-    /// mix spelling and grammar without saying so.
     public let byAppKind: [String: [String: Tally]]
-    /// Grammar marks by their sort (`EditorIssue.sort`), from the builds
-    /// that record it: which sorts are taken and which are left.
     public let byGrammarSort: [String: Tally]
-    /// How long the marks the hand edited had stood before it did:
-    /// under 3 seconds, 3 to 30, and longer.
     public let handStood: [Int]
     public let legacy: Legacy
     public let draft: Draft
@@ -193,12 +151,7 @@ public struct EditorRecord: Equatable {
     }
 }
 
-// MARK: - The report
-
 extension EditorRecord {
-    /// The editor's section of `lodestar observations`, a line at a time:
-    /// the honest era first, the older counts apart beneath it under their
-    /// own label, the draft on a line of its own.
     public func report() -> [String] {
         func pad(_ text: String, _ width: Int) -> String {
             text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
@@ -210,8 +163,6 @@ extension EditorRecord {
             let calendar = Calendar.device
             return "\(calendar.shortMonthSymbols[calendar.component(.month, from: date) - 1]) \(calendar.component(.day, from: date))"
         }
-        /// Which kinds of mark an app's left marks were, so a count that
-        /// spans spelling and grammar says so: " (10 spelling, 1 grammar)".
         func kindsLeft(in app: String) -> String {
             let kinds = byAppKind[app] ?? [:]
             let order = ["spelling", "grammar"] + kinds.keys.filter { $0 != "spelling" && $0 != "grammar" }.sorted()
@@ -231,8 +182,6 @@ extension EditorRecord {
                          + " · kept \(percent(t.kept, of: t))"
                          + " · \(t.takenBack) fixes taken back · \(t.withdrawn) withdrawn by the editor, not counted")
             if t.replaced + t.away > 0 {
-                // How the marks left standing were left. A record from before
-                // the two were told apart says only that they were left.
                 let how = [("text replaced", t.replaced), ("went elsewhere", t.away), ("not recorded", t.left)]
                     .filter { $0.1 > 0 }.map { "\($0.0) \(percent($0.1, of: t))" }
                 lines.append("  left standing: " + how.joined(separator: " · "))

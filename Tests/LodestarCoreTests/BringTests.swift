@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Bring: `=` in Keep, its own search over every other window, and what a
-/// match brings.
 final class BringTests: XCTestCase {
     private var core = EngineCore()
     private var world = WorldStub()
@@ -17,7 +15,6 @@ final class BringTests: XCTestCase {
         core.keyDown(key: key, held: held, shift: shift, command: command, option: option, world: world)
     }
 
-    /// Bring opens from Keep, by `=`; it has no shortcut of its own.
     private func openBring() {
         _ = core.openPaste(world: world)
         _ = press("=")
@@ -40,8 +37,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: false))
     }
 
-    /// One escape per thing opened: Bring steps back to Keep, then Keep
-    /// closes.
     func testEscapeStepsBackToKeep() {
         openBring()
         XCTAssertEqual(press("escape"), [.exitBring, .enterPaste])
@@ -50,8 +45,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// Every character is the query; ⌥ names a card, ⏎ takes the best,
-    /// ⇧ asks for the whole line.
     func testTheGrammarIsKeepsSearch() {
         openBring()
         XCTAssertEqual(press("b"), [.bringType("b")])
@@ -82,7 +75,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .bring(listing: false), "the list closes, Bring stays")
     }
 
-    /// Bring lives inside Keep: ⇧⌘V closes both.
     func testKeepsChordClosesBring() {
         openBring()
         XCTAssertEqual(core.openPaste(world: world), [.exitBring])
@@ -95,8 +87,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    /// `=` turns an empty search to Bring; with words typed it is a
-    /// character, so `FOO=` and `?id=` can be searched for.
     func testEqualsTypesOnceASearchHasWords() {
         _ = core.openPaste(world: world)
         _ = press("/")
@@ -108,7 +98,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .bring(listing: false))
     }
 
-    /// A miss never closes Bring or loses the words typed.
     func testAMissStaysInBring() {
         openBring()
         world.bringCards = []
@@ -121,7 +110,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(press("j", option: true), [.bringPick(label: "j", line: false), .exitBring])
     }
 
-    /// ⌃ on a card with no reading does nothing, in Keep and its search.
     func testControlWithoutAReadingStaysInKeep() {
         world.readings = ["s"]
         _ = core.openPaste(world: world)
@@ -136,14 +124,10 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    // MARK: - The search
-
     private func lines(_ texts: [(Int, String)]) -> [Bring.Line] { texts.map { Bring.Line(source: $0.0, text: $0.1) } }
     private let sources = [Bring.Source(app: "Brave", window: "Runbook", rank: 0),
                            Bring.Source(app: "Slack", window: "#release", rank: 1)]
 
-    /// The most recently used app first, then a hit at a word's start
-    /// before one inside a word, then reading order; one line once.
     func testTheMostRecentAppAnswersFirst() {
         let found = Bring.search(lines([(1, "deploy is on build-03 today"),
                                         (0, "rebuild the cache"),
@@ -157,7 +141,6 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(found.matches.first?.source, 0, "the duplicate answers from the more recent app")
     }
 
-    /// A pick brings the token around the hit, trimmed; ⇧ the line.
     func testAMatchBringsItsTokenOrItsLine() throws {
         let found = Bring.search(lines([(0, "  at Bar.render (web/src/bar.ts:42:17)  ")]),
                                  sources: sources, query: "src/bar")
@@ -182,8 +165,6 @@ final class BringTests: XCTestCase {
         return text.substring(with: SelectCore.bringRange(text.range(of: word), in: text, size: 0))
     }
 
-    /// A closer stays when its opener is inside; a pair around the whole
-    /// token goes.
     func testTrimmingKeepsBalancedBrackets() {
         XCTAssertEqual(taken("call getUser(id) now", "getUser"), "getUser(id)")
         XCTAssertEqual(taken("read a[0] first", "a[0"), "a[0]")

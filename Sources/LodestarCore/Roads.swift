@@ -1,20 +1,6 @@
 import Foundation
 
-/// Which road a focus change took.
-///
-/// The observation layer has always recorded *that* focus moved and never
-/// *how* — Lodestar's own summon, the system's ⌘⇥, a click on a window or
-/// the Dock — so the transition matrix could price nothing and "what
-/// would a back key be worth" could not be answered from the data. This
-/// remembers the hand's most recent act, and a focus change that follows
-/// inside the window is charged to it. Pure: the shell stamps it from the
-/// tap, the mouse, and the summon path, and asks it from the focus
-/// observer.
 public struct FocusRoads: Equatable {
-    /// How long an act stays the plausible cause of a focus change. A
-    /// summon raises its window within milliseconds; ⌘⇥ lands on release,
-    /// which can be a second later while the switcher is browsed; a click
-    /// is immediate.
     public static let window: TimeInterval = 1.5
     public static let cmdTab = "cmd-tab"
     public static let click = "click"
@@ -34,10 +20,6 @@ public struct FocusRoads: Equatable {
         summonPulled = false
     }
 
-    /// The summon in flight placed its window. `pulled` when the window
-    /// was not on screen before — parked, minimized, hidden — and false
-    /// when it stood visible and a focus alone would have reached it.
-    /// Stamped from the placement, which is when the shell knows.
     public mutating func placed(pulled: Bool, at now: Date) {
         summonAt = now
         summonPulled = pulled
@@ -51,16 +33,8 @@ public struct FocusRoads: Equatable {
         clickAt = now
     }
 
-    /// The road the focus change at `now` most plausibly took: the most
-    /// recent act inside the window, or `other` when nothing the tap
-    /// could name preceded it — a URL another app opened, a notification
-    /// clicked, an app activating itself.
     public func road(at now: Date) -> String { freshest(at: now).road }
 
-    /// Whether the focus change at `now` brought its window into view: a
-    /// summon that placed a window not on screen. The system's roads
-    /// answer false here; the shell says separately whether it unparked
-    /// for one.
     public func pulled(at now: Date) -> Bool { freshest(at: now).pulled }
 
     private func freshest(at now: Date) -> (road: String, pulled: Bool) {

@@ -1,10 +1,6 @@
 import Foundation
 
-/// A clip that is only a color — a hex a designer copied, an rgb() out of
-/// a stylesheet — is shown as the color. The value is the whole clip or it
-/// is not a color: a word in a sentence is a word.
 public struct ClipColor: Equatable {
-    /// 0...1 each.
     public let red: Double, green: Double, blue: Double, alpha: Double
 
     public init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
@@ -14,36 +10,22 @@ public struct ClipColor: Equatable {
 
     private static func unit(_ value: Double) -> Double { min(1, max(0, value)) }
 
-    /// The color as #RRGGBB, or #RRGGBBAA when it is not opaque.
     public var hex: String {
         let byte = { (v: Double) in String(format: "%02X", Int((v * 255).rounded())) }
         return "#" + byte(red) + byte(green) + byte(blue) + (alpha < 1 ? byte(alpha) : "")
     }
 
-    /// The CSS functional form, rgb() or rgb() with an alpha: the other
-    /// notation a hex is shown beside.
     public var rgb: String {
         let byte = { (v: Double) in Int((v * 255).rounded()) }
         let base = "\(byte(red)), \(byte(green)), \(byte(blue))"
         return alpha < 1 ? "rgba(\(base), \(String(format: "%.2g", alpha)))" : "rgb(\(base))"
     }
 
-    /// Relative luminance (WCAG), for choosing text that reads on it.
     public var luminance: Double {
         func channel(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
         return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
     }
 
-    /// The color a clip's text is, or nil. Recognized, the whole text (a
-    /// trailing semicolon aside):
-    ///   #RRGGBB #RRGGBBAA              hex, any case
-    ///   #RGB #RGBA                     with a letter in it: #123 is an issue
-    ///   RRGGBB                         bare, as design tools copy it, with a
-    ///                                  letter, and a digit or in capitals:
-    ///                                  123456 is a number, facade a word,
-    ///                                  and eight bare digits are a hash
-    ///   0xRRGGBB                       as code writes it
-    ///   rgb() rgba() hsl() hsla()      CSS, comma or space syntax, / alpha
     public static func parse(_ text: String) -> ClipColor? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.hasSuffix(";") { s.removeLast(); s = s.trimmingCharacters(in: .whitespaces) }
@@ -79,7 +61,6 @@ public struct ClipColor: Equatable {
             : ClipColor(red: byte(24), green: byte(16), blue: byte(8), alpha: byte(0))
     }
 
-    /// `rgb(255, 79, 0)`, `rgb(255 79 0 / 50%)`, `hsl(19deg 100% 50%)`.
     private static func functional(_ kind: String, _ inner: String) -> ClipColor? {
         var alphaPart: String?
         var body = inner
@@ -103,9 +84,6 @@ public struct ClipColor: Equatable {
         return hsl(h, s, l, alpha)
     }
 
-    /// A number, or a percentage of `scale`. Finite only: Swift reads
-    /// "nan", "inf" and "1e999" as numbers, and a hue that is not finite
-    /// traps at `Int(h * 6)`.
     private static func number(_ text: String, percentOf scale: Double) -> Double? {
         if text.hasSuffix("%") { return finite(String(text.dropLast())).map { $0 / 100 * scale } }
         return finite(text)
@@ -134,7 +112,6 @@ public struct ClipColor: Equatable {
 }
 
 extension Clipboard.Clip {
-    /// The color this clip is, when it is only one.
     public var color: ClipColor? {
         kind == .text ? ClipColor.parse(preview) : nil
     }

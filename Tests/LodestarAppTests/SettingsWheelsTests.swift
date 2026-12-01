@@ -3,11 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The Mice group as the window drives it: a switch ticks a source by
-/// writing its table entry under the name it is listed by, unticks it by
-/// removing the entry, the place says when it is on screen so that the mice
-/// are listened for only then, and the row of a wheel that is turning wears
-/// the border a search landing does.
 final class SettingsWheelsTests: XCTestCase {
     private struct Written: Equatable {
         var path: [String]
@@ -17,8 +12,6 @@ final class SettingsWheelsTests: XCTestCase {
     private let protoarc = SettingsModel.Wheel(id: "9639:64160:ab12cd34", name: "ProtoArc EM11 NL", present: true)
     private let app = SettingsModel.Wheel(id: "app:com.example.mousetool", name: "Mouse Tool", present: true)
 
-    /// Input's rows: six fixed (Lode key to the permission, a to f), so the
-    /// sources are g, h.
     private func controller(wheels: [SettingsModel.Wheel], config: Config = Config(), inputMonitoring: String = "Granted",
                             written: @escaping (Written) -> Void) -> SettingsController {
         let settings = SettingsController.preview(-1)
@@ -45,8 +38,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// A source's letter ticks it: its entry is written under the name it is
-    /// listed by.
     func testTheLetterTicksAMouseByWritingItsEntry() {
         var written: [Written] = []
         let settings = controller(wheels: [protoarc, app]) { written.append($0) }
@@ -55,8 +46,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// An app's id holds dots and goes as one component of the path, never
-    /// split; its name is the app's, not the row's "Mice through".
     func testAnAppIsTickedUnderItsOwnNameAndItsIdIsNotSplit() {
         var written: [Written] = []
         let settings = controller(wheels: [protoarc, app]) { written.append($0) }
@@ -78,7 +67,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// Without the permission a switch is dimmed and a press writes nothing.
     func testWithoutInputMonitoringAPressWritesNothing() {
         var written: [Written] = []
         let settings = controller(wheels: [protoarc], inputMonitoring: "Not granted") { written.append($0) }
@@ -87,8 +75,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// The mice are listened for only while the Input place itself is on
-    /// screen: not the overview, not another place, not a page of Input.
     func testThePlaceSaysWhenItIsOnScreen() {
         var shown: [Bool] = []
         let settings = SettingsController.preview(-1)
@@ -119,10 +105,6 @@ final class SettingsWheelsTests: XCTestCase {
         XCTAssertEqual(shown, [true, false])
     }
 
-    // MARK: - Lit rows
-
-    /// A wheel turning lights its row with the border a search landing wears
-    /// (one raised step behind the row), and nothing else.
     func testALitSourceWearsTheLandingBorder() {
         var lit: Set<String> = []
         let settings = controller(wheels: [protoarc, app]) { _ in }
@@ -141,7 +123,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// Nothing is lit where the Mice group is not drawn.
     func testNothingIsLitWhileInputIsNotOnScreen() {
         let settings = controller(wheels: [protoarc]) { _ in }
         settings.litWheels = { [self.protoarc.id] }
@@ -152,8 +133,6 @@ final class SettingsWheelsTests: XCTestCase {
         settings.close()
     }
 
-    /// The sources are read for each render, after the doctor's memo, as the
-    /// keyboards are: a memoized list is how a page names a mouse that left.
     func testTheSourcesAreReadOutsideTheDoctorsMemo() throws {
         let url = DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift")
         let controller = try String(contentsOf: url, encoding: .utf8)

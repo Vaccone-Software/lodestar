@@ -1,16 +1,5 @@
 #!/bin/bash
-# Release pipeline: build → Developer ID sign → notarize → staple → zip,
-# then the drag-pane DMG from the stapled app, notarized in its own right.
-# One-time setup this script will walk you through:
-#   1. A "Developer ID Application" certificate (Xcode → Settings →
-#      Accounts → Manage Certificates → + → Developer ID Application).
-#   2. Notary credentials in the keychain:
-#      xcrun notarytool store-credentials lodestar-notary \
-#        --apple-id <you> --team-id <TEAMID> --password <app-specific-pw>
-# Two phases, so a human can stand between them:
-#   release.sh build     test, build, sign, self-test — the app is at dist/
-#   release.sh publish   notarize, staple, zip, DMG
-#   release.sh           both, back to back (CI)
+# release.sh build | publish    (no argument: both, back to back)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PHASE="${1:-all}"
@@ -29,14 +18,7 @@ if [ -z "$IDENTITY" ]; then
 fi
 
 if [ "$PHASE" = "build" ] || [ "$PHASE" = "all" ]; then
-    # The commit these bytes are made from, for ship.sh to match before it
-    # keeps a build across a stopped ship. Gone until the build succeeds.
     rm -f dist/.built-from
-    # Stoic's linter: a finding the baseline has not recorded (a new
-    # `try?`, a clock read, an escape without a recorded reason) stops it.
-    # The formats this release writes become a promise every later build
-    # is tested against (Stoic design/32); a release whose samples were never
-    # recorded would quietly leave its own out.
     for format in config feedback-entry release-record state; do
         [ -d "Tests/LodestarCoreTests/Compatibility/$format/$VERSION" ] || {
             echo "✕ no compatibility fixtures for $format $VERSION (run: scripts/record-compat-fixtures.sh $VERSION, then commit them)"
@@ -54,10 +36,6 @@ if [ "$PHASE" = "build" ] || [ "$PHASE" = "all" ]; then
     ./scripts/make-app.sh --release >/dev/null
 
     echo "→ signing with: $IDENTITY"
-    # Inside out: the services first, with no entitlements of their own
-    # (the clipboard reader reads the pasteboard; the models service reads
-    # model files and runs MLX on the GPU, which the hardened runtime
-    # allows), then the app.
     codesign --force --options runtime --timestamp \
         --sign "$IDENTITY" "$APP/Contents/XPCServices/LodestarClipboardReader.xpc"
     codesign --force --options runtime --timestamp \
@@ -66,24 +44,14 @@ if [ "$PHASE" = "build" ] || [ "$PHASE" = "all" ]; then
         --entitlements packaging/lodestar.entitlements --sign "$IDENTITY" "$APP"
     codesign --verify --strict "$APP"
 
-    # The signed binary proving, on real threads, that the input path
-    # cannot freeze — the same stress the harness runs, without the
-    # harness, on the exact bytes that ship.
     echo "→ self-test on the signed build"
     "$APP/Contents/MacOS/lodestar" --self-test || { echo "✕ self-test failed — refusing to release"; exit 1; }
 
-    # One real update check on each channel through the client this build
-    # reads its feed with, nothing applied: a build that cannot read the
-    # feed can never be told of its own fix, and the tests script the
-    # network. The probe is the same LodestarCore the app was linked from.
     echo "→ the update feed, read by this build's client"
     swift build -c release --arch arm64 --product probe >/dev/null
     "$(swift build -c release --arch arm64 --show-bin-path)/probe" update-feed \
         || { echo "✕ the update feed could not be read — refusing to release"; exit 1; }
 
-    # What the site reads from a release: the schema the binary emits,
-    # written to the site checkout. (Its download button follows stable,
-    # which the site works out for itself.)
     ./scripts/site-sync.sh "$APP"
     if git diff --quiet && git diff --cached --quiet; then
         git rev-parse HEAD > dist/.built-from
@@ -97,8 +65,6 @@ fi
 echo "→ submitting for notarization"
 ditto -c -k --keepParent "$APP" "$ARTIFACT"
 if ! NOTARY_CHECK=$(xcrun notarytool history --keychain-profile "$PROFILE" 2>&1); then
-    # Apple's own words first: a lapsed agreement (HTTP 403) reads exactly
-    # like missing credentials otherwise, and the fix is not in the keychain.
     echo "✕ the notary service refused: $(echo "$NOTARY_CHECK" | head -1)"
     if echo "$NOTARY_CHECK" | grep -q "agreement"; then
         echo "  Accept the pending agreement at developer.apple.com/account (the account holder), then run again."

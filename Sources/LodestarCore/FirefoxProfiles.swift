@@ -2,20 +2,7 @@ import Darwin
 import Foundation
 import SQLite3
 
-/// Firefox's profiles, read the way Firefox 161 keeps them (the 2026-11-28
-/// probes). profiles.ini names each install's profile group by `StoreID`;
-/// the group's database, `Profile Groups/<StoreID>.sqlite`, is the list a
-/// person sees in the profile menu — names and folders both. profiles.ini's
-/// own `Name=` lines are not: one probed Mac had "default-release" on the
-/// folder the database calls "Test Profile", and the database's "Original
-/// profile" missing from the file entirely. So the file's names are read
-/// only on an install with no group at all, the old profile manager.
-///
-/// Every read here is another app's data, which macOS refuses (EPERM, at
-/// once, no prompt) until Firefox is turned on for Lodestar in Files &
-/// Folders.
 public enum FirefoxProfiles {
-    /// One `[ProfileN]` section of profiles.ini.
     public struct INIEntry: Equatable, Sendable {
         public var name: String?
         public var path: String?
@@ -23,13 +10,10 @@ public enum FirefoxProfiles {
         public var storeID: String?
     }
 
-    /// Where a Gecko browser keeps its profiles: Firefox's own folder, or
-    /// Zen's, which keeps the same layout.
     public static func root(home: URL, for browser: Browser = .firefox) -> URL {
         home.appendingPathComponent("Library/Application Support/\(browser.geckoRoot ?? "Firefox")", isDirectory: true)
     }
 
-    /// The `[Profile…]` sections of a profiles.ini, in file order.
     public static func parse(profilesINI text: String) -> [INIEntry] {
         var entries: [INIEntry] = []
         var current: INIEntry?
@@ -55,18 +39,11 @@ public enum FirefoxProfiles {
         return entries
     }
 
-    /// An absolute profile directory from a path as Firefox writes it.
     public static func absolute(_ path: String, isRelative: Bool, root: URL) -> String {
         let resolved = isRelative ? root.appendingPathComponent(path).path : path
         return (resolved as NSString).standardizingPath
     }
 
-    /// (name, path) rows of a profile group's database, read-only. Firefox
-    /// keeps it in WAL mode. While it runs, the -wal and -shm files are
-    /// there and a read-only open reads beside it (measured on Firefox 161).
-    /// With them gone a read-only open cannot start, since it may not make
-    /// the -shm, so it is asked once more as immutable: with no -shm there
-    /// is no writer to read beside, and immutable makes no file at all.
     public static func groupRows(database path: String) throws -> [(name: String, path: String)] {
         do {
             return try rows(opening: path, flags: SQLITE_OPEN_READONLY)
@@ -111,8 +88,6 @@ public enum FirefoxProfiles {
         public var description: String { "sqlite \(code): \(message)" }
     }
 
-    /// Every profile Firefox lists, each with its absolute directory as the
-    /// locator.
     public static func listing(root: URL) -> ProfileListing {
         let text: String
         do {
@@ -142,8 +117,6 @@ public enum FirefoxProfiles {
             close(access)
             do {
                 for row in try groupRows(database: database) {
-                    // The database writes paths relative to the root, as
-                    // profiles.ini does; an absolute one stays as it is.
                     add(row.name, absolute(row.path, isRelative: !row.path.hasPrefix("/"), root: root))
                 }
             } catch {
@@ -153,17 +126,10 @@ public enum FirefoxProfiles {
         return .profiles(listed)
     }
 
-    /// The profile directory a Firefox process holds, from the paths it has
-    /// open: the folder of a `.parentlock` that is one of the listed
-    /// profiles. Firefox holds a lock in its temporary folder first
-    /// (`$TMPDIR/firefox/.parentlock`) while it starts, so only a known
-    /// directory counts.
     public static func profileDirectory(lockPaths: [String], known: Set<String>) -> String? {
         for path in lockPaths where path.hasSuffix("/.parentlock") {
             let directory = ((path as NSString).deletingLastPathComponent as NSString).standardizingPath
             if known.contains(directory) { return directory }
-            // /private/var and /var are one place; a lock read through the
-            // kernel carries the resolved form.
             let resolved = (directory as NSString).resolvingSymlinksInPath
             if let match = known.first(where: { ($0 as NSString).resolvingSymlinksInPath == resolved }) {
                 return match
@@ -172,8 +138,6 @@ public enum FirefoxProfiles {
         return nil
     }
 
-    /// The `.parentlock` files a process holds open, through libproc. Empty
-    /// when the process is gone or will not say.
     public static func lockPaths(pid: pid_t) -> [String] {
         let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
         guard size > 0 else { return [] }

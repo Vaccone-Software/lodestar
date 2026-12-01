@@ -4,13 +4,7 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// When the editor's weights are in memory and when they are not: a release
-/// asked for while they load, an engine changed while they load, and a
-/// memory warning that must keep every road to the model shut, the
-/// dictation's and the draft's as well as the field's. The loader is a
-/// script, so no weights are read, and the lane is the test's own.
 final class ModelResidencyTests: XCTestCase {
-    /// A backend that says which engine it was loaded for.
     private struct Tagged: EditorBackend {
         let engine: EditorEngine
         func respond(to sentence: String, instructions: String) async throws -> String {
@@ -21,8 +15,6 @@ final class ModelResidencyTests: XCTestCase {
         }
     }
 
-    /// The loader's ledger: what was asked to load, and which engines' loads
-    /// wait at the door until the test opens it.
     private final class Loads: @unchecked Sendable {
         private let lock = NSLock()
         private var _entered: [EditorEngine] = []
@@ -32,7 +24,6 @@ final class ModelResidencyTests: XCTestCase {
         private var _mostInside = 0
         init(parking engines: Set<EditorEngine> = []) { parked = engines }
         var entered: [EditorEngine] { lock.withLock { _entered } }
-        /// The most loads under way at one moment.
         var mostInside: Int { lock.withLock { _mostInside } }
         func park(_ engine: EditorEngine) { lock.withLock { _ = parked.insert(engine) } }
         func count(_ engine: EditorEngine) -> Int { lock.withLock { _entered.filter { $0 == engine }.count } }
@@ -68,9 +59,6 @@ final class ModelResidencyTests: XCTestCase {
         }
     }
 
-    /// Time, which a test moves. Nothing is scheduled on it: the run loop
-    /// is not pumped from inside an async test, so the moving is only of
-    /// what `now` says.
     final class TestTime: @unchecked Sendable {
         private let lock = NSLock()
         private var _now = Date()
@@ -98,7 +86,6 @@ final class ModelResidencyTests: XCTestCase {
 
     private let prompt = IntentPass.Prompt(instructions: "", examples: [])
 
-    /// Waits, in real time, for something an unstructured task does.
     private func eventually(_ what: String, _ condition: () -> Bool) async {
         for _ in 0..<500 {
             if condition() { return }
@@ -107,18 +94,10 @@ final class ModelResidencyTests: XCTestCase {
         XCTFail("never: \(what)")
     }
 
-    /// Real time for a task started from the main actor to reach the model
-    /// and for the model to act on it. A road that is shut shows nothing
-    /// happening, so the only way to see it is to wait out a window.
     private func window() async {
         try? await Task.sleep(for: .milliseconds(300))
     }
 
-    // MARK: - Idle time is Stoic's time
-
-    /// The idle release waits on the ambient clock, so a test lives through
-    /// an hour without one: nothing happens until the clock is moved to it,
-    /// and the weights go at the moment it is.
     func testAnIdleModelIsLetGoWhenTheClockReachesItsTimeAndNotBefore() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -138,8 +117,6 @@ final class ModelResidencyTests: XCTestCase {
         }
     }
 
-    /// Use starts the hour again: the wait that was running is cancelled, not
-    /// left to release a model somebody has just asked a question of.
     func testUseStartsTheIdleHourAgainAndLeavesNoWaitBehind() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -163,11 +140,6 @@ final class ModelResidencyTests: XCTestCase {
         }
     }
 
-    // MARK: - A release during a load
-
-    /// The weights are 20 GB. A release that arrives while they load must
-    /// still mean they are not kept: the load finishes, and nothing holds
-    /// the result.
     @MainActor func testAReleaseDuringALoadLeavesTheWeightsUnloaded() async {
         let loads = Loads(parking: [.standard])
         let model = model(loads)
@@ -182,8 +154,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertNil(kept, "and the model holds no backend to answer with")
     }
 
-    /// A sentence waiting on that load is not left without an answer or a
-    /// hang, and the release still stands.
     @MainActor func testAReleaseDuringALoadStillLetsTheQuestionsWaitingOnItReturn() async {
         let loads = Loads(parking: [.standard])
         let model = model(loads)
@@ -198,8 +168,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(model.ability, .able, "a load nobody wanted is not a model that cannot answer")
     }
 
-    /// The weights that were loaded and dropped are really gone: the cache
-    /// they filled is cleared, as a release of a loaded model clears it.
     func testWeightsThatLoadedUnwantedHaveTheirCacheCleared() async {
         let loads = Loads(parking: [.standard])
         let clears = Clears()
@@ -240,7 +208,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(clears.count, 0)
     }
 
-    /// A load nobody wanted that fails is nothing the hand should hear of.
     func testAnUnwantedLoadThatFailsIsNotAFailure() async {
         let gate = MLXGate()
         let latch = Loads(parking: [.standard])
@@ -261,8 +228,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(model.ability, .able)
     }
 
-    /// A question for the same engine after a release, with no hold, wants
-    /// the load that is still running again: one load, one copy, kept.
     func testAQuestionAfterAReleaseWantsTheRunningLoadAgain() async {
         let loads = Loads(parking: [.standard])
         let model = model(loads)
@@ -280,7 +245,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(state, .ready)
     }
 
-    /// With a hold standing, the same question wants nothing.
     func testAQuestionAfterAReleaseDuringAHoldDoesNotWantTheLoadAgain() async {
         let clock = TestTime()
         let loads = Loads(parking: [.standard])
@@ -298,10 +262,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(loads.entered, [.standard])
     }
 
-    // MARK: - The engine changes during a load
-
-    /// A question asked after the engine changed is the new engine's, never
-    /// the old one's, even when the old one's load is still under way.
     @MainActor func testAQuestionAfterAnEngineChangeIsNotAnsweredByTheOldEngine() async {
         let loads = Loads(parking: [.standard])
         let model = model(loads)
@@ -309,7 +269,6 @@ final class ModelResidencyTests: XCTestCase {
         await eventually("the first load begins") { loads.count(.standard) == 1 }
         await model.setEngine(.full)
         let asking = Task { await model.correct("Their going.") }
-        // The question reaches the model while the old load is still out.
         await window()
         loads.open(.standard)
         let answer = await asking.value
@@ -318,9 +277,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(answer, "full: Their going.")
     }
 
-    /// Questions for another engine wait for the load that is running to
-    /// end and then share one load of their own: two never run at once, and
-    /// nothing spins on a task that has ended.
     func testQuestionsForAnotherEngineWaitForTheRunningLoadAndShareOne() async {
         let loads = Loads(parking: [.standard])
         let model = model(loads)
@@ -339,10 +295,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(loads.mostInside, 1, "never two loads at once")
     }
 
-    // MARK: - Roads to the weights during a hold
-
-    /// The shared proofreader, the editor's controller beside it, and the
-    /// draft's editor, wired as the app wires them: one model for all.
     private final class World {
         let loads: Loads
         let model: EditorModel
@@ -361,8 +313,6 @@ final class ModelResidencyTests: XCTestCase {
             controller.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: [], skipApps: [])
         }
 
-        /// The hand typed a finished sentence and paused: a few beats, each
-        /// giving the model's question time to be asked.
         func type(_ text: String) async {
             let field = EditorRig.field(text)
             source.field = field
@@ -374,9 +324,6 @@ final class ModelResidencyTests: XCTestCase {
         }
     }
 
-    /// Dictation starts with the ear warm: the language model it asks is the
-    /// editor's, and `EarHost` has the editor's copy prepared. The closure is
-    /// the one `main.swift` hands `prepareShared`.
     private func dictate(_ world: World) -> EarHost {
         let host = EarHost()
         host.hasCleanup = { _ in true }
@@ -426,8 +373,6 @@ final class ModelResidencyTests: XCTestCase {
         withExtendedLifetime(editor) {}
     }
 
-    /// The road that already keeps to the hold, for the rig's sake: the
-    /// field's own typing, with the same controller and the same model.
     @MainActor func testTypingInAFieldDuringAHoldDoesNotLoadTheWeights() async {
         let world = World(test: self)
         world.controller.memoryPressure()
@@ -442,10 +387,6 @@ final class ModelResidencyTests: XCTestCase {
         await eventually("the weights load") { world.loads.count(.standard) == 1 }
     }
 
-    // MARK: - The hold is the model's
-
-    /// Whatever asks, the weights stay away; a nil from the hold is not a
-    /// failure; a backend already here still answers.
     func testNothingLoadsTheWeightsDuringAHold() async {
         let clock = TestTime()
         let loads = Loads()
@@ -475,7 +416,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(loads.entered, [.standard])
     }
 
-    /// The log says when the wait starts and when it ends, not per question.
     func testTheHoldSaysItsStartAndItsEndOnce() {
         final class Lines: @unchecked Sendable {
             private let lock = NSLock()
@@ -497,9 +437,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertTrue(said.last?.contains("over") == true, "\(said)")
     }
 
-    /// A sentence the draft asked as the warning came is not answered, and
-    /// not recorded as unanswered: after the third such warning a recorded
-    /// one would never be asked again, and it is asked once the hold is over.
     @MainActor func testAHeldQuestionIsNotRecordedAsUnansweredByTheDraft() async {
         let loads = Loads()
         let world = World(loads, test: self)
@@ -522,8 +459,6 @@ final class ModelResidencyTests: XCTestCase {
         withExtendedLifetime(editor) {}
     }
 
-    /// The field's editor too: three held questions are not three
-    /// unanswered ones, and the hand is not told grammar checking paused.
     @MainActor func testAHeldQuestionIsNotCountedAsSilenceByTheField() async {
         let loads = Loads()
         let world = World(loads, test: self)
@@ -542,10 +477,6 @@ final class ModelResidencyTests: XCTestCase {
         XCTAssertEqual(flashes, [], "held away is not silent")
     }
 
-    // MARK: - The editor's own controller
-
-    /// Memory pressure and switching the editor off both release while a
-    /// load may be under way: typing has just started the early load.
     @MainActor func testMemoryPressureDuringTheEarlyLoadLeavesTheWeightsUnloaded() async {
         let loads = Loads(parking: [.standard])
         let world = World(loads, test: self)

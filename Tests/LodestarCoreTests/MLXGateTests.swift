@@ -3,10 +3,7 @@ import StoicTesting
 import XCTest
 @testable import LodestarCore
 
-/// The one lane MLX work goes through: one holder, first come first
-/// served, and a waiter that leaves never runs.
 final class MLXGateTests: XCTestCase {
-    /// What happened on the lane, in order.
     private final class Log: @unchecked Sendable {
         private let lock = NSLock()
         private var lines: [String] = []
@@ -42,7 +39,6 @@ final class MLXGateTests: XCTestCase {
                     log.leave(name)
                 }
             })
-            // Each is in the queue before the next arrives.
             while gate.waiting < runs.count { await Task.yield() }
         }
         XCTAssertTrue(log.all.isEmpty, "nobody runs while the first holds it")
@@ -115,7 +111,6 @@ final class MLXGateTests: XCTestCase {
             let gate = MLXGate()
             let permit = await gate.acquire(within: .seconds(3))
             XCTAssertNotNil(permit)
-            // Give the cancelled timer a moment to wind down.
             for _ in 0..<50 { await Task.yield() }
             XCTAssertEqual(clock.sleeperCount, 0)
             gate.release(permit!)
@@ -127,9 +122,9 @@ final class MLXGateTests: XCTestCase {
         let stuck = await gate.acquire()!
         let next = Task { await gate.acquire() }
         while gate.waiting < 1 { await Task.yield() }
-        gate.release(stuck)          // the supervisor gives up on the holder
+        gate.release(stuck)
         let successor = await next.value!
-        gate.release(stuck)          // the stuck holder wakes up late
+        gate.release(stuck)
         XCTAssertTrue(gate.isHeld, "the late release did nothing")
         gate.release(successor)
         XCTAssertFalse(gate.isHeld)

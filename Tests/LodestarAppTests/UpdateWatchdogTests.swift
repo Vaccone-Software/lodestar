@@ -1,30 +1,21 @@
 import XCTest
 @testable import lodestar
 
-/// The watchdog's two verdicts: the pid file changed hands, and the
-/// successor answers on its socket. A build that holds a pid and says
-/// nothing is rolled back like one that never booted.
 final class UpdateWatchdogTests: XCTestCase {
     func testTheWatchdogProbesTheSocketBeforeBlessing() {
         let script = UpdateController.watchdogScript
         XCTAssertTrue(script.contains("state --json"), "the successor must answer a verb")
         XCTAssertTrue(script.contains("alarm shift; exec @ARGV' 3"), "with a three-second alarm")
-        // The probe stands between the pid check and the blessing.
         let probe = script.range(of: "state --json")!.lowerBound
         let bless = script.range(of: "rm -rf \"$PREVIOUS\"\n        exit 0")!.lowerBound
         let pid = script.range(of: "kill -0 \"$PID\"")!.lowerBound
         XCTAssertLessThan(pid, probe)
         XCTAssertLessThan(probe, bless)
-        // And a failed probe keeps polling rather than blessing.
         let after = script[probe...]
         XCTAssertTrue(after.contains("continue"))
         XCTAssertTrue(script.contains("mv \"$PREVIOUS\" \"$APP\""), "the rollback is still there")
     }
 
-    /// Every launch of a Lodestar that the person did not ask for stays
-    /// behind the app in front. Brought forward, a Lodestar with no window
-    /// to take a key answered each key typed during the handover, and each
-    /// key the smoke probe posted, with the alert.
     func testNoLaunchOfLodestarComesForward() throws {
         let successor = UpdateController.successorLaunch
         XCTAssertTrue(successor.createsNewApplicationInstance, "a new instance, or the old one only comes forward")
@@ -50,9 +41,6 @@ final class UpdateWatchdogTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
     }
 
-    /// A surface that only shows never becomes the key window. A titled
-    /// panel ordered in took key status without Lodestar coming forward,
-    /// and the launch note rang the alert for every key typed under it.
     func testASurfaceThatOnlyShowsNeverTakesKeys() throws {
         XCTAssertFalse(Ceramic.makePanel(level: .statusBar, takesKeys: false).canBecomeKey)
         XCTAssertTrue(Ceramic.makePanel(level: .statusBar).canBecomeKey, "a surface that types still can")
@@ -64,9 +52,6 @@ final class UpdateWatchdogTests: XCTestCase {
     }
 }
 
-/// The watchdog, run: a fake new app and old app in a folder, a pid file,
-/// and stand-ins for `sleep` (instant) and `open` (recorded) first on the
-/// PATH. Its tests above only read the text; these hold what it does.
 final class UpdateWatchdogRunTests: XCTestCase {
     private var root: URL!
     private var app: URL { root.appendingPathComponent("Lodestar.app") }
@@ -97,7 +82,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 
-    /// The new build's CLI: answers `state --json` with this status.
     private func successorAnswers(_ status: Int32) throws {
         try executable("Lodestar.app/Contents/MacOS/lodestar", "#!/bin/bash\nexit \(status)\n")
     }
@@ -121,7 +105,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
     private var opens: [String] {
         ((try? String(contentsOf: opened, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
-    /// A pid that is alive and is not the old one: this test process.
     private var alive: String { String(ProcessInfo.processInfo.processIdentifier) }
 
     func testASuccessorThatBootsAndAnswersIsBlessed() throws {
@@ -146,7 +129,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
         XCTAssertEqual(opens, ["-g -n \(app.path)"], "relaunched, behind the app in front")
     }
 
-    /// Alive and holding the pid, but its main thread answers nothing.
     func testASuccessorThatNeverAnswersIsRolledBack() throws {
         try successorAnswers(1)
         _ = try run(pid: alive)
@@ -169,8 +151,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
         XCTAssertNil(rolledBack)
     }
 
-    /// `rm` and `mv` stand-ins that record each call, then do the real
-    /// thing; `mv` refuses to move the old build when `failing` is set.
     private func recordRemovesAndMoves(failingToMoveTheOldBuild failing: Bool = false) throws {
         let log = root.appendingPathComponent("calls.log").path
         try executable("bin/rm", "#!/bin/bash\necho \"rm $*\" >> \"\(log)\"\nexec /bin/rm \"$@\"\n")
@@ -183,10 +163,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
             .split(separator: "\n").map(String.init)
     }
 
-    /// The rollback never deletes the install itself: the failed build
-    /// steps aside and is deleted only once the old one stands in its
-    /// place. Deleting first left no app at the path for as long as the
-    /// delete took, and a watchdog stopped inside it left half an app.
     func testTheRollbackNeverLeavesThePathWithoutAnApp() throws {
         try successorAnswers(0)
         try recordRemovesAndMoves()
@@ -205,8 +181,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
         XCTAssertEqual(leftovers, [], "nothing of the failed build is left behind")
     }
 
-    /// The old build will not move back: the failed one returns to the
-    /// path, so there is still an app there, and no rollback is claimed.
     func testARollbackThatCannotMoveTheOldBuildPutsTheAppBack() throws {
         try successorAnswers(0)
         try recordRemovesAndMoves(failingToMoveTheOldBuild: true)
@@ -217,8 +191,6 @@ final class UpdateWatchdogRunTests: XCTestCase {
         XCTAssertEqual(opens, [])
     }
 
-    /// Another actor already resolved the swap: with nothing to put back,
-    /// the app is never deleted.
     func testWithNothingToPutBackTheAppIsLeftAlone() throws {
         try successorAnswers(0)
         try FileManager.default.removeItem(at: previous)

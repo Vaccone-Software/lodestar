@@ -1,13 +1,8 @@
 import XCTest
 @testable import LodestarCore
 
-/// The coach's new powers: the rebind that follows the hand's own errors
-/// to an edit, the breath that composes, and the curriculum scoring its
-/// own kinds by what actually bent.
 final class CoachPowersTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
-
-    // MARK: - Fixtures
 
     private func wrongKey(_ prefix: [String], pressed: String, at t: Date)
         -> ObservationEvent {
@@ -31,8 +26,6 @@ final class CoachPowersTests: XCTestCase {
         return event
     }
 
-    // MARK: - Addressed names
-
     func testProfileLeavesCoverTheirBrowserApp() {
         let leaves = [Advisor.Leaf(chain: ["b", "x"], label: "Brave (Xonar)",
                                    value: "brave:Xonar")]
@@ -41,8 +34,6 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertTrue(names.contains("brave browser"),
                       "the launcher reaches the app name, so the app name is addressed")
     }
-
-    // MARK: - Chain availability
 
     func testChainFreeSeesEveryCollision() {
         let leaves = [Advisor.Leaf(chain: ["b", "g"], label: "A", value: "A"),
@@ -54,8 +45,6 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertTrue(Advisor.chainFree(["b", "g"], leaves: leaves, ignoring: ["b", "g"]),
                       "the leaf a supersede removes does not collide")
     }
-
-    // MARK: - Rebind becomes an edit
 
     private func rebindContext(recoveringTo follower: (Date) -> ObservationEvent,
                                leaves: [Advisor.Leaf]) -> Advisor.Context {
@@ -73,8 +62,6 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testErrorsBecomeASupersedeProposal() {
-        // The hand presses G at the top level, then completes lode B G:
-        // the errors propose moving that leaf to the address being pressed.
         let leaves = [Advisor.Leaf(chain: ["b", "g"], label: "Ghostty", value: "Ghostty")]
         let context = rebindContext(recoveringTo: { self.completed(["b", "g"], at: $0) },
                                     leaves: leaves)
@@ -86,8 +73,6 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testLauncherRecoveriesProposeABind() {
-        // Same stumbles, but the recovery is a launcher search for an app
-        // with no address at all: bind it where the hand already presses.
         let context = rebindContext(recoveringTo: { self.reach("ghostty", at: $0) },
                                     leaves: [])
         let candidate = Advisor.rebindCandidates(context).first
@@ -103,7 +88,6 @@ final class CoachPowersTests: XCTestCase {
             let wrong = wrongKey([], pressed: "g", at: t)
             o.apply(wrong)
             events.append(wrong)
-            // Recoveries split three ways: no destination dominates.
             events.append(completed([["b", "g"], ["x"], ["y"]][i % 3], at: t.addingTimeInterval(2)))
         }
         let context = Advisor.Context(
@@ -115,15 +99,12 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testAnOccupiedAddressStaysReportOnly() {
-        // G is already someone else's leaf, so the proposal cannot bind.
         let leaves = [Advisor.Leaf(chain: ["b", "g"], label: "Ghostty", value: "Ghostty"),
                       Advisor.Leaf(chain: ["g"], label: "Gmail", value: "Gmail")]
         let context = rebindContext(recoveringTo: { self.completed(["b", "g"], at: $0) },
                                     leaves: leaves)
         XCTAssertNil(Advisor.rebindCandidates(context).first?.rec.edit)
     }
-
-    // MARK: - Breath composes
 
     private func breathContext(paths: [String]) -> Advisor.Context {
         var o = Observations()
@@ -152,8 +133,6 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testASavedBreathHoldingBothAppsAnswersTheFinding() {
-        // The pair is already side by side at some letter — whichever
-        // letter, whichever order. Still tested, never offered, no edit.
         var context = breathContext(paths: ["q"])
         context.breaths = [Advisor.Breath(path: "q",
                                                   apps: ["Brave Browser", "Slack", "Ghostty"])]
@@ -172,9 +151,6 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testBreathTargetNamesThePairInOneOrder() {
-        // Whichever direction dominates the fortnight, the ledger sees one
-        // combination: a flipped direction once returned an accepted
-        // breath as a brand-new finding.
         var forward = Observations()
         forward.transitions = ["ghostty": ["brave browser": 30], "brave browser": ["ghostty": 25]]
         var backward = Observations()
@@ -199,8 +175,6 @@ final class CoachPowersTests: XCTestCase {
     }
 
     func testBreathLetterAvoidsTakenPaths() {
-        // b taken: the other app's mnemonic comes next; both taken, the
-        // letter walks on to the alphabet.
         let candidate = Advisor.breathCandidates(breathContext(paths: ["b"])).first
         guard case .composeBreath(_, let path)? = candidate?.rec.edit else {
             return XCTFail("still offerable at another letter")
@@ -220,8 +194,6 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertTrue(chip.footer.contains("saves them side by side"), chip.footer)
     }
 
-    /// Two apps that switch between each other far more than the rest of the
-    /// day's switching would give them: a lift well past 2.
     private func strongBreathContext() -> Advisor.Context {
         var o = Observations()
         o.transitions = ["ghostty": ["brave browser": 30], "brave browser": ["ghostty": 25],
@@ -230,9 +202,6 @@ final class CoachPowersTests: XCTestCase {
         return Advisor.Context(observations: o, events: [], leaves: [], meetingsEnabled: false, now: start)
     }
 
-    /// The card's record is the first clause of the chip's evidence, and for a
-    /// breath that clause is the whole record: the count, and how many times
-    /// more than chance, in words rather than as a statistic.
     func testBreathRecordSaysHowManyTimesMoreThanChance() throws {
         let rec = try XCTUnwrap(Advisor.breathCandidates(strongBreathContext())
             .first { $0.rec.target == "brave browser + ghostty" }?.rec)
@@ -244,10 +213,7 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertFalse(first.localizedCaseInsensitiveContains("lift"), first)
     }
 
-    /// A pair that moves together less than twice as often as chance has no
-    /// multiplier worth saying: the count stands alone.
     func testBreathRecordWithALiftUnderTwoIsTheCountAlone() throws {
-        // Three apps switching evenly among themselves: each pair at a lift of 1.5.
         var o = Observations()
         o.transitions = ["a": ["b": 30, "c": 30], "b": ["a": 30, "c": 30], "c": ["a": 30, "b": 30]]
         o.compositions = ["a": ["b": 10]]
@@ -273,8 +239,6 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertNil(said(1.0))
     }
 
-    // MARK: - Chip and cue for the rebind edit
-
     func testRebindChipSaysMove() {
         let rec = Recommendation(
             kind: .rebind, target: "b g", detail: "detail", secondsPerWeek: 30,
@@ -295,8 +259,6 @@ final class CoachPowersTests: XCTestCase {
         XCTAssertNil(Coach.cue(for: rec))
     }
 
-    // MARK: - The curriculum scores its kinds
-
     private func coachEvent(action: String, kind: String, target: String,
                             address: String?, at t: Date) -> ObservationEvent {
         var event = ObservationEvent(t: t, kind: .coach)
@@ -310,7 +272,6 @@ final class CoachPowersTests: XCTestCase {
 
     func testKindWeightRewardsBentAcceptsAndPunishesNevers() {
         var o = Observations()
-        // A shorten that was accepted and whose new address bent.
         o.apply(coachEvent(action: "offered", kind: "shorten", target: "b g",
                            address: "g", at: start))
         o.apply(coachEvent(action: "accepted", kind: "shorten", target: "b g",
@@ -322,7 +283,6 @@ final class CoachPowersTests: XCTestCase {
             event.gaps = [0.3]
             o.apply(event)
         }
-        // A bind that was declined outright.
         o.apply(coachEvent(action: "offered", kind: "bind", target: "slack",
                            address: "s", at: start))
         o.apply(coachEvent(action: "never", kind: "bind", target: "slack",
@@ -341,7 +301,6 @@ final class CoachPowersTests: XCTestCase {
                            address: "g", at: start))
         o.apply(coachEvent(action: "accepted", kind: "shorten", target: "b g",
                            address: "g", at: start.addingTimeInterval(60)))
-        // A week later, three completions: still learning.
         let now = start.addingTimeInterval(7 * 86_400)
         let weight = Coach.kindWeight(observations: o, kind: .shorten, now: now)
         XCTAssertEqual(weight, Coach.kindWeight(observations: o, kind: .route, now: now),
@@ -350,7 +309,6 @@ final class CoachPowersTests: XCTestCase {
 
     func testStandingOfferPrefersTheKindThatWorks() {
         var o = Observations()
-        // Two declined routes: the kind has a record of being unwanted.
         for target in ["a.com", "b.com"] {
             o.apply(coachEvent(action: "offered", kind: "route", target: target,
                                address: nil, at: start))

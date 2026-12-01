@@ -3,10 +3,6 @@ import StoicStore
 @testable import LodestarCore
 @testable import lodestar
 
-/// How an uninstall finds the running copy and ends it, with real processes: the
-/// plan's stop and its wait, on the files the copy takes over by. A copy of the
-/// new build is found by the lock it holds, an older one by the pid file it wrote,
-/// and a pid file that only names a stranger finds nobody.
 final class UninstallInstanceTests: XCTestCase {
     private var folder: URL!
     private var files: SingleInstance.Files!
@@ -16,9 +12,6 @@ final class UninstallInstanceTests: XCTestCase {
         files = .init(lock: folder.appendingPathComponent("lodestar.lock"), pid: folder.appendingPathComponent("lodestar.pid"))
     }
 
-    /// The machine, but with this process called what the probe is called: the
-    /// app and the copy it replaces are both `lodestar`; the test host and the
-    /// probe are not, and a copy is only taken for an older build of the same name.
     private struct AsTheProbe: InstanceProcesses {
         private let system = SystemProcesses()
         func isAlive(_ pid: Int32) -> Bool { system.isAlive(pid) }
@@ -35,8 +28,6 @@ final class UninstallInstanceTests: XCTestCase {
         return try InstanceProbe(arguments, from: Self.self)
     }
 
-    /// The running copy is found by its lock, asked to quit, and waited for until
-    /// it has restored what it parked and gone.
     func testACopyHoldingTheLockIsFoundAskedToQuitAndWaitedFor() throws {
         let running = try startCopy(locked: true, quitSeconds: 0.5)
         XCTAssertNotNil(running.wait(for: "READY"))
@@ -48,7 +39,6 @@ final class UninstallInstanceTests: XCTestCase {
         XCTAssertTrue(running.lines.contains("EXITING \(running.pid)"), "\(running.lines)")
     }
 
-    /// An instance of an older build holds no lock: it is found by the pid file.
     func testACopyOfAnOlderBuildIsFoundByThePidFile() throws {
         let running = try startCopy(locked: false, quitSeconds: 0.3)
         XCTAssertNotNil(running.wait(for: "READY"))
@@ -59,25 +49,21 @@ final class UninstallInstanceTests: XCTestCase {
     }
 
     func testWithNothingRunningTheStopAsksNobodyAndTheWaitReturnsAtOnce() throws {
-        UninstallPlan.stopInstance(files)  // no files
+        UninstallPlan.stopInstance(files)
         XCTAssertTrue(UninstallPlan.awaitInstanceExit(files))
 
         try "\(getpid())".write(to: files.pid, atomically: true, encoding: .utf8)
-        UninstallPlan.stopInstance(files)  // this process: it is the one running the plan, and is still here
+        UninstallPlan.stopInstance(files)
         XCTAssertTrue(UninstallPlan.awaitInstanceExit(files))
 
-        // A launch takes over from whatever the file names, and it names this
-        // process: the file goes before a copy is started.
         try FileManager.default.removeItem(at: files.pid)
         let crashed = try startCopy(locked: true)
         XCTAssertNotNil(crashed.wait(for: "READY"))
         crashed.crash()
-        UninstallPlan.stopInstance(files)  // a record and a pid that are not there
+        UninstallPlan.stopInstance(files)
         XCTAssertTrue(UninstallPlan.awaitInstanceExit(files))
     }
 
-    /// A pid file left by a crash that names a process that is not Lodestar:
-    /// the uninstall does not ask it to quit, and does not wait for it.
     func testAStalePidFileNamingAnUnrelatedLiveProcessSignalsNothing() throws {
         let signals = folder.appendingPathComponent("stranger.signals")
         let shell = Process()
@@ -97,7 +83,6 @@ final class UninstallInstanceTests: XCTestCase {
         XCTAssertTrue(shell.isRunning)
     }
 
-    /// The plan stops the copy through the files its world names.
     func testThePlanStopsTheInstanceThroughTheFilesItNames() {
         var seen: [SingleInstance.Files] = []
         var actions = UninstallPlan.Actions()

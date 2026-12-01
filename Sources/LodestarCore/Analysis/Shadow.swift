@@ -1,23 +1,12 @@
 import Foundation
 
-/// The models' own report card. Every model here runs in shadow: it
-/// predicts each gap one step ahead, is scored against what the hand then
-/// did, and only earns influence over recommendations when it out-predicts
-/// the naive baseline on this user's data. With one user and no cross-user
-/// pooling, this is the discipline that keeps complexity honest —
-/// complexity is admitted exactly when it demonstrably predicts *this*
-/// person better than the simple thing.
 public enum Shadow {
     public struct Score: Equatable {
         public let model: String
-        /// Mean Gaussian log-density of one-step-ahead predictions;
-        /// higher is better.
         public let meanLogScore: Double
         public let predictions: Int
     }
 
-    /// Replay chain events chronologically; score the per-address running
-    /// baseline against the geometry model refitted as data accumulates.
     public static func evaluate(events: [ObservationEvent], refitEvery: Int = 100)
         -> [Score] {
         struct Running {
@@ -46,7 +35,6 @@ public enum Shadow {
             for (pos, gap) in gaps.enumerated()
                 where gap > 0 && gap <= Observations.recallCeiling {
                 let value = log(gap)
-                // Predict before updating — the only honest order.
                 if global.n >= 20 {
                     let running = baseline[key]?.moments
                     let mean = running?.mean ?? global.mean ?? 0
@@ -86,7 +74,6 @@ public enum Shadow {
         ]
     }
 
-    /// May the geometry model influence recommendations yet?
     public static func geometryEarnedInfluence(_ scores: [Score],
                                                minimumPredictions: Int = 200) -> Bool {
         guard let baseline = scores.first(where: { $0.model == "baseline" }),

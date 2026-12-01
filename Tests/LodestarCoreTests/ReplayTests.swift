@@ -1,23 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The window code replayed over a published dataset, so its numbers can
-/// be checked against numbers somebody else already printed.
-///
-/// neuroQWERTY MIT-CSXPD (Giancardo et al., Sci Rep 2016; PhysioNet):
-/// 85 subjects, 42 with early Parkinson's, each typing a folk tale for
-/// about fourteen minutes. The ground-truth file carries the paper's own
-/// nQi per subject, so the AUC arithmetic here is checked against the
-/// paper's 0.81 before anything of ours is measured with it. Lan & Yeo
-/// (PLoS One 2019) then showed that the standard deviation of successive
-/// log-hold ratios discriminates as well as nQi — 0.741 on their subset —
-/// and that index is exactly `WindowStats.fluct.sd`, so the replay asks
-/// whether the window code reproduces it.
-///
-/// Skipped when `LODESTAR_DATASETS` is unset, which only the desk may be
-/// (Tests/allowed-skips.txt); CI fetches the dataset and sets it. Named
-/// but missing the dataset is a failure, never a skip: a fetch that broke
-/// must not read as a replay that passed.
 final class ReplayTests: XCTestCase {
     private struct Subject {
         let id: String
@@ -42,8 +25,6 @@ final class ReplayTests: XCTestCase {
         }
         root = dir
     }
-
-    // MARK: - The dataset
 
     private func subjects() throws -> [Subject] {
         var out: [Subject] = []
@@ -70,9 +51,6 @@ final class ReplayTests: XCTestCase {
         return out
     }
 
-    /// One typing file: `"key",hold,release,press` per row, cleaned the
-    /// way the dataset's own loader cleans it (nothing at or below zero,
-    /// no hold of five seconds or more, presses in order).
     private static func load(_ url: URL) -> [KeyPress] {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         var out: [KeyPress] = []
@@ -99,7 +77,6 @@ final class ReplayTests: XCTestCase {
         "percent", "dollar", "numbersign", "at", "less", "greater", "quoteleft", "quoteright",
         "guillemotleft", "guillemotright", "masculine", "ordfeminine", "degree",
     ]
-    /// ntilde, eacute, Ccedilla…: a letter with an accent on it.
     private static func accentedLetter(_ key: String) -> Bool {
         guard key.count > 1, let first = key.first, first.isLetter else { return false }
         return ["tilde", "acute", "grave", "cedilla", "diaeresis", "circumflex", "ring"].contains { key.hasSuffix($0) }
@@ -127,10 +104,6 @@ final class ReplayTests: XCTestCase {
         }
     }
 
-    // MARK: - The arithmetic
-
-    /// Area under the ROC curve by rank: the chance a random case scores
-    /// above a random control, ties counted half.
     static func auc(_ scores: [(score: Double, positive: Bool)]) -> Double? {
         let positives = scores.filter { $0.positive }.map { $0.score }
         let negatives = scores.filter { !$0.positive }.map { $0.score }
@@ -163,7 +136,6 @@ final class ReplayTests: XCTestCase {
         let scored = cohort.compactMap { s in s.nqi.map { (score: $0, positive: s.pd) } }
         let auc = try XCTUnwrap(Self.auc(scored))
         print("replay: \(cohort.count) subjects, \(cohort.filter(\.pd).count) PD; published nQi AUC = \(String(format: "%.3f", auc))")
-        // The paper reports 0.81 on the combined dataset.
         XCTAssertEqual(auc, 0.81, accuracy: 0.03)
     }
 
@@ -190,8 +162,6 @@ final class ReplayTests: XCTestCase {
                 valid += good.count
                 fluctSDs.append(contentsOf: good.compactMap { $0.fluct.sd })
                 medians.append(contentsOf: good.map { $0.holdQ[3] })
-                // Lan & Yeo: one SD over the whole session's successive
-                // log ratios, no windowing.
                 let typing = session.filter { $0.isTyping && ($0.hold ?? 0) > 0 && ($0.hold ?? 9) <= HoldWindow.holdCeiling }
                 var m = Moments()
                 for i in 1..<max(1, typing.count) { m.add(log(typing[i].hold! / typing[i - 1].hold!)) }
@@ -214,15 +184,9 @@ final class ReplayTests: XCTestCase {
         let r = Self.pearson(ours, theirs) ?? .nan
         print(String(format: "replay: %d windows, %d valid; AUC window fluct SD = %.3f, session fluct SD = %.3f, hold median = %.3f; r(window SD, nQi) = %.2f",
                      windows, valid, aucWindow, aucSession, aucMedian, r))
-        // Lan & Yeo report 0.741 (CI 0.628–0.835) for the session-level SD
-        // on 76 of these subjects; the window mean should land in the same
-        // country, and the raw median hold should not.
         XCTAssertEqual(aucSession, 0.74, accuracy: 0.08)
         XCTAssertGreaterThan(aucWindow, 0.65)
         XCTAssertGreaterThan(valid, 500)
-        // nQi is an ensemble regression score, not a linear function of the
-        // fluctuation; the two agree on who is who (the AUCs above), not
-        // on a line. Direction is all that is asked of the correlation.
         XCTAssertGreaterThan(r, 0, "the window index should at least point the paper's way")
     }
 }

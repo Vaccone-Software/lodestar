@@ -1,14 +1,6 @@
 import Foundation
 import LodestarCore
 
-/// Where the PNGs handed to terminals live.
-///
-/// A terminal pastes a path, so an image going into one is written as a
-/// file first. Those files are full-size copies of what the person copied,
-/// and they sat loose in the temporary directory under the default mode.
-/// They now live in a folder of their own under it, made 0700, and each
-/// file is 0600; the folder is emptied when the app starts and when it
-/// quits.
 struct HandoverFolder {
     let parent: URL
     let url: URL
@@ -18,17 +10,12 @@ struct HandoverFolder {
         url = parent.appendingPathComponent("lodestar-handover", isDirectory: true)
     }
 
-    /// Is the folder, as it stands, a directory of this user's own? A link
-    /// or a file in its place, or another user's folder, is not ours to put
-    /// anything in or take anything out of.
     private func owned() -> Bool? {
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return nil }
         return (info.st_mode & S_IFMT) == S_IFDIR && info.st_uid == getuid()
     }
 
-    /// The folder, made if it is not there and tightened if it is loose; nil
-    /// when something else stands where it should be.
     func prepared() -> URL? {
         switch owned() {
         case true?:
@@ -48,8 +35,6 @@ struct HandoverFolder {
         }
     }
 
-    /// The folder emptied and removed, and with it the files of this kind
-    /// that earlier builds left loose in the temporary directory.
     func sweep() {
         let fm = FileManager.default
         if owned() == true {

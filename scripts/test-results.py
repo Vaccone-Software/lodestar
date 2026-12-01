@@ -33,8 +33,6 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import OrderedDict, defaultdict
 
-# The longest a test may be parked, counted from today. Short on purpose: a
-# quarantine is a deadline to fix the test, not a place to keep it.
 MAX_DAYS = 14
 
 STARTED = re.compile(r"Test Case '-\[(\S+) (\S+)\]' started\.")
@@ -42,7 +40,6 @@ ENDED = re.compile(r"Test Case '-\[(\S+) (\S+)\]' (passed|failed|skipped) \((\d+
 ERROR = re.compile(r"^(.*?):(\d+): error: -\[(\S+) (\S+)\] : (.*)$")
 SKIPPED = re.compile(r"^(.*?):(\d+): -\[(\S+) (\S+)\] : Test skipped(?: - (.*))?$")
 EXECUTED = re.compile(r"^\s+Executed (\d+) tests?")
-# Characters XML 1.0 cannot carry (a log may hold terminal escapes).
 ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
@@ -115,8 +112,6 @@ def parse_log(path):
     tests, executed = OrderedDict(), None
     for line in open(path, errors="replace"):
         line = line.rstrip("\n")
-        # Searched, not anchored: a test's own output with no newline in it
-        # ends up in front of the next line xctest writes.
         m = STARTED.search(line)
         if m:
             key = f"{m.group(1)} {m.group(2)}"

@@ -1,19 +1,6 @@
 #!/bin/bash
-# The public keystroke datasets the replay tests validate against. Nothing
-# here ships in Lodestar or lands in anyone's data directory: the tests
-# read them from $LODESTAR_DATASETS and skip when it is unset.
-#
-#   ./tools/health/fetch-datasets.sh            # into ~/.cache/lodestar-datasets
-#   LODESTAR_DATASETS=/somewhere ./tools/health/fetch-datasets.sh
-#   LODESTAR_DATASETS=~/.cache/lodestar-datasets swift test --filter ReplayTests
-#
-# neuroQWERTY MIT-CSXPD (Giancardo et al. 2016), PhysioNet, 7.3 MB:
-# 85 subjects, key / hold / release / press per row, PD status per subject.
-# The archive is checked against its SHA-256 and the dataset against its
-# two ground-truth files, so a changed or broken download fails here,
-# loudly, and CI never runs the replay on half a dataset.
-# Tappy (Adams 2017) is larger and optional; its link is left here for
-# when the hand-split validation wants it.
+# ./tools/health/fetch-datasets.sh
+# LODESTAR_DATASETS=/somewhere ./tools/health/fetch-datasets.sh
 set -euo pipefail
 ROOT="${LODESTAR_DATASETS:-$HOME/.cache/lodestar-datasets}"
 mkdir -p "$ROOT"

@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// design/01-colour.md, held: the ceiling, every floor in the measured
-/// contrast table, the one family, and the letter on the orange.
 final class PaletteTests: XCTestCase {
     private func contrast(_ a: Readability.RGB, _ b: Readability.RGB) -> Double {
         Readability.contrast(a.luminance, b.luminance)
@@ -22,8 +20,6 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(night.hairlineAlpha, 0.08)
     }
 
-    /// The ceiling: nothing is pure white or pure black, and no step is
-    /// lighter than 0.99 or darker than 0.15 in OKLab lightness.
     func testNoStepBreaksTheCeiling() {
         let white = Readability.RGB(red: 1, green: 1, blue: 1), black = Readability.RGB(red: 0, green: 0, blue: 0)
         for (name, steps, _) in looks {
@@ -38,10 +34,6 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(Palette.night.pane.lightness, 0.217, accuracy: 0.01, "a night pane sits near 0.22")
     }
 
-    /// One warm family: every step but the orange sits between hue 53 and
-    /// 78 with chroma under 0.025, and a step and its counterpart in the
-    /// other look share a hue within about 20 degrees (the ink pair is 22.6, so the test
-    /// allows 25).
     func testTheTwoLooksAreOneWarmFamily() {
         for (name, steps, other) in looks {
             let neutrals: [KeyPath<Palette.Steps, Readability.RGB>] =
@@ -55,8 +47,6 @@ final class PaletteTests: XCTestCase {
         }
     }
 
-    /// Every pair in the contract's measured table, within 0.05 of the
-    /// number written there, and over the floor its role needs.
     func testEveryPairHoldsItsMeasuredContrastAndFloor() {
         let table: [String: (clay: Double, espresso: Double)] = [
             "ink on ground": (13.97, 16.12), "ink on pane": (15.41, 14.73), "ink on key": (16.62, 12.63),
@@ -73,7 +63,6 @@ final class PaletteTests: XCTestCase {
                 "quiet ink on pane": contrast(steps.quietInk, steps.pane),
                 "quiet ink on key": contrast(steps.quietInk, steps.key),
                 "orange on pane": contrast(steps.orange, steps.pane), "orange on key": contrast(steps.orange, steps.key),
-                // On the slab the things inside take the slab's look.
                 "other look's ink on slab": contrast(other.ink, steps.slab),
                 "other look's quiet on slab": contrast(other.quietInk, steps.slab),
                 "orange on slab": contrast(other.orange, steps.slab),
@@ -82,7 +71,6 @@ final class PaletteTests: XCTestCase {
                 let want = name == "clay" ? expected.clay : expected.espresso
                 XCTAssertEqual(measured[pair]!, want, accuracy: 0.05, "\(name): \(pair)")
             }
-            // The floors: text read at length 7, other text 4.5, a fill 3.
             XCTAssertGreaterThanOrEqual(measured["ink on ground"]!, 7, "\(name)")
             XCTAssertGreaterThanOrEqual(measured["ink on pane"]!, 7, "\(name)")
             XCTAssertGreaterThanOrEqual(measured["ink on key"]!, 7, "\(name)")
@@ -103,8 +91,6 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(Palette.clay.orange.hue, 36, accuracy: 1)
     }
 
-    /// A letter on the orange is whichever of clay's key face and clay's
-    /// ink measures higher on the fill, and clears 4.5 to 1.
     func testTheLetterOnTheOrangeIsTheOneThatMeasuresHigher() {
         let face = Palette.clay.key, ink = Palette.clay.ink
         XCTAssertEqual(Palette.clay.letterOnOrange, face, "the key face on clay's orange")
@@ -118,7 +104,6 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(contrast(Palette.night.letterOnOrange, Palette.night.orange), 5.36, accuracy: 0.05)
         XCTAssertLessThan(contrast(Readability.RGB(red: 1, green: 1, blue: 1), Palette.night.orange), 3.5,
                           "white on night's orange is why the rule measures")
-        // Any fill, by measure: a pale one takes the ink, a deep one the face.
         XCTAssertEqual(Palette.letter(on: Palette.clay.slab), face)
         XCTAssertEqual(Palette.letter(on: Palette.night.slab), ink)
     }

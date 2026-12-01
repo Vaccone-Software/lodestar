@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/02-type.md: one family, one scale, three weights, one step
-/// heavier at night, tabular figures for a number that changes in place.
 final class TypeRolesTests: XCTestCase {
     override func tearDown() {
         GalleryLook.reset()
@@ -16,10 +14,6 @@ final class TypeRolesTests: XCTestCase {
 
     private func weight(_ font: NSFont) -> String { GalleryFoundations.weightName(font) }
 
-    // MARK: - The roles
-
-    /// Every font the theme defines is a role; none is a serif or a mono,
-    /// none is off the scale, and by day none is outside the three weights.
     func testEveryRoleIsTheSansOnTheScaleInTheThreeWeights() {
         XCTAssertEqual(BarTheme.Role.allCases.count, 18, "the contract's table")
         let system = NSFont.systemFont(ofSize: 13).familyName
@@ -29,7 +23,6 @@ final class TypeRolesTests: XCTestCase {
                 let named = "\(role.rawValue) at \(night ? "night" : "day"): \(font.fontName)"
                 XCTAssertFalse(font.fontName.lowercased().contains("newyork"), "no serif: \(named)")
                 if role.isMono {
-                    // Mono is where vim is: the draft and the editor's lens, one cell a letter.
                     XCTAssertTrue(font.isFixedPitch, "the draft is mono: \(named)")
                     XCTAssertTrue(["draft", "draftMarked"].contains(role.rawValue))
                     let cells = ["i", "W", " ", "m"].map { ($0 as NSString).size(withAttributes: [.font: font]).width }
@@ -47,7 +40,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    /// Mono is only the draft's two roles.
     func testMonoIsOnlyTheDraft() {
         XCTAssertEqual(Set(BarTheme.Role.allCases.filter(\.isMono)), [.draft, .draftMarked])
         for role in BarTheme.Role.allCases where !role.isMono {
@@ -55,7 +47,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    /// The contract's table, role by role.
     func testTheRolesAreTheContractsTable() {
         let table: [(BarTheme.Role, CGFloat, String)] = [
             (.field, 23, "regular"), (.voice, 18, "regular"), (.title, 18, "regular"),
@@ -73,8 +64,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    /// The theme builds no font outside the roles. The dot is drawn, 7 across,
-    /// never a glyph (design/13-row.md), so there is no exception.
     func testTheThemeDefinesNoFontOutsideTheRoles() throws {
         let regex = try NSRegularExpression(pattern: #"static\s+(?:let|var|func)\s+(\w+)[^\n]*NSFont"#)
         var names: [String] = []
@@ -88,9 +77,6 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertEqual(names, [])
     }
 
-    // MARK: - Night
-
-    /// At night every role is one weight heavier, at the same size.
     func testNightIsOneStepHeavierAtTheSameSize() {
         for role in BarTheme.Role.allCases {
             let day = role.font(night: false), night = role.font(night: true)
@@ -101,9 +87,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    /// Every kind of thing that draws text, built in a window of the day
-    /// look: a label, a wrapping label, a field with its placeholder, a
-    /// text view, a button, a popup, and runs of an attributed label.
     private func specimens(_ role: BarTheme.Role) -> [(name: String, view: NSView, font: () -> NSFont?)] {
         let label = NSTextField(labelWithString: "Label")
         label.setRole(role)
@@ -134,9 +117,6 @@ final class TypeRolesTests: XCTestCase {
 
     private func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
 
-    /// A surface on screen when the Mac turns dark: its window takes the
-    /// look, and every word on it takes night's weight, with nothing built
-    /// again. Then back.
     func testAWindowOnScreenTakesTheLooksWeightWhenItChanges() {
         for role in BarTheme.Role.allCases {
             let items = specimens(role)
@@ -167,8 +147,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    /// The Mac's own flip is the application's appearance, which a window
-    /// with none of its own follows.
     func testAWindowThatFollowsTheMacTakesTheLooksWeightWhenTheMacTurns() {
         GalleryLook.day.apply()
         let role = BarTheme.Role.body
@@ -186,8 +164,6 @@ final class TypeRolesTests: XCTestCase {
         window.close()
     }
 
-    /// Real surfaces, built in the day and left on screen while the look
-    /// turns: the draft's runs, the key marks, the pill, the room's button.
     func testRealSurfacesTakeNightsWeightWithoutBeingBuiltAgain() throws {
         setOverride(\ActivePolicy.Type.frameOverride, to: Stage.screen)
         GalleryLook.day.apply()
@@ -232,11 +208,6 @@ final class TypeRolesTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - Settings and the fields
-
-    /// A list of labels is medium: on a Settings page nothing is heavier
-    /// than the room's title, a row's title is the label role, a group's
-    /// header the heading, and a value (a popup's, a status word) is control.
     func testASettingsPageIsLabelsInMediumUnderOneRoomTitle() throws {
         var seen: Set<BarTheme.Role> = []
         for picture in GallerySweep.pictures(looks: [.day], where: { $0.surface == "settings" }) {
@@ -259,8 +230,6 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertEqual(BarTheme.Role.heading.size, 13)
     }
 
-    /// A bar's field is the field role at 23; a field inside a room (Settings'
-    /// search and the values you type, Feedback's note and email) is body.
     func testABarsFieldIs23AndARoomsFieldIsBody() throws {
         var bars = 0, rooms = 0
         for picture in GallerySweep.pictures(looks: [.day], where: {
@@ -282,7 +251,6 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertGreaterThan(rooms, 0)
     }
 
-    /// Hierarchy is never letter-spacing: no text on any surface is tracked.
     func testNoTextOnAnySurfaceIsTracked() throws {
         for picture in GallerySweep.pictures(looks: [.day]) {
             let shot = picture.shot, view = picture.root
@@ -297,9 +265,6 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    // MARK: - Figures
-
-    /// Every digit as wide as every other, in the roles that are numbers.
     func testAFigureRoleHoldsItsDigitsToOneWidth() {
         for role in [BarTheme.Role.figure, .largeFigure] {
             for night in [false, true] {
@@ -313,23 +278,18 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertEqual(BarTheme.Role.meta.font(night: false, tabular: true).pointSize, 13, "tabular is not a size")
     }
 
-    // MARK: - Every word of every surface
-
-    /// The text a view draws, with the fonts it draws it in.
     private struct Word {
         let kind: String
         let text: String
         let fonts: [NSFont?]
         let styles: [BarTheme.Style?]
         let editable: Bool
-        /// The look the word is drawn in: a word on a slab is in the other one.
         let appearance: NSAppearance
     }
 
     private func styles(in text: NSAttributedString) -> (fonts: [NSFont?], styles: [BarTheme.Style?]) {
         var fonts: [NSFont?] = [], styles: [BarTheme.Style?] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in
-            // An attachment (a secret's bar) is drawn, not read.
             fonts.append(attributes[.font] as? NSFont)
             styles.append(attributes[.lodestarStyle] as? BarTheme.Style)
         }
@@ -362,8 +322,6 @@ final class TypeRolesTests: XCTestCase {
                     out.append(Word(kind: "button", text: button.attributedTitle.string, fonts: found.fonts,
                                     styles: found.styles, editable: false, appearance: view.effectiveAppearance))
                 }
-                // The button draws its own title: whatever it is made of inside
-                // is the button's, not a word of its own.
                 return
             } else if let textView = view as? NSTextView, !textView.isFieldEditor, let storage = textView.textStorage,
                       storage.length > 0 {
@@ -376,17 +334,12 @@ final class TypeRolesTests: XCTestCase {
         return out
     }
 
-    /// A surface as the gallery builds it, in each look, with every word
-    /// it holds.
     private func surfaces(_ body: (GalleryShot, GalleryLook, [Word], NSAppearance) -> Void) {
         for picture in GallerySweep.pictures() {
             body(picture.shot, picture.look, words(in: picture.root), picture.root.effectiveAppearance)
         }
     }
 
-    /// No word of any surface is left in a default font: each says its role,
-    /// and the font it is drawn in is the role's in the look it is drawn in,
-    /// one step heavier at night, at the same size.
     func testEveryWordOnEverySurfaceIsARoleInTheLookItIsDrawnIn() throws {
         var unnamed: [String] = [], wrong: [String] = []
         surfaces { shot, look, words, appearance in
@@ -398,7 +351,6 @@ final class TypeRolesTests: XCTestCase {
                 }
                 for (font, style) in zip(word.fonts, word.styles) {
                     guard let style else { continue }
-                    // A word on a slab is drawn in the other look, and is held to it.
                     if font != style.font(in: word.appearance) {
                         wrong.append("\(name) is \(font?.fontName ?? "no font"), not \(style.role.rawValue) in \(BarTheme.isNight(word.appearance) ? "night" : "day")")
                     }
@@ -409,10 +361,6 @@ final class TypeRolesTests: XCTestCase {
         GallerySweep.expectNone(wrong, "every word is drawn in its role, in the look it is in")
     }
 
-    /// A number that changes in place is set in tabular figures: the
-    /// countdown, the peek, the counts. Read off every surface: a label that
-    /// is nothing but a number is one of them, unless it is a key's letter
-    /// (the 1 to 4 on a card), which is a key and never changes in place.
     func testANumberThatChangesInPlaceIsInTabularFigures() throws {
         var loose: [String] = [], seen = 0
         surfaces { shot, look, words, _ in
@@ -432,8 +380,6 @@ final class TypeRolesTests: XCTestCase {
         GallerySweep.expectNone(loose, "a number that changes in place is tabular: setRole(_, tabular: true), or a figure role")
     }
 
-    /// The three the contract names, each built and read: the peek, the
-    /// meeting's countdown, and the counts on Keep's bar and source list.
     func testTheCountdownThePeekAndTheCountsAreTabular() throws {
         GalleryLook.day.apply()
         let peek = KeyMark.peek("37")

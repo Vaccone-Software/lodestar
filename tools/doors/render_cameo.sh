@@ -1,9 +1,5 @@
 #!/bin/zsh
-# Every door and place picture as a cameo, written into packaging/: a relief and
-# its outline from cameo.py, cut into night (<name>.png) and day (<name>-sand.png)
-# by cameo.swift. About thirty seconds a picture. See STYLE.md, "Cameo".
-#
-#   FONT_DIR=<fonts> tools/doors/render_cameo.sh [picture ...]   default: all ten
+# FONT_DIR=<fonts> tools/doors/render_cameo.sh [picture ...]
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${FONT_DIR:?FONT_DIR must hold Inter-Medium.ttf and Newsreader_ital_wght_1_400.ttf (STYLE.md, Fonts)}"

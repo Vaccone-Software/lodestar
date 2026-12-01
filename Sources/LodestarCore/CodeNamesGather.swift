@@ -5,13 +5,9 @@ extension CodeNames {
     public static let sourceExtensions: Set<String> = ["swift", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "rs", "kt",
                                                 "java", "rb", "m", "mm", "h", "c", "cc", "cpp", "cs", "php", "scala",
                                                 "dart", "lua", "ex", "exs", "zig", "vue", "svelte"]
-    /// Declarations across the common languages: the name after the word
-    /// that declares it.
     static let declaration = try! NSRegularExpression(pattern:
         #"\b(?:class|struct|enum|protocol|extension|actor|func|var|let|interface|type|def|fn|const|function|record|trait|impl|module|object)\s+([A-Za-z_][A-Za-z0-9_]{3,})"#)
 
-    /// File names, declared symbols and branch names, most frequent symbols
-    /// first, capped so a huge repository stays quick.
     public static func gather(_ root: URL) -> [String] {
         let files = git(root, ["ls-files", "-z"]).split(separator: "\0").map(String.init)
         var names: [String] = []
@@ -34,10 +30,6 @@ extension CodeNames {
         return names
     }
 
-    /// What git printed, or nothing when it failed or ran past the
-    /// deadline. A repository with a stuck lock or a hook, or a vast one on
-    /// a slow disk, is given up on rather than waited for: the names are a
-    /// hint to dictation, and a draft never waits on them.
     static func git(_ root: URL, _ arguments: [String]) -> String {
         let command = Command("/usr/bin/git", ["-C", root.path] + arguments,
                               environment: Programs.environment, errors: .discard)
@@ -46,10 +38,6 @@ extension CodeNames {
         return result.outputText
     }
 
-    /// Long past `ls-files` on any repository a person works in.
     static let gitDeadline: Duration = .seconds(20)
-    /// What git may print before the list is given up as too large to be
-    /// worth reading: a 64 MiB file list is a repository far past the
-    /// 15,000 names kept.
     static let gitOutputLimit = 64 * 1024 * 1024
 }

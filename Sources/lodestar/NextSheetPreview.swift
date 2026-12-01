@@ -2,8 +2,6 @@
 import AppKit
 import LodestarCore
 
-/// The surfaces of the next sheet, staged through the real code paths so
-/// the sheet shows what ships. Debug-only; nothing here runs in the app.
 enum NextSheet {
     private static var held: [AnyObject] = []
 
@@ -29,7 +27,6 @@ enum NextSheet {
         }
     }
 
-    // 100: OPEN=slack|profile. The pill in its opening mode.
     private static func openingPill() {
         let pill = ModePill()
         if env("OPEN", "slack") == "profile" {
@@ -42,8 +39,6 @@ enum NextSheet {
         held.append(pill)
     }
 
-    // 101: MEETING=minutes|seconds|now|ago, through the controller's own
-    // evaluate and render.
     private static func meeting() {
         let offset: TimeInterval
         switch env("MEETING", "minutes") {
@@ -55,7 +50,6 @@ enum NextSheet {
         held.append(MeetingController.preview(0, startingIn: offset))
     }
 
-    // 102: the boot ask, exactly as the app delegate words it.
     private static func accessibility() {
         let hud = HUD()
         hud.showVoice(sentence: AppDelegate.accessibilityNote, detail: AppDelegate.accessibilityDetail,
@@ -63,8 +57,6 @@ enum NextSheet {
         held.append(hud)
     }
 
-    // 103: LESSON=inside|web|draft|select|commands|scroll|clipboard|sheet|done,
-    // on the walk's own card.
     private static func lesson() {
         let which = env("LESSON", "scroll")
         let lessons = Curriculum.order.map(\.lesson)
@@ -72,7 +64,6 @@ enum NextSheet {
         held.append(WalkController.preview(index))
     }
 
-    // 104: CHAIN=root|deeper|breath, on the HUD.
     private static func chainGuide() {
         let hud = HUD()
         switch env("CHAIN", "root") {
@@ -96,8 +87,6 @@ enum NextSheet {
         held.append(hud)
     }
 
-    // 105: Ask, as it ships; 106: grown to hold its keys.
-    // ANIMATE=1 delays the unfold so a recording can catch it.
     private static func askBar(sheet: Bool) {
         let json = """
         { "web": { "links": { "docs": { "url": "developer.apple.com/documentation" } },
@@ -106,7 +95,6 @@ enum NextSheet {
         var problems: [String] = []
         let tree = (try? Json.parse(json)) ?? [:]
         let config = Config.build(from: tree, problems: &problems)
-        // ASK= stages another query: "docs" shows a saved link's row.
         let bar = WebBarController.preview(query: env("ASK", "github.com/vaccone-software"), config: config)
         held.append(bar)
         guard sheet else { return }
@@ -116,7 +104,6 @@ enum NextSheet {
         }
     }
 
-    // 107: the scroll pill grown to hold its keys.
     private static func pillSheet() {
         let pill = ModePill()
         pill.show(.init(mode: .scroll, app: "Slack", icon: icon("/Applications/Slack.app"),

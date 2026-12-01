@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The two bounds, declared once and measured honestly: the ring counts
-/// its live file and shards, the health record its three stores, and
-/// eighty percent of either is where the instrument should speak.
 final class RetentionTests: XCTestCase {
     private var directory: URL!
 

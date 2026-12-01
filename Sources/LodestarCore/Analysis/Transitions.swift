@@ -1,21 +1,12 @@
 import Foundation
 
-/// Structure over the decayed app→app counts: which pairs travel together
-/// far beyond chance, and which groups form a working set. The evidence
-/// base for breath recommendations — a cluster that keeps co-occurring is
-/// a layout waiting for a name.
 public enum Transitions {
     public struct Pair: Equatable {
         public let from: String
         public let to: String
         public let count: Double
-        /// Observed ÷ expected under independence. 1 is chance; 3 is a
-        /// habit of moving between exactly these two.
         public let lift: Double
 
-        /// The lift in plain English: "12 times more than chance" once the
-        /// pair travels at least twice as often as two independent apps
-        /// would, and nothing below that, where the count stands alone.
         public var moreThanChance: String? {
             guard lift >= 2 else { return nil }
             return "\(Int(lift.rounded())) times more than chance"
@@ -24,7 +15,6 @@ public enum Transitions {
 
     public struct Cluster: Equatable {
         public let apps: [String]
-        /// Total internal transition weight.
         public let weight: Double
     }
 
@@ -43,8 +33,6 @@ public enum Transitions {
         return (total, outbound, inbound)
     }
 
-    /// Pairs ordered by evidence: enough mass to matter, lift to prove it
-    /// is not two popular apps colliding by chance.
     public static func strongPairs(_ matrix: [String: [String: Double]],
                                    minimumCount: Double = 4) -> [Pair] {
         let (total, outbound, inbound) = totals(matrix)
@@ -60,8 +48,6 @@ public enum Transitions {
         return pairs.sorted { $0.count * $0.lift > $1.count * $1.lift }
     }
 
-    /// Where attention lives at equilibrium: the stationary distribution
-    /// of the transition chain, by power iteration.
     public static func stationary(_ matrix: [String: [String: Double]],
                                   iterations: Int = 60) -> [String: Double] {
         let apps = Array(Set(matrix.keys).union(matrix.values.flatMap(\.keys))).sorted()
@@ -85,7 +71,6 @@ public enum Transitions {
             for i in 0..<n {
                 for j in 0..<n { next[j] += p[i] * rows[i][j] }
             }
-            // A pinch of teleport keeps a reducible chain from trapping mass.
             let teleport = 0.05 / Double(n)
             for j in 0..<n { next[j] = next[j] * 0.95 + teleport }
             p = next
@@ -93,13 +78,6 @@ public enum Transitions {
         return Dictionary(uniqueKeysWithValues: zip(apps, p))
     }
 
-    /// Greedy agglomerative clustering on the symmetrized graph, with the
-    /// configuration model as the null: two clusters merge only when the
-    /// weight between them beats what their sheer sizes predict, by a
-    /// margin. An absolute threshold saturated at real event volume and
-    /// produced one cluster of everything — on an attention graph every
-    /// app touches the busy core, so "connected at all" is no structure.
-    /// "Connected half again past expectation" is.
     public static func clusters(_ matrix: [String: [String: Double]],
                                 minimumWeight: Double = 6,
                                 liftFloor: Double = 1.5) -> [Cluster] {

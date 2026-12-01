@@ -3,12 +3,9 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// The ears' residency as a specification: every state it can reach, and
-/// what each event owes there. Nothing is loaded and nothing waits.
 final class EarResidencyTests: XCTestCase {
     private typealias Ears = EarResidency
 
-    /// A step's state and what it owes; nil when the event means nothing.
     private func step(_ state: Ears.State, _ event: Ears.Event) -> (next: Ears.State, effects: [Ears.Effect])? {
         switch Ears.transition(from: state, on: event) {
         case .to(let next, let effects): return (next, effects)
@@ -20,8 +17,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// The events that can happen in `state`: a load ends only if one is on
-    /// its way, and a phrase only if one is heard (at most two at once).
     private func possible(in state: Ears.State) -> [Ears.Event] {
         var events: [Ears.Event] = [.opened, .closed, .arrived, .warning, .critical]
         if state.phrases < 2 { events += [.phraseBegan(cold: true), .phraseBegan(cold: false)] }
@@ -30,7 +25,6 @@ final class EarResidencyTests: XCTestCase {
         return events
     }
 
-    /// Every step from every state reachable from the first.
     private func everyStep(_ check: (Ears.State, Ears.Event, Ears.State, [Ears.Effect]) -> Void) {
         var seen: Set<Ears.State> = [Ears.State()]
         var queue = [Ears.State()]
@@ -67,8 +61,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// Not mid-sentence: whatever macOS says and whatever ends, an open
-    /// draft keeps what it hears with.
     func testAnOpenDraftLosesNothing() {
         everyStep { state, event, next, effects in
             guard next.draft else { return }
@@ -89,8 +81,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// The language model is asked for after the ears, loaded or failed, and
-    /// never in the same step that asks for them.
     func testTheLanguageModelFollowsTheEars() {
         everyStep { state, event, _, effects in
             guard effects.contains(.loadModel) else { return }
@@ -102,8 +92,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// A warning takes the language model and the ear behind, never the
-    /// quick ear or the live recognizer.
     func testAWarningNeverTakesTheQuickEar() {
         everyStep { state, event, _, effects in
             guard event == .warning else { return }
@@ -111,7 +99,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// A phrase outside the draft counts down the ears alone.
     func testAPhraseNeverTouchesTheModelsSpan() {
         everyStep { state, event, _, effects in
             switch event {
@@ -130,18 +117,10 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    // MARK: - Walks
-
-    /// What `EarHost` holds after doing what each step owes: the ears in
-    /// memory, whether their idle span counts, and the memory signals not
-    /// yet answered.
     private struct Host {
         var earsIn = false
         var counting = false
-        /// Critical said, and the ears not yet let go.
         var owedEars = false
-        /// A warning or critical said, and the ear behind or the language
-        /// model not yet let go.
         var owedBehind = false
         var owedModel = false
 
@@ -165,17 +144,12 @@ final class EarResidencyTests: XCTestCase {
             }
         }
 
-        /// The ears' thirty minutes ran out: they go.
         mutating func spanRanOut() {
             counting = false
             earsIn = false
         }
     }
 
-    /// What must hold after every step: the ears are never kept with no
-    /// idle span once nothing uses them, memory pressure is answered as
-    /// soon as nothing uses what it asked for, and the language model is
-    /// asked for only for a draft that is open.
     private func wrong(_ state: Ears.State, _ host: Host, _ effects: [Ears.Effect]) -> String? {
         let idle = !state.draft && state.phrases == 0 && state.loading == nil
         if idle, host.earsIn, !host.counting { return "the ears are kept with no idle span" }
@@ -188,9 +162,6 @@ final class EarResidencyTests: XCTestCase {
         return nil
     }
 
-    /// Seeded random walks of every event that can happen, the ears' span
-    /// running out among them (only with nothing loading: its thirty
-    /// minutes are longer than any load).
     func testNoWalkKeepsTheEarsUnwatchedOrLeavesAMemorySignalUnanswered() {
         for seed: UInt64 in [1, 2, 3] {
             var random = RandomSource.seeded(seed).generator()
@@ -220,9 +191,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// A phrase outside the draft loads the ear behind, and a warning comes
-    /// while it loads: the ear the phrase waited for is not let go before
-    /// the phrase is heard with it, and goes once the phrase ends.
     func testAWarningDuringAPhrasesLoadWaitsForThePhrase() {
         var state = Ears.State()
         var host = Host()
@@ -236,7 +204,6 @@ final class EarResidencyTests: XCTestCase {
         XCTAssertFalse(host.owedBehind || host.owedModel, "answered once the phrase ended")
     }
 
-    /// The walk the audit traced, by hand.
     func testCriticalWhileTheDraftsEarsLoadIsAnsweredWhenTheLoadEnds() {
         var state = Ears.State()
         var host = Host()
@@ -250,16 +217,11 @@ final class EarResidencyTests: XCTestCase {
         XCTAssertFalse(host.earsIn, "critical: the ears go once the load is over")
     }
 
-    // MARK: - The graph
-
     private static let events: [Ears.Event] = [
         .opened, .closed, .arrived, .phraseBegan(cold: true), .phraseBegan(cold: false), .phraseEnded,
         .loadEnded(loaded: true), .loadEnded(loaded: false), .warning, .critical,
     ]
 
-    /// The definition as a transition function, with phrases heard at once
-    /// bounded at two so the graph is finite: no step treats a third phrase
-    /// unlike a second.
     private static func bounded(_ state: Ears.State, _ event: Ears.Event) -> Transition<Ears.State, Ears.Event> {
         if case .phraseBegan = event, state.phrases >= 2 { return .ignore }
         switch Ears.transition(from: state, on: event) {
@@ -270,9 +232,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// Every state is reached and can be left, and the only pairs the
-    /// definition calls impossible are an end with nothing begun: a phrase
-    /// that never began, a load that never started.
     func testTheGraphIsCompleteAndOnlyAnEndWithNothingBegunIsInvalid() {
         // graph: EarResidency
         let graph = StateGraph.explore(from: Ears.State(), events: Self.events, transition: Self.bounded)
@@ -292,9 +251,6 @@ final class EarResidencyTests: XCTestCase {
         XCTAssertEqual(graph.unreachable(of: Self.declared), [])
     }
 
-    /// The states the residency can be in: a memory signal is held only
-    /// while a draft, a phrase or a load holds the ears, and a critical
-    /// signal held is a warning held too.
     private static var declared: Set<Ears.State> {
         var states: Set<Ears.State> = []
         for draft in [false, true] {
@@ -331,9 +287,6 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    /// Seeded walks of every event, a stale running out included: a span
-    /// lets go only from a count, once per count, and never after a use
-    /// until it is counted again.
     func testNoWalkLetsGoTwiceOrAfterAUse() {
         let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
         for seed: UInt64 in [1, 2, 3] {
@@ -364,8 +317,6 @@ final class EarResidencyTests: XCTestCase {
             }
         }
     }
-
-    // MARK: - The idle span
 
     private func span(_ clock: TestClock) -> (StateMachine<IdleSpan.State, IdleSpan.Event>, Letting) {
         let letting = Letting()

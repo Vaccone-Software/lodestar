@@ -2,8 +2,6 @@ import Stoic
 import XCTest
 @testable import lodestar
 
-/// Whether meetings run, as a specification: what each thing seen owes, over
-/// every road to it. No calendar is asked anything.
 final class MeetingAccessTests: XCTestCase {
     private typealias Access = MeetingAccess
 
@@ -17,7 +15,6 @@ final class MeetingAccessTests: XCTestCase {
         }
     }
 
-    /// What a run of things seen owed, in order.
     private func owed(_ events: [Access.Event]) -> [Access.Effect] {
         var state = Access.State()
         return events.flatMap { event -> [Access.Effect] in
@@ -55,8 +52,6 @@ final class MeetingAccessTests: XCTestCase {
         XCTAssertEqual(tells([.refused, .granted, .refused]), 2)
     }
 
-    /// Over every road of six things seen: meetings run when they were last
-    /// seen switched on and allowed, and stop when switched off or denied.
     func testMeetingsRunExactlyWhileOnAndAllowed() {
         func walk(_ state: Access.State, running: Bool, seen: [Access.Event]) {
             guard seen.count < 6 else { return }
@@ -79,13 +74,6 @@ final class MeetingAccessTests: XCTestCase {
         walk(Access.State(), running: false, seen: [])
     }
 
-    // MARK: - The graph
-
-    /// Every state a reconcile can reach, and only those: off is never
-    /// primed, asking has always primed, a refusal has always been told,
-    /// and open has nothing left to tell. Nothing waits on time (no state
-    /// has a timeout or is final: the machine is live), nothing is invalid,
-    /// and every state can be left.
     func testTheGraphReachesEveryStateItDeclaresAndCanLeaveEach() {
         // graph: MeetingAccess
         let graph = StateGraph.explore(Access.self, from: [Access.State()], events: Access.Event.allCases)
@@ -111,10 +99,6 @@ final class MeetingAccessTests: XCTestCase {
         XCTAssertEqual(graph.timedCycles, [])
     }
 
-    /// Thousands of things seen, in seeded orders: after every one, meetings
-    /// run while open and are stopped while off or refused, the card is
-    /// shown at most once per switching on, and a denial is said at most
-    /// once until access is had again.
     func testNoWalkRunsMeetingsWithoutAccessOrRepeatsTheCardOrTheDenial() {
         for seed: UInt64 in [1, 2, 3, 4] {
             var random = RandomSource.seeded(seed).generator()

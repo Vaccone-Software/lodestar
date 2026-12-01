@@ -2,22 +2,10 @@ import Foundation
 import StoicSealed
 import StoicStore
 
-/// A whole file kept sealed (`era.json`, `blind.json`, `observations.json`,
-/// `rollups.json`, a health archive month): one `SealedFile` value, atomic,
-/// `0600`, under the context `("lodestar.file", name)`.
-///
-/// A reader accepts **both forms**, told by the first four bytes: a sealed
-/// file opens, a plaintext one is what an earlier build wrote and is read as
-/// it is until `migrate` has sealed it. What it never does is read a sealed
-/// file that will not open as an absent one: `unavailable` (the key cannot be
-/// asked for) and `unreadable` (it will not open) are answers of their own, so
-/// no caller can mistake them for "start fresh" and write over what is there.
 public struct SealedValueFile: Sendable {
     public static let purpose = "lodestar.file"
 
     public let url: URL
-    /// The file's logical name: authenticated with it, so a file moved to
-    /// another name does not open as that one.
     public let name: String
     public let ring: Vault.Ring
     public let fileSystem: any FileSystem
@@ -33,20 +21,14 @@ public struct SealedValueFile: Sendable {
 
     public enum Contents: Equatable {
         case absent
-        /// The bytes, and whether they were sealed on disk.
         case value([UInt8], sealed: Bool)
-        /// Sealed, and no key can be asked for it (paused, or the key is gone).
         case unavailable
-        /// Sealed, and it would not open: altered, torn, or under a key the ring does not hold.
         case unreadable(String)
 
-        /// The bytes when there are any; nil for absent, unavailable and unreadable.
         public var bytes: [UInt8]? {
             if case .value(let bytes, _) = self { bytes } else { nil }
         }
 
-        /// There is something on disk this read could not give back: callers
-        /// that would write must not.
         public var blocksWriting: Bool {
             switch self {
             case .unavailable, .unreadable: true
@@ -70,7 +52,6 @@ public struct SealedValueFile: Sendable {
             do { return .success(try Sealing.open(bytes, context: context, keyring: keyring)) } catch { return .failure(error) }
         }
         var opened = open()
-        // A reader holds the ring it opened with; the app may have rotated it.
         if case .failure(.unknownKey) = opened, (try? keyring.reload()) != nil { opened = open() }
         switch opened {
         case .success(let plain):
@@ -83,14 +64,10 @@ public struct SealedValueFile: Sendable {
 
     public enum Written: Equatable {
         case written
-        /// No key to seal with: nothing was written.
         case paused
         case failed(String)
     }
 
-    /// Replace the file with `bytes`, sealed, atomically. A directory sync
-    /// that fails after the rename is a warning, not a failure: the file is
-    /// the new one (`DurableFile.acceptingUnknownDurability`).
     public func write(_ bytes: [UInt8]) -> Written {
         guard let keyring = ring.keyring() else { return .paused }
         SealedDirectory.ensure(SealedPath.directory(of: url.path), fileSystem: fileSystem)
@@ -105,24 +82,13 @@ public struct SealedValueFile: Sendable {
         }
     }
 
-    // MARK: Migrating
-
     public enum Migrated: Equatable {
-        /// Nothing to do: no file, or it is sealed already.
         case nothing
-        /// Plaintext sealed in place: its size.
         case sealed(bytes: Int)
         case paused
         case failed(String)
     }
 
-    /// Seal a plaintext file where it stands. The sealed form is written
-    /// beside it under a temporary name, **read back and compared with the
-    /// plaintext byte for byte**, renamed over the plaintext (atomic), and the
-    /// directory synced. A crash before the rename leaves the plaintext
-    /// untouched (and a temporary the next call removes); after it, the sealed
-    /// file. The plaintext is never removed by anything but that rename, so
-    /// it is never gone before its replacement verified.
     public func migrate() -> Migrated {
         guard (try? fileSystem.exists(url.path)) == true else { return .nothing }
         let plain: [UInt8]

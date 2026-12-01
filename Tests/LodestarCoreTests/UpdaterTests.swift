@@ -2,8 +2,6 @@ import XCTest
 @testable import LodestarCore
 
 final class UpdaterTests: XCTestCase {
-    // MARK: - Version parsing
-
     func testParsesPlainAndTaggedVersions() {
         XCTAssertEqual(Updater.parseVersion("0.9.9"), [0, 9, 9])
         XCTAssertEqual(Updater.parseVersion("v0.9.10"), [0, 9, 10])
@@ -17,11 +15,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertNil(Updater.parseVersion("0..9"))
     }
 
-    // MARK: - Ordering
-
     func testTenthPatchBeatsNinth() {
-        // The trap the whole comparison exists for: numeric, never
-        // lexicographic — "0.9.10" < "0.9.9" as strings.
         XCTAssertTrue(Updater.isNewer([0, 9, 10], than: [0, 9, 9]))
         XCTAssertFalse(Updater.isNewer([0, 9, 9], than: [0, 9, 10]))
     }
@@ -40,8 +34,6 @@ final class UpdaterTests: XCTestCase {
         XCTAssertFalse(Updater.isNewer([0, 10], than: [0, 10, 0]))
         XCTAssertTrue(Updater.isNewer([0, 10, 1], than: [0, 10]))
     }
-
-    // MARK: - Feed parsing
 
     private func feed(_ json: String) -> Data { Data(json.utf8) }
 
@@ -72,8 +64,6 @@ final class UpdaterTests: XCTestCase {
     }
 
     func testIgnoresForeignAssetNames() {
-        // Only lodestar-<version>.zip is the update artifact; anything
-        // else zipped on the release is not.
         XCTAssertNil(Updater.parseFeed(feed("""
         [{"tag_name": "v0.9.9", "draft": false, "assets": [
             {"name": "symbols.zip", "browser_download_url": "https://example.com/s.zip"}
@@ -88,9 +78,6 @@ final class UpdaterTests: XCTestCase {
         XCTAssertNil(Updater.parseFeed(feed("[{\"tag_name\": \"nightly\", \"assets\": []}]")))
     }
 
-    // MARK: - Channels
-
-    /// The site's stable answer as it serves it.
     private func stable(tag: String = "v1.47.1", version: String = "1.47.1",
                         zipName: String? = nil, zipURL: String? = nil) -> Data {
         let name = zipName ?? "lodestar-\(version).zip"
@@ -125,9 +112,6 @@ final class UpdaterTests: XCTestCase {
     }
 
     func testStableRefusesAZipFromAnywhereButTheTagsDownloads() {
-        // The site names a build; it never gets to say where a binary
-        // comes from. Another host, another repository, another tag's
-        // folder, or plain http are all a failed check.
         for url in [
             "https://example.com/lodestar-1.47.1.zip",
             "https://github.com/someone/lodestar/releases/download/v1.47.1/lodestar-1.47.1.zip",
@@ -148,8 +132,6 @@ final class UpdaterTests: XCTestCase {
     }
 
     func testStableReadsTheSitesErrorAsNoAnswer() {
-        // The site answers 503 with this body when GitHub cannot be read:
-        // the status is a problem on its own, and the body is no release.
         XCTAssertEqual(Updater.httpProblem(status: 503), "HTTP 503")
         XCTAssertNil(Updater.parse(feed(#"{"error": "GitHub could not be read"}"#), channel: .stable))
         XCTAssertNil(Updater.parse(feed("not json"), channel: .stable))
@@ -157,8 +139,6 @@ final class UpdaterTests: XCTestCase {
     }
 
     func testStableNeverReadsTheReleasesList() {
-        // A releases list handed to the stable parser is not an answer:
-        // stable is the site's to say, never the newest build's.
         XCTAssertNil(Updater.parse(feed("""
         [{"tag_name": "v1.48.0", "draft": false, "assets": [
             {"name": "lodestar-1.48.0.zip", "browser_download_url": "https://example.com/48.zip"}]}]
@@ -166,8 +146,6 @@ final class UpdaterTests: XCTestCase {
     }
 
     func testAMacAheadOfStableStaysPut() {
-        // Switched from preview while on 1.48.0: stable says 1.47.1, which
-        // is not newer, so nothing is offered and nothing moves back.
         let release = Updater.parse(stable(), channel: .stable)!
         XCTAssertFalse(Updater.isNewer(release.version, than: [1, 48, 0]))
     }
@@ -177,8 +155,6 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(Updater.stableURL.scheme, "https")
         XCTAssertEqual(Updater.stableURL.path, "/api/stable")
     }
-
-    // MARK: - The quiet gate
 
     func testGateNeedsBothQuietAndSilence() {
         XCTAssertTrue(Updater.mayApply(engineQuiet: true, secondsSinceActivity: 600))
@@ -191,8 +167,6 @@ final class UpdaterTests: XCTestCase {
         XCTAssertFalse(Updater.mayApply(engineQuiet: true, secondsSinceActivity: 4, minimumQuiet: 5))
     }
 
-    // MARK: - The rollback tombstone
-
     func testARolledBackReleaseIsNotOfferedAgain() {
         let release = Updater.Release(tag: "v0.9.12", version: [0, 9, 12],
                                       zipName: "lodestar-0.9.12.zip", zipURL: "https://example/z.zip")
@@ -201,11 +175,6 @@ final class UpdaterTests: XCTestCase {
                        "a build that never took the pid file must not be re-applied on a loop")
     }
 
-    /// The watchdog writes `CFBundleShortVersionString`, which has no `v`,
-    /// while the tag it is compared against does. A string compare never
-    /// matched, so the gate above passed every time and the same broken
-    /// build was re-downloaded, re-applied and rolled back once a day.
-    /// This is the form the app actually produces.
     func testTombstoneWrittenByTheWatchdogMatchesTheTag() {
         let release = Updater.Release(tag: "v0.18.0", version: [0, 18, 0],
                                       zipName: "lodestar-0.18.0.zip", zipURL: "https://example/z.zip")

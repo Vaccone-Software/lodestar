@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What a final carries past the words the draft had already put on the
-/// page, and where those words end once the hand has edited them.
 final class DraftReservedTests: XCTestCase {
     func testTheWordsPastTheReservedOnesAreTheRemainder() throws {
         let rest = try XCTUnwrap(Draft.Reserved.remainder(of: Heard("Send the report today and call Sam."),
@@ -40,8 +38,6 @@ final class DraftReservedTests: XCTestCase {
         XCTAssertEqual(rest.start, 1.2)
     }
 
-    // MARK: - The end
-
     private func chars(_ text: String) -> [Character] { Array(text) }
 
     func testAnEditAfterTheReservationLeavesItsEndWhereItWas() {
@@ -65,7 +61,6 @@ final class DraftReservedTests: XCTestCase {
     }
 
     func testAnEditThatSpansTheEndEndsWhereTheEditEnds() {
-        // The hand typed past the reservation and also changed its tail.
         let end = Draft.Reserved.end(of: 0..<11, was: chars("hello world abc"), now: chars("hello wor, xyz abc"))
         XCTAssertEqual(end, 14)
     }

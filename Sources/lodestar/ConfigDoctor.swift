@@ -5,20 +5,9 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// The checks that go beyond parsing: ground truth against the browser,
-/// semantic warnings, schema emission. Shared by startup, Reload Config,
-/// and `lodestar --check`.
 enum ConfigDoctor {
-    /// References naming profiles the browser doesn't actually have. A
-    /// browser with no readable Local State (not installed, never
-    /// launched) validates nothing — absence of ground truth is not a
-    /// verdict.
     static func groundTruthProblems(_ config: Config) -> [String] {
         var problems: [String] = []
-        // Intent lives in the config, authorization in the machine, and a
-        // feature that looks enabled but can never work is exactly what
-        // this check exists to say out loud. Found the hard way: 0.21.0
-        // asked without the entitlement and macOS declined silently.
         if config.meetingsEnabled {
             let status = EKEventStore.authorizationStatus(for: .event)
             let granted: Bool
@@ -29,20 +18,13 @@ enum ConfigDoctor {
                     + "— allow Lodestar under Privacy & Security → Calendars")
             }
         }
-        // A default browser named by bundle id that is gone from this Mac
-        // would leave every link no rule decides with nowhere to open.
         if case .app(let bundleID) = config.webDefault,
            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) == nil {
             problems.append("web.default: \(bundleID) is not on this Mac. Choose a default browser in Settings, Routing")
         }
-        // Each reference checked where it was written, so the finding
-        // lands under the row (and the line) that can fix it.
         for (path, key) in profileReferences(config).sorted(by: { $0.0 < $1.0 }) {
             guard let profile = config.browserProfiles[key] else { continue }
             let browser = profile.browser
-            // A list that could not be read says why, under the row that
-            // names the profile: otherwise every reference to it would only
-            // fail at the moment it was used.
             switch BrowserProfiles.listing(for: browser) {
             case .refused:
                 problems.append("\(path): macOS keeps \(browser.label)'s profiles from Lodestar. "
@@ -65,8 +47,6 @@ enum ConfigDoctor {
         return problems
     }
 
-    /// Every place the config names a profile, as (path, canonical
-    /// reference) — the doctor's worklist.
     static func profileReferences(_ config: Config) -> [(String, String)] {
         var references: [(String, String)] = []
         if let key = config.webDefault.profileKey {
@@ -91,7 +71,6 @@ enum ConfigDoctor {
         return references
     }
 
-    /// Typo'd app names.
     static func semanticWarnings(_ config: Config, appIndex: AppIndex) -> [String] {
         var warnings: [String] = []
         for (path, name) in appLeaves(config.graph, prefix: "") {
@@ -107,16 +86,12 @@ enum ConfigDoctor {
         return warnings
     }
 
-    /// Write the editor-facing JSON Schema next to the config, generated
-    /// from the same schema that validates reloads — they cannot drift.
     static func emitSchema() {
         Log.attempt("config: could not write the editor schema beside the config") {
             try DurableFile.write(Data(ConfigFile.jsonSchemaText().utf8),
                                   to: Config.directory.appendingPathComponent("lodestar-schema.json"))
         }
     }
-
-    // MARK: - Walks
 
     private static func appLeaves(_ node: GraphNode, prefix: String) -> [(String, String)] {
         graphTargets(node, prefix: prefix).compactMap { path, target in
@@ -139,7 +114,6 @@ enum ConfigDoctor {
     }
 }
 
-/// `lodestar --check`: full validation from the command line, no app.
 func collectConfigProblems() -> [String] {
     let (config, problems) = Config.load()
     let appIndex = AppIndex()
@@ -176,16 +150,11 @@ func runConfigCheck(json: Bool) -> Never {
     exit(1)
 }
 
-/// One paste-able report: everything a bug conversation needs to start
-/// with evidence instead of archaeology.
 func runDiagnose() -> Never {
     print(diagnoseReport())
     exit(0)
 }
 
-/// What `lodestar diagnose` prints, and what Send Feedback attaches when
-/// asked to. The log tail can name windows that were open, which is why
-/// the window offers it and never sends it on its own.
 func diagnoseReport() -> String {
     var lines: [String] = []
     lines.append("═══ Lodestar diagnose · v\(Lodestar.version) · \(ISO8601DateFormatter().string(from: Moment.now.date))")
@@ -211,8 +180,6 @@ func diagnoseReport() -> String {
     lines.append(problems.isEmpty ? "  ✓ valid" : problems.map { "  • \($0)" }.joined(separator: "\n"))
     lines.append("")
 
-    // The state is sealed: read-only, so a report never makes a key, moves a
-    // file, or takes a backup beside the running instance.
     let sealedVault = try? Vault.system()
     if let sealedVault {
         switch StateStore.read(vault: sealedVault) {
@@ -241,8 +208,6 @@ func diagnoseReport() -> String {
     let logbook = Retention.behavioralUsage(in: Paths.data)
     lines.append(String(format: "logbook: %.0f MB of %.0f MB", Double(logbook.bytes) / 1_048_576,
                         Double(bounds.logbookBytes) / 1_048_576))
-    // What is sealed, under which key, and whether it all opens. Read-only:
-    // a report never makes a key or moves a file.
     if let vault = sealedVault {
         lines.append(contentsOf: RecordStatus.healthLines(RecordStatus.health(vault: vault, directory: Paths.data)))
         lines.append(contentsOf: RecordStatus.logbookLines(RecordStatus.logbook(vault: vault, directory: Paths.data)))
@@ -265,9 +230,6 @@ func diagnoseReport() -> String {
     return lines.joined(separator: "\n")
 }
 
-/// Back up the current config, write fresh defaults, reload if running.
-/// The backup makes it reversible — reset must never cost the user their
-/// registry, graph, or links.
 func runResetConfig() -> Never {
     let stamp = ISO8601DateFormatter().string(from: Moment.now.date).replacingOccurrences(of: ":", with: "-")
     let backup = Config.directory.appendingPathComponent("\(Config.file.lastPathComponent).backup-\(stamp)")
@@ -295,11 +257,6 @@ func runResetConfig() -> Never {
     exit(0)
 }
 
-/// `lodestar uninstall`: the plan in `UninstallPlan`, described or run.
-/// User data (config, breaths, clipboard) and the keychain keys that open
-/// the sealed part of it stay unless --purge; --dry-run prints the plan and
-/// touches nothing. A step that could not finish is printed and the verb
-/// exits 1 once every step has run.
 func runUninstall(dryRun: Bool, purge: Bool) -> Never {
     let plan = UninstallPlan.live(purge: purge)
     let keptNote = plan.kept.isEmpty ? nil
@@ -327,16 +284,7 @@ func runUninstall(dryRun: Bool, purge: Bool) -> Never {
     exit(0)
 }
 
-/// `lodestar config` and friends — the blessed agent lane. Reads serve
-/// the effective view (defaults with the file's deviations over them);
-/// writes are validated before a byte moves, land sparse and canonical,
-/// and reach the running instance through the ordinary reload.
 func runConfigVerb(_ arguments: [String]) -> Never {
-    /// nil means "there is a file and it did not read" — every caller
-    /// refuses to write on nil, which is the point: an unreadable file
-    /// must never be silently treated as an empty one, or the next write
-    /// replaces the user's whole config with the single key it is setting.
-    /// Only a genuinely absent file yields an empty tree.
     func userTree() -> [String: ConfigValue]? {
         Config.userTree()
     }
@@ -375,10 +323,6 @@ func runConfigVerb(_ arguments: [String]) -> Never {
             print("✕ the config does not parse — fix it (lodestar check) before writing")
             exit(1)
         }
-        // The mutation is kept as a transform so the write below can run
-        // it against the tree Config.edit re-reads under its own lock:
-        // writing the pre-read `updated` tree instead would silently
-        // revert any key another process changed in between.
         let updated: [String: ConfigValue]
         let transform: ([String: ConfigValue]) -> [String: ConfigValue]
         if arguments.first == "set" {
@@ -414,9 +358,6 @@ func runConfigVerb(_ arguments: [String]) -> Never {
                 print("✓ \(arguments[1]) is already the default")
                 exit(0)
             case .blocked(let prefix):
-                // Not the same answer as "already the default": the key is
-                // still in the file, and saying otherwise sent scripted
-                // callers away with an exit code that meant success.
                 print("✕ \(arguments[1]) is not reachable — a value sits at \(prefix)")
                 exit(1)
             }
@@ -425,8 +366,6 @@ func runConfigVerb(_ arguments: [String]) -> Never {
                 return fresh
             }
         }
-        // Refuse any write that introduces a problem the file didn't
-        // already have; pre-existing complaints stay the user's business.
         let before = ConfigFile.problems(in: current)
         let after = ConfigFile.problems(in: updated)
         let introduced = after.filter { !before.contains($0) }
@@ -456,8 +395,6 @@ func runConfigVerb(_ arguments: [String]) -> Never {
     }
 }
 
-/// The graph's valid vocabulary: every app name the index can resolve,
-/// exactly as it should be written in the config.
 func runApps() -> Never {
     let appIndex = AppIndex()
     appIndex.refresh()
@@ -467,15 +404,10 @@ func runApps() -> Never {
     exit(0)
 }
 
-/// The running Lodestar that is not this process, for the commands that
-/// signal it: the copy that holds the instance lock, or an older build's copy
-/// that wrote the pid file. Never a process that only has the number a stale
-/// pid file names (`SingleInstance.runningCopy`).
 func runningLodestar() -> Int32? {
     SingleInstance.runningCopy(files: .init(lock: Paths.lockFile, pid: Paths.pidFile))
 }
 
-/// SIGUSR2 to the running instance — apply the config without the menu.
 func runReload() -> Never {
     guard let pid = runningLodestar() else {
         print("✕ Lodestar is not running")
@@ -492,32 +424,19 @@ func runReload() -> Never {
     exit(1)
 }
 
-/// `lodestar observations` — what Lodestar has noticed about how you reach
-/// things, printed plainly, because a store you cannot read is a store you
-/// cannot consent to. It records how you got places — timings, counts, app
-/// names, and the hosts you opened — never a window title, a URL path, a
-/// clipboard, or a typed query beyond its first two characters.
-/// `engine` dumps the fitted models behind the findings, for eyes that
-/// want the working shown.
 func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = false,
                      engine: Bool) -> Never {
     Log.stdoutEnabled = false
-    // The records are sealed: this is the same signed binary, so it asks the
-    // same keychain, and a reader never makes a key.
     guard let vault = try? Vault.system() else {
         print("✕ the keychain is not available to this process")
         exit(69)
     }
     let store = ObservationStore(vault: vault)
     if clear {
-        // Both records unless a flag names one: clearing is the person's
-        // call, and the plain verb means all of it.
         let logbook = !healthOnly
         let health = !logbookOnly
         if logbook { store.clearLogbook() }
         if health { store.clearHealth() }
-        // A running instance holds its own copy and buffers; tell it and
-        // wake it, or it writes that copy back over the deletion.
         store.requestClear(logbook: logbook, health: health)
         if let pid = runningLodestar() {
             kill(pid, SIGUSR2)
@@ -544,17 +463,11 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     }
 
     let bound = config.graph.leaves()
-    // The saved breath paths, read without a StateStore: its load() takes
-    // a backup on the way through, and a reporting process must never
-    // write beside the running instance. The state is sealed, so this asks
-    // the keychain the way the logbook above did, read-only.
     let savedBreaths: [BreathRecord] = StateStore.read(vault: vault).state?.breaths ?? []
     let breathPaths = savedBreaths.map(\.path)
     let breaths = savedBreaths.map {
         Advisor.Breath(path: $0.path, apps: $0.members.map(\.appName))
     }
-    // The same context the app hands its coach, or the report would
-    // disagree with the chip about what stands.
     let context = Advisor.Context(
         observations: o, events: events,
         leaves: bound.map { Advisor.Leaf(chain: $0.chain, label: $0.target.label,
@@ -575,7 +488,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     let days = max(1, Int(Moment.now.date.timeIntervalSince(o.since) / 86400))
     print("observations · \(days) day\(days == 1 ? "" : "s") · \(events.count) events"
         + " · nothing here leaves this machine")
-    // The archive is part of what is kept, so it is part of what is shown.
     do {
         if let archive = Rollup.load(file: store.rollupFile, ring: vault.ring(.logbook)).archive,
            !archive.months.isEmpty {
@@ -594,8 +506,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
     }
     func seconds(_ value: TimeInterval) -> String { String(format: "%.2fs", value) }
-    /// Hours since midnight as a clock time, wrapping past a day so
-    /// "finished at 01:20" reads as a time and not as 25:20.
     func clockTime(_ hours: Double) -> String {
         let wrapped = hours.truncatingRemainder(dividingBy: 24)
         let normalized = wrapped < 0 ? wrapped + 24 : wrapped
@@ -682,8 +592,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // How focus moved: Lodestar's own routes against the system's roads.
-    // The split the transition matrix could never make on its own.
     if let roads = o.focusRoads, !roads.isEmpty {
         let total = max(1, roads.values.reduce(0, +))
         let list = roads.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }
@@ -720,13 +628,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The editor, as the marks' own lives: each mark counted once, when it
-    // ends, if it stood a second or more, and ended one way (EditorRecord).
-    // Fixed by Lodestar, fixed by hand, edited into something else, left
-    // standing, or kept as written; "useful" is the first two over the
-    // marks shown. Records from before this counted a mark on placement,
-    // however briefly it stood and however often the field was read again,
-    // so they are kept apart and never share a rate with these.
     let editorCutoff = Moment.now.date.addingTimeInterval(-28 * 86_400)
     let edits = events.filter { $0.kind == .editor && $0.t >= editorCutoff }
     if !edits.isEmpty {
@@ -735,9 +636,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The draft, as counts: how often each door opens, how it ends, how
-    // much was said, and the two waits — to the first word, to the first
-    // key. Never the text; there is none in the record to print.
     let cutoff = Moment.now.date.addingTimeInterval(-28 * 86_400)
     let drafts = events.filter { $0.kind == .draft && $0.t >= cutoff && $0.action != "empty" }
     if !drafts.isEmpty {
@@ -768,10 +666,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             detail += String(format: "%.0fs a draft", seconds[seconds.count / 2])
         }
         print(detail)
-        // The draft's fixed cost, split by the one thing that moves it:
-        // whether the speech model was already loaded. A cold start pays
-        // the load before the first word; a warm one does not, and the
-        // gap between the two medians is what prewarming is worth.
         let spokenDrafts = drafts.filter { $0.source == "speak" }
         let warmFirst = spokenDrafts.filter { $0.warm == true }.compactMap(\.firstWord).sorted()
         let coldFirst = spokenDrafts.filter { $0.warm == false }.compactMap(\.firstWord).sorted()
@@ -791,9 +685,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // Keep, the clipboard strip, taken apart: the abandonment line says how
-    // often an opening ended in nothing, and this says how far the hand got
-    // before it left. Never the clip; the events hold none.
     if let keep = KeepReport.compute(events: events) {
         let letters = Clipboard.recentLabels
         func share(_ count: Int, _ of: Int) -> String {
@@ -864,9 +755,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The hands' pulse, described and never judged: the mirror's whole
-    // grammar. Four weeks, because a trend needs a baseline and a month
-    // is the shortest span a rhythm shows in.
     if let health = Health.summary(events: events, days: 28) {
         print("health · last \(health.days) active day\(health.days == 1 ? "" : "s")"
             + " · counts and moments only, no key or order kept")
@@ -882,9 +770,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             input += String(format: "pointer share %d%%", Int(pointer * 100))
         }
         print(input)
-        // The correction key by burst: a single is a typo, a run of five
-        // or more is a sentence being retaken. Different budgets — only
-        // the second is anything a product should try to claim.
         if health.backspaceRunKeys.reduce(0, +) > 0,
            let typo = health.typoShare, let revision = health.revisionShare {
             var runs = pad("  backspace", 10)
@@ -902,9 +787,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             rhythm += String(format: "inter-key %.0fms", mean * 1000)
         }
         print(rhythm)
-        // When the instrument could not see, so a quiet stretch is read as
-        // rest only where it was: secure input, the tap off, no
-        // accessibility, health off, not running, asleep.
         if let blind = BlindSummary.line(BlindSummary.rows(events: events, days: 28)) {
             print(pad("  blind", 10) + blind)
         }
@@ -917,11 +799,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
                 + pad(String(format: "peak %02d:00", peak.offset), 14)
                 + "late night \(late * 100 / total)% (23:00 to 03:00)")
         }
-        // The press itself: how long keys were held down. Shape, never
-        // identity — how long a press lasted is not which key it was.
-        // The variation is reported scale-free, because a hand that got
-        // faster and a hand that got less even are different events and
-        // a raw spread confounds them.
         if let hold = health.holdMean {
             var press = pad("  press", 10)
             press += pad(String(format: "hold %.0fms", hold * 1000), 16)
@@ -931,15 +808,11 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             if let median = health.holdHistogram.median {
                 press += pad(String(format: "median %.0fms", median * 1000), 14)
             }
-            // How fast a slip is noticed, apart from how often one is
-            // made: the last key to the first backspace of a run.
             if let fix = health.fixMean {
                 press += String(format: "fix %.0fms", fix * 1000)
             }
             print(press)
         }
-        // The wheel by what made it, and the clicks that were the tool's
-        // and not the hand's.
         if health.scrolls > 0 || health.clicksPosted > 0 {
             var pointer = pad("  pointer", 10)
             if let precise = health.scrollPreciseShare {
@@ -953,8 +826,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             }
             print(pointer)
         }
-        // The windows: each one's own spread, and the spread of those
-        // spreads across the weeks. Description, no verdict.
         if let windows = WindowSummary.report(events: events, days: 28) {
             var line = pad("  windows", 10)
             line += pad("\(windows.valid) valid of \(windows.windows)", 20)
@@ -975,7 +846,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             }
             print(line)
         }
-        // The voice of the spoken drafts, measured as each closed.
         if let voice = VoiceStats.summary(events: events, days: 28) {
             var line = pad("  voice", 10)
             line += pad("\(voice.drafts) draft\(voice.drafts == 1 ? "" : "s")", 20)
@@ -986,8 +856,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             if let rate = voice.rate { line += String(format: "%.1f words/s", rate) }
             print(line)
         }
-        // The instrument on itself: how much of the typing the raw record
-        // holds, how late the tap ran, and how many keyboards were seen.
         var quality = pad("  quality", 10)
         if let coverage = health.coverage {
             quality += pad(String(format: "holds %.0f%% of keys", coverage * 100), 20)
@@ -1000,9 +868,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             quality += "keyboard\(health.keyboards.count == 1 ? "" : "s") \(health.keyboards.count)"
         }
         print(quality)
-        // The pauses the rhythm's moments exclude by construction, now
-        // kept instead of dropped: a gap past the motor ceiling is the
-        // hand stopping, and that is a measurement.
         if let share = health.pauseShare, health.pauseN > 0 {
             var pauses = pad("  pauses", 10)
             pauses += pad(String(format: "%.0f%% of gaps", share * 100), 16)
@@ -1014,11 +879,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             }
             print(pauses)
         }
-        // Bouts of continuous work, and what running on does to the
-        // hands inside one. The slope is fitted within bouts, so it
-        // cannot be an artefact of which bouts happen to run long; where
-        // the error swallows it, the line says so rather than rounding
-        // an absent effect into a finding.
         if let bouts = Vigilance.report(events: events, days: 28), bouts.bouts > 0 {
             var line = pad("  bouts", 10)
             line += pad("\(bouts.bouts) in \(health.days) days", 18)
@@ -1044,9 +904,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
                     + "   (across a bout, fitted within bouts)")
             }
         }
-        // The day's own shape, by the measures actigraphy settled on for
-        // exactly this raw material. Described, never judged: what a
-        // person wants their rhythm to be is theirs.
         if let cycle = Circadian.profile(events: events, days: 28), cycle.days >= 2 {
             if let stability = cycle.interdailyStability,
                let fragmentation = cycle.intradailyVariability {
@@ -1067,14 +924,9 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             }
             if clock.trimmingCharacters(in: .whitespaces) != "clock" { print(clock) }
         }
-        // The mouse by app: where the clicks go and what they land on,
-        // by role class. Described, not judged — the pool's size is the
-        // fact, and what to do about it is a later release's question.
         if let clicks = Health.clicks(events: events, days: 28), clicks.clicks > 0 {
             var line = pad("  clicks", 10)
             line += pad(String(format: "%.0f/day", Double(clicks.clicks) / Double(max(1, clicks.days))), 10)
-            // The measured share where reaches were timed; the trip flag
-            // only until then.
             if let fromKeys = clicks.fromKeysShare {
                 line += pad(String(format: "%d%% from the keys", Int(fromKeys * 100)), 18)
             } else if let trips = clicks.tripShare {
@@ -1089,9 +941,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
                 return "\(app) \(share)%" + (roles.isEmpty ? "" : " (\(roles))")
             }.joined(separator: "  ")
             print(line)
-            // The reach, measured: the KLM's parts read off this hand
-            // instead of the literature — homing, travel, settle, press,
-            // the trip back — and how straight the pointer went.
             let pointer = clicks.pointer
             if let point = pointer.pointMean, let travel = pointer.travelMean,
                let settle = pointer.settleMean {
@@ -1139,11 +988,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The product's own score: actual input cost against its computed
-    // floor, per channel. A channel at 1.0 has nothing left to give;
-    // everything above it is backlog. "measured" lines were timed by the
-    // instrument; the others are counts priced by KLM constants at this
-    // hand's own inter-key gap.
     let overheadHealth = Health.summary(events: events, days: 28)
     let overheadClicks = Health.clicks(events: events, days: 28)
     let overheadLatency = LatencyModel.fit(
@@ -1182,10 +1026,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // Where effort leaked: each surface's share of openings that ended in
-    // nothing, and the seconds they cost. Described, not judged — a high
-    // rate is a question, not a verdict; some things are meant to be
-    // opened and dismissed.
     func perDay(_ secondsPerDay: Double) -> String {
         secondsPerDay >= 120
             ? String(format: "%.1fm/day", secondsPerDay / 60)
@@ -1211,8 +1051,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The instrument observing itself: what its own warmups cost, so a
-    // regression in the instrument surfaces the way one in the hand does.
     let warmups = events.filter { $0.kind == .latency }
     if !warmups.isEmpty {
         var bySurface: [String: [Double]] = [:]
@@ -1233,9 +1071,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         }
     }
 
-    // The coach's ledger — everything it has said and what became of it —
-    // then its pacing, so "am I missing chips, or is it quiet" is
-    // answerable from here instead of by feel.
     let recommendations = Advisor.recommend(context)
     if !o.ledger.isEmpty || !recommendations.isEmpty {
         print("coach")
@@ -1243,9 +1078,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             .prefix(10) {
             var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status.word, 10)
             line += pad("\(entry.offers) offer\(entry.offers == 1 ? "" : "s")", 10)
-            // Stood its whole minute and got no answer: the one thing that
-            // separates passed over from never readable, so it is worth a
-            // column of its own.
             let ignores = entry.ignores ?? 0
             line += pad(ignores > 0 ? "\(ignores) stood out" : "", 13)
             if entry.adoptedWeek != nil, entry.status != .accepted {
@@ -1282,9 +1114,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    // The engine's verdicts: each survives a posterior-probability gate and
-    // false-discovery control across everything tested, so a line here has
-    // earned its place. Silence stays the honest answer until then.
     if recommendations.isEmpty {
         print("nothing worth saying yet. Silence is the honest answer until the numbers are in.")
     } else {
@@ -1303,9 +1132,6 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     exit(0)
 }
 
-/// `lodestar observations engine` — the fitted models, shown working. A
-/// development surface: the product never shows this, the way a watch never
-/// shows its escapement.
 func runObservationsEngine(_ context: Advisor.Context) -> Never {
     let o = context.observations
     print("engine · \(context.events.count) events in the ring")
@@ -1390,8 +1216,6 @@ func runObservationsEngine(_ context: Advisor.Context) -> Never {
         print("")
     }
 
-    // Which app comes next, every strategy scored in shadow over the real
-    // focus stream — the table predicted warming picks its model from.
     let tuneBegan = ContinuousClock.now
     let tuning = NextApp.tune(events: context.events)
     let tuneSeconds = tuneBegan.secondsElapsed

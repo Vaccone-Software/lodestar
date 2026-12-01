@@ -3,37 +3,6 @@ import StoicStore
 import Stoic
 import StoicTime
 
-/// The raw record of the pointer, beneath the folded reaches: every
-/// report the device made on the way to a target, every press with what
-/// made it and what it was made on, every wheel burst. Kept for the same
-/// reason the presses are — a smoothness or tremor measure nobody has
-/// chosen yet cannot be derived from three band sums — and bounded the
-/// same way, by disk and not by squeamishness. Counts and seconds only:
-/// a delta has no screen on it, and a click's position is never kept.
-///
-/// One sealed journal per local day (`pointer-YYYY-MM-DD.sj`, see
-/// `DayStore`), the header of each segment naming the pointing devices
-/// attached. Records are sixteen bytes, the first byte the kind; a reach
-/// record is followed inline by its samples, six bytes each — tenths of
-/// a millisecond since the previous sample, then the dx and dy the event
-/// carried — and then its end. A torn tail loses at most the reach it
-/// fell in.
-///
-/// Version 2 keeps every movement the tap hears, not only the ones that
-/// end in a press: a reach (kind 1) is motion that ended in a click, a
-/// **motion** run (kind 2) is motion that came to rest without one, or
-/// moved with a button held (a drag), and a **wheel** run (kind 7) is a
-/// burst's own wheel deltas in points, the hand's part and the momentum
-/// the system added after it written as two runs. All three share the
-/// reach's layout. Runs close when they rest, so records of a day are in
-/// write order, not strictly in time order: a reader sorts by stamp.
-///
-/// What the deltas are has not been measured against the device: they
-/// are the integer movement fields of each event, which may already carry
-/// the system's acceleration (DESIGN, the pointer).
-///
-/// Threads: `lock` guards the buffer, the drop count and the install's
-/// name (any thread appends); `queue` owns `writer` and every file.
 // stoic:allow(unchecked-sendable): `lock` (an NSLock) guards `buffer`, `droppedRecords` and `resolvedInstall` in every method that touches them; `writer` is used only inside `queue`, a serial queue (`write` is private and reached only by `queue.async`, and `migrate` and the closes run in `queue.sync`); every other stored property is a `let`
 public final class PointerStore: @unchecked Sendable {
     public static let version: UInt16 = 2
@@ -44,18 +13,13 @@ public final class PointerStore: @unchecked Sendable {
     public static let subdirectory = "pointer"
     static let prefix = "pointer"
 
-    /// Who pressed the button.
     public enum Source: UInt8, Codable, Equatable, Sendable {
         case unknown = 0
-        /// A hand, by the event's provenance.
         case human = 1
-        /// Lodestar itself: a pick, a warp, the click door.
         case lodestar = 2
-        /// Another process posted it.
         case posted = 3
     }
 
-    /// What the button was on.
     public enum DeviceKind: UInt8, Codable, Equatable, Sendable {
         case unknown = 0
         case trackpad = 1
@@ -63,8 +27,6 @@ public final class PointerStore: @unchecked Sendable {
     }
 
     public struct Sample: Equatable, Sendable {
-        /// Seconds since the previous sample, or since the reach's start
-        /// for the first.
         public var dt: Double
         public var dx: Int
         public var dy: Int
@@ -77,11 +39,7 @@ public final class PointerStore: @unchecked Sendable {
 
     public enum Record: Equatable, Sendable {
         case reach(start: Date, screen: Int, samples: [Sample], end: Date)
-        /// Motion that pressed nothing: it rested, or a button was held
-        /// (`held`, a drag).
         case motion(start: Date, screen: Int, samples: [Sample], end: Date, held: Bool)
-        /// One wheel burst's deltas in points, the hand's own or the
-        /// momentum after it.
         case wheel(start: Date, samples: [Sample], end: Date, precise: Bool, momentum: Bool,
                    device: DeviceKind, index: Int)
         case click(at: Date, button: Int, source: Source, device: DeviceKind, index: Int,
@@ -103,12 +61,10 @@ public final class PointerStore: @unchecked Sendable {
     }
 
     public let directory: URL
-    /// The health ring the days are sealed under.
     public let ring: Vault.Ring
     private let fileSystem: any FileSystem
     private let writer: DayWriter
     private var droppedRecords = 0
-    /// Records dropped because the health key was unavailable.
     public var dropped: Int {
         lock.lock(); defer { lock.unlock() }
         return droppedRecords
@@ -118,9 +74,6 @@ public final class PointerStore: @unchecked Sendable {
         lock.lock(); droppedRecords += count; lock.unlock()
     }
 
-    /// The install's name, asked for the first time a day journal is opened:
-    /// an instrument that is off must not write even the file that names
-    /// it.
     public var installID: String {
         lock.lock(); defer { lock.unlock() }
         if let resolvedInstall { return resolvedInstall }
@@ -151,9 +104,6 @@ public final class PointerStore: @unchecked Sendable {
         self.calendar = calendar
     }
 
-    // MARK: - Writing
-
-    /// Any thread. Buffered; the tap never waits on the disk.
     public func append(_ record: Record, roster: [String] = []) {
         lock.lock()
         buffer.append((record, roster))
@@ -171,8 +121,6 @@ public final class PointerStore: @unchecked Sendable {
         queue.async { [self] in write(pending) }
     }
 
-    /// Drop what is buffered and not yet written, and the install's name:
-    /// the record was just deleted, and neither may land after it.
     public func discardBuffered() {
         lock.lock()
         buffer.removeAll()
@@ -187,8 +135,6 @@ public final class PointerStore: @unchecked Sendable {
     }
 
     private func write(_ pending: [(record: Record, roster: [String])]) {
-        // The key first: with the record paused nothing is written, not even
-        // the file that names the install.
         guard ring.keyring() != nil else {
             drop(pending.count)
             return
@@ -228,22 +174,15 @@ public final class PointerStore: @unchecked Sendable {
             install: installID, appVersion: appVersion, roster: roster, bodyOffset: 0)
     }
 
-    // MARK: - Reading
-
-    /// The days with a journal or a plaintext file, oldest first.
     public static func days(in directory: URL, fileSystem: any FileSystem = PosixFileSystem()) -> [String] {
         DayStore.days(prefix: prefix, in: directory, fileSystem: fileSystem)
     }
 
-    /// One day's records in the order they were written, across segments.
-    /// `ring` opens a sealed day; nil reads the plaintext remnants only.
     public static func records(day: String, in directory: URL, ring: Vault.Ring?,
                                fileSystem: any FileSystem = PosixFileSystem()) -> [Record] {
         read(day: day, in: directory, ring: ring, fileSystem: fileSystem).segments.flatMap(\.records)
     }
 
-    /// The segments and how the read went: a sealed day that did not open
-    /// says so here, and is never an empty one.
     public static func read(day: String, in directory: URL, ring: Vault.Ring?,
                             fileSystem: any FileSystem = PosixFileSystem())
         -> (segments: [(header: DayFile.Header, records: [Record])], status: KeyStore.DayStatus) {
@@ -253,24 +192,18 @@ public final class PointerStore: @unchecked Sendable {
         return (segments, KeyStore.DayStatus(unavailable: contents.unavailable, failures: contents.failures))
     }
 
-    /// One plaintext segment file, as an older build wrote it.
     public static func read(url: URL) throws -> (header: DayFile.Header, records: [Record]) {
         let (header, body) = try DayFile.read(url: url)
         guard header.magic == magic else { return (header, []) }
         return (header, decode(body))
     }
 
-    /// A segment's bytes (header, then rows) as records.
     public static func decode(segment bytes: [UInt8]) -> (header: DayFile.Header, records: [Record])? {
         guard let header = DayFile.readHeader(Data(bytes)), bytes.count >= header.bodyOffset else { return nil }
         guard header.magic == magic else { return (header, []) }
         return (header, decode(Array(bytes.dropFirst(header.bodyOffset))))
     }
 
-    // MARK: - Migrating
-
-    /// Seal and remove the plaintext day files an earlier build left, on the
-    /// store's own queue. Resumable; see `DayWriter.migrate`.
     public func migrateLegacy() -> RecordMigration {
         queue.sync {
             let outcome = writer.migrate(decodedCount: { Self.decode(segment: $0)?.records.count ?? -1 })
@@ -283,16 +216,12 @@ public final class PointerStore: @unchecked Sendable {
         queue.sync { writer.closeAll() }
     }
 
-    // MARK: - Encoding
-
     static func micros(_ date: Date) -> UInt64 { UInt64(max(0, date.timeIntervalSince1970 * 1e6)) }
     static func date(_ micros: UInt64) -> Date { Date(timeIntervalSince1970: Double(micros) / 1e6) }
 
     static func encode(_ record: Record) -> [UInt8] {
         var out = [UInt8](repeating: 0, count: recordSize)
         func stamp(_ date: Date) { out.replaceSubrange(8..<16, with: DayFile.leBytes(micros(date))) }
-        // A reach, a motion run and a wheel run: the head, the samples,
-        // and the trailer with the end.
         func sampled(_ kind: UInt8, start: Date, samples: [Sample], end: Date) {
             out[0] = kind
             let count = min(samples.count, 65_535)
@@ -347,14 +276,8 @@ public final class PointerStore: @unchecked Sendable {
         return out
     }
 
-    /// The kinds whose head is followed by samples and a trailer.
     static let sampledKinds: Set<UInt8> = [1, 2, 7]
 
-    /// How many bytes of a body are whole records: where `decode` would
-    /// stop, walked by the heads alone. A reach (or a run) is its head, its
-    /// samples, and a trailer when one follows, so a healthy body is rarely
-    /// a multiple of the record size; one cut inside its samples or its
-    /// trailer is where the whole part ends.
     static func wholeLength(_ bytes: [UInt8]) -> Int {
         var offset = 0
         while offset + recordSize <= bytes.count {
@@ -374,7 +297,6 @@ public final class PointerStore: @unchecked Sendable {
         return offset
     }
 
-    /// The stream, stopping at the first record the tail cannot complete.
     static func decode(_ bytes: [UInt8]) -> [Record] {
         var out: [Record] = []
         var offset = 0
@@ -434,7 +356,6 @@ public final class PointerStore: @unchecked Sendable {
                                    index: Int(head[3])))
                 offset += recordSize
             default:
-                // A stray trailer or an unknown kind: step past it.
                 offset += recordSize
             }
         }

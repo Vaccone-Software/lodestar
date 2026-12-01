@@ -1,30 +1,9 @@
 import Foundation
 import StoicStore
 
-/// `lodestar health export <dir>` (and `--logbook`): the sealed record
-/// decrypted back to the plaintext formats it was kept in, so a person's own
-/// scripts, which read `keys/keys-DAY.bin.z` with `zlib.decompress(data, -15)`,
-/// keep working.
-///
-/// What it writes, under `<dir>`, files `0600` and the folders `0700`:
-///
-/// - health: `keys/keys-DAY.bin`, `keys-DAY.N.bin` (an open segment) and
-///   `keys-DAY.N.bin.z` (a closed one: the deflated bytes the sealed day
-///   holds, which are the bytes a `.bin.z` always was), the same under
-///   `pointer/`; `health-events.jsonl` and `health-events-YYYY-MM.jsonl`;
-///   `health-YYYY-MM.jsonl.z`; `era.json`; `blind.json`; `person.json`.
-/// - logbook: `events.jsonl` and `events-YYYY-MM.jsonl`, `observations.json`,
-///   `rollups.json`.
-///
-/// It reads with the same readers as everything else (never repairing a
-/// journal the app is appending to), and a record that does not open is
-/// reported, never written as an empty file. It writes nothing into the data
-/// directory, and refuses to write into a folder that is not empty, so an
-/// export never overwrites one.
 public enum RecordExport {
     public struct Report: Equatable {
         public var written: [(path: String, bytes: Int)] = []
-        /// What could not be read: the key is unavailable, or a value did not open.
         public var problems: [String] = []
         public var ok: Bool { problems.isEmpty }
 
@@ -118,7 +97,6 @@ public enum RecordExport {
         }
     }
 
-    /// `events.jsonl` and `events-YYYY-MM.jsonl` (or the health log's).
     private static func lines(base: String, in data: URL, ring: Vault.Ring, fileSystem: any FileSystem,
                               put: Put, problem: Problem) {
         for stem in RecordFiles.lineStems(base: base, in: data, fileSystem: fileSystem) {

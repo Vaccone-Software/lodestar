@@ -3,10 +3,6 @@ import LodestarCore
 import LodestarMLX
 @testable import lodestar
 
-/// The live tests' models, loaded in the test's own process. The app asks
-/// MLX only through its models service, which a test bundle does not carry,
-/// so a test that runs a real model (set by an environment variable, never
-/// by default) loads it here with the code the service runs.
 enum InProcessModels {
     struct Backend: EditorBackend {
         let model: MLXLanguageModel

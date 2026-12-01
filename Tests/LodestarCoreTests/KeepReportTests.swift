@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Keep's anatomy is read off the same `.paste` events the abandonment line
-/// counts, so the breakdown must add up to that line and name where the
-/// hand left.
 final class KeepReportTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -40,9 +37,7 @@ final class KeepReportTests: XCTestCase {
             paste("abandoned", firstKey: nil),
             paste("abandoned", firstKey: nil),
             paste("abandoned", source: "label", rank: 2, firstKey: 1),
-            // A hunt past the ceiling is not an opening, here as there.
             paste("abandoned", seconds: 90),
-            // Outside the window.
             paste("pasted", source: "label", row: "plain", rank: 0, daysAgo: 40),
         ]
         let keep = try XCTUnwrap(KeepReport.compute(events: events, now: now))
@@ -109,7 +104,6 @@ final class KeepReportTests: XCTestCase {
             paste("pasted", source: "search", row: "plain", rank: 0, typed: 2, matches: 9, depth: 8),
             paste("abandoned", typed: 5, matches: 0),
             paste("acted", source: "search", row: "save", typed: 2, matches: 1),
-            // No search at all.
             paste("pasted", source: "label", row: "plain", rank: 0),
         ]
         let keep = try XCTUnwrap(KeepReport.compute(events: events, now: now))
@@ -140,9 +134,7 @@ final class KeepReportTests: XCTestCase {
             paste("abandoned", firstKey: nil, closed: "toggle", after: "reopen"),
             paste("abandoned", firstKey: nil, closed: "click"),
             paste("abandoned", firstKey: nil, closed: "lode", after: "typed"),
-            // Before the strip watched: it says neither, and is not guessed.
             paste("abandoned", firstKey: nil),
-            // A key was struck, so it is not a no-key opening.
             paste("abandoned", firstKey: 0.5, closed: "escape", after: "typed"),
         ]
         let keep = try XCTUnwrap(KeepReport.compute(events: events, now: now))
@@ -156,7 +148,6 @@ final class KeepReportTests: XCTestCase {
 
     func testUndoneCountsOnlyPastesMadeSinceTheStripBeganWatching() throws {
         let events = [
-            // Before: no word yet to tell a paste watched from one that was not.
             paste("pasted", source: "label", row: "plain", rank: 0, daysAgo: 3),
             paste("pasted", source: "label", row: "plain", rank: 0, daysAgo: 2),
             paste("abandoned", firstKey: nil, closed: "escape", daysAgo: 1),

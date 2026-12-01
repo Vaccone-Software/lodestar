@@ -4,18 +4,7 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-/// The names of the code being talked about, for the draft to write as the
-/// code does: "draft controller dot swift" → `DraftController.swift`.
-///
-/// Only where code is written — a terminal or a code editor in front — and
-/// only from the repository its window is in: the folder the window shows
-/// as its document (`AXDocument`, which Ghostty sets to the shell's folder
-/// and editors to the open file), up to the folder holding `.git`. The
-/// names are the repository's own files, the symbols its source declares,
-/// and its branches; nothing is kept but the list, which lives in memory
-/// and is read again after ten minutes.
 enum RepoNames {
-    /// Terminals and editors, by bundle identifier.
     static let codeApps: Set<String> = [
         "com.mitchellh.ghostty", "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
         "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm",
@@ -23,8 +12,6 @@ enum RepoNames {
         "com.panic.Nova", "com.sublimetext.4", "com.jetbrains.intellij", "com.exafunction.windsurf",
     ]
 
-    /// The repository the app's focused window is in, when the app is
-    /// where code is written.
     static func repository(pid: pid_t, bundleID: String?) -> URL? {
         guard let bundleID, codeApps.contains(bundleID) else { return nil }
         let app = AXUIElementCreateApplication(pid)
@@ -46,11 +33,7 @@ enum RepoNames {
     private static let cache = Mutex<[String: (at: AnyClock.Instant, index: CodeNames.Index)]>([:])
     private static let freshFor: Duration = .seconds(600)
 
-    /// The repository's names, read off the main thread when they are not
-    /// already fresh; `done` runs on the main thread.
     static func index(for root: URL, done: @escaping (CodeNames.Index?) -> Void) {
-        // The asker's clock, for the queue's reading too: a queue has no
-        // ambient context of its own.
         let clock = Ambient.current.clock
         let cached = cache.withLock { $0[root.path] }
         if let cached, cached.at.duration(to: clock.now) < freshFor { done(cached.index); return }

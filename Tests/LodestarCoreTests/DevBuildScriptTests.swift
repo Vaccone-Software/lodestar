@@ -1,12 +1,5 @@
 import XCTest
 
-/// `dev-build.sh stop`, run against apps that are only an Info.plist, a
-/// release list and downloads served from a folder, a small git history,
-/// and stand-ins for launchctl, codesign and spctl. On 2026-10-19 the
-/// copy set aside was 0.51.0 while the development build (labelled
-/// 0.51.0 too) had written cards of files, which 0.51 cannot read: a stop
-/// would have set the whole clipboard history aside. These hold that stop
-/// puts back only a release that holds the build's work.
 final class DevBuildScriptTests: XCTestCase {
     private var root: URL {
         URL(fileURLWithPath: #filePath)
@@ -72,8 +65,6 @@ final class DevBuildScriptTests: XCTestCase {
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// base → released, and base → unreleased beside it: the released
-    /// commit holds base's work and not unreleased's.
     private func makeHistory() throws -> Commits {
         let repo = path("repo")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
@@ -99,8 +90,6 @@ final class DevBuildScriptTests: XCTestCase {
             .write(to: contents.appendingPathComponent("Info.plist"))
     }
 
-    /// A published release: listed by the API and downloadable as the
-    /// zip release.sh makes.
     private func publish(_ version: String, at commit: String, appVersion: String? = nil, development: Bool = false) throws {
         releases.append((version, commit))
         let staging = path("staging-\(version)/lodestar.app")
@@ -167,10 +156,6 @@ final class DevBuildScriptTests: XCTestCase {
         try makeApp(at: path("dist/lodestar-release.app"), version: version)
     }
 
-    // MARK: -
-
-    /// The night's case: the same version number on both, and the copy
-    /// set aside built before the build's work.
     func testACopySetAsideWithoutTheBuildsWorkIsNotPutBackEvenAtTheSameVersion() throws {
         try developmentBuild("1.2.0", commit: commits.unreleased)
         try setAside("1.2.0")
@@ -215,8 +200,6 @@ final class DevBuildScriptTests: XCTestCase {
         XCTAssertEqual(result.installedVersion, "1.1.0")
     }
 
-    /// A build from a tree with changes names no commit, and an unread
-    /// list names none either: then only a newer version will do.
     func testWithoutCommitsOnlyANewerVersionIsPutBack() throws {
         try developmentBuild("1.2.0", commit: nil)
         try setAside("1.2.0")

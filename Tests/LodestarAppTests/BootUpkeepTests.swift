@@ -1,7 +1,6 @@
 import XCTest
 @testable import lodestar
 
-/// Upkeep waits for an instance that has settled and is staying.
 final class BootUpkeepTests: XCTestCase {
     private func settle(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
@@ -23,8 +22,6 @@ final class BootUpkeepTests: XCTestCase {
         XCTAssertEqual(tended, 0, "a relay hands over; launchd's instance does the upkeep")
     }
 
-    /// The app reads its records at launch without their upkeep, and hands
-    /// the upkeep to BootUpkeep with the relay check.
     func testTheAppReadsAtLaunchAndTendsThroughBootUpkeep() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let main = try String(contentsOf: root.appendingPathComponent("Sources/lodestar/main.swift"), encoding: .utf8)

@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarEars
 
-/// Only the ears the Mac's setup runs stay on disk, as the editor keeps its
-/// own model.
 final class EarPruneTests: XCTestCase {
     func testOnlyTheKeptSetupsEarsStay() throws {
         let root = FileManager.default.temporaryDirectory

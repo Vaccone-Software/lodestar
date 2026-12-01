@@ -4,14 +4,9 @@ import Testing
 import XCTest
 @testable import lodestar
 
-/// A deadline that returns at the deadline. It was a task group, which
-/// returns only once every child has: a start stuck in a continuation held
-/// the "deadline" until the start came back (a one-second deadline on a
-/// four-second wait returned after 4.3 s).
 final class SpeechDeadlineTests: XCTestCase {
     private struct Boom: Error {}
 
-    /// A wait nothing can cancel, the way a CoreAudio start is.
     private static func stuck(_ seconds: TimeInterval) async -> Int {
         await withCheckedContinuation { continuation in
             DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { continuation.resume(returning: 1) }
@@ -43,8 +38,6 @@ final class SpeechDeadlineTests: XCTestCase {
         }
     }
 
-    /// The sleeper the hand-rolled deadline never cancelled: when the work
-    /// wins, nothing is left waiting on the clock.
     func testTheTimerIsGoneWhenTheWorkWins() async throws {
         let clock = TestClock()
         try await withTestAmbient(clock: clock) {
@@ -54,8 +47,6 @@ final class SpeechDeadlineTests: XCTestCase {
         }
     }
 
-    /// At the deadline the caller is told, and the work is cancelled in
-    /// case it looks; the clock is virtual, so no time passes for real.
     func testTheDeadlineCancelsTheWorkAndSaysTimedOut() async {
         let clock = TestClock()
         let cancelled = expectation(description: "work saw its cancellation")
@@ -78,7 +69,6 @@ final class SpeechDeadlineTests: XCTestCase {
         await fulfillment(of: [cancelled], timeout: 2)
     }
 
-    /// A caller that is cancelled is not a microphone that did not answer.
     func testACancelledCallerIsCancelledNotTimedOut() async {
         let waiting = Task {
             try await SpeechStart.withDeadline(30, label: "test.deadline") { await Self.stuck(0.05) }
@@ -92,8 +82,6 @@ final class SpeechDeadlineTests: XCTestCase {
         }
     }
 
-    /// The draft's arithmetic is unchanged: the budget is the old two
-    /// attempts and their settle.
     func testTheStartBudgetIsTheAttemptsAndTheSettle() {
         XCTAssertEqual(SpeechStart.startBudget,
                        2 * SpeechStart.deadline + SpeechStart.settleSeconds, accuracy: 0.001)
@@ -101,10 +89,6 @@ final class SpeechDeadlineTests: XCTestCase {
                           DraftController.listenWatchdogSeconds)
     }
 
-    // MARK: - One label for each thing that can hang
-
-    /// Work that never returns until it is let go, so a test can fill a
-    /// label's slots and give them back.
     private final class Stuck: @unchecked Sendable {
         private let lock = NSLock()
         private var held: [CheckedContinuation<Int, Never>] = []
@@ -119,7 +103,6 @@ final class SpeechDeadlineTests: XCTestCase {
         }
     }
 
-    /// Four audio starts that never come back, each abandoned at its deadline.
     private func wedgeTheAudioStart(_ stuck: Stuck) async {
         addTeardownBlock { stuck.release() }
         for _ in 0..<4 {
@@ -127,10 +110,6 @@ final class SpeechDeadlineTests: XCTestCase {
         }
     }
 
-    /// The log's wedge: a headset start hung inside CoreAudio and the
-    /// bridge hung behind it, all under one label, and the recognizer's own
-    /// `prepareToAnalyze` was refused in the same millisecond with no wait
-    /// and blamed. Each wait now has its own slots.
     func testAWedgedAudioStartDoesNotRefuseTheRecognizersPrepare() async throws {
         let stuck = Stuck()
         await wedgeTheAudioStart(stuck)
@@ -146,8 +125,6 @@ final class SpeechDeadlineTests: XCTestCase {
         XCTAssertTrue(opened, "and so does the bridge")
     }
 
-    /// The other way round: a recognizer that hangs does not fill the
-    /// audio start's slots, so the microphone is not called wedged for it.
     func testAWedgedRecognizerDoesNotRefuseTheAudioStart() async throws {
         let stuck = Stuck()
         addTeardownBlock { stuck.release() }
@@ -167,7 +144,6 @@ final class SpeechDeadlineTests: XCTestCase {
         XCTAssertEqual(Set(labels).count, 3, "\(labels)")
     }
 
-    /// A wedge is a start that never came back, so it ends when one does.
     func testTheWedgeEndsWhenAStuckStartReturns() async throws {
         let stuck = Stuck()
         await wedgeTheAudioStart(stuck)

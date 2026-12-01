@@ -1,24 +1,9 @@
 import AppKit
 import LodestarCore
 
-/// Secure input left on, drawn as what it took: the `lode` key, quiet
-/// because no press of it can arrive, beside one line naming the app that
-/// holds it. One surface at the guide's home; when secure input ends the
-/// key is lit and the line says the keys are back.
-///
-/// Its own window and not the shared glass: it stands for as long as the
-/// condition does, and nothing the hand does can take it down, since no
-/// key arrives while it stands. The pointer does, so a click answers
-/// `onClick`, which brings the holder forward.
 final class HeldKeyNotice {
-    /// The pill's height, the one height of a line on the glass. The key
-    /// is a standard key: the large size is for figures, and "lode" at that
-    /// size outgrew its face.
     static let height = BarTheme.pillHeight
-    /// Round the key, so it sits centred at the surface's start.
     static let inset = (height - KeySize.standard.height) / 2
-    /// The surface's corner is the key's, grown by the inset round it, so
-    /// the key sits concentric in it.
     static let radius = BarTheme.controlRadius + inset
     static let keyGap = Grid.part
 
@@ -27,10 +12,8 @@ final class HeldKeyNotice {
     private lazy var gate = PointerGate(panel: panel)
     private var onClick: (() -> Void)?
     private var leave: Task<Void, Never>?
-    /// Stays up once the keys are back, so that it can be photographed.
     var stays = false
 
-    /// What is drawn now, for the tests: the line, and the key's state.
     private(set) var words: String?
     private(set) var key: Key?
 
@@ -43,10 +26,8 @@ final class HeldKeyNotice {
     }
 
     var isUp: Bool { panel.isVisible }
-    /// Standing for a holder, as against saying the keys are back.
     var standing: Bool { isUp && onClick != nil }
 
-    /// The holder at the back: the quiet key, and the line naming it.
     func show(_ holder: SecureInputNotice.Holder, onClick: @escaping () -> Void) {
         cancelLeave()
         self.onClick = onClick
@@ -56,8 +37,6 @@ final class HeldKeyNotice {
         gate.enabled = true
     }
 
-    /// Secure input ended: the key is lit, the line says so, and the row
-    /// leaves when that has been read.
     func keysBack() {
         cancelLeave()
         onClick = nil
@@ -78,7 +57,6 @@ final class HeldKeyNotice {
         panel.orderOut(nil)
     }
 
-    /// A click on the row while it stands; the tests call it directly.
     @objc func click() {
         guard standing else { return }
         onClick?()

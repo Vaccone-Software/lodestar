@@ -5,13 +5,8 @@ import XCTest
 import LodestarCore
 @testable import lodestar
 
-/// The daily count in the shell, on a clock of the test's own and a site
-/// played by a scripted transport: nothing is drawn, a day is sent once
-/// after its wait, a failed send is tried three more times and then let go,
-/// the switch stops it, and a copy that may not count never speaks.
 @MainActor
 final class DailyCountControllerTests: XCTestCase {
-    /// A clock the test moves: work runs when the clock passes its moment.
     private final class Hands {
         var now: Date
         var queued: [(due: Date, work: DispatchWorkItem)] = []
@@ -24,8 +19,6 @@ final class DailyCountControllerTests: XCTestCase {
             })
         }
 
-        /// Move to `moment`, running every work item that falls due on the
-        /// way, in order, including what they queue.
         func advance(to moment: Date) {
             while let next = queued.enumerated().filter({ $0.element.due <= moment })
                 .min(by: { $0.element.due < $1.element.due }) {
@@ -39,7 +32,6 @@ final class DailyCountControllerTests: XCTestCase {
         func advance(by seconds: TimeInterval) { advance(to: now.addingTimeInterval(seconds)) }
     }
 
-    /// 2026-11-12T15:00:00Z.
     private let noon = Date(timeIntervalSince1970: 1_794_495_600)
     private var hands: Hands!
     private var transport: ScriptedTransport!
@@ -71,8 +63,6 @@ final class DailyCountControllerTests: XCTestCase {
 
     private var current: DailyCountController?
 
-    /// Wait for the try in flight, if any, to come back: its answer lands
-    /// on the main actor before the task ends.
     private func settle() async {
         await current?.inFlight?.value
     }
@@ -90,10 +80,10 @@ final class DailyCountControllerTests: XCTestCase {
     func testAUseWithoutAHandIsNotAUse() {
         let controller = controller()
         controller.used(byHand: false)
-        controller.used() // a fix with no key for an hour
+        controller.used()
         XCTAssertNil(record.pending)
         lastKey = hands.now.addingTimeInterval(-60)
-        controller.used() // a fix a minute after a key
+        controller.used()
         XCTAssertNotNil(record.pending)
     }
 
@@ -117,14 +107,12 @@ final class DailyCountControllerTests: XCTestCase {
         XCTAssertEqual(record.lastSentDay, "2026-11-12")
         XCTAssertNil(record.pending)
 
-        // More uses the same day send nothing more.
         controller.used(byHand: true)
         hands.advance(by: 3 * 3600)
         await settle()
         XCTAssertEqual(sent.count, 1)
 
-        // The next UTC day is a new day.
-        hands.advance(to: Date(timeIntervalSince1970: 1_794_528_000 + 3600)) // 2026-11-13T01:00Z
+        hands.advance(to: Date(timeIntervalSince1970: 1_794_528_000 + 3600))
         controller.used(byHand: true)
         hands.advance(by: DailyCount.maximumDelay)
         await settle()

@@ -2,25 +2,7 @@ import Foundation
 import Stoic
 import StoicTime
 
-/// The settings window's mind: which panes exist, which rows each holds,
-/// what every row is worth right now, and the three-layer key grammar the
-/// window obeys. Pure — the panel draws this and translates clicks; every
-/// decision that can be wrong lives here where a test can reach it.
-///
-/// The grammar is the house's, recombined: digits address places (panes,
-/// exactly as `lode 1…9` addresses windows), letters address things (rows,
-/// exactly as hints label a window), `/` searches (exactly as the strip
-/// does), and escape pops one layer at a time — field to labels, search to
-/// labels, labels to closed.
-///
-/// The covenant, enforced by SettingsCoverageTests: every config leaf has
-/// a row here, so the window and the file cannot drift — in either
-/// direction, ever. A setting not worth a row is a setting to retire, not
-/// to hide.
 public enum SettingsModel {
-    // MARK: - Rows
-
-    /// The editable tables, each with its own add grammar in the shell.
     public enum TableKind: Hashable, Sendable {
         case links
         case routes
@@ -28,27 +10,16 @@ public enum SettingsModel {
         case excludeApps
         case excludePatterns
         case draftWords
-        /// The graph's letters and the app each opens (0.57): written
-        /// through the same edits ⌘K makes, never as raw table entries.
         case letters
         case keyRemaps
         case editorSkipApps
     }
 
     public struct TableEntry: Equatable {
-        /// What identifies the entry to a write (registry key, pattern,
-        /// calendar name, keycode…).
         public let key: String
-        /// What the row shows.
         public let display: String
-        /// The differentiator, shown smaller and monospaced: an identifier,
-        /// a destination, the profile a rule lands in.
         public let sub: String?
-        /// In the user's set. False renders as addable rather than
-        /// removable — how detected browser profiles offer themselves.
         public let present: Bool
-        /// A mini heading drawn when it changes between entries, so a
-        /// list of profiles reads by browser instead of repeating it.
         public let header: String?
 
         public init(key: String, display: String, sub: String? = nil,
@@ -63,23 +34,13 @@ public enum SettingsModel {
 
     public enum Control: Equatable {
         case toggle(Bool)
-        /// One of a closed set; `labels` is what the popup shows, `options`
-        /// what the config stores, index-aligned.
         case choice(options: [String], labels: [String], current: String)
         case number(Int, min: Int, max: Int, unit: String?)
         case text(String, placeholder: String)
-        /// A folder, chosen in the Mac's own folder panel rather than typed:
-        /// the value is its path, the home folder written as `~`.
         case folder(String)
-        /// Machine states and notes the config does not own. The sub is
-        /// the identifier line every list row also wears.
         case readout(String, sub: String?)
-        /// An editable table: rows with remove, and an add grammar per kind.
         case table(kind: TableKind, entries: [TableEntry])
-        /// A door to a page: the section it opens, by name.
         case page(String)
-        /// A choice the window keeps rather than the config: which of
-        /// several things a page is showing. Index-aligned like `choice`.
         case selector(options: [String], labels: [String], current: String)
     }
 
@@ -97,10 +58,7 @@ public enum SettingsModel {
         public let id: String
         public let label: String
         public let destructive: Bool
-        /// What the second press is asked for with, in words.
         public let confirm: String?
-        /// Drawn in place of the label when the verb repeats down a page
-        /// (Remove, Reset, Add); the label is then its name on hover.
         public let glyph: Glyph?
 
         public init(id: String, label: String, destructive: Bool = false, confirm: String? = nil, glyph: Glyph? = nil) {
@@ -114,34 +72,16 @@ public enum SettingsModel {
 
     public struct Row: Equatable {
         public let title: String
-        /// The config path the control writes, dotted — shown under the
-        /// title so the pane teaches the file. Empty for readouts.
         public let path: String
         public let control: Control
-        /// One sentence when the title cannot carry the meaning alone.
         public let detail: String?
-        /// Keycap glyphs the row wears (the gestures pane).
         public let keycaps: [String]
         public let isDefault: Bool
-        /// Visible but inert — the coach row without observations.
         public let dimmed: Bool
-        /// A subgroup heading, drawn when it changes between rows — how
-        /// the gestures pane reads as four short lists instead of one
-        /// long one.
         public let group: String?
-        /// One-click values for a text control, for the answers most
-        /// people want without knowing the format.
         public let presets: [Preset]
-        /// The doctor's finding about this row, rendered where it can be
-        /// fixed rather than in a terminal nobody runs on a good day.
         public let problem: String?
-        /// The row's address inside its place, fixed by the catalog: a
-        /// letter belongs to the row, never to the render, so a neighbour
-        /// dimming or a readout appearing never moves it.
         public var letter: String?
-        /// A verb the row can perform that is not a config write: open
-        /// the pane of System Settings that grants a permission, delete a
-        /// record. `destructive` asks for the letter twice.
         public var action: Action?
 
         public init(title: String, path: String = "", control: Control,
@@ -161,7 +101,6 @@ public enum SettingsModel {
             self.problem = problem
         }
 
-        /// The same row under a subgroup heading.
         public func inGroup(_ group: String) -> Row {
             var row = Row(title: title, path: path, control: control, detail: detail, keycaps: keycaps,
                           isDefault: isDefault, dimmed: dimmed, group: group, presets: presets, problem: problem)
@@ -170,7 +109,6 @@ public enum SettingsModel {
             return row
         }
 
-        /// The same row wearing a verb.
         public func doing(_ action: Action) -> Row {
             var row = self
             row.action = action
@@ -181,21 +119,11 @@ public enum SettingsModel {
     public struct Section: Equatable {
         public let name: String
         public let rows: [Row]
-        /// A page rather than a place: reached from a row of the named
-        /// place, never on the overview, and escape returns to it. Nil for
-        /// the places the number row addresses.
         public let parent: String?
-        /// The picture the place wears, by resource name (its door's, or
-        /// its own in the same clay).
         public var picture: String
-        /// What Lodestar says about the place, in its own voice, under the
-        /// place's name.
         public var sentence: String
-        /// One line on the overview: what this part of Lodestar is doing.
         public var status: String
-        /// Something here needs the person: a dot beside the name.
         public var attention: Bool
-        /// A quiet line at the foot of the page's left column.
         public var note: String?
 
         public init(name: String, rows: [Row], parent: String? = nil, picture: String = "",
@@ -207,8 +135,6 @@ public enum SettingsModel {
             self.sentence = sentence
             self.status = status
             self.note = note
-            // Letters are the catalog's: one per row, in reading order,
-            // readouts and dimmed rows included.
             let alphabet = SettingsModel.labelAlphabet
             self.rows = rows.enumerated().map { index, row in
                 var lettered = row
@@ -219,9 +145,7 @@ public enum SettingsModel {
         }
     }
 
-    /// One keyboard, as the Keyboards page names it.
     public struct Keyboard: Equatable {
-        /// `vendor:product:hash`, the roster's id and the config's key.
         public let id: String
         public let name: String
         public let builtIn: Bool
@@ -235,8 +159,6 @@ public enum SettingsModel {
         }
     }
 
-    /// What the window is showing that the config does not own: the
-    /// keyboard the Keyboards page is opened to.
     public struct ViewState: Equatable {
         public var selectedKeyboard: String?
 
@@ -245,61 +167,28 @@ public enum SettingsModel {
         }
     }
 
-    // MARK: - The catalog
-
-    /// Machine facts the config does not own, supplied by the shell.
     public struct MachineState {
         public var accessibility: String
         public var screenRecording: String
         public var calendars: String
         public var browserRole: String
-        /// `web.default`'s app by its human name, when it is a browser
-        /// Lodestar cannot address (`Arc`).
         public var defaultAppName: String?
-        /// Every browser on this Mac (the Default web browser list's rule).
         public var foundBrowsers: [InstalledBrowser] = []
-        /// Every profile the installed browsers actually have.
         public var detectedProfiles: [DetectedProfile]
-        /// What reading each installed browser's profiles came to.
         public var browserAccess: [BrowserAccess] = []
-        /// Every audio input the machine has right now, by name, and
-        /// which of them the system calls its default.
         public var inputDevices: [String] = []
         public var defaultInput: String?
-        /// Every keyboard the Keyboards page can speak for: the ones
-        /// attached, by the roster, and the ones the config has declared
-        /// keys for, attached or not.
         public var keyboards: [Keyboard] = []
-        /// The sources the Mice group can list besides the ones
-        /// the config has ticked: each mouse that has turned a wheel and
-        /// each app that has posted a mouse's scrolls since launch, and
-        /// whether it is here now.
         public var wheels: [Wheel] = []
-        /// What the editor runs on, on this Mac, for its switch: the
-        /// model, what it downloads, or how far along that is. The model is
-        /// the Mac's to choose (0.57), so this is a sentence, not a menu.
         public var editorModels = ""
-        /// The same for the draft's models.
         public var draftModels = ""
-        /// Input Monitoring, for exact keyboard attribution: "Granted" or not.
         public var inputMonitoring = "unknown"
-        /// The health record's size warning, once it is near its bound.
         public var healthWarning: String?
-        /// The person's facts, from the sealed `person.json`: nil until the
-        /// health record has opened, or while it cannot be read.
         public var person: Person?
-        /// Why the health record is not being read or written, when it is
-        /// paused (the keychain is locked or refused) or its key is gone.
         public var healthKeyProblem: String?
-        /// The health key is gone and sealed files need it: the row that
-        /// starts a new record is shown.
         public var healthKeyLost = false
-        /// The units the Mac's region measures in, for Units until one is chosen.
         public var unitsInferred = ClipQuantity.System.imperial.rawValue
-        /// Whether the Mac is in dark mode: the night is chosen only there,
-        /// since light mode is always clay.
         public var isDark = true
-        /// How many breaths are saved, for Switch's line on the overview.
         public var breaths = 0
 
         public init(accessibility: String = "unknown", screenRecording: String = "unknown",
@@ -327,7 +216,6 @@ public enum SettingsModel {
         }
     }
 
-    /// One installed browser's profile list, as it was last read.
     public struct BrowserAccess: Equatable {
         public let browser: Browser
         public let listing: ProfileListing
@@ -338,14 +226,6 @@ public enum SettingsModel {
         }
     }
 
-    /// The Browsers group: where each installed browser's profiles come
-    /// from, and the one thing to do when macOS keeps them from Lodestar.
-    /// macOS never asks about another app's data: the first refused read
-    /// puts a switch in Files & Folders, off, and the row says which.
-    /// The default browser, then a profile inside it: both write
-    /// `web.default`. Choosing a browser forgets the profile (`brave` is
-    /// Brave in the profile you were in last), and the profile row lists
-    /// only that browser's profiles, however many browsers there are.
     static func defaultRows(config: Config, machine: MachineState, problem: String?) -> [Row] {
         let installed = machine.browserAccess.map(\.browser)
         var options: [String] = []
@@ -358,8 +238,6 @@ public enum SettingsModel {
             options.append(browser.rawValue)
             labels.append(browser.label)
         }
-        // Every other browser on this Mac, by name: links open in it as
-        // they are, with no profiles to choose.
         for found in machine.foundBrowsers.sorted(by: { $0.name.lowercased() < $1.name.lowercased() })
         where found.browser == nil && !options.contains(found.bundleID) {
             options.append(found.bundleID)
@@ -370,9 +248,6 @@ public enum SettingsModel {
             options.append(browser.rawValue)
             labels.append("\(browser.label) (not installed)")
         case .app(let bundleID) where !options.contains(bundleID):
-            // Installed but outside the found list (it opens links but not
-            // pages, or lives elsewhere): its name. Not on the Mac at all:
-            // said so.
             options.append(bundleID)
             labels.append(machine.defaultAppName ?? "\(bundleID) (not installed)")
         default:
@@ -413,10 +288,6 @@ public enum SettingsModel {
                              control: .choice(options: options, labels: labels, current: current),
                              detail: chosen.map { "Every link no rule decides opens in \($0)" }
                                  ?? "Last used follows the \(browser.label) window you were in last",
-                             // No Reset of its own: the row shares web.default
-                             // with the browser row, and the schema's default
-                             // would clear the browser too. Last used is the
-                             // first choice in the menu.
                              isDefault: true, group: "Default", problem: problem)
         case .app(let bundleID):
             profileRow = Row(title: "Default profile",
@@ -432,11 +303,6 @@ public enum SettingsModel {
         return [browserRow, profileRow]
     }
 
-    /// One row per installed browser, each the same shape whatever the
-    /// browser: what reading its profiles came to, and the one thing to do
-    /// about it when there is one. macOS keeps another app's files from
-    /// Lodestar until the person turns it on in Files & Folders, and never
-    /// asks, so a refusal names the switch and opens the pane.
     static func browserRows(access: [BrowserAccess]) -> [Row] {
         let allow = Action(id: "open-files-and-folders", label: "Allow")
         return access.map { entry in
@@ -460,7 +326,6 @@ public enum SettingsModel {
         }
     }
 
-    /// A listing in a few words, for a readout.
     static func readout(_ listing: ProfileListing) -> String {
         switch listing {
         case .profiles(let listed): return listed.count == 1 ? "1 profile" : "\(listed.count) profiles"
@@ -471,9 +336,6 @@ public enum SettingsModel {
         }
     }
 
-    /// The gestures pane's vocabulary: the feature's plain name and the
-    /// keycaps it answers to. The roster's `about` strings are guide copy;
-    /// a settings row wants a noun and its keys, nothing else.
     static let gestureNames: [String: (name: String, caps: [String], detail: String?)] = [
         "launcher": ("Launcher", ["lode", "␣"],
                      "Type a few letters of any app and press return."),
@@ -497,17 +359,12 @@ public enum SettingsModel {
         "settings": ("Settings", ["lode", ","], nil),
     ]
 
-    /// A profile the way the config writes it: `browser:Name`, casing
-    /// intact. The pickers' tokens are the stored values — nothing stands
-    /// between a choice and the file.
     public static func profileReference(browser: String, name: String) -> String {
         "\(browser):\(name)"
     }
 
     static func granted(_ state: String) -> Bool { state.lowercased() == "granted" }
 
-    /// A permission as a row: Granted or Not granted, and where it is
-    /// granted when it is not.
     static func permission(_ title: String, state: String, detail: String, pane: String, group: String) -> Row {
         let row = Row(title: title, control: .readout(granted(state) ? "Granted" : "Not granted", sub: nil),
                       detail: detail, group: group)
@@ -518,8 +375,6 @@ public enum SettingsModel {
                                problems: [String] = []) -> [Section] {
         let defaults = ConfigFile.defaultTree
 
-        /// The doctor's line for a config path, matched on its prefix —
-        /// "web.routes.x: …" lands under the routes row.
         func problem(at path: String) -> String? {
             problems.first { finding in
                 finding.hasPrefix(path) || finding.hasPrefix(path + ".")
@@ -544,7 +399,6 @@ public enum SettingsModel {
             return !config.disabledGestures.isSuperset(of: keys)
         }
 
-        // 0 · General
         sections.append(Section(name: "General", rows: [
             Row(title: "Start at login", path: "app.start-at-login",
                 control: .toggle(config.startAtLogin), isDefault: config.startAtLogin, group: "Lodestar"),
@@ -573,8 +427,6 @@ public enum SettingsModel {
            status: "Startup and updates",
            attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
 
-        // 1 · Write: the editor
-        // Words the person spells their own way: one list, two doors.
         let words = Row(title: "Names and terms", path: "draft.words", control: .page(wordsPage),
                         detail: config.draftWords.isEmpty
                             ? "Names and jargon spelled your way. The editor never marks them, and the draft writes them as you do"
@@ -597,7 +449,6 @@ public enum SettingsModel {
            sentence: "The editor marks mistakes as you write, in every app",
            status: "Spelling and grammar"))
 
-        // 2 · Switch
         sections.append(Section(name: "Switch", rows: [
             gesture("launcher", group: "Launcher and letters", detail: "Type a few letters of any app and press return"),
             gesture("graph", group: "Launcher and letters", detail: "Letters that lead straight to apps. Hold lode and press one"),
@@ -619,7 +470,6 @@ public enum SettingsModel {
            sentence: "Every app and window, a letter or two away",
            status: "Apps and windows"))
 
-        // 3 · Keep: the clipboard
         let unitsOptions = [""] + ClipQuantity.System.allCases.reversed().map(\.rawValue)
         let inferredUnits = machine.unitsInferred == ClipQuantity.System.metric.rawValue ? "Metric" : "Imperial"
         sections.append(Section(name: "Keep", rows: [
@@ -660,7 +510,6 @@ public enum SettingsModel {
            sentence: "Keep holds what you copy, and records nothing in the apps you exclude",
            status: "Clipboard history"))
 
-        // 4 · Speak: the draft
         let inputOptions = [""] + machine.inputDevices
         let inputLabels = ["System · " + (machine.defaultInput ?? "Default")] + machine.inputDevices
         sections.append(Section(name: "Speak", rows: [
@@ -684,7 +533,6 @@ public enum SettingsModel {
            sentence: "Speak, and the draft writes it down and hears you again to get it right",
            status: "Dictation"))
 
-        // 5 · Operate: what the app in front shows
         let screenGranted = granted(machine.screenRecording)
         sections.append(Section(name: "Operate", rows: [
             gesture("hints", group: "Click hints", detail: "A letter on everything you can click"),
@@ -704,10 +552,6 @@ public enum SettingsModel {
            status: "Click, scroll and select",
            attention: !screenGranted && machine.screenRecording != "unknown"))
 
-        // 6 · Web. No profile inventory to manage: the pickers list what
-        // the browsers actually have, references store `browser:Name`
-        // directly, and the doctor says so when one names a profile the
-        // machine no longer holds.
         func shownReference(_ key: String) -> String {
             config.browserProfiles[key]?.reference ?? key
         }
@@ -723,8 +567,6 @@ public enum SettingsModel {
         let calendarEntries = config.meetingsCalendars.sorted { $0.key < $1.key }
             .map { TableEntry(key: $0.key, display: $0.key, sub: "→  \(shownReference($0.value))") }
         let calendarsGranted = granted(machine.calendars)
-        // 6 · Routing: every link to the browser and profile it belongs
-        // to, typed in Ask, clicked in another app, or a meeting's
         sections.append(Section(name: "Routing", rows: [
             gesture("web-bar", group: "Ask",
                     detail: "Type a destination or a question. It opens in the right browser profile. ⌘K then O opens it somewhere else once"),
@@ -737,7 +579,6 @@ public enum SettingsModel {
                     Preset(label: "DuckDuckGo", value: "https://duckduckgo.com/?q=%s"),
                     Preset(label: "Google", value: "https://www.google.com/search?q=%s"),
                     Preset(label: "Kagi", value: "https://kagi.com/search?q=%s"),
-                    // Startpage's own template, from its OpenSearch file.
                     Preset(label: "Startpage", value: "https://www.startpage.com/sp/search?query=%s"),
                 ]),
         ] + defaultRows + [
@@ -774,15 +615,10 @@ public enum SettingsModel {
            status: "Links and browsers",
            attention: (config.meetingsEnabled && !calendarsGranted && machine.calendars != "unknown")
                || machine.browserAccess.contains { access in
-                   // Only a browser something in the config names: an
-                   // installed browser nobody uses is not worth the eye.
                    access.listing == .refused
                        && config.browserProfiles.values.contains { $0.browser == access.browser }
                }))
 
-        // 7 · Input
-        // The facts about you are sealed with the health record, so they
-        // read as nothing until it has opened.
         let person = machine.person
         let aboutDimmed = !config.observationsHealth || person == nil
         func about(_ detail: String) -> String {
@@ -809,9 +645,6 @@ public enum SettingsModel {
                 control: .table(kind: .keyRemaps, entries: remapEntries),
                 detail: "Keycode to key name, for keyboards the built-in table misreads",
                 isDefault: config.keyOverrides.isEmpty, group: "Keyboards"),
-            // Once, for both its readers. The Mice group is last: its rows
-            // come and go with the mice heard, and a letter belongs to its
-            // row, so only rows after the fixed ones may.
             permission("Input Monitoring", state: machine.inputMonitoring,
                        detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
                        pane: "input-monitoring", group: "Mice"),
@@ -819,9 +652,6 @@ public enum SettingsModel {
            sentence: "The key every gesture starts from, and the keyboards and mice you use",
            status: "Keyboards and mice"))
 
-        // 8 · Wellbeing: the care Lodestar takes of the body (the ears,
-        // the walk), the coach, and the two records they read. The coach
-        // reads the logbook; Born and Dominant hand belong to health.
         var observationRows: [Row] = [
             Row(title: "Reduce loud audio", path: "app.reduce-loud-audio",
                 control: .choice(options: LoudAudio.Level.allCases.map(\.rawValue),
@@ -886,8 +716,6 @@ public enum SettingsModel {
                               confirm: "Press the letter again to delete the health record. It cannot be undone")),
         ]
         if machine.healthKeyLost {
-            // Never automatic: the unreadable files are moved, not deleted, and a
-            // new record begins. The person decides, with the reason in front of them.
             let index = observationRows.firstIndex { $0.path == "observations.health" }.map { $0 + 1 } ?? 0
             observationRows.insert(
                 Row(title: "Start a new health record", control: .readout("", sub: nil),
@@ -904,15 +732,10 @@ public enum SettingsModel {
         return sections
     }
 
-    // MARK: - Pages
-
-    /// Sentences joined as the house writes them: each ends with a period
-    /// but the last, and an empty one is left out.
     static func sentences(_ parts: String...) -> String {
         parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
-    /// The nine places, in their digits' order.
     public static let placeNames = ["General", "Write", "Switch", "Keep", "Speak",
                                     "Operate", "Routing", "Input", "Wellbeing"]
     public static func placeIndex(_ name: String) -> Int? { placeNames.firstIndex(of: name) }
@@ -920,7 +743,6 @@ public enum SettingsModel {
     public static let keyboardsPage = "Keyboards"
     public static let wordsPage = "Names and terms"
 
-    /// The Health row's one line: which boards differ, and by how much.
     static func keyboardsSummary(config: Config, machine: MachineState) -> String {
         let named = machine.keyboards.filter { !$0.builtIn }
         guard !named.isEmpty else {
@@ -934,8 +756,6 @@ public enum SettingsModel {
         }.joined(separator: ". ")
     }
 
-    /// The pages behind the panes: reached from a row, never from the
-    /// rail. One today — the Keyboards page, opened to one keyboard.
     public static func pages(config: Config, machine: MachineState,
                              view: ViewState = ViewState()) -> [Section] {
         [keyboardsSection(config: config, machine: machine, view: view),
@@ -949,10 +769,6 @@ public enum SettingsModel {
             note: "Shared by Write and Speak. A word the editor learns when you keep it lands here")]
     }
 
-    /// The name a changed path goes by: its row's title in the catalog
-    /// (the longest row path it falls under), Letters for the graph,
-    /// Reversed wheels for the mice, whose rows are as many as the mice, and
-    /// the dotted path for anything with no row.
     public static func historyTitle(_ path: [String]) -> String {
         if path.first == "graph" { return "Letters" }
         if path.first == "mice" { return "Reversed wheels" }
@@ -964,10 +780,6 @@ public enum SettingsModel {
         return best?.title ?? dotted
     }
 
-    /// One keyboard's fourteen keys and where each sits. The board is
-    /// chosen at the top; every row below is one key, its standard
-    /// placement labelled as such, and only a placement that differs is
-    /// ever written.
     static func keyboardsSection(config: Config, machine: MachineState, view: ViewState) -> Section {
         let boards = machine.keyboards
         let shown = view.selectedKeyboard.flatMap { id in boards.first { $0.id == id } }
@@ -1002,17 +814,8 @@ public enum SettingsModel {
         return Section(name: keyboardsPage, rows: rows, parent: "Input", picture: "place-keys", sentence: "Where each key sits on the boards you type on")
     }
 
-    // MARK: - Labels
-
-    /// Plain alphabetical, matching the reading order of the rows —
-    /// settings is a page, not an instrument, and a page numbers its
-    /// items in the order the eye meets them. No digits: those address
-    /// panes.
     public static let labelAlphabet = "abcdefghijklmnopqrstuvwxyz".map(String.init)
 
-    /// The key that addresses a place: its own digit. Ten places, the
-    /// number row's ten keys, General first on 0; a new surface takes a
-    /// place only by merging into one or retiring one.
     public static let paneKeys = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
     public static func paneAddresses(count: Int) -> [String] {
@@ -1032,15 +835,11 @@ public enum SettingsModel {
         Array(labelAlphabet.prefix(count))
     }
 
-    // MARK: - Search
-
     public struct Hit: Equatable {
         public let section: Int
         public let row: Int
         public let title: String
         public let sectionName: String
-        /// The two keys that would have reached it: the place's digit and
-        /// the row's letter.
         public let address: String
 
         public init(section: Int, row: Int, title: String, sectionName: String, address: String) {
@@ -1052,7 +851,6 @@ public enum SettingsModel {
         }
     }
 
-    /// The words people type for a place that is named by what it does.
     static let aliases: [String: String] = [
         "General": "login startup updates stable preview channel release daily count usage ping sound alert menu bar accessibility permission",
         "Write": "editor grammar spelling typos proofread",
@@ -1065,16 +863,9 @@ public enum SettingsModel {
         "Wellbeing": "observations coach health logbook privacy data delete record reduce loud audio headphones volume hearing ears walk break stand",
     ]
 
-    /// Flat and stable: a row's title, path and line, its entries, and its
-    /// place's own words all match, place order breaks ties, and an empty
-    /// query means no hits rather than all — search is a verb here, not a
-    /// view.
     public static func search(_ query: String, in sections: [Section]) -> [Hit] {
         let needle = query.lowercased().trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return [] }
-        // A row's own name first, then its line, path or entries, then a
-        // place found by the words people use for it (its first row stands
-        // for it); place order breaks ties.
         var scored: [(score: Int, hit: Hit)] = []
         for (sectionIndex, section) in sections.enumerated() {
             let placeWords = "\(section.name) \(aliases[section.name] ?? "")".lowercased()
@@ -1098,8 +889,6 @@ public enum SettingsModel {
             .map(\.element.hit)
     }
 
-    /// Every row as one line for a language model to choose from: its two
-    /// keys, its place, its name and what it does.
     public static func askCatalog(_ sections: [Section]) -> String {
         var lines: [String] = []
         for section in sections {
@@ -1111,19 +900,16 @@ public enum SettingsModel {
         return lines.joined(separator: "\n")
     }
 
-    /// A row as a model names it: its place and its title, unique.
     public static func askName(_ section: Section, _ row: Row) -> String {
         "\(section.name) › \(row.title)"
     }
 
-    /// The names a model may answer with, in catalog order.
     public static func askChoices(_ sections: [Section]) -> [String] {
         var seen = Set<String>()
         return sections.flatMap { section in section.rows.map { askName(section, $0) } }
             .filter { seen.insert($0).inserted }
     }
 
-    /// The row a model's answer names.
     public static func hit(forName name: String, in sections: [Section]) -> Hit? {
         for (index, section) in sections.enumerated() {
             if let row = section.rows.firstIndex(where: { askName(section, $0) == name }) {
@@ -1134,18 +920,12 @@ public enum SettingsModel {
         return nil
     }
 
-    // MARK: - The escape stack
-
-    /// The window's three layers. Escape pops exactly one; popping the
-    /// bottom closes the window. One rule, no cases to memorize.
     public enum Layer: Equatable {
         case browsing
         case searching
         case editing
     }
 
-    /// What escape does from a layer: the layer to land on, or nil for
-    /// "close the window".
     public static func popped(_ layer: Layer) -> Layer? {
         switch layer {
         case .browsing: return nil
@@ -1153,36 +933,21 @@ public enum SettingsModel {
         }
     }
 
-    // MARK: - Where the window is, and where its keys go
-
-    /// What the pane column shows.
     public enum Location: Hashable, Sendable {
         case overview
         case place(Int)
-        /// A page behind a place, and the place escape returns to (nil:
-        /// the overview).
         case page(String, returnTo: Int?)
     }
 
-    /// Who has the keys on what is showing. One at a time: a list's entry,
-    /// the search, a row's field, a destructive verb asking twice, or an
-    /// entry being edited in place; otherwise the rows' letters.
     public enum Focus: Hashable, Sendable {
         case browsing
-        /// A table's entries: the table's row, and the entry the keys are on.
         case list(row: Int, entry: Int)
-        /// The search field, and whether a question is with the model.
         case searching(asking: Bool)
-        /// A row's own field.
         case editing
-        /// A destructive row's verb, waiting for its letter a second time.
         case armed(action: Int)
-        /// An entry of a table rendered as the fields that edit it.
         case inline(kind: TableKind, key: String)
     }
 
-    /// The window's whereabouts. Every move to another location rebuilds
-    /// the focus from nothing, so no focus outlives the rows it named.
     public struct Navigation: Hashable, Sendable {
         public var location: Location
         public var focus: Focus
@@ -1192,7 +957,6 @@ public enum SettingsModel {
             self.focus = focus
         }
 
-        /// The place showing, or the place a page returns to.
         public var place: Int? {
             switch location {
             case .overview: return nil
@@ -1201,16 +965,13 @@ public enum SettingsModel {
             }
         }
 
-        /// The page showing, by name.
         public var page: String? {
             if case .page(let name, _) = location { return name }
             return nil
         }
 
-        /// Whether rows are showing: a place or a page.
         public var showsRows: Bool { location != .overview }
 
-        /// The escape stack's layer the focus stands in.
         public var layer: Layer {
             switch focus {
             case .searching: return .searching
@@ -1222,42 +983,24 @@ public enum SettingsModel {
         public var asking: Bool { focus == .searching(asking: true) }
     }
 
-    /// What moves the window or its keys.
     public enum NavigationEvent: Hashable, Sendable {
-        /// The window opens, at a place or the overview: nothing survives
-        /// the last visit.
         case open(place: Int?)
-        /// A place, by its digit or a click on the overview.
         case go(Int)
         case overview
         case openPage(String, returnTo: Int?)
-        /// A page's way back, to where it was opened from.
         case back
-        /// A search hit landed on: its place, rows and letters.
         case land(place: Int)
-        /// `/` or the Search keycap.
         case search
-        /// A question went to the model.
         case ask
-        /// The model's answer came back, or none did.
         case answered
-        /// The keys go back to the rows' letters: escape from a focus, a
-        /// field committed, an edit cancelled.
         case browse
-        /// A table row took the keys, on one of its entries.
         case focusList(row: Int, entry: Int)
-        /// The keys moved to another entry of the same table.
         case moveList(entry: Int)
-        /// A row's field took the keys.
         case edit
-        /// A destructive verb asks for its letter again.
         case arm(action: Int)
-        /// An entry opened as the fields that edit it.
         case editInline(kind: TableKind, key: String)
     }
 
-    /// Where an event leaves the window. Pure: the controller does what
-    /// showing it takes.
     public static func transition(from state: Navigation, on event: NavigationEvent)
         -> Transition<Navigation, NavigationEvent> {
         func to(_ next: Navigation) -> Transition<Navigation, NavigationEvent> {

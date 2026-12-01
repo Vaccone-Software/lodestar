@@ -1,17 +1,11 @@
 import AppKit
 import LodestarCore
 
-/// The commands bar (`lode -`): the frontmost app's entire menu bar,
-/// fuzzy-searchable, `↵` executes. Rows wear the item's native shortcut
-/// as a chip — every search teaches the app's own faster path.
 final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel
     private let root = NSView()
     private let field = InputField()
     private let symbol = GlyphView(.menus, size: BarTheme.inputGlyph, description: "menus")
-    /// The field is a place you put something, so it sinks: a well one pane-inset
-    /// inside the pane, rounded at the pane's radius less that inset (as the
-    /// chosen row under it is), so the gap round its corners stays even.
     private let well = WellView(cornerRadius: BarTheme.paneRowRadius)
     private let rowsStack = NSStackView()
 
@@ -85,7 +79,6 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     var isVisible: Bool { panel.isVisible }
 
-    /// The bar's keys, held in its own glass on lode ?.
     private let keys = BarKeys()
     var keysShown: Bool { keys.isShown }
 
@@ -113,14 +106,11 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     func show() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
-        // The panel appears immediately; the AX walk of the menu tree runs
-        // off the main thread — a hung app can never freeze lodestar here.
         harvestGeneration += 1
         let generation = harvestGeneration
         let name = app.localizedName ?? "App"
         let pid = app.processIdentifier
         items = []
-        // The menus searched are the front app's, so the field names it.
         field.setPlaceholder("Search \(name) menus")
         field.stringValue = ""
         requery()
@@ -143,8 +133,6 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.orderOut(nil)
     }
 
-    // MARK: - Querying
-
     private func requery() {
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
         if query.isEmpty {
@@ -161,7 +149,6 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         reposition()
     }
 
-    /// Row views are pooled and mutated — typing repaints, it never rebuilds.
     private var rowViews: [CommandsRowView] = []
 
     private func renderRows() {
@@ -182,8 +169,6 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
-    /// Where the bar stands for what it holds: its top edge fixed, so
-    /// growing to hold its keys extends it downward.
     private func barFrame() -> NSRect {
         let count = CGFloat(rows.count)
         let rowsArea = BarTheme.rowsArea(count: rows.count, rowHeight: rowHeight)
@@ -200,15 +185,11 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    // MARK: - Keyboard
-
     func controlTextDidChange(_ notification: Notification) {
         requery()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        // ⌃J/⌃K walk the list beside the arrows, and ⌃N/⌃P arrive here as
-        // the arrows themselves — one policy, three panels.
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -256,10 +237,6 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     #if DEBUG
-    /// `lodestar __strip-preview 16` stages the bar mid-search. Synthetic
-    /// menus on purpose — a real harvest would photograph whatever app is
-    /// frontmost on the machine taking the picture. The element is a dummy;
-    /// a preview renders rows and never presses one.
     static func preview(query: String, rows given: [Commands.Row]? = nil) -> CommandsBarController {
         let bar = CommandsBarController()
         let dummy = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
@@ -288,15 +265,8 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
     #endif
 }
 
-/// One reusable commands row: title over breadcrumb, a source chip when the
-/// list mixes feeds, and the native-shortcut chip at the edge. A row of the
-/// row contract (`ListRow`) with a line beneath its title, so 52 tall. Its
-/// keys stand on the row's centre, one column down the list.
 private final class CommandsRowView: ListRow {
-    /// The app's own shortcut for the command, a real key, at rest: ⏎ is the
-    /// key that acts.
     private let chip = Key("")
-    /// ⏎ on the chosen row, lit: the key that runs it.
     private let enter = Key("⏎")
     private let sourceLabel = NSTextField(labelWithString: "")
     private let sourceChip = FlatChip()
@@ -318,9 +288,6 @@ private final class CommandsRowView: ListRow {
             sourceLabel.bottomAnchor.constraint(equalTo: sourceChip.bottomAnchor, constant: -Grid.hair),
         ])
 
-        // A trailing stack, so a hidden chip leaves no hole: the source
-        // chip appears only when the list mixes feeds, and the shortcut
-        // chip only when the app printed one.
         setTrailing([sourceChip, chip, enter])
         restyle()
     }
@@ -331,8 +298,6 @@ private final class CommandsRowView: ListRow {
         if title.stringValue != row.title { title.stringValue = row.title }
         detailText = row.crumb
 
-        // Hidden state set unconditionally: the guard is only a repaint
-        // saver, and a chip born visible must still learn it is empty.
         let source = showSource ? row.source : ""
         if sourceLabel.stringValue != source { sourceLabel.stringValue = source }
         sourceChip.isHidden = source.isEmpty
@@ -348,9 +313,6 @@ private final class CommandsRowView: ListRow {
         restyle()
     }
 
-    /// Chosen, the row is the slab and ⏎ lights: the key that runs it. The
-    /// app's shortcut rests, and which feed it came from is a fact, not a
-    /// key, so it stays quiet.
     private func restyle() {
         choose(selectedState)
         title.textColor = BarTheme.ink

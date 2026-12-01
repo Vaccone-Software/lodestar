@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The tap's callback, handed events the way the window server would, and
-/// the wheel reports the listener would file. No real tap is ever made under
-/// test: it would turn the scrolling of the person at the desk.
 final class MouseScrollTapTests: XCTestCase {
     private let ms: UInt64 = 1_000_000
     private let now: UInt64 = 50_000_000_000
@@ -47,8 +44,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertFalse(tap.isRunning)
     }
 
-    /// A ticked mouse's wheel, vouched for by its own report a millisecond
-    /// before: turned. The same wheel unticked, and another mouse's, pass.
     func testATickedMiceWheelIsTurnedAndNothingElseIs() throws {
         let tap = tap(devices: [protoarc])
         tap.hear(device: protoarc, stamp: now - ms)
@@ -63,8 +58,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertFalse(turned(none, try wheel()), "nothing ticked turns nothing")
     }
 
-    /// The trackpad's scrolls carry phases, and are never turned whatever
-    /// else the window holds.
     func testAPhasedScrollIsLeftAlone() throws {
         let tap = tap(devices: [protoarc], pids: [911])
         tap.hear(device: protoarc, stamp: now - ms)
@@ -80,7 +73,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertFalse(turned(tap, try wheel(pid: own)))
     }
 
-    /// Two wheels reported inside the window: no telling which, so none.
     func testTwoMiceInTheWindowAreNeverTurned() throws {
         let tap = tap(devices: [protoarc, lift])
         tap.hear(device: protoarc, stamp: now - 2 * ms)
@@ -97,23 +89,17 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertFalse(turned(late, try wheel()), "too new")
     }
 
-    /// A scroll with no wheel beside it and no one who posted it: not a
-    /// guess, nothing.
     func testAnUnattributedScrollIsLeftAlone() throws {
         let tap = tap(devices: [protoarc], pids: [911])
         XCTAssertFalse(turned(tap, try wheel()))
     }
 
-    /// A mouse utility's own scroll: turned when its app is ticked, by the
-    /// pid it posts from, and never when another is.
     func testAScrollAPostedByATickedAppIsTurned() throws {
         let tap = tap(pids: [911])
         XCTAssertTrue(turned(tap, try wheel(pid: 911)))
         XCTAssertFalse(turned(tap, try wheel(pid: 912)), "an app not ticked")
     }
 
-    /// An event the system has stamped nothing on, as a synthetic one has,
-    /// is read as it is: no report is near zero, so nothing vouches.
     func testAnEventWithNoStampIsNotGuessedAt() throws {
         let tap = tap(devices: [protoarc])
         tap.hear(device: protoarc, stamp: now)
@@ -121,9 +107,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertFalse(turned(tap, event))
     }
 
-    /// An app that posted a scroll is told once, by pid, and not again for
-    /// the scrolls after it, however many; the callback never grows past its
-    /// limit.
     func testAPostingAppIsNoticedOnceAndBounded() throws {
         var told = 0
         let tap = tap(noticed: { told += 1 })
@@ -138,9 +121,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertEqual(told, 16)
     }
 
-    /// A mouse is noticed when a scroll is attributed to it, not when its
-    /// wheel is merely heard: a wheel an app swallows reports and never
-    /// scrolls on its own.
     func testAMouseIsNoticedOnlyOnceAScrollIsAttributedToIt() throws {
         var told = 0
         let tap = tap(noticed: { told += 1 })
@@ -153,8 +133,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertEqual(tap.takeNoticed().devices, [], "taken")
     }
 
-    /// Every scroll stamps its source, so a page can tell when a burst has
-    /// ended; rearming forgets the source, and its next scroll is news.
     func testAnActivityStampFollowsEachScrollAndRearmMakesTheNextNews() throws {
         var told = 0
         let tap = tap(noticed: { told += 1 })
@@ -172,7 +150,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertEqual(tap.activity().devices, [:], "none named is every one")
     }
 
-    /// The callback never grows its lists: they stand at their full size.
     func testTheListsAreMadeAtTheirFullSize() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
         let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
@@ -180,7 +157,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertTrue(code.contains("attributed.reserveCapacity(Self.noticedLimit)"))
     }
 
-    /// A posted scroll, a phased one and one nothing vouches for notice no mouse.
     func testOnlyAnAttributedDeviceScrollNoticesAMouse() throws {
         let tap = tap()
         tap.hear(device: protoarc, stamp: now - ms)
@@ -190,7 +166,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertEqual(tap.takeNoticed().devices, [])
     }
 
-    /// The system turning a slow tap off is answered, and the event passes.
     func testADisabledTapIsAnsweredWithoutHoldingTheEvent() throws {
         let tap = tap()
         let event = try wheel()
@@ -200,10 +175,6 @@ final class MouseScrollTapTests: XCTestCase {
         XCTAssertEqual(dy(event), 2)
     }
 
-    /// The callback's file is the one thing every scroll on the Mac waits
-    /// on: it never asks who an app is, never logs, never touches the main
-    /// thread and never waits on a queue. The apps' pids are kept current
-    /// elsewhere.
     func testTheCallbacksFileNeverAsksLaunchServicesOrLogsOrWaits() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
         let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))

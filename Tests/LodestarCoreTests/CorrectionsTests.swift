@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What a hand's correction teaches: a mishearing respelled is learned on
-/// the first correction; a change of mind, a formatting change, or an
-/// ordinary word never is.
 final class CorrectionsTests: XCTestCase {
     private static let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("packaging")

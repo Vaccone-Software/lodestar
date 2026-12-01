@@ -1,55 +1,21 @@
 import Foundation
 
-/// One press: when it went down, how long it was held, which hand, finger
-/// and kind of key, and the circumstances an analysis will want to split
-/// on or exclude. The keycode is looked at exactly once, at the tap, to
-/// produce those, and is never stored. That keeps the key's identity out
-/// of the record, not what was typed: hand, finger and kind sort letters
-/// into eight groups with spaces at word ends, and most common words have
-/// a sequence of groups no other word shares, so text is partly
-/// recoverable from a day's rows. Which is why the record stays on the
-/// machine and any export is a consented step (DESIGN, the bouts
-/// paragraph).
 public struct KeyPress: Codable, Equatable, Sendable {
     public var down: Date
-    /// Press to release, seconds. Nil when the release was never seen —
-    /// the tap dropped it, or the press was still down when the tap
-    /// reset — which the coverage line counts rather than hides.
     public var hold: Double?
     public var hand: Keys.Hand
     public var kind: Keys.Kind
-    /// ⇧ was down. Capitals are typing; the flag lets the analyst decide.
     public var shift: Bool
-    /// ⌘, ⌃ or ⌥ was down: a chord, a different motor act from the habit.
     public var chord: Bool
-    /// Lodestar swallowed the press: it was a gesture aimed at a lens.
     public var gesture: Bool
-    /// A lens stood when the press landed.
     public var lens: Bool
-    /// The OS repeated the key while it was down; its hold is a held
-    /// key's, not a keystroke's.
     public var repeated: Bool
-    /// The press arrived under a tapped lode rather than a held one: a
-    /// gesture the thumb did not co-contract for. Kept so the trade the
-    /// tap makes can be read from the record rather than argued.
     public var armed: Bool
-    /// The event's keyboard-type code — a layout class, not a device.
     public var keyboardType: Int
-    /// Which digit the position belongs to under touch typing — the unit
-    /// a layout is changed in, one step finer than the hand.
     public var finger: Keys.Finger
-    /// For a key: the modifiers that were down when it was struck. For a
-    /// modifier's own record (`kind == .modifier`): which modifier it is.
     public var modifiers: Keys.Modifiers
-    /// For a modifier's record: how many keys were struck while it was
-    /// held — the chord's size. Zero for anything else.
     public var struck: Int
-    /// Which attached keyboard sent it, as a one-based index into the
-    /// roster the day file's header names; zero when the roster could
-    /// not say (two candidates, or none).
     public var keyboard: Int
-    /// The lid was closed: the built-in keyboard could not have been the
-    /// one, and the posture is a desk's.
     public var lid: Bool
 
     public init(down: Date, hold: Double?, hand: Keys.Hand, kind: Keys.Kind,
@@ -75,25 +41,17 @@ public struct KeyPress: Codable, Equatable, Sendable {
         self.lid = lid
     }
 
-    /// The typing habit, as the hold-time literature measures it:
-    /// characters and the space bar, no chords, no gestures, no repeats.
     public var isTyping: Bool { kind.isTyping && !chord && !gesture && !repeated }
 }
 
 extension Keys {
-    /// Which hand a physical position belongs to under touch typing. The
-    /// keycodes are positions, so this survives Dvorak and Colemak; a
-    /// split keyboard sends the same positions.
     public enum Hand: UInt8, Codable, CaseIterable, Sendable {
         case other = 0
         case left = 1
         case right = 2
-        /// The space bar.
         case thumb = 3
     }
 
-    /// What kind of key a position is: enough to include or exclude a
-    /// class, never enough to name a key.
     public enum Kind: UInt8, Codable, CaseIterable, Sendable {
         case other = 0
         case letter = 1
@@ -107,9 +65,6 @@ extension Keys {
         case navigation = 9
         case function = 10
         case keypad = 11
-        /// A modifier's own press — ⌘ ⇧ ⌥ ⌃ fn — recorded as a press in
-        /// its own right, because a modifier held through a chord is the
-        /// sustained load the letters' records cannot show.
         case modifier = 12
 
         public var isTyping: Bool {
@@ -120,13 +75,6 @@ extension Keys {
         }
     }
 
-    /// The digit a position is struck with under touch typing. A
-    /// convention, stated once: the home-row columns as every typing
-    /// course teaches them, the space bar to the thumb, the bottom-row
-    /// modifiers to the digit that reaches them on a Mac keyboard —
-    /// ⌃ and ⇧ to the pinky, ⌥ to the ring finger, ⌘ to the thumb.
-    /// Positions the convention does not cover (arrows, function keys)
-    /// stay unknown rather than guessed.
     public enum Finger: UInt8, Codable, CaseIterable, Sendable {
         case unknown = 0
         case thumb = 1
@@ -136,8 +84,6 @@ extension Keys {
         case pinky = 5
     }
 
-    /// The modifier keys, as a set: which were down when a key was
-    /// struck, or which one a modifier's own record is.
     public struct Modifiers: OptionSet, Codable, Equatable, Hashable, Sendable {
         public let rawValue: UInt8
         public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -146,7 +92,6 @@ extension Keys {
         public static let option = Modifiers(rawValue: 4)
         public static let control = Modifiers(rawValue: 8)
         public static let fn = Modifiers(rawValue: 16)
-        /// The three that make a chord — everything but shift and fn.
         public static let chording: Modifiers = [.command, .option, .control]
     }
 
@@ -158,7 +103,6 @@ extension Keys {
         63: .fn,
     ]
 
-    /// The modifier a keycode is, or nil for a key that is not one.
     public static func modifier(for keycode: Int64) -> Modifiers? { modifierKeys[keycode] }
 
     static let pinkyLeft: Set<Int64> = [50, 18, 12, 0, 6, 48, 53, 56, 59, 63]
@@ -233,10 +177,6 @@ extension Keys {
     }
 }
 
-/// This installation's name for itself: a random identifier written once
-/// and kept, so records made here can be told from records made
-/// elsewhere when a person's data is ever joined with anything. It names
-/// the install, not the person, and nothing derives from it.
 public enum Install {
     public static let file = "install-id"
 

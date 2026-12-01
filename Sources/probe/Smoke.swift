@@ -2,16 +2,6 @@ import CoreGraphics
 import Foundation
 import Synchronization
 
-/// The hand's acts, posted where nothing answers them, timed through the
-/// real taps of whatever Lodestar is running.
-///
-/// A pointer move to where the pointer already is, a scroll of nothing, a
-/// press of mouse button 20 (no app acts on it), and F20, a key almost
-/// nothing binds. Each passes through Lodestar's key and mouse taps on its
-/// way to a listening tap appended after them, which times it. A frozen or
-/// wedged tap shows as events that never arrive, or arrive late. Posted
-/// events carry this process's pid, so Lodestar counts none of them as a
-/// hand: the health instrument's per-press path is not exercised here.
 func runSmoke(_ args: inout [String]) {
     var seconds = 6.0
     var ceilingMs = 250.0
@@ -95,8 +85,6 @@ func runSmoke(_ args: inout [String]) {
 
     let (seen, sent, lost) = meter.counts.withLock { ($0.seen, $0.sent, $0.posted.count) }
     if lost > 0 {
-        // When the lost ones were posted, from the start: a stretch says a
-        // tap was down for it, a scatter says events are being dropped.
         let first = meter.counts.withLock { $0.posted.values.map(\.0).min() ?? 0 }
         let offsets = meter.counts.withLock { $0.posted.values.map { Double($0.0 - first) / 1e9 } }.sorted()
         print(String(format: "smoke: lost events posted between +%.2fs and +%.2fs of the first lost",

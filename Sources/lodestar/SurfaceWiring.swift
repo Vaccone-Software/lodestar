@@ -1,52 +1,17 @@
 import AppKit
 import LodestarCore
 
-/// One voice on the lode-lode floor: a surface that may take the assent
-/// gesture, or the dismissal, before the coach is asked. Each answer says
-/// whether the gesture was taken.
 struct Voice {
     let assent: () -> Bool
     let dismiss: () -> Bool
 }
 
-/// The seam between the engine, the glass, and the coach — wired in one
-/// place, and the place has a harness on it.
-///
-/// This used to be a run of closures in the app delegate, which is where
-/// the coach's first real bug lived: "who has the panel" was decided in
-/// the untested part of the app, and one effect fell off the list. The
-/// rule now is that everything these three objects say to each other is
-/// said here. The app calls it once at launch; the scenario tests call it
-/// for a stage of fakes — so what the tests drive is the wiring that
-/// ships, not a transcription of it.
 enum SurfaceWiring {
-    /// `voices` are asked in order and the coach last, because every voice
-    /// shares the lode-lode grammar and an assent can only ever mean one
-    /// thing.
     static func wire(engine: HotkeyEngine, hud: HUD, coach: CoachController,
                      voices: [Voice], clock: Clock = .live) {
         coach.engineQuiet = { [weak engine] in engine?.isQuiet ?? false }
         coach.showChip = { [weak hud, weak coach] chip in
-            // The keycap names the gesture the way the scroll guide's
-            // "G G" does: two lodes, tapped. A blank cap read as a row
-            // with no way in.
-            //
-            // Both rows carry the action the keys carry, so the chip can be
-            // answered with the mouse when the gesture is inconvenient or
-            // when a hand is already on it. The dismissal has a row of its
-            // own rather than living only in the footer's prose: a way out
-            // that cannot be clicked is not a way out for anyone reaching
-            // for the pointer.
-            // The offer is the title; the two answers are named as the
-            // verbs they are. The footer says why, and what accepting
-            // does, and nothing about the chip's own life.
-            // Lodestar speaking: the offer as a sentence in the voice, the
-            // address and the measurements beneath it in the interface's
-            // face, and the two answers as key rows.
-            // A keymap is drawn as keys; an offer with no keymap keeps its
-            // address as words in the measurements line.
             let keymap = Coach.Keymap.parse(chip.headline)
-            // An offer with an address is a row you take: the compact card.
             if let keymap, let hud {
                 let apps = keymap.target.components(separatedBy: " + ")
                 hud.showCoach(CoachCard.Offer(
@@ -71,8 +36,6 @@ enum SurfaceWiring {
                 ],
                 owner: .coach)
         }
-        // A decline is answered in the voice too, briefly, and then the
-        // glass is clear: the offer sleeps a season.
         coach.note = { [weak hud] sentence in
             hud?.showVoice(sentence: sentence, detail: nil, rows: [], owner: .flash,
                            seconds: Readability.flashSeconds(for: sentence))
@@ -85,8 +48,6 @@ enum SurfaceWiring {
             return clock.now().timeIntervalSince(engine.lastHumanInputAt)
         }
         coach.flash = { [weak hud] text in hud?.flash(text) }
-        // A flash steals the glass without going through the engine's
-        // surface claim; the chip must not outlive its own pixels.
         hud.onTakeover = { [weak coach] in coach?.surfaceClaimed() }
         engine.onSurfaceClaimed = { [weak coach] in coach?.surfaceClaimed() }
         engine.onLodeDoubleTap = { [weak coach] in
@@ -99,18 +60,7 @@ enum SurfaceWiring {
         }
     }
 
-    /// The two editors — the one over every app and the one inside the
-    /// draft — joined to the engine that letters their marks, the draft
-    /// whose text one of them reads, and the config a kept name is
-    /// written to.
-    ///
-    /// `learn` writes the config and reloads it, and a reload sets the
-    /// engine's config. A keep arrives inside the engine's own keystroke
-    /// (route → core.keyDown → the lens → dismiss), with the engine's core
-    /// mid-mutation, so a synchronous write reached into that core again
-    /// and Swift's exclusivity check aborted the app (0.39.1, 2026-09-28).
-    /// The word is written on the next turn of the main loop instead: the
-    /// flash that confirms it comes a beat later and nothing else changes.
+    // Write on the next main-loop turn: a write inside the engine keystroke trips Swift exclusivity enforcement.
     static func wireEditors(engine: HotkeyEngine, draft: DraftController, app: EditorController,
                             inDraft: DraftEditor, learn: @escaping (String) -> Void) {
         let learnAfterTheKey: (String) -> Void = { word in DispatchQueue.main.async { learn(word) } }

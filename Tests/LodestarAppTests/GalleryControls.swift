@@ -3,7 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The controls that are keys and switches, each in every state, on a pane.
 enum GalleryControls {
     private static func column(in root: NSView, inset: CGFloat = 24) -> NSStackView {
         let column = NSStackView()
@@ -19,7 +18,6 @@ enum GalleryControls {
         return column
     }
 
-    /// A caption over a row of things, each over its own caption.
     private static func labelled(_ title: String, _ items: [(String, NSView)]) -> NSView {
         let row = NSStackView()
         row.orientation = .horizontal
@@ -79,10 +77,6 @@ enum GalleryControls {
         return (window, [window] + made)
     }
 
-    /// A choice menu open: the rows are the Settings popup's own, the
-    /// current one carrying a dot and the one the pointer is on the slab. The
-    /// pane is sized from its rows (a margin, the lines, a margin), never a
-    /// height of its own: a fixed one ended a row early or stood one over.
     static func openMenu(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         var made: [AnyObject] = []
         let titles = ["Apple speech", "Parakeet", "Qwen3 ASR", "Off"]
@@ -101,9 +95,7 @@ enum GalleryControls {
             root.addSubview(menu)
             for (index, item) in popup.itemArray.enumerated() {
                 let row = ChoiceMenuItemView(item: item, current: index == 1, width: 244, popup: popup)
-                // The pointer is on the third row, which is the slab.
                 row.highlighted = index == 2
-                // A menu item's view has a frame, not constraints: the stack is told its size.
                 row.translatesAutoresizingMaskIntoConstraints = false
                 row.widthAnchor.constraint(equalToConstant: 244).isActive = true
                 row.heightAnchor.constraint(equalToConstant: ChoiceMenuItemView.height).isActive = true
@@ -118,13 +110,10 @@ enum GalleryControls {
         return (window, [window] + made)
     }
 
-    /// The lens's and the clicks' marks, and the keys of a guide.
     static func hints(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         var made: [AnyObject] = []
         let window = GalleryHost.pane(size: NSSize(width: 640, height: 250), look: look) { root in
             let column = column(in: root)
-            // A mark is built by hand, without layout: it stands in a holder
-            // of its own size, with room for its shadow, so a stack can place it.
             func shown(_ view: NSView) -> NSView {
                 made.append(view)
                 let holder = NSView(frame: .zero)

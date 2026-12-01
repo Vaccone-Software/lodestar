@@ -3,10 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The view is read once at launch, off to one side of the event tap: what is
-/// recorded before that read, and what a save does before it, must not cost
-/// the history the file holds. Every store here lives in a directory of its
-/// own, under a vault over an in-memory custody: no keychain, no real data.
 final class ObservationViewLoadTests: XCTestCase {
     private var directory: URL!
     private var file: URL { directory.appendingPathComponent("observations.json") }
@@ -26,7 +22,6 @@ final class ObservationViewLoadTests: XCTestCase {
         store.observations.addresses[letter]?.completions ?? 0
     }
 
-    /// A previous run: `g` completed twice, saved.
     private func history(vault: Vault) -> ObservationStore {
         let first = ObservationStore(file: file, vault: vault)
         first.chainCompleted(["g"], gaps: [0.2], peeked: false, at: day)
@@ -35,15 +30,11 @@ final class ObservationViewLoadTests: XCTestCase {
         return first
     }
 
-    // MARK: A save before the view is read
-
     func testASaveBeforeTheViewIsReadDoesNotReplaceTheHistory() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         _ = history(vault: vault)
         let sealed = try Data(contentsOf: file)
 
-        // The next launch: a chain lands, and the save (the coalesced one
-        // five seconds on, or shutdown's) runs before the load has read.
         let second = ObservationStore(file: file, vault: vault)
         second.expectLoad()
         second.chainCompleted(["h"], gaps: [0.2], peeked: false, at: day.addingTimeInterval(10))
@@ -63,7 +54,6 @@ final class ObservationViewLoadTests: XCTestCase {
         let second = ObservationStore(file: file, vault: vault)
         second.expectLoad()
         second.chainCompleted(["h"], gaps: [0.2], peeked: false, at: day.addingTimeInterval(10))
-        // The real timer: saveSoon's five seconds, on the main queue.
         let deadline = Date().addingTimeInterval(6)
         while Date() < deadline, (try? Data(contentsOf: file)) == sealed {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -78,7 +68,6 @@ final class ObservationViewLoadTests: XCTestCase {
     func testAStoreWhoseLogbookWasClearedAtLaunchStillSaves() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         _ = history(vault: vault)
-        // main.swift clears the logbook on request and then never loads.
         let second = ObservationStore(file: file, vault: vault)
         second.clearLogbook()
         second.chainCompleted(["h"], gaps: [0.2], peeked: false, at: day.addingTimeInterval(10))
@@ -89,8 +78,6 @@ final class ObservationViewLoadTests: XCTestCase {
         XCTAssertEqual(completions(third, "g"), 0, "the cleared history stays cleared")
         XCTAssertEqual(completions(third, "h"), 1, "a store that will never load saves")
     }
-
-    // MARK: Events recorded before the view is read
 
     func testEventsRecordedBeforeTheLoadAreInTheViewAfterIt() {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
@@ -134,8 +121,6 @@ final class ObservationViewLoadTests: XCTestCase {
         XCTAssertEqual(completions(second, "g"), 2)
         XCTAssertEqual(completions(second, "h"), 1, "recorded before the load that found the key away")
     }
-
-    // MARK: What the rule must not cost
 
     func testAClearWhileTheViewIsUnreadLeavesNothingBlockedAndNothingBack() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
@@ -231,9 +216,6 @@ final class ObservationViewLoadTests: XCTestCase {
         let second = ObservationStore(file: file, vault: vault)
         second.expectLoad()
         second.chainCompleted(["h"], gaps: [0.2], peeked: false, at: day.addingTimeInterval(10))
-        // A load slower than the save's five seconds, the case that matters:
-        // the save the event asked for comes due and is refused, so nothing
-        // is pending when the read arrives, and the read has to ask again.
         RunLoop.current.run(until: Date().addingTimeInterval(5.5))
         XCTAssertEqual(try Data(contentsOf: file), sealed, "the save came due while the view was unread")
         second.load()

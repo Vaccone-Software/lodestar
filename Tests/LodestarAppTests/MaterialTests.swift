@@ -3,18 +3,9 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/04-material.md. The values of the pane live in `PaneTests`; this
-/// holds the rules: nothing is glass and nothing lets the desktop through,
-/// every pressable thing stands on a side, every well has none, every flat
-/// thing neither, and pressing gives a side up to a point.
 final class MaterialTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
-    // MARK: - Opaque (rule 1)
-
-    /// What names the glass, a visual effect or vibrancy, or a transparency
-    /// setting to honour: none of it is in what ships. A debug preview, which
-    /// stages a scene for the eye and is compiled out of a release build, may.
     private static let glassPatterns: [(String, String)] = [
         ("a glass type", #"NSGlassEffect\w*|TonedGlass"#),
         ("a visual effect", #"NSVisualEffect\w*|\.blendingMode|\.material\s*="#),
@@ -56,17 +47,11 @@ final class MaterialTests: XCTestCase {
         }
     }
 
-    /// A file that is wholly a debug harness.
     static func isDebugOnly(_ text: String) -> Bool {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
         return lines.first == "#if DEBUG" && lines.last == "#endif"
     }
 
-    /// A window is clear only to leave room for its pane's shadow and to
-    /// curve its corners: whatever makes one not opaque hosts its pane on
-    /// `SoftShadow`, which draws the shadow in that margin, or is a mark
-    /// laid over another app's window: the editor's keys, and the focus
-    /// outline's line round the window the keys go to. Neither is a pane.
     func testAClearWindowIsOnlyTheMarginOfAnOpaquePane() throws {
         let notPanes: Set<String> = ["EditorMarks.swift", "FocusOutlineSurface.swift", "Ceramic.swift"]
         var found: [String] = []
@@ -79,7 +64,6 @@ final class MaterialTests: XCTestCase {
         XCTAssertEqual(found, [], "a clear window hosts an opaque pane on SoftShadow, or it is no surface")
     }
 
-    /// The step every pane, face and well is made of is opaque, in both looks.
     func testEveryFillOfTheMaterialIsOpaque() throws {
         let fills: [(String, NSColor)] = [("pane", BarTheme.paneFill), ("face", BarTheme.faceFill),
                                           ("side", BarTheme.sideFill), ("well", BarTheme.wellFill)]
@@ -93,8 +77,6 @@ final class MaterialTests: XCTestCase {
         }
     }
 
-    /// A panel from the gallery: every point inside the pane, clear of its
-    /// corners, is opaque, so nothing of the desktop shows through the ceramic.
     func testNoPanelLetsTheDesktopThrough() throws {
         var checked = 0
         for picture in GallerySweep.pictures(where: { $0.surface != "foundation" }) {
@@ -103,7 +85,6 @@ final class MaterialTests: XCTestCase {
             let pane = host.bounds.insetBy(dx: SoftShadow.margin, dy: SoftShadow.margin)
                 .insetBy(dx: BarTheme.surfaceRadius, dy: BarTheme.surfaceRadius)
             guard pane.width > 0, pane.height > 0 else { continue }
-            // Only the pane is drawn, and without the keys: the rule reads its opacity, not its shadow or a caret.
             let height = host.bounds.height
             let region = GalleryRegion.render(
                 host, covering: [NSRect(x: pane.minX, y: height - pane.maxY, width: pane.width, height: pane.height)],
@@ -125,13 +106,6 @@ final class MaterialTests: XCTestCase {
         XCTAssertGreaterThan(checked, 20, "the panels of the gallery were looked at")
     }
 
-    // MARK: - Thickness over shadow, no gradients, no glows (rules 4 and 5)
-
-    /// Pressability is a side, never a shadow: a shadow falls only from a
-    /// floating pane, cast through Material.swift. A content picture and a
-    /// file's sheet keep the shadows of content; the app's own artwork has
-    /// its own; a cameo carries its shadow in the picture, so the theme
-    /// casts none.
     func testOnlyThePanesAndContentCastAShadow() throws {
         let casters: Set<String> = ["Material.swift", "ClipboardStrip.swift", "AppIconArt.swift"]
         var found: [String] = []
@@ -146,9 +120,6 @@ final class MaterialTests: XCTestCase {
         XCTAssertEqual(found, [], "a pane casts its shadow through PaneShadow; a key has a side, not a shadow")
     }
 
-    /// The one gradient that remains is the Settings scroll's foot, a mask
-    /// whose alpha alone is read. Nothing else in chrome is shaded, and no
-    /// glow stands behind the overview's mark.
     func testNoChromeIsShadedByAGradientButTheScrollFootsMask() throws {
         let settings = DesignDriftTests.code(try String(
             contentsOf: DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift"), encoding: .utf8))
@@ -165,15 +136,11 @@ final class MaterialTests: XCTestCase {
         }
     }
 
-    // MARK: - Depth by role (rule 3)
-
     private func walk(_ view: NSView, _ visit: (NSView) -> Void) {
         visit(view)
         for sub in view.subviews { walk(sub, visit) }
     }
 
-    /// Every pressable thing stands on a side, every well has none, every flat
-    /// thing neither, across every surface of the gallery in both looks.
     func testDepthFollowsRoleOnEveryGallerySurface() throws {
         var counts = ["keys": 0, "quiet keys": 0, "buttons": 0, "popups": 0, "switches": 0, "rows": 0, "cards": 0,
                       "wells": 0, "chips": 0, "tiles": 0]
@@ -197,9 +164,6 @@ final class MaterialTests: XCTestCase {
                     case (.sinks, .sinks), (.flat, .flat):
                         if depth.drawnSide != 0 { wrong.append("\(name): a \(kind) has a side of \(depth.drawnSide)") }
                     case (.outlined, .outlined(let side)):
-                        // A quiet key is not pressable, so it does not stand up, but it is
-                        // the shape of a key that does: its side is drawn in full, in the
-                        // hairline's tone (the key tests hold the tone).
                         if abs(depth.drawnSide - side) > 0.01 { wrong.append("\(name): a \(kind) draws \(depth.drawnSide) of \(side)") }
                         if side < Ceramic.Side.control - 0.01 || side > Ceramic.Side.large + 0.01 {
                             wrong.append("\(name): a \(kind) shows a side of \(side)")
@@ -246,15 +210,11 @@ final class MaterialTests: XCTestCase {
         XCTAssertGreaterThan(counts["rows"] ?? 0, 10)
     }
 
-    /// A pressable thing that is not drawn through a type that says its
-    /// depth would escape the test above: every system control a surface
-    /// builds is one of Lodestar's.
     func testEveryPressableControlOfTheGalleryDeclaresItsDepth() throws {
         var undeclared: [String] = []
         for picture in GallerySweep.pictures() {
             let shot = picture.shot, look = picture.look, root = picture.root
             walk(root) { view in
-                // A borderless link or a hit-target button over a tile is not a drawn thing.
                 guard let button = view as? NSButton, !(view is HandButton), !(view is CeramicDepth),
                       !button.isHidden, button.title != "" || button.image != nil else { return }
                 undeclared.append("\(shot.name(in: look)): \(type(of: button))")
@@ -262,8 +222,6 @@ final class MaterialTests: XCTestCase {
         }
         GallerySweep.expectNone(undeclared, "a button is a RoomButton, a key, a popup or a switch")
     }
-
-    // MARK: - Pressing (the side's rule)
 
     func testPressingCollapsesAKeysSideToAPointAndTheFaceFollowsItDown() {
         GalleryLook.day.apply()
@@ -309,10 +267,6 @@ final class MaterialTests: XCTestCase {
         XCTAssertEqual(Ceramic.Side.row, 4, "4 at a row's size")
     }
 
-    /// A quiet key cannot be pressed, so it does not stand up (material,
-    /// rule 3): its face has no fill and its side is not the side colour. It
-    /// is still the shape of the key beside it, so the depth sweep calls it
-    /// `outlined`: a side of the key's own height, drawn in the hairline's tone.
     func testAQuietKeyIsAKeyLeftUnfilledAndNotOneThatStandsUp() {
         GalleryLook.day.apply()
         let key = Key("a")

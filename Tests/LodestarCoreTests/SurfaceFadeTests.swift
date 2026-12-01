@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The guide's fade, generalized: a bar's footer waits longer as the bar
-/// is used, comes straight back on a stumble, and forfeits its wait with
-/// disuse — keyed by the verb the observation layer already counts.
 final class SurfaceFadeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 

@@ -3,9 +3,6 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// The question in words has a deadline: a model that never answers leaves
-/// the rows the words matched, and never "Reading the question" for ever. The
-/// clock is the test's own.
 final class SettingsAskTests: XCTestCase {
     private struct Refused: Error {}
 
@@ -13,7 +10,6 @@ final class SettingsAskTests: XCTestCase {
         let clock = TestClock()
         let asking = Task {
             await SettingsAsk.bounded(clock: clock.erased) {
-                // As the session does: it waits, and returns when cancelled.
                 try await Task.sleep(for: .seconds(3600))
                 return "Scroll speed"
             }

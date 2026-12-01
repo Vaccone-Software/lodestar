@@ -2,14 +2,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The guard that fails a test for leaving a static changed (Overrides.swift):
-/// that it is installed whichever class runs, that it names what leaked and
-/// puts it back, and that the statics it cannot watch are only ever set
-/// through an override.
 final class LeakGuardTests: XCTestCase {
-    /// Installed by a constructor when the bundle loads, so a run of this one
-    /// class (`xctest -XCTest LodestarAppTests.LeakGuardTests`) has it as a
-    /// full run does.
     func testTheGuardIsInstalledWhicheverClassRuns() {
         XCTAssertTrue(LeakGuard.installed)
     }
@@ -32,14 +25,10 @@ final class LeakGuardTests: XCTestCase {
     func testAStaticSetByTheTestIsPutBackAtItsEnd() {
         setOverride(\ActivePolicy.Type.frameOverride, to: Stage.screen)
         XCTAssertEqual(ActivePolicy.frameOverride, Stage.screen)
-        // The teardown block is last in, first out: two overrides of one
-        // static end on what it held before either.
         setOverride(\ActivePolicy.Type.frameOverride, to: NSRect(x: 5, y: 5, width: 5, height: 5))
         XCTAssertEqual(ActivePolicy.frameOverride, NSRect(x: 5, y: 5, width: 5, height: 5))
     }
 
-    /// A closure cannot be compared, so it is read: what it answers, or that
-    /// it is set at all.
     func testAClosureIsComparedByWhatItAnswers() {
         let moved = LeakGuard.leaks { Accessibility.reduceMotion = { true } }
         XCTAssertEqual(moved.count, 1)
@@ -49,13 +38,9 @@ final class LeakGuardTests: XCTestCase {
 
         XCTAssertEqual(LeakGuard.leaks { Log.listener = { _ in } }.first?.hasPrefix("Log.listener was none"), true)
         XCTAssertNil(Log.listener)
-        // A different closure that answers the same is the same setting: the
-        // tests put the accent back with their own copy of its default.
         XCTAssertEqual(LeakGuard.leaks { BarTheme.accentColor = { BarTheme.internationalOrange } }, [])
     }
 
-    /// The word lists are installed when the bundle loads, so no test is the
-    /// first to need them, and a test that changes one has leaked it.
     func testTheWordListsAreInstalledBeforeAnyTestAndAreWatchedLikeAnyOther() throws {
         let installed = try XCTUnwrap(CommonWords.frequentListURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: installed.path), installed.path)
@@ -65,9 +50,6 @@ final class LeakGuardTests: XCTestCase {
         XCTAssertEqual(CommonWords.frequentListURL, installed, "put back")
     }
 
-    /// A closure (or a clock) answers nothing a test could read off it, so
-    /// these are not watched at run time. The stage sets and restores the pointer's; the
-    /// rest are set through `setOverride`, which puts them back.
     func testNoTestAssignsAStaticTheGuardCannotWatchExceptThroughAnOverride() throws {
         let unwatched = ["Pointer.post", "Sounds.play", "FileSense.thumbnailer", "FileSense.dataless", "FileSense.clock",
                         "Players.send", "Players.clock"]

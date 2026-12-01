@@ -6,38 +6,6 @@ import Synchronization
 import LodestarEars
 import LodestarMLX
 
-/// Dictation, measured the way the draft does it.
-///
-///   probe dictation transcribe --manifest m.json --out runs.jsonl [--root dir] [--ids a,b]
-///       Each item's audio through SpeechTranscriber with the draft's own
-///       settings (volatile + fast results, word times and confidence),
-///       fed as fast as it goes (finals are the same as at real time,
-///       measured on 175 items). One JSON line per item: its results.
-///
-///   probe dictation settle --runs runs.jsonl --out hyps.json [--words names.txt] [--raw]
-///       The results through the draft's own pipeline (`Draft.Settler`):
-///       names by sound, seams, fillers, corrections, casing. `--raw`
-///       joins finals as they came, for a baseline. Score with
-///       scripts/dictation-eval/score.py.
-///
-///   probe dictation ear --engine name --model dir --manifest m.json --out runs.jsonl [--context names.txt] [--root dir]
-///       Each item through a settling ear (`EarFactory`), one result per
-///       item with its words, in the same JSON lines `settle` reads, plus
-///       the time each took after its audio ended.
-///
-///   probe dictation stream --model dir --manifest m.json --out runs.jsonl [--root dir]
-///       Each item through the Nemotron stream (`NemotronStream`, `--model`
-///       the 560 ms variant's folder), fed 80 ms at a time as a microphone
-///       gives it. One JSON line per item: after every feed, the audio time
-///       it ends at, the milliseconds it took and the text so far
-///       (`steps`), then one final with its words, as `settle` reads.
-///
-///   probe dictation record --out dir [--corpus utterances.json] [--from n01]
-///       Reads the test sentences to you one at a time and records each
-///       (16 kHz mono WAV), writing a manifest the scorer reads.
-///
-/// `--words` is one term per line; `Term = sounds like` gives a
-/// pronunciation when the spelling is no guide ("Xonar = Zonar").
 func runDictation(_ args: inout [String]) {
     guard let sub = args.first else { dictationUsage(); exit(64) }
     args.removeFirst()
@@ -60,8 +28,6 @@ func runDictation(_ args: inout [String]) {
     case "stream": dictationStream(options)
     case "draft": dictationDraft(options)
     case "phones":
-        // probe dictation phones "super base" Supabase …: each phrase's
-        // phones, and every phrase's distance to the first.
         let pronouncer = probePronouncer()
         CommonWords.frequentListURL = repoRoot.appendingPathComponent("packaging/common-words.txt")
         let phrases = args.filter { !$0.hasPrefix("--") }
@@ -88,7 +54,6 @@ private func dictationUsage() {
 private let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-/// The draft's pronouncer, from the dictionary the app ships.
 func probePronouncer() -> Pronouncer {
     let path = repoRoot.appendingPathComponent("packaging/cmudict.dict").path
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
@@ -107,8 +72,6 @@ func loadTerms(_ path: String?) -> [NameMatcher.Term] {
     }
 }
 
-// MARK: - Settle
-
 private func dictationSettle(_ options: [String: String], raw: Bool) {
     guard let runs = options["runs"], let out = options["out"] else { dictationUsage(); exit(64) }
     let terms = loadTerms(options["words"])
@@ -118,8 +81,6 @@ private func dictationSettle(_ options: [String: String], raw: Bool) {
     let matcher = terms.isEmpty ? nil : NameMatcher(terms: terms, pronouncer: pronouncer,
                                                     isCommon: { CommonWords.isCommon($0) },
                                                     isFrequent: { CommonWords.isFrequent($0) })
-    // --repo: the repository's names, as the draft reads them for a
-    // terminal or an editor in front.
     let codeNames = options["repo"].map { path -> CodeNames.Index in
         let names = CodeNames.gather(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
         return CodeNames.Index(names: names, pronouncer: pronouncer)
@@ -174,8 +135,6 @@ private func dictationSettle(_ options: [String: String], raw: Bool) {
     print("settle: \(hyps.count) items -> \(out)  \(totals.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
 }
 
-/// The results file the probe is run to make: written, or the probe says why
-/// not and stops, since a run whose results were lost has produced nothing.
 private func writeResults(_ hyps: [String: String], to out: String, doing: String) {
     do {
         let data = try JSONSerialization.data(withJSONObject: hyps, options: [.prettyPrinted, .sortedKeys])
@@ -198,8 +157,6 @@ private func heard(_ event: [String: Any]) -> Heard {
     }
     return Heard(text, words: words)
 }
-
-// MARK: - Transcribe
 
 private final class Box<T>: Sendable {
     let value: Mutex<T>
@@ -244,8 +201,6 @@ private func dictationTranscribe(_ options: [String: String]) {
     done.wait()
 }
 
-/// One file through the draft's own transcriber settings, results as the
-/// probe's JSON: text, final or not, and per-word times and confidence.
 @available(macOS 26, *)
 private func transcribe(_ url: URL) async throws -> [[String: Any]] {
     guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
@@ -282,9 +237,6 @@ private func transcribe(_ url: URL) async throws -> [[String: Any]] {
     return events.value.withLock { $0 }
 }
 
-// MARK: - Ear
-
-/// A WAV file as 16 kHz mono floats, the ears' input.
 func samples16k(_ url: URL) throws -> [Float] {
     let file = try AVAudioFile(forReading: url)
     let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -310,9 +262,6 @@ func samples16k(_ url: URL) throws -> [Float] {
     return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
 }
 
-/// This process's physical footprint now and at its peak, in MB: what
-/// Activity Monitor calls Memory. Weights the Neural Engine holds are not
-/// charged to it.
 private func footprintMB() -> (now: Int, peak: Int) { MemoryReport.ownFootprintMB() }
 
 private func dictationEar(_ options: [String: String]) {
@@ -371,8 +320,6 @@ private func dictationEar(_ options: [String: String]) {
     done.wait()
 }
 
-// MARK: - Stream
-
 private func dictationStream(_ options: [String: String]) {
     guard let model = options["model"], let manifestPath = options["manifest"], let out = options["out"] else {
         dictationUsage(); exit(64)
@@ -383,7 +330,6 @@ private func dictationStream(_ options: [String: String]) {
           let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let items = manifest["items"] as? [[String: Any]] else { print("stream: bad manifest"); exit(66) }
     let stream = NemotronStream(folder: URL(fileURLWithPath: (model as NSString).expandingTildeInPath))
-    // 80 ms, as the microphone tap gives it.
     let feed = 1280
     let done = DispatchSemaphore(value: 0)
     Task {
@@ -450,14 +396,6 @@ private func dictationStream(_ options: [String: String]) {
     done.wait()
 }
 
-// MARK: - The whole draft
-
-/// The draft as the app runs it, replayed: each live final lands through
-/// the settler, then the ear hears its stretch of audio again and the
-/// re-settled words replace it, as `DraftController.earHeard` does.
-///
-///   probe dictation draft --runs apple_runs.jsonl --manifest m.json --engine parakeet-v2 --model dir
-///       --out hyps.json [--words names.txt] [--repo dir] [--root dir]
 private func dictationDraft(_ options: [String: String]) {
     guard let runs = options["runs"], let manifestPath = options["manifest"], let out = options["out"],
           let engine = options["engine"], let model = options["model"] else { dictationUsage(); exit(64) }
@@ -503,8 +441,6 @@ private func dictationDraft(_ options: [String: String]) {
             settler.codeNames = codeNames
             var buffer = ""
             var lastStart = 0
-            // The run: everything said since the hand last moved (in a
-            // replay, the whole item), heard again as one.
             var runOffset: Int?
             var runTime: Double?
             let wholeRun = options["run"] != nil
@@ -574,8 +510,6 @@ private func dictationDraft(_ options: [String: String]) {
           + "ear p50 \(Int(p50 * 1000)) ms p90 \(Int(p90 * 1000)) ms -> \(out)")
 }
 
-// MARK: - Record
-
 private func dictationRecord(_ options: [String: String]) {
     guard let outDir = options["out"] else { dictationUsage(); exit(64) }
     let corpusPath = options["corpus"]
@@ -636,8 +570,6 @@ private func dictationRecord(_ options: [String: String]) {
         print("  saved \(String(format: "%.1f", seconds)) s")
         var item = utterance
         item.removeValue(forKey: "tts_text")
-        // Where the pauses fall, by the word they follow, as the scorer
-        // counts them: the words of the sentence before each {pNNNN}.
         var pauses: [[String: Any]] = []
         let marker = try! NSRegularExpression(pattern: #"\{p(\d+)\}"#)
         let ns = source as NSString

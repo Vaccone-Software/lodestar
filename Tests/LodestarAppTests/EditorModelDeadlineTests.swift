@@ -4,8 +4,6 @@ import Testing
 import XCTest
 @testable import lodestar
 
-/// The editor's model is given a deadline and is not waited on past it.
-/// The clock is virtual, so the deadline passes without a real wait.
 final class EditorModelDeadlineTests: XCTestCase {
     func testAnAnswerInsideTheDeadlineIsReturnedAndLeavesNoTimer() async {
         let clock = TestClock()

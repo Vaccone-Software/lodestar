@@ -4,26 +4,6 @@ import StoicSealed
 import StoicStore
 import StoicTime
 
-/// The clipboard history on disk, sealed: the index journal, the blobs and
-/// thumbnails beside it, the state of the key, the migration of an older
-/// history in, compaction (which is what makes a deletion real) and the clear.
-///
-/// **One thread at a time.** The store that owns this calls it from its io
-/// queue only; blob and thumbnail reads (`files`) are the exception and are
-/// pure functions of a path and a key, so any thread may make them.
-///
-/// ## Key states (`Vault.RingName.clipboard`)
-///
-/// - ring present: normal;
-/// - custody **unavailable** (locked keychain, a refused prompt): the history is
-///   *paused for this launch* (`OpenResult.unavailable`): nothing is read,
-///   written, deleted or migrated, and `Vault.Ring.retry()` asks again when the
-///   screen unlocks. A key that cannot be asked for is not a key that is gone;
-/// - ring **missing** and sealed data exists: the history cannot be read.
-///   `v2/` moves to `clipboard-unreadable-YYYY-MM-DD/` (inside the clipboard
-///   folder; never deleted), a new ring is made and the history starts fresh,
-///   and `Opened.movedAside` says so once;
-/// - ring missing and nothing sealed: the ring is made.
 // stoic:allow(unchecked-sendable): the journal and its counters (`journal`, `snapshotBytes`, `recordsSinceSnapshot`, `removalsSinceSnapshot`, `degraded`) are touched only on ClipboardStore's `io` serial queue, the one thread this type is documented to be called on, while `files` (a `let` of pure functions of a path and a key) is the only member another thread uses
 public final class SealedClipboard: @unchecked Sendable {
     public let root: URL
@@ -32,17 +12,11 @@ public final class SealedClipboard: @unchecked Sendable {
     let fileSystem: any FileSystem
 
     private var journal: SealedJournal?
-    /// What the log holds past the snapshot, for deciding when to fold it.
     private var snapshotBytes = 0
     private var recordsSinceSnapshot = 0
-    /// Deletes and replacements since the snapshot: their keys are still in
-    /// records that open, until a fold rotates the ring's key.
     private var removalsSinceSnapshot = 0
-    /// Some of what the journal holds did not open or decode: what is not
-    /// readable is never folded away, and nothing is garbage collected.
     private var degraded = false
 
-    /// `OwnerOnly.fileSystem` (0600 files, 0700 folders, as the rest of the sealed records).
     public init(root: URL, ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
         self.root = root
         self.files = ClipboardFiles(root: root)
@@ -50,28 +24,17 @@ public final class SealedClipboard: @unchecked Sendable {
         self.fileSystem = fileSystem
     }
 
-    // MARK: - Opening
-
     public struct Unavailable: Error, Equatable {
         public var words: String
-        /// Whether asking again could change the answer without the person
-        /// doing something (a keychain that was merely locked).
         public var retryable: Bool
-        /// The keychain is why: what the person is told is "the keychain
-        /// didn't open", and not a disk's trouble.
         public var keychain = false
     }
 
     public struct Opened {
-        /// Newest first.
         public var entries: [ClipEntry]
-        /// The folder `v2/` was moved into because its key was gone or it was damaged.
         public var movedAside: String?
-        /// An older history was taken in, and what that did.
         public var migration: MigrationReport?
-        /// A v1 index that would not decode was set aside (its new name).
         public var quarantined: String?
-        /// Sealed values that did not open: shown anyway, never folded away.
         public var unreadable: Int
         public var orphansRemoved: Int
         public var seconds: Double
@@ -87,20 +50,16 @@ public final class SealedClipboard: @unchecked Sendable {
         SealedDirectory.ensure(root.path, fileSystem: fileSystem)
         var movedAside: String?
 
-        // 1. The key. Nothing is touched before it is known.
         let keyring: Keyring
         switch settleKey(movedAside: &movedAside) {
         case .failure(let unavailable): return .unavailable(unavailable)
         case .success(let ring): keyring = ring
         }
 
-        // 2. An older history, taken in before the index is opened.
         var migration: MigrationReport?
         var quarantined: String?
         let v1 = ClipboardV1Reader.read(root)
         if case .undecodable = v1 {
-            // As every build has: the index is set aside, said out loud, and
-            // the files under items/ are not touched.
             let aside = Quarantine.setAside(ClipboardV1.indexFile(root))
             quarantined = aside.lastPathComponent
             Log.error("clipboard: index did not decode — quarantined at \(aside.lastPathComponent)")
@@ -108,8 +67,6 @@ public final class SealedClipboard: @unchecked Sendable {
             Log.error("clipboard: index unreadable — left as it is, nothing deleted, nothing migrated")
         }
         if case .found(let snapshot) = v1, !hasSealedData() {
-            // The first run of the sealed build over a history: v2.migrating
-            // is built, verified, and renamed into place.
             switch ClipboardMigration.migrate(self, v1: snapshot, keyring: keyring) {
             case .success(let report): migration = report
             case .failure(let failure):
@@ -118,7 +75,6 @@ public final class SealedClipboard: @unchecked Sendable {
             }
         }
 
-        // 3. The index.
         let state: ClipboardIndexState
         let unreadable: Int
         switch openJournal(keyring: keyring, movedAside: &movedAside) {
@@ -127,18 +83,14 @@ public final class SealedClipboard: @unchecked Sendable {
         }
         var current = state
 
-        // 4. A v1 history beside a sealed one: an older build ran in between
-        // (or a migration was cut short after the rename).
         if case .found(let snapshot) = v1, migration == nil {
             switch ClipboardMigration.merge(self, v1: snapshot, into: &current) {
             case .success(let report): migration = report
             case .failure(let failure):
-                // The sealed history is intact and v1 is untouched: say so, and go on.
                 Log.error("clipboard: the older files could not be merged — \(failure.words); left as they are")
             }
         }
 
-        // 5. What nothing names (a blob whose record never landed).
         var orphans = 0
         if !degraded { orphans = files.collectGarbage(keeping: Set(current.entries.map(\.storage))) }
         if orphans > 0 { Log.info("clipboard: removed \(orphans) files no clip names") }
@@ -148,8 +100,6 @@ public final class SealedClipboard: @unchecked Sendable {
                              seconds: started.secondsElapsed))
     }
 
-    /// Whether `v2/` holds anything sealed: a journal with records or a
-    /// snapshot, or any blob.
     func hasSealedData() -> Bool {
         let names = RecordFiles.names(in: files.base.path, fileSystem: fileSystem)
         if names.contains(where: { $0.hasPrefix("index.sj.snapshot") }) { return true }
@@ -166,7 +116,6 @@ public final class SealedClipboard: @unchecked Sendable {
             case .keyLost:
                 return .failure(Unavailable(words: "the clipboard key is not available", retryable: false, keychain: true))
             case .ready, .unopened:
-                // The custody answered "nothing there", and sealed files need it.
                 guard let folder = moveAside(reason: "the clipboard key is gone") else {
                     return .failure(Unavailable(words: "the unreadable history could not be moved aside", retryable: false))
                 }
@@ -180,7 +129,6 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    /// `v2/` into `clipboard-unreadable-YYYY-MM-DD/`. Never deletes.
     private func moveAside(reason: String) -> String? {
         let stamp = RecordFiles.dateStamp(Moment.now.date)
         var name = "clipboard-unreadable-\(stamp)"
@@ -201,8 +149,6 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    /// Open the journal and replay it. Damage that cannot be read around, or a
-    /// history none of which opens, moves `v2/` aside the way a lost key does.
     private func openJournal(keyring: Keyring, movedAside: inout String?) -> Result<(ClipboardIndexState, Int), Unavailable> {
         for attempt in 0..<2 {
             files.prepare(fileSystem: fileSystem)
@@ -245,18 +191,12 @@ public final class SealedClipboard: @unchecked Sendable {
         return .failure(Unavailable(words: "the history could not be opened", retryable: false))
     }
 
-    // MARK: - Appending, folding
-
     public enum Appended: Equatable {
         case appended
-        /// Not opened (paused, or cleared): nothing was written.
         case closed
         case failed(String)
     }
 
-    /// The operations, as one batch: one write and one full sync, all of them
-    /// or, after a crash, none. **The blobs they name are complete before
-    /// this is called**: the caller writes them first.
     @discardableResult
     public func append(_ ops: [ClipboardOp]) -> Appended {
         guard !ops.isEmpty else { return .appended }
@@ -278,14 +218,8 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    /// A delete or an edit has been recorded and not yet folded away: the
-    /// clip's key can still be opened by the ring. Known again at the next
-    /// launch, so a delete that was cut short by a crash is finished.
     public var removalsOwed: Bool { journal != nil && removalsSinceSnapshot > 0 }
 
-    /// Time to fold the log into a snapshot: past about 500 records, or past
-    /// twice the snapshot's size (with a floor, so a small history is not
-    /// folded for every copy).
     public var needsCompaction: Bool {
         guard let journal else { return false }
         return recordsSinceSnapshot > 500 || journal.byteCount > 2 * max(snapshotBytes, 64 << 10)
@@ -294,19 +228,11 @@ public final class SealedClipboard: @unchecked Sendable {
     public enum Compacted: Equatable {
         case compacted(records: Int, bytes: Int)
         case closed
-        /// Some sealed values do not open: a snapshot built from the rest
-        /// would destroy them, so nothing was done.
         case refused(unreadable: Int)
-        /// The snapshot is durable and the log is empty, and the old keys
-        /// could not be retired: the shredding is not done (the next
-        /// compaction finishes it).
         case notShredded(String)
         case failed(String)
     }
 
-    /// Fold the log into a snapshot, **rotating the ring's key**: every record
-    /// written before, and with them every per-clip key a deleted clip had,
-    /// is unopenable by anyone afterwards. Off the main thread.
     @discardableResult
     public func compact(rotatingKey: Bool = true) -> Compacted {
         guard let journal else { return .closed }
@@ -336,20 +262,11 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    /// Close the journal (the file and, if any, its lock).
     public func close() {
         Log.attempt("clipboard: could not close the journal") { try journal?.close() }
         journal = nil
     }
 
-    // MARK: - Clearing
-
-    /// Everything the history is, gone: the journal closed, `v2/`, a migration
-    /// in progress, whatever an older build left (plaintext), and what was
-    /// moved aside; then **the ring destroyed**, so that anything that
-    /// survives on a disk's blocks is noise. The next write makes a new ring.
-    /// Returns whether the ring was destroyed (false when the custody could
-    /// not be asked: the old key stays, harmlessly, with nothing under it).
     @discardableResult
     public func clear() -> Bool {
         close()
@@ -361,7 +278,6 @@ public final class SealedClipboard: @unchecked Sendable {
         return ring.destroy()
     }
 
-    /// The files of every layout a clear must reach, the clear flag excepted.
     public static func removeEverything(in root: URL, fileSystem: any FileSystem) {
         for name in RecordFiles.names(in: root.path, fileSystem: fileSystem)
         where name == "v2" || name == "v2.migrating" || name == "items" || name == "thumbs" || name == "index.json"
@@ -375,8 +291,6 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    // MARK: - What is there, for the report
-
     public struct Inventory: Equatable {
         public var sealedClips: Int?
         public var blobs: Int
@@ -385,7 +299,6 @@ public final class SealedClipboard: @unchecked Sendable {
         public var quarantines: [String]
     }
 
-    /// Counts of what is on disk, by name: never a byte of a clip.
     public static func inventory(root: URL, fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Inventory {
         let files = ClipboardFiles(root: root)
         let top = RecordFiles.names(in: root.path, fileSystem: fileSystem)

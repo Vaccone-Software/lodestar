@@ -55,12 +55,10 @@ final class MemoryWatchTests: XCTestCase {
                 watch.beat(at: start.addingTimeInterval(second))
             }
         }
-        // The start, the warning, its end, and the heartbeat five minutes on.
         XCTAssertEqual(said.map { $0.contains("why=level") }.filter { $0 }.count, 2)
         XCTAssertEqual(said.count, 4, "\(said)")
     }
 
-    /// Ships on: a watch that never starts is the gap it was written to close.
     func testTheAppStartsTheWatchOffTheMainThread() throws {
         let main = DesignDriftTests.code(try String(contentsOf: DesignDriftTests.appSources.appendingPathComponent("main.swift"), encoding: .utf8))
         XCTAssertTrue(main.contains("memoryWatch.start()"))
@@ -72,9 +70,6 @@ final class MemoryWatchTests: XCTestCase {
 }
 
 final class MLXCapTests: XCTestCase {
-    /// Every path to a model takes the limit first, and it is said in one
-    /// place. Applying it at launch would build the Metal device on Macs that
-    /// never load a model.
     func testEveryLoadTakesTheLimitAndNothingElseSetsOne() throws {
         let app = DesignDriftTests.appSources
         let sources = app.deletingLastPathComponent()

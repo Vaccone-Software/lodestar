@@ -3,14 +3,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The find lights, read from the storage the screen reads. The first
-/// build of this feature set state correctly, passed its state tests,
-/// and painted nothing: it drew background washes that the glass's
-/// vibrancy composited away. Only an assertion against the rendered
-/// attributes catches that class of bug.
 final class DraftPanelFindTests: XCTestCase {
-    /// The accent the lights are drawn in, pinned: the Mac's own may sit
-    /// under the floor on a night, where the lights fall back to the text.
     private var savedAccent: (() -> NSColor)?
     override func setUp() {
         super.setUp()
@@ -60,8 +53,6 @@ final class DraftPanelFindTests: XCTestCase {
                       "the ghost shifts every position, so nothing may be painted over it")
         panel.hide()
     }
-    /// The layout oracle behind visual `j`/`k`: it answers from the same
-    /// line fragments the screen draws.
     func testVisualMoveWalksTheRenderedLines() {
         let panel = DraftPanel()
         var buffer = Draft.Buffer(text: "one\ntwo")

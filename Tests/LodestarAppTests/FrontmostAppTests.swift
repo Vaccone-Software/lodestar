@@ -2,9 +2,6 @@ import AppKit
 import XCTest
 @testable import lodestar
 
-/// The app in front is told, not asked: an activation sets it, and the
-/// editor's poll, which runs every second on the main thread, never makes
-/// the LaunchServices round trip that stalled main under memory pressure.
 final class FrontmostAppTests: XCTestCase {
     func testAnActivationSetsTheAppInFront() {
         let tracker = FrontmostApp.shared

@@ -3,18 +3,12 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Every surface, drawn offscreen to a PNG at twice its size, in day and
-/// night. Skipped unless `LODESTAR_RENDER` names a directory
-/// (scripts/render-gallery.sh sets it): the pictures are for a person to
-/// look at, and the harness is how a layer-drawn key, row or shadow is seen
-/// without running the app.
 final class RenderGalleryTests: XCTestCase {
     override func tearDown() {
         GalleryLook.reset()
         EyeComfortState.shared.set(enabled: false, level: 1)
     }
 
-    /// The pill or the chip in `keep`, left alone for twenty seconds.
     private static func recede(_ keep: [AnyObject]) throws {
         var done = false
         for object in keep {
@@ -23,9 +17,6 @@ final class RenderGalleryTests: XCTestCase {
                 pill.recess.idled()
                 done = pill.recess.receded
             } else if let chip = object as? MeetingController {
-                // The staged chip's calendar is not there by the time it is
-                // drawn, so the clock is started the way the chip's showing
-                // starts it, and left alone.
                 chip.recess.touch()
                 chip.recess.idle = 0
                 chip.recess.idled()
@@ -46,8 +37,6 @@ final class RenderGalleryTests: XCTestCase {
             for shot in GalleryShots.all where shot.looks.contains(look) {
                 let name = shot.name(in: look)
                 if let only, !only.split(separator: ",").contains(where: { name.contains($0) }) { continue }
-                // The level is the one place the theme reads; a variant is the
-                // same surface built and drawn with it set.
                 EyeComfortState.shared.set(enabled: shot.level < 1 || shot.receded, level: shot.level)
                 defer { EyeComfortState.shared.set(enabled: false, level: 1) }
                 do {
@@ -69,11 +58,8 @@ final class RenderGalleryTests: XCTestCase {
     }
 }
 
-/// `index.html`: every picture in a grid, grouped by surface, with its caption.
 enum GalleryIndex {
     static func write(_ pictures: [(file: String, caption: String, surface: String)], in directory: URL) throws {
-        // Pictures kept from before a fix (before-<name>.png, made by hand
-        // from the code as it stood) stand beside their after.
         var pictures = pictures
         let kept = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         for file in kept.sorted() where file.hasPrefix("before-") && file.hasSuffix(".png") {

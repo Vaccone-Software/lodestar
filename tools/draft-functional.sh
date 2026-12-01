@@ -1,10 +1,5 @@
 #!/bin/bash
-# The draft, end to end, against the running Lodestar: open it by verb,
-# feed a recording in place of the microphone, read the words back, close
-# without pasting (the text lands on the pasteboard), and compare.
-#   tools/draft-functional.sh [recording.aiff]
-# With no recording, one is synthesized with `say`. Exit 0 when every
-# expected word came back.
+# tools/draft-functional.sh [recording.aiff]
 set -euo pipefail
 L=${LODESTAR:-$HOME/Applications/lodestar.app/Contents/MacOS/lodestar}
 FILE="${1:-}"

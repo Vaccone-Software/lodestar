@@ -3,9 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The sealed records in use: a paused key reads, writes, deletes and migrates
-/// nothing; a second process reads what the first appends; the export gives
-/// the old plaintext back; clearing the health record leaves nothing of it.
 final class SealedRecordTests: XCTestCase {
     private var directory: URL!
     private let utc = TimeZone(identifier: "UTC")!
@@ -58,8 +55,6 @@ final class SealedRecordTests: XCTestCase {
         return out
     }
 
-    // MARK: A paused key
-
     func testAPausedKeyStoreDropsPressesWritesNothingAndMigratesNothing() throws {
         let custody = InMemoryKeyCustody()
         let healthy = SealedFixture.vault(directory, custody: custody)
@@ -67,7 +62,6 @@ final class SealedRecordTests: XCTestCase {
         first.append(press(0))
         first.flushSync()
         first.close()
-        // And a plaintext day an earlier build left.
         let other = DayFile.url(prefix: "keys", day: "2023-11-01", in: keys)
         try Data(DayFile.encode(first.header(for: "2023-11-01", roster: []))).write(to: other)
         let before = try snapshotOfDirectory()
@@ -137,9 +131,8 @@ final class SealedRecordTests: XCTestCase {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         let file = directory.appendingPathComponent("events.jsonl")
         let log = EventLog(file: file, ring: vault.ring(.logbook))
-        _ = vault.ring(.logbook).keyring() // the ring exists: its key is not what is missing
+        _ = vault.ring(.logbook).keyring()
         let june = log.shardFile(for: "2026-06")
-        // A shard sealed under a key this ring does not hold.
         let stranger = try Keyring.open(name: "elsewhere", custody: InMemoryKeyCustody(), ifMissing: .create).keyring
         let journal = try SealedJournal.open(at: LineStore.journalPath(forPlaintext: june), context: LineStore.context(forPlaintext: june),
                                              keyring: stranger, fileSystem: fs, options: LineCodec.options)
@@ -155,8 +148,6 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertFalse(LineStore.read(plaintext: june, ring: vault.ring(.logbook), fileSystem: fs).whole)
     }
 
-    // MARK: A second process
-
     func testAReaderSeesAWriterAppendingAndChangesNothing() throws {
         let custody = InMemoryKeyCustody()
         let writerVault = SealedFixture.vault(directory, custody: custody)
@@ -164,7 +155,6 @@ final class SealedRecordTests: XCTestCase {
         let log = EventLog(file: file, ring: writerVault.ring(.logbook))
         log.append(event(1))
         log.flush()
-        // The reader is another process: its own vault, its own ring object.
         let readerRing = Vault(custody: custody, directory: directory).ring(.logbook)
         let done = Flag()
         DispatchQueue.global().async {
@@ -205,8 +195,6 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertEqual(SealedFailures.tally.total, 0)
     }
 
-    // MARK: Export
-
     func testExportGivesBackThePlaintextFormats() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         let store = store(vault)
@@ -215,7 +203,7 @@ final class SealedRecordTests: XCTestCase {
         store.append(press(1), roster: ["a", "b"])
         store.flushSync()
         store.append(press(86_400 * 2))
-        store.flushSync() // closes the first day: one snapshot of deflated segments
+        store.flushSync()
         store.close()
         let health = SealedFixture.eventLog(directory.appendingPathComponent("health-events.jsonl"), ring: .health)
         health.append(event(100, verb: "pulse-ish"))
@@ -232,7 +220,6 @@ final class SealedRecordTests: XCTestCase {
             "era.json", "health-events.jsonl",
             "keys/keys-\(day).1.bin.z", "keys/keys-\(day).bin.z", "keys/keys-2023-11-16.bin",
         ].sorted())
-        // The documented recipe reads the closed day: raw DEFLATE.
         let packed = try Data(contentsOf: out.appendingPathComponent("keys/keys-\(day).bin.z"))
         let plain = try (packed as NSData).decompressed(using: .zlib) as Data
         let header = try XCTUnwrap(DayFile.readHeader(plain))
@@ -248,7 +235,6 @@ final class SealedRecordTests: XCTestCase {
             XCTAssertEqual(mode, 0o600, file.path)
         }
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: out.path)[.posixPermissions] as? Int, 0o700)
-        // Never into a folder that has something in it.
         XCTAssertThrowsError(try RecordExport.export(logbook: false, from: directory, to: out, vault: vault))
     }
 
@@ -267,8 +253,6 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertTrue(report.written.isEmpty)
         XCTAssertTrue(report.problems.joined().contains("key is unavailable"))
     }
-
-    // MARK: Clearing the health record
 
     func testClearingHealthLeavesNothingOfItAndDestroysItsKey() throws {
         let custody = InMemoryKeyCustody()
@@ -297,7 +281,6 @@ final class SealedRecordTests: XCTestCase {
         }
         let archive = SealedValueFile(url: directory.appendingPathComponent("health-2026-06.jsonl.z.sealed"), ring: vault.ring(.health))
         XCTAssertEqual(archive.write([1, 2, 3]), .written)
-        // A rollup whose month holds health summaries beside the logbook's own.
         var month = Rollup.Month(firstEvent: Date(timeIntervalSince1970: 1_700_000_000), lastEvent: Date(timeIntervalSince1970: 1_700_000_100))
         month.health.keys = 999
         month.versions = ["1.0"]
@@ -330,15 +313,12 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertEqual(kept.weeks["2700"]?.keys, 0)
         XCTAssertEqual(kept.weeks["2700"]?.switches, 7, "what the logbook contributed stays")
         XCTAssertEqual(kept.verbs, ["graph": 4])
-        // And the record can begin again: a new key, a new day.
         let again = store(vault)
         again.append(press(5))
         again.flushSync()
         XCTAssertEqual(KeyStore.presses(day: day, in: keys, ring: vault.ring(.health)).count, 1)
         XCTAssertNotNil(custody.contents(of: "lodestar.ring.health"))
     }
-
-    // MARK: Modes and size
 
     func testSealedFilesAreOwnerOnlyAndTheFoldersToo() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())

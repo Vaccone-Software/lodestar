@@ -3,23 +3,14 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/13-row.md as pictures, made of the real views: the four rows (a
-/// row, a setting, a line, a legend) at rest, chosen, unable to act, with a
-/// long name and a long sentence, and quiet keys beside resting and lit ones;
-/// then the surfaces that gained a state with it: a Settings page with rows
-/// that wait, the ⌘K card, the cheat sheet.
 enum GalleryRow {
     private static func icon(_ path: String) -> NSImage? {
         FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
     }
 
-    /// The longest names the sheet and the tests use: an app, a title, a file.
     static let longName = "The quarterly planning review for the whole engineering organisation, third quarter"
     static let longSentence = "Lodestar adjusts its own surfaces through the day to be easier on your eyes: dimmer and softer after sunset, dimmer still late at night, and quieter when you are not using them. What you copy and view is never changed"
 
-    // MARK: - The four rows
-
-    /// A row of a bar: an icon, a name, its keys at the end, ⏎ lit when chosen.
     static func row(_ title: String, detail: String = "", keys: [String], chosen: Bool = false, unable: Bool = false,
                     app: String = "/System/Applications/Notes.app", width: CGFloat = 640) -> ListRow {
         let row = ListRow(height: detail.isEmpty ? BarTheme.rowHeight : BarTheme.detailRowHeight)
@@ -35,7 +26,6 @@ enum GalleryRow {
             trailing.append(enter)
         }
         row.setTrailing(trailing)
-        // A row that cannot act: its words and its keys quiet, nothing faded.
         if unable {
             row.title.textColor = BarTheme.secondaryColor
             row.detail.textColor = BarTheme.secondaryColor
@@ -44,7 +34,6 @@ enum GalleryRow {
         return row
     }
 
-    /// A menu of lines the way a Settings popup draws it.
     static func menu(width: CGFloat, items: [(title: String, current: Bool, enabled: Bool)], chosen: Int?,
                      made: inout [AnyObject]) -> NSView {
         let popup = NSPopUpButton()
@@ -72,11 +61,8 @@ enum GalleryRow {
         return stack
     }
 
-    // MARK: - The sheet
-
     static let width: CGFloat = 760
 
-    /// The sheet is as tall as its sections: drawn once to measure, again at that height.
     static func sheet(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         let (probe, _) = sheet(look: look, height: 3000)
         probe.contentView?.layoutSubtreeIfNeeded()
@@ -112,7 +98,6 @@ enum GalleryRow {
                 column.setCustomSpacing(Grid.close, after: label)
             }
 
-            // A row: 48, or 52 with a line beneath, 2 apart.
             caption("row · 48, or 52 with a line beneath, 2 apart: at rest, chosen, unable to act, a long name, a long detail")
             let rows = NSStackView()
             rows.orientation = .vertical
@@ -129,7 +114,6 @@ enum GalleryRow {
             for item in items { rows.addArrangedSubview(item); made.append(item) }
             column.addArrangedSubview(rows)
 
-            // A setting: at least 48, growing with its detail.
             caption("setting · at least 48, growing with its detail: a letter key in a column as wide as the widest, a switch on and unavailable, a long sentence wrapping")
             let card = SettingsController.card()
             let list = NSStackView()
@@ -165,7 +149,6 @@ enum GalleryRow {
             }
             column.addArrangedSubview(card)
 
-            // A line: 32, touching, 8 inside its menu.
             caption("line · 32, touching, 8 inside its menu: the current choice's dot, the chosen line the slab, a choice that cannot be taken, a long name")
             let lines = GalleryRow.menu(width: 320, items: [
                 ("Apple speech", true, true), ("Parakeet", false, true), ("Qwen3 ASR", false, false),
@@ -181,7 +164,6 @@ enum GalleryRow {
             ])
             column.addArrangedSubview(menuPane)
 
-            // A legend: its keys first, then what they do, 8 apart.
             caption("legend · 24, 8 apart: keys, then the words on the key's line; a footer's meta words on the legend's baseline")
             let legends = CheatSheet.columns([CheatSheet.Section(header: "Draft", rows: [
                 GuideRow(key: "j k", label: "Down · up"), GuideRow(key: "d u", label: "Half-page down · up"),
@@ -193,7 +175,6 @@ enum GalleryRow {
                                        .init(["lode", "⌫"], "Not now")])
             column.addArrangedSubview(footer)
 
-            // Quiet keys: a resting key left unfilled, beside resting and lit keys.
             caption("keys · resting, quiet (a resting key left unfilled), lit; and the large key quiet")
             let keys = NSStackView()
             keys.orientation = .horizontal
@@ -215,10 +196,6 @@ enum GalleryRow {
         return (window, [window] + made)
     }
 
-    // MARK: - The surfaces
-
-    /// Settings with the places that wait on another drawn quiet: the logbook and
-    /// health off, "Exact keyboard" on and unavailable.
     static func waiting() throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {
@@ -233,7 +210,6 @@ enum GalleryRow {
         }
     }
 
-    /// The ⌘K card beside a row: actions with a chain and a long name.
     static func optionsCard(_ which: Int) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {
@@ -242,7 +218,6 @@ enum GalleryRow {
         }
     }
 
-    /// The cheat sheet, as `lode ?` opens it.
     static func cheatSheet() throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {

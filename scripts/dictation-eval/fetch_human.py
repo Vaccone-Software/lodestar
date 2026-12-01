@@ -50,7 +50,6 @@ def auto_names(text):
         word = m.group(0)
         before = text[:m.start()].rstrip()
         if not before or before[-1] in ".?!":
-            # sentence-initial: keep only the tail of a multi-word run
             parts = word.split(None, 1)
             if len(parts) < 2:
                 continue

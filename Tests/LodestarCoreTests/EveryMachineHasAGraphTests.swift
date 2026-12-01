@@ -1,37 +1,6 @@
 import Foundation
 import XCTest
 
-/// No declared state machine lands without a test that explores its graph.
-///
-/// A machine, in Sources, is a type that declares `static func transition(`
-/// (any labels), conforms to `Lifecycle`, or is handed to a StateMachine
-/// (`StateMachine(SomeType.self`, generic arguments and typealiases of
-/// StateMachine included). A StateMachine built from a closure
-/// (`StateMachine(initial:label:transition:)`) is the machine of the type
-/// whose transition the closure names (`transition: SomeType.transition`,
-/// or a closure that calls `SomeType.transition(`); one that names none
-/// fails, since nothing could explore it by name. A type is named as the
-/// scan sees it: nested in another, `Outer.Inner`. Comments and string
-/// literals are not read.
-///
-/// The rule a test must meet, one marker per machine:
-///
-///     func testTheGraph...() {
-///         // graph: SomeType
-///         let graph = StateGraph.explore(...)
-///         ...
-///     }
-///
-/// The comment `// graph: SomeType` names the machine, alone on its line,
-/// by its last name or in full (`Inner` or `Outer.Inner`; a last name two
-/// machines share must be written in full). It sits inside a function
-/// whose name begins with `test` and whose own body calls `explore(` in
-/// code (not in a comment). One test may carry several markers. A marker
-/// that names no machine fails too, so a rename cannot leave one behind.
-///
-/// A grep, not a parser: a declaration's owner is the nearest one above
-/// it and less indented, and a function's body is found by counting
-/// braces outside comments and string literals.
 final class EveryMachineHasAGraphTests: XCTestCase {
     typealias File = (path: String, text: String)
 
@@ -47,8 +16,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
             ($0.path, try String(contentsOf: $0, encoding: .utf8))
         }
     }
-
-    // MARK: - Reading
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
         do { return try NSRegularExpression(pattern: pattern) } catch { preconditionFailure("\(pattern): \(error)") }
@@ -72,10 +39,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         }
     }
 
-    /// The line as code: a `//` comment cut off, and the text of string
-    /// literals blanked, so neither a comment nor a string counts as code
-    /// or as a brace. (Block comments and multi-line strings are not
-    /// handled; nothing here needs them.)
     static func code(_ line: String) -> String {
         var out = ""
         var inString = false
@@ -104,8 +67,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         return out
     }
 
-    /// The file's lines with the inside of every multi-line string literal
-    /// blanked: a made-up file in a test is not code, nor a marker.
     static func lines(_ text: String) -> [String] {
         var inLiteral = false
         return text.components(separatedBy: "\n").map { line in
@@ -119,8 +80,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         "\((file.path as NSString).lastPathComponent):\(line + 1)"
     }
 
-    /// The text of a call from its opening parenthesis to the one that
-    /// closes it, and a trailing closure after it if there is one.
     private static func call(in text: [Character], from open: Int) -> String {
         var depth = 0
         var index = open
@@ -150,15 +109,10 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         return String(text[open..<min(end, text.count)])
     }
 
-    /// Every machine by the name the scan sees, with where it was found,
-    /// and where a StateMachine is built from a closure that names no
-    /// type's transition.
     static func scan(_ files: [File]) -> (machines: [String: String], unnamed: [String]) {
         var found: [String: String] = [:]
         var unnamed: [String] = []
         let coded = files.map { ($0, Self.lines($0.text).map(code)) }
-        // StateMachine, and every typealias of it: a private one only in
-        // its own file.
         var shared: Set<String> = ["StateMachine"]
         var own: [String: Set<String>] = [:]
         for (file, lines) in coded {
@@ -185,7 +139,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                     found[owner.name] = place(file, number)
                 }
             }
-            // Calls may run over several lines: read on through the file.
             let characters = Array(lines.joined(separator: "\n"))
             var lineStart = 0
             for (number, line) in lines.enumerated() {
@@ -205,7 +158,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                 }
             }
         }
-        // One machine seen by two names (`Handed`, `Module.Handed`) is one.
         let names = Array(found.keys)
         for name in names where names.contains(where: { $0.hasSuffix("." + name) }) { found[name] = nil }
         return (found, unnamed)
@@ -213,25 +165,18 @@ final class EveryMachineHasAGraphTests: XCTestCase {
 
     static func machines(in files: [File]) -> [String: String] { scan(files).machines }
 
-    /// Closure-built machines whose transition names no type.
     static func unnamed(in files: [File]) -> [String] { scan(files).unnamed }
 
-    /// The machines a marker names: by its last name, or in full.
     static func vouchedFor(_ marker: String, among machines: [String]) -> [String] {
         machines.filter { $0 == marker || $0.hasSuffix("." + marker) }.sorted()
     }
 
-    /// The machines the files' markers vouch for (a marker inside a `test`
-    /// function whose body calls `explore(` in code), and the markers that
-    /// are not so placed.
     static func explored(in files: [File]) -> (vouched: Set<String>, misplaced: [String]) {
         var vouched: Set<String> = []
         var misplaced: [String] = []
         for file in files where file.text.contains("graph:") {
             let raw = Self.lines(file.text)
             let lines = raw.map(code)
-            // Each function's name and the lines its body spans, by one pass
-            // over the braces.
             var bodies: [(name: String, lines: ClosedRange<Int>)] = []
             var open: [(name: String, start: Int, depth: Int)] = []
             var pending: (name: String, start: Int)?
@@ -269,8 +214,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         return (vouched, misplaced)
     }
 
-    // MARK: - The rule
-
     func testEveryDeclaredMachineHasATestThatExploresItsGraph() throws {
         let (machines, unnamed) = Self.scan(try swiftFiles(in: "Sources"))
         XCTAssertGreaterThanOrEqual(machines.count, 4, "the search found \(machines.keys.sorted()): it is looking in the wrong place")
@@ -292,8 +235,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         }
         XCTAssertEqual(misplaced, [], "a `// graph:` marker sits outside a test function that calls explore(")
     }
-
-    // MARK: - The search itself, on made-up files
 
     func testTheSearchFindsEachKindOfMachine() {
         let text = """
@@ -318,10 +259,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         XCTAssertEqual(Set(Self.machines(in: [("Made.swift", text)]).keys), ["Outer.Inner", "Pure", "Wrapped", "Module.Handed"])
     }
 
-    /// The other ways a machine is made: generic arguments, a transition
-    /// with any first label, a Lifecycle with no transition in sight, a
-    /// closure that calls a named transition, and machines of the same
-    /// last name told apart by where they are declared.
     func testTheSearchFindsMachinesInEveryForm() {
         let text = """
         struct Order: Codable, Lifecycle {
@@ -350,8 +287,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         XCTAssertEqual(Self.unnamed(in: [("Made.swift", text)]), [])
     }
 
-    /// A machine built from a closure that names no type's transition has
-    /// no name to explore it by: it is reported, through a typealias too.
     func testAMachineBuiltFromAnUnnamedClosureIsReported() {
         let text = """
         final class Host {
@@ -367,8 +302,6 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         XCTAssertEqual(Self.machines(in: [("Made.swift", text)]), [:])
     }
 
-    /// A marker names a machine by its last name or in full; a last name
-    /// two machines share must be written in full.
     func testAMarkerNamesAMachineInEitherFormUnlessItIsShared() {
         let machines = ["Outer.Inner", "A.State", "B.State", "Pure"]
         XCTAssertEqual(Self.vouchedFor("Inner", among: machines), ["Outer.Inner"])

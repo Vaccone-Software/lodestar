@@ -5,20 +5,10 @@ import Stoic
 import StoicXPC
 import Synchronization
 
-/// Why a request to the models service has no answer, besides the
-/// service's own reasons (`ModelsFailure`): `ModelsClient.mapped` says which
-/// of the transport's failures (`XPCCallError`) is which.
 enum ModelsError: Error, CustomStringConvertible {
-    /// The service ended (it crashed, was ended, or launchd let it go)
-    /// before it answered.
     case interrupted
-    /// It answered something this build cannot read, or refused a request
-    /// this build sent: a bug, not a state.
     case unreadable
-    /// It did not answer in time.
     case timedOut(String)
-    /// No service could be had: it is not in the bundle, did not start, or
-    /// would not exit; or it is another build than this app.
     case unavailable(String)
 
     var description: String {
@@ -31,36 +21,11 @@ enum ModelsError: Error, CustomStringConvertible {
     }
 }
 
-/// The app's side of the models service (LodestarModels, in
-/// Contents/XPCServices): every model that evaluates on MLX is asked here,
-/// and runs there.
-///
-/// The transport is an `XPCPeer` (StoicXPC, design/25): it starts the
-/// service when a call needs it, never sends to a process that is exiting,
-/// waits out one that is, repeats a call by its method's declared repeat
-/// safety, ends the service when a request its caller gave up on stays
-/// unanswered (`ModelsAPI`'s `ifStuck`), and fails every call waiting on a
-/// run the moment the run is lost. What is left here is what is Lodestar's:
-///
-/// - What the app has loaded in the service. A service may end at any
-///   moment and holds nothing of what it had, so each model and the ear is
-///   remembered with the run of the service that holds it (the peer's run
-///   number), and is lost once that is no longer the live run: its owner
-///   lets it go and loads again at the next request. A request for a handle
-///   the service no longer holds answers `notLoaded`, which says the same
-///   when the app could not tell. (The peer will keep state a service holds
-///   and load it again when its run is lost, once `PeerResident` exists;
-///   this is shaped to move there: a table of what is held, by run.)
-/// - What a failure means to the editor and dictation (`mapped`).
-/// - That a reading of the service's memory never starts it.
 final class ModelsClient: Sendable {
     static let shared = ModelsClient()
 
-    /// The one peer of the models service in this process (design/25,
-    /// rule 2). Tests make their own, over a simulated service.
     let peer: XPCPeer
 
-    /// What this app has loaded in the service, and on which run.
     private struct Resident {
         var handles: [String: Int] = [:]
         var ear: Int?
@@ -68,12 +33,6 @@ final class ModelsClient: Sendable {
 
     private let resident = Mutex(Resident())
 
-    /// What the service was told to let go, in the order it was told. A load
-    /// waits for what was asked before it: a release that came after it would
-    /// have two models in the service's memory meanwhile, and an unload that
-    /// did would let go the ear just loaded. An unload asked while a load is
-    /// on its way still overtakes it, which the service reads as "nobody
-    /// wants it any more".
     private let releases = ResidencyLane()
     private let earUnloads = ResidencyLane()
 
@@ -81,26 +40,16 @@ final class ModelsClient: Sendable {
         self.peer = peer
     }
 
-    /// The live run's number: what a model or the ear was loaded on, or no
-    /// longer is. Nil while there is no run (never started, or lost and not
-    /// yet started again).
     var run: Int? { peer.run?.number }
 
-    /// Does the service hold anything this app loaded? Nothing asks a
-    /// service that holds nothing, so a reading never starts one.
     var holds: Bool {
         guard let live = run else { return false }
         return resident.withLock { $0.handles.values.contains(live) || $0.ear == live }
     }
 
-    // MARK: Language models
-
     func loadLanguageModel(_ spec: LanguageModelSpec) async throws -> ServiceLanguageModel {
         await releases.settled()
         let handle = try await call(ModelsAPI.loadLanguageModel, spec)
-        // The run that answered. Were it lost between its reply and here,
-        // this is nil or a later run's, and the model's first request is
-        // answered `notLoaded`, which makes the same decision.
         let run = self.run
         resident.withLock { resident in
             guard let run else { return }
@@ -128,8 +77,6 @@ final class ModelsClient: Sendable {
         _ = try await call(ModelsAPI.warm, ModelsGenerate(handle: handle, text: "", prompt: prompt))
     }
 
-    /// The service lets the model go, if it is the service that holds it: a
-    /// release never starts a service.
     func release(_ handle: String, run: Int?) {
         let held = resident.withLock { $0.handles.removeValue(forKey: handle) != nil }
         guard held, let run, run == self.run else { return }
@@ -141,15 +88,8 @@ final class ModelsClient: Sendable {
         }
     }
 
-    /// Every release sent is answered. A model lets go in its deinit, which
-    /// cannot wait, so this is the one way to know it is over: a test waits
-    /// for it before moving its clock.
     func released() async { await releases.settled() }
 
-    // MARK: The ear
-
-    /// Loads the ear; the run it was loaded on, nil if that run was lost
-    /// before the answer was read.
     func loadEar(_ spec: EarSpec) async throws -> Int? {
         await earUnloads.settled()
         _ = try await call(ModelsAPI.loadEar, spec)
@@ -176,11 +116,6 @@ final class ModelsClient: Sendable {
         }
     }
 
-    // MARK: Asking about it
-
-    /// What the service holds, for the memory line: nil, at once, when it
-    /// holds nothing of ours, and nil after `timeout` when it does not say.
-    /// Blocks the calling thread, so never call it on main.
     func memoryReading(timeout: TimeInterval = 1) -> ModelsStats? {
         guard holds else { return nil }
         let answer = Mailbox<ModelsStats?>()
@@ -190,20 +125,13 @@ final class ModelsClient: Sendable {
         return answer.take(within: timeout + 1) ?? nil
     }
 
-    /// The same, starting the service if it must (`ifRunning` false): for
-    /// `editor check`.
     func stats(ifRunning: Bool = false) async throws -> ModelsStats {
         try await call(ModelsAPI.stats, XPCEmpty(), ifRunning: ifRunning)
     }
 
-    /// The service started, and evaluated on the GPU with the kernels its
-    /// bundle carries: the self-test's question. It is also the first call
-    /// of the signed bundle, so the build handshake has passed if it answers.
     func check() async throws -> ModelsCheck {
         try await call(ModelsAPI.check, XPCEmpty())
     }
-
-    // MARK: The call
 
     private func call<Request, Reply, Failure>(
         _ method: XPCMethod<Request, Reply, Failure>, _ request: Request, ifRunning: Bool = false
@@ -215,12 +143,6 @@ final class ModelsClient: Sendable {
         }
     }
 
-    /// What a failed call is to the editor and dictation, which already
-    /// know four things: the service said it holds no such model
-    /// (`ModelsFailure.notLoaded`, which means load again); the caller gave
-    /// up (`CancellationError`); the service ended before it answered
-    /// (`ModelsError.interrupted`: whatever was loaded in it is lost, which
-    /// `run` says); and it did not answer in time.
     static func mapped<Failure: Error & Sendable>(_ error: OperationError<XPCCallError<Failure>>) -> any Error {
         switch error.stop {
         case .cancelled:
@@ -252,7 +174,6 @@ final class ModelsClient: Sendable {
         }
     }
 
-    /// A value handed from a task to a thread that waits for it.
     private final class Mailbox<Value: Sendable>: Sendable {
         private let value = Mutex<Value?>(nil)
         private let ready = DispatchSemaphore(value: 0)
@@ -267,14 +188,9 @@ final class ModelsClient: Sendable {
     }
 }
 
-/// A language model loaded in the models service, asked through it: the
-/// editor's and the draft's backend for Standard and Full. Letting the last
-/// reference go lets the model go in the service.
 final class ServiceLanguageModel: EditorBackend, Sendable {
     let client: ModelsClient
     let handle: String
-    /// The run of the service that holds it, nil if that run was lost
-    /// before its load's answer was read.
     let run: Int?
     let label: String
     private let refused = Mutex(false)
@@ -286,7 +202,6 @@ final class ServiceLanguageModel: EditorBackend, Sendable {
         self.label = label
     }
 
-    /// The service it was loaded in has ended, or said it no longer holds it.
     var isLost: Bool { refused.withLock { $0 } || run == nil || client.run != run }
 
     func respond(to sentence: String, instructions: String) async throws -> String {
@@ -319,24 +234,13 @@ final class ServiceLanguageModel: EditorBackend, Sendable {
     deinit { client.release(handle, run: run) }
 }
 
-/// The Qwen3-ASR ear, heard in the models service. Each load and phrase
-/// takes the app's MLX lane first, as the ear took it in the app, so the
-/// editor's sentence never counts an ear's phrase against its own
-/// deadline; in the service the ear takes the service's lane too. A phrase
-/// or load that does not come back in time is cancelled in the service, and
-/// the service is ended if it does not stop (`ModelsAPI.transcribe`'s
-/// `ifStuck`): the only way a stuck evaluation stops. After the service
-/// ended, the ear is no longer loaded, and the next phrase loads it again
-/// first.
 final class ServiceEar: SettlingEar, Sendable {
     let name: String
     let folder: URL
     private let client: ModelsClient
     private let gate: MLXGate
-    /// The slowest phrase logged took nine seconds, a cold load a few.
     let loadDeadline: TimeInterval
     let phraseDeadline: TimeInterval
-    /// Loaded and not unloaded since: a phrase may load it again.
     private struct Loading {
         var wanted = false
         var loadedRun: Int?
@@ -389,7 +293,6 @@ final class ServiceEar: SettlingEar, Sendable {
         client.unloadEar()
     }
 
-    /// `work` holding the app's lane, under `deadline`.
     private func laned<T: Sendable>(_ deadline: TimeInterval, _ what: String,
                                     _ work: @escaping @Sendable () async throws -> T) async throws -> T {
         guard let permit = await gate.acquire() else { throw CancellationError() }

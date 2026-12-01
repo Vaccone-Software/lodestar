@@ -7,21 +7,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The clipboard reads through an XPC service. Here the service's own
-/// object (`PasteboardReaderService`) runs on a real `XPCHost` behind
-/// StoicXPC's simulated service, and the app's reader (`XPCPasteboardReader`,
-/// on a real `XPCPeer`) reads through it on a virtual clock: every request
-/// and answer crosses the wire's encoding, and only the launch by name is
-/// left to the signed app's self-test (`SelfTest.clipboardReader`).
-///
-/// What the library decides is tested in Stoic (design/25's failure-mode
-/// table). What is tested here is what Lodestar says to it (the method's
-/// declaration), where the board is read, and what the reader makes of the
-/// answers: a copy never lost, and the reads handed back to the main thread
-/// when the service keeps failing.
 final class PasteboardReaderTests: XCTestCase {
-    /// A service of this process's own, on a test clock, and the readers made
-    /// over it.
     private struct Rig {
         let clock: TestClock
         let events: RecordingInstrumentation
@@ -35,8 +21,6 @@ final class PasteboardReaderTests: XCTestCase {
             return reader
         }
 
-        /// Moves the clock once a timer is asleep (work woken by the test's
-        /// last step goes to sleep on a task of its own).
         func advance(by duration: Duration, file: StaticString = #filePath, line: UInt = #line) async {
             let asleep = await PasteboardReaderTests.eventually("no timer went to sleep for \(duration)", file: file, line: line) {
                 !clock.pendingDeadlines.isEmpty
@@ -62,8 +46,6 @@ final class PasteboardReaderTests: XCTestCase {
         var value: Value? { lock.withLock { stored } }
     }
 
-    /// The service's default host: the reader's own service object on a
-    /// host of this build. `makeHost` is given the run's number (from 1).
     private func withRig(
         host makeHost: (@Sendable (Int) -> XPCHost)? = nil,
         build: String = Build.id,
@@ -98,8 +80,6 @@ final class PasteboardReaderTests: XCTestCase {
         func next() -> Int { lock.withLock { count += 1; return count } }
     }
 
-    /// A host whose reads never answer and ignore cancellation: a read stuck
-    /// in the board.
     private static func silentHost(_ parked: ReadsParked) -> XPCHost {
         let host = XPCHost(build: Build.id)
         host.handle(PasteboardReaderAPI.read) { _, _ in
@@ -133,7 +113,6 @@ final class PasteboardReaderTests: XCTestCase {
         return held
     }
 
-    /// One read, asked on main as the capture asks it, answered on main.
     private func read(_ reader: XPCPasteboardReader, source: String? = nil, excluded: Set<String> = [],
                       during: (() async -> Void)? = nil) async -> PasteboardSnapshot?? {
         let answer = Box<PasteboardSnapshot?>()
@@ -145,26 +124,18 @@ final class PasteboardReaderTests: XCTestCase {
         return answer.value
     }
 
-    /// One read that must have been answered with a snapshot.
     private func snapshot(_ reader: XPCPasteboardReader, source: String? = nil, excluded: Set<String> = [],
                           during: (() async -> Void)? = nil) async throws -> PasteboardSnapshot {
         let answer = await read(reader, source: source, excluded: excluded, during: during)
         return try XCTUnwrap(try XCTUnwrap(answer, "answered"), "and read")
     }
 
-    /// Spins the main run loop until `condition`, for the sync tests that
-    /// need no clock.
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertTrue(condition(), what)
     }
 
-    // MARK: - What crosses
-
-    /// Two items, rich forms, raw bytes and a browser's page: the answer
-    /// that crossed XPC is the read main would have made, byte for byte,
-    /// and it was made on the main queue, where the board is read.
     func testTheServiceReadsWhatMainWould() async throws {
         let board = SystemEvents.pasteboard
         await MainActor.run {
@@ -199,8 +170,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// A concealed copy is refused from its types, before a byte is read,
-    /// and so is one from an app that is never read.
     func testARefusedCopyIsNeverRead() async throws {
         let board = SystemEvents.pasteboard
         await MainActor.run {
@@ -226,8 +195,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// A copy an app marked transient says which app it was, in the
-    /// writer's own words, though not a byte of it is read.
     func testARefusedCopySaysWhoWroteIt() async throws {
         let board = SystemEvents.pasteboard
         await MainActor.run {
@@ -246,10 +213,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    // MARK: - The capture around it
-
-    /// With the service in place a copy is noticed on main and filed when
-    /// the answer lands; the poll itself never waits for the read.
     func testACaptureDoesNotWaitForTheRead() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("reader-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -276,9 +239,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// A reader that answers when the test says, with what the board held
-    /// when it was asked, and refuses a second read while one is under way,
-    /// as the service reader does.
     private final class HeldReader: PasteboardReading {
         var asked: [(snapshot: PasteboardSnapshot, done: (PasteboardSnapshot?) -> Void)] = []
         var busy: Bool { !asked.isEmpty }
@@ -295,8 +255,6 @@ final class PasteboardReaderTests: XCTestCase {
         func stop() {}
     }
 
-    /// A copy made while the last one is still being read is not lost: the
-    /// tick that sees it leaves it unseen, and a later tick reads it.
     func testACopyMadeDuringAReadIsReadNext() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("reader-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -321,11 +279,6 @@ final class PasteboardReaderTests: XCTestCase {
         XCTAssertEqual(store.clips.map(\.preview), ["the second copy", "the first copy"])
     }
 
-    // MARK: - When the service fails
-
-    /// A service that ends mid-read: the read is declared read-only, so it
-    /// is made again by the next run, and answered, with the failure count
-    /// untouched: a copy read late rather than lost.
     func testAReadLostWithItsServiceIsReadAgainByTheNext() async throws {
         await MainActor.run {
             SystemEvents.pasteboard.clearContents()
@@ -335,7 +288,6 @@ final class PasteboardReaderTests: XCTestCase {
         try await withRig(host: { run in
             let host = XPCHost(build: Build.id)
             if run == 1 {
-                // The first process ends while it reads, as a crash would.
                 host.handle(PasteboardReaderAPI.read) { _, _ in
                     Task { await box.value?.crash() }
                     await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }
@@ -356,16 +308,11 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// Passes the backoff between a lost attempt and the next.
     private func eventuallyRetrying(_ rig: Rig) async {
         await Self.eventually("the first attempt was lost") { rig.events.count("retry.attempt_failed") >= 1 }
         await rig.advance(by: .seconds(3))
     }
 
-    /// A service that never answers is given up on at the deadline the
-    /// method carries (fifteen seconds), is ended when its caller leaves
-    /// without an answer, and one that keeps failing hands the reads back to
-    /// main rather than leave the clipboard recording nothing.
     func testAServiceThatNeverAnswersIsGivenUpOnThenEndedThenSetAside() async throws {
         await MainActor.run {
             SystemEvents.pasteboard.clearContents()
@@ -394,8 +341,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// A service the bundle does not carry, or of another build, fails each
-    /// read at once, and three of them set it aside too.
     func testAServiceThatIsNotThereIsSetAsideAfterThreeFailures() async throws {
         await MainActor.run {
             SystemEvents.pasteboard.clearContents()
@@ -414,9 +359,6 @@ final class PasteboardReaderTests: XCTestCase {
         }
     }
 
-    /// The method says what the library is to do with a read: it is
-    /// repeatable, its deadline is the fifteen seconds the reader always
-    /// waited, and a read its caller left unanswered ends the service.
     func testTheReadsDeclarationSaysWhatTheLibraryDecides() {
         let read = PasteboardReaderAPI.read
         XCTAssertEqual(read.operation.safety, .readOnly)
@@ -426,12 +368,6 @@ final class PasteboardReaderTests: XCTestCase {
         XCTAssertEqual(read.ifStuck, .endService(after: .zero))
     }
 
-    // MARK: - The bundle
-
-    /// The service ships in the bundle under the name the app asks for, as
-    /// an application-type service that joins the user's session (the
-    /// pasteboard is a per-session resource), and it is signed before the
-    /// app that holds it.
     func testTheServiceIsPackagedUnderTheNameTheAppAsksFor() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let plist = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("packaging/ClipboardReader-Info.plist")))

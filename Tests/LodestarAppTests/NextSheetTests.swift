@@ -2,14 +2,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The surfaces that joined the language last: the opening pill, the
-/// meeting and the boot ask as voice cards, the lessons in the voice, the
-/// chain guide's header as keys, the bars without legends, and one door
-/// to the keys.
 final class NextSheetTests: XCTestCase {
-
-    // MARK: - The lessons
-
     func testEveryLessonSpeaksWithoutNamingAKeyInProse() {
         for entry in Curriculum.order {
             let card = WalkController.lessonCard(entry.lesson)
@@ -40,8 +33,6 @@ final class NextSheetTests: XCTestCase {
         XCTAssertEqual(WalkController.provenNote(for: .sheet).detail, "That was the last lesson")
         XCTAssertEqual(WalkController.provenNote(for: .sheet).sentence, "That gesture is learned")
     }
-
-    // MARK: - The sheet
 
     func testABarGrowsToHoldItsKeysAndShrinksWithoutThem() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 200))
@@ -89,8 +80,6 @@ final class NextSheetTests: XCTestCase {
     }
 
     func testOneDoorToTheKeys() {
-        // No sheet section anywhere offers a plain ? as a key, and every
-        // bar's sheet ends on the keys that are the same everywhere.
         for sections in [HotkeyEngine.launcherSections, HotkeyEngine.askSections,
                          HotkeyEngine.commandsSections, HotkeyEngine.settingsSections] {
             for row in sections.flatMap(\.rows) {
@@ -101,8 +90,6 @@ final class NextSheetTests: XCTestCase {
         XCTAssertTrue(HotkeyEngine.everywhereSection.rows.contains { $0.keys == ["lode", "?"] })
     }
 
-    // MARK: - The pill's opening mode
-
     func testOpeningIsAModeOfThePill() {
         let state = ModePill.State(mode: .opening, app: "Slack", icon: nil, listening: false, text: nil)
         let pieces = ModePill.layout(for: state)
@@ -111,8 +98,6 @@ final class NextSheetTests: XCTestCase {
         XCTAssertTrue(pieces.contains(.appWord("Slack")))
         XCTAssertLessThan(Actions.openingPatience, 0.5, "a running app's summon is instant and never shows it")
     }
-
-    // MARK: - The bars
 
     func testNoBarCarriesALegend() throws {
         let sources = ["SearcherPanel", "WebBar", "CommandsBar"]

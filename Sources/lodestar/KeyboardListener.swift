@@ -2,20 +2,7 @@ import Foundation
 import IOKit.hid
 import LodestarCore
 
-/// The keyboards' own reports, heard through the HID manager, for exact
-/// attribution (`KeyReportMatcher`). Opened whenever health is on and
-/// Input Monitoring is granted; never seized,
-/// so every other reader of the keyboards hears them as before.
-///
-/// The callback runs on the listener's own thread and does what the tap
-/// callbacks do (`HealthMonitor`): it copies four fields off the value and
-/// hands them on with `report`, which only enqueues. It never takes a lock
-/// and never waits, so nothing the work behind it ever does can hold a
-/// keyboard's reports up. Only keydowns on the keyboard page are passed;
-/// the usage goes no further than the matcher.
 final class KeyboardListener {
-    /// A key went down: its usage, its stamp in monotonic nanoseconds, the
-    /// device. Called on the listener's thread; must only enqueue.
     private let report: (UInt32, Double, IOHIDDevice) -> Void
     private var manager: IOHIDManager?
     private var thread: Thread?
@@ -27,8 +14,6 @@ final class KeyboardListener {
 
     var isListening: Bool { manager != nil }
 
-    /// Open the manager on keyboards and keypads. False when macOS refuses
-    /// (Input Monitoring not granted), and nothing is left running.
     func start() -> Bool {
         guard manager == nil else { return true }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -79,7 +64,6 @@ final class KeyboardListener {
 
     deinit { stop() }
 
-    /// The listener's thread.
     private func received(_ value: IOHIDValue) {
         let element = IOHIDValueGetElement(value)
         guard IOHIDElementGetUsagePage(element) == UInt32(kHIDPage_KeyboardOrKeypad),

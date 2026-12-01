@@ -1,25 +1,10 @@
 import Foundation
 
-/// Names in code, said as words.
-///
-/// A file or a symbol is said the way a person says it — "draft controller
-/// dot swift", "settle ghost as seen", "local slash dev" — and written the
-/// way the code has it: `DraftController.swift`, `settleGhostAsSeen`,
-/// `local/dev`. Measured on the maker's own voice, spelling a name out
-/// ("capital D R A F T…") failed in every recognizer, while the words came
-/// through: Apple wrote `draftcontroller.swift`, right but for its
-/// capitals. So existing names are found in the repository being talked
-/// about (`CodeNames.Index`), and a name that does not exist yet takes a
-/// style from one key in the draft (`CodeNames.Style.cycled`).
 public enum CodeNames {
-    // MARK: - Styles
-
-    /// How a name is written, in the order the key cycles through them.
     public enum Style: CaseIterable, Sendable {
         case words, pascal, camel, snake, kebab, upperSnake
     }
 
-    /// The style a name is written in now.
     public static func style(of text: String) -> Style {
         if text.contains(" ") { return .words }
         if text.contains("_") { return text.contains(where: \.isLowercase) ? .snake : .upperSnake }
@@ -29,9 +14,6 @@ public enum CodeNames {
         return .words
     }
 
-    /// The name in a style. A trailing spoken extension ("dot swift")
-    /// becomes `.swift`, and a run-together word ("draftcontroller") is
-    /// split into its words first, by `isWord`.
     public static func restyled(_ text: String, as style: Style, isWord: (String) -> Bool) -> String {
         let (words, ext) = parts(of: text, isWord: isWord)
         guard !words.isEmpty else { return text }
@@ -55,11 +37,9 @@ public enum CodeNames {
         return first.uppercased() + word.dropFirst()
     }
 
-    /// A name's words and its extension, however it is written now.
     static func parts(of text: String, isWord: (String) -> Bool) -> (words: [String], ext: String) {
         var body = text.trimmingCharacters(in: .whitespaces)
         var ext = ""
-        // "draft controller dot swift", "DraftController.swift"
         let spoken = body.components(separatedBy: " dot ")
         if spoken.count == 2, !spoken[1].contains(" ") {
             body = spoken[0]
@@ -73,8 +53,6 @@ public enum CodeNames {
         for chunk in body.split(whereSeparator: { $0 == " " || $0 == "_" || $0 == "-" }) {
             words += camelWords(String(chunk))
         }
-        // One run-together lower-case word: its dictionary words, if it
-        // splits cleanly into them.
         if words.count == 1, let only = words.first, only == only.lowercased(),
            let split = segment(only, isWord: isWord), split.count > 1 {
             words = split
@@ -82,7 +60,6 @@ public enum CodeNames {
         return (words.map { $0.lowercased() }, ext)
     }
 
-    /// "settleGhostAsSeen" → settle, Ghost, As, Seen; "MLXModel" → MLX, Model.
     static func camelWords(_ word: String) -> [String] {
         var out: [String] = []
         var current = ""
@@ -103,8 +80,6 @@ public enum CodeNames {
         return out
     }
 
-    /// A run of letters split into dictionary words, fewest words first;
-    /// nil when it does not split cleanly.
     static func segment(_ word: String, isWord: (String) -> Bool) -> [String]? {
         let chars = Array(word)
         let n = chars.count
@@ -123,19 +98,11 @@ public enum CodeNames {
         return best[n]
     }
 
-    // MARK: - Extensions
-
-    /// File extensions a name can end in, said as a word.
     static let extensions: Set<String> = [
         "swift", "py", "md", "json", "ts", "tsx", "js", "jsx", "log", "txt", "yaml", "yml", "toml", "sh", "rs", "go",
         "kt", "java", "rb", "css", "html", "plist", "xml", "csv", "sql", "c", "h", "m", "cpp",
     ]
 
-    /// A name written as code with its extension split off — "ModelStore.
-    /// Swift." as a recognizer punctuates it, or "ModelStore dot swift" as
-    /// it was said — joined into `ModelStore.swift`. Only after a name that
-    /// is plainly code (capitals inside it, a digit or an underscore), so a
-    /// sentence that ends and the next one starting "Swift" are left alone.
     public static func joinedExtensions(_ text: String) -> String {
         var tokens = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
         var i = 0
@@ -144,12 +111,10 @@ public enum CodeNames {
             let codeShaped = name.word.dropFirst().contains(where: \.isUppercase) && name.word.contains(where: \.isLowercase)
                 || name.word.contains("_")
             guard codeShaped, !name.word.contains(".") else { i += 1; continue }
-            // "ModelStore. Swift."
             if name.trail == ".", let ext = extensionWord(tokens[i + 1]) {
                 tokens.replaceSubrange(i...(i + 1), with: [name.lead + name.word + "." + ext.word + ext.trail])
                 continue
             }
-            // "ModelStore dot swift"
             if name.trail.isEmpty, i + 2 < tokens.count, tokens[i + 1].lowercased() == "dot",
                let ext = extensionWord(tokens[i + 2]) {
                 tokens.replaceSubrange(i...(i + 2), with: [name.lead + name.word + "." + ext.word + ext.trail])
@@ -167,10 +132,6 @@ public enum CodeNames {
         return (word, piece.trail)
     }
 
-    // MARK: - The repository's names
-
-    /// The names a repository already has — its files, its symbols, its
-    /// branches — found from how they are said.
     public struct Index: Sendable {
         struct Entry: Sendable {
             let name: String
@@ -183,9 +144,6 @@ public enum CodeNames {
         private let entries: [Entry]
         private let pronouncer: Pronouncer?
 
-        /// Only names shaped like code are kept — inner capitals, a dot, a
-        /// slash, an underscore, a hyphen or a digit — so a file called
-        /// `Draft` never turns every "draft" into a name.
         public init(names: [String], pronouncer: Pronouncer? = nil) {
             var byKey: [String: String] = [:]
             var entries: [Entry] = []
@@ -213,8 +171,6 @@ public enum CodeNames {
             return innerCapital || name.contains { "._/-".contains($0) } || (name.contains(where: \.isNumber) && name.contains(where: \.isLetter))
         }
 
-        /// A name as letters and digits only, lower-cased: what a spoken
-        /// form and a written form share.
         static func key(_ text: String) -> String {
             text.lowercased().filter { $0.isLetter || $0.isNumber }
         }
@@ -223,19 +179,8 @@ public enum CodeNames {
             name.split(whereSeparator: { "._/-".contains($0) }).flatMap { camelWords(String($0)) }.map { $0.lowercased() }
         }
 
-        /// Spoken separators, dropped when a run of words is compared.
         static let separators: Set<String> = ["dot", "slash", "dash", "hyphen", "underscore"]
 
-        /// The text with each run of words that names something in the
-        /// repository written as the code writes it, and how many changed.
-        ///
-        /// A name written exactly ("draft controller dot swift", or the
-        /// recognizer's own `draftcontroller.swift`) is found before one
-        /// said almost right ("settle ghost as scene"), and the longest
-        /// exact run wins. Everyday phrases that happen to be symbols ("is
-        /// running", "set up", "window model") stay prose unless something
-        /// says code: a spoken "dot" or "slash", a file or a branch, a word
-        /// that is not an everyday one, or three words or more.
         public func apply(_ text: String, isCommon: (String) -> Bool = { _ in false }) -> (text: String, edits: Int) {
             guard !byKey.isEmpty else { return (text, 0) }
             var tokens = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
@@ -252,12 +197,12 @@ public enum CodeNames {
         }
 
         private struct Span {
-            let words: [String]       // as written, punctuation off
+            let words: [String]
             let lowered: [String]
-            let spoken: [String]      // without the spoken separators
+            let spoken: [String]
             let lead: String
             let trail: String
-            let separated: Bool       // a spoken separator inside it
+            let separated: Bool
         }
 
         private func span(_ tokens: [String], _ i: Int, _ n: Int) -> Span? {
@@ -272,8 +217,6 @@ public enum CodeNames {
                         trail: parts[n - 1].trail, separated: spoken.count < lowered.count)
         }
 
-        /// An everyday word, endings and all: the system's list has few
-        /// plurals ("labels", "keyboards").
         static func everyday(_ word: String, _ isCommon: (String) -> Bool) -> Bool {
             if isCommon(word) { return true }
             for ending in ["s", "es", "ed", "ing", "'s"] where word.hasSuffix(ending) && word.count > ending.count + 2 {
@@ -288,8 +231,6 @@ public enum CodeNames {
             if span.words.count == 1 {
                 let word = span.words[0]
                 if word == found { return false }
-                // One token becomes a name only when it was run together or
-                // dotted the way the name is: "modelstore.swift".
                 if word.contains(where: { "._/-".contains($0) }) { return true }
                 return word == word.lowercased() && word.count >= 8 && !isCommon(word)
             }

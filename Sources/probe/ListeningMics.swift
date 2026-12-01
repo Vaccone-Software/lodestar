@@ -4,17 +4,6 @@ import Stoic
 import StoicTime
 import Synchronization
 
-/// `probe listening mics [--watch SECONDS]`: which apps have a microphone
-/// open, by CoreAudio's process objects (macOS 14.2 and later, no
-/// permission). Reduce loud audio's call allowance rests on it: a call is a
-/// meeting app or a browser holding the microphone, and Lodestar's own
-/// dictation is not one.
-///
-/// Without `--watch` it lists every audio process once. With it, it also
-/// listens to the process list and to each process's input, and prints
-/// every change with how long after the start it came, then, once a second,
-/// what a poll sees, so a listener that never fires shows as a poll that
-/// changes with no listener line before it.
 extension ListeningProbe {
     struct AudioProcess: Equatable {
         var object: AudioObjectID

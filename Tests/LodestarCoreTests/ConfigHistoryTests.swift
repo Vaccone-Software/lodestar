@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 @testable import LodestarCore
 
-/// Every change to the config, whoever wrote it, with the way back.
 final class ConfigHistoryTests: XCTestCase {
     func testChangesAreLeavesNotStamps() {
         let before: [String: ConfigValue] = [
@@ -22,14 +21,10 @@ final class ConfigHistoryTests: XCTestCase {
         XCTAssertEqual(changes[1].new, .int(1200))
     }
 
-    /// The facts about you are sealed with the health record, so the
-    /// history, which is plaintext and backed up, never keeps a copy.
     func testTheFactsAboutYouAreNeverRecorded() {
         let before: [String: ConfigValue] = ["health": .table(["born": .string("1990"), "exact-keyboards": .bool(false)])]
         let after: [String: ConfigValue] = ["health": .table(["hand": .string("left"), "exact-keyboards": .bool(true)])]
         XCTAssertEqual(ConfigHistory.changes(from: before, to: after).map(\.path), [["health", "exact-keyboards"]])
-        // The whole section added at once is one change at the table: it
-        // keeps what else came with it, and nothing personal.
         let added = ConfigHistory.changes(from: [:], to: ["health": .table(["born": .string("1990"),
                                                                              "exact-keyboards": .bool(true)])])
         XCTAssertEqual(added.map(\.path), [["health"]])
@@ -47,7 +42,6 @@ final class ConfigHistoryTests: XCTestCase {
             ConfigHistory.Entry(group: 3, index: 0, at: at, path: ["health"], old: nil,
                                 new: .table(["hand": .string("left")]), source: "The file"),
         ]
-        // Written line by line the way an earlier build did, unfiltered.
         var text = ""
         for entry in lines {
             var object: [String: Any] = ["t": entry.at.timeIntervalSince1970, "g": entry.group, "p": entry.path, "s": entry.source]
@@ -93,15 +87,12 @@ final class ConfigHistoryTests: XCTestCase {
         XCTAssertLessThanOrEqual(ConfigHistory.read(from: file).count, ConfigHistory.keep * 2)
     }
 
-    /// ⌘Z's flash names a change by its row: Letters for the graph, a
-    /// list's own row for an entry in it, the row itself for a value.
     func testAChangeIsNamedByItsRow() {
         XCTAssertEqual(SettingsModel.historyTitle(["graph", "s"]), "Letters")
         XCTAssertEqual(SettingsModel.historyTitle(["draft", "words", "Kindora"]), "Names and terms")
         XCTAssertEqual(SettingsModel.historyTitle(["scroll", "speed"]), "Scroll speed")
     }
 
-    /// General keeps no page of past changes: ⌘Z is the way back.
     func testGeneralHasNoHistoryPage() {
         let general = SettingsModel.catalog(config: Config(), machine: .init()).first { $0.name == "General" }
         XCTAssertFalse(general?.rows.contains { $0.title == "History" } ?? true)
@@ -119,9 +110,6 @@ final class ConfigHistoryTests: XCTestCase {
     }
 }
 
-// MARK: - From the store's stream
-
-/// The history is written from the store's changes: what changed, and who.
 final class ConfigHistoryRecorderTests: XCTestCase {
     private var directory: URL!
     private var file: URL!
@@ -149,7 +137,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         return store
     }
 
-    /// Waits for the recorder, which reads the stream a moment after the write.
     private func entries(count: Int, file: URL? = nil) -> [ConfigHistory.Entry] {
         let deadline = Date().addingTimeInterval(5)
         var read = ConfigHistory.read(from: history)
@@ -164,26 +151,20 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         try Config.edit(in: file, source: source) { Json.setting($0, path: path, to: value)! }
     }
 
-    // MARK: Attribution
-
-    /// Each way the config changes is written down with its own source.
     func testEverySourceIsAttributedToItsOwnWrite() throws {
         let store = try record()
         try set(["scroll", "speed"], .int(2200), source: "Settings")
-        try set(["scroll", "speed"], .int(2400))                             // nobody named it
+        try set(["scroll", "speed"], .int(2400))
         try set(["graph", "s"], .string("Slack"), source: "The coach")
         try set(["draft", "words", "Kindora"], .bool(true), source: "The editor")
         try set(["scroll", "speed"], .int(2200), source: "Undo")
         try set(["scroll", "speed"], .int(2400), source: "Redo")
-        // From outside: a hand edit saved by rename, found by the reload.
         try """
         {"scroll": {"speed": 2400}, "graph": {"s": "Slack"}, "draft": {"words": {"Kindora": true}}, "web": {"search-url": "https://x.example/?q=%s"}}
         """.write(to: file, atomically: true, encoding: .utf8)
         try store.reload()
         let read = entries(count: 7)
         XCTAssertEqual(read.map(\.source), ["Settings", "Lodestar", "The coach", "The editor", "Undo", "Redo", "The file"])
-        // A section that was not in the file is added whole, as it always was:
-        // one change at the section, holding what it holds.
         XCTAssertEqual(read.map(\.path), [["scroll"], ["scroll", "speed"], ["graph"], ["draft"],
                                          ["scroll", "speed"], ["scroll", "speed"], ["web"]])
         XCTAssertEqual(read[0].old, nil, "1800 is the default, so the section was not in the file")
@@ -193,8 +174,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(read.map(\.group).count, Set(read.map(\.group)).count, "one group each")
     }
 
-    /// The writer is the one that wrote, even when the writes come at once:
-    /// ten edits in a row, ten different sources, each on its own entry.
     func testARunOfWritesKeepsEachOnesSource() throws {
         try #"{"graph": {"seed": "X"}}"#.write(to: file, atomically: true, encoding: .utf8)
         _ = try record()
@@ -207,13 +186,11 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(Set(read.map(\.group)).count, 10, "ten groups, even inside one millisecond")
     }
 
-    /// An edit that changes nothing, one that is refused, and one whose
-    /// transform throws leave no entry, and no stale name for the next write.
     func testNothingIsRecordedForAnEditThatChangesNothingOrFails() throws {
         _ = try record()
         try set(["graph", "s"], .string("Slack"), source: "Settings")
         _ = entries(count: 1)
-        try set(["graph", "s"], .string("Slack"), source: "Nobody")           // the same value
+        try set(["graph", "s"], .string("Slack"), source: "Nobody")
         struct Nope: Error {}
         XCTAssertThrowsError(try Config.edit(in: file, source: "Nobody") { _ in throw Nope() })
         try "{ broken".write(to: file, atomically: true, encoding: .utf8)
@@ -229,8 +206,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(read.count, 2)
     }
 
-    /// An update that finds the file moved is two changes: the file's edit,
-    /// attributed to the file, then ours, attributed to us.
     func testAnUpdateThatFindsTheFileMovedRecordsBoth() throws {
         let store = try record()
         try set(["graph", "s"], .string("Slack"), source: "Settings")
@@ -239,14 +214,12 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         try """
         {"graph": {"s": "Slack", "m": "Mail"}}
         """.write(to: file, atomically: true, encoding: .utf8)
-        try set(["scroll", "speed"], .int(2400), source: "Settings") // reads the file again under its lock
+        try set(["scroll", "speed"], .int(2400), source: "Settings")
         let read = entries(count: 3)
         XCTAssertEqual(read.dropFirst().map(\.source), ["The file", "Settings"])
         XCTAssertEqual(read.dropFirst().map(\.path), [["graph", "m"], ["scroll"]])
     }
 
-    /// What a hand edit that the config cannot hold does to the history:
-    /// nothing, as before (a list is not a value of this config).
     func testAListIsNotAChangeOfThisConfig() throws {
         let store = try record()
         try set(["graph", "s"], .string("Slack"), source: "Settings")
@@ -260,8 +233,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(read.map(\.path), [["graph"], ["scroll"]])
     }
 
-    /// The app is told, on the main queue, what was recorded and for whom (a
-    /// change from Settings ends the redo chain).
     func testTheAppIsToldOnTheMainQueueWhatWasRecorded() throws {
         let store = try ConfigStore.store(at: file)
         var told: [(String, Int, Bool)] = []
@@ -279,11 +250,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(told.first?.2, true)
     }
 
-    // MARK: Undo and redo
-
-    /// The group an undo takes back, written back as one edit, and the redo
-    /// that makes it again: the file's bytes are what they were before the
-    /// change, and after it, and the history says who did each.
     func testUndoAndRedoRoundTrip() throws {
         _ = try record()
         try set(["graph", "g"], .string("Ghostty"), source: "Settings")
@@ -299,11 +265,9 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         let edited = read.filter { $0.group == group }
         XCTAssertEqual(edited.count, 2, "two leaves, one group")
 
-        // ⌘Z: the group's old values, written back last to first.
         try Config.edit(in: file, source: "Undo") { ConfigHistory.restoring(edited, to: .old, in: $0) }
         XCTAssertEqual(try Data(contentsOf: file), start, "the file is as it was, byte for byte")
 
-        // ⇧⌘Z: the new values, first to last.
         try Config.edit(in: file, source: "Redo") { ConfigHistory.restoring(edited, to: .new, in: $0) }
         XCTAssertEqual(try Data(contentsOf: file), afterEdit)
 
@@ -312,10 +276,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertEqual(Set(read.filter { $0.source == "Undo" }.map(\.group)).count, 1, "the undo is one group")
     }
 
-    // MARK: The file
-
-    /// Lines an earlier release wrote still read, and the new ones are the
-    /// same shape: `t, g, p, s, o, n`.
     func testEntriesFromBeforeStillReadAndNewOnesHaveTheSameShape() throws {
         let old = """
         {"g":1790000000000,"n":"2200","o":"1800","p":["scroll","speed"],"s":"Settings","t":1790000000.5}
@@ -342,8 +302,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertTrue((object["g"] as? Int ?? 0) > 1790000001000, "a new group is after the old ones")
     }
 
-    // MARK: The difference and the write-back, by Stoic
-
     func testANumberThatIsTheSameNumberIsNotAChange() {
         let changes = ConfigHistory.changes(from: ["scroll": .table(["speed": .int(1800)])],
                                             to: ["scroll": .table(["speed": .double(1800)])])
@@ -360,8 +318,6 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         XCTAssertNil(changes[1].new)
     }
 
-    /// A value in the way of a section is replaced by it: undoing an edit
-    /// never fails over what the file holds now.
     func testApplyingOverAScalarInTheWayMakesTheSection() {
         let restored = ConfigHistory.applying(.bool(true), at: ["draft", "words", "Kindora"],
                                               to: ["draft": .string("oops")])

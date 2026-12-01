@@ -4,17 +4,7 @@ import StoicSchema
 import XCTest
 @testable import LodestarCore
 
-/// `ConfigFile.schema` as the one declaration of the file: its defaults, its
-/// layout (the order every earlier release wrote), how it reads the old
-/// spellings, and the gestures it generates from the roster.
 final class ConfigFileSchemaTests: XCTestCase {
-    // MARK: - The defaults
-
-    /// Every default, as the tree of defaults every earlier release carried in
-    /// its `ConfigDefaults`, written out again: the field initialisers of
-    /// `ConfigFile` are today's defaults exactly. (`health.exact-keyboards` is
-    /// the one addition: it was false by `Config`'s own declaration and is
-    /// now said here, so `lodestar config` lists it.)
     func testTheDefaultsAreTodaysDefaults() {
         var expected: [String: ConfigValue] = [
             "lode": .table(["trigger": .string("right-command"), "tap": .bool(true)]),
@@ -54,14 +44,10 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(ConfigFile.defaultTree, expected)
     }
 
-
-    /// A value the person can only give has no default, and so nothing to
-    /// reset to.
     func testAFactOnlyThePersonCanGiveHasNoDefault() {
         XCTAssertNil(ConfigFile.defaultTree.value(at: ["health", "born"]))
         XCTAssertNil(ConfigFile.defaultTree.value(at: ["health", "hand"]))
     }
-
 
     func testAllDefaultsEncodeToNothingAndDecodeBack() {
         XCTAssertEqual(ConfigFile.schema.encode(ConfigFile(), style: .sparse), .object(JSONObject()))
@@ -70,20 +56,11 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(decoded.issues, [])
     }
 
-
-    // MARK: - The layout
-
-    /// The sections, in the order a person reads the file; the two the
-    /// emitter never listed come last, alphabetically.
     func testTheSectionsAreDeclaredInTheOrderOfTheFile() {
         let root = ConfigSchemaWalk.objects().first { $0.path.isEmpty }!.object
         XCTAssertEqual(root.fields.map(\.key), ConfigStore.sectionOrder + ["draft", "health", "mice"])
     }
 
-
-    /// Every section's fields are alphabetical: what the emitter wrote, and
-    /// what the schema's declared order must be for a file to come back byte
-    /// for byte.
     func testEverySectionDeclaresItsFieldsAlphabetically() {
         let sections = ConfigSchemaWalk.objects().filter { !$0.path.isEmpty }
         XCTAssertGreaterThan(sections.count, 12, "the walk reaches the sections (15 since 0.57 retired appearance and select)")
@@ -93,12 +70,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         }
     }
 
-
-    // MARK: - The old spellings
-
-    /// Every old spelling the file has ever had, each with the others beside
-    /// it: reading is idempotent, as a normalization that runs on every read
-    /// must be.
     func testNormalizationIsIdempotentOverEveryOldSpelling() throws {
         let fixtures = [
             #"{"hyper": {"trigger": "raw-hyper"}}"#,
@@ -129,8 +100,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         }
     }
 
-
-    /// The new name wins where both are there, and the old one is dropped.
     func testTheNewNameWinsWhereBothAreThere() throws {
         func normalized(_ text: String) throws -> JSONValue {
             ConfigFile.schema.normalized(try JSONDocument(parsing: text, options: .strict).value)
@@ -146,10 +115,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(records.value(at: jsonPath("observations", "logbook"))?.bool, true)
     }
 
-    /// The accent and the background retired: Lodestar is International
-    /// Orange on one night. A file that still sets either is read, and what is
-    /// written back no longer has the key, nor the schema a field for it,
-    /// while the section's one live setting stays where the file put it.
     func testTheRetiredAppearanceKeysAreDroppedAndNeverWrittenBack() throws {
         let file = try ConfigFile.schema.normalized(
             JSONDocument(parsing: #"{"appearance": {"accent": "orange", "background": "lodestone", "eye-comfort": false}, "scroll": {"speed": 2500}}"#,
@@ -161,9 +126,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertFalse(ConfigFile.jsonSchemaText().contains("eye-comfort"), "nor Eye comfort")
     }
 
-    /// A reference the registry never held is already a name, and a
-    /// reference to another browser's profile is not translated through this
-    /// browser's table.
     func testTheRegistryTranslatesOnlyWhatItHeld() throws {
         let text = #"""
         {"profiles": {"brave": {"work": "Xonar"}},
@@ -179,9 +141,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(out.value(at: jsonPath("web", "routes", "b.com"))?.string, "brave:Home")
     }
 
-
-    // MARK: - Gestures
-
     func testAGestureNamedWrongIsFlaggedWithTheNearestVerb() {
         let findings = ConfigFile.problems(in: ["gestures": .table(["scrol": .bool(false), "hint": .bool(false)])])
         XCTAssertEqual(findings.sorted(), [
@@ -189,7 +148,6 @@ final class ConfigFileSchemaTests: XCTestCase {
             "gestures.scrol: unknown key `scrol` (did you mean 'scroll'?)",
         ])
     }
-
 
     func testOnlyTheVerbsThatAreOffAreWritten() throws {
         var file = ConfigFile()
@@ -203,9 +161,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(file.gestures.off, ["hints"])
     }
 
-
-    /// What `lodestar config set` holds against an edit: a problem it would
-    /// introduce, not one the file already had.
     func testOnlyANewProblemRefusesAnEdit() throws {
         let current = try Json.parse(#"{"scroll": {"speed": 2200}, "lode": {"trigger": "nonsense"}}"#)
         func introduced(_ path: [String], _ value: ConfigValue) -> [String] {
@@ -222,7 +177,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(introduced(["web", "routes", "github.com"], .int(5)).count, 1)
         XCTAssertEqual(introduced(["web", "routes", "github.com"], .string("brave:Work")), [])
     }
-
 
     func testAProblemAtTheTopSaysSo() {
         let issue = Issue(path: .root, code: .typeMismatch)
@@ -270,8 +224,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertTrue(findings[0].contains("did you mean 'right-command'?"), "\(findings)")
     }
 
-    /// An out-of-range number is clamped, and the person is told what it
-    /// became.
     func testRangeViolationSaysWhatItBecame() throws {
         let findings = try problems(#"{"scroll": {"speed": 9000}}"#)
         XCTAssertEqual(findings.count, 1)
@@ -288,7 +240,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(try problems(#"{"web": {"routes": {"anything.at.all": "brave:Work"}}}"#), [])
     }
 
-    /// One bad entry costs that entry, said where it is, and not the table.
     func testABadEntryIsDroppedAndSaidAndItsNeighboursStay() throws {
         let tree = try Json.parse(#"{"clipboard": {"exclude-apps": {"com.a": true, "com.b": "yes", "com.c": true}}}"#)
         let findings = ConfigFile.problems(in: tree)
@@ -296,26 +247,19 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertTrue(findings[0].hasPrefix("clipboard.exclude-apps.com.b: "), "\(findings)")
     }
 
-    /// A null is "nothing here", as the default file of an earlier release
-    /// wrote it: silent, and it reads as the default.
     func testANullIsSilent() throws {
         XCTAssertEqual(try problems(#"{"web": {"links": null, "routes": null}, "scroll": null, "keys": null}"#), [])
         XCTAssertEqual(try problems(#"{"scroll": {"speed": null}}"#), [])
     }
 
-    // MARK: - Dotted addresses
-
     private func path(_ address: String) -> [String]? { ConfigFile.path(forAddress: address) }
 
-    /// Ordinary paths keep splitting on every dot.
     func testFixedPathsSplitOnEveryDot() {
         XCTAssertEqual(path("scroll.speed"), ["scroll", "speed"])
         XCTAssertEqual(path("lode.trigger"), ["lode", "trigger"])
         XCTAssertEqual(path("graph"), ["graph"])
     }
 
-    /// A free table's keys are the user's, so their dots are theirs too.
-    /// `web.routes.github.com` is one route, not a section named `github`.
     func testFreeTableKeysKeepTheirDots() {
         XCTAssertEqual(path("web.routes.github.com"), ["web", "routes", "github.com"])
         XCTAssertEqual(path("web.routes.acme"), ["web", "routes", "acme"])
@@ -326,27 +270,20 @@ final class ConfigFileSchemaTests: XCTestCase {
                        ["mice", "reversed-wheels", "app:com.logi.cp-dev-mgr"])
     }
 
-    /// Graph letters never contain a dot, so the chain keeps splitting.
     func testGraphChainsSplitPerLetter() {
         XCTAssertEqual(path("graph.e.o"), ["graph", "e", "o"])
     }
 
-    /// A free table whose values are tables still addresses its fields —
-    /// even when the user's key has dots in it.
     func testFreeTableOfTablesAddressesFieldsPastADottedKey() {
         XCTAssertEqual(path("web.links.gh.url"), ["web", "links", "gh", "url"])
         XCTAssertEqual(path("web.links.my.site.url"), ["web", "links", "my.site", "url"])
         XCTAssertEqual(path("web.links.gh"), ["web", "links", "gh"])
     }
 
-    /// An unknown section is addressed literally so the schema can report it,
-    /// rather than being silently reshaped here.
     func testUnknownSectionsAreLeftAlone() {
         XCTAssertEqual(path("nope.at.all"), ["nope", "at", "all"])
         XCTAssertNil(path("web..routes"), "an empty segment names no key")
     }
-
-    // MARK: - The JSON Schema an editor reads
 
     private var document: JSONValue { ConfigFile.jsonSchema() }
 
@@ -361,8 +298,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertNotNil(document.value(at: jsonPath("properties", "scroll", "properties", "speed", "description")))
     }
 
-    /// Every object is closed, so an editor flags a typo whatever the app
-    /// does with it, and the header the app writes is not itself flagged.
     func testObjectsAreClosedAndTheHeaderIsAdmitted() {
         XCTAssertEqual(document.value(at: jsonPath("additionalProperties"))?.bool, false)
         XCTAssertEqual(document.value(at: jsonPath("properties", "scroll", "additionalProperties"))?.bool, false)
@@ -370,8 +305,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(document.value(at: jsonPath("properties", "version", "type"))?.string, "string")
     }
 
-    /// A section holding only a null means all-defaults, which the app accepts
-    /// and the editor must not flag.
     func testSectionsAcceptNull() {
         for section in ["lode", "app", "gestures", "web", "scroll", "clipboard", "health"] {
             let types = document.value(at: jsonPath("properties", section, "type"))?.array?.compactMap(\.string)
@@ -379,14 +312,11 @@ final class ConfigFileSchemaTests: XCTestCase {
         }
     }
 
-    /// The gestures are enumerated: a typo in a verb's name is underlined.
     func testGesturesAreEnumeratedByName() {
         let properties = document.value(at: jsonPath("properties", "gestures", "properties"))?.object
         XCTAssertEqual(Set(properties?.keys ?? []), Set(Gestures.roster.map(\.name)))
     }
 
-    /// The graph is held as JSON, so its shape is said here: an app name or a
-    /// block of them, to any depth.
     func testTheGraphIsAnAppNameOrABlock() {
         XCTAssertEqual(document.value(at: jsonPath("properties", "graph", "type"))?.array?.compactMap(\.string),
                        ["object", "null"])
@@ -403,9 +333,6 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(try JSONDocument(parsing: text, options: .strict).value, document)
     }
 
-    /// A spelling that is not the declared key is an unknown key, not a
-    /// forgiven one: `auto_update` did nothing before and does nothing now,
-    /// and the problem says what was meant.
     func testAKeyIsReadExactlyAsDeclared() {
         XCTAssertEqual(ConfigFile.problems(in: ["app": .table(["auto_update": .bool(false)])]),
                        ["app.auto_update: unknown key `auto_update` (did you mean 'auto-update'?)"])
@@ -413,8 +340,6 @@ final class ConfigFileSchemaTests: XCTestCase {
                        ["Scroll: unknown key `Scroll` (did you mean 'scroll'?)"])
     }
 
-    /// A choice spelt nearly right is offered the nearest, as an enumeration
-    /// is, and a repaired section does not describe its default.
     func testAChoiceIsOfferedTheNearestAndARepairedSectionSaysNothingOfItsDefault() {
         XCTAssertEqual(ConfigFile.problems(in: ["editor": .table(["model": .string("ful")])]), [
             "editor.model: \"ful\" is not allowed, expected one of \"\", \"spelling\", \"minimal\", \"standard\", \"full\"; used the default \"\" (did you mean 'full'?)",

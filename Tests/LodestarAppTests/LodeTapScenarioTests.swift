@@ -2,12 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Tap, or hold. A tap of lode — down and up, shorter than a peek,
-/// nothing struck inside — arms the next key as the gesture it would be
-/// under the hold, for one second. The hold is unchanged. Through the
-/// real engine on the virtual clock: the summon, the expiry, the
-/// silence however long the hand waits, escape, the double-tap that is
-/// assent and never an arm, the switch, and the record's mark.
 final class LodeTapScenarioTests: XCTestCase {
     private var stage: Stage!
 
@@ -52,11 +46,6 @@ final class LodeTapScenarioTests: XCTestCase {
         XCTAssertTrue(stage.actions.summoned.isEmpty)
     }
 
-    /// A tap puts nothing on the glass, however long the hand waits. A
-    /// mark saying lode was armed was built and taken out again: nine
-    /// gestures in ten strike inside 300 ms, so it would have been
-    /// motion on almost every one, and what bounds the state the eye
-    /// cannot see is the expiry, not something the eye has to find.
     func testATapPutsNothingOnTheGlass() {
         stage.tapLode()
         for _ in 0..<4 {
@@ -110,8 +99,6 @@ final class LodeTapScenarioTests: XCTestCase {
         XCTAssertTrue(stage.actions.summoned.isEmpty)
     }
 
-    /// The record carries the trade: a key that arrived armed says so,
-    /// and is a gesture the hand made, so the tap's use can be read.
     func testTheRawRecordMarksTheArmedPress() {
         stage.tapLode()
         stage.clock.advance(by: 0.1)

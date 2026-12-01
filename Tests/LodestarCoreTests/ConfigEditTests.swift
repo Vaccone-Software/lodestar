@@ -1,15 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The one read-modify-write over the config file.
-///
-/// Four writers used to open with their own read and they disagreed about
-/// what a parse failure meant. Two collapsed it to an empty tree, so a
-/// hand-edit typo plus one menu-bar toggle replaced the user's whole
-/// config — graph, profiles, links, routes, key overrides — with the
-/// single key being set, silently and with no backup. These tests hold
-/// the rule that replaced them: a file that exists and does not parse is
-/// never written over.
 final class ConfigEditTests: XCTestCase {
     private var directory: URL!
     private var file: URL!
@@ -33,8 +24,6 @@ final class ConfigEditTests: XCTestCase {
 
     private var onDisk: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
-    // MARK: - The happy path
-
     func testEditsAnExistingConfigAndKeepsEverythingElse() throws {
         write(#"{"graph": {"s": "Slack"}, "scroll": {"speed": 2200}}"#)
         try Config.edit(in: file) { tree in
@@ -46,7 +35,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(round["version"], .string(Lodestar.version), "every write stamps the release")
     }
 
-    /// An absent file is a first write, not a failure.
     func testWritesAFreshConfigWhenNoneExists() throws {
         try Config.edit(in: file) { tree in
             Json.setting(tree, path: ["scroll", "speed"], to: .int(2400))!
@@ -54,13 +42,7 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(try Json.parse(onDisk).value(at: ["scroll", "speed"]), .int(2400))
     }
 
-    // MARK: - The rule
-
-    /// The regression this exists for.
     func testRefusesToWriteOverAConfigThatDoesNotParse() {
-        // A `//` comment, which is the typo people actually make in a file
-        // whose schema they are reading in an editor. (A trailing comma,
-        // the other obvious candidate, is tolerated by the parser.)
         let broken = "{\n  // mine\n  \"graph\": {\"s\": \"Slack\"}\n}"
         write(broken)
 
@@ -74,9 +56,8 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(onDisk, broken, "the user's file must be exactly as they left it")
     }
 
-    /// A file that exists but is not decodable UTF-8 is still the user's.
     func testRefusesToWriteOverAConfigThatIsNotUTF8() {
-        try? Data([0x7B, 0x80, 0x7D]).write(to: file)  // {<invalid>}
+        try? Data([0x7B, 0x80, 0x7D]).write(to: file)
 
         XCTAssertThrowsError(try Config.edit(in: file) { _ in ["a": .bool(true)] }) { error in
             guard case Config.EditError.unreadable = error else {
@@ -86,7 +67,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(try? Data(contentsOf: file), Data([0x7B, 0x80, 0x7D]))
     }
 
-    /// A transform that gives up leaves the file alone too.
     func testATransformThatThrowsWritesNothing() {
         let original = #"{"graph": {"s": "Slack"}}"#
         write(original)
@@ -96,12 +76,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(onDisk, original)
     }
 
-    // MARK: - Load
-
-    /// `load` shares the rule: an unreadable file becomes a problem the
-    /// human can see, never a default written over the top of it. Both
-    /// `check` and `diagnose` reach this path, so getting it wrong meant
-    /// the diagnostic destroyed the evidence.
     func testLoadReportsAnUnparseableFileWithoutReplacingIt() {
         let broken = "{ not json at all"
         write(broken)
@@ -111,9 +85,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(config.scrollSpeed, Config().scrollSpeed, "defaults in memory only")
     }
 
-    /// The same, for a file that exists and is not decodable UTF-8 —
-    /// which `String(contentsOf:encoding:)` reports identically to "no
-    /// such file", and which used to take the write-a-fresh-default branch.
     func testLoadDoesNotReplaceANonUTF8File() {
         let bytes = Data([0x7B, 0x80, 0x7D])
         try? bytes.write(to: file)
@@ -122,7 +93,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.contains("UTF-8") }, "\(problems)")
     }
 
-    /// A genuine first run still gets a file.
     func testLoadWritesDefaultsOnlyWhenNothingIsThere() {
         let (_, problems) = Config.load(from: file)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
@@ -130,9 +100,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(try? Json.parse(onDisk)["version"], .string(Lodestar.version))
     }
 
-    /// A number the config cannot hold (`-1e400` used to survive as -infinity
-    /// and make the next write emit `-inf`, which is not JSON) is a parse
-    /// problem with its line and column, and the file is left as it was.
     func testLoadReportsAnOverflowingNumberWhereItIs() {
         let text = #"{"scroll": {"speed": -1e400}}"#
         write(text)
@@ -144,8 +111,6 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(onDisk, text)
     }
 
-    /// Values it can read but not hold (a list) are reported through `load`,
-    /// not dropped in silence.
     func testLoadReportsValuesItHadToDrop() {
         write(#"{"graph": {"s": ["Slack"]}}"#)
         let (_, problems) = Config.load(from: file)

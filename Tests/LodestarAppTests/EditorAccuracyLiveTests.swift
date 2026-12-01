@@ -2,15 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The real model over the accuracy fixture. Off by default — it loads
-/// gigabytes of weights — and on by environment:
-///
-///     LODESTAR_EDITOR_RECORD=standard swift test --filter EditorAccuracyLiveTests
-///         asks the model every question and writes its answers into the
-///         fixture, which the core test then scores on every run;
-///     LODESTAR_EDITOR_LIVE=standard swift test --filter EditorAccuracyLiveTests
-///         asks and scores without writing: has the model, the prompt or
-///         MLX drifted from what was recorded?
 final class EditorAccuracyLiveTests: XCTestCase {
     static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../LodestarCoreTests/Fixtures/editor-accuracy.json").standardized
@@ -24,12 +15,8 @@ final class EditorAccuracyLiveTests: XCTestCase {
         }
         guard engine.usesModel else { throw XCTSkip("Spelling has no model to record: the core test scores it") }
         let recording = env["LODESTAR_EDITOR_RECORD"] != nil
-        // LODESTAR_EDITOR_FIXTURE scores another fixture (text kept off the
-        // repository, such as one's own writing); it is never written.
         let other = env["LODESTAR_EDITOR_FIXTURE"].map { URL(fileURLWithPath: $0) }
         var fixture = try JSONDecoder().decode(EditorBench.Fixture.self, from: Data(contentsOf: other ?? Self.fixture))
-        // LODESTAR_EDITOR_ONLY=prompt,hand scores a few sources, for trying a
-        // prompt quickly; it never writes.
         let only = env["LODESTAR_EDITOR_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         if let only { fixture.cases = fixture.cases.filter { only.contains($0.src) } }
         let model = EditorModel(engine: engine, loader: InProcessModels.editor)
@@ -66,8 +53,6 @@ final class EditorAccuracyLiveTests: XCTestCase {
     }
 }
 
-/// The region's instruction on the real model: British sentences stay
-/// British when the model is told, on demand (LODESTAR_EDITOR_LIVE=standard).
 final class EditorRegionLiveTests: XCTestCase {
     static let british = [
         "The colour of the new logo is grey.",

@@ -1,23 +1,4 @@
-# RECOVERED FILE. This is scene3.py, the Blender script that rendered
-# Lodestar's door pictures and loops (packaging/doors/door-*.png and
-# lodestar-site/public/media/{doors,hero}/), recovered on 2026-10-03 from the
-# Claude Code transcript d6f88618-a0d2-4811-8ace-83f8ba3b2979.jsonl
-# (session of 2026-09-26). The original lived in that session's scratchpad
-# (float/scene3.py), which no longer exists. It was rebuilt by replaying, in
-# order, the transcript's Write of float/scene.py and every later in-place edit
-# (python heredoc replacements and sed -i) through scene.py -> scene2.py ->
-# scene3.py. The last edit to it is transcript line 13039 (the mark's
-# full-turn loop). Checked against the transcript's own read-backs (grep -n
-# line numbers for mark_pose and box() match exactly). The only change from
-# the original is the font path block below. See STYLE.md in this folder.
-#
-# Blender 5.0.1, Cycles. Usage:
-#   Blender -b -P scene3.py -- <write|move|keep|speak|markroot|still> <outdir> [width] [samples]
-#   env: CLOSE=1 CW=1200 CH=900  door-page portrait (long lens, one door)
-#        ONLY=<frame>             render one frame only
-#        CLAY=pale|charcoal       clay palette (pale is the shipped one)
-# Lodestar hero: the mark with the four doors floating around it.
-# blender -b -P scene3.py -- <door|mark|still> <outdir> [width] [samples]
+# Blender -b -P scene3.py -- <write|move|keep|speak|markroot|still> <outdir> [width] [samples]
 import bpy, bmesh, math, sys, os, random, json
 from mathutils import Vector, Euler
 
@@ -28,11 +9,6 @@ WIDTH = int(argv[2]) if len(argv) > 2 else 1600
 SAMPLES = int(argv[3]) if len(argv) > 3 else 128
 FRAME_T = float(argv[4]) if len(argv) > 4 else 0.0
 
-# Recovery note: the original pointed "sans" and "serif" at absolute paths in
-# the deleted scratchpad (<scratchpad>/float/fonts/...). They now resolve from
-# FONT_DIR (default: ./fonts next to this script). See STYLE.md, "Fonts", for
-# where each file comes from. Static TTFs only: Blender renders macOS variable
-# fonts (SF, New York, Google's variable Inter) with holes in the glyphs.
 FONT_DIR = os.environ.get("FONT_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 FONTS = {
     "sans": os.path.join(FONT_DIR, "Inter-Medium.ttf"),            # rsms/inter v4.1, extras/ttf/Inter-Medium.ttf
@@ -97,15 +73,8 @@ def mat(name, color, rough=0.6, emit=None, emit_strength=0.0, coat=0.0, spec=0.5
 PAL = {
     "pale":    dict(clay="#E6DFD6", bar="#BEB4AB", ink="#2A2522", title="#CFC6BC", keyink="#2A2522", cap="#2E2926", capink="#EFE9E2"),
     "charcoal": dict(clay="#3B3936", bar="#5A5652", ink="#E2DCD4", title="#4A4744", keyink="#E2DCD4", cap="#1E1D1C", capink="#E2DCD4"),
-    # Set aside for light mode: Slip (#221D19, the night pane) lifted to the
-    # dark keycap clay mode already draws, so the bevels still read.
     "slip":     dict(clay="#2E2926", bar="#4A423C", ink="#E6DFD6", title="#3A332E", keyink="#E6DFD6", cap="#1B1714", capink="#E6DFD6"),
-    # Set aside for light mode: Slip itself, the night pane, for the objects,
-    # with keycaps a step lighter than the case so each key reads as its
-    # own object, the way raised keys catch the light.
     "slippure": dict(clay="#221D19", bar="#3E3631", ink="#E6DFD6", title="#2E2824", keyink="#E6DFD6", cap="#3E3530", capink="#E6DFD6"),
-    # Light mode's pictures: sand, a warm clay a step deeper than the
-    # light page, so pale objects keep their edges on it. The user's pick.
     "sand":     dict(clay="#D6CBBF", bar="#B9AC9F", ink="#2A2522", title="#C7BAAD", keyink="#2A2522", cap="#2E2926", capink="#EFE9E2"),
     "terra":    dict(clay="#C8846A", bar="#A86A53", ink="#2A1810", title="#B9765D", keyink="#2A1810", cap="#2E2926", capink="#EFE9E2"),
     "sliplift": dict(clay="#3D332C", bar="#5A4E45", ink="#E6DFD6", title="#4A3F37", keyink="#E6DFD6", cap="#221D19", capink="#E6DFD6"),
@@ -127,7 +96,6 @@ M["relief"] = mat("relief", "#1d1d22", 0.5)
 iron = mat("iron", "#26262b", 0.42); iron.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
 M["iron"] = iron
 
-# ---------- geometry helpers ----------
 def link(ob, parent=None):
     scene.collection.objects.link(ob)
     if parent: ob.parent = parent
@@ -198,7 +166,6 @@ def keycap(letter, parent, loc, s=0.13, material=None, ink=None):
     rrect("cap", s * 1.15, s, 0.03, s * 0.24, material or M["cap"], parent, loc=loc, bevel=0.008)
     text(letter, "mono", s * 0.62, ink or M["capink"], parent, (loc[0], loc[1] - 0.0195, loc[2] - s * 0.02), align="CENTER", extrude=0.002)
 
-# ---------- the mark ----------
 def mark(parent, radius):
     phi = (1 + 5 ** 0.5) / 2; ip = 1 / phi
     corners = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
@@ -220,7 +187,6 @@ def mark(parent, radius):
         apex = n * 3.05
         for i in range(5):
             tris.append((V(face[i]), V(face[(i + 1) % 5]), apex))
-    # Swift's frame: x right, y down, z toward the viewer; turned (24, -18, 8).
     def turn(p):
         x, y, z = p
         a, b, g = math.radians(24), math.radians(-18), math.radians(8)
@@ -258,11 +224,8 @@ def floating(g, t, T, amp=(1.2, 1.6, 0.03), phase=0.0):
     g.location = (loc[0], loc[1], loc[2] + amp[2] * math.sin(w + phase))
     g.rotation_euler = Euler((rot[0] + math.radians(amp[0]) * math.sin(w + phase + 1.3), rot[1], rot[2] + math.radians(amp[1]) * math.sin(w + phase + 0.4)))
 
-# ---------- the doors ----------
 def door_write(g):
     rrect("sheet", 2.1, 1.45, 0.05, 0.05, M["clay"], g, bevel=0.02)
-    # Only the word changes: the typo and the fix cross over one another
-    # where the word stands, and the rest of the line slides to make room.
     typo, fixed = own("ink", "typo"), own("ink", "fixed")
     X = -0.86
     s0, s1 = extent("See you tomorow", "sans", 0.19, g); w0, w1 = extent("tomorow", "sans", 0.19, g)
@@ -274,9 +237,6 @@ def door_write(g):
     tail_typo, tail_fix = tail_at("See you tomorow"), tail_at("See you tomorrow")
     text("See you", "sans", 0.19, M["ink"], g, (X, -0.03, 0.34))
     STILL = bool(os.environ.get("STILL"))
-    # A still shows the typo marked, never the crossing: plain ink, and no
-    # fix standing on the same spot. The faded copy and the word under it
-    # striped the typo where light ink sits on dark clay.
     text("tomorow", "sans", 0.19, M["ink"] if STILL else typo, g, (xa - w0, -0.03, 0.34))
     if not STILL:
         text("tomorrow", "sans", 0.19, fixed, g, (xa - w0, -0.03, 0.34))
@@ -460,8 +420,6 @@ MARK_AXIS = Vector((math.sin(math.radians(12)), -math.sin(math.radians(25)), 1.0
 mk.rotation_mode = "QUATERNION"
 MARK_BASE_Q = Euler(BASE["markroot"][1]).to_quaternion()
 def mark_pose(t):
-    # One slow, whole turn about an axis leaning toward the viewer, so the
-    # loop closes on itself instead of swinging back.
     from mathutils import Quaternion
     w = 2 * math.pi * (t % MARK_T) / MARK_T
     loc, rot = BASE["markroot"]
@@ -518,8 +476,6 @@ if WHAT == "still":
 else:
     k = WHAT
     if os.environ.get("CLOSE"):
-        # A door page's portrait: the same camera and light, a long lens
-        # aimed at the one door, framed around its whole motion.
         cam.dof.use_dof = False
         scene.render.resolution_x, scene.render.resolution_y = int(os.environ.get("CW", "1200")), int(os.environ.get("CH", "900"))
         c0 = Vector((0, 0, 0)); n = 0
@@ -542,8 +498,6 @@ else:
                         v = world_to_camera_view(scene, cob, ch.matrix_world @ Vector(cc))
                         x0 = min(x0, v.x); x1 = max(x1, v.x); y0 = min(y0, v.y); y1 = max(y1, v.y)
             return x0, x1, y0, y1
-        # Fit and center by turns: zoom to the whole motion, then shift the
-        # frame onto it, until both settle.
         aspect = scene.render.resolution_y / scene.render.resolution_x
         for _ in range(4):
             x0, x1, y0, y1 = extent()
@@ -570,7 +524,6 @@ else:
     x0, x1, y0, y1 = box(k, [T * i / 32 for i in range(32)])
     m = 0.012
     x0, x1, y0, y1 = max(0, x0 - m), min(1, x1 + m), max(0, y0 - m * 1.6), min(1, y1 + m * 1.6)
-    # Even pixel sizes, for the video encoders.
     W, H = scene.render.resolution_x, scene.render.resolution_y
     px0, px1 = int(x0 * W) // 2 * 2, int(math.ceil(x1 * W / 2)) * 2
     py0, py1 = int(y0 * H) // 2 * 2, int(math.ceil(y1 * H / 2)) * 2

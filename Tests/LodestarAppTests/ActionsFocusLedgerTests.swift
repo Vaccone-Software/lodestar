@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The focus record is the transition structure: which app follows which.
-/// The focus going unknown and coming back to the window it left (an app
-/// with no window in front between) is no transition and is not recorded.
 final class ActionsFocusLedgerTests: XCTestCase {
     private var world: StandInActionsWorld!
 
@@ -27,8 +24,6 @@ final class ActionsFocusLedgerTests: XCTestCase {
             .filter { $0.kind == .focus }.compactMap(\.app)
     }
 
-    /// Finder over the desktop comes to the front: it names no window, so
-    /// nothing is focused.
     private func windowlessAppInFront() {
         let finder: pid_t = 989_898
         world.model.frontmostPid = { finder }
@@ -54,8 +49,6 @@ final class ActionsFocusLedgerTests: XCTestCase {
         XCTAssertEqual(focusRecords, ["ghostty", "brave", "ghostty"])
     }
 
-    /// A window parked meanwhile and reached again by an outside road is
-    /// pulled back into view: that return is recorded, as a pull.
     func testComingBackToAParkedWindowIsRecordedAsAPull() throws {
         let (g, s) = (world.ids[0], world.ids[2])
         world.actions.summon(.app("Ghostty"), beside: false, via: .graph)

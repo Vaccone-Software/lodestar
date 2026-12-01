@@ -4,9 +4,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The sealed clipboard history's disk layer: what it holds, how a deletion
-/// becomes real, what each state of the key does, and the migration of an
-/// older history in (and the merge of one that an older build wrote after).
 final class SealedClipboardTests: XCTestCase {
     private var directory: URL!
     private var root: URL { directory.appendingPathComponent("clipboard", isDirectory: true) }
@@ -25,10 +22,6 @@ final class SealedClipboardTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    // MARK: Helpers
-
-    /// A folder nothing can be made in, even by its owner (a full disk, a
-    /// volume gone read-only), whatever the clipboard does to its mode.
     private func lock(_ url: URL) { chflags(url.path, UInt32(UF_IMMUTABLE)) }
     private func unlock(_ url: URL) { chflags(url.path, 0) }
 
@@ -52,7 +45,6 @@ final class SealedClipboardTests: XCTestCase {
                               sourceAppName: nil, preview: text, bytes: text.utf8.count, pinnedSlot: pinned)
     }
 
-    /// A clip with its blob written, ready for a record.
     private func entry(_ store: SealedClipboard, _ clip: Clipboard.Clip, plain: String? = nil,
                        natives: [(type: String, data: Data)] = []) throws -> ClipEntry {
         let key = SealingKey.generate()
@@ -67,8 +59,6 @@ final class SealedClipboardTests: XCTestCase {
               let data = items.first?.plain else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
-
-    // MARK: The container
 
     func testTheContainerRoundTripsEveryShape() {
         let shapes: [[ClipboardContent.Item]] = [
@@ -104,8 +94,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(ClipboardOp.self, from: Data(#"{"op":"nope"}"#.utf8)))
     }
 
-    // MARK: Opening
-
     func testAFreshHistoryOpensEmptyAndMakesItsRing() throws {
         XCTAssertEqual(custody.names, [])
         let store = clipboard()
@@ -131,7 +119,6 @@ final class SealedClipboardTests: XCTestCase {
         pinned.clip.pinnedSlot = 3
         pinned.clip.keptName = "kept"
         XCTAssertEqual(store.append([.set(pinned)]), .appended)
-        // A re-copy of `a` raises it, and a card that is deleted stays deleted.
         var again = a
         again.clip.preview = "a again"
         XCTAssertEqual(store.append([.front(again), .delete(["c"]), .set(c)]), .appended)
@@ -171,8 +158,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(ready(clipboard()).entries.map(\.clip.id), ["a"])
     }
 
-    // MARK: Making a deletion real
-
     func testADeletedClipCannotBeOpenedByAnyoneOnceTheNextCompactionHasRun() throws {
         let store = clipboard()
         ready(store)
@@ -186,7 +171,6 @@ final class SealedClipboardTests: XCTestCase {
 
         store.append([.delete(["doomed"])])
         store.files.remove(storages: [doomed.storage])
-        // Deleted, and not yet unrecoverable: the old record still opens.
         let ring = try XCTUnwrap(vault.ring(.clipboard).held)
         let early = try SealedJournal.readOnlyReplay(at: journalFile.path, context: ClipboardSealed.indexContext, keyring: ring,
                                                      options: ClipboardSealed.journalOptions)
@@ -196,8 +180,6 @@ final class SealedClipboardTests: XCTestCase {
         guard case .compacted = store.compact(rotatingKey: true) else { return XCTFail("did not compact") }
 
         XCTAssertFalse(ring.keyIDs.contains(where: { idsBefore.contains($0) }), "every key that sealed the old records is retired")
-        // The old journal's bytes, put back where anyone could read them,
-        // do not open with the ring that remains: the clip's key was in them.
         let scratch = directory.appendingPathComponent("scratch")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         let old = scratch.appendingPathComponent("index.sj")
@@ -207,10 +189,8 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(replay.records.count, 0)
         XCTAssertEqual(replay.failures.count, 2)
         XCTAssertTrue(replay.failures.allSatisfy { if case .unknownKey = $0.error { true } else { false } })
-        // And the blob copy has nothing that would open it: its key is in a record no key opens.
         XCTAssertNotNil(blobBefore.first)
         XCTAssertFalse(ClipboardSynth.everything(under: root).values.contains { $0.range(of: Data("the doomed words".utf8)) != nil })
-        // What stays opens.
         store.close()
         let back = ready(clipboard())
         XCTAssertEqual(back.entries.map(\.clip.id), ["keep"])
@@ -245,9 +225,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertFalse(ClipboardSynth.plaintextHits(under: root, extra: ["PNGBYTES"]).contains { $0.contains("thumbs") })
     }
 
-    /// A copy of files keeps a picture per file. The first is where a
-    /// clip's one thumbnail always was, under the same name and context, so
-    /// no image already on a disk is read differently.
     func testAFileCopyKeepsAPicturePerFileAndTheFirstIsWhereTheOneAlwaysWas() throws {
         let store = clipboard()
         ready(store)
@@ -264,15 +241,11 @@ final class SealedClipboardTests: XCTestCase {
         }
         XCTAssertEqual(store.files.readThumb(storage: e.storage, key: key), Data("PNG0".utf8), "index 0 is the default")
         XCTAssertFalse(store.files.hasThumb(storage: e.storage, index: Clipboard.thumbnailedFiles))
-        // Sealed to its place: the second picture put where the first goes
-        // does not open as the first.
         try FileManager.default.removeItem(at: store.files.thumbURL(e.storage))
         try FileManager.default.copyItem(at: store.files.thumbURL(e.storage, index: 1), to: store.files.thumbURL(e.storage))
         XCTAssertNil(store.files.readThumb(storage: e.storage, key: key), "a picture cannot stand in for another")
     }
 
-    /// The context of the first thumbnail is what it was before pictures
-    /// were numbered: a thumbnail sealed by the old call opens by the new.
     func testTheFirstThumbnailsContextIsUnchanged() throws {
         let key = SealingKey.generate()
         let storage = ClipboardSealed.newStorage()
@@ -300,8 +273,6 @@ final class SealedClipboardTests: XCTestCase {
             XCTAssertFalse(store.files.hasThumb(storage: gone.storage, index: index), "picture \(index) of a deleted clip is gone")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.files.itemURL(gone.storage).path))
-        // And what a crash left behind: pictures of a clip no record names,
-        // and a picture whose write was cut short.
         let orphan = try entry(store, clip("orphan"))
         for index in 0..<2 {
             try store.files.writeThumb(storage: orphan.storage, key: try XCTUnwrap(orphan.key), png: Data("p".utf8), index: index)
@@ -359,17 +330,13 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertFalse(store.needsCompaction)
     }
 
-    // MARK: The key
-
     func testACustodyThatCannotBeAskedPausesTheHistoryAndTouchesNothing() throws {
-        // A history, sealed under a ring that is in the custody.
         let first = clipboard()
         ready(first)
         first.append([.front(try entry(first, clip("a")))])
         first.close()
         let before = ClipboardSynth.everything(under: root)
         let ringBefore = custody.contents(of: "lodestar.ring.clipboard")
-        // And an older plaintext history beside it, which must not be migrated.
         let made = ClipboardSynth.make(count: 6)
         try ClipboardSynth.write(made, to: root)
         let v1Before = ClipboardSynth.everything(under: root).filter { before[$0.key] == nil }
@@ -387,7 +354,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(store.compact(), .closed)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("v2.migrating").path))
 
-        // The screen unlocks: asked again, and it opens, and the older files are taken in.
         locked.unlock()
         XCTAssertTrue(lockedVault.ring(.clipboard).retry())
         let after = ready(store)
@@ -426,7 +392,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(opened.entries.count, 0, "a fresh history")
         XCTAssertEqual(ClipboardSynth.everything(under: root.appendingPathComponent(folder)), sealedBefore, "kept whole, never deleted")
         XCTAssertNotNil(lost.ring(.clipboard).held, "and a new ring is made")
-        // The next launch says nothing more.
         store.close()
         XCTAssertNil(self.ready(clipboard(lost)).movedAside)
     }
@@ -443,7 +408,6 @@ final class SealedClipboardTests: XCTestCase {
         ready(first)
         first.append([.front(try entry(first, clip("a")))])
         first.close()
-        // A ring that exists, and is not the one that sealed this.
         let other = Vault(custody: InMemoryKeyCustody(), directory: directory)
         _ = other.ring(.clipboard).keyring()
         let store = clipboard(other)
@@ -467,13 +431,10 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(custody.names, [], "the ring is destroyed: whatever survives on a disk is noise")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["clear-requested"],
                        "the folder holds nothing of the history (the flag is the caller's)")
-        // The next capture makes a new ring.
         let again = clipboard()
         XCTAssertEqual(ready(again).entries.count, 0)
         XCTAssertEqual(custody.names, ["lodestar.ring.clipboard"])
     }
-
-    // MARK: Orphans
 
     func testABlobWhoseRecordNeverLandedIsRemovedAtLoadAndOnlyThat() throws {
         let store = clipboard()
@@ -504,7 +465,6 @@ final class SealedClipboardTests: XCTestCase {
         store.append([.front(old)])
         let ring = try XCTUnwrap(vault.ring(.clipboard).held)
         let oldKey = ring.keyIDs
-        // A key rotation that retires what sealed `old`'s record, and a record after it.
         _ = try ring.rotate()
         store.append([.front(try entry(store, clip("new")))])
         _ = try ring.retire(ids: oldKey)
@@ -520,8 +480,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ClipboardFiles(root: root).itemURL(old.storage).path))
         XCTAssertEqual(again.compact(), .refused(unreadable: 1), "a snapshot of the rest would destroy what could not be read")
     }
-
-    // MARK: Migration
 
     private func migrate(_ made: ClipboardSynth.Made, fileSystem: any FileSystem = OwnerOnly.fileSystem) throws -> (SealedClipboard, SealedClipboard.Opened) {
         try ClipboardSynth.write(made, to: root)
@@ -562,17 +520,14 @@ final class SealedClipboardTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
         XCTAssertEqual(names, ["v2"], "and v2.migrating was renamed, not copied")
         XCTAssertEqual(ClipboardSynth.plaintextHits(under: root), [], "no file under the clipboard folder holds a word of any clip")
-        // Every name under v2 is a storage name, or the journal.
         for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("v2/items").path) {
             XCTAssertTrue(ClipboardSealed.isStorageName(name), name)
         }
-        // And it is the owner's alone.
         for (name, mode) in ClipboardSynth.modes(under: root) {
             let isDirectory = (try? URL(fileURLWithPath: root.appendingPathComponent(name).path).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             XCTAssertEqual(mode, isDirectory ? 0o700 : 0o600, name)
         }
         store.close()
-        // A second launch finds nothing to do and the same history.
         let again = clipboard()
         let second = ready(again)
         XCTAssertNil(second.migration)
@@ -584,8 +539,8 @@ final class SealedClipboardTests: XCTestCase {
         try ClipboardSynth.write(made, to: root)
         let rich = made.clips[1]
         let image = made.clips[2]
-        try FileManager.default.removeItem(at: ClipboardV1.nativeFile(root, id: rich.id, item: 0, offset: 0))   // the html
-        try FileManager.default.removeItem(at: ClipboardV1.nativeFile(root, id: image.id, item: 0, offset: 0))  // the whole image
+        try FileManager.default.removeItem(at: ClipboardV1.nativeFile(root, id: rich.id, item: 0, offset: 0))
+        try FileManager.default.removeItem(at: ClipboardV1.nativeFile(root, id: image.id, item: 0, offset: 0))
         try FileManager.default.removeItem(at: ClipboardV1.thumbFile(root, id: image.id))
         let store = clipboard()
         let opened = ready(store)
@@ -649,7 +604,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertNil(opened.migration)
         XCTAssertEqual(opened.entries.count, 0)
         store.close()
-        // The next launch does not set it aside again, nor lose it.
         XCTAssertNil(self.ready(clipboard()).quarantined)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path))
     }
@@ -667,9 +621,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(ClipboardSynth.everything(under: root), before, "every old file is where it was, and nothing new is left")
     }
 
-    /// The crash table, swept: the migration run on a file system that dies
-    /// after N calls, for every N, and then the next launch. At every point
-    /// the history opens, and it holds every clip with every byte.
     func testACrashAtAnyPointOfTheMigrationLosesNothing() throws {
         let made = ClipboardSynth.make(count: 14)
         let counter = DyingFileSystem()
@@ -689,18 +640,16 @@ final class SealedClipboardTests: XCTestCase {
 
             let dying = DyingFileSystem(dyingAfter: limit)
             let doomed = clipboard(fileSystem: dying)
-            _ = doomed.open()           // the process is "killed" wherever this stopped
+            _ = doomed.open()
             doomed.close()
 
             let state = (v1: FileManager.default.fileExists(atPath: ClipboardV1.indexFile(root).path),
                          v2: FileManager.default.fileExists(atPath: root.appendingPathComponent("v2/index.sj").path))
-            // What a crash leaves is one of the table's rows; whatever it is, the next launch is whole.
             let next = clipboard()
             let reopened = ready(next)
             try assertHolds(made, in: next, reopened)
             next.close()
             if state.v1 { sawBothHalves.v1Kept = true } else { sawBothHalves.v1Gone = true }
-            // And now there is nothing in the clear, whatever the crash was.
             XCTAssertEqual(ClipboardV1.plaintextFiles(root), [], "after the launch that follows a crash at call \(limit)")
             XCTAssertEqual(ClipboardSynth.plaintextHits(under: root), [], "call \(limit)")
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("v2.migrating").path))
@@ -708,9 +657,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertTrue(sawBothHalves.v1Kept && sawBothHalves.v1Gone, "the sweep crossed the rename")
     }
 
-    // MARK: A downgrade
-
-    /// What an older build writes beside a sealed history: a fresh `index.json` and files.
     private func olderBuildCopies(_ clips: [Clipboard.Clip], items: [String: [ClipboardContent.Item]]) throws {
         for clip in clips { try ClipboardV1.write(clip, items: items[clip.id] ?? [], to: root) }
         try ClipboardV1.writeIndex(clips, to: root)
@@ -723,8 +669,6 @@ final class SealedClipboardTests: XCTestCase {
         store.close()
         XCTAssertEqual(ClipboardV1.plaintextFiles(root), [])
 
-        // The older build runs: two new copies, a re-copy of a card (newer), a
-        // copy of one the history has with the same age, and keepsakes.
         let newest = made.clips[0].created
         var fresh1 = clip("fresh-1", text: "\(ClipboardSynth.marker) fresh one", created: newest.timeIntervalSince1970 + 500, pinned: 3)
         var fresh2 = clip("fresh-2", text: "\(ClipboardSynth.marker) fresh two", created: newest.timeIntervalSince1970 + 900, pinned: 4)
@@ -741,7 +685,7 @@ final class SealedClipboardTests: XCTestCase {
             recopy.id: [.init(plain: made.items[recopy.id]![0].plain, natives: [("public.html", extra)])],
             same.id: made.items[same.id]!,
         ]
-        let pinnedBefore = made.clips[5]   // slot 2 in the sealed history
+        let pinnedBefore = made.clips[5]
         try olderBuildCopies([fresh2, recopy, fresh1, same], items: older)
         let vault2Blobs = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("v2/items").path)
 
@@ -768,7 +712,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(byID[pinnedBefore.id]?.clip.pinnedSlot, 2)
         XCTAssertEqual(byID[recopy.id]?.clip.sourceAppName, "Older", "the newer copy won whole")
         XCTAssertEqual(byID[same.id]?.clip.sourceAppName, same.sourceAppName, "the same age: the sealed one won")
-        // The replaced card's content is the newer copy's, and the old blob is gone.
         guard case .items(let items) = store2.files.readBlob(storage: byID[recopy.id]!.storage, key: try XCTUnwrap(byID[recopy.id]?.key)) else { return XCTFail() }
         XCTAssertEqual(items[0].natives.map(\.data), [extra])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("v2/items").path).count,
@@ -776,7 +719,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(ClipboardV1.plaintextFiles(root), [])
         XCTAssertEqual(ClipboardSynth.plaintextHits(under: root), [])
         store2.close()
-        // Repeated, it is a no-op.
         let third = ready(clipboard())
         XCTAssertNil(third.migration)
         XCTAssertEqual(third.entries.map(\.clip), merged.entries.map(\.clip))
@@ -796,7 +738,6 @@ final class SealedClipboardTests: XCTestCase {
         let merged = ready(store2)
         XCTAssertEqual(merged.migration?.replaced, 1)
         let ring = try XCTUnwrap(vault.ring(.clipboard).held)
-        // The first migration's journal (it held the old key) does not open any more.
         let scratch = directory.appendingPathComponent("scratch")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         try oldRecords.write(to: scratch.appendingPathComponent("index.sj"))
@@ -825,8 +766,6 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ClipboardV1.indexFile(root).path))
     }
 
-    /// Cut at every point of a merge: the older files are there until they
-    /// are all in, and whichever launch finishes it leaves the same history.
     func testACrashAtAnyPointOfAMergeLosesNothing() throws {
         let made = ClipboardSynth.make(count: 8)
         let fresh = (0..<3).map { clip("fresh-\($0)", text: "\(ClipboardSynth.marker) fresh \($0)", created: made.clips[0].created.timeIntervalSince1970 + Double($0 + 1) * 10) }
@@ -861,12 +800,9 @@ final class SealedClipboardTests: XCTestCase {
         }
     }
 
-    // MARK: What `diagnose` says
-
     func testDiagnoseSaysWhatIsSealedWhatIsLeftAndWhatWasMovedAside() throws {
         let made = ClipboardSynth.make(count: 9)
         try ClipboardSynth.write(made, to: root)
-        // Paused: the older files are still there, and the report says why.
         let locked = Vault(custody: LockedCustody(copying: custody), directory: directory)
         let paused = RecordStatus.clipboard(vault: locked, root: root)
         XCTAssertEqual(paused.key, .paused("the login keychain is locked"))

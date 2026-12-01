@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The clip door as the grammar sees it: `E` in a card's actions opens
-/// the card in the draft above the strip, the draft owns every unheld
-/// key, and every way back returns to the strip or takes it down with
-/// the door — never a paste, never the pasteboard.
 final class ClipDoorGrammarTests: XCTestCase {
     private var core = EngineCore()
     private var world = WorldStub()
@@ -20,8 +16,6 @@ final class ClipDoorGrammarTests: XCTestCase {
                      option: option, world: world)
     }
 
-    /// The strip open and card A's actions open — from the row, or from
-    /// the search band, where ⌥⌘A is the address.
     private func openPanel(searching: Bool = false) {
         _ = core.openPaste(world: world)
         if searching {
@@ -63,8 +57,6 @@ final class ClipDoorGrammarTests: XCTestCase {
         XCTAssertEqual(core.state, .pastePanel(searching: false))
     }
 
-    /// The shell feeds the draft before the grammar sees a key; a key
-    /// that reaches the grammar anyway is swallowed, not obeyed.
     func testUnheldKeysNeverActOnTheStripWhileTheDoorStands() {
         openDoor()
         for key in ["a", "s", "1", "return", "escape", "/", "space", "v"] {
@@ -143,8 +135,6 @@ final class ClipDoorGrammarTests: XCTestCase {
     }
 }
 
-/// How the door ends, decided without a store: the text as it was
-/// against the text as it is, and which key ended it.
 final class ClipDoorEndingTests: XCTestCase {
     func testUnchangedTextWritesNothingWhicheverKeyEndedIt() {
         XCTAssertEqual(Draft.clipOutcome(original: "a\nb", current: "a\nb", commit: true), .unchanged)
@@ -177,8 +167,6 @@ final class ClipDoorEndingTests: XCTestCase {
     }
 }
 
-/// What a card says about its length, which cards can be opened, and
-/// how a replacement lands in the list.
 final class ClipboardLengthAndEditTests: XCTestCase {
     private func clip(_ id: String, kind: Clipboard.Kind = .text, preview: String = "x",
                       natives: [String] = [], others: [[String]] = [], pinned: Int? = nil,
@@ -278,7 +266,6 @@ final class ClipboardLengthAndEditTests: XCTestCase {
     }
 }
 
-/// The search, measured at the strip's exit — never the query.
 final class StripSearchMeasureTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 

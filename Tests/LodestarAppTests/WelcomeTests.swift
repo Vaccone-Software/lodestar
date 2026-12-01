@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The first launch's words: one reason per door, said before macOS asks,
-/// and the note for an administrator.
 final class WelcomeTests: XCTestCase {
     func testEveryDoorSaysWhatItNeedsAccessibilityFor() {
         for door in Walk.Door.allCases {
@@ -30,9 +28,6 @@ final class WelcomeTests: XCTestCase {
         XCTAssertTrue(WalkController.standardAccountNote.contains("administrator"))
     }
 
-    /// The daily count is said once, on the welcome, as a caption: the
-    /// meta size in the secondary colour, after everything else, with no
-    /// mark and nothing to press.
     func testTheWelcomeSaysTheDailyCountOnceAndQuietly() throws {
         XCTAssertEqual(WalkController.countNote, DailyCount.welcomeNote)
         let (view, kept) = try GalleryChrome.walk(0)

@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Two writers on one log, the way an app and its successor share one at
-/// an update: every line whole, none written over, and a writer whose file
-/// the other rotated away follows it to the new one.
 final class AppendingFileTests: XCTestCase {
     private var directory: URL!
 
@@ -39,8 +36,8 @@ final class AppendingFileTests: XCTestCase {
         let url = directory.appendingPathComponent("lodestar.log")
         let a = AppendingFile(url: url, maxBytes: 1_000, keptRotations: 2)
         let b = AppendingFile(url: url, maxBytes: 50_000_000, keptRotations: 2)
-        b.append(line("b", 0))                               // b opens the file
-        for n in 0..<30 { a.append(line("a", n)) }           // a fills it and rotates it away
+        b.append(line("b", 0))
+        for n in 0..<30 { a.append(line("a", n)) }
         b.append(line("b", 1))
         let live = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(live.contains("b line=1"), "b's next line is in the live file, not in .1")

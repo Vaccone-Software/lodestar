@@ -1,9 +1,6 @@
 import ApplicationServices
 import Foundation
 
-/// Menu-bar harvesting for the commands bar: every enabled, actionable item of an
-/// app's menus, with its path and native shortcut. Bounded walk — depth and
-/// visit caps keep giant menu trees quick.
 public enum MenuItems {
     public struct Item {
         public let element: AXUIElement
@@ -41,8 +38,6 @@ public enum MenuItems {
     public static func press(_ item: Item) -> Bool {
         AXUIElementPerformAction(item.element, kAXPressAction as CFString) == .success
     }
-
-    // MARK: - Internals
 
     private static func walk(_ menu: AXUIElement, path: [String],
                              into collected: inout [Item], visited: inout Int, limit: Int) {

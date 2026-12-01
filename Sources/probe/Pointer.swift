@@ -3,16 +3,6 @@ import CoreGraphics
 import Foundation
 import Synchronization
 
-/// Which device made a pointer event, read off the event itself — the
-/// question the health instrument's pointer attribution waits on. Today it
-/// guesses from which devices are connected, and with a mouse and the
-/// trackpad both present, a trackpad reach is charged to the mouse.
-///
-/// Listens for N seconds and summarizes every pointer event by its type and
-/// the fields that could name a device: the mouse subtype (tablet, touch),
-/// AppKit's subtype, and for the wheel whether it is continuous and whether
-/// it has phases (a trackpad's and a Magic Mouse's do; a notched wheel's do
-/// not). Use one device, then the other, and compare. Reads only.
 func runPointer(_ args: inout [String]) {
     var seconds = 20.0
     if let i = args.firstIndex(of: "--seconds"), i + 1 < args.count { seconds = Double(args[i + 1]) ?? seconds }

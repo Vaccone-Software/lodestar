@@ -2,31 +2,17 @@ import StoicJSON
 import StoicSchema
 @testable import LodestarCore
 
-/// A path of keys.
 func jsonPath(_ keys: String...) -> JSONPath {
     JSONPath(keys.map { .key($0) })
 }
 
-/// The config schema's node tree, walked: the one place the coverage tests
-/// (`ConfigCoverageTests`, `SettingsCoverageTests`) learn what the schema
-/// declares, so that neither keeps a list of its own.
 enum ConfigSchemaWalk {
-    /// One addressable leaf: a value a person can set.
     struct Leaf {
-        /// The dotted address, a key the person chooses written `<key>`.
         let address: String
-        /// What the schema says the leaf is, in words; nil when it says nothing.
         let doc: String?
         let node: StoicSchema.SchemaNode
     }
 
-    /// Every leaf, free-form keys as `<key>`.
-    ///
-    /// Descends through a dictionary into its value, or the guard has a hole
-    /// where the schema is richest: stopping at `web.links.<key>` would let
-    /// `web.links.<key>.profile` be added, or stop being read, with nothing
-    /// failing. The graph (held as JSON, checked by `GraphNode`) is one leaf,
-    /// `graph.<key>`, a slot for the whole trie.
     static func leaves() -> [Leaf] {
         var out: [Leaf] = []
         walk(ConfigFile.schema.node, at: [], doc: nil, into: &out)
@@ -48,8 +34,6 @@ enum ConfigSchemaWalk {
         case .optional(let wrapped, _):
             walk(wrapped, at: path, doc: doc, into: &out)
         case .transformed:
-            // A dictionary that drops its bad entries, a number that clamps, a
-            // value that is documented: the same node, said another way.
             if case .dictionary = unwrapped(node) {
                 walk(unwrapped(node), at: path, doc: doc, into: &out)
             } else if case .json = unwrapped(node) {
@@ -64,8 +48,6 @@ enum ConfigSchemaWalk {
         }
     }
 
-    /// What a dictionary's values are documented as: the `description` of
-    /// `documented(_:)`, or an object value's own documentation.
     private static func description(of value: StoicSchema.SchemaNode) -> String? {
         switch value {
         case .transformed(let transform):
@@ -79,8 +61,6 @@ enum ConfigSchemaWalk {
         }
     }
 
-    /// The schema address a concrete path falls under: `web.routes.github.com`
-    /// is `web.routes.<key>`, `gestures.scroll` is itself.
     static func address(of path: [String]) -> String {
         var node = ConfigFile.schema.node
         var out: [String] = []
@@ -94,7 +74,6 @@ enum ConfigSchemaWalk {
                 out.append("<key>")
                 node = value
             case .json:
-                // Nested graph letters are all user-chosen, all the way down.
                 out.append("<key>")
             default:
                 out.append(segment)
@@ -111,7 +90,6 @@ enum ConfigSchemaWalk {
         }
     }
 
-    /// The inclusive bounds of the number at `path`, if it has them.
     static func bounds(at path: [String]) -> (min: Double, max: Double)? {
         guard let leaf = leaves().first(where: { $0.address == path.joined(separator: ".") }) else { return nil }
         for constraint in leaf.node.constraints {
@@ -123,7 +101,6 @@ enum ConfigSchemaWalk {
         return nil
     }
 
-    /// Every object in the schema, with the path to it.
     static func objects() -> [(path: [String], object: ObjectNode)] {
         var out: [(path: [String], object: ObjectNode)] = []
         func visit(_ node: StoicSchema.SchemaNode, _ path: [String]) {

@@ -1,20 +1,13 @@
 import XCTest
 @testable import LodestarCore
 
-/// The day's shape. These measures are borrowed from actigraphy rather
-/// than invented here, which is the point of them — so the tests pin
-/// them against cases whose answers the definitions fix in advance, not
-/// against whatever the code happened to return first.
 final class CircadianTests: XCTestCase {
-    /// A fixed calendar, so a test run in one timezone and a test run in
-    /// another are the same test.
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         return calendar
     }()
 
-    /// Midnight UTC on a known Monday.
     private let monday = Date(timeIntervalSince1970: 1_756_684_800)
 
     private func pulse(day: Int, hour: Int, minutes: Int = 15) -> ObservationEvent {
@@ -26,8 +19,6 @@ final class CircadianTests: XCTestCase {
         return event
     }
 
-    /// Identical days are perfectly stable, by the definition: the
-    /// average day explains all of the variance there is.
     func testIdenticalDaysAreStable() throws {
         var events: [ObservationEvent] = []
         for day in 0..<14 {
@@ -41,8 +32,6 @@ final class CircadianTests: XCTestCase {
                        "every day the same is stability one")
     }
 
-    /// A schedule that lands somewhere different every day has the same
-    /// hours in it and almost none of the structure.
     func testScatteredDaysAreNot() throws {
         var stable: [ObservationEvent] = []
         var scattered: [ObservationEvent] = []
@@ -60,8 +49,6 @@ final class CircadianTests: XCTestCase {
         XCTAssertGreaterThan(a, b + 0.3, "the same hours every day beats the same hours scattered")
     }
 
-    /// Activity that starts and stops is more broken up than the same
-    /// amount of it in one block.
     func testFragmentationSeparatesBlocksFromFlicker() throws {
         var solid: [ObservationEvent] = []
         var broken: [ObservationEvent] = []
@@ -91,14 +78,10 @@ final class CircadianTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(profile.relativeAmplitude), 1.0, accuracy: 0.001)
     }
 
-    /// The day begins at four in the morning, not at midnight. Work that
-    /// runs to 1am belongs to the evening it started in; a midnight
-    /// boundary would cut that evening in half and call it two days.
     func testTheDayBeginsAtFourNotMidnight() throws {
         var events: [ObservationEvent] = []
         for day in 0..<6 {
             for hour in [20, 21, 22, 23] { events.append(pulse(day: day, hour: hour)) }
-            // And on past midnight, which is still the same working day.
             for hour in [0, 1] { events.append(pulse(day: day + 1, hour: hour)) }
         }
         let profile = try XCTUnwrap(Circadian.profile(
@@ -112,9 +95,6 @@ final class CircadianTests: XCTestCase {
         XCTAssertGreaterThan(offset, 24, "and ends after midnight, said as hour twenty-five")
     }
 
-    /// The weekend drifting later is the shape social jetlag names. It
-    /// is measured on activity here, not on sleep, which is the proxy
-    /// this data can honestly support and not the clinical definition.
     func testWeekendDriftShowsAsAShift() throws {
         var events: [ObservationEvent] = []
         for day in 0..<21 {

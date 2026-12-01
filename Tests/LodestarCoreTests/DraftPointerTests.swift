@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// What the pointer means to the text, with no panel: the word and the
-/// line a click count selects, the selection a press and a drag make
-/// between them, and what the editor's visual mode makes of the same.
 final class DraftPointerTests: XCTestCase {
     private func buffer(_ text: String) -> Draft.Buffer { Draft.Buffer(text: text) }
 
@@ -16,8 +13,6 @@ final class DraftPointerTests: XCTestCase {
         let b = buffer(text)
         return b.slice(Draft.Pointer.lineRange(at: index, in: b))
     }
-
-    // MARK: - Words
 
     func testAWordIsLettersDigitsAndUnderscores() {
         XCTAssertEqual(word("one two_2 three", at: 5), "two_2")
@@ -67,8 +62,6 @@ final class DraftPointerTests: XCTestCase {
         XCTAssertEqual(Draft.Pointer.wordRange(at: -3, in: buffer("one two")), 0..<3)
     }
 
-    // MARK: - Lines
-
     func testALineTakesItsNewlineAndTheLastHasNone() {
         XCTAssertEqual(line("one\ntwo\nthree", at: 5), "two\n")
         XCTAssertEqual(line("one\ntwo\nthree", at: 0), "one\n")
@@ -92,8 +85,6 @@ final class DraftPointerTests: XCTestCase {
         XCTAssertEqual(Draft.Pointer.Grain(clicks: 7), .line, "a fourth click is still a line")
         XCTAssertEqual(Draft.Pointer.Grain(clicks: 0), .character)
     }
-
-    // MARK: - A press, and the pointer's place
 
     private func hit(_ index: Int, insertion: Int? = nil) -> Draft.Pointer.Hit {
         Draft.Pointer.Hit(insertion: insertion ?? index, character: index)
@@ -120,7 +111,7 @@ final class DraftPointerTests: XCTestCase {
 
     func testADragByWordKeepsThePressedWordWholeEitherWay() {
         let b = buffer("one two three four")
-        let press = 4..<7   // "two"
+        let press = 4..<7
         var s = Draft.Pointer.selection(press: press, to: hit(14), grain: .word, in: b)
         XCTAssertEqual(b.slice(s.anchor..<s.head), "two three four")
         XCTAssertEqual(s.head, 18, "the head is the end that moves")
@@ -133,15 +124,13 @@ final class DraftPointerTests: XCTestCase {
 
     func testADragByLineGrowsByWholeLines() {
         let b = buffer("one\ntwo\nthree\nfour")
-        let press = Draft.Pointer.lineRange(at: 5, in: b)   // "two\n"
+        let press = Draft.Pointer.lineRange(at: 5, in: b)
         var s = Draft.Pointer.selection(press: press, to: hit(15), grain: .line, in: b)
         XCTAssertEqual(b.slice(s.anchor..<s.head), "two\nthree\nfour")
         s = Draft.Pointer.selection(press: press, to: hit(1), grain: .line, in: b)
         XCTAssertEqual(b.slice(min(s.anchor, s.head)..<max(s.anchor, s.head)), "one\ntwo\n")
         XCTAssertEqual(s.head, 0)
     }
-
-    // MARK: - The buffer's selection
 
     func testSelectingByEndsKeepsTheAnchorAndMovesTheCursor() {
         var b = buffer("hello world")
@@ -155,8 +144,6 @@ final class DraftPointerTests: XCTestCase {
         b.select(anchor: -4, cursor: 99)
         XCTAssertEqual(b.selection, 0..<11, "clamped to the text")
     }
-
-    // MARK: - The editor's visual selection
 
     func testVisualSpanIsInclusiveOfTheCursorsCharacter() {
         XCTAssertEqual(Draft.Pointer.visualSpan(anchor: 2, head: 6)?.anchor, 2)
@@ -230,9 +217,9 @@ final class DraftPointerTests: XCTestCase {
         var b = buffer("abc\ndef")
         vim.startInsert(b)
         vim.leaveInsert(&b)
-        vim.point(at: 3, buffer: &b)   // the newline
+        vim.point(at: 3, buffer: &b)
         XCTAssertEqual(b.cursor, 2, "the last character of the line")
-        vim.point(at: 7, buffer: &b)   // the end of the text
+        vim.point(at: 7, buffer: &b)
         XCTAssertEqual(b.cursor, 6)
     }
 
@@ -269,8 +256,6 @@ final class DraftPointerTests: XCTestCase {
     }
 }
 
-/// The draft's record counts how often the hand pointed at the text, beside
-/// what it typed and how often it took a letter back.
 final class DraftPointerRecordTests: XCTestCase {
     func testARecordWrittenBeforeTheDraftTookTheMouseStillReadsAndCountsNone() throws {
         let old = #"{"t": 0, "kind": "draft", "app": "ghostty", "typed": 40, "words": 12, "backspaces": 3, "switches": 2}"#

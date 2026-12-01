@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A color is called what people call it: the nearest name in the survey,
-/// never a name of the wrong hue, and a grey only ever by a grey.
 final class ColorNamesTests: XCTestCase {
     private func name(_ hex: String) -> String { ClipColor.parse(hex)!.name }
 

@@ -2,14 +2,10 @@ import XCTest
 @testable import LodestarCore
 
 final class LoudAudioTests: XCTestCase {
-    /// A curve linear in dB from `bottom` to `top`, the way macOS maps both a
-    /// Bluetooth headset (−40…0) and the built-in speakers (−63.5…0).
     private func linear(_ bottom: Float, _ top: Float) -> (Float) -> Float? {
         { bottom + (top - bottom) * $0 }
     }
 
-    /// The loudest music on headphones that reach 110 dBA lands at the ear
-    /// at 80 or 75: the two levels 5 dB apart, and off holds nothing.
     func testEachLevelKeepsTheLoudestMusicOnHundredTenHeadphonesAtItsOwnLimit() {
         XCTAssertEqual(LoudAudio.Level.allCases, [.off, .standard, .strong], "the menu's order")
         XCTAssertNil(LoudAudio.Level.off.ceilingDecibels(fullScaleDBA: 110))
@@ -19,9 +15,6 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertEqual(LoudAudio.Level.strong.limitDBA, 75, "the most conservative level")
     }
 
-    /// Wired headphones are driven by the Mac, which gets them about 10 dB
-    /// louder than Bluetooth ones drive themselves: 1.25 V into earbuds at
-    /// 100 to 120 dB a volt. Their ceiling is 10 dB lower for the same ear.
     func testWiredHeadphonesAreHeldTenDecibelsLowerThanBluetooth() {
         XCTAssertEqual(LoudAudio.fullScaleDBA(transport: 0x626C_7565), 110, "Bluetooth")
         XCTAssertEqual(LoudAudio.fullScaleDBA(transport: 0x626C_6561), 110, "Bluetooth LE")
@@ -55,16 +48,10 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertEqual(LoudAudio.ceilingScalar(-22, decibels: linear(-80, -30)), 1)
     }
 
-    /// Holding such a device at silence is what locked the volume at 0 on
-    /// 2026-11-19: no real headphone control stops short of the ceiling, so
-    /// a curve that does is not believed, and nothing is held.
     func testADeviceWhoseQuietestIsOverTheCeilingIsNotHeld() {
         XCTAssertNil(LoudAudio.ceilingScalar(-22, decibels: linear(-20, 0)))
     }
 
-    /// What AirPods answered in the instant they connected or changed mode
-    /// (the log's "ceiling=0.000 volume-db=0.0", 2026-11-19): 0 dB at every
-    /// volume. It placed a ceiling of 0 that held the volume at silence.
     func testAFlatCurveFromAHeadsetMidChangeHoldsNothing() {
         XCTAssertNil(LoudAudio.ceilingScalar(-27, decibels: { _ in 0 }))
         XCTAssertNil(LoudAudio.plausibleCurve { _ in 0 })
@@ -81,7 +68,6 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertNotNil(LoudAudio.ceilingScalar(-10, decibels: linear(-32, 0)), "a headset in a call")
     }
 
-    /// AirPods Pro report −100…0, and some outputs reach silence at −∞.
     func testEveryCurveMeasuredPlacesACeiling() throws {
         XCTAssertEqual(try XCTUnwrap(LoudAudio.ceilingScalar(-27, decibels: linear(-100, 0))), 0.73, accuracy: 0.0001)
         XCTAssertEqual(try XCTUnwrap(LoudAudio.ceilingScalar(-27, decibels: linear(-40, 0))), 13.0 / 40, accuracy: 0.0001)
@@ -126,9 +112,6 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertTrue(LoudAudio.isOver(ceiling + 1.0 / 64, ceiling: ceiling))
     }
 
-    /// Every Bluetooth headset is held at the same place on the slider,
-    /// whatever curve it reports: AirPods Pro (−100…0) and a Bose headset
-    /// (−40…0) both at 0.325 on Strong, in a call as out of one.
     func testEveryBluetoothHeadsetIsHeldAtTheSamePlaceOnTheSlider() throws {
         XCTAssertTrue(LoudAudio.isBluetooth(transport: 0x626C_7565))
         XCTAssertTrue(LoudAudio.isBluetooth(transport: 0x626C_6561))
@@ -158,9 +141,6 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertFalse(LoudAudio.isVolumeUp(subtype: 7, data1: 0), "another kind of system event")
     }
 
-    /// A call plays speech, levelled by the call and well under the loudest
-    /// music, so each level's ceiling sits 12 dB higher on one: Strong on a
-    /// Bluetooth headset goes from a third of the slider to about five eighths.
     func testACallRaisesEachCeilingByTheGapBetweenMusicAndSpeech() {
         XCTAssertEqual(LoudAudio.callAllowance, 12, accuracy: 0.001)
         for level in LoudAudio.Level.allCases {
@@ -176,8 +156,6 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertEqual(ceiling, 0.625, accuracy: 0.001)
     }
 
-    /// Calls are told by who holds the microphone: meeting and chat apps,
-    /// browsers and the helpers they record from, and the system's calls.
     func testACallIsAMeetingChatOrBrowserAppHoldingTheMicrophone() {
         for id in ["us.zoom.xos", "us.zoom.caphost", "com.apple.FaceTime", "com.apple.avconferenced",
                    "com.brave.Browser.helper", "com.google.Chrome.helper", "com.apple.WebKit.GPU",
@@ -186,8 +164,6 @@ final class LoudAudioTests: XCTestCase {
         }
     }
 
-    /// Anything else with a microphone is not a call: Lodestar's dictation,
-    /// Siri, and a notch app that holds the microphone all day.
     func testOtherAppsHoldingTheMicrophoneAreNotACall() {
         for id in ["com.vaccone.lodestar", "com.henrikruscon.Alcove", "com.apple.CoreSpeech", "com.apple.Siri",
                    "com.apple.VoiceMemos", "com.apple.Music", ""] {

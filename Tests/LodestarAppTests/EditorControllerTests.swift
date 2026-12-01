@@ -4,11 +4,6 @@ import StoicTesting
 @testable import lodestar
 @testable import LodestarCore
 
-// MARK: - Fakes
-
-/// A field the test types into. Rects are laid out on a grid of seven
-/// points a unit; a replace checks the words first, the way accessibility
-/// does, and can be told to stall like an app that stopped answering.
 final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
     private let lock = NSLock()
     private var _field: EditorField?
@@ -25,11 +20,7 @@ final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
     }
     var reads: Int { lock.withLock { _reads } }
     var text: String? { field?.text }
-    /// Read the field as the read begins, then stall: the answer is what
-    /// was there when it looked, whatever the hand does during the wait.
     var looksFirst = false
-    /// Signalled when a looking read has seen the field, so a test waits
-    /// on the fact instead of sleeping on a guess.
     let looked = DispatchSemaphore(value: 0)
 
     private func wait() {
@@ -67,8 +58,6 @@ final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
     }
 }
 
-/// A model the test answers for. `held` keeps every question waiting
-/// until the test lets it go.
 final class FakeProofreader: EditorProofreader, @unchecked Sendable {
     private let lock = NSLock()
     private var _answers: [String: String] = [:]
@@ -82,7 +71,6 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
 
     var asked: [String] { lock.withLock { _asked } }
     var maxConcurrent: Int { lock.withLock { _maxConcurrent } }
-    /// Questions asked and not yet answered.
     var concurrent: Int { lock.withLock { _concurrent } }
     var released: [String] { lock.withLock { _released } }
     var engines: [EditorEngine] { lock.withLock { _engines } }
@@ -91,7 +79,6 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
     func answer(_ sentence: String, _ corrected: String) { lock.withLock { _answers[sentence] = corrected } }
     func hold() { lock.withLock { _held = true } }
 
-    /// Let every waiting question answer, and the ones after it too.
     func letGo() {
         let resumed: [CheckedContinuation<Void, Never>] = lock.withLock {
             _held = false
@@ -101,7 +88,6 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
         resumed.forEach { $0.resume() }
     }
 
-    /// Let the one waiting question answer; the next waits again.
     func letOneGo() {
         let one: CheckedContinuation<Void, Never>? = lock.withLock { waiting.isEmpty ? nil : waiting.removeFirst() }
         one?.resume()
@@ -126,11 +112,8 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
         lock.withLock { _engines.append(engine); _told.append("engine \(engine.rawValue)") }
     }
     private var _languages: [String] = []
-    /// Languages whose telling waits until `letLanguagesGo`: the model can be
-    /// slow to take one in, and what it is told next must still come after.
     private var _heldLanguages: Set<String> = []
     private var languageWaiting: [CheckedContinuation<Void, Never>] = []
-    /// Everything it was told, in the order it took each in.
     private var _told: [String] = []
     var told: [String] { lock.withLock { _told } }
     var languagesWaiting: Int { lock.withLock { languageWaiting.count } }
@@ -156,7 +139,6 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
     func release(reason: String) async { lock.withLock { _released.append(reason) } }
 }
 
-/// The marks pane as a ledger.
 final class FakeMarksDrawing: EditorMarksDrawing {
     private(set) var shown: [CGRect] = []
     private(set) var hides = 0
@@ -164,8 +146,6 @@ final class FakeMarksDrawing: EditorMarksDrawing {
     func hide() { shown = []; hides += 1 }
 }
 
-/// Everything the editor controller is built from, faked, with a store of
-/// its own on disk.
 final class EditorRig {
     let source = FakeFieldSource()
     let reader = FakeProofreader()
@@ -177,7 +157,6 @@ final class EditorRig {
     let controller: EditorController
     var flashes: [String] = []
     var names: [String] = []
-    /// The system's word on memory, as the rig's controller hears it.
     final class Level { var now: MemoryLevel = .normal }
     let level = Level()
 
@@ -194,11 +173,7 @@ final class EditorRig {
                                       clock: clock.clock, polls: false, modelReady: { $0.usesModel },
                                       memoryLevel: { level.now })
         controller.observations = observations
-        // A fixed front app, never whichever terminal runs the tests.
         controller.frontmostApp = { (4242, "com.apple.TextEdit", "TextEdit") }
-        // Weak, not unowned: an answer the rig asked for can land after the
-        // rig is gone (a long field's last sentences, read while the next
-        // test runs), and reading an unowned rig then ends the process.
         controller.flash = { [weak self] in self?.flashes.append($0) }
         controller.learnName = { [weak self] in self?.names.append($0) }
         controller.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: [],
@@ -218,8 +193,6 @@ final class EditorRig {
                     windowFrame: CGRect(x: 0, y: 0, width: 1000, height: 800))
     }
 
-    /// The hand typed: the field now reads `text`, and the editor's beat
-    /// sees it.
     func type(_ text: String, caret: Int? = nil, pid: pid_t = 4242, app: String = "TextEdit",
               bundle: String = "com.apple.TextEdit") {
         let field = Self.field(text, caret: caret, pid: pid, app: app, bundle: bundle)
@@ -227,13 +200,8 @@ final class EditorRig {
         controller.receive(field)
     }
 
-    /// Another beat on the same field.
     func beat() { controller.receive(source.field) }
 
-    /// Spin the main queue until `condition` holds: the fakes answer on a
-    /// real queue, and what is waited for is the answer, whenever it comes.
-    /// The minute is a hang guard and no bound on how long the editor may
-    /// take; it is the same on every machine.
     static let patience: TimeInterval = 60
 
     func settle(_ what: String = "condition", within seconds: TimeInterval = EditorRig.patience,
@@ -245,9 +213,6 @@ final class EditorRig {
         }
     }
 
-    /// `settle` for what only a beat brings home: the model's answer lands on
-    /// its own time, and the marks it makes are placed by the next beat that
-    /// finds it, so a beat is given on every turn until the condition holds.
     func settleBeating(_ what: String = "condition", within seconds: TimeInterval = EditorRig.patience,
                        file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
         settle(what, within: seconds, file: file, line: line) {
@@ -257,7 +222,6 @@ final class EditorRig {
         }
     }
 
-    /// The queue's work done and its hops home run.
     func drain() {
         queue.sync {}
         Stage.pump()
@@ -268,8 +232,6 @@ final class EditorRig {
         return observations.log.recent(days: 30, now: clock.now.addingTimeInterval(1)).filter { $0.kind == .editor }
     }
 }
-
-// MARK: - The controller
 
 final class EditorControllerTests: XCTestCase {
     func testAMistakeIsMarkedWhereItStands() {
@@ -387,8 +349,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertFalse(rig.reader.asked.contains("Ten."), "one word is not a sentence to read")
     }
 
-    /// Turning the editor off dropped the queue but kept its sentences
-    /// counted in flight, so once it came back on they were never asked.
     func testSentencesWaitingAtOffAreAskedWhenTheEditorComesBack() {
         let rig = EditorRig()
         rig.reader.hold()
@@ -397,22 +357,13 @@ final class EditorControllerTests: XCTestCase {
         rig.controller.apply(enabled: false, engine: .standard, language: "en_US", vocabulary: [], skipApps: [])
         rig.controller.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: [], skipApps: [])
         rig.reader.letGo()
-        // The answer comes home on its own time: until it is recorded the
-        // sentence is unanswered, and typing now asks it again. Once the
-        // controller has it, the record is on the session's queue, and the
-        // drain waits that out.
         rig.settle("the held answer home") { !rig.controller.asking }
         rig.drain()
         rig.type("One two three. Four five six. Seven eight nine. Ten.")
         rig.settle("the waiting sentences asked") { rig.reader.asked.count == 3 }
-        // Nearest the caret first: the last was asked before the editor
-        // went off, and the two left wait no longer.
         XCTAssertEqual(rig.reader.asked, ["Seven eight nine.", "Four five six.", "One two three."])
     }
 
-    /// Every key on the Mac waits in the tap on the main thread, and the
-    /// marks were worked out there on every keystroke: a second for a
-    /// field at the limit. The read comes home at once; the marks follow.
     func testALongFieldNeverHoldsTheMainThread() {
         let rig = EditorRig()
         var text = ""
@@ -421,8 +372,6 @@ final class EditorControllerTests: XCTestCase {
         }
         text += "Can you recieve it."
         rig.type(text)
-        // Worked out on main, the marks would be there when the keystroke
-        // returned. They follow it.
         XCTAssertFalse(rig.controller.lensMarks.contains { $0.issue.original == "recieve" },
                        "the keystroke's read came straight back, before its marks")
         rig.settle("the marks arrive") { rig.controller.lensMarks.contains { $0.issue.original == "recieve" } }
@@ -440,8 +389,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertEqual(rig.reader.asked, ["Seven eight nine.", "Four five six."])
     }
 
-    /// A message is mostly sent without a full stop: the pause asks, on a
-    /// timer of its own, with no beat to find it.
     func testAPauseAloneAsksAboutASentenceWithNoFullStop() {
         let rig = EditorRig()
         let text = "hey can you send me there numbers"
@@ -452,7 +399,6 @@ final class EditorControllerTests: XCTestCase {
         rig.settle("asked at the pause") { rig.reader.asked == [text] }
     }
 
-    /// The answer's marks are placed when it lands, not at the beat after.
     func testAnAnswerIsMarkedWithoutWaitingForABeat() {
         let rig = EditorRig()
         rig.reader.answer("Their going to push it.", "They're going to push it.")
@@ -461,8 +407,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertEqual(rig.controller.lensMarks.first?.issue.replacement, "They're")
     }
 
-    /// The words asked about at a pause, written on before their turn,
-    /// are inside the sentence they became: only that sentence is asked.
     func testAHalfSentenceWrittenOnIsNeverAsked() {
         let rig = EditorRig()
         rig.reader.hold()
@@ -521,9 +465,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertTrue(rig.controller.lensMarks.isEmpty)
     }
 
-    /// An answer that lands after a fix works its marks out on the field as
-    /// the fix left it, not as it was last read: the fixed words are not
-    /// marked again.
     func testAnAnswerThatLandsAfterAFixDoesNotMarkTheFixedWordsAgain() throws {
         let rig = EditorRig()
         rig.reader.answer("Their going to push it.", "They're going to push it.")
@@ -546,9 +487,6 @@ final class EditorControllerTests: XCTestCase {
                        "\(rig.controller.lensMarks.map(\.issue.shown))")
     }
 
-    /// A read's marks placed while a fix is on its way land after it: they
-    /// were placed for the text before the fix, and the fixed word is not
-    /// marked again.
     func testMarksPlacedAsAFixLandsDoNotMarkTheFixedWordAgain() throws {
         let rig = EditorRig()
         rig.reader.answer("Their going to push it.", "They're going to push it.")
@@ -560,8 +498,6 @@ final class EditorControllerTests: XCTestCase {
         rig.drain()
         rig.clock.advance(by: 0.6)
         var done: Bool?
-        // The fix is on its way when a beat, still reading the text before
-        // it, places the marks again: their places come home after the fix.
         rig.controller.fix(mark) { done = $0 }
         rig.beat()
         rig.settle("the fix") { done != nil }
@@ -585,7 +521,6 @@ final class EditorControllerTests: XCTestCase {
         let rig = EditorRig()
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
-        // The hand typed before the mark; the editor has not read it yet.
         rig.source.field?.text = "So we need to recieve them."
         var done: Bool?
         rig.controller.fix(rig.controller.lensMarks[0]) { done = $0 }
@@ -603,7 +538,7 @@ final class EditorControllerTests: XCTestCase {
     }
 
     func testTheCaretComesBackWhereTheHandLeftIt() {
-        let fixed = NSRange(location: 10, length: 7)   // "recieve" → "receive"
+        let fixed = NSRange(location: 10, length: 7)
         XCTAssertEqual(EditorAX.restoredCaret(before: NSRange(location: 4, length: 0), fixed: fixed, replacementLength: 7),
                        NSRange(location: 4, length: 0), "before the fix: untouched")
         XCTAssertEqual(EditorAX.restoredCaret(before: NSRange(location: 30, length: 0), fixed: fixed, replacementLength: 9),
@@ -621,31 +556,22 @@ final class EditorControllerTests: XCTestCase {
         rig.settle("both answered") { rig.reader.asked.count == 2 }
         rig.drain()
         rig.beat()
-        // The model read the first sentence and its grammar mark stands
-        // there; "lodestr", one slip from a word, stays marked though the
-        // model left it alone.
         rig.settle("the model's mark") {
             Set(rig.controller.lensMarks.map(\.issue.original)) == ["Their", "lodestr", "recieve"]
         }
         let marks = rig.controller.lensMarks
-        // Learn on a grammar mark has nothing to learn: it is ignored.
         rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "Their" }, "\(marks.map(\.issue))"))
         rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "lodestr" }, "\(marks.map(\.issue))"))
         rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "recieve" }, "\(marks.map(\.issue))"))
         XCTAssertEqual(rig.names, ["lodestr", "recieve"], "a spelling learned is the hand's word: draft.words")
         XCTAssertTrue(rig.controller.lensMarks.isEmpty)
         XCTAssertEqual(rig.events.filter { $0.action == "dismissed" }.map(\.rec), ["sentence", "name", "name"])
-        // The app writes a learned word to draft.words, and the config's
-        // reload hands it back as vocabulary.
         rig.controller.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: rig.names, skipApps: [])
 
-        // The grammar mark stays quiet while its sentence stands...
         rig.clock.advance(by: 0.6)
         rig.beat()
         rig.drain()
         XCTAssertFalse(rig.controller.lensMarks.contains { $0.issue.original == "Their" }, "kept in its sentence")
-        // ...and nothing was learned: the same change in another sentence
-        // is marked.
         rig.reader.answer("Their going to ship it.", "They're going to ship it.")
         rig.type("Their going to lodestr it. Their going to ship it.")
         rig.settle("the other sentence's mark") {
@@ -654,20 +580,15 @@ final class EditorControllerTests: XCTestCase {
         }
     }
 
-    /// Work on the editor's queue that began before an Ignore and lands
-    /// after it was measured on the marks as they stood: a read of the
-    /// issues, made before the keep was known, and places found for the
-    /// marks then. Either one put the ignored mark back until the next read
-    /// (CI saw it as the learning test's "kept in its sentence").
     func testAnIgnoredMarkIsNotBroughtBackByAReadThatBeganBeforeIt() throws {
         let rig = EditorRig()
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
         let mark = try XCTUnwrap(rig.controller.lensMarks.first)
-        for _ in 0..<3 { rig.drain() }   // the first read and its places done
+        for _ in 0..<3 { rig.drain() }
         let held = DispatchSemaphore(value: 0)
         rig.queue.async { held.wait() }
-        rig.type("We need to recieve them.", caret: 3)   // the caret moved: the issues are read again
+        rig.type("We need to recieve them.", caret: 3)
         rig.controller.ignore(mark)
         held.signal()
         for _ in 0..<3 { rig.drain() }
@@ -679,20 +600,17 @@ final class EditorControllerTests: XCTestCase {
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
         let mark = try XCTUnwrap(rig.controller.lensMarks.first)
-        for _ in 0..<3 { rig.drain() }   // the first read and its places done
+        for _ in 0..<3 { rig.drain() }
         rig.clock.advance(by: 0.6)
         let held = DispatchSemaphore(value: 0)
         rig.queue.async { held.wait() }
-        rig.beat()   // nothing typed, half a second on: the marks are placed again
+        rig.beat()
         rig.controller.ignore(mark)
         held.signal()
         for _ in 0..<3 { rig.drain() }
         XCTAssertTrue(rig.controller.lensMarks.isEmpty, "\(rig.controller.lensMarks.map(\.issue))")
     }
 
-    /// A mark is a line in the record when it ends, not when it is placed:
-    /// standing through any number of beats writes nothing, and leaving
-    /// the field writes it once.
     func testAMarkIsCountedShownOnce() {
         let rig = EditorRig()
         rig.type("We need to recieve them.")
@@ -712,8 +630,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertEqual(rig.events.map(\.action), ["stood", "away"])
     }
 
-    /// Spelling asks no model: the spell checker and the rules mark, and
-    /// the proofreader is never asked.
     func testSpellingAsksNoModel() {
         let rig = EditorRig()
         rig.controller.apply(enabled: true, engine: .spelling, language: "en_US", vocabulary: [], skipApps: [])
@@ -738,10 +654,6 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertNil(rig.controller.field)
     }
 
-    // MARK: - After a memory warning
-
-    /// A few beats and the time for the sentence to reach the model if it
-    /// were going to: the fakes answer on a real queue.
     private func beatAFew(_ rig: EditorRig) {
         for _ in 0..<3 {
             rig.clock.advance(by: 2)
@@ -792,8 +704,6 @@ final class EditorControllerTests: XCTestCase {
         rig.settleBeating("asked") { !rig.reader.asked.isEmpty }
     }
 
-    /// A question already queued when the warning comes must not be the one
-    /// that loads the weights straight back.
     func testWhatWasQueuedWaitsToo() {
         let rig = EditorRig()
         rig.reader.hold()
@@ -811,11 +721,7 @@ final class EditorControllerTests: XCTestCase {
     }
 }
 
-// MARK: - Privacy
-
 final class EditorPrivacyTests: XCTestCase {
-    /// The writer's words never reach the record or the log: counts,
-    /// kinds, app names, never the text.
     func testNoRecordOrLogLineCarriesTheWords() {
         var lines: [String] = []
         let lock = NSLock()
@@ -848,18 +754,11 @@ final class EditorPrivacyTests: XCTestCase {
     }
 }
 
-// MARK: - A stalled app
-
 final class EditorStallTests: XCTestCase {
-    /// An app that stops answering accessibility costs the editor a beat
-    /// and the main thread nothing: every call is on the editor's queue.
-    ///
-    /// The property is how long main was held against how long the app
-    /// stalled, so it is measured on a real clock and runs at the desk.
     func testAStalledAppNeverHoldsTheMainThread() throws {
         try TimingLane.require()
         let rig = EditorRig()
-        rig.type("We need to recieve them.")          // the spell checker's first-use cost, paid here
+        rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
         let mark = rig.controller.lensMarks[0]
         rig.source.stall = 1.5
@@ -870,8 +769,6 @@ final class EditorStallTests: XCTestCase {
             var ran = false
             DispatchQueue.main.async { ran = true }
             while !ran { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005)) }
-            // The app stalls 1.5 s: a main thread that waited on it would
-            // be held that long. A loaded machine costs main a fraction.
             XCTAssertLessThan(Date().timeIntervalSince(started), 1.0, "\(what) held the main thread")
         }
         mainFree("a poll") { rig.controller.poll() }
@@ -883,10 +780,7 @@ final class EditorStallTests: XCTestCase {
     }
 }
 
-// MARK: - The model runtime
-
 final class EditorModelTests: XCTestCase {
-    /// A backend that echoes, or sleeps first.
     private struct Echo: EditorBackend {
         var delay: TimeInterval = 0
         func respond(to sentence: String, instructions: String) async throws -> String {
@@ -906,7 +800,6 @@ final class EditorModelTests: XCTestCase {
         let ledger = Ledger()
         let model = EditorModel(
             engine: engine, idleRelease: idle, answerDeadline: deadline,
-            // A lane of its own: the shared one is the whole test process's.
             gate: MLXGate(),
             loader: { engine in
                 ledger.lock.withLock { ledger.loads.append(engine) }
@@ -917,8 +810,6 @@ final class EditorModelTests: XCTestCase {
         return (model, ledger)
     }
 
-    /// Typing loads the model early; the first sentence, arriving while
-    /// it loads, waits on that load rather than starting a second.
     func testAnEarlyLoadAndTheFirstQuestionShareOneLoad() async {
         let (model, ledger) = model(delay: 0)
         let slow = EditorModel(engine: .standard, loader: { engine in
@@ -951,9 +842,6 @@ final class EditorModelTests: XCTestCase {
         XCTAssertEqual(ledger.loads.count, 2, "the next sentence loads it again")
     }
 
-    /// The idle wait is on the ambient clock, so the time between uses is
-    /// virtual here: an answer that takes 0.2 s, as one does on a busy
-    /// machine, used to put a real 0.35 s between uses and let the model go.
     func testUseKeepsTheModelLoaded() async throws {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -985,8 +873,6 @@ final class EditorModelTests: XCTestCase {
         await model.release(reason: "memory pressure")
         let state = await model.state
         XCTAssertEqual(state, .unloaded)
-        // The cache is cleared holding the MLX lane, so a moment after the
-        // release rather than inside it.
         let until = Date().addingTimeInterval(2)
         while ledger.lock.withLock({ ledger.clears }) == 0, Date() < until { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(ledger.lock.withLock { ledger.clears }, 1)
@@ -1015,8 +901,6 @@ final class EditorModelTests: XCTestCase {
         XCTAssertEqual(ledger.clears, 0)
     }
 }
-
-// MARK: - The card for the mouse
 
 final class EditorHoverTests: XCTestCase {
     private func mark(_ original: String, _ replacement: String, x: CGFloat, kind: EditorIssue.Kind = .grammar,
@@ -1066,7 +950,6 @@ final class EditorHoverTests: XCTestCase {
         hover.show(m)
         let panel = try XCTUnwrap(hover.panel)
         let height = try XCTUnwrap(Screens.primary).frame.maxY
-        // The glass's bottom edge, in the marks' top-left coordinates.
         let glassBottom = height - panel.paneFrame.minY
         XCTAssertLessThanOrEqual(glassBottom, m.rect.minY, "above the word, never over it")
         XCTAssertGreaterThan(glassBottom, m.rect.minY - 12, "close enough that the pointer barely moves")
@@ -1113,8 +996,6 @@ final class EditorHoverTests: XCTestCase {
         XCTAssertLessThanOrEqual(EditorHover.dwell, 0.15, "resting on a word should feel like the word answered")
     }
 
-    /// Crossing from one mark to the next before the first opened: the
-    /// second opens, on its own beat.
     func testTheDwellFollowsThePointerToTheNextMark() {
         let first = mark("Their", "They're", x: 100), second = mark("recieve", "receive", x: 300)
         let clock = VirtualClock()
@@ -1131,7 +1012,6 @@ final class EditorHoverTests: XCTestCase {
         XCTAssertEqual(hover.shown, second)
     }
 
-    /// With a card open, the next mark takes it over without a wait.
     func testAnOpenCardMovesToTheNextMarkAtOnce() {
         let first = mark("Their", "They're", x: 100), second = mark("recieve", "receive", x: 300)
         let clock = VirtualClock()
@@ -1174,9 +1054,6 @@ final class EditorHoverTests: XCTestCase {
         hover.moved()
         clock.advance(by: EditorHover.dwell + 0.05)
         XCTAssertEqual(hover.shown, m)
-        // Up onto the card, which stands just above the word: it stays. The
-        // card is kept inside the screen it is on, which is the stand-in
-        // display under a test, so the pointer goes to where the card is.
         let card = try XCTUnwrap(hover.panel).paneFrame
         point = CGPoint(x: card.midX, y: Screens.primaryHeight - card.midY)
         hover.moved()
@@ -1203,11 +1080,8 @@ final class EditorHoverTests: XCTestCase {
         XCTAssertNil(hover.shown)
     }
 
-    /// Press a cap the way a mouse does: down and up at its middle,
-    /// through the panel's own event handling.
     private func click(_ view: NSView?, file: StaticString = #filePath, line: UInt = #line) {
-        // A button is pressed the way the system presses one; its own
-        // mouse tracking would wait for an up that a test never sends.
+        // NSButton's own mouse tracking waits for a mouse-up a test never sends, so press buttons with performClick.
         if let button = view as? NSButton { button.performClick(nil); return }
         guard let view, let window = view.window else { XCTFail("no caps", file: file, line: line); return }
         window.layoutIfNeeded()
@@ -1258,8 +1132,6 @@ final class EditorHoverTests: XCTestCase {
     }
 }
 
-// MARK: - Which engines a Mac may run
-
 final class EditorEngineTests: XCTestCase {
     private func why(_ engine: EditorEngine, _ gb: Double, ai: Bool = true) -> String? {
         EditorEngine.unavailable(engine, memoryGB: gb, appleIntelligence: ai)
@@ -1308,11 +1180,7 @@ final class EditorEngineTests: XCTestCase {
     }
 }
 
-// MARK: - Asking first, and a model that is not here yet
-
 final class EditorReadinessTests: XCTestCase {
-    /// A model still downloading cannot answer: nothing is asked, spelling
-    /// and the rules mark, and once it arrives the sentences are asked.
     func testNothingIsAskedUntilTheModelIsHere() {
         var here = false
         let queue = DispatchQueue(label: "test.editor.ready")
@@ -1325,8 +1193,6 @@ final class EditorReadinessTests: XCTestCase {
         let field = EditorRig.field("Their going to push it. We need to recieve them.")
         source.field = field
         controller.receive(field)
-        // The marks are worked out on the editor's queue and come home on
-        // main: wait for them, not for ten turns (a loaded machine missed).
         let marked = Date().addingTimeInterval(5)
         while controller.lensMarks.isEmpty, Date() < marked { Stage.pump() }
         queue.sync {}
@@ -1340,8 +1206,6 @@ final class EditorReadinessTests: XCTestCase {
         XCTAssertEqual(reader.asked.count, 2, "arrived: both sentences asked")
     }
 
-    /// Typing loads the model ahead of the first sentence's end, at most
-    /// once every twenty seconds.
     func testTypingLoadsTheModelEarly() {
         let rig = EditorRig()
         rig.type("We ship")
@@ -1356,8 +1220,6 @@ final class EditorReadinessTests: XCTestCase {
         XCTAssertEqual(rig.reader.prepared, 2)
     }
 
-    /// Notifications come in bursts: one read answers a burst, and one
-    /// more reads what arrived after it had looked.
     func testABurstOfNotificationsIsOneReadAndOneAfter() {
         let rig = EditorRig()
         rig.source.field = EditorRig.field("Hello there.")
@@ -1372,24 +1234,17 @@ final class EditorReadinessTests: XCTestCase {
         XCTAssertEqual(rig.source.reads, 3)
     }
 
-    /// The keystroke that lands while a read is on its way is read too,
-    /// not left for the next beat.
     func testAChangeDuringAReadIsReadAfterIt() {
         let rig = EditorRig()
         rig.source.field = EditorRig.field("We ship")
         rig.source.stall = 0.15
         rig.controller.poll()
-        // The read has looked at "We ship"; the hand types on.
         rig.settle("the first read looked") { rig.source.reads == 1 }
         rig.source.field = EditorRig.field("We ship it.")
         rig.controller.noticed(kAXValueChangedNotification)
         rig.settle("the change is read") { rig.controller.field?.text == "We ship it." }
     }
 
-    /// The same, with no luck in it: the first read has looked at the
-    /// field and is still on its way, the editor knows no field yet, and
-    /// the keystroke's notice arrives. It is not a terminal's output to
-    /// ignore; it is read after the read in flight.
     func testAKeystrokeWhileTheFirstReadIsInFlightIsNotDropped() {
         let rig = EditorRig()
         rig.source.looksFirst = true
@@ -1406,8 +1261,6 @@ final class EditorReadinessTests: XCTestCase {
         XCTAssertEqual(rig.source.reads, 2)
     }
 
-    /// A terminal's output is not the hand writing: with no readable
-    /// field focused, text announcements are not reads; focus always is.
     func testOnlyAFieldsOwnChangesAreRead() {
         let rig = EditorRig()
         rig.source.field = nil
@@ -1507,8 +1360,6 @@ final class EditorConsentTests: XCTestCase {
 }
 
 final class EditorWakeTests: XCTestCase {
-    /// Which apps get VoiceOver's flag: Chromium browsers, not Electron
-    /// apps (they answer the warmer's), not native apps.
     func testOnlyChromiumBrowsersAreWokenWithTheEnhancedFlag() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("wake-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -1539,8 +1390,6 @@ final class EditorWakeTests: XCTestCase {
 }
 
 final class EditorPromptRegionTests: XCTestCase {
-    /// The accuracy fixture was recorded with the US instructions: they
-    /// must stay word for word.
     func testUSEnglishKeepsTheRecordedInstructions() {
         XCTAssertEqual(EditorPrompt.instructions(for: "en_US"), EditorPrompt.instructions)
         XCTAssertTrue(EditorPrompt.instructions(for: "en_GB").hasPrefix(EditorPrompt.instructions))
@@ -1553,17 +1402,10 @@ final class EditorPromptRegionTests: XCTestCase {
         rig.settle("told") { rig.reader.languagesSet.last == "en_GB" }
     }
 
-    /// What the controller tells the model reaches it in the order it was
-    /// decided. Each used to go in a task of its own, and two tasks run in
-    /// whichever order they are given threads: a region set and then set
-    /// again could leave the model with the older one, for good. Here the
-    /// first is slow to be taken in, which is all the second needed to
-    /// overtake it.
     func testWhatIsToldLaterIsTakenInLater() throws {
         let rig = EditorRig(heldLanguages: ["en_US"])
         rig.settle("the first is being told") { rig.reader.languagesWaiting == 1 }
         rig.controller.apply(enabled: true, engine: .full, language: "en_GB", vocabulary: [], skipApps: [])
-        // Every chance to overtake: nothing may be taken in while the first waits.
         let until = Date().addingTimeInterval(0.5)
         while Date() < until { Stage.pump() }
         XCTAssertEqual(rig.reader.told.filter { $0 != "engine standard" }, [],
@@ -1583,8 +1425,6 @@ final class EditorLetterOrderTests: XCTestCase {
                                                  replacement: "y", kind: .spelling), rect: .zero)
     }
 
-    /// The lens hands out its easiest letters in order, so the mark nearest
-    /// the caret comes first; a tie goes to the one just written.
     func testTheMarkNearestTheCaretGetsTheFirstLetter() {
         let marks = [mark(0, 5), mark(20, 5), mark(40, 5), mark(60, 5)]
         let order = EditorController.nearestFirst(marks, caret: 47).map(\.issue.range.location)

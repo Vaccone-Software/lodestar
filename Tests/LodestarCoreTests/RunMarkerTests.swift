@@ -3,8 +3,6 @@ import StoicTesting
 import XCTest
 @testable import LodestarCore
 
-/// The note a run leaves about itself: quit or died, readable at the
-/// next boot without the process that wrote it.
 final class RunMarkerTests: XCTestCase {
     func testADeadPidWithNoQuitNoteIsACrash() {
         XCTAssertTrue(RunMarker.diedUncleanly(contents: RunMarker.alive(pid: 4242),
@@ -30,7 +28,6 @@ final class RunMarkerTests: XCTestCase {
     }
 }
 
-/// The crash-loop breaker beside the run marker.
 final class LaunchGuardTests: XCTestCase {
     private var directory: URL!
 
@@ -45,7 +42,6 @@ final class LaunchGuardTests: XCTestCase {
     }
 
     private func launch(build: String = "0.41.0") -> RunMarker.Mode {
-        // A fresh guard each time: each launch is a new process.
         RunMarker.Mode(RunMarker.launchGuard(in: directory, build: build, bootSession: "boot-1").beginLaunch())
     }
 
@@ -84,9 +80,6 @@ final class LaunchGuardTests: XCTestCase {
             atPath: directory.appendingPathComponent(RunMarker.launchGuardFile).path))
     }
 
-    /// The guard must never be the reason the app cannot start: a state file
-    /// it cannot write is a normal launch, and Stoic reports the one thing
-    /// lost (this launch will not be counted) as `launch.record_failed`.
     func testAGuardThatCannotWriteStillLetsTheLaunchGoOnAndSaysSo() async {
         let missing = directory.appendingPathComponent("nowhere", isDirectory: true)
         let events = RecordingInstrumentation()

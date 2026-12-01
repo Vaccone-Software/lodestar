@@ -2,9 +2,6 @@ import LodestarCore
 import XCTest
 @testable import lodestar
 
-/// The label alphabet's order is a promise to the hand: the same target
-/// wears the same chip whichever window it is in, and the hand never
-/// leaves the home row while a home-row letter is still unspent.
 final class ChipAlphabetTests: XCTestCase {
     func testRowsComeInOneFixedOrder() {
         let alphabet = KeyboardLayout.chipAlphabet()
@@ -21,8 +18,6 @@ final class ChipAlphabetTests: XCTestCase {
     }
 
     func testSinglesReachTheWholeAlphabetBeforePairs() {
-        // The point of the wider alphabet: twenty-six targets answer on
-        // one keystroke where nine letters made every one of them two.
         let labels = HintLabels.labels(count: 26, alphabet: KeyboardLayout.chipAlphabet())
         XCTAssertTrue(labels.allSatisfy { $0.count == 1 })
         XCTAssertEqual(labels.first, "j")

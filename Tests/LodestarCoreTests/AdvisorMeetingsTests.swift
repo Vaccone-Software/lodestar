@@ -26,7 +26,6 @@ final class AdvisorMeetingsTests: XCTestCase {
                         leaves: [], meetingsEnabled: meetingsEnabled, now: base)
     }
 
-    /// A steady meeting habit: several joins a week across four weeks.
     private var steadyHabit: [ObservationEvent] {
         var events: [ObservationEvent] = []
         for day in stride(from: 1.0, through: 27, by: 2) {
@@ -62,8 +61,6 @@ final class AdvisorMeetingsTests: XCTestCase {
     }
 
     func testOneJoinThrowingTwoSignalsCountsOnce() {
-        // A clicked Zoom link routes through us and lands on the Zoom app:
-        // a web event and a focus event within a minute, one meeting.
         var doubled: [ObservationEvent] = []
         for day in stride(from: 1.0, through: 27, by: 2) {
             doubled.append(web(host: "acme.zoom.us", daysAgo: day))
@@ -94,10 +91,6 @@ final class AdvisorMeetingsTests: XCTestCase {
     }
 
     func testALongCallKeepsRefreshingItsOwnSession() {
-        // Signals at 0, 25, 50, and 75 minutes: every gap is under half an
-        // hour, so however long the call runs it stays one join. Judged
-        // against the session's start instead, minute 50 would have
-        // counted a second time.
         var events: [ObservationEvent] = []
         for day in stride(from: 1.0, through: 27, by: 2) {
             for minute in [0.0, 25, 50, 75] {
@@ -135,7 +128,6 @@ final class AdvisorMeetingsTests: XCTestCase {
     }
 
     func testOfferSurvivesTheFullPipeline() {
-        // Through recommend() itself: the FDR gate, the sort, the lot.
         let recommendations = Advisor.recommend(context(events: steadyHabit))
         let meetings = recommendations.filter { $0.kind == .meetings }
         XCTAssertEqual(meetings.count, 1)

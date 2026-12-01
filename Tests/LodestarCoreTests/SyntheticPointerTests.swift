@@ -2,10 +2,6 @@ import CoreGraphics
 import XCTest
 @testable import LodestarCore
 
-/// The one rule every synthetic press shares: the pointer walks before
-/// it presses. Ghostty takes a press with no position — the position is
-/// whatever the last move or drag carried — so a press without a move
-/// before it landed wherever the pointer had last rested.
 final class SyntheticPointerTests: XCTestCase {
     private let a = CGPoint(x: 100, y: 200)
     private let b = CGPoint(x: 300, y: 200)
@@ -49,8 +45,6 @@ final class SyntheticPointerTests: XCTestCase {
         XCTAssertEqual(SyntheticPointer.home(a), [SyntheticPointer.Step(.mouseMoved, a)])
     }
 
-    /// A pick is typed as a capital: the ⇧ still down when its click is
-    /// built must not ride along, and neither may any other held key.
     func testAPostedPressCarriesNoHeldModifier() {
         let held: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand,
                                   .maskSecondaryFn, .maskNonCoalesced]

@@ -4,23 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// What a launch makes of the markers a handover leaves, now that the release
-/// has a record beside them. The markers stay the protocol (the watchdog is a
-/// bash script, and a rollback can land on a build from before records), and
-/// are read and written as they always were; the record is what carries the
-/// announcement across the relay and the resident, once.
-///
-/// After an update the successor is a relay: it hands the session to launchd
-/// and bows out within a second, before the four seconds an announcement
-/// waits (here a tenth of a second, `announcementDelay`). What it recorded is
-/// there for the resident. A test run resolves `Paths.update` into a home of
-/// its own, which `setUp` checks before anything is written there; the
-/// records are kept in a folder of the test's own, which two controllers
-/// share as a relay and a resident share the person's.
-///
-/// An instance that is gone is an instance that is deallocated: its pending
-/// work holds it weakly, as a process that has exited runs nothing, so no
-/// announcement of one test's instance outlives it into the next test.
 final class RollbackMarkerTests: XCTestCase {
     private var rolledBack: URL { Paths.update.appendingPathComponent("rolled-back") }
     private var refused: URL { Paths.update.appendingPathComponent("refused") }
@@ -60,16 +43,12 @@ final class RollbackMarkerTests: XCTestCase {
 
     private func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
 
-    /// What the record says, and an instance's own words for it.
     private var recorded: String { "⚠ 9.9.9 did not start, so Lodestar went back to \(Lodestar.version)" }
-    /// What the marker said, for an instance with no record to say it from.
     private var fromMarker: String { "⚠ \(tag) did not start, so Lodestar went back to \(Lodestar.version)" }
     private var updatedWords: String { Self.said(UpdateController.Voice.updated(Lodestar.version)) }
 
     private static func said(_ words: (String, String)) -> String { "\(words.0) · \(words.1)" }
 
-    /// Polls until `condition`, or `seconds` have passed. The test's thread is not the main thread, which
-    /// the test runner's wait keeps turning, so what hops to main arrives while this sleeps.
     @discardableResult
     private func eventually(_ seconds: TimeInterval = 8, _ condition: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
@@ -80,18 +59,15 @@ final class RollbackMarkerTests: XCTestCase {
         return await condition()
     }
 
-    /// Time for something that must not happen to have had its chance.
     private func linger(_ seconds: TimeInterval = 0.6) async {
         try? await Task.sleep(for: .milliseconds(Int(seconds * 1_000)))
     }
 
     private final class Holder: @unchecked Sendable {
-        // Set once by the test's own polling, read by the test after it.
         var store: ReleaseRecords.Store?
     }
 
     private final class Said: @unchecked Sendable {
-        // Written from the main queue alone, read by the test after it has waited.
         var flashes: [String] = []
         var voices: [String] = []
         var all: [String] { flashes + voices }
@@ -114,8 +90,6 @@ final class RollbackMarkerTests: XCTestCase {
     private func rows(_ records: ReleaseRecords? = nil) async -> [ReleaseRecords.Row] {
         await (records ?? self.records()).rows() ?? []
     }
-
-    // MARK: - A rollback, said by the instance that stays
 
     func testARelayThatBowsOutLeavesTheRollbackForTheResidentInTheRecord() async throws {
         try leaveRollback()
@@ -179,8 +153,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(resident) {}
     }
 
-    /// Before records a relay that outlived the four seconds and the resident each said it. Now
-    /// the record owes it once, and whichever of them is first to take it says it.
     func testARelayThatSurvivesPastTheDelayAndTheResidentSayItOnceBetweenThem() async throws {
         try leaveRollback()
         let relaySaid = Said()
@@ -201,13 +173,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime((relay, resident)) {}
     }
 
-    // MARK: - What the record took but could not say
-
-    /// The record took the update at boot, and then could not deliver what
-    /// it owes (the other instance of a handover holding the store past the
-    /// wait, twice): the marker's words are said, so the update is not
-    /// silent for the session. It was silent: the fallback asked only
-    /// whether boot had recorded it.
     func testAnUpdateTheRecordTookButCouldNotDeliverIsSaidFromTheMarker() async throws {
         try leaveUpdate()
         let said = Said()
@@ -216,8 +181,6 @@ final class RollbackMarkerTests: XCTestCase {
         resident.announcementDelay = .milliseconds(800)
         resident.deliveryRetryDelay = .milliseconds(100)
         resident.boot()
-        // Take the store's lock once boot has committed the update, and keep
-        // it: seen under the lock, so the test can never take it before boot.
         let path = recordsPath
         let id = try XCTUnwrap(ReleaseOnThisMac.id(for: Lodestar.version))
         let holder = Holder()
@@ -239,9 +202,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(resident) {}
     }
 
-    // MARK: - An update, said once
-
-    /// 0.54.24 wrote the marker and no record: the build it updated to makes one from the marker.
     func testAMarkerOnlyPredecessorIsConfirmedAndTheUpdateSaidOnce() async throws {
         try leaveUpdate()
         let said = Said()
@@ -260,8 +220,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    /// The marker's text and this build's version are compared as versions: `v…` and a fourth place
-    /// that is zero are the same release, and a string compare called them a build that did not change.
     func testTheMarkerIsComparedAsAVersionNotAsText() async throws {
         try leaveUpdate("v\(Lodestar.version).0")
         let said = Said()
@@ -292,7 +250,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime((relay, resident)) {}
     }
 
-    /// Ready never came, so the marker is still there at every boot, and every boot said it again.
     func testBootsRepeatedBeforeReadySayTheUpdateOnce() async throws {
         try leaveUpdate()
         let said = Said()
@@ -303,9 +260,6 @@ final class RollbackMarkerTests: XCTestCase {
             await linger(0.5)
             last = controller
         }
-        // Waited for, then given time to come twice: on a busy machine the
-        // record answers after the boots' half seconds are over, and a fixed
-        // wait heard nothing (2026-11-16, the repro below).
         let heard = await eventually { !said.voices.isEmpty }
         XCTAssertTrue(heard)
         await linger()
@@ -313,8 +267,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(last) {}
     }
 
-    /// The same boots while the record is held for two seconds, as a slow
-    /// store under load holds it: still said, and said once.
     func testBootsRepeatedWhileTheRecordIsHeldSayTheUpdateOnce() async throws {
         try leaveUpdate()
         let store = try await ReleaseRecords.Store.open(at: recordsPath, journalOptions: Journal.Options(crossProcessLock: true))
@@ -339,7 +291,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(last) {}
     }
 
-    /// The v0.32.4 guard: applied, relaunched, and still not that version.
     func testABuildThatDidNotChangeTheBinaryIsRefusedAndNothingIsSaid() async throws {
         try leaveUpdate("9.9.9")
         let said = Said()
@@ -354,8 +305,6 @@ final class RollbackMarkerTests: XCTestCase {
         XCTAssertEqual(said.all, [], "it only logged, and it still does")
         withExtendedLifetime(controller) {}
     }
-
-    // MARK: - Who may be offered what
 
     func testAnImportedTombstoneIsNotOfferedEvenWhenTheFileIsGone() async throws {
         try? FileManager.default.createDirectory(at: Paths.update, withIntermediateDirectories: true)
@@ -389,8 +338,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    // MARK: - Only the installed app
-
     func testABuildThatIsNotInstalledLeavesThePersonsMarkersAlone() async throws {
         try leaveRollback()
         try leaveUpdate()
@@ -407,8 +354,6 @@ final class RollbackMarkerTests: XCTestCase {
         XCTAssertEqual(said.all, [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: recordsPath), "and no record made")
     }
-
-    // MARK: - A store that cannot be opened: what it was before records
 
     private func unusableRecords() throws -> ReleaseRecords {
         let file = folder.appendingPathComponent("not-a-directory")
@@ -477,13 +422,11 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    // MARK: - A launch tidies what the last run left half done
-
     func testALaunchAbandonsAReleaseThatWasDownloadingOrStaged() async throws {
         let records = records()
-        records.offered("v9.9.9", because: "the stable feed offered it")                 // downloading
+        records.offered("v9.9.9", because: "the stable feed offered it")
         records.offered("v9.9.10", because: "the stable feed offered it")
-        records.record(.verified, of: "v9.9.10", because: "checked")                     // staged
+        records.record(.verified, of: "v9.9.10", because: "checked")
         await records.settled()
         let controller = instance(Said(), records: records)
         controller.start()
@@ -494,10 +437,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    // MARK: - Said at most as long as it is true
-
-    /// An announcement an earlier launch never said, found by a later release: "Now 0.54.25" on a Mac that
-    /// is on another release would be wrong.
     func testAnUpdateAnnouncementForAnotherReleaseIsDiscardedNotSaid() async throws {
         let earlier = records()
         let booted = await earlier.boot(.init(version: "0.0.1", pid: 1, updated: "0.0.1"))
@@ -515,10 +454,6 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime((controller, next)) {}
     }
 
-    // MARK: - What the controller tells the record
-
-    /// Driven through a real run: a build staged and then turned off, and a
-    /// download that failed, each leave the release on offer, saying why.
     func testAStagedBuildThatIsStoodDownIsOfferedAgainAndADownloadThatFailedIsToo() throws {
         let records = records()
         let install = folder.appendingPathComponent("Applications/lodestar.app", isDirectory: true)

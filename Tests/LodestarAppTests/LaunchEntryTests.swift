@@ -4,10 +4,6 @@ import XCTest
 import LodestarCore
 @testable import lodestar
 
-/// What a launch that is in safe mode writes to the log. Stoic's launch
-/// guard says it (`launch.safe_mode`, which `StoicLog` carries into the log
-/// with the count and the limit), and the app said it again in a line of its
-/// own, so a reader of the log saw one decision twice.
 final class LaunchEntryTests: XCTestCase {
     private var directory: URL!
 
@@ -25,13 +21,10 @@ final class LaunchEntryTests: XCTestCase {
         RunMarker.launchGuard(in: directory, build: "0.99.0", bootSession: "boot-1")
     }
 
-    /// Launches that were begun and never finished, the app being killed in each.
     private func neverFinished(_ launches: Int) {
         for _ in 0..<launches { _ = guardian().beginLaunch() }
     }
 
-    /// The log's lines while `body` runs, with Stoic's events going to it as
-    /// they do in the app (main.swift binds `StoicLog` for the run loop).
     private func logged<T>(_ body: () -> T) -> (T, [String]) {
         let lock = NSLock()
         nonisolated(unsafe) var lines: [String] = []

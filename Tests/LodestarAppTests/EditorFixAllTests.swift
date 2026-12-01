@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// ⏎ in the editor's lens against a field's real text: every fix lands
-/// where it was found, replacements of every length among them. Taking
-/// them back is the app's own ⌘Z, not the editor's. Spelling asks no model, so the
-/// marks are the spell checker's and the rules', the same on every Mac.
 final class EditorFixAllTests: XCTestCase {
     private static let written = "We need to to recieve them. Then we sheduled more."
     private static let fixed = "We need to receive them. Then we scheduled more."
@@ -25,8 +21,6 @@ final class EditorFixAllTests: XCTestCase {
         return landed
     }
 
-    /// A doubled word that shrinks the text, a swap of equal length, and
-    /// a word that grows: each lands, because the last is fixed first.
     func testEveryFixLandsWhereItWasFound() {
         let rig = rig()
         XCTAssertEqual(fixAll(rig), 3)
@@ -35,7 +29,6 @@ final class EditorFixAllTests: XCTestCase {
         XCTAssertTrue(rig.flashes.isEmpty)
     }
 
-    /// A fix made by its letter before the ⏎ leaves the rest to it.
     func testAFixBeforeTheReturnLeavesTheRestToIt() throws {
         let rig = rig()
         let receive = try XCTUnwrap(rig.controller.lensMarks.first { $0.issue.replacement == "receive" })
@@ -46,8 +39,6 @@ final class EditorFixAllTests: XCTestCase {
         XCTAssertEqual(rig.source.text, Self.fixed)
     }
 
-    /// Text that moved under the lens is never written over: nothing
-    /// lands, and it says so.
     func testTextThatMovedTakesNoFix() {
         let rig = rig()
         let marks = rig.controller.lensMarks
@@ -57,7 +48,6 @@ final class EditorFixAllTests: XCTestCase {
         XCTAssertEqual(rig.flashes, ["✕ The text changed before the fixes landed"])
     }
 
-    /// The record counts each fix, says it came from ⏎, and keeps no words.
     func testTheRecordCountsEachFix() {
         let rig = rig()
         _ = fixAll(rig)
@@ -68,8 +58,6 @@ final class EditorFixAllTests: XCTestCase {
         XCTAssertEqual(Set(rig.events.filter { $0.action == "applied" }.compactMap(\.row)), ["all"])
     }
 
-    /// A long batch lands whole, every fix where it was found. The marks
-    /// are made by hand: a checker marks a repeated word once.
     func testALongBatchLandsWhole() {
         let words = Array(repeating: "recieve", count: 24).joined(separator: " ")
         let text = "We " + words + "."

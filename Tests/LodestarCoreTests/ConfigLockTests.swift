@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// `Config.edit` holds a lock across its read and its write, so the CLI and
-/// the app cannot each read the old tree and the second to write undo the
-/// first.
 final class ConfigLockTests: XCTestCase {
     private var directory: URL!
     private var file: URL!
@@ -46,7 +43,6 @@ final class ConfigLockTests: XCTestCase {
     func testAHeldLockIsReportedAfterTheBoundedWaitAndTheFileIsUntouched() throws {
         try Config.edit(in: file) { _ in ["graph": .table(["a": .string("1")])] }
         let before = try Data(contentsOf: file)
-        // Another process holding the lock: flock on the same sidecar.
         let held = open(file.path + ".lock", O_RDWR | O_CREAT, 0o600)
         XCTAssertGreaterThanOrEqual(held, 0)
         XCTAssertEqual(flock(held, LOCK_EX | LOCK_NB), 0)

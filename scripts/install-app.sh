@@ -1,11 +1,4 @@
 #!/bin/bash
-# Install lodestar.app to ~/Applications and register the login LaunchAgent.
-# The app instance takes over from any running lodestar via the pid file.
-#
-# FIRST INSTALL: macOS treats lodestar.app as a new app for privacy
-# purposes — it will prompt for Accessibility; grant it under System
-# Settings > Privacy & Security > Accessibility and lodestar wakes up on
-# its own within a few seconds. No relaunch needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -47,7 +40,6 @@ launchctl load "$AGENT"
 echo "installed $DEST and loaded the login agent"
 echo "first install: grant Accessibility to lodestar in System Settings — it wakes up on its own"
 
-# Global CLI: link the bundle binary into PATH (no sudo — pick a writable bin).
 for dir in /opt/homebrew/bin /usr/local/bin; do
     if [ -d "$dir" ] && [ -w "$dir" ]; then
         ln -sf "$HOME/Applications/lodestar.app/Contents/MacOS/lodestar" "$dir/lodestar"

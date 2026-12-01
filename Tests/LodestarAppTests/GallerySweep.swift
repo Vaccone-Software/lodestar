@@ -3,36 +3,16 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// One surface of the gallery in one look: built once for the process
-/// (`GalleryBuilds`), laid out, and read by every rule of every sweep.
 struct GalleryPicture {
     let shot: GalleryShot
     let look: GalleryLook
     let root: NSView
     let keep: [AnyObject]
 
-    /// "surface-state-look": how every failure line names what broke.
     var name: String { shot.name(in: look) }
 }
 
-/// The sweeps over the gallery: every rule of the design is held against the
-/// pictures the gallery takes, and a sweep is only the walk over them.
-///
-/// The walk is the same for all of them, so it is written once: each look is
-/// put in force and let land, each picture is taken from the process's one
-/// build of it (never waited for again) and laid out explicitly, and what a
-/// rule finds wrong is reported under the surface that broke it, not as one
-/// line for the whole gallery.
 enum GallerySweep {
-    /// Which of Eye comfort's hours a sweep draws for real.
-    ///
-    /// The palette at an hour is arithmetic, and `EyeComfortLooksTests` holds
-    /// every floor of both looks at every hour of the day (and at every level
-    /// between); what a sweep reads off the glass needs one dimmed hour to see
-    /// the dimming reach it, and takes bedtime, the deepest, where every floor
-    /// is closest. So a sweep draws the full level and bedtime (`.drawn`, the
-    /// default) and not the evening's pictures, and one that wants those too
-    /// says `.every`.
     enum Hours {
         case drawn, every
 
@@ -44,18 +24,6 @@ enum GallerySweep {
         }
     }
 
-    /// Every picture the gallery takes, in each look it takes it in, for the
-    /// shots `include` accepts: each look is put in force and let land, and
-    /// each picture comes from the process's one build of it, laid out.
-    ///
-    /// - `eyeComfort`: the level a shot was taken at is in force while its
-    ///   picture is read (a sweep that measures colour needs the palette it was
-    ///   drawn in), and full again after; without it the level is full, and a
-    ///   dimmed shot is read as drawn at full.
-    /// - `drawing`: the sweep draws the picture or changes it. A shot with a
-    ///   caret in it is then built afresh instead of served (see `GalleryBuilds`).
-    /// - A shot that cannot be built is a failure naming it, not a picture
-    ///   quietly left out: a rule that never looked is not a rule.
     static func pictures(looks: [GalleryLook] = GalleryLook.all, eyeComfort: Bool = false, hours: Hours = .drawn,
                          drawing: Bool = false,
                          where include: @escaping (GalleryShot) -> Bool = { _ in true },
@@ -96,8 +64,6 @@ enum GallerySweep {
                     guard let following = looks.popFirst() else { return nil }
                     look = following
                     following.apply()
-                    // Whatever the look's turn left on the main queue lands once, here,
-                    // and not one picture at a time.
                     GalleryHost.drain()
                     shots = GalleryShots.all.filter { $0.looks.contains(following) && hours.includes($0) && include($0) }
                     index = 0
@@ -122,9 +88,6 @@ enum GallerySweep {
         }
     }
 
-    /// What the sweeps found, grouped under the surface that broke each rule: a
-    /// message is "<surface>: <what is wrong>", as the sweeps write them, and
-    /// the same finding twice is one.
     static func grouped(_ wrong: [String]) -> [String: [String]] {
         var bySurface: [String: [String]] = [:]
         for message in Set(wrong) {
@@ -135,10 +98,6 @@ enum GallerySweep {
         return bySurface.mapValues { $0.sorted() }
     }
 
-    /// One failure for each surface that has something found in it, naming the
-    /// surface, the rule, and everything the rule found there: a red says what
-    /// broke where, and a surface that is slow or broken is no longer one line
-    /// for the whole gallery.
     static func expectNone(_ wrong: [String], _ rule: String, file: StaticString = #filePath, line: UInt = #line) {
         let bySurface = grouped(wrong)
         for surface in bySurface.keys.sorted() {
@@ -148,20 +107,9 @@ enum GallerySweep {
     }
 }
 
-/// A bitmap read pixel by pixel as the sRGB colour the sweeps measure.
-///
-/// `colorAt(x:y:)` makes a colour of every pixel and `usingColorSpace` converts
-/// it, and a rule that scans the ink of every word on every surface at the
-/// bitmap's own resolution does that a few million times: most of what a
-/// sweep that reads pixels costs. A picture is a few flat grounds and the
-/// edges between them, so the same four bytes come up again and again; the
-/// conversion is made once for each and the answer kept. The answer is the one
-/// `colorAt(x:y:)?.usingColorSpace(.sRGB)` gives for those bytes, nothing
-/// else (`GalleryHostTests` holds that).
 enum GalleryPixels {
     private nonisolated(unsafe) static var converted: [UInt32: NSColor] = [:]
 
-    /// `rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)`.
     static func srgb(_ rep: NSBitmapImageRep, x: Int, y: Int) -> NSColor? {
         guard rep.bitsPerPixel == 32, !rep.isPlanar, rep.samplesPerPixel == 4, rep.bitsPerSample == 8,
               (0..<rep.pixelsWide).contains(x), (0..<rep.pixelsHigh).contains(y),
@@ -175,40 +123,16 @@ enum GalleryPixels {
     }
 }
 
-/// The part of a picture a rule reads, drawn alone.
-///
-/// A rule that reads a slab's face and the words standing on it reads a few
-/// rows of a picture that is a window and the shadow round it, and drawing all
-/// of it (the shadow is blurred, at twice the points) was most of what such a
-/// sweep cost. The region is the rectangles the rule says it reads, a little
-/// round them, drawn by the same pass as the whole picture, so each pixel in
-/// it is the pixel the whole picture has there, bar the odd one a level of 255
-/// off (four in nine million, `GalleryHostTests`). Every pixel the slab rules
-/// read, three million of them in the gallery, was held against the whole
-/// picture's, drawn with the keys, when this was written: none differed. A
-/// region is drawn without the keys (`keys: false`): the rules read no caret,
-/// and only one window in the Mac has the keys, so a panel waited for them,
-/// up to three seconds, while another process held them.
-/// A pixel asked for outside the region, in the picture, is a failure naming
-/// it, never a quiet nothing: what a rule did not say it reads, it cannot miss.
-///
-/// Coordinates are the picture's: points counted from its top, as the rules
-/// write them, and pixels counted the same way at `GalleryRender.scale`.
+// Regions draw with keys: false: only one window on the Mac holds key, and waiting for it stalls up to 3 s.
 struct GalleryRegion {
     let rep: NSBitmapImageRep
     let name: String
-    /// Pixels to a point, as the whole picture has them (`width` over the view's width).
     let scale: CGFloat
-    /// The region's first column and row, in the picture's pixels.
     let left: Int
     let top: Int
-    /// The picture's size in pixels, as drawn whole.
     let width: Int
     let height: Int
 
-    /// `view` drawn over `rects` (points, from the top of the view) and `margin` round them.
-    /// A view whose size is not a whole number of pixels at the picture's scale is drawn
-    /// at a scale of its own, which a part of it does not share: it is drawn whole.
     static func render(_ view: NSView, covering rects: [NSRect], margin: CGFloat = 2, keys: Bool = false,
                        name: String) -> GalleryRegion {
         let scale = GalleryRender.scale
@@ -231,7 +155,6 @@ struct GalleryRegion {
                              width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()))
     }
 
-    /// The sRGB colour of the picture's pixel (`x`, `y`): what `GalleryPixels.srgb` gives on the whole bitmap.
     func srgb(x: Int, y: Int, file: StaticString = #filePath, line: UInt = #line) -> NSColor? {
         guard (0..<width).contains(x), (0..<height).contains(y) else { return nil }
         let column = x - left, row = y - top

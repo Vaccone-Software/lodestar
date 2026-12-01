@@ -6,18 +6,12 @@ public enum Orientation: String, Codable, Sendable {
 
     public var flipped: Orientation { self == .horizontal ? .vertical : .horizontal }
 
-    /// The way a display divides before anyone flips it: along its long
-    /// side, so a monitor turned on end stacks its windows instead of
-    /// cutting them into columns too narrow to read.
     public static func natural(for bounds: CGRect) -> Orientation {
         bounds.height > bounds.width ? .vertical : .horizontal
     }
 }
 
 public enum Tiling {
-    /// Equal-sized frames for `count` windows inside `bounds`, laid out along
-    /// `orientation`. Pixel remainders go to the leading slices so the total
-    /// exactly fills the axis.
     public static func frames(count: Int, in bounds: CGRect, orientation: Orientation, gap: CGFloat = 0) -> [CGRect] {
         guard count > 0 else { return [] }
         guard count > 1 else { return [bounds] }
@@ -40,14 +34,6 @@ public enum Tiling {
         return frames
     }
 
-    /// Index order for `lode`+digit: left-to-right, then top-to-bottom.
-    /// A window is placed by its center along the layout's axis, not its
-    /// leading edge: a member that could not fill its slice stands
-    /// centered in it (`settledOrigin`), and in a vertical stack a narrow
-    /// window's left edge sits to the right of a wide one's, which put
-    /// the top window second. Centers along the axis differ by a whole
-    /// slice, so no fuzz is needed there; the cross axis breaks ties on
-    /// whole points, since sub-point AX jitter must not reorder.
     public static func indexOrder(_ entries: [(id: CGWindowID, frame: CGRect)],
                                   orientation: Orientation) -> [CGWindowID] {
         func key(_ frame: CGRect) -> (CGFloat, CGFloat) {
@@ -58,16 +44,6 @@ public enum Tiling {
         return entries.sorted { key($0.frame) < key($1.frame) }.map(\.id)
     }
 
-    /// Where a window that took less than its slice belongs: centered on
-    /// each axis it fell short of, at the slice's edge on each axis it
-    /// filled. System Settings has a fixed width and a palette its own
-    /// size; asked for the whole display they take what they can, and
-    /// the slice's origin pinned them to its top-left corner. An axis the
-    /// window overflows is left where it is — centering an oversize
-    /// window pushes part of it off screen, and the corrective pass owns
-    /// that case along the layout's axis. nil when the window is already
-    /// within a point of where it belongs, so a settle never writes for
-    /// nothing.
     public static func settledOrigin(of achieved: CGRect, in slice: CGRect,
                                      tolerance: CGFloat = 6) -> CGPoint? {
         func coordinate(span: CGFloat, want: CGFloat, current: CGFloat,

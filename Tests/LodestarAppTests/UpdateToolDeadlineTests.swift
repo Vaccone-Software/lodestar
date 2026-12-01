@@ -3,9 +3,6 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// ditto and codesign are waited on for a bounded time. A tool that never
-/// exits used to hold the update's worker, and the update in `.checking`,
-/// for ever.
 final class UpdateToolDeadlineTests: XCTestCase {
     func testAToolThatPassesFailsOrIsMissing() {
         XCTAssertEqual(UpdateController.run("/usr/bin/true", []), .succeeded)
@@ -20,8 +17,6 @@ final class UpdateToolDeadlineTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 2, "returned at the deadline, not when sleep ended")
     }
 
-    /// The tool's own children go with it: a tool that hangs in something
-    /// it started (a shell waiting on a sleep) leaves nothing running.
     func testAToolThatHangsInAChildLeavesNothingRunning() throws {
         let marker = FileManager.default.temporaryDirectory.appendingPathComponent("grandchild-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: marker) }
@@ -30,28 +25,14 @@ final class UpdateToolDeadlineTests: XCTestCase {
         XCTAssertEqual(outcome, .timedOut)
         let pid = try XCTUnwrap(Int32(String(contentsOf: marker, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)))
-        // The signal reaches the whole group, but the sleep is the shell's
-        // child, not ours: once the shell is gone, launchd reaps it, a few
-        // milliseconds after `run` returns on a loaded Mac (seen at 1 to 7 ms
-        // in 8 of 30 loaded runs, 2026-11-27, and on CI). So it must go, and
-        // soon: a sleep nobody stopped would stand for its 30 seconds.
         let until = Date().addingTimeInterval(5)
         while kill(pid, 0) == 0, Date() < until { usleep(1000) }
         XCTAssertNotEqual(kill(pid, 0), 0, "the sleep the shell started was stopped with it")
     }
 
-    /// A tool that hangs is stopped at the deadline, and Stoic says so
-    /// (`deadline.expired`, then `process.exited` for the signal that ended
-    /// it). It is said from a task started on the worker queue, which
-    /// carries none of the ambient context the launch bound on the main
-    /// thread, so the events went to the unified log alone and never
-    /// reached Lodestar's own through `StoicLog`. The controller keeps the
-    /// context it was made in and the tool runs in it.
     func testAnAbandonedToolIsReportedToTheInstrumentationTheControllerWasMadeUnder() {
         let events = RecordingInstrumentation()
-        // Made where the launch makes it, with the app's instrumentation bound.
         let controller = withAmbient({ $0.instrumentation = events }) { UpdateController() }
-        // Run where the update runs it: a dispatch queue, outside that binding.
         let ran = expectation(description: "the tool was given up on")
         let outcome = OutcomeCell()
         DispatchQueue(label: "test.update.worker").async {

@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The shelf where a left field's marks wait for the hand's return: what
-/// takes a ledger back, what does not, and what ends one.
 final class EditorMarkShelfTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
@@ -12,7 +10,6 @@ final class EditorMarkShelfTests: XCTestCase {
     private let typo = EditorIssue(range: NSRange(location: 11, length: 7), original: "recieve",
                                    replacement: "receive", kind: .spelling)
 
-    /// A ledger whose one mark has stood `seconds`, drawn from second 0.
     private func ledger(stood seconds: TimeInterval = 1.5) -> EditorMarkLedger {
         var ledger = EditorMarkLedger()
         _ = ledger.sync(drawn: [typo], all: [typo], text: text, caret: 24, quiet: true, at: at(0))
@@ -30,8 +27,6 @@ final class EditorMarkShelfTests: XCTestCase {
     private func stood(_ ended: [EditorMarkShelf.Ended]) -> [TimeInterval] {
         ended.flatMap(\.endings).map(\.stood)
     }
-
-    // MARK: - Taking a ledger back
 
     func testAFieldComingBackTakesItsLedgerAndTheTimeAwayIsNotStanding() throws {
         var shelf = EditorMarkShelf()
@@ -79,8 +74,6 @@ final class EditorMarkShelfTests: XCTestCase {
         XCTAssertEqual(shelf.count, 1)
     }
 
-    /// The same element with other words is written over in place, sent or
-    /// cleared: the draft's text is gone, and its marks end at once.
     func testTheSameElementWithOtherTextEndsTheShelfedMarks() {
         var shelf = EditorMarkShelf()
         _ = shelf.park(ledger(), of: field(), issues: [typo], hiddenAt: at(1.5), at: at(1.5))
@@ -90,8 +83,6 @@ final class EditorMarkShelfTests: XCTestCase {
         XCTAssertEqual(back.ended.flatMap(\.endings).map(\.outcome), [.replaced])
         XCTAssertEqual(shelf.count, 0)
     }
-
-    // MARK: - Letting go
 
     func testALedgerWithNothingStandingIsNotKept() {
         var shelf = EditorMarkShelf()
@@ -110,8 +101,6 @@ final class EditorMarkShelfTests: XCTestCase {
         XCTAssertEqual(shelf.count, 0)
     }
 
-    /// A hand cannot grow the shelf: past its capacity the oldest field's marks
-    /// end, each with its own time.
     func testTheShelfHoldsAtMostItsCapacityAndTheOldestGoFirst() {
         var shelf = EditorMarkShelf()
         var ended: [EditorMarkShelf.Ended] = []

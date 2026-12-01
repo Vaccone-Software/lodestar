@@ -16,7 +16,6 @@ final class WebJsonEditorTests: XCTestCase {
                                                profileKey: nil, in: base)
         let links = out["web"]?.table?["links"]?.table
         XCTAssertEqual(links?["linear"]?.table?["url"], .string("linear.app"))
-        // Unpinned means no key at all — the link inherits routes and fallback.
         XCTAssertNil(links?["linear"]?.table?["profile"])
         XCTAssertEqual(links?["yt"]?.table?["url"], .string("youtube.com"))
         XCTAssertEqual(out["web"]?.table?["fallback"], .string("work"))
@@ -32,8 +31,6 @@ final class WebJsonEditorTests: XCTestCase {
     }
 
     func testStoresTheURLAsTyped() throws {
-        // https is added when the link is opened, not when it is saved, so a
-        // UI-added link and a hand-added one are the same two lines.
         let bare = try WebJsonEditor.addingLink(name: "a", url: "  youtube.com ",
                                                 profileKey: nil, in: base)
         XCTAssertEqual(bare["web"]?.table?["links"]?.table?["a"]?.table?["url"],
@@ -55,7 +52,7 @@ final class WebJsonEditorTests: XCTestCase {
     func testRemovesALinkAndPrunesTheEmptiedTable() throws {
         let out = try WebJsonEditor.removingLink(name: "YT", in: base)
         XCTAssertNil(out["web"]?.table?["links"])
-        XCTAssertEqual(out["web"]?.table?["fallback"], .string("work")) // the rest rides
+        XCTAssertEqual(out["web"]?.table?["fallback"], .string("work"))
         let two = try WebJsonEditor.addingLink(name: "linear", url: "linear.app",
                                                profileKey: nil, in: base)
         let one = try WebJsonEditor.removingLink(name: "linear", in: two)
@@ -98,23 +95,17 @@ final class WebJsonEditorTests: XCTestCase {
     }
 
     func testAPatternKeepsItsSpacesButNotItsSlop() {
-        // A pattern is matched as a substring, so a phrase is legitimate —
-        // only case and stray whitespace are normalized away.
         XCTAssertEqual(WebJsonEditor.normalizePattern("  Google   Docs "), "google docs")
         XCTAssertEqual(WebJsonEditor.normalizePattern("X.com"), "x.com")
     }
 
     func testSuggestsTheFirstWordOfASearch() {
-        // The whole phrase as a pattern would match almost nothing; the
-        // first word is the thing you want routed from now on.
         XCTAssertEqual(WebJsonEditor.suggestedPattern(forSearch: "acme deploy runbook"), "acme")
         XCTAssertEqual(WebJsonEditor.suggestedPattern(forSearch: "  Linear  "), "linear")
         XCTAssertEqual(WebJsonEditor.suggestedPattern(forSearch: ""), "")
     }
 
     func testSuggestsTheWholeHostAsARoutePattern() {
-        // A route is about which site a link is, and the path changes every
-        // time you paste one.
         XCTAssertEqual(WebJsonEditor.suggestedPattern(for: "https://x.com/friend/status/1"),
                        "x.com")
         XCTAssertEqual(WebJsonEditor.suggestedPattern(for: "www.docs.google.com/d/abc"),
@@ -138,8 +129,6 @@ final class WebJsonEditorTests: XCTestCase {
     }
 
     func testTheWrittenShapeIsOneTheSchemaAccepts() throws {
-        // ⌘K writes into the same file a hand edit does, so what it emits has
-        // to survive the validation every reload runs.
         let out = try WebJsonEditor.addingLink(name: "acme", url: "app.acme.dev",
                                                profileKey: "work", in: base)
         XCTAssertEqual(ConfigFile.problems(in: out), [])

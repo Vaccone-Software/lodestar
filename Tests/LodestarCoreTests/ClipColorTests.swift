@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A clip that is only a color is shown as the color; anything that only
-/// looks like one is left as text.
 final class ClipColorTests: XCTestCase {
     private func hex(_ text: String) -> String? { ClipColor.parse(text)?.hex }
 
@@ -56,10 +54,6 @@ final class ClipColorTests: XCTestCase {
         XCTAssertEqual(text.color?.hex, "#FF4F00")
     }
 
-    /// Swift reads "nan", "inf" and "1e999" as numbers. A hue that is not
-    /// finite reached `Int(h * 6)` and trapped, and a clip is recoloured on
-    /// every card drawn, so one copied line crashed the strip every time
-    /// it opened. Not a colour; nothing to draw.
     func testANumberThatIsNotFiniteIsNotAColor() {
         for text in ["hsl(nan 50% 50%)", "hsl(1e999, 50%, 50%)", "hsla(infinity 100% 50% / 1)",
                      "hsl(-inf 50% 50%)", "rgb(nan, 0, 0)", "rgb(0 0 0 / inf)", "hsl(10 nan% 50%)"] {

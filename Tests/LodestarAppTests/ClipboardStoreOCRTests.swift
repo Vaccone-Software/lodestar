@@ -2,10 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Reading what an image says is the heaviest thing the clipboard does, so
-/// it goes through one queue: a burst of screenshots is read one after the
-/// other, every card still learns its caption, and a screenshot copied
-/// while the old ones are being captioned is not made to wait for them.
 final class ClipboardStoreOCRTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -21,14 +17,11 @@ final class ClipboardStoreOCRTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// What the stand-in recognizer saw: how many reads ran at once, and
-    /// which images it was given, in order.
     private final class Reading: @unchecked Sendable {
         private let lock = NSLock()
         private var running = 0
         private(set) var widest = 0
         private(set) var order: [Int] = []
-        /// Held by the first read until the test lets it go.
         let gate = DispatchSemaphore(value: 0)
         let first = DispatchSemaphore(value: 0)
         var holdsFirst = false
@@ -51,9 +44,6 @@ final class ClipboardStoreOCRTests: XCTestCase {
         }
     }
 
-    /// An image card whose bytes are `size` long, so what was read says
-    /// which card it was. The bytes are not a picture: no thumbnail comes of
-    /// them, which is not what is under test.
     private func copyImage(_ size: Int, recognizing: Bool = true) -> String {
         let bytes = Data(repeating: UInt8(size % 251), count: size)
         let id = ClipboardStore.identity(for: bytes)
@@ -106,8 +96,6 @@ final class ClipboardStoreOCRTests: XCTestCase {
         let backlog = (300..<305).map { copyImage($0, recognizing: false) }
         store.flushIO()
         store.captionImagesLackingText()
-        // The first backlog image is being read, and stays so until the
-        // fresh copy has been queued behind it.
         XCTAssertEqual(reading.first.wait(timeout: .now() + 10), .success)
         let fresh = copyImage(999)
         store.flushIO()

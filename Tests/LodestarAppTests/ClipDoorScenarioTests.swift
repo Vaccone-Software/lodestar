@@ -3,19 +3,13 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The clip door, driven through the tap the way a hand drives it:
-/// `⇧⌘V`, `⌘A`, `E` opens a card in the draft above the strip; `⏎`
-/// saves to the card and `esc` steps back; neither touches the
-/// pasteboard, and the strip is the only place a paste happens.
 final class ClipDoorScenarioTests: XCTestCase {
-    /// The strip open, a card's actions open, then the door.
     private func openDoor(_ stage: Stage, address: String = "j") {
         stage.openStrip()
         stage.chord(address, .maskCommand)
         stage.press("e")
     }
 
-    /// The cursor to the end of the line, then a suffix typed.
     private func append(_ stage: Stage, _ keys: [String]) {
         stage.commandPress("right")
         for key in keys { stage.press(key) }
@@ -61,7 +55,7 @@ final class ClipDoorScenarioTests: XCTestCase {
         let stage = Stage()
         let older = stage.seedClip("alpha")
         let newer = stage.seedClip("bravo")
-        openDoor(stage) // card A is the newest
+        openDoor(stage)
         append(stage, ["space", "t", "w", "o"])
         stage.press("return")
         let clips = stage.clipboard.history.clips
@@ -135,8 +129,6 @@ final class ClipDoorScenarioTests: XCTestCase {
         XCTAssertEqual(stage.lastDraft?.row, "escape")
     }
 
-    /// Standard has no normal mode to step through: the one esc closes the
-    /// door, and the edit is kept all the same.
     func testStandardEscapeKeepsANewCardAtOnce() {
         let stage = Stage()
         stage.draft.editingStyle = .standard
@@ -454,16 +446,11 @@ final class ClipDoorScenarioTests: XCTestCase {
     }
 }
 
-/// The panel with a card in it: as tall as the text asks up to the
-/// display, as wide as its longest line asks, standing above the
-/// strip's row, the card on the register line and no microphone.
 final class ClipDoorPanelTests: XCTestCase {
     private func view(_ text: String, card: Bool = true, editor: Vim.Mode = .insert) -> DraftView {
         var view = DraftView(buffer: Draft.Buffer(text: text, cursor: 0), mode: .insert,
                              editor: editor, speech: nil,
                              destination: card ? nil : ("Notes", nil), replacing: false)
-        // Opened whole, as the controller opens a card and `zo` opens
-        // the draft's own doors.
         view.expanded = true
         if card {
             view.card = DraftView.Card(name: "Brave Browser", icon: nil, detail: "github.com · 3m ago")
@@ -537,9 +524,6 @@ final class ClipDoorPanelTests: XCTestCase {
         XCTAssertEqual(panel.keysText, "", "the draft carries no legend; its keys live behind lode ?")
     }
 
-    /// The legend that used to sit under the text said where ⏎ lands and
-    /// what esc does, and the clip door said it differently. That is now
-    /// the sheet's sentence, and it still has to differ.
     func testTheCardsKeysSayTheCardAndTheDraftsSayThePaste() {
         func labels(_ sections: [CheatSheet.Section]) -> [String] {
             sections.flatMap { $0.rows }.map(\.label)
@@ -552,17 +536,12 @@ final class ClipDoorPanelTests: XCTestCase {
         XCTAssertTrue(draft.contains("Paste where ⏎ lands"), "\(draft)")
         XCTAssertTrue(draft.contains("Close, kept in the clipboard"), "\(draft)")
 
-        // Insert mode names the two keys the legend used to, and no more
-        // of the editor than the hand is holding.
         let insert = labels(HotkeyEngine.draftSections(style: .vim, editor: .insert, card: false))
         XCTAssertTrue(insert.contains("Start a new line"), "\(insert)")
         XCTAssertTrue(insert.contains("Stop typing, start editing"), "\(insert)")
     }
 }
 
-/// The store's half of the door: a replacement lands on disk before it
-/// lands in the index, the old files go, and old cards learn their
-/// counts.
 final class ClipboardStoreEditTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
@@ -675,9 +654,6 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertEqual(store.clips.first?.lines, 2)
     }
 
-    /// The index was written half a second after a copy, on a background
-    /// queue, and quit waited for neither: a copy just before quitting was
-    /// a file on disk no index named. Quit writes it and waits.
     func testQuitWritesTheIndexItHasNotSavedYet() {
         let controller = ClipboardController(store: store)
         controller.frontmost = { (nil, nil) }

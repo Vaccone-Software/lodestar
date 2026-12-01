@@ -3,11 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The plaintext an earlier build left becomes sealed without a byte lost:
-/// each file is taken in, read back and compared, and only then removed; an
-/// interruption at any step leaves the plaintext, or both (finished by the
-/// next run, never repeated), never neither; and what an older build writes
-/// afterwards is merged, not overwritten.
 final class MigrationTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
@@ -46,7 +41,6 @@ final class MigrationTests: XCTestCase {
         KeyStore(directory: keysDirectory, installID: "legacy-install", timeZone: utc, appVersion: version, ring: ring)
     }
 
-    /// The bytes of a plaintext segment as an older build wrote them.
     private func legacy(_ presses: [KeyPress], roster: [String] = [], version: String = "1.0.0", tail: [UInt8] = []) -> [UInt8] {
         var data = DayFile.encode(store(version: version).header(for: day, roster: roster))
         for press in presses { data.append(contentsOf: KeyStore.encode(press)) }
@@ -63,8 +57,6 @@ final class MigrationTests: XCTestCase {
     }
 
     private func plaintextFiles() -> [DayFile.Segment] { DayFile.segments(prefix: "keys", in: keysDirectory) }
-
-    // MARK: A day, file by file
 
     func testEveryKindOfDayFileIsSealedVerifiedAndRemoved() throws {
         let first = legacy([press(0), press(1)], roster: ["a"])
@@ -88,7 +80,6 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(sealed.segments.map(\.header.roster), [["a"], ["a", "b"], ["a", "b"]])
         let raw = DayStore.read(prefix: "keys", purpose: DayStore.purpose, day: day, in: keysDirectory, ring: ring, fileSystem: fs)
         XCTAssertEqual(raw.segments, [first, second, third], "the torn tail is carried too: byte for byte")
-        // Nothing on disk is the plaintext.
         for name in try FileManager.default.contentsOfDirectory(atPath: keysDirectory.path) {
             let bytes = try Data(contentsOf: keysDirectory.appendingPathComponent(name))
             XCTAssertNil(bytes.range(of: Data("LDK1".utf8)), "\(name) holds no plaintext header")
@@ -115,15 +106,12 @@ final class MigrationTests: XCTestCase {
                                      fileSystem: fs).segments, [bytes])
     }
 
-    /// The crash between "sealed" and "plaintext removed" leaves both. The
-    /// next run finds the digest and removes; it never appends the day twice.
     func testAFileAlreadyTakenInIsOnlyRemoved() throws {
         let bytes = legacy([press(0), press(1)])
         try writeLegacy(bytes, segment: 0)
         let store = store()
         _ = store.migrateLegacy()
-        try writeLegacy(bytes, segment: 0) // the plaintext the crash left behind
-        // Read before the next run: the day is not doubled.
+        try writeLegacy(bytes, segment: 0)
         XCTAssertEqual(KeyStore.presses(day: day, in: keysDirectory, ring: ring).count, 2)
         let outcome = store.migrateLegacy()
         XCTAssertEqual(outcome.files, 1)
@@ -133,14 +121,11 @@ final class MigrationTests: XCTestCase {
                                      fileSystem: fs).segments, [bytes])
     }
 
-    // MARK: Mixed and downgraded builds
-
     func testPlaintextAnOlderBuildWritesAfterwardsIsMergedNotOverwritten() throws {
         let sealedFirst = legacy([press(0), press(1)])
         try writeLegacy(sealedFirst, segment: 0)
         let store = store()
         _ = store.migrateLegacy()
-        // A build from before sealing runs again today: it ignores the journal and starts its own file.
         let newer = legacy([press(10), press(11), press(12)], version: "0.49.0")
         try writeLegacy(newer, segment: 0)
         XCTAssertEqual(KeyStore.presses(day: day, in: keysDirectory, ring: ring).count, 5,
@@ -161,8 +146,6 @@ final class MigrationTests: XCTestCase {
         store.flushSync()
         XCTAssertEqual(KeyStore.segments(day: day, in: keysDirectory, ring: ring).map(\.presses.count), [1, 1])
     }
-
-    // MARK: Crashes
 
     private func simWrite(_ sim: SimulatedFileSystem, _ path: String, _ bytes: [UInt8]) throws {
         let file = try sim.open(path, mode: .createExclusive)
@@ -204,9 +187,7 @@ final class MigrationTests: XCTestCase {
         for count in start...end {
             for image in sim.crashImages(afterOperation: count, samples: 6) {
                 let world = image.fileSystem
-                // Whatever the crash left, the day reads whole and once.
                 XCTAssertEqual(read(world), [first, second], "after \(count): \(image.description)")
-                // The next run finishes it.
                 let recovery = writer(world)
                 let finished = recovery.migrate()
                 recovery.closeAll()
@@ -219,8 +200,6 @@ final class MigrationTests: XCTestCase {
         }
         XCTAssertGreaterThan(images, 20)
     }
-
-    // MARK: An event log
 
     private func lines(_ events: [String]) -> [UInt8] { Array((events.joined(separator: "\n") + "\n").utf8) }
 
@@ -250,7 +229,7 @@ final class MigrationTests: XCTestCase {
 
     func testAnUnterminatedLastLineIsKeptAsALineOfItsOwn() throws {
         let file = directory.appendingPathComponent("events.jsonl")
-        try Data(#"{"kind":"verb","t":1,"verb":"a"}"#.utf8).write(to: file) // torn: no newline
+        try Data(#"{"kind":"verb","t":1,"verb":"a"}"#.utf8).write(to: file)
         let log = SealedFixture.eventLog(file)
         XCTAssertEqual(log.migrateLegacy().files, 1)
         var event = ObservationEvent(t: Date(timeIntervalSince1970: 2), kind: .verb)
@@ -281,7 +260,7 @@ final class MigrationTests: XCTestCase {
         try Data(body).write(to: file)
         let log = SealedFixture.eventLog(file)
         _ = log.migrateLegacy()
-        try Data(body).write(to: file) // the crash's leftover
+        try Data(body).write(to: file)
         XCTAssertEqual(log.readAll().count, 2, "not doubled while both exist")
         XCTAssertEqual(log.migrateLegacy().files, 1)
         XCTAssertEqual(log.readAll().count, 2)
@@ -294,8 +273,8 @@ final class MigrationTests: XCTestCase {
         try Data(body).write(to: file)
         let log = SealedFixture.eventLog(file)
         _ = log.migrateLegacy()
-        log.compact(now: Date(timeIntervalSince1970: 1_790_100_000)) // folds July into its shard, snapshots the live file
-        try Data(body).write(to: file) // the leftover of a crash that preceded the compaction
+        log.compact(now: Date(timeIntervalSince1970: 1_790_100_000))
+        try Data(body).write(to: file)
         XCTAssertEqual(log.migrateLegacy().files, 1)
         XCTAssertEqual(log.readAll().map(\.verb), ["july", "sept"], "taken in once, however many compactions came between")
     }
@@ -333,8 +312,6 @@ final class MigrationTests: XCTestCase {
         }
         XCTAssertGreaterThan(images, 15)
     }
-
-    // MARK: A whole file
 
     func testAWholeFileIsSealedInPlaceVerifiedAndTightened() throws {
         let file = directory.appendingPathComponent("era.json")
@@ -394,12 +371,10 @@ final class MigrationTests: XCTestCase {
         let sealedFile = log.sealedHealthArchiveFile(for: month)
         XCTAssertTrue(FileManager.default.fileExists(atPath: sealedFile.path))
         XCTAssertEqual(EventLog.healthArchive(month: month, beside: log.file, ring: ring).map(\.keys), [3])
-        // The leftover of a crash (same lines): removed, not doubled.
         try (first as NSData).compressed(using: .zlib).write(to: plainFile)
         XCTAssertEqual(EventLog.healthArchive(month: month, beside: log.file, ring: ring).count, 1)
         XCTAssertEqual(log.migrateArchives().files, 1)
         XCTAssertEqual(EventLog.healthArchive(month: month, beside: log.file, ring: ring).count, 1)
-        // Different lines written by an older build: appended.
         let more = Data(lines([#"{"kind":"pulse","t":1780000100,"keys":4}"#]))
         try (more as NSData).compressed(using: .zlib).write(to: plainFile)
         XCTAssertEqual(log.migrateArchives().files, 1)

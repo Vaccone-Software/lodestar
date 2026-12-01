@@ -2,20 +2,15 @@ import AppKit
 import XCTest
 @testable import lodestar
 
-/// How the harness waits. It waits for what a surface shows to be there and to
-/// stop changing, never for a time to pass; and a sweep says which surface broke.
 final class GalleryHostTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
-    /// A borderless window holding one label, which `body` can change.
     private func labelled(_ text: String) -> (NSWindow, NSTextField) {
         let label = NSTextField(labelWithString: text)
         let window = GalleryHost.window(label, size: NSSize(width: 200, height: 40), look: .day)
         return (window, label)
     }
 
-    /// A surface that stages itself two turns after it is asked for: the
-    /// window is waited for, with its words in it.
     func testASurfaceThatIsMadeTwoTurnsLaterIsWaitedFor() throws {
         var holder: [NSWindow] = []
         let (view, keep) = try GalleryHost.surface(made: {
@@ -32,8 +27,6 @@ final class GalleryHostTests: XCTestCase {
         _ = (keep, holder)
     }
 
-    /// A surface whose words and size arrive on later turns is read when they
-    /// have, not before: settling returns once nothing changes.
     func testSettleWaitsForWhatArrivesOnLaterTurns() {
         let (window, label) = labelled("")
         var turns = 0
@@ -50,16 +43,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertEqual(label.frame.width, 120)
     }
 
-    /// A window that never stops changing does not hold the run for ever: the
-    /// guard ends the wait, and says it did.
-    ///
-    /// The limit runs on a clock this test keeps, which a change moves on by a
-    /// quarter of a second against a limit of three quarters, so what is asked
-    /// is exact: the guard ends the wait once the limit has passed, which takes
-    /// three changes, however long a turn takes. It used to be asked of the
-    /// wall clock, how many changes the loop made in 0.3 s, which is how fast a
-    /// turn draws on the machine: three on a runner whose turns took a tenth of
-    /// a second.
     func testSettleGivesUpOnASurfaceThatNeverStops() {
         let (window, label) = labelled("0")
         var moment = Date(timeIntervalSinceReferenceDate: 0)
@@ -78,8 +61,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertEqual(count, 3, "and it turned the loop until the limit had passed, and no longer")
     }
 
-    /// A message from a sweep is "<surface>: <what>", and a surface with
-    /// several is one failure.
     func testAFailureIsGroupedUnderTheSurfaceThatBrokeIt() {
         let grouped = GallerySweep.grouped([
             "keep-source-menu-day: a key is narrower than tall",
@@ -91,8 +72,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertEqual(grouped["keep-source-menu-day"], ["a key is narrower than tall", "two lode keys: side by side"])
     }
 
-    /// The evening is held as arithmetic, and a sweep draws the full level and
-    /// bedtime; a sweep that asks for every hour gets the evening too.
     func testASweepDrawsFullAndBedtimeUnlessItAsksForEveryHour() throws {
         let shots = GalleryShots.all
         let evening = try XCTUnwrap(shots.first { $0.level == GalleryShots.evening })
@@ -104,9 +83,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertTrue(GallerySweep.Hours.every.includes(evening))
     }
 
-    /// The memoised pixel is the pixel `colorAt` gives, converted as the sweeps
-    /// always converted it: the same sRGB components and alpha, at every point
-    /// of pictures that have edges, shadows, text and icons in them.
     func testAMemoisedPixelIsTheOneColorAtGives() throws {
         var compared = 0
         for name in ["launcher-results-second-chosen", "keep-clips-newest-chosen", "settings-general"] {
@@ -131,8 +107,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertNil(GalleryPixels.srgb(GalleryRender.bitmap(of: NSView(frame: NSRect(x: 0, y: 0, width: 4, height: 4))), x: 99, y: 99))
     }
 
-    /// A region drawn alone has the pixels the whole picture has there, for panels, sheets and
-    /// pictures with a caret in them: all of them, bar the odd one a level of 255 off.
     func testARegionHasTheWholePicturesPixels() throws {
         var compared = 0, off = 0, pictures = 0
         var worst: CGFloat = 0
@@ -166,7 +140,6 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertLessThanOrEqual(worst, 1.0 / 255 + 1e-6, "and by no more than a level")
     }
 
-    /// A pixel the rule did not say it reads is a failure, not a nothing.
     func testAPixelOutsideTheRegionIsAFailure() throws {
         let label = NSTextField(labelWithString: "a region")
         let window = GalleryHost.window(label, size: NSSize(width: 200, height: 100), look: .day)

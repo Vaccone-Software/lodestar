@@ -3,17 +3,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft takes the mouse, driven the way a hand drives it: through the
-/// controller's own press, drag and release, aimed at points on the real
-/// glass that the real layout says are over a letter. Nothing here moves
-/// a system pointer; what is proved is that a point on the words becomes
-/// the edit it should in both editing styles, that the glass stays the
-/// app underneath's guest while it happens, and that the fold, the undo
-/// and the record keep the promises the design makes about it.
 final class DraftPointerScenarioTests: XCTestCase {
-    // MARK: - Rigging
-
-    /// A Standard draft with `value` pulled in, the caret at `cursor`.
     private func standard(_ value: String, cursor: Int? = nil) -> Stage {
         let stage = Stage()
         stage.draft.editingStyle = .standard
@@ -22,7 +12,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         return stage
     }
 
-    /// A Vim draft with `value` pulled in, in normal mode with the cursor at `cursor`.
     private func vim(_ value: String, cursor: Int = 0, normal: Bool = true) -> Stage {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: value, cursor: cursor)
@@ -33,8 +22,6 @@ final class DraftPointerScenarioTests: XCTestCase {
 
     private func panel(_ stage: Stage) -> DraftPanel { stage.draft.panel }
 
-    /// Over a character's left half by default: the point that means to
-    /// put the caret before it.
     private func over(_ stage: Stage, _ index: Int, _ fraction: CGFloat = 0.25) -> NSPoint {
         panel(stage).windowPoint(forCharacter: index, at: fraction)
     }
@@ -44,8 +31,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         stage.draft.pointerUp()
     }
 
-    /// A press at one insertion point and a release at another, the pointer
-    /// passing through the points between.
     private func drag(_ stage: Stage, from: Int, to: Int, clicks: Int = 1, release: Bool = true) {
         stage.draft.pointerDown(at: over(stage, from), clicks: clicks, shift: false)
         stage.draft.pointerDragged(to: over(stage, to))
@@ -56,7 +41,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         stage.draft.buffer.selection.map(stage.draft.buffer.slice)
     }
 
-    /// What the glass shows selected, in either style.
     private func shown(_ stage: Stage) -> String? {
         stage.draft.vim.selection(in: stage.draft.buffer).map(stage.draft.buffer.slice)
     }
@@ -72,8 +56,6 @@ final class DraftPointerScenarioTests: XCTestCase {
                            windowNumber: panel(stage).panel.windowNumber, context: nil,
                            eventNumber: 0, clickCount: clicks, pressure: 1)!
     }
-
-    // MARK: - Standard: a click
 
     func testAClickPutsTheCaretOnTheNearerSideOfALetter() {
         let stage = standard("hello world")
@@ -137,7 +119,6 @@ final class DraftPointerScenarioTests: XCTestCase {
     func testTheGlassBesideTheWordsTakesAPressAsTheWordsDo() {
         let stage = standard("first line\nsecond line", cursor: 0)
         let box = panel(stage).textBoxInWindow
-        // In the air left of the second line: the caret at its start.
         let beside = NSPoint(x: box.minX - 8, y: over(stage, 13).y)
         XCTAssertTrue(panel(stage).panel.contentView?.hitTest(
             panel(stage).panel.contentView!.convert(beside, from: nil)) is DraftMargin)
@@ -146,7 +127,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         panel(stage).panel.sendEvent(event(.leftMouseUp, stage, at: beside))
         XCTAssertFalse(panel(stage).pointerHeld)
         XCTAssertEqual(stage.draft.buffer.cursor, 11, "the start of the line beside it")
-        // Past the right end of the first line: its end.
         panel(stage).panel.sendEvent(event(.leftMouseDown, stage, at: NSPoint(x: box.maxX + 8, y: over(stage, 2).y)))
         panel(stage).panel.sendEvent(event(.leftMouseUp, stage, at: NSPoint(x: box.maxX + 8, y: over(stage, 2).y)))
         XCTAssertEqual(stage.draft.buffer.cursor, 10)
@@ -160,8 +140,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(selected(stage), "hello")
         stage.press("x")
         XCTAssertEqual(stage.draft.buffer.text, "x world")
-        // The pointer goes on moving with the button down: the press it
-        // belonged to ended at the key, so the text it read is not grown.
         stage.draft.pointerDragged(to: over(stage, 6))
         XCTAssertNil(stage.draft.buffer.selection)
         XCTAssertEqual(stage.draft.buffer.cursor, 1)
@@ -249,8 +227,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.lastDraft?.pointerActs, 0, "and is not counted")
     }
 
-    // MARK: - Standard: a drag
-
     func testADragSelectsFromThePressToThePointerAndBackwardsToo() {
         let stage = standard("hello world")
         drag(stage, from: 2, to: 8)
@@ -281,8 +257,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "hello world")
     }
 
-    // MARK: - Standard: words and lines
-
     func testADoubleClickSelectsTheWordUnderThePointer() {
         let stage = standard("one two three", cursor: 0)
         click(stage, 5, 0.75, clicks: 2)
@@ -311,7 +285,6 @@ final class DraftPointerScenarioTests: XCTestCase {
     }
 
     func testATripleClickAndDragGrowsByWholeLines() {
-        // Three lines, so the fold shows them all.
         let stage = standard("one\ntwo\nthree", cursor: 0)
         drag(stage, from: 5, to: 10, clicks: 3, release: false)
         XCTAssertEqual(selected(stage), "two\nthree")
@@ -319,8 +292,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(selected(stage), "one\ntwo\n")
         stage.draft.pointerUp()
     }
-
-    // MARK: - Standard: shift-click
 
     func testShiftClickExtendsFromTheCaretWhenNothingIsSelected() {
         let stage = standard("hello world", cursor: 3)
@@ -361,8 +332,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(selected(stage), " thr", "by characters again: from the caret at 7 to the click")
     }
 
-    // MARK: - Both: the ghost
-
     func testAPressSettlesAStandingGhostWhereItStandsAndReadsTheFreshLayout() {
         let stage = Stage()
         stage.draft.editingStyle = .standard
@@ -370,7 +339,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         stage.speech.settle("First sentence.")
         stage.speech.hear("and more words")
         XCTAssertEqual(stage.draft.buffer.ghost, "and more words")
-        // Beyond the settled text, over the grey words that follow it.
         var inGhost = over(stage, 14, 0.9)
         inGhost.x += 45
         stage.draft.pointerDown(at: inGhost, clicks: 1, shift: false)
@@ -399,15 +367,11 @@ final class DraftPointerScenarioTests: XCTestCase {
         stage.speech.settle("First sentence.")
         stage.speech.hear("and more")
         click(stage, 3)
-        // A final that arrives for the settled ghost revises it in place,
-        // as it does after a key, rather than landing at the caret.
         stage.speech.settle("And more.")
         XCTAssertEqual(stage.draft.buffer.text.hasPrefix("First sentence."), true)
         XCTAssertEqual(stage.draft.buffer.text.count, "First sentence. And more.".count,
                        "revised where it stood; nothing doubled")
     }
-
-    // MARK: - Standard: undo
 
     func testCommandZAfterAClickThenTypingTakesBackOnlyWhatWasTypedAfterTheClick() {
         let stage = standard("", cursor: 0)
@@ -451,8 +415,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "abc")
     }
 
-    // MARK: - Both: the fold
-
     private var twelveLines: String { (1...12).map { "line \($0)" }.joined(separator: "\n") }
 
     private func lineStart(_ line: Int) -> Int { twelveLines.split(separator: "\n", omittingEmptySubsequences: false)[..<(line - 1)].reduce(0) { $0 + $1.count + 1 } }
@@ -461,7 +423,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         let stage = standard(twelveLines)
         let before = panel(stage).textScrollOrigin
         XCTAssertGreaterThan(before, 0, "folded to the last three lines")
-        // The top visible line is the tenth.
         click(stage, lineStart(10) + 2)
         XCTAssertEqual(panel(stage).textScrollOrigin, before, accuracy: 0.5, "the text did not scroll under the pointer")
         XCTAssertEqual(stage.draft.buffer.cursor, lineStart(10) + 2)
@@ -480,7 +441,6 @@ final class DraftPointerScenarioTests: XCTestCase {
     func testAWheelScrolledWindowIsWhatAPressLandsIn() {
         let stage = standard(twelveLines)
         let clip = panel(stage).textView.enclosingScrollView!.contentView
-        // The hand scrolled the text up to lines 5 to 7.
         var tops: [CGFloat] = []
         let layout = panel(stage).textView.layoutManager!
         layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) {
@@ -491,8 +451,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.cursor, lineStart(6) + 2, "the line the pointer was over")
         XCTAssertEqual(panel(stage).textScrollOrigin, tops[4], accuracy: 0.5, "and the window stayed where the hand put it")
     }
-
-    // MARK: - Both: the gate
 
     func testTheWindowKeepsTheMouseWhileTheButtonIsDownEvenOffTheGlass() {
         let stage = standard("hello world")
@@ -517,7 +475,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         let text = panel(stage).textView
         text.mouseDown(with: event(.leftMouseDown, stage, at: over(stage, 2)))
         XCTAssertTrue(panel(stage).pointerHeld)
-        // The release goes to another app: only the gate's own watch sees it.
         let gate = Mirror(reflecting: panel(stage)).children.first { $0.label == "gate" }?.value as? PointerGate
         XCTAssertNotNil(gate)
         gate?.held = false
@@ -528,8 +485,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
         XCTAssertFalse(panel(stage).pointerHeld, "hiding the glass lets go")
     }
-
-    // MARK: - Both: autoscroll
 
     func testADragPastTheTextBoxTakesALineAtATimeUntilItComesBack() {
         let stage = standard(twelveLines)
@@ -547,7 +502,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         stage.draft.autoscrollStep()
         XCTAssertEqual(stage.draft.buffer.lineIndex(of: stage.draft.buffer.cursor), 7)
         XCTAssertEqual(stage.draft.buffer.anchor, start, "the press point stays the anchor")
-        // Back over the text: the pointer decides again.
         stage.draft.pointerDragged(to: over(stage, lineStart(8) + 2))
         XCTAssertFalse(stage.draft.autoscrolling)
         stage.draft.pointerUp()
@@ -556,7 +510,6 @@ final class DraftPointerScenarioTests: XCTestCase {
 
     func testAutoscrollGoesDownAndStopsWhenTheButtonComesUp() {
         let stage = standard(twelveLines, cursor: 0)
-        // Lines 1 to 3 are the window, with the caret at the top of the text.
         let start = 2
         stage.draft.pointerDown(at: over(stage, start), clicks: 1, shift: false)
         let box = panel(stage).textBoxInWindow
@@ -587,8 +540,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertLessThan(panel(stage).textScrollOrigin, held, "the editor keeps its fold, so the window followed")
         stage.draft.pointerUp()
     }
-
-    // MARK: - Vim: a click
 
     func testAClickInNormalModePutsTheCursorOnTheCharacterUnderThePointer() {
         let stage = vim("one two three", cursor: 0)
@@ -677,8 +628,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "one two three")
     }
 
-    // MARK: - Vim: a drag
-
     func testADragInNormalModeIsVisualOverTheCharactersBetweenItsPoints() {
         let stage = vim("one two three", cursor: 0)
         drag(stage, from: 4, to: 7)
@@ -746,8 +695,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "one two three")
     }
 
-    // MARK: - Vim: words and lines
-
     func testADoubleClickInVimIsVisualOverTheWord() {
         let stage = vim("one two three", cursor: 0)
         click(stage, 5, clicks: 2)
@@ -788,8 +735,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(shown(stage), "two")
     }
 
-    // MARK: - Vim: shift-click
-
     func testShiftClickInNormalIsVisualFromTheCursorToTheClick() {
         let stage = vim("one two three", cursor: 0)
         click(stage, 5, shift: true)
@@ -823,8 +768,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(shown(stage), "two t")
     }
 
-    // MARK: - Vim: undo
-
     func testCommandZAfterAClickThenTypingInVimInsertTakesBackOnlyTheLaterTyping() {
         let stage = Stage()
         stage.lode(".")
@@ -835,8 +778,6 @@ final class DraftPointerScenarioTests: XCTestCase {
         _ = stage.commandPress("z")
         XCTAssertEqual(stage.draft.buffer.text, "abc")
     }
-
-    // MARK: - The record
 
     func testTheRecordCountsPressesOnTheText() {
         let stage = standard("hello world")

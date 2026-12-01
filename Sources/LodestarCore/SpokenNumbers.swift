@@ -1,14 +1,6 @@
 import Foundation
 
 extension Draft {
-    /// Numbers as they are written, from numbers as they are said.
-    ///
-    /// Apple's recognizer writes "0.39.6" and "200" itself; the settling
-    /// ears often spell them ("zero dot thirty nine dot six", "two hundred
-    /// lines"). A version said with "dot" or "point" becomes digits, and a
-    /// number said in two words or more, or worth ten or more, becomes
-    /// digits too; "one of the" and "two files" stay words, the way they
-    /// are written in prose.
     public enum SpokenNumbers {
         static let units: [String: Int] = [
             "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -24,8 +16,6 @@ extension Draft {
             units[word] != nil || tens[word] != nil || scales[word] != nil || Int(word) != nil
         }
 
-        /// A run of number words as one value: "thirty nine" 39, "two
-        /// hundred and five" 205. Nil when the run is not one number.
         static func value(_ words: [String]) -> Int? {
             guard !words.isEmpty else { return nil }
             if words.count == 1, let n = Int(words[0]) { return n }
@@ -33,7 +23,6 @@ extension Draft {
             var last: String?
             for word in words {
                 if let n = units[word] {
-                    // "nine five" is two numbers, not one.
                     if let last, units[last] != nil { return nil }
                     current += n
                 } else if let n = tens[word] {
@@ -57,8 +46,6 @@ extension Draft {
             var tokens = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
             var i = 0
             while i < tokens.count {
-                // The longest run of number words (and "dot"/"point"/"and"
-                // between them) from here, punctuation only at its end.
                 var j = i
                 var parts: [[String]] = [[]]
                 var separators = 0
@@ -79,7 +66,6 @@ extension Draft {
                               j + 1 < tokens.count, piece.trail.isEmpty,
                               let next = units[NameMatcher.split(tokens[j + 1]).word.lowercased()] ?? tens[NameMatcher.split(tokens[j + 1]).word.lowercased()],
                               next > 0 {
-                        // "two hundred and five"
                     } else {
                         break
                     }
@@ -92,11 +78,9 @@ extension Draft {
                 let values = parts.map(value)
                 var replacement: String?
                 if separators > 0, values.allSatisfy({ $0 != nil }) {
-                    // A version or a decimal: each part as said, "thirty nine" → 39.
                     replacement = values.map { String($0!) }.joined(separator: ".")
                 } else if separators == 0, let n = values[0], parts[0].count >= 2 || n >= 10,
                           parts[0].contains(where: { Int($0) == nil }),
-                          // "a thousand thanks" stays words: a scale needs a number before it.
                           parts[0].contains(where: { units[$0] != nil || tens[$0] != nil }) {
                     replacement = String(n)
                 }

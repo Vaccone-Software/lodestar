@@ -37,18 +37,11 @@ final class FuzzyTests: XCTestCase {
         XCTAssertNotNil(Fuzzy.score(query: "", candidate: "Anything"))
     }
 
-    // MARK: - Title affinity (re-matching a dead breath member)
-
-    /// The bug this exists to stop. Containment was symmetric and had no
-    /// floor, so a window titled "a" matched any target containing an "a" —
-    /// and could take a saved layout's slot from the window that belonged in
-    /// it, permanently, because the rebind is written to disk.
     func testAOneLetterTitleEarnsNothingAgainstALongTarget() {
         XCTAssertEqual(Fuzzy.titleAffinity(of: "a", against: "Asana — Customer Portal"), 0)
         XCTAssertEqual(Fuzzy.titleAffinity(of: "x", against: "Inbox • someone@example.com"), 0)
     }
 
-    /// And the real window still wins it.
     func testTheRealWindowOutranksTheOneLetterOne() {
         let target = "Asana — Customer Portal"
         XCTAssertGreaterThan(Fuzzy.titleAffinity(of: "Asana — Customer Portal", against: target),
@@ -67,12 +60,9 @@ final class FuzzyTests: XCTestCase {
         XCTAssertEqual(unrelated, 0)
     }
 
-    /// Containment is symmetric on purpose — a saved title may be the longer
-    /// or the shorter of the pair — but only above the floor.
     func testContainmentIsSymmetricAboveTheFloorAndSilentBelowIt() {
         XCTAssertGreaterThan(Fuzzy.titleAffinity(of: "Release notes", against: "Release notes — draft"), 0)
         XCTAssertGreaterThan(Fuzzy.titleAffinity(of: "Release notes — draft", against: "Release notes"), 0)
-        // "abc" is inside "abcdef", but three characters are not evidence.
         XCTAssertEqual(Fuzzy.titleAffinity(of: "abc", against: "abcdef"), 0)
     }
 
@@ -94,20 +84,12 @@ final class FuzzyTests: XCTestCase {
         XCTAssertEqual(Fuzzy.titleAffinity(of: "", against: ""), 0)
     }
 
-    /// Case is not a difference worth ranking on: the same window can report
-    /// its title either way across a relaunch.
     func testExactIsCaseInsensitive() {
         XCTAssertEqual(Fuzzy.titleAffinity(of: "slack — xonar", against: "Slack — Xonar"),
                        Fuzzy.titleAffinity(of: "Slack — Xonar", against: "Slack — Xonar"))
     }
 
-    /// Window titles come from other applications, so their length is not
-    /// ours to assume. The tier ordering has to hold arithmetically rather
-    /// than because a title "would never" be that long.
     func testTierOrderingSurvivesAPathologicalTitle() {
-        // Comfortably past the cap, which is all the invariant turns on —
-        // fifty thousand characters proved the same thing and cost the suite
-        // nine seconds.
         let huge = String(repeating: "x", count: 3_000)
         let contained = Fuzzy.titleAffinity(of: huge, against: huge + "!")
         let exact = Fuzzy.titleAffinity(of: "same", against: "same")
@@ -117,8 +99,6 @@ final class FuzzyTests: XCTestCase {
         XCTAssertGreaterThan(prefixed, 0)
     }
 
-    /// The property the caller depends on: equal titles score equal, so a tie
-    /// is a real tie and gets broken by `mostCurrent` rather than by chance.
     func testTheOrderIsTotalAndRepeatable() {
         let target = "Brave Browser"
         let scores = (0..<50).map { _ in Fuzzy.titleAffinity(of: "Brave Browser", against: target) }

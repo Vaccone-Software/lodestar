@@ -1,14 +1,7 @@
 import XCTest
 @testable import LodestarCore
 
-/// The voice measures, checked on synthetic voices whose answers are known:
-/// a glottal pulse train shaped by one resonance, at a pitch that is a whole
-/// number of samples, with the period and the amplitude perturbed exactly.
 final class VoiceTests: XCTestCase {
-    /// Seconds of voice: a pulse every `period` samples, each period drawn
-    /// within `jitter` of it and each pulse's amplitude within `shimmer` of
-    /// 0.5, at random. Returns the signal and the local jitter and shimmer
-    /// of the cycles it was made of: the answers.
     private func voice(seconds: Double, period: Int = 100, jitter: Double = 0, shimmer: Double = 0)
         -> (signal: [Float], jitter: Double, shimmer: Double) {
         var random = SeededRandom(seed: 7)
@@ -19,7 +12,6 @@ final class VoiceTests: XCTestCase {
         while at < count {
             let amplitude = 0.5 * (1 + shimmer * random.unit())
             amplitudes.append(amplitude)
-            // A damped resonance at 800 Hz, gone within a period.
             for n in 0..<min(period, count - at) {
                 let t = Double(n) / VoiceStats.rate
                 out[at + n] += Float(amplitude * exp(-t / 0.002) * sin(2 * .pi * 800 * t))
@@ -35,7 +27,6 @@ final class VoiceTests: XCTestCase {
         return (out, local(periods), local(amplitudes))
     }
 
-    /// Uniform in -1...1, the same every run.
     private struct SeededRandom {
         var state: UInt64
         init(seed: UInt64) { state = seed }
@@ -105,7 +96,6 @@ final class VoiceTests: XCTestCase {
         XCTAssertNil(VoiceStats.analyse(quiet(3), words: 0))
         XCTAssertNil(VoiceStats.analyse(voice(seconds: 0.5).signal + quiet(1), words: 1))
         XCTAssertNil(VoiceStats.analyse([], words: 0))
-        // Shorter than one frame: nothing is read past the end.
         for count in [1, 160, 481, 639] {
             XCTAssertNil(VoiceStats.analyse([Float](repeating: 0.1, count: count), words: 1))
         }

@@ -3,11 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/13-row.md, held by what is laid out and drawn: every list line of
-/// every gallery surface is one of the four rows at its height, its words 12
-/// in and its trailing parts centred on its first line; names are cut at the
-/// tail and sentences wrap; words beside a key stand on that key's line; the
-/// coach's record wraps within its column and is never cut.
 final class RowTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
@@ -16,7 +11,6 @@ final class RowTests: XCTestCase {
         for sub in view.subviews { walk(sub, visit) }
     }
 
-    /// A part's alignment rect in `root`: the face of a key, the frame of anything else.
     private func rect(of view: NSView, in root: NSView) -> NSRect {
         root.convert(view.alignmentRect(forFrame: view.frame), from: view.superview)
     }
@@ -29,26 +23,17 @@ final class RowTests: XCTestCase {
         return found
     }
 
-    // MARK: - Every list line is one of the four
-
-    /// A row, a line, a setting and a legend, wherever a surface draws one:
-    /// at its height, words and icons 12 inside, detail 2 under its title,
-    /// trailing parts 8 apart and centred on the title's first line (or on the
-    /// row, for a row that asks) with the acting key last; lines touching, a chosen line's slab rounded at 14;
-    /// settings at least 48 with their letters in one column; legends 24, 8 apart.
     func testEveryListLineOnEverySurfaceIsOneOfTheFourRows() throws {
         var wrong: [String] = []
         var counts = ["rows": 0, "lines": 0, "settings": 0, "legends": 0, "details": 0]
         for picture in GallerySweep.pictures(where: { $0.level == 1 && !$0.receded }) {
             let shot = picture.shot, look = picture.look, root = picture.root
-            // The sheets paint by drawing, and the row sheet is held on its own.
             let name = shot.name(in: look)
             var settingTitles: [CGFloat] = [], letters: [CGFloat] = []
 
             walk(root) { view in
                 guard !view.isHidden, view.bounds.width > 0 else { return }
 
-                // Only four kinds of view hold a list line: none lays out a row of its own.
                 if view is SlabRow, !(view is ListRow), !(view is ListLine), !(view is LandingStep) {
                     wrong.append("\(name): a \(type(of: view)) is a slab row that is none of the four")
                 }
@@ -60,7 +45,6 @@ final class RowTests: XCTestCase {
                     let expected = row.detail.isHidden ? BarTheme.rowHeight : BarTheme.detailRowHeight
                     if !row.detail.isHidden { counts["details", default: 0] += 1 }
                     if abs(row.frame.height - expected) > 0.5 { wrong.append("\(name): a row is \(row.frame.height), not \(expected)") }
-                    // Words and icons 12 inside; 12 from the lead to the words.
                     if let lead = row.lead {
                         let leadRect = rect(of: lead, in: root)
                         if abs(leadRect.minX - frame.minX - Grid.part) > 0.5 { wrong.append("\(name): a row's icon is \(leadRect.minX - frame.minX) in") }
@@ -78,7 +62,6 @@ final class RowTests: XCTestCase {
                         }
                         if abs(detail.minX - title.minX) > 0.5 { wrong.append("\(name): a row's detail is not under its title") }
                     }
-                    // Trailing parts: 8 apart, the last 12 from the edge, each on the first line's centre.
                     let parts = visibleParts(row.trailing)
                     for (part, next) in zip(parts, parts.dropFirst()) {
                         let gap = rect(of: next, in: root).minX - rect(of: part, in: root).maxX
@@ -93,11 +76,9 @@ final class RowTests: XCTestCase {
                             if abs(mid - frame.midY) > 0.5 { wrong.append("\(name): a row's \(type(of: part)) \(mid) is off the row's centre \(frame.midY)") }
                         } else if abs(mid - title.midY) > 0.5 { wrong.append("\(name): a row's \(type(of: part)) \(mid) is off the title's first line \(title.midY)") }
                     }
-                    // The acting key is last.
                     if let litAt = parts.firstIndex(where: lit), litAt != parts.count - 1 {
                         wrong.append("\(name): a row's lit key is not its last part")
                     }
-                    // Rows in a pane stand 2 apart, so a slab's side never touches the next row.
                     if let pane = row.superview {
                         let below = pane.subviews.compactMap { $0 as? ListRow }
                             .filter { !$0.isHidden && $0.frame.maxY <= row.frame.minY + 0.5 }
@@ -121,7 +102,6 @@ final class RowTests: XCTestCase {
                     } else if abs(label.minX - frame.minX - line.padding) > 0.5 {
                         wrong.append("\(name): a line's words are \(label.minX - frame.minX) in")
                     }
-                    // The words and the trailing parts share the line's centre.
                     for part in visibleParts(line.trailing) {
                         if abs(rect(of: part, in: root).midY - label.midY) > 0.5 { wrong.append("\(name): a line's \(type(of: part)) is off its words' line") }
                     }
@@ -130,11 +110,9 @@ final class RowTests: XCTestCase {
                         let gap = rect(of: next, in: root).minX - rect(of: part, in: root).maxX
                         if abs(gap - Grid.close) > 0.5 { wrong.append("\(name): a line's trailing parts are \(gap) apart") }
                     }
-                    // A chosen line's slab rounds at the menu's radius less its inset.
                     if line.padding == Grid.part, abs(line.radius - BarTheme.lineRadius) > 0.001 {
                         wrong.append("\(name): a line rounds at \(line.radius), not \(BarTheme.lineRadius)")
                     }
-                    // Lines touch: the next line in the same menu starts where this one ends.
                     if let menu = line.superview {
                         let below = menu.subviews.compactMap { $0 as? ListLine }
                             .filter { !$0.isHidden && $0.frame.maxY <= line.frame.minY + 0.5 }
@@ -164,7 +142,6 @@ final class RowTests: XCTestCase {
                     counts["legends", default: 0] += 1
                     if abs(legend.frame.height - BarTheme.legendHeight) > 0.5 { wrong.append("\(name): a legend is \(legend.frame.height), not 24") }
                     let parts = visibleParts(legend.line)
-                    // Keys first, then the words 8 after them.
                     for (index, part) in parts.enumerated() where part is KeyWords && index > 0 {
                         let before = parts[index - 1]
                         guard before is Keycaps.CapGroup || before is KeyStrokes else { continue }
@@ -173,7 +150,6 @@ final class RowTests: XCTestCase {
                     }
                 }
             }
-            // A place's letters are one column: the titles all start together.
             if Set(settingTitles).count > 1 { wrong.append("\(name): the titles start at \(Set(settingTitles).sorted())") }
             if Set(letters).count > 1 { wrong.append("\(name): the letters stand at \(Set(letters).sorted())") }
         }
@@ -186,13 +162,7 @@ final class RowTests: XCTestCase {
     }
 }
 
-// MARK: - Names are cut at the tail; sentences wrap
-
 extension RowTests {
-    /// A name (a row's title and detail, a line's words, the words beside a
-    /// key, a setting's title) ends in "…" when it does not fit, on one line;
-    /// a sentence (a setting's detail, a problem, a readout) wraps and the row
-    /// grows. Held on every gallery surface and on every place of Settings.
     func testEveryNameFieldTruncatesAtTheTailAndEverySentenceFieldWraps() throws {
         var wrong: [String] = []
         var counts = ["names": 0, "sentences": 0]
@@ -211,11 +181,9 @@ extension RowTests {
                     checkName(row.detail, "a row's detail", name)
                 }
                 if let line = view as? ListLine { checkName(line.label, "a line's words", name) }
-                // A record is a sentence: it wraps within its column, held by its own tests.
                 if let words = view as? KeyWords, words.column == nil { checkName(words.label, "the words beside a key", name) }
             }
         }
-        // Settings: every title is a name, every detail, problem and readout a sentence.
         GalleryLook.day.apply()
         for place in SettingsModel.placeNames.indices {
             let settings = GallerySettings.controller()
@@ -249,12 +217,7 @@ extension RowTests {
     }
 }
 
-// MARK: - Words beside a key stand on its line
-
 extension RowTests {
-    /// The ink a text field draws, found by drawing `root` with and without its
-    /// words: the rows (points up from the bottom of `root`) and columns the
-    /// differing pixels span, within `columns` points of the field's start.
     private func ink(of field: NSTextField, in root: NSView, firstPoints: CGFloat = 6, firstLine: Bool = false) -> (low: CGFloat, high: CGFloat, left: CGFloat)? {
         let with = GalleryRender.bitmap(of: root)
         let colour = field.textColor
@@ -264,7 +227,6 @@ extension RowTests {
         guard let a = with.bitmapData, let b = without.bitmapData else { return nil }
         let scale = CGFloat(with.pixelsWide) / root.bounds.width
         var frame = root.convert(field.alignmentRect(forFrame: field.frame), from: field.superview)
-        // A wrapped sentence's first line: the top of it, a line's height less the next line's reach.
         let line = ceil((field.font?.ascender ?? 12) - (field.font?.descender ?? -4)) - 3
         if firstLine, frame.height > line + 5 { frame = NSRect(x: frame.minX, y: frame.maxY - line, width: frame.width, height: line) }
         let first = Int((frame.minX * scale).rounded(.down)), last = Int(((frame.minX + firstPoints) * scale).rounded(.up))
@@ -285,12 +247,9 @@ extension RowTests {
         }
         guard let highest = rows.min(), let lowest = rows.max() else { return nil }
         let height = CGFloat(with.pixelsHigh)
-        // A pixel row's bottom edge, counted up from the bottom of the picture.
         return ((height - CGFloat(lowest) - 1) / scale, (height - CGFloat(highest)) / scale, CGFloat(leftmost) / scale)
     }
 
-    /// The baseline lowercase legends share on a key's face, in `root`'s coordinates:
-    /// where the words beside the key stand, whatever the key itself says.
     private func baseline(of key: Key, in root: NSView) -> CGFloat {
         root.convert(NSPoint(x: 0, y: key.lowercaseBaseline), from: key).y
     }
@@ -301,28 +260,18 @@ extension RowTests {
         return found
     }
 
-    /// The coach's record and its way out, a footer's words, and a Settings
-    /// title's own keys, drawn and read back by their ink: meta words stand
-    /// on the baseline of the key they follow, larger words with their capital
-    /// height centred on the key's face. Today (before this contract) the
-    /// coach's record and "Not now" and every footer's words stood 1.5 to 2.5
-    /// points below their keys' letters.
     func testWordsBesideAKeyStandOnItsLine() throws {
         var wrong: [String] = []
         var measured = 0
         for look in GalleryLook.all {
             look.apply()
 
-            // The coach: the record beside `lode ⌫`'s first key, "Not now" beside the second.
-            // A record that wraps stands its first line on the keys' baseline, its
-            // second under the first.
             for variant in 0..<3 {
                 let (root, keep) = try variant == 2 ? GalleryChrome.coachWrapped() : GalleryChrome.coach(variant == 0)
                 root.window?.contentView?.layoutSubtreeIfNeeded()
                 var words: [KeyWords] = []
                 walk(root) { if let w = $0 as? KeyWords { words.append(w) } }
                 let all = keys(in: root).filter { $0.state == .resting }
-                // The record and "Not now" stand on one baseline with `lode` (and `⌫`'s face).
                 for (word, legend) in zip(words, ["lode", "⌫"]) {
                     guard let key = all.first(where: { $0.legend == legend }) else { continue }
                     guard let found = ink(of: word.label, in: root, firstLine: true) else { wrong.append("\(look.name) coach: no ink for \"\(word.stringValue)\""); continue }
@@ -335,8 +284,6 @@ extension RowTests {
                 _ = keep
             }
 
-            // Feedback's footer: the version at its leading edge stands on the same
-            // baseline as "Cancel" and "Send" at the other (it stood 2 points below).
             let (feedback, feedbackKeep) = try GalleryChrome.feedback(45)
             feedback.window?.contentView?.layoutSubtreeIfNeeded()
             var feedbackWords: [KeyWords] = []
@@ -357,7 +304,6 @@ extension RowTests {
             }
             _ = feedbackKeep
 
-            // A footer: each word on the baseline of the key before it.
             let footer = Keycaps.line([.init(["esc"], "Back"), .init(["⏎"], "Choose", lit: true),
                                        .init(["lode", "⌫"], "Not now"), .init(["e", "p"], "Open")])
             let host = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 56))
@@ -383,7 +329,6 @@ extension RowTests {
             }
             window.close()
 
-            // A Settings title and its own keys: the title's capital height is centred on the keys' whole frame.
             let settings = GallerySettings.controller()
             var row = SettingsModel.Row(title: "Settings", path: "gestures.settings", control: .toggle(true),
                                         detail: "Opens this window", keycaps: ["lode", ","])
@@ -403,7 +348,6 @@ extension RowTests {
             let strokes = keys(in: line).filter { $0.legend == "lode" || $0.legend == "," }
             if let title, let key = strokes.first, let found = ink(of: title, in: pane, firstPoints: 9) {
                 measured += 1
-                // "S" is a round capital: it overshoots the baseline and the cap line a little.
                 let middle = (found.low + found.high) / 2
                 let whole = pane.convert(key.bounds, from: key)
                 if abs(middle - whole.midY) > 0.5 {
@@ -419,20 +363,11 @@ extension RowTests {
     }
 }
 
-// MARK: - The coach's record wraps and is never cut
-
 extension RowTests {
-    /// Every record the coach writes (the first clause of the chip's evidence,
-    /// whichever kind of offer it is), with the longest app names the gallery
-    /// uses and the biggest numbers a record carries, is whole on a card at its
-    /// widest, 540 (design/13-row.md, rule 5): nothing is cut or clipped, every
-    /// part of the card is inside its bounds, and `lode ⌫` and "Not now" stand
-    /// on the first line's baseline, with the card as tall as its lines.
     func testEveryCoachRecordIsWholeAtTheCardsWidest() throws {
         let longest = (GalleryLauncher.addresses.keys.map(CoachCard.displayName) + ["Brave Browser", "Messages", "Mail"])
             .sorted { BarTheme.width(of: $0, in: .meta) > BarTheme.width(of: $1, in: .meta) }
         let first = longest[0], second = longest[1]
-        // The record of each kind of offer, as `Coach.chip` writes it at the largest numbers it carries.
         let kinds: [(String, Recommendation)] = [
             ("bind", Recommendation(kind: .bind, target: first, detail: "\(first) is searched often", secondsPerWeek: 4000,
                                     probability: 0.95, evidence: [], edit: .bindTarget(chain: ["f"], target: first))),
@@ -449,7 +384,6 @@ extension RowTests {
                                      probability: 0.9, evidence: [], display: first, edit: .closeRoad(app: first, chain: ["a", "b"]))),
             ("meetings", Recommendation(kind: .meetings, target: "meetings", detail: "about 99 meetings a week joined by hand",
                                         secondsPerWeek: 4000, probability: 0.9, evidence: [], edit: .enableMeetings)),
-            // Advisor writes a breath's detail as "A and B travel together N×, M times more than chance · …".
             ("breath", Recommendation(kind: .breath, target: "\(first) + \(second)",
                                       detail: "\(first) and \(second) travel together 9999×, 100 times more than chance · composed side by side 99× · a breath would bring them back with one key",
                                       secondsPerWeek: 4000, probability: 0.9, evidence: [], display: "\(first) + \(second)",
@@ -461,7 +395,6 @@ extension RowTests {
             look.apply()
             for (kind, recommendation) in kinds {
                 var observations = Observations()
-                // The numbers a bind, a shorten, a flatten and a route carry are read from the record.
                 for _ in 0..<200 {
                     var reach = ObservationEvent(t: Date(), kind: .reach)
                     reach.app = recommendation.target.lowercased()
@@ -494,9 +427,6 @@ extension RowTests {
                     wrong.append("\(name): \"\(record)\" is cut on one line")
                 }
                 if label.frame.height > 20 { wrapped += 1 }
-                // A figure is never parted from its label: a line after the first may start on a number
-                // only with its unit held to it ("12 times"), and the record may break before a figure
-                // only where the clause before it has ended with a comma.
                 for line in Self.lines(of: label).dropFirst() where line.first?.isNumber == true {
                     let head = line.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
                     if !head.contains(CoachCard.noBreak) { wrong.append("\(name): a line starts with a bare number: \"\(line)\"") }
@@ -506,7 +436,6 @@ extension RowTests {
                     if !pieces[index - 1].hasSuffix(",") { wrong.append("\(name): \"\(record)\" may break before \"\(piece)\"") }
                     if !piece.contains(CoachCard.noBreak) { wrong.append("\(name): \"\(piece)\" is parted from its unit") }
                 }
-                // The card is as wide as the rule says, and everything on it is inside it.
                 if card.frame.width > BarTheme.offerMaxWidth + 0.5 || card.frame.width < BarTheme.offerWidth - 0.5 {
                     wrong.append("\(name): the card is \(card.frame.width) wide")
                 }
@@ -517,7 +446,6 @@ extension RowTests {
                         wrong.append("\(name): \(type(of: view)) falls outside the card: \(at) of \(card.bounds)")
                     }
                 }
-                // Not now's keys and words stand on the record's first line.
                 let all = keys(in: card).filter { $0.state == .resting }
                 if let key = all.first(where: { $0.legend == "⌫" }),
                    let found = ink(of: label, in: host, firstLine: true) {
@@ -538,7 +466,6 @@ extension RowTests {
         XCTAssertGreaterThan(wrapped, 0, "the longest breath wraps, so the wrap was measured")
     }
 
-    /// The lines a field's words are set in, at the width it was given.
     static func lines(of label: NSTextField) -> [String] {
         let storage = NSTextStorage(attributedString: label.attributedStringValue)
         let manager = NSLayoutManager()
@@ -555,8 +482,6 @@ extension RowTests {
         return lines
     }
 
-    /// A record that wraps keeps its second line under its first, flush with
-    /// its leading edge, and the card holds both.
     func testAWrappedRecordsLinesStandUnderEachOther() throws {
         for look in GalleryLook.all {
             look.apply()

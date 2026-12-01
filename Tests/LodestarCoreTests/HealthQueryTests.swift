@@ -4,9 +4,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// `lodestar health`: the record read whole, each stretch labelled with how
-/// it was measured, periods cut only where a number's meaning changed, and
-/// what was not recorded null rather than zero.
 final class HealthQueryTests: XCTestCase {
     private var directory: URL!
     private var calendar: Calendar = {
@@ -26,7 +23,6 @@ final class HealthQueryTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// 2026-09-14 (a Monday), noon UTC.
     private let monday = Date(timeIntervalSince1970: 1_789_387_200)
 
     private func at(_ days: Double, _ hours: Double = 0) -> Date {
@@ -64,8 +60,6 @@ final class HealthQueryTests: XCTestCase {
         BlindSpan.event(kind, from: from, to: from.addingTimeInterval(hours * 3600))
     }
 
-    // MARK: The timeline
-
     func testBeforeErasTheStageIsInferredFromWhatThePulsesCarry() {
         let events = [pulse(at(0)), pulse(at(1), hold: 0.09), pulse(at(2), hold: 0.09, stamped: true),
                       era(at(3), "0.35.0")]
@@ -89,7 +83,6 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertEqual(live.keyboardList, .live)
         XCTAssertEqual(live.pressKeyboard, .keyboardType)
         XCTAssertFalse(live.blindSpans)
-        // Numbers, not text: 0.100.0 is after 0.53.0.
         let later = HealthMeasurement(era: EraInfo(appVersion: "0.100.0", keySchema: 2, pointerSchema: 2,
                                                    exactKeyboards: true))
         XCTAssertTrue(later.blindSpans)
@@ -105,8 +98,6 @@ final class HealthQueryTests: XCTestCase {
         ])
         XCTAssertEqual(timeline.intervals, ["bt": .microseconds(15000), "built-in": .microseconds(8000)])
     }
-
-    // MARK: Periods
 
     func testAWeekIsCutWhereTheHoldClockChangedAndEachPartKeepsItsOwnHolds() throws {
         let events = [pulse(at(0), hold: 0.080), pulse(at(1), hold: 0.080),
@@ -124,7 +115,6 @@ final class HealthQueryTests: XCTestCase {
     }
 
     func testBuildsTakingTurnsDoNotCutAPeriodTheySayHowMuchWasRecorded() throws {
-        // A release day: the new build, the old one again for a while, the new one.
         var events = [era(at(-1), "0.53.0"), era(at(0, 6), "0.52.0"), era(at(0, 12), "0.53.0")]
         events += (0..<7).map { pulse(at(Double($0), 1), hold: 0.09, stamped: true) }
         var voice = ObservationEvent(t: at(1), kind: .voice)
@@ -138,8 +128,6 @@ final class HealthQueryTests: XCTestCase {
         let row = try XCTUnwrap(rows.first)
         XCTAssertFalse(row.split)
         XCTAssertEqual(row.builds, ["0.53.0", "0.52.0"])
-        // Monday 04:00 to the next Monday 04:00: the old build ran six of its
-        // 168 hours, from six in the evening to midnight.
         XCTAssertEqual(row.measurement.recorded.voice, (168.0 - 6) / 168, accuracy: 1e-9)
         XCTAssertEqual(row.voice?.drafts, 1)
     }
@@ -153,7 +141,6 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertEqual(days.map(\.firstDay), ["2026-09-14", "2026-09-15", "2026-09-16"])
         XCTAssertNil(days[0].blind, "before 0.46.0 an unseen hour looks like a quiet one")
         XCTAssertEqual(days[0].measurement.recorded.blindSpans, 0)
-        // 22:00 to 08:00, the health day turning at 04:00: six hours, then four.
         XCTAssertEqual(days[1].blind, ["asleep": 6 * 3600])
         XCTAssertEqual(days[2].blind, ["asleep": 4 * 3600])
 
@@ -178,8 +165,6 @@ final class HealthQueryTests: XCTestCase {
         }
     }
 
-    // MARK: Bouts
-
     func testBoutsAreCountedTheWayTheDriftCountsThem() {
         let events = [pulse(at(0), bout: 3), pulse(at(0, 0.25), bout: 4),
                       pulse(at(0, 2), bout: 0), pulse(at(0, 2.25), bout: 1), pulse(at(0, 2.5), bout: 2)]
@@ -189,8 +174,6 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertEqual(bouts[1].minutes, 2 * 15 + 10)
         XCTAssertEqual(Vigilance.report(events: events, days: 10_000, now: at(1))?.bouts, 2)
     }
-
-    // MARK: Reading the sealed record
 
     func testTheRecordIsReadAcrossItsMonthsAndAKeyThatWillNotOpenIsSaid() throws {
         let custody = InMemoryKeyCustody()
@@ -240,7 +223,6 @@ final class HealthQueryTests: XCTestCase {
         let json = try String(decoding: JSONEncoder().encode(rows[0]), as: UTF8.self)
         XCTAssertFalse(json.contains("keycode"))
 
-        // A press no release was seen for, charged to no keyboard: both said.
         var stranded = press
         stranded.hold = nil
         stranded.keyboard = 0
@@ -249,8 +231,6 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertTrue(text.contains(#""holdMs":null"#), text)
         XCTAssertTrue(text.contains(#""keyboard":null"#), text)
     }
-
-    // MARK: What the reviews asked for
 
     func testClicksInTwoAppsAtTheSameInstantAreBothRead() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
@@ -279,8 +259,6 @@ final class HealthQueryTests: XCTestCase {
     }
 
     func testADayEndsAtFourOnTheWallClockAcrossTheChangeOfTime() throws {
-        // New York leaves daylight time at 02:00 on 2026-11-01: the health day
-        // of Oct 31 runs 25 hours, and 03:30 that night is still Oct 31.
         var york = Calendar(identifier: .gregorian)
         york.timeZone = TimeZone(identifier: "America/New_York")!
         let late = try XCTUnwrap(york.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 3, minute: 30)))
@@ -321,7 +299,6 @@ final class HealthQueryTests: XCTestCase {
         let row = try XCTUnwrap(HealthQuery.periods(.week, events: events, timeline: HealthMeasurement.Timeline(events: events),
                                                     days: .init(), calendar: calendar, now: now).first)
         XCTAssertEqual(row.end, now)
-        // Monday 04:00 to Wednesday noon is 56 hours; 0.53.0 recorded voice for 32 of them.
         XCTAssertEqual(row.measurement.recorded.voice, 32.0 / 56, accuracy: 1e-9)
     }
 

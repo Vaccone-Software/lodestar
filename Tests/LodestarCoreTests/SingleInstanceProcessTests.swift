@@ -2,13 +2,6 @@ import XCTest
 import StoicStore
 @testable import LodestarCore
 
-/// The one-copy rule between real processes: the kernel's lock, the probe's
-/// stand-ins for a running copy (`copy --lock` holds the instance lock; `copy`
-/// alone is an older build that takes over by the pid file) and an unrelated
-/// process that writes down every signal it is sent.
-///
-/// Nothing here starts the app, and nothing signals a process this test did not
-/// start: the pid files are in a folder of the test's own.
 final class SingleInstanceProcessTests: XCTestCase {
     private var folder: URL!
     private var lock: URL { folder.appendingPathComponent("data/lodestar.lock") }
@@ -22,7 +15,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         }
     }
 
-    /// A copy of the new build (`locked`), or an older one.
     private func startCopy(locked: Bool = true, quitSeconds: Double = 0, wait: Double? = nil, extra: [String] = []) throws -> InstanceProbe {
         var arguments = ["copy", "--pid-file", pid.path, "--quit-seconds", "\(quitSeconds)"]
         if locked { arguments += ["--lock", lock.path] }
@@ -32,7 +24,6 @@ final class SingleInstanceProcessTests: XCTestCase {
 
     private func pidFile() -> String? { try? String(contentsOf: pid, encoding: .utf8) }
 
-    /// Whether the lock is held by anyone, asked the way a launch asks: by trying.
     private func lockIsHeld() throws -> Bool {
         let other = FileLock(path: lock.path, fileSystem: OwnerOnly.fileSystem)
         return try !other.tryAcquire()
@@ -44,7 +35,6 @@ final class SingleInstanceProcessTests: XCTestCase {
 
     private func signalsReceived(_ log: URL) -> String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
 
-    /// An unrelated process, a shell, that writes down the signals it is sent.
     private func shellStranger(log: URL) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -52,11 +42,9 @@ final class SingleInstanceProcessTests: XCTestCase {
         process.arguments = ["-c", traps + " while :; do sleep 0.1; done"]
         try process.run()
         addTeardownBlock { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
-        usleep(300_000)  // the traps are set
+        usleep(300_000)
         return process
     }
-
-    // MARK: A normal launch
 
     func testANormalLaunchHoldsTheLockAndNamesItselfInBothFiles() throws {
         let first = try startCopy()
@@ -68,8 +56,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertEqual(recorded(), ["\(first.pid)", "\(identity.started)"], "the lock file says who, and the process's own start time")
         XCTAssertEqual(SingleInstance.runningCopy(files: files, selfPid: getpid()), first.pid)
     }
-
-    // MARK: A second launch
 
     func testASecondLaunchAsksTheHolderToQuitAndTakesTheLockWhenItGoes() throws {
         let first = try startCopy(quitSeconds: 0.3)
@@ -88,8 +74,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: lock.path), "the lock file outlives the holder that quit")
     }
 
-    /// The test's own process as the launching copy, against a real holder: the
-    /// type itself, not the probe's use of it.
     func testThisProcessTakesOverFromARealHolder() throws {
         let holder = try startCopy(quitSeconds: 0.3)
         XCTAssertNotNil(holder.wait(for: "READY"))
@@ -101,8 +85,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertTrue(launching.holdsLock)
         XCTAssertEqual(pidFile(), "\(getpid())")
     }
-
-    // MARK: A launch after a crash
 
     func testALaunchAfterACrashFindsTheLockFreeAndAsksNobody() throws {
         let crashed = try startCopy()
@@ -117,8 +99,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertEqual(pidFile(), "\(launch.pid)")
     }
 
-    /// The lock does not travel to a child of the holder: a helper that outlives
-    /// a crashed copy must not make the next launch think that copy still runs.
     func testAHelperThatOutlivesACrashedHolderDoesNotKeepTheLock() throws {
         let holder = try startCopy(extra: ["--spawn-child"])
         let childLine = try XCTUnwrap(holder.wait(for: "CHILD"), "\(holder.lines)")
@@ -131,11 +111,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertFalse(try lockIsHeld(), "and the lock is free all the same")
     }
 
-    // MARK: A pid file that names a stranger
-
-    /// The pid left by a crash was given to another of the person's processes.
-    /// It is never signalled, whichever way the file's own process came to be
-    /// gone.
     func testAStalePidFileNamingAnUnrelatedLiveProcessSignalsNothing() throws {
         let signals = folder.appendingPathComponent("stranger.signals")
         let stranger = try shellStranger(log: signals)
@@ -150,14 +125,12 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertEqual(pidFile(), "\(launch.pid)")
     }
 
-    /// Even a process of Lodestar's own name: it began after the file was written,
-    /// so it cannot be what wrote it.
     func testAStalePidFileNamingAProcessOfTheSameNameThatBeganLaterSignalsNothing() throws {
         let signals = folder.appendingPathComponent("stranger.signals")
         let stranger = try InstanceProbe(["stranger", "--signal-log", signals.path], from: Self.self)
         XCTAssertNotNil(stranger.wait(for: "READY"))
         try "\(stranger.pid)".write(to: pid, atomically: true, encoding: .utf8)
-        let before = Date().addingTimeInterval(-60)  // written a minute before the stranger began
+        let before = Date().addingTimeInterval(-60)
         try FileManager.default.setAttributes([.modificationDate: before], ofItemAtPath: pid.path)
 
         let launch = try startCopy(wait: 1)
@@ -167,7 +140,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertTrue(stranger.isRunning)
     }
 
-    /// What it was before: an older build trusts the pid file, and asks the stranger.
     func testAnOlderBuildAsksTheStrangerToQuitToday() throws {
         let signals = folder.appendingPathComponent("stranger.signals")
         let stranger = try shellStranger(log: signals)
@@ -178,12 +150,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertTrue(signalsReceived(signals).contains("TERM"), "the stranger was asked to quit")
     }
 
-    // MARK: The update's handover
-
-    /// Who holds the lock when: the old copy until it has exited, restoring its
-    /// windows meanwhile; the successor from then on. They overlap as processes,
-    /// never as holders, and the pid file changes hands last, which is the verdict
-    /// the watchdog reads.
     func testTheUpdateSuccessorEndsUpHoldingTheLockAndTheOldCopyExits() throws {
         let old = try startCopy(quitSeconds: 1.0)
         XCTAssertNotNil(old.wait(for: "READY"))
@@ -192,7 +158,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         let successor = try startCopy()
         XCTAssertNotNil(successor.wait(for: "BOOT"))
         XCTAssertNotNil(old.wait(for: "TERMED"), "asked to quit: \(old.lines)")
-        // The overlap: both are running, the old one holds the lock and the file names it.
         XCTAssertTrue(old.isRunning)
         XCTAssertNil(successor.moment(of: "READY"), "the successor is waiting")
         XCTAssertEqual(recorded(), ["\(old.pid)", "\(oldIdentity.started)"])
@@ -207,15 +172,10 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertEqual(pidFile(), "\(successor.pid)")
         XCTAssertTrue(try lockIsHeld())
 
-        // And the lock goes with it when it crashes.
         successor.crash()
         XCTAssertFalse(try lockIsHeld())
     }
 
-    // MARK: Builds on either side of the lock
-
-    /// An update from a build that has no lock: the successor holds it, and the
-    /// old copy, which does not, is found by the pid file it wrote.
     func testANewBuildTakesOverFromAnOlderOneThatHoldsNoLock() throws {
         let older = try startCopy(locked: false, quitSeconds: 0.3)
         XCTAssertNotNil(older.wait(for: "READY"))
@@ -229,9 +189,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertEqual(pidFile(), "\(newer.pid)")
     }
 
-    /// A rollback: the older build reads the pid file the new one writes as ever,
-    /// asks it to quit, and runs; the lock is free after it. A newer build that
-    /// launches then takes the lock and replaces the older one by its pid file.
     func testAnOlderBuildTakesOverFromANewOneAndANewerOneThenFromIt() throws {
         let newer = try startCopy(quitSeconds: 0.3)
         XCTAssertNotNil(newer.wait(for: "READY"))
@@ -250,11 +207,6 @@ final class SingleInstanceProcessTests: XCTestCase {
         XCTAssertTrue(try lockIsHeld())
     }
 
-    // MARK: A launch that cannot have the lock
-
-    /// A holder that will not quit: the launch waits the time it is given and goes
-    /// on without the lock, as a launch that could not replace the old copy
-    /// always went on. It does not hang, and the holder is not harmed.
     func testALaunchThatCannotHaveTheLockInTheWaitGoesOnWithoutIt() throws {
         let holder = try startCopy(extra: ["--ignore-term"])
         XCTAssertNotNil(holder.wait(for: "READY"))

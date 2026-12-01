@@ -4,8 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A reader that answers for windows nobody owns: element `n` is window `n`,
-/// with the title the script gives it.
 final class GalleryReader: WindowAXReader, @unchecked Sendable {
     var titles: [pid_t: String] = [:]
     static func element(_ n: Int32) -> AXUIElement { AXUIElementCreateApplication(900_000 + n) }
@@ -26,7 +24,6 @@ final class GalleryReader: WindowAXReader, @unchecked Sendable {
 }
 
 enum GalleryBars {
-    /// The launcher choosing among one app's windows.
     static func chooser(look: GalleryLook) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) { try chooserSurface(look: look) }
     }
@@ -38,9 +35,6 @@ enum GalleryBars {
         for (index, title) in titles.enumerated() { reader.titles[Int32(index + 1)] = title }
         let finder = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }
         let pid = finder?.processIdentifier ?? 1
-        // Finder's pid lends the chooser a real icon; the model must never
-        // watch Finder itself, or every Finder window anyone opens for the
-        // rest of the process reaches the stand-in reader.
         let model = WindowModel(reader: reader, appLookup: { _ in .init(pid: pid, name: "Brave Browser", bundleID: "com.brave.Browser") },
                                 watchesApps: false)
         model.frontmostApp = { nil }
@@ -90,7 +84,6 @@ enum GalleryBars {
         ], app: "Notes")
         var rows = menus
         if mixed {
-            // The second feed, when it lands: a system verb among the menus.
             rows.insert(Commands.Row(verb: menus[0].verb, title: "Paste history", crumb: "Keep", shortcut: nil,
                                      source: "system", searchKey: "Paste history"), at: 1)
         }

@@ -5,32 +5,6 @@ import CoreAudio
 import Foundation
 import Synchronization
 
-/// `probe listening` — the questions headphone safety depends on, asked
-/// before any of it is built (reports/Headphone safety plan 2026-11-18.md):
-///
-///   devices  every output: transport, terminal type, volume elements and
-///            the scalar-to-dB curve (reads only)
-///   mics     which apps have a microphone open (ListeningMics.swift)
-///   tap      a private, unmuted global process tap: does it hear what
-///            plays, at the level it was played (`--noise D` plays pink
-///            noise at D dBFS from this process), is it ahead of the device
-///            volume (`--nudge` lowers the volume one step halfway through
-///            and puts it back, timing the property's answer), and what
-///            does the IO callback cost
-///   clamp    a ceiling held by a property listener against the volume-up
-///            key pressed N times: how far the volume gets before the
-///            listener brings it back, and whether it stays there
-///   drift    the backstop against raises that are not the key: something
-///            sets the volume over the ceiling, the listener puts it back,
-///            and then do the keys step from the ceiling or from the raise?
-///            Once outside a key session and once inside one. `--watch N`
-///            instead holds the current volume as the ceiling for N seconds
-///            while a person moves the slider or presses the headset's own
-///            buttons, then asks the keys the same question
-///
-/// Everything it changes it puts back when it ends: the volume, the tap and
-/// its aggregate device (an interrupted run leaves the volume where it was
-/// nudged; the tap and aggregate die with the process).
 func runListening(_ args: inout [String]) {
     guard !args.isEmpty else { listeningUsage() }
     let sub = args.removeFirst()
@@ -71,8 +45,6 @@ private func listeningUsage() -> Never {
 }
 
 enum ListeningProbe {
-    // MARK: CoreAudio reads
-
     static let system = AudioObjectID(kAudioObjectSystemObject)
     static let output = kAudioDevicePropertyScopeOutput
 
@@ -120,8 +92,7 @@ enum ListeningProbe {
         }
     }
 
-    /// The elements that carry an output volume: main where the device has
-    /// one, else its channels (Bluetooth has 1 and 2 and no main).
+    // Bluetooth devices have no main volume element, only channels 1 and 2.
     static func volumeElements(_ id: AudioObjectID) -> [UInt32] {
         [0, 1, 2].filter { element in
             var address = address(kAudioDevicePropertyVolumeScalar, output, element)
@@ -140,13 +111,10 @@ enum ListeningProbe {
         return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
-    /// The device's own translation, not `kAudioDevicePropertyVolumeDecibels`,
-    /// which read −75 on a Bluetooth headset whose range is −40…0.
+    // kAudioDevicePropertyVolumeDecibels misreads on Bluetooth; use the device's own scalar-to-dB translation.
     static func decibels(_ id: AudioObjectID, _ element: UInt32, scalar: Float32) -> Float32? {
         read(id, address(kAudioDevicePropertyVolumeScalarToDecibels, output, element), scalar)
     }
-
-    // MARK: devices
 
     static func devices() {
         let current = defaultOutput()
@@ -154,9 +122,6 @@ enum ListeningProbe {
             let transport = read(id, address(kAudioDevicePropertyTransportType), UInt32(0)) ?? 0
             let source = read(id, address(kAudioDevicePropertyDataSource, output), UInt32(0))
             print("\(id == current ? "* " : "  ")\(string(id, kAudioObjectPropertyName))")
-            // The output stream's terminal type says headphones ('hdph') with
-            // no Bluetooth permission; the Bluetooth class of device needs
-            // one (CBManager.authorization was notDetermined on 2026-11-18).
             let stream = read(id, address(kAudioDevicePropertyStreams, output), AudioObjectID(0))
             let terminal = stream.flatMap { read($0, address(kAudioStreamPropertyTerminalType), UInt32(0)) }
             print("    transport \(fourCC(transport))  data source \(source.map(fourCC) ?? "-")  terminal \(terminal.map { $0 < 0x10000 ? String(format: "0x%x", $0) : fourCC($0) } ?? "-")  uid \(string(id, kAudioDevicePropertyDeviceUID))")
@@ -171,17 +136,11 @@ enum ListeningProbe {
         }
     }
 
-    // MARK: tap
-
-    /// One 125 ms block's energy, raw and A-weighted, summed on the IO thread.
     struct Block { var frames = 0; var raw = 0.0; var weighted = 0.0; var callbacks = 0; var busy: UInt64 = 0 }
 
-    /// What the IO thread owns: the filter's memory and the block it fills.
-    /// The main thread only swaps the block out once a second.
     struct IOState {
         var weighting: AWeighting
         var block = Block()
-        /// The lean path: one vDSP biquad cascade, a delay line per channel.
         var setup: vDSP_biquad_Setup?
         var delays: [[Float]] = []
         var scratch: [Float] = []
@@ -189,8 +148,6 @@ enum ListeningProbe {
 
     static func tap(seconds: Double, noiseDBFS: Double?, nudge: Bool, lean: Bool, bufferFrames: UInt32?,
                     onDevice: Bool, mono: Bool) {
-        // Global stereo mixdown by default; --device taps the default output's
-        // own stream at its own rate, --mono a mono mixdown.
         let description = onDevice
             ? CATapDescription(excludingProcesses: [], deviceUID: string(defaultOutput(), kAudioDevicePropertyDeviceUID), stream: 0)
             : mono ? CATapDescription(monoGlobalTapButExcludeProcesses: [])
@@ -315,7 +272,6 @@ enum ListeningProbe {
         print("output: \(string(device, kAudioObjectPropertyName)), volume \(String(format: "%.1f", volumeDB())) dB on elements \(elements)")
         if let noiseDBFS { print(String(format: "playing pink noise at %.1f dBFS (rms, unweighted)", noiseDBFS)) }
 
-        // The volume property's answer to a set, timed by its own listener.
         let answered = Mutex<[Double]>([])
         let setTime = Mutex<UInt64>(0)
         if nudge, let element = elements.first {
@@ -386,13 +342,6 @@ enum ListeningProbe {
         }
     }
 
-    // MARK: clamp
-
-    /// How the ceiling is held: the per-channel scalars put back after the
-    /// system raises them, or the volume-up key swallowed by an event tap
-    /// before the system sees it, with the scalar listener still behind it.
-    /// (Putting back the virtual main volume instead was measured on
-    /// 2026-11-18 and climbed the same way, +10 dB in four presses.)
     enum ClampMode: String { case scalar, swallow }
 
     static func pressVolumeUp() { pressVolume(soundUp) }
@@ -410,7 +359,6 @@ enum ListeningProbe {
     static let soundUp = 0 // NX_KEYTYPE_SOUND_UP
     static let soundDown = 1 // NX_KEYTYPE_SOUND_DOWN
 
-    /// User and system CPU seconds this process has used.
     static func processCPU() -> Double {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
@@ -481,8 +429,6 @@ enum ListeningProbe {
         let top = peak.withLock { $0 }
         let settled = elements.map { scalar(device, $0) ?? -1 }
 
-        // Where does the system's own idea of the volume stand now? One
-        // more press with nothing holding the ceiling says it.
         armed.withLock { $0 = false }
         SwallowTap.stop()
         log.withLock { $0.append(String(format: "  %7.1f ms  one unclamped press", ms())) }
@@ -502,7 +448,7 @@ enum ListeningProbe {
 }
 
 extension ListeningProbe {
-    static let step: Float32 = 1.0 / 16 // one volume key press
+    static let step: Float32 = 1.0 / 16
 
     static func drift(watch: Double?) {
         let device = defaultOutput()
@@ -565,7 +511,6 @@ extension ListeningProbe {
             Thread.sleep(forTimeInterval: 4)
             press(soundUp, "volume up")
         } else {
-            // Outside a key session: no key for four seconds before the raise.
             Thread.sleep(forTimeInterval: 4)
             note("app raise to ceiling + 2 steps")
             setAll(min(1, ceiling + 2 * step))
@@ -575,7 +520,6 @@ extension ListeningProbe {
             Thread.sleep(forTimeInterval: 4)
             press(soundUp, "outside a session: volume up")
 
-            // Inside a key session: the raise lands between two presses.
             Thread.sleep(forTimeInterval: 4)
             press(soundDown, "inside a session: volume down")
             note("app raise to ceiling + 2 steps")
@@ -588,8 +532,6 @@ extension ListeningProbe {
         }
         SwallowTap.stop()
         restore()
-        // Where the keys' own count stands after it is all put back: one
-        // press down and one up, outside a session, with nothing holding.
         Thread.sleep(forTimeInterval: 4)
         armed.withLock { $0 = false }
         note("count check: volume down")
@@ -609,8 +551,6 @@ extension ListeningProbe {
     }
 }
 
-/// A session event tap that drops volume-up while the device is at the
-/// ceiling, so the system never takes the step.
 enum SwallowTap {
     private struct State {
         var atCeiling: @Sendable () -> Bool = { false }
@@ -661,9 +601,6 @@ enum SwallowTap {
     }
 }
 
-/// IEC 61672 A-weighting as six first-order sections (bilinear, prewarped),
-/// normalized to 0 dB at 1 kHz. Each channel keeps its own state; it lives
-/// inside the IO thread's lock.
 struct AWeighting: Sendable {
     private struct Section: Sendable { var b0: Double; var b1: Double; var a1: Double }
     private let sections: [Section]
@@ -680,7 +617,6 @@ struct AWeighting: Sendable {
                     lowPass(12194.217), lowPass(12194.217)]
         x1 = Array(repeating: Array(repeating: 0, count: 6), count: max(channels, 1))
         y1 = x1
-        // |H| at 1 kHz from each section's response at z = e^{jω}.
         let omega = 2 * Double.pi * 1000 / fs
         var magnitude = 1.0
         for s in sections {
@@ -691,8 +627,6 @@ struct AWeighting: Sendable {
         gain = 1 / magnitude
     }
 
-    /// The same cascade as vDSP biquads (b0 b1 b2 a1 a2 per section), the
-    /// 1 kHz normalization folded into the first.
     var biquadCoefficients: [Double] {
         sections.enumerated().flatMap { index, s in
             let g = index == 0 ? gain : 1
@@ -714,9 +648,6 @@ struct AWeighting: Sendable {
     }
 }
 
-/// Pink noise (Paul Kellet's filter) at an exact RMS, written to one
-/// temporary file (the same name each run, so runs never pile up) and
-/// looped through the default output.
 final class NoisePlayer {
     private let player: AVAudioPlayer
 

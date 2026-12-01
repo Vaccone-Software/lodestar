@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Keep, the clipboard strip: clips as the keys they paste with, the chosen
-/// one the slab, the keepsakes, and the menu of sources.
 enum GalleryKeep {
     private static func clip(_ id: String, _ text: String, slot: Int? = nil, app bundle: String? = nil,
                              minutes: Double = 3, kind: Clipboard.Kind = .text) -> Clipboard.Clip {
@@ -42,14 +40,10 @@ enum GalleryKeep {
          clip("r6", "AB12CD34EF", minutes: 300)]
     }
 
-    /// Every place full: a clip being kept has no place of its own until a
-    /// number is chosen, so its name is written on the band's place.
     private static var pinsFull: [Clipboard.Clip] {
         pins + [clip("p3", "https://example.com/pricing", slot: 3)]
     }
 
-    /// What Bring finds in another window: three lines holding "inv", the
-    /// foot of each saying which app and window.
     static func bring(_ strip: ClipboardStrip, query: String, source: String? = nil) {
         let sources = [Bring.Source(app: "Mail", window: "Inbox, 3 new", rank: 0),
                        Bring.Source(app: "Safari", window: "Billing", rank: 1)]

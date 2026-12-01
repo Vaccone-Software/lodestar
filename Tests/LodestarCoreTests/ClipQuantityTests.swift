@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A measurement is read into your units, in the unit a person reaches for,
-/// and one already in your units is left alone.
 final class ClipQuantityTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
 

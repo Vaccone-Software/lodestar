@@ -3,9 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The two durable ways onto disk: a whole-file replace that is synced and
-/// says so when it fails, and an `O_APPEND` append that never replaces what
-/// it could not open.
 final class DurableFileTests: XCTestCase {
     private var directory: URL!
 
@@ -17,7 +14,6 @@ final class DurableFileTests: XCTestCase {
     }
 
     override func tearDown() {
-        // A test leaves files read-only on purpose.
         if let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) {
             for name in names {
                 try? FileManager.default.setAttributes([.posixPermissions: 0o600],
@@ -31,8 +27,6 @@ final class DurableFileTests: XCTestCase {
     private func permissions(_ url: URL) throws -> Int {
         (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1
     }
-
-    // MARK: - write
 
     func testAWriteIsExactlyTheBytesGivenWithNoEnvelopeAndNoTemporaryLeft() throws {
         let url = directory.appendingPathComponent("a.json")
@@ -77,10 +71,6 @@ final class DurableFileTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("could not write a.json") }.count, 2)
     }
 
-    // MARK: - durability unknown
-
-    /// A disk whose directory sync fails after the rename: the file is the
-    /// new one, only its survival of a power cut is in doubt.
     private func unsyncedDisk() throws -> SimulatedFileSystem {
         let disk = SimulatedFileSystem()
         try disk.createDirectory("/d")
@@ -139,8 +129,6 @@ final class DurableFileTests: XCTestCase {
         }
     }
 
-    // MARK: - append
-
     func testAppendCreatesThenAddsAndKeepsTheBytesIdentical() throws {
         let url = directory.appendingPathComponent("log.jsonl")
         try DurableFile.append(Data("one\n".utf8), to: url)
@@ -170,8 +158,6 @@ final class DurableFileTests: XCTestCase {
         XCTAssertEqual(lines.count, 200)
         XCTAssertEqual(Set(lines).count, 200)
     }
-
-    // MARK: - The three that used to fall back to replacing the file
 
     private func entry(_ n: Int) -> ConfigHistory.Entry {
         ConfigHistory.Entry(group: n, index: 0, at: Date(timeIntervalSince1970: 1_790_000_000 + Double(n)),
@@ -204,14 +190,10 @@ final class DurableFileTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8).split(separator: "\n").count, 2)
         let before = try Data(contentsOf: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
-        dictate("third") // must neither raise nor replace the file
+        dictate("third")
         XCTAssertEqual(try Data(contentsOf: url), before)
     }
 
-    /// A day's journal that exists but cannot be opened for writing is never
-    /// replaced by the rows being appended (the old fallback wrote headerless
-    /// records over the day): the append fails, the file is as it was, and the
-    /// rows land once it opens again.
     func testADayJournalIsContinuedAndNotReplacedWhenItCannotBeOpened() throws {
         let header = DayFile.Header(magic: Array("LDT1".utf8), version: 1, recordSize: 4, tzOffset: 0,
                                     dayStart: 0, install: "inst", appVersion: "1.0", roster: [], bodyOffset: 64)

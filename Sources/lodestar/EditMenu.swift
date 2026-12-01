@@ -1,21 +1,10 @@
 import AppKit
 
-/// The Edit menu an accessory app has to install for itself.
-///
-/// AppKit routes ⌘X, ⌘C, ⌘V, ⌘A, ⌘Z through the main menu's key
-/// equivalents, and a menu-bar app with no main menu has none — so the
-/// launcher, the commands bar, and Ask, all real text fields in key
-/// panels, took every keystroke except a paste. The menu is never shown;
-/// it exists so the field editor under a key panel hears the chords every
-/// text field on the Mac answers, and sends them to the first responder
-/// the way the system does. Nothing else lives on it — no Quit, no
-/// Window — because a key equivalent it carries is a key equivalent an
-/// app of ours can fire by accident.
+// AppKit routes Cmd-X/C/V/A/Z through the main menu; an accessory app needs this hidden Edit menu for them.
 enum EditMenu {
     static func make() -> NSMenu {
         let main = NSMenu(title: "Main")
-        // The first item is the application menu by convention; AppKit
-        // wants one there before it reads the rest.
+        // AppKit treats the first main-menu item as the application menu and wants one there.
         let application = NSMenuItem(title: "Lodestar", action: nil, keyEquivalent: "")
         application.submenu = NSMenu(title: "Lodestar")
         main.addItem(application)
@@ -41,7 +30,6 @@ enum EditMenu {
         return main
     }
 
-    /// The paste item, for a test to read.
     static func item(_ menu: NSMenu, keyEquivalent: String) -> NSMenuItem? {
         for item in menu.items {
             if item.keyEquivalent == keyEquivalent, item.action != nil { return item }
@@ -53,9 +41,6 @@ enum EditMenu {
     }
 
     static func install() {
-        // `NSApplication.shared`, not `NSApp`: the first caller in a fresh
-        // process (a test worker) is what brings the application into
-        // being, and `NSApp` is nil until then.
         NSApplication.shared.mainMenu = make()
     }
 }

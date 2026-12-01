@@ -3,10 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The draft in the Standard editing style, driven through the tap: insert
-/// mode and nothing else, esc closing it, and the selection every Mac field
-/// has, spoken over, replaced, copied, cut and undone. The stage's draft is
-/// Vim's unless a scenario says otherwise; these say so.
 final class DraftStandardScenarioTests: XCTestCase {
     private func standardStage(field value: String? = nil, cursor: Int? = nil) -> Stage {
         let stage = Stage()
@@ -26,8 +22,6 @@ final class DraftStandardScenarioTests: XCTestCase {
     private func selected(_ stage: Stage) -> String? {
         stage.draft.buffer.selection.map(stage.draft.buffer.slice)
     }
-
-    // MARK: - Always insert
 
     func testLettersAreAlwaysLettersAndNoModeIsEverEntered() {
         let stage = standardStage()
@@ -50,8 +44,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["a\n\tb"])
         XCTAssertEqual(stage.posted.map(\.key), ["v"])
     }
-
-    // MARK: - esc closes
 
     func testEscapeClosesTheSpeakDoorAndKeepsTheTextInTheClipboard() {
         let stage = standardStage()
@@ -99,10 +91,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.lastDraft?.editing, "vim")
     }
 
-    // MARK: - A session keeps its style
-
-    /// A config reload mid-draft changes the next draft, not this one: the
-    /// style in force is the one the door found.
     func testTheStyleIsFixedForTheSessionAndChangesAtTheNextDoor() {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: "one two", cursor: 0)
@@ -129,8 +117,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen, "and its esc closes")
         XCTAssertEqual(stage.lastDraft?.editing, "standard")
     }
-
-    // MARK: - Selecting
 
     func testShiftArrowsSelectTypingReplacesAndCommandZBringsItBack() {
         let stage = standardStage(field: "hello world", cursor: 11)
@@ -221,8 +207,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         }
     }
 
-    // MARK: - The rest of the Mac field's keys, in both styles
-
     private func bothStyles(_ body: (Stage, String) -> Void) {
         for style in Draft.EditingStyle.allCases {
             let stage = Stage()
@@ -241,7 +225,6 @@ final class DraftStandardScenarioTests: XCTestCase {
             XCTAssertEqual(stage.draft.buffer.text, "one o three", "⌃d does the same (\(name))")
             XCTAssertEqual(stage.draft.buffer.cursor, 4, "the cursor stays")
         }
-        // With a selection standing (Standard's), only the selection goes.
         let stage = standardStage(field: "one two three", cursor: 7)
         stage.lode(".", shift: true)
         stage.chord("left", [shift, option])
@@ -308,8 +291,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         }
     }
 
-    // MARK: - Select all, and speech over it
-
     func testCommandASelectsAllAsAMacSelectionNotVimsVisual() {
         let stage = standardStage(field: "one two", cursor: 3)
         stage.lode(".", shift: true)
@@ -341,10 +322,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "Hello there.", "then the replacement, whole, in one step")
     }
 
-    /// A selection made while words are still a ghost reserves them as text,
-    /// and their final revises them in place. It is theirs, not a speaking
-    /// over the selection: nothing is written twice. The next utterance,
-    /// with no reservation standing, does replace a selection.
     func testAFinalForReservedWordsRevisesThemInPlaceAndDropsTheSelection() {
         let stage = standardStage()
         stage.lode(".")
@@ -388,8 +365,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "fix the middle text")
     }
 
-    // MARK: - The pasteboard
-
     func testCommandCCopiesTheSelectionOrTheWholeDraftAndCommandXCuts() {
         let stage = standardStage(field: "one two three", cursor: 7)
         var flashes: [String] = []
@@ -428,10 +403,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "one two three")
     }
 
-    // MARK: - The three lines
-
-    /// The cursor is never out of sight: the folded view follows it out of
-    /// the three lines, wherever a move takes it, so there is no `zo` to ask.
     func testTheFoldedViewFollowsTheCursorUp() {
         let panel = DraftPanel()
         defer { panel.hide() }
@@ -455,8 +426,6 @@ final class DraftStandardScenarioTests: XCTestCase {
 
     private func height(_ stage: Stage) -> CGFloat { stage.draft.editorCanvas?.height ?? 0 }
 
-    /// Standard has no `zo`: a selection the three lines would cut is shown
-    /// whole while it stands, so what ⌘X, ⌫ or speech takes can be read.
     func testASelectionThatTheHeldLinesWouldCutShowsTheWholeText() {
         let stage = standardStage(field: twelveLines, cursor: twelveLines.count)
         stage.lode(".", shift: true)
@@ -497,8 +466,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertLessThan(height(stage), folded + 20, "zo is Vim's to ask for")
     }
 
-    // MARK: - What it draws
-
     func testAStandardDraftIsSetInSansAndVimsInMonoAndTheSelectionIsDrawn() {
         let panel = DraftPanel()
         defer { panel.hide() }
@@ -524,8 +491,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertNotNil(storage?.attribute(.backgroundColor, at: 7, effectiveRange: nil), "the selection is washed")
     }
 
-    // MARK: - What it is called
-
     func testTheDraftLessonSaysWhatTheChosenStyleDoes() {
         let standard = WalkController.lessonCard(.draft, editing: .standard)
         let vim = WalkController.lessonCard(.draft, editing: .vim)
@@ -534,8 +499,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertTrue(vim.sentence.contains("Vim"))
         XCTAssertTrue(vim.detail.contains("Vim keys"))
     }
-
-    // MARK: - The foot
 
     func testTheFootSaysWhenAMacSelectionWaitsForSpeech() {
         func note(_ style: Draft.EditingStyle, selecting: Bool = true, mic: Bool = true,
@@ -580,10 +543,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertTrue(panel.caretShown, "the caret comes back where the selection ended")
     }
 
-    // MARK: - Lines are the eye's
-
-    /// A dictation is one logical line, and the panel breaks it into
-    /// several. Every key a Mac field answers by the line answers by these.
     private static let paragraph = "The quick brown fox jumps over the lazy dog and keeps going until the panel "
         + "wraps this line at least once, and then it carries on for a good while longer so that the glass "
         + "has to break it into at least three lines before the last word of it arrives."
@@ -593,7 +552,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         stage.speech.settle(Self.paragraph)
     }
 
-    /// Where the panel starts and ends the line the caret is on.
     private func eyeLine(_ stage: Stage) -> Range<Int>? {
         stage.draft.panel.lineBounds(containing: stage.draft.buffer.cursor, in: stage.draft.buffer)
     }
@@ -717,8 +675,6 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertLessThanOrEqual(stage.draft.buffer.cursor, end)
     }
 
-    // MARK: - Undo
-
     func testTypingAfterAResultIsItsOwnUndoStep() {
         let stage = standardStage()
         stage.lode(".")
@@ -753,8 +709,6 @@ final class DraftStandardScenarioTests: XCTestCase {
             XCTAssertEqual(stage.draft.buffer.text, expected)
         }
     }
-
-    // MARK: - The keys
 
     func testTheKeysSheetSaysEscClosesUnderStandardAndStopsTypingUnderVim() {
         func labels(_ stage: Stage) -> [String] {

@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The focus outline is drawn only where Lodestar is used as meant: the
-/// focused window is one of a layout of two or more, still where the layout
-/// left it, and no other app's window lies over it.
 final class FocusOutlineTests: XCTestCase {
     private let left = CGRect(x: 0, y: 30, width: 800, height: 870)
     private let right = CGRect(x: 800, y: 30, width: 800, height: 870)
@@ -20,7 +17,6 @@ final class FocusOutlineTests: XCTestCase {
         CGWindowRecord(id: id, pid: pid, ownerName: "App\(id)", bounds: bounds, layer: layer)
     }
 
-    /// The two members on screen, the focused one in front.
     private var stack: [CGWindowRecord] { [record(10, left, pid: 1), record(20, right, pid: 2)] }
 
     func testAPlacedMemberOfALayoutOfTwoIsOutlined() {

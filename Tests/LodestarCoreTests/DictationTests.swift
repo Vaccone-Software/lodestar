@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The draft's settling pipeline: seams, casing, self-corrections, and
-/// names by sound. The thresholds were measured on 175 recordings; these
-/// hold the behaviours that made them safe.
 final class DictationTests: XCTestCase {
     private static let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("packaging")
@@ -20,8 +17,6 @@ final class DictationTests: XCTestCase {
 
     private let names = ["Lodestar", "Ghostty", "Xonar", "Kindora", "Supabase", "Asana", "MongoDB", "Compass",
                          "UAT", "Proton Pass", "Claude Code", "SwiftUI", "Raycast", "Kinesis", "Convex", "Telegram"]
-
-    // MARK: - Seams
 
     func testAnEllipsisNeverLands() {
         XCTAssertEqual(Draft.Seams.smoothed("I was going to say... the deploy failed", isOrdinary: ordinary).text,
@@ -58,7 +53,6 @@ final class DictationTests: XCTestCase {
         func join(_ before: String, _ incoming: String) -> (before: String, incoming: String) {
             Draft.Seams.join(before: before, incoming: incoming, pause: true, trailedOff: false, isOrdinary: ordinary)
         }
-        // Said, a pronoun or a connective opens the next sentence: the period stays.
         for (before, incoming) in [("I called her.", "She never picked up."),
                                    ("That is what we are looking at.", "But the logs say otherwise."),
                                    ("Nobody asked what it was about.", "I'm sure of that."),
@@ -67,15 +61,12 @@ final class DictationTests: XCTestCase {
             XCTAssertEqual(joined.before, before, before)
             XCTAssertEqual(joined.incoming, incoming, before)
         }
-        // Anything else still reads as the sentence going on after a pause.
         XCTAssertEqual(join("Open the file and look at.", "The function that closes it.").before,
                        "Open the file and look at")
         XCTAssertEqual(join("I want to go over.", "The plan once more.").incoming, "the plan once more.")
         XCTAssertEqual(join("I think I.", "Should call the bank.").incoming, "should call the bank.")
         XCTAssertEqual(join("I called her.", "Back after lunch.").before, "I called her")
-        // A word that cannot end one is not given back, whatever opens after it.
         XCTAssertEqual(join("Open the file and look at the.", "She said so.").before, "Open the file and look at the")
-        // A trailed-off end before a pronoun is a real end.
         let trailed = Draft.Seams.join(before: "I called her", incoming: "She never answered.", pause: true,
                                        trailedOff: true, isOrdinary: ordinary)
         XCTAssertEqual(trailed.before, "I called her.")
@@ -101,8 +92,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(Draft.cased("Then it works", after: Array("and"), isOrdinary: ordinary), "then it works")
     }
 
-    // MARK: - Self-corrections
-
     func testCuesTakeBackWhatTheyCorrect() {
         XCTAssertEqual(Draft.SelfCorrection.apply("Schedule the review for Monday, no wait, I mean Tuesday, at 10.").text,
                        "Schedule the review for Tuesday, at 10.")
@@ -122,8 +111,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(Draft.SelfCorrection.withoutFillers("the umbrella and the hum").0, "the umbrella and the hum")
     }
 
-    // MARK: - Pronunciations
-
     func testNamesTheDictionaryLacksAreReadFromTheirPieces() {
         let p = Self.pronouncer
         XCTAssertEqual(p.phones("Supabase"), ["S", "UW", "P", "AH", "B", "EY", "S"])
@@ -134,8 +121,6 @@ final class DictationTests: XCTestCase {
         XCTAssertLessThan(Pronouncer.distance(p.phones("super base"), p.phones("Supabase")), 0.1)
         XCTAssertGreaterThan(Pronouncer.distance(p.phones("vaccine"), p.phones("Vaccone")), 0.2)
     }
-
-    // MARK: - Names
 
     func testNamesComeBackBySound() {
         let m = matcher(names)
@@ -169,9 +154,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(sure.text, "clear cache first", "a word the recognizer was sure of stays")
     }
 
-    /// A span too short to sound like anything is skipped for the entry it
-    /// cannot be compared with, and every later entry still gets its casing
-    /// and alias checks. "mm" and "ooh" are a single sound each.
     func testAShortSpanStillGetsALaterEntrysCasingAndAlias() {
         XCTAssertLessThan(Self.pronouncer.phones("mm").count, 2)
         XCTAssertLessThan(Self.pronouncer.phones("ooh").count, 2)
@@ -188,8 +170,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(m.apply("open ghosty, then (lodestar).").text, "open Ghostty, then (Lodestar).")
     }
 
-    // MARK: - The whole pipeline
-
     func testTheSettlerJoinsAPauseAndPutsNamesBack() {
         var settler = Draft.Settler(matcher: matcher(names), isOrdinary: ordinary)
         let first = settler.land(Heard("Open load star and look at the.", words: [Heard.Word("Open load star and look at the.", start: 0, end: 2)]),
@@ -201,14 +181,10 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(second.text, "function that closes it.")
     }
 
-    // MARK: - Punctuation the live recognizer wrote late
-
     private func said(_ text: String, _ start: Double, _ end: Double) -> Heard {
         Heard(text, words: [Heard.Word(text, start: start, end: end)])
     }
 
-    /// Nemotron writes a sentence's period after the pause, at the head of
-    /// the next phrase. It ends the sentence before; the phrase is words.
     func testAPeriodWrittenLateEndsTheSentenceBefore() {
         var settler = Draft.Settler(isOrdinary: ordinary)
         let landing = settler.land(said(". Hi Maria, the receipt is attached.", 21, 24), after: "Check it with a keyboard")
@@ -216,8 +192,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(landing.text, "Hi Maria, the receipt is attached.")
     }
 
-    /// A late comma is the text before's too, and the word after it keeps
-    /// its lower case.
     func testACommaWrittenLateGoesOnTheTextBefore() {
         var settler = Draft.Settler(isOrdinary: ordinary)
         let landing = settler.land(said(", and then we ship it", 5, 7), after: "We fix the seams")
@@ -225,8 +199,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(landing.text, "and then we ship it")
     }
 
-    /// The late period is judged like any other at a pause: after a word a
-    /// sentence cannot end on, it goes, and the next word is lowered.
     func testALatePeriodAfterAWordThatCannotEndASentenceGoes() {
         var settler = Draft.Settler(isOrdinary: ordinary)
         let landing = settler.land(said(". Function that closes it.", 4, 6), after: "Open the file and look at the")
@@ -234,8 +206,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(landing.text, "function that closes it.")
     }
 
-    /// A phrase that is nothing but the late period: the sentence before
-    /// gets it, and nothing lands.
     func testAPhraseThatIsOnlyALatePeriodEndsTheSentenceBefore() {
         var settler = Draft.Settler(isOrdinary: ordinary)
         let landing = settler.land(said(".", 9, 9.1), after: "There are a lot of issues with it")
@@ -243,7 +213,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(landing.text, "")
     }
 
-    /// Already ended, or nothing before: no second mark, and none at the start.
     func testALatePeriodIsNotWrittenTwiceOrAtTheStart() {
         var settler = Draft.Settler(isOrdinary: ordinary)
         XCTAssertEqual(settler.land(said(". Then we ship.", 3, 4), after: "We fix it.").before, .unchanged)
@@ -253,10 +222,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(first.text, "Then we ship.")
     }
 
-    // MARK: - Hearing across a seam
-
-    /// The ear heard the words before the run too: its mark at the seam and
-    /// its words for the run come apart where the run begins.
     func testAHearingAcrossASeamSplitsWhereTheRunBegins() {
         let split = Draft.Seams.split(heard: "of the radii, it holds the shape.", before: "We want a variance in the radii.",
                                       run: "it holds the shape")
@@ -269,31 +234,23 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(open, .init(mark: "", run: "function of its height"))
     }
 
-    /// A last word before the run that the ear heard otherwise stays the
-    /// context's: it is not put back at the head of the run.
     func testAMisheardLastWordStaysBeforeTheSeam() {
         let split = Draft.Seams.split(heard: "issues with id. The good news is quick.", before: "There are a lot of issues with it",
                                       run: "the good news is quick")
         XCTAssertEqual(split, .init(mark: ".", run: "The good news is quick."))
     }
 
-    /// Too little of the context heard, or none of the run: not split.
     func testAHearingThatCannotBeLinedUpIsNotSplit() {
         XCTAssertNil(Draft.Seams.split(heard: "it holds the shape.", before: "We want a variance in the radii", run: "it holds the shape"))
         XCTAssertNil(Draft.Seams.split(heard: "in the radii.", before: "We want a variance in the radii", run: "it holds the shape"))
     }
 
-    // MARK: - The end of a take
-
-    /// A take the voice ended lands with its last sentence ended.
     func testATakeTheVoiceEndedLandsWithAPeriod() {
         XCTAssertEqual(Draft.ended("This is worse to interact with", endedBySpeech: true), "This is worse to interact with.")
         XCTAssertEqual(Draft.ended("Bump it to 0.39.6", endedBySpeech: true), "Bump it to 0.39.6.")
         XCTAssertEqual(Draft.ended("Ship it  ", endedBySpeech: true), "Ship it.  ", "before any trailing space")
     }
 
-    /// Punctuation, a bracket or a quote at the end, the hand's last word,
-    /// or no text: as it stands.
     func testATakeThatEndsOtherwiseLandsAsItStands() {
         XCTAssertEqual(Draft.ended("Does that make sense?", endedBySpeech: true), "Does that make sense?")
         XCTAssertEqual(Draft.ended("Ship it.", endedBySpeech: true), "Ship it.")
@@ -303,10 +260,6 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(Draft.ended("", endedBySpeech: true), "")
     }
 
-    // MARK: - The ear's sentence ends
-
-    /// The ear heard the run whole; where it ends a sentence the live
-    /// recognizer did not, its period stands.
     func testTheEarsSentenceEndStands() {
         let settler = Draft.Settler(isOrdinary: ordinary)
         XCTAssertEqual(settler.resettled(Heard("There are a lot of issues with it."), landed: "There are a lot of issues with it",
@@ -314,8 +267,6 @@ final class DictationTests: XCTestCase {
                        "There are a lot of issues with it.")
     }
 
-    /// Where the live words ended a sentence and the ear wrote no end, the
-    /// period is kept: a hearing never takes one away.
     func testAHearingNeverTakesAPeriodAway() {
         let settler = Draft.Settler(isOrdinary: ordinary)
         XCTAssertEqual(settler.resettled(Heard("Ship it today"), landed: "Ship it today.", after: "", context: []),
@@ -331,8 +282,6 @@ final class DictationTests: XCTestCase {
     }
 }
 
-/// Names in code: found in the repository from how they are said, and
-/// restyled by one key when they do not exist yet.
 final class CodeNamesTests: XCTestCase {
     private let isWord: (String) -> Bool = { CommonWords.isCommon($0) }
     private func index(_ names: [String]) -> CodeNames.Index {
@@ -382,8 +331,6 @@ final class CodeNamesTests: XCTestCase {
     }
 }
 
-/// `cr` and a style in the draft's editor (vim-abolish's coerce): the
-/// name under the cursor or the selection, one undo step.
 final class RestyleKeyTests: XCTestCase {
     private func keys(_ vim: inout Vim, _ buffer: inout Draft.Buffer, _ text: String) -> [Vim.Effect] {
         var effects: [Vim.Effect] = []
@@ -424,7 +371,6 @@ final class RestyleKeyTests: XCTestCase {
     }
 }
 
-/// The dictation journal: one line a dictation, kept only as long as asked.
 final class DictationJournalTests: XCTestCase {
     private func folder() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("journal-\(UUID().uuidString)", isDirectory: true)

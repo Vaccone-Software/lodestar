@@ -3,8 +3,6 @@ import XCTest
 @testable import LodestarCore
 
 final class UpdaterResilienceTests: XCTestCase {
-    /// Just launched, no key yet, a hand on the trackpad a minute ago: not
-    /// quiet. Away for two hours: quiet, whatever the process knows.
     func testTheSystemIdleClockCountsTheHandTheTapDoesNotSee() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let never = Date.distantPast
@@ -44,8 +42,6 @@ final class UpdaterResilienceTests: XCTestCase {
         XCTAssertFalse(Updater.isInstalled(bundlePath: "/private/var/folders/x/AppTranslocation/y/d/lodestar.app", home: home))
     }
 
-    /// The newest entry without a zip no longer stops updates: the one
-    /// before it is offered.
     func testANewestReleaseWithoutAZipFallsThroughToTheOneBefore() throws {
         let feed = """
         [{"tag_name": "v0.40.0-rc1", "draft": false, "assets": [{"name": "lodestar-0.40.0.zip", "browser_download_url": "u1"}]},
@@ -57,11 +53,7 @@ final class UpdaterResilienceTests: XCTestCase {
     }
 }
 
-/// The retry wait and the markers, now through Stoic.
 final class UpdaterStoicTests: XCTestCase {
-    /// The schedule keeps its shape — a quarter of an hour, then an hour,
-    /// then nothing — and the jitter only ever shortens a wait, by at most
-    /// half, so no Mac waits longer than before and a fleet spreads out.
     func testTheRetryDelayIsJitteredWithinTheScheduleShape() {
         var firsts: Set<Duration> = []
         for seed in UInt64(0)..<40 {
@@ -82,7 +74,7 @@ final class UpdaterStoicTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("updater-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let marker = directory.appendingPathComponent("refused")   // the directory does not exist yet
+        let marker = directory.appendingPathComponent("refused")
         try Updater.writeMarker("v0.40.1", to: marker)
         XCTAssertEqual(try Data(contentsOf: marker), Data("v0.40.1".utf8), "no envelope: scripts read these with cat")
         try Updater.writeMarker("v0.40.2", to: marker)
@@ -92,7 +84,6 @@ final class UpdaterStoicTests: XCTestCase {
     }
 
     func testAMarkerThatCannotBeWrittenSaysSo() {
-        // A file where the directory should be.
         let blocker = FileManager.default.temporaryDirectory.appendingPathComponent("blocker-\(UUID().uuidString)")
         FileManager.default.createFile(atPath: blocker.path, contents: Data())
         defer { try? FileManager.default.removeItem(at: blocker) }

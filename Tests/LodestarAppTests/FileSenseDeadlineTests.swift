@@ -3,25 +3,15 @@ import StoicTesting
 import XCTest
 @testable import lodestar
 
-/// How a read of a file is waited for, apart from what is read: given its
-/// seconds, abandoned at them and counted, refused at once under a label that
-/// has no place left, and let go of when it comes back late. The clock is the
-/// test's own, so a read overruns when the test moves it and never because a
-/// machine was slow, and a refusal is told from a wait by the clock not
-/// having moved.
 final class FileSenseDeadlineTests: XCTestCase {
     private let clock = TestClock()
     private let events = RecordingInstrumentation()
 
     override func setUp() {
         setOverride(\FileSense.Type.clock, to: clock.erased)
-        // A read still stuck outlives its test; its place under the label goes
-        // when it comes back, which is what the tests open.
         addTeardownBlock { [clock] in await clock.advance(by: .seconds(1_000_000)) }
     }
 
-    /// A read that blocks its thread until the test lets it through, and says
-    /// when it began and when it was through.
     private final class Stuck: @unchecked Sendable {
         private let lock = NSLock()
         private let gate = DispatchSemaphore(value: 0)
@@ -38,8 +28,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         func release() { for _ in 0..<8 { gate.signal() } }
     }
 
-    /// A call of the synchronous API from a thread of its own, as a queue of
-    /// the store makes it, with the recording sink as the context it is made in.
     private func read(seconds: Double = 2, label: String, limit: Int = 2,
                       _ work: @escaping @Sendable () -> Int?) async -> Int? {
         let events = events
@@ -53,8 +41,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         }
     }
 
-    /// Real time for what threads and tasks do after the clock moved. A
-    /// hang guard: a condition that does not come fails the test.
     private func eventually(_ condition: @Sendable () -> Bool) async -> Bool {
         for _ in 0..<2000 {
             if condition() { return true }
@@ -64,8 +50,6 @@ final class FileSenseDeadlineTests: XCTestCase {
     }
 
     private func abandoned(_ label: String) -> Int { AbandonedWork.current.filter { $0.label == label }.count }
-
-    // MARK: A read that overruns
 
     func testAReadThatReturnsInTimeIsItsAnswerAndLeavesNothingWaiting() async {
         let answer = await read(label: "test.quick") { 5 }
@@ -88,8 +72,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertTrue(events.names.contains("abandoned.started"), "and the context the caller made the call in was told")
     }
 
-    // MARK: A label with no place left
-
     func testWhenEveryPlaceUnderALabelHoldsAReadThatNeverCameBackTheNextReadIsRefusedAtOnce() async {
         let stuck = Stuck()
         defer { stuck.release() }
@@ -104,11 +86,10 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertNil(secondAnswer)
         XCTAssertEqual(abandoned("test.wedged"), 2)
 
-        // An hour, and the clock is not moved: only a refusal comes back.
         let ran = LockedCount()
         let third = Task { await read(seconds: 3600, label: "test.wedged") { ran.add(); return 1 } }
         let refused = await eventually { events.names.contains("abandoned.wedged") }
-        if !refused { await clock.advance(by: .seconds(10_000)) }   // so a failure is not a hang
+        if !refused { await clock.advance(by: .seconds(10_000)) }
         XCTAssertTrue(refused, "refused at once, without waiting for a place or for its hour")
         let thirdAnswer = await third.value
         XCTAssertNil(thirdAnswer, "the caller has the answer of a read that overran")
@@ -116,8 +97,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertEqual(clock.sleeperCount, 0, "and no deadline was started for it")
     }
 
-    /// Only the label that is wedged refuses: what is read under another is
-    /// read as before.
     func testAWedgedLabelDoesNotRefuseAnother() async {
         let stuck = Stuck()
         defer { stuck.release() }
@@ -128,8 +107,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         let elsewhere = await read(label: "test.not-wedged", limit: 1) { 3 }
         XCTAssertEqual(elsewhere, 3)
     }
-
-    // MARK: A read that comes back late
 
     func testAStuckReadThatLaterReturnsFreesItsPlaceUnderTheLabel() async {
         let stuck = Stuck()
@@ -150,8 +127,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertEqual(again, 9, "and the next read has its place")
         XCTAssertEqual(stuck.finished, 1)
     }
-
-    // MARK: Reads that await
 
     func testAnAwaitedReadThatNeverReturnsIsAbandonedAndOneThatLooksIsCancelledAtTheDeadline() async {
         let gate = FileGate()
@@ -189,9 +164,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertTrue(sawCancel, "the read that looks was cancelled at the deadline and let its place go")
     }
 
-    /// QuickLook answers by callback, and what its cancel does is not
-    /// promised: the read is answered when the task is cancelled, and a
-    /// callback that comes after is ignored.
     func testACallbackThatNeverComesIsGivenUpOnWhenTheTaskIsCancelled() async {
         let late = LateCallback()
         let cancels = LockedCount()
@@ -205,12 +177,12 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertTrue(started)
         waiting.cancel()
         let returned = await eventually { answered.count == 1 }
-        if !returned { late.call(nil) }   // so a failure is not a hang
+        if !returned { late.call(nil) }
         XCTAssertTrue(returned, "answered when cancelled, with the callback still to come")
         let answer = await waiting.value
         XCTAssertNil(answer)
         XCTAssertEqual(cancels.count, 1, "the request was cancelled with its maker")
-        late.call(5)   // too late: nothing is resumed twice
+        late.call(5)
     }
 
     func testACallbackThatComesIsTheAnswerAndACancellationAfterItChangesNothing() async {
@@ -239,11 +211,6 @@ final class FileSenseDeadlineTests: XCTestCase {
         func call(_ value: Int?) { lock.withLock { answer }?(value) }
     }
 
-    /// The callers are not async, and one is the main thread (the paste's
-    /// check of where a file is now): the read is asked of a task and waited
-    /// for. A task that is never given a thread of the pool must not hold its
-    /// caller for ever, so on the real clock the caller's wait has an end of
-    /// its own, a little past the read's deadline.
     func testACallerIsNotHeldPastItsDeadlineWhenThePoolNeverStartsTheRead() {
         setOverride(\FileSense.Type.clock, to: nil)
         setOverride(\FileSense.Type.backstop, to: 0.1)

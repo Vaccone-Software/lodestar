@@ -2,8 +2,6 @@ import XCTest
 @testable import LodestarCore
 
 final class DraftTests: XCTestCase {
-    // MARK: - The buffer
-
     func testTypedCharactersLandAtTheCursor() {
         var buffer = Draft.Buffer()
         buffer.type("hello")
@@ -52,8 +50,6 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(buffer.ghost, "")
     }
 
-    // MARK: - The grain rule
-
     func testBackspaceAfterSpeechTakesAWordAndKeepsTakingWords() {
         var buffer = Draft.Buffer()
         buffer.settle("one two three")
@@ -92,8 +88,6 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(buffer.text, "")
     }
 
-    // MARK: - Moving
-
     func testLineMovesKeepTheColumn() {
         var buffer = Draft.Buffer(text: "abcdef\nxy\nlonger line", cursor: 4)
         buffer.moveDown()
@@ -119,8 +113,6 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(buffer.cursor, 6)
     }
 
-    // MARK: - Ending
-
     func testEndingIsLive() {
         XCTAssertEqual(Draft.ending(hasDestination: false, destinationIsOrigin: false, pulledFromOrigin: true), .clipboard)
         XCTAssertEqual(Draft.ending(hasDestination: true, destinationIsOrigin: true, pulledFromOrigin: true), .replace)
@@ -137,8 +129,6 @@ final class DraftTests: XCTestCase {
         buffer.backspace()
         XCTAssertEqual(buffer.text, "hello wrld", "one character, not a word chunk, after the cursor moved")
     }
-
-    // MARK: - Capitalization
 
     func testSpokenCapitalIsLoweredMidSentence() {
         var buffer = Draft.Buffer()
@@ -178,8 +168,6 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(buffer.text, "hi there")
     }
 
-    // MARK: Joins
-
     private func join(_ existing: String, _ incoming: String) -> String {
         existing + Draft.separator(after: Array(existing), before: incoming) + incoming
     }
@@ -217,5 +205,4 @@ final class DraftTests: XCTestCase {
         buffer.type("and", joining: true)
         XCTAssertEqual(buffer.text, "She said \"go\" and")
     }
-
 }

@@ -60,8 +60,6 @@ from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Where a lane's files are: <lane>.status is "ok|failed|not run <TAB> seconds
-# <TAB> note"; <lane>.results.tsv is "name <TAB> pass|fail|not run <TAB> note".
 LANES = ("tsan", "coverage", "live")
 
 
@@ -75,8 +73,6 @@ def results_parser():
 
 
 # ------------------------------------------------------------------ races ----
-# TSan prints a Swift frame as "#1 closure #1 in Foo.bar() Foo.swift:12 (Module:arm64+0x1f)":
-# the file by its name alone, not its path.
 FRAME = re.compile(r"^\s*#\d+ (?P<fn>.*?) (?P<file>[^\s()]+\.swift)(?::(?P<line>\d+))? \(")
 FRAME_ANY = re.compile(r"^\s*#\d+ (?P<fn>\S.*?)(?: \(| \S+:\d+|$)")
 
@@ -198,8 +194,6 @@ def tests(paths):
 
 
 # --------------------------------------------------------------- coverage ----
-# The risky code the review names. A file is in an area by its name; the two
-# function patterns catch the rest: a deletion or a migration in any file.
 AREAS = OrderedDict([
     ("taps", dict(files=r"(Tap|KeyboardListener|WheelListener|HotkeyEngine|HealthMonitor|MouseScroll)\w*\.swift$",
                   functions=None)),
@@ -249,9 +243,6 @@ def coverage(export_path, root):
     print(f"Coverage of Sources/ by the whole suite: {covered} of {total} lines, {percent(covered, total).strip()}"
           f" in {len(files)} files. A report, not a gate.\n")
 
-    # Never called: the functions with a count of zero, by file. Closures,
-    # default arguments and nested helpers are left out; a named function is
-    # what a person can write a test for.
     uncalled = OrderedDict()
     for fn in data.get("functions", []):
         if fn["count"] != 0 or not fn.get("filenames"):
@@ -286,8 +277,6 @@ def coverage(export_path, root):
         print(f"{area:<16}{'(' + str(len(members)) + ' files)':<46}{total_a:>6}{total_a - cov_a:>10}{percent(cov_a, total_a):>9}")
         for name, f in sorted(members, key=lambda m: m[1]["covered"] - m[1]["lines"]):
             print(f"{'':<16}{name:<46}{f['lines']:>6}{f['lines'] - f['covered']:>10}{percent(f['covered'], f['lines']):>9}")
-        # Functions never called: any in these files, and (for deletions and
-        # migrations) any file's functions named for the area.
         hits = [(name, shown) for name, _ in members for shown in uncalled_in(name)]
         if rule["functions"]:
             seen = {name for name, _ in members}
@@ -419,7 +408,6 @@ def summary(reports, today):
                     guard.append(f"  failing since {since}: {lane}: {name}: fix or delete")
             elif verdict == "not run" and lane == "live":
                 why.setdefault(note, []).append(name.split("/")[0].split(".")[0])
-        # Tests that could not run, a line to each reason.
         for note, names in why.items():
             shown = ", ".join(sorted(set(names))[:3]) + (" and more" if len(set(names)) > 3 else "")
             lines.append(f"            not run, {len(names)}: {note[:90]} ({shown})")

@@ -4,9 +4,6 @@ import Stoic
 import StoicTesting
 @testable import lodestar
 
-/// The held key: up when secure input is stuck, a click brings the holder
-/// forward, nothing the hand does takes it down, and when secure input
-/// ends the key is lit and the row leaves once that has been read.
 final class SecureInputControllerTests: XCTestCase {
     let brave = SecureInputNotice.Holder(pid: 2154, name: "Brave Browser", bundleID: "com.brave.Browser")
     let ghostty = SecureInputNotice.Holder(pid: 1377, name: "Ghostty", bundleID: "com.mitchellh.ghostty")
@@ -23,8 +20,6 @@ final class SecureInputControllerTests: XCTestCase {
         controller.hide = { keysBack in keysBack ? notice.keysBack() : notice.hide() }
 
         controller.tick()
-        // Brave turns it on in front, then Ghostty comes forward and the
-        // session names Ghostty, as macOS does.
         sample = .init(on: true, holder: brave, frontPID: brave.pid, screenLocked: false)
         controller.tick()
         sample = .init(on: true, holder: ghostty, frontPID: ghostty.pid, screenLocked: false)

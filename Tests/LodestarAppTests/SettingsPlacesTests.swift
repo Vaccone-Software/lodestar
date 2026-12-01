@@ -3,9 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The window's grammar: the overview first, a digit opens a place from
-/// anywhere, escape steps back one level, letters belong to rows, and a
-/// destructive verb asks for its letter twice.
 final class SettingsPlacesTests: XCTestCase {
     private func controller() -> SettingsController {
         let controller = SettingsController.preview(-1)
@@ -29,7 +26,6 @@ final class SettingsPlacesTests: XCTestCase {
         let settings = controller()
         settings.pressForTesting("1")
         let write = SettingsModel.catalog(config: Config(), machine: .init())[1]
-        // Names and terms, a page behind Write
         settings.pressForTesting(SettingsModel.labelAlphabet[write.rows.firstIndex { $0.path == "draft.words" }!])
         XCTAssertEqual(settings.pageForTesting, SettingsModel.wordsPage)
         settings.pressForTesting("escape")
@@ -42,7 +38,6 @@ final class SettingsPlacesTests: XCTestCase {
 
     func testWordsReturnsToWhicheverPlaceOpenedIt() {
         let settings = controller()
-        // The row's letter is its place in the list, so it is looked up.
         let speak = SettingsModel.catalog(config: Config(), machine: .init())[4]
         let words = SettingsModel.labelAlphabet[speak.rows.firstIndex { $0.path == "draft.words" }!]
         settings.pressForTesting("4")
@@ -57,8 +52,6 @@ final class SettingsPlacesTests: XCTestCase {
         let settings = controller()
         var performed: [String] = []
         settings.perform = { performed.append($0) }
-        // The row's letter is its place in the list, so it is looked up,
-        // never assumed: a row added above it moves it.
         let wellbeing = SettingsModel.catalog(config: Config(), machine: .init())[8]
         let delete = SettingsModel.labelAlphabet[wellbeing.rows.firstIndex { $0.title == "Delete the logbook" }!]
         settings.pressForTesting("8")
@@ -95,8 +88,6 @@ final class SettingsPlacesTests: XCTestCase {
 
     func testALandingOnAFieldStillClearsAtTheNextKey() {
         let settings = controller()
-        // Speak's Microphone is a choice; a number or text row takes the
-        // keys into its field, which is where the border used to stick.
         settings.landForTesting(place: 5, row: 2)
         XCTAssertEqual(settings.landingForTesting, 2)
         settings.keyForTesting("1")

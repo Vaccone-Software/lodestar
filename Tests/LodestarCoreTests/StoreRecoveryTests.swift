@@ -2,10 +2,6 @@ import Foundation
 import XCTest
 @testable import LodestarCore
 
-/// A view file that will not decode (a bug, a schema change, a version
-/// from before) is set aside beside itself and the view is rebuilt from
-/// the ring, never written over with whatever the ring still holds and
-/// never silently dropped.
 final class ObservationRecoveryTests: XCTestCase {
     private var directory: URL!
     private var file: URL { directory.appendingPathComponent("observations.json") }
@@ -24,7 +20,6 @@ final class ObservationRecoveryTests: XCTestCase {
 
     private let start = Date(timeIntervalSince1970: 1_790_000_000)
 
-    /// A store that has recorded two chains and saved both the ring and the view.
     private func recorded() -> Observations {
         let first = store()
         first.chainCompleted(["s"], gaps: [0.3], peeked: false, at: start)

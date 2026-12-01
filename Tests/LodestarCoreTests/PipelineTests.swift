@@ -1,19 +1,8 @@
 import XCTest
 @testable import LodestarCore
 
-/// The whole pipeline, end to end: a month of synthetic life recorded
-/// through the real store, flushed to real files, read back, and fed to
-/// every model. This is the test that catches the seams the unit tests
-/// cannot — an event the log writes but the view ignores, a model that
-/// chokes on the shape real accumulation produces.
 final class PipelineTests: XCTestCase {
     private var directory: URL!
-    /// Four weeks ago, relative to the wall clock: load() compacts the ring
-    /// by age against *now*, so a fixture pinned to an absolute date would
-    /// silently age out one day and starve every event-fed model — which is
-    /// exactly what it did the first time this test ran. Whole seconds,
-    /// because the view file and the event log serialize dates on different
-    /// epochs and a fractional second rounds differently on each.
     private let start = Date(timeIntervalSince1970:
         (Date().timeIntervalSince1970 - 28 * 86_400).rounded())
 
@@ -48,9 +37,6 @@ final class PipelineTests: XCTestCase {
             log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         var noise = Noise()
 
-        // Four weeks. Ghostty is owned; "b d" is being learned; FaceTime
-        // is searched daily and has no address; github.com always lands
-        // in work; ghostty and brave form a loop.
         var use = 0
         for week in 0..<4 {
             for day in 0..<7 {
@@ -59,11 +45,9 @@ final class PipelineTests: XCTestCase {
                 for i in 0..<8 {
                     let at = base.addingTimeInterval(Double(i) * 3000)
                     use += 1
-                    // Owned: tight and fast, an occasional lapse.
                     store.chainCompleted(["g"], gaps:
                         [exp(log(use % 19 == 0 ? 2.0 : 0.12) + noise.normal(sd: 0.15))],
                         peeked: false, at: at)
-                    // Learning: an exponential curve bending down.
                     let learning = exp(log(0.35) + 1.0 * exp(-0.15 * Double(use))
                         + noise.normal(sd: 0.12))
                     store.chainCompleted(["b", "d"], gaps:
@@ -91,7 +75,6 @@ final class PipelineTests: XCTestCase {
                           at: start.addingTimeInterval(2_419_000))
         store.flush()
 
-        // Read it all back through the files, as the CLI would.
         let reloaded = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
             log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         reloaded.load()
@@ -103,7 +86,6 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(Observations.rebuild(from: events), o,
                        "and the log still replays to the same view")
 
-        // Every model stands up on this data.
         let latency = LatencyModel.fit(samples: LatencyModel.samples(from: events))
         XCTAssertNotNil(latency)
         XCTAssertGreaterThan(latency?.chainSeconds(["b", "d"]) ?? 0,
@@ -129,7 +111,6 @@ final class PipelineTests: XCTestCase {
             at: start.addingTimeInterval(4 * 604_800))
         XCTAssertNotNil(activation)
 
-        // And the advisor reads the world correctly: FaceTime deserves F.
         let context = Advisor.Context(
             observations: o, events: events,
             leaves: [.init(chain: ["g"], label: "Ghostty", value: "Ghostty"),

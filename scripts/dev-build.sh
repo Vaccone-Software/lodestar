@@ -1,31 +1,6 @@
 #!/bin/bash
-# The development build, run as your Lodestar: a Developer ID–signed app
-# put in /Applications/lodestar.app, where the installed release lives and
-# the login agent points, so it keeps the Accessibility grant (the grant
-# follows the signature). The release app is set aside at
-# dist/lodestar-release.app, and put back on stop.
-#
-# The agent is unloaded while the bundle is swapped: its stub uninstalls
-# Lodestar when it finds no binary, and a swap leaves none for a moment.
-# The development build carries the version in Version.swift, so the
-# updater leaves it alone until a newer release ships — and then replaces
-# it with that release, which is the right ending anyway.
-#
-# Stop never puts back a release older than the development build's work.
-# That build may have written what an older one cannot read (0.52's cards
-# of files, which 0.51 sets aside with the whole history), so stop puts
-# back the copy set aside only when it holds the development build's
-# commit, or failing that carries a newer version. Otherwise it installs
-# the newest published release that does, checked for Lodestar's
-# signature and notarization, and failing both it refuses.
-#
-#   ./scripts/dev-build.sh start          build and run the development build
-#   ./scripts/dev-build.sh stop           put a release back
-#   ./scripts/dev-build.sh stop --older   put back the copy set aside, older or not
-#   ./scripts/dev-build.sh status         which build is running
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# The paths and services are the real ones; the tests point them elsewhere.
 AGENT="${DEV_BUILD_AGENT:-$HOME/Library/LaunchAgents/com.vaccone.lodestar.plist}"
 INSTALLED="${DEV_BUILD_INSTALLED:-/Applications/lodestar.app}"
 BUILT=dist/lodestar.app
@@ -38,20 +13,12 @@ TEAM=2PZMN57974
 IDENTITY="Developer ID Application: Vaccone Software Company ($TEAM)"
 
 running() { pgrep -fl "MacOS/lodestar$" | head -1 || true; }
-# The agent must point at /Applications; a start before any install, or
-# an agent left pointing at the repo, is corrected the way the app would
-# correct it on launch.
 agent_target() { /usr/libexec/PlistBuddy -c "Print :ProgramArguments:4" "$AGENT" 2>/dev/null || true; }
 version_of() { plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist"; }
-# make-app.sh stamps a development build, and its commit when the tree
-# it was built from was clean.
 is_development() { [ "$(plutil -extract LodestarDevelopment raw "$1/Contents/Info.plist" 2>/dev/null)" = true ]; }
 commit_of() { plutil -extract LodestarCommit raw "$1/Contents/Info.plist" 2>/dev/null || true; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
 
-# Whether release $1 (built from commit $2, when known) holds everything
-# the development build does: its commit has the build's in its history,
-# or, when either commit is unknown here, its version is newer.
 holds_development() {
     local version=$1 commit=${2:-}
     if [ -n "$DEV_COMMIT" ] && [[ "$commit" =~ ^[0-9a-f]{40}$ ]] \
@@ -63,9 +30,6 @@ holds_development() {
     fi
 }
 
-# The published releases, newest version first, as "version commit".
-# GitHub lists no drafts to a caller without a token; a draft is skipped
-# all the same.
 published_releases() {
     local list i tag
     list=$(mktemp)
@@ -78,7 +42,6 @@ published_releases() {
     rm -f "$list"
 }
 
-# Swap $1 in as the installed app, the agent unloaded around it.
 install_app() {
     launchctl unload "$AGENT" 2>/dev/null || true
     rm -rf "$INSTALLED"
@@ -87,9 +50,6 @@ install_app() {
     sleep "$SETTLE"
 }
 
-# Download release $1 and install it, when it is Lodestar's own: the
-# version it says, no development stamp, a valid signature by this team,
-# and Gatekeeper's acceptance (it is notarized).
 install_published() {
     local version=$1 work app
     work=$(mktemp -d)
@@ -105,9 +65,7 @@ install_published() {
     [ "$(version_of "$app")" = "$version" ] || { echo "✕ release $version's app says it is $(version_of "$app")"; return 1; }
     ! is_development "$app" || { echo "✕ release $version's app is a development build"; return 1; }
     codesign --verify --strict "$app" 2>/dev/null || { echo "✕ release $version's signature does not verify"; return 1; }
-    # Read it all before comparing: grep -q leaves at its match, codesign
-    # dies writing the lines after it, and under pipefail a release that is
-    # Lodestar's reads as not (15 of 40 runs of v0.54.15).
+    # grep -q exits at its match, codesign dies on SIGPIPE, and under pipefail a match reads as a failure.
     local team
     team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
     [ "$team" = "$TEAM" ] || { echo "✕ release $version is not signed by Lodestar's team"; return 1; }
@@ -117,15 +75,10 @@ install_published() {
 
 case "${1:-status}" in
 start)
-    # Build first, while the installed app keeps running.
     swift build -c release
     LODESTAR_DEVELOPMENT=1 LODESTAR_SIGN_IDENTITY="$IDENTITY" ./scripts/make-app.sh
-    # Nothing is written into the bundle after it is signed: a changed seal
-    # would cost the Accessibility grant.
     codesign --verify --strict "$BUILT"
     launchctl unload "$AGENT" 2>/dev/null || true
-    # A release in place is the one to set aside, newer than any copy kept
-    # before it: the updater may have put it over the last development build.
     if [ -d "$INSTALLED" ] && ! is_development "$INSTALLED"; then
         rm -rf "$RELEASE"
         ditto "$INSTALLED" "$RELEASE"
@@ -135,8 +88,6 @@ start)
     ditto "$BUILT" "$INSTALLED"
     codesign --verify --strict "$INSTALLED" && echo "signature verified"
     if [ "$(agent_target)" != "$INSTALLED/Contents/MacOS/lodestar" ]; then
-        # The app rewrites the agent to where it runs from and hands itself
-        # to launchd; opening it once is the install.
         open "$INSTALLED"
     else
         launchctl load "$AGENT"
@@ -148,7 +99,6 @@ stop)
     OLDER=
     [ "${2:-}" = --older ] && OLDER=1
     if [ -d "$INSTALLED" ] && ! is_development "$INSTALLED"; then
-        # The updater has put a release over the development build already.
         echo "release $(version_of "$INSTALLED") is installed already"
         if [ -d "$RELEASE" ] && ! newer "$(version_of "$RELEASE")" "$(version_of "$INSTALLED")"; then
             echo "removed the copy set aside ($(version_of "$RELEASE")): the release in place supersedes it"

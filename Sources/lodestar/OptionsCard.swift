@@ -1,65 +1,35 @@
 import AppKit
 import LodestarCore
 
-/// The ⌘K card: a small glass panel floating beside a bar — the searcher's
-/// graph card, the web bar's quick-link card, and whatever comes next.
-/// Appearing next to the list — not replacing it — is what says "you are
-/// somewhere else now." Display-only: the bar's panel stays key and feeds
-/// keys in. Rows are the clipboard menu's rows — icon, name, then the key
-/// that fires them — and a chain is drawn as keycaps, because a chain is
-/// keys, while a name is drawn as the word it is.
 final class OptionsCard {
     struct Item {
         let keycap: String
         let title: String
-        /// Recognised before it is read, as in the clipboard's menu.
         let symbol: Glyph
-        /// Drawn in red, for the same reason the clipboard's Delete is.
         var isDestructive = false
-        /// The chain a remove targets, drawn as keycaps beside the key.
         var chain: [String] = []
-        /// A word that qualifies the row — the browser a profile belongs to.
-        /// Shown, not pressed: a quiet key, in its own case.
         var detail: String?
     }
 
-    /// A list of keyed rows: a row's actions, or the values of one field.
     struct Menu {
-        /// Names what the list is for. A row's actions need no header — the
-        /// lit row beside the card already says whose they are — but a list
-        /// of values for a field has to say which field.
         var header: String?
         var items: [Item] = []
-        /// Something was asked for and denied. Wears a ✕.
         var error: String?
-        /// Nothing was asked for; this is what the card would need. Quiet,
-        /// and never a ✕ — pressing a key is not a mistake.
         var note: String?
         var footer: String?
     }
 
-    /// Something being typed into the card. One layout for both, because
-    /// the shape is the same question — here is what you have so far, here
-    /// is what ⏎ would do with it.
     struct Typing {
         enum Body {
-            /// A graph chain: keys, drawn as keycaps.
             case keys([String])
-            /// A link's name: a word, drawn as a word.
             case text(String, placeholder: String)
         }
 
         let header: String
         let body: Body
-        /// What ⏎ commits, or why it can't.
         let verdict: String
         var problem = false
-        /// A setting this card carries, drawn as a row like any other keyed
-        /// row: its label, its current value, and the key that changes it.
-        /// A footer hint would say the same words, but nothing about them
-        /// would look like a control.
         var control: Item?
-        /// A quieter line — where the destination opens, and why there.
         var detail: String?
         let footer: String
     }
@@ -69,13 +39,8 @@ final class OptionsCard {
         case typing(Typing)
     }
 
-    /// Where the card unfurls from.
     enum Anchor {
-        /// Beside a bar, top-aligned with the row it belongs to.
         case row(NSRect, panel: NSRect)
-        /// Beside another card, top edges level — one column further out,
-        /// the way the clipboard's pin menu unfurls, and away from the bar
-        /// so it never lands back on top of it.
         case card(NSRect, panel: NSRect)
     }
 
@@ -84,21 +49,16 @@ final class OptionsCard {
     private var content: NSView?
 
     init() {
-        // Fed by the bar's keys, never the mouse: the drawn shadow, gated
-        // shut.
         SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius, takesPointer: false)
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
-    /// The card's frame on screen, so a second card can unfurl beside it.
     var frame: NSRect { panel.paneFrame }
 
-    /// The surface the card draws in, for the tests.
     var surface: NSView { root }
 
     var isVisible: Bool { panel.isVisible }
 
-    /// Show `content` at `anchor`, sized to itself.
     func present(_ content: Content, anchor: Anchor) {
         build(content)
         root.layoutSubtreeIfNeeded()
@@ -111,8 +71,6 @@ final class OptionsCard {
         panel.orderOut(nil)
     }
 
-    /// Beside its anchor, never off screen. Flips to the other side when the
-    /// screen runs out, and clamps vertically rather than hanging off.
     private static func place(_ size: NSSize, anchor: Anchor) -> NSRect {
         let visible = ActivePolicy.presentationFrame
         var x: CGFloat
@@ -125,8 +83,6 @@ final class OptionsCard {
             }
             topY = row.maxY
         case .card(let card, let panelFrame):
-            // Outward from the bar, so a cascade walks away from it rather
-            // than back across it.
             let rightward = card.midX >= panelFrame.midX
             x = rightward ? card.maxX + Grid.part : card.minX - size.width - Grid.part
             if rightward, x + size.width > visible.maxX - Grid.close {
@@ -141,8 +97,6 @@ final class OptionsCard {
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    // MARK: - Construction
-
     private func build(_ content: Content) {
         self.content?.removeFromSuperview()
 
@@ -152,8 +106,6 @@ final class OptionsCard {
         stack.spacing = Grid.close
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        /// What is not a line (a header, a note, a footer) stands where a
-        /// line's words do: 12 inside the line, which is 8 inside the card.
         func addWords(_ view: NSView) {
             let holder = NSStackView(views: [view])
             holder.orientation = .horizontal
@@ -161,7 +113,6 @@ final class OptionsCard {
             holder.translatesAutoresizingMaskIntoConstraints = false
             stack.addArrangedSubview(holder)
         }
-        /// Lines of one menu touch.
         func addLines(_ items: [Item]) {
             guard !items.isEmpty else { return }
             let lines = NSStackView()
@@ -180,10 +131,6 @@ final class OptionsCard {
 
         switch content {
         case .items(let menu):
-            // A row's actions carry no app name: the card is top-aligned
-            // with the row it belongs to and that row is lit, so naming it
-            // again is furniture. A field's values do get a header — nothing
-            // else on screen says which field they belong to.
             if let header = menu.header {
                 addWords(label(header, role: .meta, color: BarTheme.secondaryColor))
             }
@@ -213,23 +160,16 @@ final class OptionsCard {
                     bodyRow.addArrangedSubview(label("type letters", role: .title,
                                                      color: BarTheme.secondaryColor))
                 } else {
-                    // What was typed is a sequence: lode, then a key for each
-                    // keystroke, 4 apart.
                     bodyRow.addArrangedSubview(keycap("lode", quiet: true))
                     for letter in letters {
                         bodyRow.addArrangedSubview(keycap(letter))
                     }
                 }
             case .text(let text, let placeholder):
-                // A name is one word you will type into the bar, so it is
-                // shown as that word — keycaps would claim it is a chord.
-                // What was typed is ink at the title's size; the placeholder is
-                // Lodestar's and quiet.
                 bodyRow.addArrangedSubview(label(text.isEmpty ? placeholder : text,
                                                  role: .title,
                                                  color: text.isEmpty ? BarTheme.secondaryColor : BarTheme.ink))
             }
-            // Keys are a legend, 24 tall; a name is words at the title's size.
             if case .keys(let letters) = typing.body, !letters.isEmpty { addWords(LegendRow(bodyRow)) } else { addWords(bodyRow) }
             let verdictLabel = label("\(typing.problem ? "✕" : "↵") \(typing.verdict)",
                                      role: .meta,
@@ -248,9 +188,6 @@ final class OptionsCard {
             addWords(Self.footerLine(typing.footer))
         }
 
-        // The lines stand 8 inside the card, and a card of words as far as a
-        // line's words stand in; a long name is cut at the tail, never grows the
-        // card past a sentence's measure.
         root.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.lineInset),
@@ -262,39 +199,24 @@ final class OptionsCard {
         self.content = stack
     }
 
-    /// A line of the row contract (`ListLine`): a symbol, the name cut at the
-    /// tail, and the key that fires it at the end, the keys that only say
-    /// something (a chain, a browser) quiet before it, 8 apart. Nothing is
-    /// highlighted: every action here is fired by the key it shows, so a
-    /// selection would only be a second way to mean the same thing.
     private func actionRow(_ item: Item) -> NSView {
         let line = ListLine(frame: .zero)
         line.translatesAutoresizingMaskIntoConstraints = false
         line.heightAnchor.constraint(equalToConstant: BarTheme.lineHeight).isActive = true
-        // Told by its place under the rule, never painted.
         line.setLead(ListLine.symbol(item.symbol))
         line.label.stringValue = item.title
         var trailing: [NSView] = []
         if let detail = item.detail { trailing.append(keycap(detail, quiet: true)) }
-        // Several bindings carry the same title and differ only by chain, so
-        // the chain travels with the title it distinguishes: a sequence, quiet,
-        // before the one key you press, which stands last.
         if !item.chain.isEmpty { trailing.append(KeyStrokes(item.chain, quiet: true)) }
         trailing.append(keycap(item.keycap))
         line.setTrailing(trailing)
         return line
     }
 
-    /// The one key, as typed: lowercase for a bare keystroke. Quiet where it
-    /// is shown, not pressed.
     private func keycap(_ text: String, quiet: Bool = false) -> Key {
         Key(text, state: quiet ? .quiet : .resting)
     }
 
-    /// A footer's keys, drawn as keys. Footers arrive as "key verb" pairs
-    /// four spaces apart ("⌫ back up    esc back"), the form the menus have
-    /// always written; the key is the first word of each, and the rest is
-    /// what it does.
     static func footerLine(_ text: String) -> NSView {
         let gestures = text.components(separatedBy: "    ").compactMap { part -> Keycaps.Gesture? in
             let words = part.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
@@ -313,8 +235,6 @@ final class OptionsCard {
 }
 
 #if DEBUG
-/// Visual harness for the ⌘K cards, which otherwise need a bar and the whole
-/// app index standing behind them.
 extension OptionsCard {
     static func preview(_ which: Int) -> [OptionsCard] {
         let card = OptionsCard()
@@ -335,8 +255,6 @@ extension OptionsCard {
                                         verdict: "adds lode e o",
                                         footer: "⌫ back up    esc back")), anchor: anchor)
         case 5:
-            // The web bar's pair, cascading: the name being typed, with its
-            // profile row, and the value list one column further out.
             card.present(.typing(Typing(header: "Add a link",
                                         body: .text("yt", placeholder: "type a name"),
                                         verdict: "add lode ⏎ yt → https://youtube.com",
@@ -359,8 +277,6 @@ extension OptionsCard {
             )), anchor: .card(card.frame, panel: panel))
             return [card, profiles]
         case 6:
-            // A search row's card — one promotion offered, one explained
-            // away — beside the route it composes.
             card.present(.items(Menu(
                 items: [Item(keycap: "r", title: "Route this search",
                              symbol: .route)],

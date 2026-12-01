@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Where a saved image lands and what it is called: the pure rules the
-/// save band speaks.
 final class ClipboardSaveTests: XCTestCase {
     private let home = "/Users/vac"
     private let offered = "Image 2026-09-06 at 12.04.31.png"

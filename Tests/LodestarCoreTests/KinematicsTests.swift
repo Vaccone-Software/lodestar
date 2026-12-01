@@ -2,14 +2,9 @@ import CoreGraphics
 import XCTest
 @testable import LodestarCore
 
-/// A reach's profile from its deltas: a clean reach has one submovement
-/// and its peak early; a reach with a 5 Hz shake in it puts its power in
-/// the middle band; a short reach has no bands to give.
 final class KinematicsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// A bell-shaped speed profile, sampled at `hz`, lasting `seconds`,
-    /// with an optional sinusoidal shake at `shakeHz` on top.
     private func reach(seconds: Double, hz: Double = 125, shakeHz: Double? = nil,
                        shake: Double = 0.4) -> ReachMotion {
         var motion = ReachMotion()

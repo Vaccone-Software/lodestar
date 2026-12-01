@@ -1,14 +1,9 @@
 import XCTest
 @testable import LodestarCore
 
-/// The model stack, held to the only standard that matters for models:
-/// synthetic data with known parameters goes in, the parameters come back
-/// out. A model that cannot recover what was planted has no business
-/// pricing anybody's recommendations.
 final class AnalysisTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// Deterministic noise so every run sees the same world.
     private struct Noise {
         private var state: UInt64
         init(seed: UInt64) { state = seed }
@@ -22,8 +17,6 @@ final class AnalysisTests: XCTestCase {
             return sd * (-2 * log(u1)).squareRoot() * cos(2 * .pi * u2)
         }
     }
-
-    // MARK: - Maths
 
     func testOLSRecoversPlantedCoefficients() {
         var noise = Noise(seed: 7)
@@ -49,7 +42,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testBenjaminiHochbergControlsTheObviousCases() {
-        // One real effect among noise survives; pure noise does not.
         let mixed = [0.001, 0.4, 0.6, 0.8, 0.9]
         XCTAssertEqual(Maths.benjaminiHochberg(mixed, q: 0.1), [0])
         let noise = [0.3, 0.5, 0.7, 0.9]
@@ -74,12 +66,7 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(Maths.wilsonLower(successes: 0, trials: 0), 0)
     }
 
-    // MARK: - Latency model
-
     func testLatencyModelSeparatesFluencyFromChainShape() {
-        // Two addresses, same true skill, different shapes: a single letter
-        // and a two-letter chain whose inner gap is fast motor typing. The
-        // raw medians differ; the residuals must not.
         var noise = Noise(seed: 11)
         var samples: [LatencyModel.Sample] = []
         for _ in 0..<60 {
@@ -96,7 +83,6 @@ final class AnalysisTests: XCTestCase {
         let bd = model?.fluency["b d"]?.residual ?? -99
         XCTAssertEqual(g, bd, accuracy: 0.12,
                        "equal skill must read as equal once shape is regressed out")
-        // And the generative read prices the two-letter chain higher.
         XCTAssertGreaterThan(model?.chainSeconds(["b", "d"]) ?? 0,
                              model?.chainSeconds(["g"]) ?? 1)
     }
@@ -120,12 +106,9 @@ final class AnalysisTests: XCTestCase {
                        "a chain never typed is priced from the trigger physiology")
     }
 
-    // MARK: - Learning curve
-
     func testLearningCurveRecoversTheAsymptoteAndTheBill() {
         var o = Observations()
         var noise = Noise(seed: 17)
-        // True curve: log-gap = log(0.2) + 1.2·e^(−0.25n).
         for n in 1...40 {
             let gap = exp(log(0.2) + 1.2 * exp(-0.25 * Double(n)) + noise.normal(sd: 0.05))
             var event = ObservationEvent(t: start.addingTimeInterval(Double(n) * 3600),
@@ -140,20 +123,11 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(exp(fit?.asymptote ?? 0), 0.2, accuracy: 0.05,
                        "where this address is heading")
         XCTAssertEqual(curve?.alpha ?? 0, 0.25, accuracy: 0.15, "how fast it gets there")
-        // Forty uses in, the curve is nearly flat: little bill remains.
         XCTAssertLessThan(fit?.remainingSeconds(alpha: curve?.alpha ?? 0.25) ?? 99, 2)
-        // The whole bill from n=1 is real money by comparison.
         XCTAssertGreaterThan(fit?.totalSeconds(alpha: curve?.alpha ?? 0.25) ?? 0, 1)
     }
 
     func testHardAddressesCannotBuyTheGridWithSilence() {
-        // One well-sampled curve at α≈0.25, plus five re-epoched addresses
-        // whose surviving samples sit at ordinals 61+ — where e^{-αn}
-        // collapses for large α and the per-address OLS goes singular.
-        // Skipping the failures let exactly the largest alphas post zero
-        // error for five addresses and win the grid; the intercept
-        // fallback makes every α pay the same bill, so the curved address
-        // decides and the hard ones keep flat fits.
         var o = Observations()
         var noise = Noise(seed: 23)
         for n in 1...40 {
@@ -192,13 +166,7 @@ final class AnalysisTests: XCTestCase {
         }
     }
 
-    // MARK: - The FDR family
-
     func testTestedButUngatedCandidatesStayInTheFamily() {
-        // Five wrong keys, three on one letter: enough trials to run the
-        // test, too thin to clear the Wilson floor. The hypothesis was
-        // tested, so it must be counted — dropping it before BH is
-        // post-selection, and m stops meaning anything.
         var o = Observations()
         var event = ObservationEvent(t: start, kind: .wrongKey)
         event.chain = ["w"]
@@ -216,9 +184,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testRetireStandsOutsideTheFamily() {
-        // A retirement rejects no null: four weeks and zero completions is
-        // a fact, and the constant stand-in p it used to carry sat inside
-        // the BH family distorting the thresholds for the real tests.
         var o = Observations()
         var seen = ObservationEvent(t: start.addingTimeInterval(-30 * 86_400), kind: .focus)
         seen.app = "slack"
@@ -233,13 +198,9 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(candidates.first?.offerable, true)
     }
 
-    // MARK: - Recall mixture
-
     func testMixtureSeparatesRecallFromReconstruction() {
         var o = Observations()
         var noise = Noise(seed: 19)
-        // "g" is owned: 90% fast. "x y" is not: 70% slow, and some of its
-        // slow moments are labeled by the peek.
         for i in 0..<60 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)), kind: .chain)
             event.chain = ["g"]
@@ -264,8 +225,6 @@ final class AnalysisTests: XCTestCase {
         XCTAssertLessThan(mixture?.ownership["x y"] ?? 1, 0.45, "x y is reconstructed")
     }
 
-    // MARK: - Demand
-
     func testDemandTellsHabitsFromProjects() {
         let habit = Demand.fit(weeklyCounts: [10, 11, 9, 10, 12, 10, 9, 11])
         XCTAssertEqual(habit?.perWeek ?? 0, 10.25, accuracy: 0.01)
@@ -287,11 +246,8 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(counts, [1, 0, 0, 0], "silence is data, not absence of data")
     }
 
-    // MARK: - Transitions
-
     func testTransitionsFindTheRealPair() {
         var matrix: [String: [String: Double]] = [:]
-        // ghostty ↔ brave is a genuine loop; finder is background noise.
         matrix["ghostty"] = ["brave": 20, "finder": 2]
         matrix["brave"] = ["ghostty": 18, "finder": 3]
         matrix["finder"] = ["ghostty": 2, "brave": 2]
@@ -309,13 +265,9 @@ final class AnalysisTests: XCTestCase {
                        "the working set, found not asserted")
     }
 
-    // MARK: - Shadow
-
     func testShadowScoresBothModelsAndPrefersTheInformedOne() {
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 23)
-        // A world the geometry model can genuinely explain: trigger gaps
-        // slow, inner gaps fast, consistently.
         for i in 0..<300 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 60),
                                          kind: .chain)
@@ -328,21 +280,15 @@ final class AnalysisTests: XCTestCase {
         let scores = Shadow.evaluate(events: events)
         XCTAssertEqual(scores.count, 2)
         XCTAssertGreaterThan(scores.first { $0.model == "geometry" }?.predictions ?? 0, 200)
-        // Both models see per-address structure here, so parity is enough;
-        // the gate exists to catch the geometry model losing.
         let baseline = scores.first { $0.model == "baseline" }?.meanLogScore ?? 0
         let geometry = scores.first { $0.model == "geometry" }?.meanLogScore ?? -99
         XCTAssertGreaterThan(geometry, baseline - 0.3)
     }
 
-    // MARK: - Advisor
-
     private func advisorWorld() -> Advisor.Context {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 29)
-        // FaceTime: searched daily for four weeks, launcher costs ~2s,
-        // no address, and the letter F is free. The engine should notice.
         for week in 0..<4 {
             for day in 0..<6 {
                 var event = ObservationEvent(
@@ -360,7 +306,6 @@ final class AnalysisTests: XCTestCase {
                 o.apply(event)
             }
         }
-        // A fluent graph so the latency model has material.
         for i in 0..<50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 3000),
                                          kind: .chain)
@@ -388,18 +333,10 @@ final class AnalysisTests: XCTestCase {
                        "the one config line the chip would commit")
     }
 
-    /// A browser-profile leaf must commit the value a config line writes,
-    /// not the label a person reads. `GraphTarget.label` renders
-    /// "Brave (Xonar)", which nobody has installed: committing that sends
-    /// the coach into `AppIndex.entry(named:)`, past the exact match, into
-    /// `Fuzzy.rank`, and binds plain Brave with the profile dropped in
-    /// silence. Unreachable until `mnemonicLetters` learned to read
-    /// parenthesised words, which is exactly what makes it worth pinning.
     func testShorteningAProfileCommitsTheProfileNotItsLabel() {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 11)
-        // A fast single key, so the model knows one letter is cheap.
         for i in 0..<50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 600),
                                          kind: .chain)
@@ -408,7 +345,6 @@ final class AnalysisTests: XCTestCase {
             events.append(event)
             o.apply(event)
         }
-        // A deep chain to a browser profile, typed often and slowly.
         for i in 0..<40 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 900),
                                          kind: .chain)
@@ -468,13 +404,10 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(route?.edit, .addRoute(pattern: "github.com", profileKey: "work"),
                        "the registry key resolved, so the chip can commit it")
 
-        // Without the registry mapping the finding stands but cannot be a
-        // chip: report only.
         let unmapped = Advisor.Context(observations: o, events: [], leaves: [],
                                        webRoutes: [:], now: start)
         XCTAssertNil(Advisor.recommend(unmapped).first { $0.kind == .route }?.edit)
 
-        // The same host already covered by a rule stays quiet.
         let covered = Advisor.Context(observations: o, events: [], leaves: [],
                                       webRoutes: ["github.com": "work"], now: start)
         XCTAssertNil(Advisor.recommend(covered).first { $0.kind == .route },
@@ -482,10 +415,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testAdvisorFlagsTheLetterTheHandBelievesIn() {
-        // The real-data shape: wrong keys attach to the PREFIX "v", which
-        // is an internal node — no leaf carries them. The advisor must
-        // read the trie, not just its leaves (found live: a user's
-        // strongest confusion was invisible to the leaf-only version).
         var o = Observations()
         for _ in 0..<8 {
             var event = ObservationEvent(t: start, kind: .wrongKey)
@@ -521,8 +450,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testPassThroughOpensAreEvidenceOfNothing() {
-        // A host that is all clicked pass-through has no preference to
-        // make a rule of; and pass opens must not dilute a real one.
         var o = Observations()
         for _ in 0..<12 {
             var event = ObservationEvent(t: start, kind: .web)
@@ -551,8 +478,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testBreathFiresOnCountEvidenceAtRealisticLift() {
-        // 78% of attention in three apps bounds lift below 2 forever; the
-        // z-score against independence carries the evidence anyway.
         var o = Observations()
         o.transitions = [
             "ghostty": ["brave": 100, "slack": 35],
@@ -568,9 +493,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testBreathIsSilentForAPairOnlyUsedInTurn() {
-        // Heavy co-use, never once stood side by side by the hand: the
-        // pair is switched between full-screen, and a breath composed for
-        // it is a layout nobody asked for. Still tested, never offered.
         var o = Observations()
         o.transitions = [
             "ghostty": ["brave": 100, "slack": 35],
@@ -615,7 +537,6 @@ final class AnalysisTests: XCTestCase {
         XCTAssertEqual(dormant.map(\.name), ["launcher", "web-bar", "commands", "draft", "hints",
                                               "maximize", "index-jump", "flip-orientation",
                                               "layout-undo", "display-move", "scroll"].sorted { a, b in
-            // never fired since the record began (200 days) sort before scroll (100)
             let days = { (n: String) -> Int in n == "scroll" ? 100 : 200 }
             return days(a) > days(b) || (days(a) == days(b) && a < b)
         }, "every counted gesture unfired for ninety days, quietest first; select fired last week")
@@ -638,8 +559,6 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testMixtureStaysSilentOnUnimodalData() {
-        // A fluent user's day has no reconstruction mode; splitting one
-        // cloud into center and tails would fabricate ownership numbers.
         var o = Observations()
         var noise = Noise(seed: 41)
         for i in 0..<80 {
@@ -653,16 +572,10 @@ final class AnalysisTests: XCTestCase {
                      "no separation, no mixture — the blind rate is the measure")
     }
 
-    // MARK: - The failure gradient
-
-    /// Bare keys misfire at essentially zero; a chain whose starts keep
-    /// failing carries the depth itself as the defect, and the wrong keys
-    /// live on the *prefix* where the hand stumbled, never the leaf.
     private func flattenWorld(stumbles: Int) -> (Advisor.Context, Observations) {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 17)
-        // Latency material: a fast bare key.
         for i in 0..<50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 600),
                                          kind: .chain)
@@ -671,7 +584,6 @@ final class AnalysisTests: XCTestCase {
             events.append(event)
             o.apply(event)
         }
-        // The deep chain, completed often enough to have real evidence.
         for i in 0..<30 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 900),
                                          kind: .chain)
@@ -681,8 +593,6 @@ final class AnalysisTests: XCTestCase {
             events.append(event)
             o.apply(event)
         }
-        // And the gradient: stumbles at the prefix, scattered across
-        // letters so no single wrong belief exists for a rebind to read.
         let scatter = ["q", "w", "e"]
         for i in 0..<stumbles {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 1000),
@@ -710,8 +620,6 @@ final class AnalysisTests: XCTestCase {
                        "the same supersede a shorten performs, to the mnemonic letter")
         XCTAssertEqual(flatten?.display, "Zoom")
         XCTAssertGreaterThanOrEqual(flatten?.probability ?? 0, 0.9, "gated, not guessed")
-        // The chip the offer would wear: the landing named, the road's
-        // misfires counted, the supersede verb telling the truth.
         guard let flatten else { return }
         let chip = Coach.chip(for: flatten, observations: o)
         XCTAssertTrue(chip.headline.contains("lode z → Zoom"), chip.headline)
@@ -736,8 +644,6 @@ final class AnalysisTests: XCTestCase {
         XCTAssertNil(Advisor.promotionSlot(app: "Brave", record: nil, free: []),
                      "a truly spent alphabet offers nothing")
     }
-
-    // MARK: - The closed road
 
     func testANudgeOffersToCloseTheLauncherRoad() {
         var o = Observations()

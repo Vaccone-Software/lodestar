@@ -1,17 +1,9 @@
 import AppKit
 import LodestarCore
 
-/// The mark as a note's picture, lit as far as something has come. Lodestar
-/// speaking about itself is a room, so its notes may carry the mark; a
-/// note about a download carries it filling. The faces take the person's
-/// accent in turn, clockwise from the top, as the share of the work done
-/// grows, and the rest stand in a quiet stone shaded the same way, so the
-/// star is always whole and only its light moves. No bar, no number, no
-/// timer: the mark is the progress.
 final class LitMark: NSView {
     static let size: CGFloat = 44
 
-    /// The share of faces lit, 0 to 1.
     var lit: Double {
         didSet {
             let clamped = min(1, max(0, lit))
@@ -36,14 +28,10 @@ final class LitMark: NSView {
 
     override var intrinsicContentSize: NSSize { NSSize(width: Self.size, height: Self.size) }
 
-    /// How many faces a share lights. Whole faces only, so a redraw happens
-    /// when the picture changes and not on every byte.
     static func litCount(_ share: Double) -> Int {
         Int((min(1, max(0, share)) * Double(Mark.faces.count)).rounded())
     }
 
-    /// The faces in the order they light: clockwise from the top, by where
-    /// each face's middle sits. The mark's own y grows downward.
     static let order: [Int] = Mark.faces.indices.sorted { a, b in
         angle(Mark.faces[a]) < angle(Mark.faces[b])
     }
@@ -56,10 +44,6 @@ final class LitMark: NSView {
         return a < 0 ? a + 2 * .pi : a
     }
 
-    /// The faces still to light: a warm stone, darker at night, so the
-    /// unlit star reads as the same object waiting rather than a hole.
-    /// Made of the look's own steps: at night the quiet ink most of the way
-    /// down to the pane, by day the key's side a little toward the quiet ink.
     static var stone: Mark.RGB {
         let look = BarTheme.palette
         return Tone.systemDark

@@ -3,10 +3,6 @@ import StoicStore
 import XCTest
 @testable import LodestarCore
 
-/// The raw record: what goes in comes out, in press order, from an open
-/// day or a closed one, across the segments a day may have grown, and a
-/// torn tail costs one record and nothing else. A first-format file
-/// still reads.
 final class KeyStoreTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
@@ -42,7 +38,6 @@ final class KeyStoreTests: XCTestCase {
         let day = KeyStore.day(of: presses[0].down, calendar: calendar())
         let back = KeyStore.presses(day: day, in: directory, ring: ring)
         XCTAssertEqual(back.count, 3)
-        // Sorted by press time, whatever order they were written in.
         XCTAssertEqual(back.map { $0.down.timeIntervalSince1970 }, [0.25, 0.5, 1.0].map { 1_700_000_000 + $0 })
         XCTAssertEqual(back[1].hold!, 0.09, accuracy: 1e-6)
         XCTAssertNil(back[2].hold)
@@ -102,16 +97,12 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(segment.header.appVersion, "9.8.7")
         XCTAssertEqual(segment.header.bodyOffset, KeyStore.headerSize)
         XCTAssertEqual(segment.header.roster, [])
-        // The bytes of the sealed segment are what the plaintext file was:
-        // header, then one 24-byte row.
         let contents = DayStore.read(prefix: "keys", purpose: DayStore.purpose, day: day, in: directory, ring: ring,
                                      fileSystem: PosixFileSystem())
         XCTAssertEqual(contents.segments.first?.count, KeyStore.headerSize + KeyStore.recordSize)
         XCTAssertEqual(Array(contents.segments[0].prefix(4)), Array("LDK1".utf8))
     }
 
-    /// The first format: a 32-byte header and 16-byte rows. It reads,
-    /// with the columns it never had at their defaults.
     func testAVersionOneFileStillReads() throws {
         var data = Data("LDK1".utf8)
         func le<T: FixedWidthInteger>(_ v: T) -> [UInt8] {
@@ -124,12 +115,11 @@ final class KeyStoreTests: XCTestCase {
         data.append(contentsOf: Array("oldinst".utf8) + [0])
         data.append(contentsOf: [UInt8](repeating: 0, count: 32 - data.count))
         var row = press(0.5, hand: .right)
-        row.finger = .index // must not survive: a v1 row has no such byte
+        row.finger = .index
         data.append(contentsOf: KeyStore.encode(row).prefix(16))
         let day = KeyStore.day(of: row.down, calendar: calendar())
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: KeyStore.url(for: day, in: directory))
-        // As the plaintext file an earlier build left, before migration...
         let (header, back) = try KeyStore.read(url: KeyStore.url(for: day, in: directory))
         XCTAssertEqual(header.version, 1)
         XCTAssertEqual(header.bodyOffset, 32)
@@ -140,7 +130,6 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(back[0].finger, .unknown)
         XCTAssertEqual(back[0].modifiers, [])
         XCTAssertEqual(back[0].keyboard, 0)
-        // ...and as a sealed segment, after it.
         let store = store()
         XCTAssertEqual(store.migrateLegacy().files, 1)
         let sealed = KeyStore.read(day: day, in: directory, ring: ring)
@@ -150,8 +139,6 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(sealed.segments[0].presses[0].finger, .unknown)
     }
 
-    /// A header must never describe rows it did not see: a roster or a
-    /// build that changes mid-day opens the next segment beside the day.
     func testARosterChangeOpensANewSegment() {
         let store = store()
         store.append(press(0), roster: ["kb-a"])
@@ -189,8 +176,6 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(KeyStore.presses(day: day, in: directory, ring: ring).count, 2)
     }
 
-    /// A write torn by a crash leaves bytes at the end of the journal; they
-    /// are the journal's to cut, and the presses before them read back.
     func testATornTailIsIgnoredByLength() throws {
         let store = store()
         store.append(press(0))
@@ -205,12 +190,6 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(KeyStore.presses(day: day, in: directory, ring: ring).count, 2)
     }
 
-    /// Appending after a torn tail used to shift every later record: a
-    /// press written behind five stray bytes read back as garbage. The
-    /// torn segment is closed as it stands and the next press opens one.
-    /// A press written after a crash that tore the journal's tail is not
-    /// shifted: the writer reopens the journal, which cuts the torn bytes,
-    /// and the press lands whole after the ones before.
     func testAPressAfterATornTailOpensANewSegment() throws {
         let first = store()
         first.append(press(0))
@@ -239,7 +218,7 @@ final class KeyStoreTests: XCTestCase {
         let today = press(86_400)
         store.append(yesterday, roster: ["a"])
         store.flushSync()
-        store.append(press(1), roster: ["a", "b"]) // a second segment of yesterday
+        store.append(press(1), roster: ["a", "b"])
         store.flushSync()
         let firstDay = KeyStore.day(of: yesterday.down, calendar: calendar())
         let journal = directory.appendingPathComponent(DayStore.journalName(prefix: "keys", day: firstDay))
@@ -260,10 +239,8 @@ final class KeyStoreTests: XCTestCase {
     func testTheDayBeginsAtFourInTheMorning() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = utc
-        // 2023-11-14 22:13:20 UTC
         let evening = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(KeyStore.day(of: evening, calendar: cal), "2023-11-14")
-        // 03:59 the next morning is still the 14th; 04:00 is the 15th.
         let threeFiftyNine = cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 3, minute: 59))!
         XCTAssertEqual(KeyStore.day(of: threeFiftyNine, calendar: cal), "2023-11-14")
         let four = cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 4))!

@@ -5,9 +5,6 @@ import Synchronization
 import XCTest
 @testable import LodestarCore
 
-/// The timers that took the place of `asyncAfter`: a cancel stops the work as
-/// cancelling a `DispatchWorkItem` did, including the cancel that lands after
-/// the wait is over but before the main actor has run what follows it.
 @MainActor
 final class OnMainAfterTests: XCTestCase {
     func testTheWorkRunsOnceTheDelayHasPassed() async {
@@ -25,24 +22,11 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertFalse(ran.withLock { $0 })
     }
 
-    /// The wait ends while the main thread is busy, and the main thread
-    /// cancels before it gets to the task: the work must not run, as a
-    /// cancelled work item already sitting in the main queue did not.
-    ///
-    /// On a test clock, woken from off the main thread while this turn holds
-    /// it, so the wait is over and the rest of the task is queued behind this
-    /// turn when the cancel comes, however slow the Mac is. It once ran on
-    /// real time, a 20 ms timer against five yields: on a loaded desk (the
-    /// 0.60.0 ship's suite took 810 s) the yields took longer than the timer,
-    /// the work ran before the test cancelled, and the test failed with
-    /// nothing wrong in the code.
     func testACancelAfterTheWaitEndedButBeforeMainRanItRunsNothing() async {
         let ran = Mutex(false)
         let clock = TestClock()
         let task = onMain(after: .milliseconds(20), clock: clock.erased) { ran.withLock { $0 = true } }
         await clock.waitForSleepers(count: 1)
-        // The wait ends off the main thread, which this turn keeps: the
-        // task's rest can only queue behind it.
         let woken = DispatchSemaphore(value: 0)
         Task.detached {
             await clock.advance(by: .milliseconds(20))
@@ -66,7 +50,6 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertEqual(steps.withLock { $0 }, before, "steps ran after the cancel")
     }
 
-    /// Gives the main actor a few turns, so a task started on it begins.
     private func startedWaiting() async {
         for _ in 0..<5 { await Task.yield() }
     }
@@ -81,11 +64,6 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertFalse(ran.withLock { $0 })
     }
 
-    // MARK: - The poll
-
-    /// As the repeating timer it took the place of: the first look is one
-    /// interval in, there is one look per interval, and the look that
-    /// answers true is the last.
     func testAPollLooksOnceAnIntervalUntilItsAnswerIsTrue() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -124,8 +102,6 @@ final class OnMainAfterTests: XCTestCase {
         }
     }
 
-    /// The wait ended while main was busy, and main cancels before the poll
-    /// runs: no look, as an invalidated timer did not fire.
     func testACancelAfterAPollsWaitEndedButBeforeItLooksRunsNothing() async {
         let looks = Mutex(0)
         let poll = onMain(every: .milliseconds(20), label: "test.poll") {
@@ -140,8 +116,6 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertEqual(looks.withLock { $0 }, before, "a cancelled poll looked")
     }
 
-    /// A walk's poll that is begun again from inside its own look: the old
-    /// one ends and only the new one goes on.
     func testAPollMayCancelItselfFromItsOwnLook() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -160,9 +134,6 @@ final class OnMainAfterTests: XCTestCase {
         }
     }
 
-    // MARK: - Which clock
-
-    /// What replaced a `Timer` does not count the time the Mac was asleep.
     func testATimersReplacementCountsOnTheClockItIsGiven() async {
         let awake = TestClock()
         let ran = Mutex(false)
@@ -188,8 +159,6 @@ final class OnMainAfterTests: XCTestCase {
         }
     }
 
-    // MARK: - The settling
-
     private final class Owner {}
     private let owner = Owner()
 
@@ -212,8 +181,6 @@ final class OnMainAfterTests: XCTestCase {
         }
     }
 
-    /// The delay is each call's own: a longer one put off and a shorter one
-    /// put in its place runs at the shorter.
     func testEachCallBringsItsOwnDelay() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
@@ -231,8 +198,6 @@ final class OnMainAfterTests: XCTestCase {
         }
     }
 
-    /// The wait is over and the work is queued behind the turn that cancels
-    /// or supersedes it: it must not run, as with a cancelled `onMain`.
     func testACancelOrANewerCallAfterTheWaitEndedRunsNothing() async {
         let slot = TaskSlot<Void, any Error>(label: "test.settle")
         let ran = Mutex<[String]>([])
@@ -253,8 +218,6 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertEqual(ran.withLock { $0 }, ["newer"])
     }
 
-    /// Runs on main, and may ask for the next from inside its own run, as a
-    /// fold that failed does.
     func testTheWorkMayAskForTheNextFromItsOwnRun() async {
         let slot = TaskSlot<Void, any Error>(label: "test.settle")
         let ran = Mutex(0)
@@ -277,7 +240,6 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertFalse(ran.withLock { $0 })
     }
 
-    /// Until every piece of the slot's work has ended.
     private func finished(_ slot: TaskSlot<Void, any Error>) async {
         while slot.unfinishedCount > 0 { await Task.yield() }
     }

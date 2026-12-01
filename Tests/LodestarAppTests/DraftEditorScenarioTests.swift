@@ -3,11 +3,7 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The editor inside the draft: dictated words get the editor's marks,
-/// lode ⇥ letters them over the draft, and a letter fixes the draft's own
-/// text in one undo step.
 final class DraftEditorScenarioTests: XCTestCase {
-    /// The stage's own draft editor, wired as the app wires it, turned on.
     private func stage() -> (Stage, DraftEditor, FakeProofreader, [String]) {
         let stage = Stage()
         stage.draftEditor.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: [], modelReady: true)
@@ -49,8 +45,6 @@ final class DraftEditorScenarioTests: XCTestCase {
         XCTAssertTrue(stage.draft.isOpen, "a fix is the draft's own edit; the draft stays")
     }
 
-    /// ⌫ in the lens takes nothing back. The fix is the draft's own edit,
-    /// so the draft's ⌘Z takes it back, as in any field.
     func testTheDraftsCommandZTakesTheFixBack() throws {
         let (stage, _, _, _) = stage()
         stage.lode(".")
@@ -67,9 +61,6 @@ final class DraftEditorScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "We need to recieve the the files.", "⌘Z takes the fix back")
     }
 
-    /// ⏎ in the draft's lens fixes every mark at once, the pill having
-    /// said how many, and closes the lens: the next key is the draft's.
-    /// The fixes are one undo step, so one ⌘Z takes them all back.
     func testReturnInTheLensFixesEveryMarkAndOneCommandZTakesThemBack() throws {
         let (stage, _, _, _) = stage()
         stage.lode(".")
@@ -84,9 +75,6 @@ final class DraftEditorScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "We need to recieve the the files.", "one ⌘Z, every fix back")
     }
 
-    /// Through the wiring that ships: the kept word is written to the
-    /// config and the engine takes the new config. Written inside the
-    /// keystroke, that re-entered the engine's core and aborted the app.
     func testOptionAndALetterLearnsAWord() throws {
         let (stage, _, _, _) = stage()
         stage.lode(".")
@@ -136,8 +124,6 @@ final class DraftEditorScenarioTests: XCTestCase {
     }
 }
 
-/// Vim's spelling keys inside the draft: ]s to the mark, z= takes its fix,
-/// zg keeps the word.
 final class DraftSpellingKeysTests: XCTestCase {
     func testBracketSThenZEqualsFixesTheWordInTheDraft() {
         let stage = Stage()

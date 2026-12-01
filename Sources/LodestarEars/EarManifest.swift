@@ -1,9 +1,5 @@
 import Foundation
 
-/// An ear's model files, pinned: one Hugging Face repo at one commit, and
-/// every file the ear reads with its size and SHA-256, so a download can
-/// be checked byte for byte before the ear loads it. The same shape as the
-/// editor's manifest, kept here so the ears carry their own.
 public struct EarManifest: Equatable, Sendable {
     public struct File: Equatable, Sendable {
         public let path: String
@@ -17,7 +13,6 @@ public struct EarManifest: Equatable, Sendable {
 
     public let repo: String
     public let revision: String
-    /// What the files may be used under, for the app's acknowledgements.
     public let license: String
     public let files: [File]
 
@@ -26,7 +21,6 @@ public struct EarManifest: Equatable, Sendable {
     }
 
     public var total: Int64 { files.reduce(0) { $0 + $1.size } }
-    /// The folder the model lives in under the models root.
     public var folder: String { repo.split(separator: "/").last.map(String.init) ?? repo }
 
     public func url(for file: File) -> URL {
@@ -34,10 +28,7 @@ public struct EarManifest: Equatable, Sendable {
     }
 }
 
-/// Qwen3-ASR's pinned files. The ear itself runs on MLX, in the models
-/// service (LodestarMLX); its files are fetched by the app.
 public enum QwenEarFiles {
-    /// The ear's pinned files by its factory name.
     public static func manifest(for name: String) -> EarManifest? {
         switch name {
         case "qwen3-asr-1.7b": return manifest1_7B
@@ -46,13 +37,6 @@ public enum QwenEarFiles {
         }
     }
 
-    // Revisions read from https://huggingface.co/api/models/<repo> on
-    // 2026-10-03; sizes and hashes computed from the downloaded files and
-    // checked against the repo tree (LFS SHA-256, git blob ids). Only the
-    // files the ear reads: no chat template, preprocessor or generation
-    // config, since their contents are written into the ear.
-
-    /// Qwen3-ASR 1.7B, 8-bit decoder, bf16 audio tower: 2.47 GB.
     public static let manifest1_7B = EarManifest(
         repo: "mlx-community/Qwen3-ASR-1.7B-8bit", revision: "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
         license: "Apache-2.0 (Qwen3-ASR by Alibaba Qwen; MLX conversion by mlx-community)",
@@ -69,7 +53,6 @@ public enum QwenEarFiles {
                   sha256: "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
         ])
 
-    /// Qwen3-ASR 0.6B, 8-bit decoder, bf16 audio tower: 1.01 GB.
     public static let manifest0_6B = EarManifest(
         repo: "mlx-community/Qwen3-ASR-0.6B-8bit", revision: "89e96d92ba34aca20b3e29fb10cc284097d1219f",
         license: "Apache-2.0 (Qwen3-ASR by Alibaba Qwen; MLX conversion by mlx-community)",

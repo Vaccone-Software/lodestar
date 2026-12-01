@@ -3,16 +3,6 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-/// The entry point: a floating fuzzy searcher, styled like it belongs to the
-/// OS — glass, SF type, accent-filled selection. Two levels: apps (default),
-/// and the windows of one app (`lode tab`, or Tab on a running app row;
-/// esc walks back). Enter = focus-or-launch full-screen; shift+enter =
-/// beside. ⌘K on an app row opens the graph card beside the list — add
-/// or remove chains, written straight into the config — while the list
-/// underneath stays frozen exactly as it was. Row views are cached and
-/// reused — typing repaints, it never rebuilds — and rows teach the faster
-/// paths: graph addresses on apps.
-/// The panel never activates lodestar, so focus context stays where it was.
 final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private enum Row {
         case app(AppIndex.Entry)
@@ -31,30 +21,20 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case windows(pid: pid_t, appName: String, cameFromApps: Bool)
     }
 
-    /// One binding the ⌘K card shows: the chain, and — on a browser row —
-    /// the profile it opens. A nil profile is the bare app, which inherits:
-    /// the browser decides, the way a plain launch always has.
     private struct Binding {
         let chain: [String]
         let profile: BrowserProfile?
     }
 
-    /// The ⌘K graph card's state. While it is open the searcher freezes:
-    /// every key routes here, none reach the query field.
     private enum MenuState {
         case closed
         case list(entry: AppIndex.Entry, bindings: [Binding], error: String?)
         case chain(entry: AppIndex.Entry, letters: [String],
                    profile: BrowserProfile?, error: String?)
-        /// The profile list, one card further out; the chain card beneath
-        /// keeps its place exactly as typed.
         case profiles(entry: AppIndex.Entry, letters: [String],
                       profile: BrowserProfile?)
     }
 
-    /// What a keycap on the list card does — derived once and read by both
-    /// the renderer and the keys, so a digit always fires the row it was
-    /// drawn beside.
     private enum ListAction {
         case add
         case remove(Binding)
@@ -64,47 +44,28 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let root = NSView()
     private let field = InputField()
     private let magnifier = GlyphView(.appsAndWindows, size: BarTheme.inputGlyph, description: "apps and windows")
-    /// The field is a place you put something, so it sinks: a well one pane-inset
-    /// inside the pane, rounded at the pane's radius less that inset (as the
-    /// chosen row under it is), so the gap round its corners stays even.
     private let well = WellView(cornerRadius: BarTheme.paneRowRadius)
     private let rowsStack = NSStackView()
-    /// The footer: a note in the band under the rows, its keys drawn.
     private let footer = NSStackView()
     private var footerShown = false
     private let appIndex: AppIndex
     private let actions: Actions
     private let model: WindowModel
 
-    /// lowercased app name -> graph chain, one entry per keystroke (e.g. "proton mail" -> ["e", "p"])
     var graphAddress: (String) -> [String]? = { _ in nil }
-    /// lowercased app name -> every chain bound to it (lowercased letters)
     var graphChains: (String) -> [[String]] = { _ in [] }
-    /// Everything the graph binds for a browser — the bare app name and
-    /// each profile-targeted chain — because to the card a browser row
-    /// owns all of them.
     var browserBindings: (Browser, String) -> [(chain: [String], target: GraphTarget)] = { _, _ in [] }
-    /// Why a pending chain can't be added, or nil when it's free.
     var chainProblem: ([String]) -> String? = { _ in nil }
-    /// Write the edit into the config; an error string, or nil on success.
-    /// A nil profile binds the bare app name — the inherit binding.
     var addToGraph: ([String], AppIndex.Entry, BrowserProfile?) -> String? = { _, _, _ in "graph editing is unavailable" }
     var removeFromGraph: ([String]) -> String? = { _ in "graph editing is unavailable" }
-    /// Where the launcher's own price is recorded: bar-open → first key →
-    /// commit, the rank picked, the list length. Measured here because
-    /// this is the only place the clock and the rows exist together.
     var observations: ObservationStore?
-    /// The bar was escaped with typing in it: a stumble.
     var onAbandon: () -> Void = {}
-    /// The app whose closed road has been confirmed once this session —
-    /// the second ↵ opens it.
     private var confirmedRoad: String?
     private var openedAt: ContinuousClock.Instant?
     private var firstKeyAt: ContinuousClock.Instant?
     private var rows: [Row] = []
     private var rowViews: [SearcherRowView] = []
     private var viewCache: [String: SearcherRowView] = [:]
-    /// Alive windows per pid, rebuilt once per requery for the row chips.
     private var selected = 0
     private var mode: Mode = .apps
     private var menuState: MenuState = .closed
@@ -114,8 +75,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let panelWidth = BarTheme.panelWidth
     private let inputHeight = BarTheme.inputHeight
     private let rowHeight = BarTheme.rowHeight
-    /// The bar has no legend. The footer's band exists only while a note
-    /// stands in it: the coach's toll on a closed road.
     private var footerHeight: CGFloat { footerShown ? BarTheme.footerHeight : 0 }
 
     init(appIndex: AppIndex, actions: Actions, model: WindowModel) {
@@ -198,7 +157,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     var isVisible: Bool { panel.isVisible }
 
-    /// The bar's keys, held in its own glass on lode ?.
     private let keys = BarKeys()
     var keysShown: Bool { keys.isShown }
 
@@ -236,7 +194,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         present()
     }
 
-    /// The window chooser: this app's windows, most recently focused first.
     func showWindowChooser(pid: pid_t, appName: String) {
         mode = .windows(pid: pid, appName: appName, cameFromApps: false)
         field.setPlaceholder("Search \(appName) windows")
@@ -257,8 +214,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.makeFirstResponder(field)
     }
 
-    // MARK: - Querying
-
     private func requery() {
         let query = field.stringValue
         switch mode {
@@ -268,8 +223,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             var windows = model.windows.values.filter { $0.isAlive && $0.pid == pid }
             let trimmed = query.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty {
-                // Most recently focused first; the window you are already in
-                // goes last — "the one I was just in" is row one.
                 windows.sort {
                     ($0.lastFocused ?? .distantPast) > ($1.lastFocused ?? .distantPast)
                 }
@@ -298,13 +251,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    /// A chain written into a sentence, as it is typed.
     private static func display(_ chain: [String]) -> String {
         chain.joined(separator: " ")
     }
 
-    /// Reuse row views by identity — typing repaints, it never rebuilds, so
-    /// icons never flicker under fast keystrokes.
     private func layoutRows() {
         rowsStack.arrangedSubviews.forEach { rowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
         rowViews = rows.enumerated().map { index, row in
@@ -329,11 +279,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             if let address = graphAddress(entry.name.lowercased()) {
                 chips.append(address)
             }
-            // No window count beside the app. The chip once read "⇥ 3",
-            // and the number was every AX window the model could bridge —
-            // Brave's pickers, Zoom's toasts, ghosts not yet swept — so it
-            // moved while you watched. The chooser behind ⇥ is unchanged;
-            // the sheet is where ⇥ is taught, not the row.
             view.configure(
                 identity: row.identity,
                 icon: { NSWorkspace.shared.icon(forFile: entry.url.path) },
@@ -352,8 +297,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    /// Where the bar stands for what it holds: its top edge fixed, so
-    /// growing to hold its keys extends it downward.
     private func barFrame() -> NSRect {
         let count = CGFloat(rows.count)
         let rowsArea = BarTheme.rowsArea(count: rows.count)
@@ -370,16 +313,12 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    // MARK: - Keyboard
-
     func controlTextDidChange(_ notification: Notification) {
         if firstKeyAt == nil, !field.stringValue.isEmpty { firstKeyAt = ContinuousClock.now }
         requery()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        // ⌃J/⌃K walk the list beside the arrows, and ⌃N/⌃P arrive here as
-        // the arrows themselves — one policy, three panels.
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -399,9 +338,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 field.stringValue = ""
                 requery()
             } else {
-                // An escape after typing is a search that failed to find —
-                // a cost paid for nothing, which the demand model should
-                // know about.
                 if case .apps = mode, !field.stringValue.isEmpty {
                     observations?.launcherAbandoned(typed: field.stringValue.count)
                     onAbandon()
@@ -412,7 +348,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             }
             return true
         case #selector(NSResponder.insertTab(_:)):
-            // Tab = "show me the windows" — expand a running app in place.
             if case .apps = mode,
                rows.indices.contains(selected),
                case .app(let entry) = rows[selected],
@@ -433,7 +368,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    /// Selection repaints two rows; nothing is rebuilt.
     private func moveSelection(_ delta: Int) {
         guard !rows.isEmpty else { return }
         let previous = selected
@@ -442,8 +376,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         if rowViews.indices.contains(selected) { rowViews[selected].setSelected(true) }
     }
 
-    /// The footer's note: what to do now on the left, what to do next time
-    /// on the right. Nil clears the band.
     private func setFooter(_ note: (now: String, next: String)?) {
         footer.arrangedSubviews.forEach { footer.removeArrangedSubview($0); $0.removeFromSuperview() }
         footerShown = note != nil
@@ -458,20 +390,11 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private func pick(beside: Bool) {
         guard rows.indices.contains(selected) else { return }
         let row = rows[selected]
-        // A closed road. The app has an address the coach was asked to
-        // teach, so the launcher asks once more before opening it — the
-        // toll Grossman measured moving hands where a chip alone did not.
-        // One deliberate ↵ pays it; the closure expires on its own when
-        // the address's curve bends.
         if case .app(let entry) = row, let observations,
            let chain = Coach.roadClosed(observations: observations.observations,
                                         app: entry.name),
            confirmedRoad != entry.name.lowercased() {
             confirmedRoad = entry.name.lowercased()
-            // Two things and no more: it takes a second press, and the
-            // address that takes none. The row already names the app and
-            // lights its ⏎, so the footer draws no ⏎ of its own. "Again",
-            // not "twice": the first press is what brought the note up.
             let address = (["lode"] + chain).map { "[\($0)]" }.joined()
             setFooter(("Press again to open", address))
             reposition()
@@ -479,9 +402,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
         let now = ContinuousClock.now
         hide()
-        // What the search actually cost, measured rather than assumed:
-        // the characters, the ranks, and the seconds — everything the
-        // launcher-vs-graph comparison needs to be priced in one currency.
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
         switch row {
         case .app(let entry):
@@ -504,12 +424,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         firstKeyAt = nil
     }
 
-    // MARK: - The graph card (⌘K)
-
-    /// ⌘K opens the card; a second ⌘K (or esc) closes it. The close lives
-    /// here, not only in handleMenuKey: the key-equivalent circuit sees a
-    /// ⌘-chord before the window's sendEvent ever does, so a toggle left
-    /// to sendEvent would instead reopen a fresh card over the typing.
+    // AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]) == .command,
               event.charactersIgnoringModifiers?.lowercased() == "k" else { return false }
@@ -525,14 +440,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return true
     }
 
-    /// The browser a row is, when it is one — what unlocks the profile
-    /// grammar on its card.
     private func browser(for entry: AppIndex.Entry) -> Browser? {
         Browser.allCases.first { $0.bundleID == entry.bundleID }
     }
 
-    /// Everything the graph binds for this row. A browser row owns its
-    /// profile bindings too; every other app owns only its own name.
     private func bindings(for entry: AppIndex.Entry) -> [Binding] {
         guard let browser = browser(for: entry) else {
             return graphChains(entry.name.lowercased()).map { Binding(chain: $0, profile: nil) }
@@ -545,19 +456,12 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    /// The browser's own profiles, in its own casing and order — the digit
-    /// rows. Nine at most: past that the digits run out, and a machine
-    /// with more profiles than that is a config file's problem.
     private func profileChoices(for browser: Browser) -> [BrowserProfile] {
         BrowserProfiles.displayNames(for: browser).prefix(9).map {
             BrowserProfile(browser: browser, display: $0)
         }
     }
 
-    /// Whether the row has an address left to gain. A plain app bound once
-    /// is done — a second chain would mean the same thing. A browser is
-    /// done only when the bare app and every profile are bound, because
-    /// its bindings are told apart by target, never by app.
     private func hasUnboundTarget(_ entry: AppIndex.Entry, bindings: [Binding]) -> Bool {
         guard let browser = browser(for: entry) else { return bindings.isEmpty }
         guard bindings.contains(where: { $0.profile == nil }) else { return true }
@@ -565,10 +469,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return profileChoices(for: browser).contains { !bound.contains($0.canonical) }
     }
 
-    /// Why this exact target can't be bound again, or nil. Bindings
-    /// conflict on target, never on app: three chains can mean Brave so
-    /// long as each opens a different profile, and inherit is its own
-    /// answer, colliding only with an existing inherit binding.
     private func duplicateProblem(_ entry: AppIndex.Entry,
                                   profile: BrowserProfile?) -> String? {
         let taken = bindings(for: entry).first {
@@ -582,13 +482,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return "\(targetLabel(entry, profile: profile)) is already lode \(Self.display(taken.chain))"
     }
 
-    /// What ⏎ would bind, named the way the summon flash names it.
     private func targetLabel(_ entry: AppIndex.Entry, profile: BrowserProfile?) -> String {
         profile.map { GraphTarget.browserProfile($0).label } ?? entry.name
     }
 
-    /// The list card's offers, in order: what the row can become, then
-    /// what it can stop being.
     private func listActions(entry: AppIndex.Entry,
                              bindings: [Binding]) -> [(keycap: String, action: ListAction)] {
         var actions: [(keycap: String, action: ListAction)] = []
@@ -598,8 +495,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         if bindings.count == 1 {
             actions.append((keycap: "d", action: .remove(bindings[0])))
         } else {
-            // Nine at most: a tenth keycap would need two keystrokes the
-            // card cannot take. Past that the config file is the surface.
             for (index, binding) in bindings.prefix(9).enumerated() {
                 actions.append((keycap: "\(index + 1)", action: .remove(binding)))
             }
@@ -607,9 +502,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return actions
     }
 
-    /// Every key while the card is open — the field never sees them, so
-    /// the query underneath stays frozen. Runs before AppKit's dispatch,
-    /// which is also what lets ⌘K toggle the card closed.
     private func handleMenuKey(_ event: NSEvent) -> Bool {
         if case .closed = menuState { return false }
         let mods = event.modifierFlags.intersection([.command, .option, .control])
@@ -620,7 +512,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         guard mods.isEmpty else { return true }
 
         switch event.keyCode {
-        case 53: // esc walks back one level
+        case 53:
             switch menuState {
             case .profiles(let entry, let letters, let profile):
                 menuState = .chain(entry: entry, letters: letters, profile: profile,
@@ -633,10 +525,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 closeMenu()
             }
             return true
-        case 36, 76: // return
+        case 36, 76:
             fireMenuSelection()
             return true
-        case 48: // tab toggles the profile list, the way ⌘K toggles the card
+        case 48:
             switch menuState {
             case .chain(let entry, let letters, let profile, _):
                 if let browser = browser(for: entry), !profileChoices(for: browser).isEmpty {
@@ -651,7 +543,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 break
             }
             return true
-        case 51: // delete backs the chain up
+        case 51:
             if case .chain(let entry, var letters, let profile, _) = menuState,
                !letters.isEmpty {
                 letters.removeLast()
@@ -660,7 +552,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 renderMenu()
             }
             return true
-        case 125, 126: // swallowed: the card has no selection to move
+        case 125, 126:
             return true
         default:
             break
@@ -682,8 +574,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
             renderMenu()
         case .profiles(let entry, let letters, _):
-            // A digit picks and lands back on the chain card, where the
-            // verdict now reads the new target. 0 is inherit.
             guard let index = Int(typed) else { break }
             if index == 0 {
                 menuState = .chain(entry: entry, letters: letters, profile: nil, error: nil)
@@ -705,10 +595,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private func fireMenuSelection() {
         switch menuState {
         case .list(let entry, let bindings, _):
-            // Only when there is one thing it could mean. With several
-            // offers the rows are told apart by their keys, and a return
-            // that quietly picked one of them would fire a row the user
-            // never pointed at.
             let actions = listActions(entry: entry, bindings: bindings)
             guard actions.count == 1, let only = actions.first else { return }
             switch only.action {
@@ -724,11 +610,9 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 renderMenu()
             } else {
                 closeMenu()
-                requery() // the row's address chip appears — that's the receipt
+                requery()
             }
         case .profiles(let entry, let letters, let profile):
-            // ⏎ lands back on the chain card, keeping whatever is picked —
-            // the same three ways out the web bar's list has.
             menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
             renderMenu()
         case .closed:
@@ -773,9 +657,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                     return OptionsCard.Item(keycap: keycap, title: "Add to graph",
                                             symbol: .add)
                 case .remove(let binding):
-                    // Several bindings: the chain is what tells the rows
-                    // apart, and on a browser the profile says which one
-                    // a remove would take.
                     return OptionsCard.Item(keycap: keycap, title: "Remove from graph",
                                             symbol: .remove, isDestructive: true,
                                             chain: bindings.count > 1 ? binding.chain : [],
@@ -793,8 +674,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    /// The chain card, and — while the profile list is open — that list one
-    /// card further out, the web bar's cascade exactly.
     private func renderChainCard(anchor: OptionsCard.Anchor) {
         let entry: AppIndex.Entry
         let letters: [String]
@@ -880,14 +759,9 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 }
 
-/// A reusable searcher row. The icon is loaded once per identity; selection
-/// is a repaint, not a rebuild. A row of the row contract (`ListRow`): the
-/// app's icon, its name and, when it is running, the quiet dot 8 after it;
-/// the address keys at the trailing edge, then ⏎ on the chosen row.
 private final class SearcherRowView: ListRow {
     private let icon = RowIcon.view(nil)
     private var keys: [KeyStrokes] = []
-    /// ⏎ on the chosen row: the key that opens it, the only one that lights.
     private let enter = Key("⏎")
     private var dot: RowDot?
     private var identity = ""
@@ -916,9 +790,7 @@ private final class SearcherRowView: ListRow {
         if signature != trailingSignature {
             trailingSignature = signature
             keys = chips.map { KeyStrokes($0) }
-            // The address keys, then ⏎ (shown only when chosen).
             setTrailing(keys + [enter])
-            // The open dot belongs to the app, so it sits beside its name.
             if let dot { titleLine.removeArrangedSubview(dot); dot.removeFromSuperview() }
             dot = nil
             if showDot {
@@ -936,10 +808,6 @@ private final class SearcherRowView: ListRow {
         restyle()
     }
 
-    /// Chosen, the row is the slab and ⏎ lights on it: the light lands on the
-    /// key that acts. The letters the row shows are the ones that reach this
-    /// target without the launcher; they rest, since the slab already says
-    /// which row is chosen.
     private func restyle() {
         choose(selectedState)
         title.textColor = BarTheme.ink
@@ -948,21 +816,12 @@ private final class SearcherRowView: ListRow {
     }
 }
 
-/// A borderless-looking nonactivating panel that accepts key focus.
-/// Titled under the hood: a key window with no opaque shape gets its
-/// shadow — and the hairline the window server etches around it — drawn
-/// on the raw window rect, a square outline floating over the rounded
-/// glass. The hidden title bar hands the window server a real rounded
-/// shape instead; .fullSizeContentView keeps the content geometry
-/// identical to borderless.
+// Titled with a hidden title bar: a borderless key window gets a square shadow and hairline around rounded glass.
 final class KeyablePanel: CeramicPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    /// First look at ⌘-chords (the searcher's ⌘K) before AppKit routing.
     var onKeyEquivalent: ((NSEvent) -> Bool)?
-    /// First look at every keystroke, ahead of the field editor — how the
-    /// graph card captures typing without the query field seeing it.
     var onKeyDown: ((NSEvent) -> Bool)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -990,9 +849,6 @@ final class KeyablePanel: CeramicPanel {
 }
 
 #if DEBUG
-/// Visual harness for the searcher's rows and the glyph leading its field.
-/// The controller needs the whole app standing behind it; a row needs
-/// nothing, and the row is where the shared chip lives.
 enum SearcherRowPreview {
     static func show() -> NSPanel {
         let panel = Ceramic.makePanel(level: .statusBar)
@@ -1021,8 +877,6 @@ enum SearcherRowPreview {
                           title: sample.1, chips: sample.2, showDot: sample.3)
             row.setSelected(offset == 1)
             stack.addArrangedSubview(row)
-            // As the real list does: rows span the panel, so the name
-            // stretches and the chips land at the trailing edge.
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
 

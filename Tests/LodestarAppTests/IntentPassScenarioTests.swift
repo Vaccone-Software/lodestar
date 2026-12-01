@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 import LodestarCore
 
-/// A model that answers what it is told to, after a pause, and says what
-/// it was asked.
 final class FakeIntent: @unchecked Sendable {
     private let lock = NSLock()
     private var _asked: [String] = []
@@ -15,7 +13,6 @@ final class FakeIntent: @unchecked Sendable {
         self.delay = delay
     }
     var asked: [String] { lock.lock(); defer { lock.unlock() }; return _asked }
-    /// Answers returned, for a test that expects the answer to change nothing.
     var answered: Int { lock.lock(); defer { lock.unlock() }; return _answered }
     func rewrite(_ text: String) async -> String? {
         lock.lock(); _asked.append(text); lock.unlock()
@@ -26,9 +23,6 @@ final class FakeIntent: @unchecked Sendable {
     }
 }
 
-/// The intent pass through the real draft: a take-back said is written as
-/// meant, in place and as one undo step; whatever the checker refuses,
-/// the hand touched, or the ear is still hearing stays as it stands.
 final class IntentPassScenarioTests: XCTestCase {
     private func stage(_ intent: FakeIntent) -> Stage {
         let stage = Stage()
@@ -49,7 +43,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "Use the red one, actually no, the blue one.", "u brings the words as said")
     }
 
-    /// Grey while the pass reads it; its rewrite underlined, then ink.
     func testATakeBackStaysGreyWhileReadAndItsRewriteIsUnderlined() {
         let intent = FakeIntent(delay: 0.2) { _ in "Use the blue one." }
         let stage = stage(intent)
@@ -133,10 +126,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(intent.asked, ["Rename it to draft controller dot swift."], "the ear's words, not the live ones")
     }
 
-    /// The model is still rewriting when ⏎ comes: what lands is the
-    /// rewrite, not the words as spoken. (This once spoke "scratch that",
-    /// which the draft's own rule settles without the model, and passed
-    /// on a wait that gave up quietly.)
     func testReturnWaitsForARewriteUnderWay() {
         let intent = FakeIntent(delay: 0.1) { _ in "Use the blue one." }
         let stage = stage(intent)
@@ -149,10 +138,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard.last, "Use the blue one.")
     }
 
-    // MARK: - How long ⏎ waits
-
-    /// An ask that, by the record of the last ones, will not finish inside
-    /// the wait is not waited for: the words land as spoken.
     func testReturnDoesNotWaitForAnAskThatWillNotFinishInTime() {
         let intent = FakeIntent(delay: 0.3) { _ in "Use the blue one." }
         let stage = stage(intent)
@@ -168,7 +153,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard.count, 1)
     }
 
-    /// An ask that, by the record, can finish inside the wait is waited for.
     func testReturnWaitsForAnAskThatWillFinishInTime() {
         let intent = FakeIntent(delay: 0.1) { _ in "Use the blue one." }
         let stage = stage(intent)
@@ -181,8 +165,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard.last, "Use the blue one.")
     }
 
-    /// The ask has been out a while already: what is left of its median
-    /// fits the wait.
     func testTimeAlreadySpentCountsTowardTheWait() {
         let intent = FakeIntent(delay: 0.1) { _ in "Use the blue one." }
         let stage = stage(intent)
@@ -196,8 +178,6 @@ final class IntentPassScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard.last, "Use the blue one.", "0.4 s left on a 1.6 s median: worth waiting")
     }
 
-    /// Only the last twenty answers are the record, and the median is the
-    /// middle of them.
     func testTheRecordKeepsTwentyAndTakesTheMedian() {
         XCTAssertEqual(DraftController.median([3, 1, 2]), 2)
         XCTAssertEqual(DraftController.median([4, 1, 2, 3]), 2.5)

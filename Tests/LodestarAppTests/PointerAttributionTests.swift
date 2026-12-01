@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// A pointer act is charged to the kind of device the event names, and to
-/// the one device of that kind on the list.
 final class PointerAttributionTests: XCTestCase {
     private let trackpad = DeviceRoster.Device(id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad",
                                                transport: "SPI", builtIn: true)

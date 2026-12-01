@@ -4,8 +4,6 @@ import StoicFoundation
 import XCTest
 @testable import LodestarCore
 
-/// `Log.attempt` and `Log.attemptUnlessAbsent`: the shape of `try?` with the
-/// story kept, so a failure that was carried on from can still be found in the log.
 final class LogAttemptTests: XCTestCase {
     private var lines: [String] = []
 
@@ -44,8 +42,6 @@ final class LogAttemptTests: XCTestCase {
         XCTAssertTrue(lines[0].contains("unit: could not wait"), lines[0])
     }
 
-    /// Being cancelled is the caller's decision: answered as nil, like a
-    /// failure, but not logged as one.
     func testAnAttemptThatIsCancelledAnswersNilAndSaysNothing() async {
         let waited: Int? = await Log.attempt("unit: could not wait") { () async throws -> Int in
             try await Task.sleep(nanoseconds: 1)
@@ -70,7 +66,6 @@ final class LogAttemptTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let inside = folder.appendingPathComponent("kept.txt")
         try Data("x".utf8).write(to: inside)
-        // A folder that cannot be written to cannot lose a file.
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
@@ -95,8 +90,6 @@ final class LogAttemptTests: XCTestCase {
     }
 }
 
-/// What a person reads when a failure reaches them: Lodestar's words, never
-/// the error's own text, which goes to the log with its reference.
 final class FailureWordsTests: XCTestCase {
     private var lines: [String] = []
 
@@ -136,8 +129,6 @@ final class FailureWordsTests: XCTestCase {
         }
         XCTAssertTrue(sentence.hasPrefix("There isn't enough space on this device."), sentence)
     }
-
-    // MARK: An edit of the config that did not happen
 
     private func shown(_ error: any Error) -> String {
         FailureWords.sentence(forEdit: error, doing: "unit: config-edit")
@@ -182,9 +173,6 @@ final class FailureWordsTests: XCTestCase {
         XCTAssertEqual(shown(WebJsonEditor.EditError.noProfile), "Pick a profile. A route has to name one.")
     }
 
-    /// The log is made to be pasted, so it never becomes a list of where
-    /// someone goes: a refused link or route is shown with what they typed,
-    /// and logged as which refusal it was.
     func testARefusedLinkOrRouteIsShownWithItsDestinationAndLoggedWithoutIt() throws {
         let refused: [any Error] = [
             WebJsonEditor.EditError.taken(name: "diary", target: "https://secret.example/me"),
@@ -205,7 +193,6 @@ final class FailureWordsTests: XCTestCase {
         XCTAssertEqual(shown(CocoaError(.fileWriteNoPermission)), "Lodestar could not save the config. Try again.")
     }
 
-    /// Two problems in one edit, as the store words them.
     func testTwoRefusedValuesReadWithoutASemicolon() throws {
         XCTAssertThrowsError(try ConfigStore.file(from: ["app": .table(["sounds": .int(3)]),
                                                          "lode": .table(["trigger": .string("nonsense")])])) {

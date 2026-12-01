@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Safari's profiles as its accessibility tree spells them, from the
-/// strings measured on Safari 27.2.
 final class SafariProfilesTests: XCTestCase {
     func testMenuIdentifiersNameTheProfiles() {
         let profiles = SafariProfiles.menuProfiles(fromIdentifiers: [
@@ -17,7 +15,6 @@ final class SafariProfilesTests: XCTestCase {
         XCTAssertEqual(profiles[1].identifier, "NewStevensWindow?isDefaultProfile=false")
     }
 
-    /// A name with a space may come spelled either way; it is one profile.
     func testMenuNamesDecodeAndRepeatOnce() {
         let profiles = SafariProfiles.menuProfiles(fromIdentifiers: [
             "NewSide%20WorkWindow?isDefaultProfile=false",
@@ -44,8 +41,6 @@ final class SafariProfilesTests: XCTestCase {
                      "a page that merely begins with a profile's name is not that profile's")
     }
 
-    /// The longest listed name wins, so a profile whose name holds the
-    /// separator is never read as the shorter profile it begins with.
     func testLongestProfileNameWins() {
         let names = ["Work", "Work — Old"]
         XCTAssertEqual(SafariProfiles.profile(ofTitle: "Work — Old — Inbox", among: names), "Work — Old")

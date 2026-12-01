@@ -3,11 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// On by environment, with a person: a real dictation session on the
-/// default input, timed. At the tone, say "one two three four five".
-/// Reports when the session was listening, on what, whether the Mac's
-/// microphone stood in and when the headset took over, and what was
-/// heard, so a lost first word shows.
 final class MicBridgeLiveTests: XCTestCase {
     func testTheFirstWordsAreHeardWhileTheHeadsetWakes() throws {
         guard ProcessInfo.processInfo.environment["LODESTAR_LIVE_MIC"] != nil else {

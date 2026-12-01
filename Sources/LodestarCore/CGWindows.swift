@@ -1,9 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// A window as the window server reports it. Available without any
-/// Accessibility trust; titles are deliberately not requested (those would
-/// need Screen Recording permission, which nothing here justifies).
 public struct CGWindowRecord {
     public let id: CGWindowID
     public let pid: pid_t
@@ -13,8 +10,6 @@ public struct CGWindowRecord {
 }
 
 public enum CGWindows {
-    /// The one call both entry points share, so the option set cannot
-    /// diverge between the full listing and the id sweep.
     private static func rawInfo(onScreenOnly: Bool) -> [[String: Any]] {
         var option: CGWindowListOption = [.excludeDesktopElements]
         if onScreenOnly { option.insert(.optionOnScreenOnly) }
@@ -39,17 +34,11 @@ public enum CGWindows {
         }
     }
 
-    /// Just the ids, skipping record construction: the liveness sweep runs
-    /// on every focus change and every summon, and it only ever asks
-    /// "which windows still exist" — bridging bounds and owner names for
-    /// hundreds of windows to answer that was most of the sweep's cost.
     public static func liveIDs(onScreenOnly: Bool = false) -> Set<CGWindowID> {
         Set(rawInfo(onScreenOnly: onScreenOnly)
             .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
     }
 
-    /// The window server's layer for one window: 0 for what a person
-    /// calls a window, higher for toasts, pickers and toolbars.
     public static func layer(of id: CGWindowID) -> Int? {
         (CGWindowListCreateDescriptionFromArray([id] as CFArray) as? [[String: Any]])?
             .first?[kCGWindowLayer as String] as? Int

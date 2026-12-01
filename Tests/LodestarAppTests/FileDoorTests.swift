@@ -5,13 +5,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import lodestar
 
-/// One file opened large in the image door, as arithmetic and as views that
-/// are never put on a screen: which view a file gets, which keys are drawn
-/// for it, how a PDF's view is set up, and how its keys move it. The door's
-/// own panel is never shown here.
 final class FileDoorTests: XCTestCase {
-    // MARK: - What a file is shown as
-
     func testAFileIsShownByWhatItIs() {
         XCTAssertEqual(ImageDoor.Content.of(.pdf), .pdf)
         for type in [UTType.png, .jpeg, .heic, .gif, .svg] {
@@ -28,8 +22,6 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual([ImageDoor.Content.image, .pdf, .preview].map(\.logName), ["image", "pdf", "preview"])
     }
 
-    // MARK: - The keys under it
-
     private func keys(_ content: ImageDoor.Content, saves: Bool) -> [[String]] {
         ImageDoor.footer(content, saves: saves).map(\.keys)
     }
@@ -42,8 +34,6 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual(keys(.pdf, saves: false), [move, ["⇧"], ["+", "−"], ["esc"]])
         XCTAssertEqual(keys(.preview, saves: false), [["esc"]], "a preview answers to none of ours")
     }
-
-    // MARK: - An image file
 
     func testTheSizeIsTheWayUpItIsShown() {
         let upright: [CFString: Any] = [kCGImagePropertyPixelWidth: 4000, kCGImagePropertyPixelHeight: 3000]
@@ -68,7 +58,6 @@ final class FileDoorTests: XCTestCase {
         return folder
     }
 
-    /// A solid JPEG of the given pixels, stored with the given orientation.
     private func jpeg(at url: URL, width: Int, height: Int, orientation: Int) throws {
         let context = try XCTUnwrap(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -99,8 +88,6 @@ final class FileDoorTests: XCTestCase {
         XCTAssertNil(ImageDoor.loadImage(at: folder.appendingPathComponent("missing.png")))
     }
 
-    // MARK: - A PDF
-
     func testAPDFStandsAsPagesOnTheGlassFittedToTheWidth() throws {
         let view = PDFView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         ImageDoor.configure(view, showing: try pdf(pages: 2))
@@ -120,7 +107,6 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual(view.maxScaleFactor, ImageDoor.pdfScales.upperBound)
     }
 
-    /// A PDF of `pages` pages of letter size, made in memory.
     private func pdf(pages: Int) throws -> PDFDocument {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
@@ -136,7 +122,6 @@ final class FileDoorTests: XCTestCase {
         return try XCTUnwrap(PDFDocument(data: data as Data))
     }
 
-    /// A configured view with a document in it, laid out without a window.
     private func laidOut(pages: Int = 6) throws -> PDFView {
         let view = PDFView(frame: NSRect(x: 0, y: 0, width: 612, height: 600))
         ImageDoor.configure(view, showing: try pdf(pages: pages))
@@ -163,8 +148,6 @@ final class FileDoorTests: XCTestCase {
         let view = try laidOut()
         let scroller = try XCTUnwrap(view.documentView?.enclosingScrollView, "the pages scroll in a scroll view")
         let clipView = scroller.contentView
-        // The pages are laid out at their own scale inside the clip view, so
-        // its units are not points; a stride is counted in points all the same.
         let perPoint = clipView.bounds.width / clipView.frame.width
         XCTAssertNotEqual(perPoint, 1, accuracy: 0.001, "the fit puts the pages at a scale of their own")
         let top = clipView.bounds.origin
@@ -184,8 +167,6 @@ final class FileDoorTests: XCTestCase {
         let scroller = try XCTUnwrap(view.documentView?.enclosingScrollView)
         let document = try XCTUnwrap(scroller.documentView)
         let clipView = scroller.contentView
-        // How far the visible part has gone from the document's top edge,
-        // whichever way the document counts its rows.
         func fromTop() -> CGFloat {
             document.isFlipped ? clipView.bounds.minY - document.frame.minY
                                : document.frame.maxY - clipView.bounds.maxY
@@ -199,9 +180,6 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual(fromTop(), start, accuracy: 0.5, "past the top there is nothing")
     }
 
-    /// CI's Mac shows scroll bars always: a bar that keeps its own strip
-    /// left a page fitted to the width a bar too wide, and `l` slid it 18
-    /// points. The door's pages take floating bars whatever the setting.
     func testAPDFsScrollBarsFloatEvenWhereTheMacShowsThemAlways() throws {
         let view = PDFView(frame: NSRect(x: 0, y: 0, width: 612, height: 600))
         view.document = try pdf(pages: 6)
@@ -223,10 +201,6 @@ final class FileDoorTests: XCTestCase {
         let fitted = clipView.bounds.origin.x
         ImageDoor.slide(scroller, "l", fast: false)
         XCTAssertEqual(clipView.bounds.origin.x, fitted, accuracy: 0.5, "fitted to the width, nowhere to go")
-        // Zoomed until the pages are wider than the room by several strides,
-        // so neither key meets an edge, where a move stops short by design.
-        // Four fixed steps were not enough on CI's display (2026-10-20): the
-        // pages came out barely wider than the room and `l` met the edge.
         let document = try XCTUnwrap(scroller.documentView)
         let stride = ImageDoor.moveStep * clipView.bounds.width / clipView.frame.width
         for _ in 0..<40 where document.frame.width - clipView.bounds.width < stride * 4 {
@@ -241,13 +215,10 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual(clipView.bounds.origin.x, zoomed, accuracy: 0.5)
     }
 
-    // MARK: - Which way a key slides
-
     func testAKeyMovesWhatIsShownTheWayScrollModeDoes() {
         let origin = NSPoint(x: 100, y: 100)
         XCTAssertEqual(ImageDoor.slid(origin, "l", stride: 10, flipped: false), NSPoint(x: 110, y: 100))
         XCTAssertEqual(ImageDoor.slid(origin, "h", stride: 10, flipped: false), NSPoint(x: 90, y: 100))
-        // A picture counts upward, so below is a smaller y; pages count down.
         XCTAssertEqual(ImageDoor.slid(origin, "j", stride: 10, flipped: false), NSPoint(x: 100, y: 90))
         XCTAssertEqual(ImageDoor.slid(origin, "k", stride: 10, flipped: false), NSPoint(x: 100, y: 110))
         XCTAssertEqual(ImageDoor.slid(origin, "j", stride: 10, flipped: true), NSPoint(x: 100, y: 110))
@@ -264,12 +235,9 @@ final class FileDoorTests: XCTestCase {
         nested.addSubview(NSView())
         nested.subviews[0].addSubview(scroller)
         XCTAssertTrue(ImageDoor.firstScroller(in: nested) === scroller)
-        ImageDoor.slide(nil, "j", fast: false) // nothing to scroll is nothing done
+        ImageDoor.slide(nil, "j", fast: false)
     }
 
-    /// Seen on the display 2026-10-19: fitted to the width, one page stood
-    /// across the whole display. A page opens whole in the room's height,
-    /// a sheet with glass beside it, and never wider than the room.
     func testAPageOpensWholeInTheRoomsHeightAndNeverWiderThanTheRoom() {
         let letter = CGSize(width: 612, height: 792)
         XCTAssertEqual(ImageDoor.pageScale(page: letter, room: CGSize(width: 3000, height: 1900)),

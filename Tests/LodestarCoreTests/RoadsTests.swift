@@ -1,8 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Which road a focus change took: the hand's most recent act inside the
-/// window is charged with it, and nothing the tap could name is `other`.
 final class RoadsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -34,7 +32,6 @@ final class RoadsTests: XCTestCase {
     }
 
     func testAnActFromTheFutureIsIgnored() {
-        // Clock skew between the stamps' sources must not invent a road.
         var roads = FocusRoads()
         roads.clicked(at: start.addingTimeInterval(5))
         XCTAssertEqual(roads.road(at: start), FocusRoads.other)

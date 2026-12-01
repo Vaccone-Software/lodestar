@@ -1,18 +1,12 @@
 import AppKit
 @testable import lodestar
 
-/// Every picture the gallery takes.
 enum GalleryShots {
     static var all: [GalleryShot] {
         let base = GalleryFoundations.shots + GalleryMaterial.shots + GallerySlab.shots + GalleryWell.shots + GalleryLauncher.shots + GalleryBars.shots + GallerySettings.shots + GalleryKeep.shots + GalleryChrome.shots + GalleryKeys.shots + GalleryHints.shots + GalleryControls.shots + GalleryRow.shots
         return base + eyeComfort(of: base)
     }
 
-    /// Eye comfort's pictures (design/06-eye-comfort.md): the colour sheet,
-    /// the launcher, Settings, Keep and the pill in the evening (88%) and at
-    /// bedtime (80%) in both looks, and the pill and the chip receded. Each
-    /// is the same surface as its full-level picture, so the two are compared
-    /// side by side; they are named for the hour, or for receding.
     static let evening = 0.88
     static let bedtime = 0.80
 

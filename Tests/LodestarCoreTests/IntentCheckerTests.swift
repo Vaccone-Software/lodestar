@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The intent pass's checker, held to the original it was ported from:
-/// the probe's own cases, then every verdict the Python checker gave on the
-/// hand-written text set, its seven models' rewrites, and every deletion
-/// of one to four words from it (Fixtures/intent-checker.json).
 final class IntentCheckerTests: XCTestCase {
     func testTheProbesOwnCases() {
         let cases: [(String, String, Bool)] = [
@@ -111,8 +107,6 @@ final class IntentCheckerTests: XCTestCase {
         XCTAssertEqual(differ, 0)
     }
 
-    /// The checker's purpose in one number: of every one-to-four-word span
-    /// deleted from ordinary text, almost none pass.
     func testArbitraryDeletionsRarelyPass() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/intent-checker.json")
@@ -137,15 +131,12 @@ final class IntentCheckerTests: XCTestCase {
                 }
             }
         }
-        // The fixture's inputs are dictation full of take-backs and stutters,
-        // so they pass more than ordinary speech's 1%.
         let rate = Double(accepted) / Double(total)
         print("intent checker · \(accepted) of \(total) arbitrary deletions accepted (\(String(format: "%.1f", rate * 100))%)")
         XCTAssertLessThan(rate, 0.05)
     }
 }
 
-/// What the pass sends and what it keeps.
 final class IntentPassTests: XCTestCase {
     func testTheGateOpensOnlyForWhatThePassCanDo() {
         for text in ["Send it to Maria, no wait, Sam.", "Open draft controller dot swift.", "it keeps keeps losing focus",
@@ -156,10 +147,8 @@ final class IntentPassTests: XCTestCase {
                      "Write a SwiftUI view that lists every MLX model."] {
             XCTAssertFalse(IntentPass.wants(text), text)
         }
-        // "second" alone asked 15 times in the journal and changed nothing; a list still has its first and third.
         XCTAssertFalse(IntentPass.wants("The second panel never closes."))
         XCTAssertTrue(IntentPass.wants("Second, run the tests. Third, ship it."))
-        // A letter after an apostrophe belongs to its word, not to a spelling.
         for text in ["I think that's a good start.", "I'm a little lost here.", "It’s a bug, isn’t it."] {
             XCTAssertFalse(IntentPass.wants(text), text)
         }
@@ -171,7 +160,6 @@ final class IntentPassTests: XCTestCase {
         XCTAssertTrue(prompt.instructions.hasSuffix("Names the speaker uses: Lodestar, Claude Code."))
         XCTAssertEqual(prompt.examples.count, 8)
         XCTAssertFalse(IntentPass.prompt(names: []).instructions.contains("Names the speaker uses"))
-        // The cached beginning is keyed by the whole prompt.
         XCTAssertEqual(IntentPass.prompt(names: ["A"]), IntentPass.prompt(names: ["A"]))
         XCTAssertNotEqual(IntentPass.prompt(names: ["A"]), IntentPass.prompt(names: ["B"]))
     }
@@ -198,7 +186,6 @@ final class IntentPassTests: XCTestCase {
         XCTAssertNil(IntentPass.judge(said: "Open Claude Code, the the terminal.", answer: "Open claude code, the terminal.",
                                       names: ["Claude Code"]).text)
         XCTAssertNil(IntentPass.judge(said: "Open config.json, the the file.", answer: "Open Config.JSON, the file.").text)
-        // Spoken, not written: the pass may write it.
         XCTAssertEqual(IntentPass.judge(said: "Open draft controller dot swift.", answer: "Open DraftController.swift.").text,
                        "Open DraftController.swift.")
         XCTAssertEqual(IntentPass.judge(said: "The meeting is at 3, sorry 4 p.m. on Thursday.",

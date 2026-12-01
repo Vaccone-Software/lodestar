@@ -1,12 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// A chord phrase is one gesture to undo: its joining letter rides the step
-/// the phrase's own first letter recorded. A letter that records nothing
-/// (a window already in the layout, a display at its cap) joins nothing and
-/// leaves nothing standing for the next gesture, and a letter whose phrase
-/// recorded no step of its own makes one, never riding the hand's earlier
-/// gesture.
 final class LayoutUndoPhraseTests: XCTestCase {
     private let display = CGRect(x: 0, y: 0, width: 1600, height: 900)
     private var model: PhraseFakeWindows!
@@ -26,12 +20,8 @@ final class LayoutUndoPhraseTests: XCTestCase {
         for id in 10...60 { model.addWindow(CGWindowID(id)) }
     }
 
-    /// The phrase the letters belong to: each `letter` opens the next.
     private var phrase = 0
 
-    /// A placement as `Actions.place` makes it: the layout verb between the
-    /// scope's begin and end. A phrase's first letter, and any placement
-    /// outside a phrase, is not joining.
     private func letter(_ verb: () -> Void) {
         phrase += 1
         layout.beginPlacement(phrase: .opens(phrase))
@@ -39,7 +29,6 @@ final class LayoutUndoPhraseTests: XCTestCase {
         verb()
     }
 
-    /// A phrase's later letter.
     private func joiningLetter(_ verb: () -> Void) {
         layout.beginPlacement(phrase: .joins(phrase))
         defer { layout.endPlacement() }
@@ -53,13 +42,12 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAJoiningLetterForAWindowAlreadyInTheLayoutFoldsNothingIntoTheNextGesture() {
         standing()
-        letter { layout.add(30, on: 1) } // the phrase's first letter, its own step
+        letter { layout.add(30, on: 1) }
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30])
 
-        joiningLetter { _ = layout.add(20, on: 1) } // already a member: nothing recorded
+        joiningLetter { _ = layout.add(20, on: 1) }
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30])
 
-        // Minutes later, an unrelated gesture.
         letter { layout.replace(with: 40, on: 1) }
         _ = layout.undo()
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30], "one undo takes back the replace alone")
@@ -79,8 +67,6 @@ final class LayoutUndoPhraseTests: XCTestCase {
     }
 
     func testAJoiningLetterThatNamesAWindowOnAnotherDisplayFoldsNothingIntoTheNextGesture() {
-        // A visit touches no layout at all: the scope opens and closes on
-        // nothing, as `Actions.place` does for it.
         standing()
         joiningLetter {}
         letter { layout.replace(with: 40, on: 1) }
@@ -90,8 +76,7 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAPhraseWhoseFirstLetterRecordedNothingJoinsNoEarlierGesture() {
         standing()
-        letter { layout.add(30, on: 1) } // the hand's earlier gesture
-        // The phrase: its first letter names a window already in the layout.
+        letter { layout.add(30, on: 1) }
         letter { _ = layout.add(20, on: 1) }
         joiningLetter { _ = layout.add(40, on: 1) }
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30, 40])
@@ -104,8 +89,8 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAFirstLetterWhoseStepWasTheSameAsTheOneBeforeItLeavesThePhraseWithNoStep() {
         standing()
-        layout.remove(20) // the world took it; the step that added it still stands on top
-        letter { layout.add(20, on: 1) } // the same step again: nothing is recorded
+        layout.remove(20)
+        letter { layout.add(20, on: 1) }
         joiningLetter { layout.add(30, on: 1) }
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30])
 
@@ -115,9 +100,9 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testALetterThatRecordedNothingLeavesTheNextOneJoiningTheFirstLettersStep() {
         standing()
-        letter { layout.add(30, on: 1) } // G
-        joiningLetter { _ = layout.add(30, on: 1) } // B: a member already
-        joiningLetter { layout.add(40, on: 1) } // S
+        letter { layout.add(30, on: 1) }
+        joiningLetter { _ = layout.add(30, on: 1) }
+        joiningLetter { layout.add(40, on: 1) }
         XCTAssertEqual(layout.members(on: 1), [10, 20, 30, 40])
 
         _ = layout.undo()
@@ -138,9 +123,9 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAThirdLetterJoinsTheSecondLettersStepWhenTheSecondHadToMakeOne() {
         standing()
-        letter { _ = layout.add(20, on: 1) } // G: nothing recorded
-        joiningLetter { layout.add(30, on: 1) } // B: a step of its own
-        joiningLetter { layout.add(40, on: 1) } // S
+        letter { _ = layout.add(20, on: 1) }
+        joiningLetter { layout.add(30, on: 1) }
+        joiningLetter { layout.add(40, on: 1) }
         _ = layout.undo()
         XCTAssertEqual(layout.members(on: 1), [10, 20], "B and S are one phrase, one step")
         _ = layout.undo()
@@ -177,9 +162,9 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAtTheCapOfTwentyStepsAJoiningLetterStillFoldsNothingIntoAnotherGesturesStep() {
         layout.replace(with: 10, on: 1)
-        for _ in 0..<25 { layout.flipOrientation(on: 1) } // past the cap, the oldest aged out
+        for _ in 0..<25 { layout.flipOrientation(on: 1) }
         letter { layout.add(20, on: 1) }
-        layout.flipOrientation(on: 1) // the stack's depth is unchanged, its top is not
+        layout.flipOrientation(on: 1)
         let flipped = layout.orientation(on: 1)
         joiningLetter { layout.add(30, on: 1) }
 
@@ -223,7 +208,6 @@ private final class PhraseFakeWindows: WindowQuerying {
     }
 }
 
-// Unchecked: these tests run it inline, on the test thread alone.
 private final class PhraseFakeMover: WindowMoving, @unchecked Sendable {
     let model: PhraseFakeWindows
     init(model: PhraseFakeWindows) { self.model = model }

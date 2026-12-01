@@ -1,9 +1,5 @@
 #!/bin/zsh
-# The Liquid Glass sweep: the bar and the pill, both appearances, over the
-# opposing ground, at tint 0 / 0.5 / 1, plus matching-ground controls.
-# Measured 2026-09-14 on macOS 27.0; run again on each OS beta.
-# usage: batch.sh [outdir]   (default: .build/glass-sweep) — needs `swift build`
-# first, and takes the screen for about two minutes.
+# batch.sh [outdir]
 here=${0:A:h}; root=${here:h:h}
 out=${1:-$root/.build/glass-sweep}; mkdir -p $out
 [[ -x $out/measure ]] || swiftc -O $here/measure.swift -o $out/measure

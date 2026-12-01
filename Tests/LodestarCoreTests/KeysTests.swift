@@ -1,27 +1,18 @@
 import XCTest
 @testable import LodestarCore
 
-/// The keycode ↔ name tables. The reverse map feeds ⌘V synthesis and the
-/// scroll dead-man guard, so which keycode a name resolves to has to be
-/// both deterministic and the one the user asked for.
 final class KeysTests: XCTestCase {
     override func tearDown() {
         Keys.apply(overrides: [:])
         super.tearDown()
     }
 
-    /// The built-in table has no two keycodes sharing a name, so the
-    /// tie-break rule cannot disturb any existing mapping.
     func testDefaultTableHasNoDuplicateNames() {
         var byName: [String: [Int64]] = [:]
         for (code, name) in Keys.names { byName[name, default: []].append(code) }
         XCTAssertEqual(byName.filter { $0.value.count > 1 }, [:])
     }
 
-    /// An override renames a keycode onto a name the built-in table
-    /// already owns — a non-ANSI layout doing exactly what the config
-    /// documents. It must win the reverse lookup: resolving the name back
-    /// to the built-in keycode would post the wrong key.
     func testAnOverrideOutranksTheBuiltInEntryItCollidesWith() {
         XCTAssertEqual(Keys.codes["v"], 9, "the ANSI keycode, before any override")
         Keys.apply(overrides: [50: "v"])
@@ -29,7 +20,6 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(Keys.codes["v"], 50, "the override is the point of writing it")
     }
 
-    /// Two overrides claiming one name resolve the same way every launch.
     func testCollidingOverridesResolveDeterministically() {
         for _ in 0..<20 {
             Keys.apply(overrides: [50: "v", 42: "v"])
@@ -37,10 +27,6 @@ final class KeysTests: XCTestCase {
         }
     }
 
-    // MARK: - What a key types
-
-    /// Both incremental searches in the product read this one table, so a
-    /// key cannot type one character in select and another in the strip.
     func testEveryCharacterKeyTypesSomething() {
         for (_, name) in Keys.ansi where name.count == 1 {
             XCTAssertNotNil(Keys.character(for: name, shift: false),
@@ -53,8 +39,6 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(Keys.character(for: "space", shift: false), " ")
     }
 
-    /// The characters people actually search text for. A band that took
-    /// letters and digits alone could not be typed a file name.
     func testPunctuationAndItsShiftedForms() {
         XCTAssertEqual(Keys.character(for: "-", shift: false), "-")
         XCTAssertEqual(Keys.character(for: "-", shift: true), "_")
@@ -64,8 +48,6 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(Keys.character(for: "a", shift: true), "A")
     }
 
-    /// Select gives capitals another job — they pick a chip — and that is
-    /// the only place the two callers part company.
     func testSelectKeepsCapitalsForItsChips() {
         XCTAssertNil(SelectCore.character(for: "a", shift: true))
         XCTAssertEqual(SelectCore.character(for: "4", shift: true), "$",
@@ -73,7 +55,6 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(SelectCore.character(for: "-", shift: true), "_")
     }
 
-    /// Clearing the overrides puts the built-in answer back.
     func testReloadRebuildsFromTheBuiltInTable() {
         Keys.apply(overrides: [50: "v"])
         XCTAssertEqual(Keys.codes["v"], 50)
@@ -82,10 +63,6 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(Keys.name(for: 50), "`")
     }
 
-    // MARK: - Layout adoption
-
-    /// A fully ASCII layout (Dvorak's shape) adopts wholesale: every key
-    /// is named by what it types, and no name is lost or doubled.
     func testAFullPermutationAdoptsWholesale() {
         let codes = Keys.characterCodes.sorted()
         var rotated: [Int64: String] = [:]
@@ -102,20 +79,17 @@ final class KeysTests: XCTestCase {
                        "no name lost, none invented")
     }
 
-    /// A layout with a few non-ASCII keys (QWERTZ's umlauts) adopts its
-    /// letters and digits; punctuation stays positional, so the gestures
-    /// bound to punctuation names keep their keys.
     func testUmlautLayoutAdoptsLettersAndKeepsPunctuationPositional() {
         var translated: [Int64: String] = [:]
         for code in Keys.characterCodes {
-            translated[code] = Keys.ansi[code] // most keys type their ANSI name
+            translated[code] = Keys.ansi[code]
         }
-        translated[6] = "y"    // z and y trade places
+        translated[6] = "y"
         translated[16] = "z"
-        translated[41] = "ö"   // umlauts where ; ' [ live
+        translated[41] = "ö"
         translated[39] = "ä"
         translated[33] = "ü"
-        translated[30] = "+"   // the + key where ] lives
+        translated[30] = "+"
         let overlay = Keys.layoutOverlay(translated: translated)
         Keys.apply(layout: overlay)
         defer { Keys.apply(layout: [:]) }
@@ -125,14 +99,10 @@ final class KeysTests: XCTestCase {
         XCTAssertEqual(Keys.name(for: 30), "]", "no name may be displaced by +")
     }
 
-    /// A layout that cannot keep the name set intact (AZERTY moves m onto
-    /// the ; key while , takes m's place) adopts nothing: half a table
-    /// would mean two keys named m and none named ; at all.
     func testIncoherentLayoutFallsBackToTheFloor() {
         XCTAssertEqual(Keys.layoutOverlay(translated: [41: "m", 46: ","]), [:])
     }
 
-    /// The config's `keys:` stays the last word over the layout.
     func testOverridesOutrankTheLayout() {
         Keys.apply(layout: [6: "y", 16: "z"])
         Keys.apply(overrides: [6: "b"])

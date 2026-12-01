@@ -1,18 +1,11 @@
 import AppKit
 import LodestarCore
 
-/// The web bar (`lode ⏎`): a second, deliberately separate grammar. Every
-/// row here is a destination on the web — named links, bare domains routed
-/// by pattern, anything else a search — and each row wears the profile it
-/// will open in. ⌘K promotes the selected row: a domain becomes a named
-/// link or a route, a link can be routed or removed, all written straight
-/// into the config. Chromium family only for now.
 final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     struct WebRow {
         enum Kind {
             case link, domain, search
 
-            /// The state machine's own vocabulary for the same three things.
             var menuKind: WebMenu.RowKind {
                 switch self {
                 case .link: return .link
@@ -24,18 +17,12 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
         let kind: Kind
         let title: String
-        /// The destination, ready to open: the scheme already added.
         let url: String
-        /// What was typed, before normalizing — what a saved link stores, so
-        /// the config keeps the line you would have written by hand.
         let raw: String
-        /// The link's name, when this row is one: what a remove targets.
         var name: String?
-        /// The link's pinned profile, when it has one.
         var pinnedProfileKey: String?
         let resolution: ProfileResolution
         var profile: BrowserProfile { resolution.profile }
-        /// Where ⏎ opens it: a profile, or a browser with none to choose.
         let target: WebDestination
     }
 
@@ -43,37 +30,22 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let root = NSView()
     private let field = InputField()
     private let globe = GlyphView(.web, size: BarTheme.inputGlyph, description: "links and the web")
-    /// The field is a place you put something, so it sinks: a well one pane-inset
-    /// inside the pane, rounded at the pane's radius less that inset (as the
-    /// chosen row under it is), so the gap round its corners stays even.
     private let well = WellView(cornerRadius: BarTheme.paneRowRadius)
     private let rowsStack = NSStackView()
 
-    /// Wired by the app delegate; refreshed on config reload.
     var config = Config()
-    /// The profile of the most recently focused browser window, if any.
     var mostRecentProfile: () -> BrowserProfile? = { nil }
-    /// The profile last used in one browser, for Open in's "Last used".
     var recentProfile: (Browser) -> BrowserProfile? = { _ in nil }
-    /// A destination opened in a browser with no profiles to choose.
     var performApp: (_ url: String, _ bundleID: String, _ name: String, _ beside: Bool,
                      _ row: String) -> Void = { _, _, _, _, _ in }
-    /// The browsers on this Mac, those whose profiles cannot be read, and
-    /// each one's key: read from the shell's cache, never asked here.
     var browsers: () -> (installed: [InstalledBrowser], unreadable: Set<Browser>, keys: [String: Character]) = {
         ([], [], [:])
     }
-    /// Asked when the bar opens, so a browser installed since is there from
-    /// the next keystroke; the answer comes back off this thread.
     var refreshBrowsers: () -> Void = {}
-    /// Where Open in sent this Ask: every row opens there until the bar
-    /// closes. Written nowhere.
     private var destination: WebDestination?
-    /// The selection a requery keeps, once, after Open in.
     private var keepSelection: Int?
     var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
                   _ row: String) -> Void = { _, _, _, _ in }
-    /// The ⌘K writes. Each returns an error string, or nil on success.
     var addLink: (_ name: String, _ url: String, _ profileKey: String?) -> String? = { _, _, _ in
         "link editing is unavailable"
     }
@@ -85,7 +57,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private var rows: [WebRow] = []
     private var selected = 0
-    /// Every decision the ⌘K card makes lives in Core, where it is tested.
     private var menu = WebMenu()
     private let card = OptionsCard()
     private let profileCard = OptionsCard()
@@ -140,9 +111,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
         keys.install(root: root, below: rowsStack)
 
-        // Where everything goes unless a pin or a rule says otherwise: the
-        // inferred profile, said once at the end of the field. A row names
-        // its own profile only when it goes somewhere else.
         inferredLabel.setRole(.key)
         inferredLabel.textColor = BarTheme.secondaryColor
         inferredLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -180,7 +148,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     var isVisible: Bool { panel.isVisible }
 
-    /// The bar's keys, held in its own glass on lode ?.
     private let keys = BarKeys()
     var keysShown: Bool { keys.isShown }
 
@@ -220,10 +187,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         closeMenu()
         panel.orderOut(nil)
     }
-    // MARK: - Resolution
 
-    /// Everything resolution and the ⌘K card need from the config, rebuilt
-    /// per query so a reload is picked up without wiring.
     private var context: WebContext {
         var context = WebContext(config: config, mostRecent: mostRecentProfile())
         let found = browsers()
@@ -238,7 +202,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return context.resolve(pinned: pinned, routedOn: text)
     }
 
-    /// Where a row opens: what Open in chose, or what the context decides.
     private func resolveTarget(pinned: String?, routedOn text: String) -> WebDestination {
         if let destination { return destination }
         return context.destination(pinned: pinned, routedOn: text)
@@ -289,8 +252,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         keepSelection = nil
         let fallback = resolveTarget(pinned: nil, routedOn: "")
         inferred = fallback
-        // Chosen in Open in, the field says so in the accent, with the
-        // browser beside a profile: it is a choice, and it is this Ask's.
         if let destination {
             switch destination {
             case .profile(let chosen):
@@ -307,9 +268,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
         inferredChip.isHidden = inferredLabel.stringValue.isEmpty
         if HotkeyEngine.traceTap {
-            // Shape, never content: which kinds of row the query produced and
-            // where each would open. Enough to debug routing; not a record of
-            // where you went, even behind the trace flag.
             let shape = rows.map { "\($0.kind)@\($0.profile.display)·\($0.resolution.source.label)" }.joined(separator: " | ")
             Log.info("webbar: \(query.count) chars -> \(shape)")
         }
@@ -317,12 +275,9 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         reposition()
     }
 
-    /// Row views are pooled and mutated — typing repaints, it never rebuilds.
     private var rowViews: [WebRowView] = []
-    /// The inferred profile, at the end of the field.
     private let inferredChip = FlatChip()
     private let inferredLabel = NSTextField(labelWithString: "")
-    /// Where a row goes when nothing decides otherwise.
     private var inferred: WebDestination?
 
     private func renderRows() {
@@ -342,8 +297,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    /// Where the bar stands for what it holds: its top edge fixed, so
-    /// growing to hold its keys extends it downward.
     private func barFrame() -> NSRect {
         let count = CGFloat(rows.count)
         let rowsArea = BarTheme.rowsArea(count: rows.count)
@@ -360,15 +313,11 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    // MARK: - Keyboard
-
     func controlTextDidChange(_ notification: Notification) {
         requery()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        // ⌃J/⌃K walk the list beside the arrows, and ⌃N/⌃P arrive here as
-        // the arrows themselves — one policy, three panels.
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -395,8 +344,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    /// Whether a row goes where the field says: the same profile, or the
-    /// same app. What decided it does not matter here, only where it lands.
     private static func sameTarget(_ row: WebDestination, _ field: WebDestination?) -> Bool {
         switch (row, field) {
         case (.profile(let a), .profile(let b)?): return a.profile == b.profile
@@ -429,12 +376,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    // MARK: - The ⌘K card
-
-    /// ⌘K opens the card on the selected row; a second ⌘K (or esc) closes it.
-    /// The state machine decides what is on offer and what each key does —
-    /// this end translates keystrokes, draws what it returns, and performs
-    /// the writes it asks for.
+    // AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]) == .command,
               event.charactersIgnoringModifiers?.lowercased() == "k" else { return false }
@@ -443,9 +385,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return true
     }
 
-    /// Every key while the card is open — the field never sees them, so the
-    /// query underneath stays frozen. Runs before AppKit's dispatch, which is
-    /// also what lets ⌘K toggle the card closed.
     private func handleMenuKey(_ event: NSEvent) -> Bool {
         guard menu.isOpen else { return false }
         let mods = event.modifierFlags.intersection([.command, .option, .control])
@@ -458,8 +397,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return true
     }
 
-    /// AppKit keystroke → the card's own alphabet. Arrow keys land here as
-    /// nil and are swallowed: the card has no selection to move.
     private static func menuKey(for event: NSEvent) -> WebMenu.Key? {
         switch event.keyCode {
         case 53: return .escape
@@ -473,7 +410,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    /// The row the card acts on, in the state machine's terms.
     private func menuRow() -> WebMenu.Row? {
         guard rows.indices.contains(selected) else { return nil }
         let row = rows[selected]
@@ -481,9 +417,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                            pinnedProfileKey: row.pinnedProfileKey)
     }
 
-    /// Do what the card asked for. A write that fails puts its reason back on
-    /// the card; one that lands closes it, and the bar redraws — the new row,
-    /// or the missing one, is the receipt.
     private func perform(_ effect: WebMenu.Effect) {
         let failure: String?
         switch effect {
@@ -502,7 +435,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .removeRoute(let pattern):
             failure = removeRoute(pattern)
         case .openOnce(let place):
-            // The row you were on stays the row you are on.
             keepSelection = selected
             switch place {
             case .profile(let profile):
@@ -531,8 +463,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         profileCard.hide()
         card.hide()
     }
-
-    // MARK: - Card rendering
 
     private func renderMenu() {
         let rendering = menu.rendering(in: context)
@@ -569,9 +499,6 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    /// The card's own vocabulary of roles, given symbols here — the state
-    /// machine names what a row *is*, and only this end knows what that looks
-    /// like.
     private static func item(_ item: WebMenu.Item) -> OptionsCard.Item {
         let symbol: Glyph
         switch item.role {
@@ -600,16 +527,11 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 }
 
-/// One reusable web-bar row: destination, profile chip, ⏎. A row of the row
-/// contract (`ListRow`): the title ends at the chip when the chip is shown,
-/// and at ⏎'s place when it is not, so a long address is never cut short
-/// beside empty air.
 private final class WebRowView: ListRow {
     private let chipLabel = NSTextField(labelWithString: "")
     private let chip = FlatChip()
     private var kind: WebBarController.WebRow.Kind?
     private var selectedState = false
-    /// ⏎ on the chosen row, lit: the key that opens it.
     private let enter = Key("⏎")
 
     init(height: CGFloat) {
@@ -633,8 +555,6 @@ private final class WebRowView: ListRow {
         restyle()
     }
 
-    /// Colours baked into a layer or an attributed title do not follow the
-    /// Mac from light to dark; the row restyles when it does.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restyle()
@@ -642,19 +562,10 @@ private final class WebRowView: ListRow {
 
     required init?(coder: NSCoder) { nil }
 
-    /// The row's profile shows only when it is an exception: a pin or a
-    /// rule sends it somewhere other than the inferred profile the field
-    /// names. Being there is what says it was chosen.
     func configure(_ row: WebBarController.WebRow, showsProfile: Bool) {
-        // No symbol for the row's kind: its words already say it, a name
-        // and its address, a bare address, or Search "…".
         kind = row.kind
         if title.stringValue != row.title {
-            // A saved link reads as its name, then its address a step back
-            // in tone. The tone is the separator, so no dot sits between.
-            // An attributed title brings its own paragraph style, so the
-            // field's tail truncation is said again here or a long address
-            // is clipped with no ellipsis.
+            // An attributed title brings its own paragraph style, so tail truncation must be set again here.
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
             var attributes = BarTheme.attributes(.title, color: BarTheme.ink)
@@ -673,7 +584,6 @@ private final class WebRowView: ListRow {
         refreshTrailing()
     }
 
-    /// Whether the row names its own profile, for the tests.
     var showsProfile: Bool { !chip.isHidden }
 
     func setSelected(_ selected: Bool) {
@@ -682,9 +592,6 @@ private final class WebRowView: ListRow {
         restyle()
     }
 
-    /// Chosen, the row is the slab and ⏎ lights on it. The profile is a
-    /// fact about where the link goes, not a key, so it stays a quiet
-    /// label whether chosen or not.
     private func restyle() {
         choose(selectedState)
         chipLabel.textColor = BarTheme.secondaryColor
@@ -694,9 +601,6 @@ private final class WebRowView: ListRow {
 }
 
 #if DEBUG
-/// Visual harness: the real bar, with a query already typed. In this file
-/// because `field` and `requery` are private to it, and the harness must use
-/// the real input path rather than a second one that can drift.
 extension WebBarController {
     static func preview(query: String, config: Config) -> WebBarController {
         let bar = WebBarController()
@@ -704,12 +608,8 @@ extension WebBarController {
         return preview(bar: bar, query: query)
     }
 
-    /// Which rows wear the pin, top to bottom, for the tests.
-    /// Which rows name their own profile, for the tests.
     var shownExceptions: [Bool] { rowViews.prefix(rows.count).map(\.showsProfile) }
-    /// The profile the field names, for the tests.
     var shownInferred: String { inferredChip.isHidden ? "" : inferredLabel.stringValue }
-    /// What decided each row's profile, for the tests.
     var shownSources: [String] {
         rows.map { row in
             if case .app = row.target { return "app" }
@@ -717,8 +617,6 @@ extension WebBarController {
         }
     }
 
-    /// Keys fed to the ⌘K card, for photographs: `⌘K`, `⏎`, `⌫`, `esc`, or
-    /// a single character, separated by spaces.
     func pressForPreview(_ keys: String) {
         for token in keys.split(separator: " ").map(String.init) {
             switch token {
@@ -735,12 +633,9 @@ extension WebBarController {
         }
     }
 
-    /// The same, over a bar the caller has already configured.
     static func preview(bar: WebBarController, query: String) -> WebBarController {
         bar.show()
         bar.field.stringValue = query
-        // Setting the value selects it, and a highlighted query reads as
-        // something the user is about to replace rather than something typed.
         bar.field.currentEditor()?.selectedRange = NSRange(location: query.count, length: 0)
         bar.requery()
         return bar

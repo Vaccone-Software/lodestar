@@ -1,25 +1,5 @@
 import Foundation
 
-/// What a color is called: the nearest of the names people gave colors in
-/// the xkcd survey, curated for a surface looked at every day (see
-/// tools/color-names). Accurate first, because the survey placed each name
-/// where people put it; character comes with the names themselves, Fire
-/// Engine Red, Shamrock Green, Tangerine.
-///
-/// Near is measured in OKLab, where a distance is what the eye sees, with
-/// three corrections for how people name a color:
-///   hue first      lightness counts for less than hue, so a light orange
-///                  is still called an orange, and a name more than 45°
-///                  of hue away is never taken, so a dark teal is not brown
-///   greys apart    a grey is named only by a grey, black or white, and a
-///                  color never is; near black with a trace of tint is
-///                  Almost Black, since no hue can be seen in it
-///   vague last     a name that hedges (Lightish, Greeny) wins only when
-///                  it is clearly the nearer
-///
-/// Measured over the whole RGB cube: the nearest name lies at a median of
-/// 0.022, around one just-noticeable difference, with the far corners at
-/// the very darkest colors.
 public enum ColorNames {
     struct Entry {
         let name: String
@@ -43,7 +23,6 @@ public enum ColorNames {
                      grey: !words.isDisjoint(with: ["Grey", "Black", "White", "Silver", "Charcoal"]))
     }
 
-    /// A chroma below this has no hue to name.
     private static let neutral = 0.02
     private static let lightnessWeight = 0.6
     private static let vaguePenalty = 1.5
@@ -70,7 +49,6 @@ public enum ColorNames {
         return best?.name ?? (grey ? "Grey" : "Color")
     }
 
-    /// sRGB (0...1) to OKLab (Björn Ottosson, 2020).
     static func oklab(red: Double, green: Double, blue: Double) -> (l: Double, a: Double, b: Double) {
         func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
         let r = linear(red), g = linear(green), b = linear(blue)
@@ -84,6 +62,5 @@ public enum ColorNames {
 }
 
 extension ClipColor {
-    /// What the color is called, for the note on its card.
     public var name: String { ColorNames.name(for: self) }
 }

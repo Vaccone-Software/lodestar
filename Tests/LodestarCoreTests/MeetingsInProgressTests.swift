@@ -32,9 +32,6 @@ final class MeetingsInProgressTests: XCTestCase {
                                            now: noon.addingTimeInterval(3600)))
     }
 
-    /// The whole reason this is not `candidate(…) != nil`: joining spends
-    /// the occurrence, and joining is when the sharing starts. A question
-    /// answered from the chip would go false at exactly the wrong instant.
     func testSpentOccurrencesStillCount() {
         let one = occurrence("a", from: noon, minutes: 30)
         let mid = noon.addingTimeInterval(5 * 60)
@@ -43,8 +40,6 @@ final class MeetingsInProgressTests: XCTestCase {
         XCTAssertTrue(Meetings.inProgress(occurrences: [one], now: mid))
     }
 
-    /// The lead minutes are somebody else's job — the chip is standing
-    /// through them, and the chip already suppresses the coach.
     func testLeadTimeIsNotInProgress() {
         let one = occurrence("a", from: noon, minutes: 30)
         let soon = noon.addingTimeInterval(-2 * 60)

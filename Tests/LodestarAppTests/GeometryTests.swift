@@ -3,17 +3,9 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// design/03-geometry.md: one curve, one grid and the sizes everything is
-/// cut to. The values are held here; the rules are held on the sources (no
-/// literal geometry outside the tokens) and on every surface of the gallery
-/// (nothing draws outside its frame, keys hug, a row's parts share a line).
 final class GeometryTests: XCTestCase {
     override func tearDown() { GalleryLook.reset() }
 
-    // MARK: - The values
-
-    /// The ladder is anchored on the pill's own curve and each rung is the one
-    /// above over φ²: 22, 8.40, 3.21.
     func testTheRadiiAreTheLadderOnThePillsCurve() {
         let phi = BarTheme.phi
         XCTAssertEqual(BarTheme.pillHeight, 44)
@@ -33,7 +25,6 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(BarTheme.nested(outer: 10, inset: 12, rung: control), control,
                        "a key in a row falls below its own rung and keeps it")
         XCTAssertEqual(BarTheme.nested(outer: surface, inset: 40, rung: BarTheme.markRadius), BarTheme.markRadius)
-        // The gap between the two curves is even all the way round.
         for inset in Grid.steps where inset < surface - control {
             XCTAssertEqual(surface - BarTheme.nested(outer: surface, inset: inset, rung: control), inset, accuracy: 0.001)
         }
@@ -76,14 +67,6 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(ModePill.height, BarTheme.pillHeight)
     }
 
-    // MARK: - The four rows (design/13-row.md)
-
-    /// A row is 48, or 52 with a line beneath; a setting at least 48; a line 32;
-    /// a legend 24, the key's height. Rows stand 2 apart, lines touch and stand
-    /// 8 inside their menu (a chosen line's slab rounds at 22 - 8 = 14), legends
-    /// stand 8 apart. Words and icons stand 12 in, detail 2 under its title,
-    /// trailing parts 8 apart, a card's icon 24 (a bar's 32, a symbol's 16), the
-    /// dot 7 across in a column 16 wide. The 36, the 32s and the 428 are named.
     func testTheFourRowsAreTheContractsHeightsAndGaps() throws {
         XCTAssertEqual(BarTheme.rowHeight, 48)
         XCTAssertEqual(BarTheme.detailRowHeight, 52)
@@ -118,16 +101,8 @@ final class GeometryTests: XCTestCase {
         }
     }
 
-    // MARK: - No literal geometry
-
-    /// Files whose numbers are not layout: the tokens themselves, and
-    /// artwork drawn in its own units (the app's icon, the menu bar's star,
-    /// the lit mark).
     private static let exempt: Set<String> = ["Geometry.swift", "AppIconArt.swift", "StatusIcon.swift", "LitMark.swift"]
 
-    /// What a geometry literal sits in: a gap, an inset, a constraint's
-    /// constant, a frame, a radius, a size, arithmetic on a frame's edge, or a
-    /// named constant that is a gap.
     static let contexts: [(String, String)] = [
         ("a spacing", #"\bspacing\s*=\s*[^\n]*"#),
         ("a constraint's constant", #"\bconstant:[^\n,)]*"#),
@@ -142,8 +117,6 @@ final class GeometryTests: XCTestCase {
         ("a gap, an inset or a margin", #"(?i:padding|inset|margin|gap|pad|gutter)\w*\s*(?::\s*CGFloat)?\s*=\s*[^\n]*"#),
     ]
 
-    /// The numbers that may stand: nothing, and a hairline. A factor of two
-    /// (both sides, half) is not a gap.
     private static func isAllowed(_ value: Double, before: Character?) -> Bool {
         if [0, 0.5, 1].contains(abs(value)) { return true }
         return abs(value) == 2 && (before == "*" || before == "/")
@@ -151,12 +124,9 @@ final class GeometryTests: XCTestCase {
 
     private static let literal = try! NSRegularExpression(pattern: #"(?<![\w.])-?[0-9]+(?:\.[0-9]+)?(?![\w.]*\w)"#)
 
-    /// A named constant declared once, as a member: its value is the token.
-    /// (A name that is a gap, an inset or a margin is still held to the grid.)
     private static let namedConstant = try! NSRegularExpression(
         pattern: #"^\s*(?:(?:private|fileprivate|internal|public)\s+)?static\s+(?:let|var)\s"#)
 
-    /// Every number in `text` that is not allowed, with its context.
     static func offenders(in text: String) throws -> [String] {
         var found: [String] = []
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
@@ -184,9 +154,6 @@ final class GeometryTests: XCTestCase {
         return found
     }
 
-    /// The source without its comments and without what is compiled only into
-    /// a debug build (a preview stages a scene for the eye), and without the
-    /// lines that cast a shadow, which the material contract will own.
     static func layoutCode(_ raw: String) -> String {
         var depth = 0
         var kept: [String] = []
@@ -209,9 +176,6 @@ final class GeometryTests: XCTestCase {
         }.joined(separator: "\n")
     }
 
-    /// A radius, a gap, an inset or a size in layout code names a token: the
-    /// theme's, or a constant named for what it is. A number written where it
-    /// is used fails the build, except 0 and a hairline.
     func testNoLayoutCodeWritesANumberWhereATokenBelongs() throws {
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources)
@@ -259,13 +223,8 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(found, [], "every radius is a rung of the ladder or the nesting helper")
     }
 
-    // MARK: - On every surface
-
-    /// The frame of `view` in `root`'s coordinates.
     private func frame(of view: NSView, in root: NSView) -> NSRect { view.convert(view.bounds, to: root) }
 
-    /// Where a part stands on a line: the centre of its frame. A key is laid out
-    /// by its whole frame, face and side, so there is no inset to correct for.
     private func lineCentre(of view: NSView, in root: NSView) -> CGFloat {
         frame(of: view, in: root).midY
     }
@@ -275,8 +234,6 @@ final class GeometryTests: XCTestCase {
         for sub in view.subviews { walk(sub, visit) }
     }
 
-    /// Whether `view` is inside something that scrolls or draws its own
-    /// contents: its geometry is the scroll view's, not the layout's.
     private func isInsideScroller(_ view: NSView) -> Bool {
         var up: NSView? = view.superview
         while let current = up {
@@ -286,47 +243,33 @@ final class GeometryTests: XCTestCase {
         return false
     }
 
-    /// Views that are placed outside their parent on purpose: the drawn
-    /// shadow's host (the window is the surface plus its margin) and what it
-    /// hosts.
     private func hangsByDesign(_ view: NSView) -> Bool {
         view is ObjectSurface || String(describing: type(of: view)).contains("ShadowHost")
     }
 
-    /// Every view of every gallery surface, in both looks, held to the rules
-    /// of design/03-geometry.md that a picture can show.
     func testEverySurfaceKeepsTheGeometryRules() throws {
         var outside: [String] = [], shadows: [String] = [], keys: [String] = [], empty: [String] = []
         var rows: [String] = [], targets: [String] = [], words: [String] = [], checked = 0
         var counts = ["key columns": 0, "empty": 0, "settings rows": 0, "word controls": 0, "raised rows": 0, "targets": 0]
-        // The sheets paint by drawing; the rules are for what is laid out.
         for picture in GallerySweep.pictures(where: { $0.surface != "foundation" }) {
             let shot = picture.shot, look = picture.look, root = picture.root
             checked += 1
             let name = shot.name(in: look)
             let bounds = root.bounds.insetBy(dx: -0.5, dy: -0.5)
 
-            // Nothing hangs outside its parent, and nothing's shadow or lip
-            // reaches past the surface it stands in.
             walk(root) { view in
                 guard view !== root, !view.isHidden, let parent = view.superview else { return }
                 if isInsideScroller(view) || hangsByDesign(view) || hangsByDesign(parent) { return }
                 if parent.bounds.isEmpty || String(describing: type(of: view)).contains("KeyboardFocus") { return }
-                // A label's frame is wider than the line it draws by its cell's padding;
-                // what must stay inside is what it aligns.
                 let inParent = view.alignmentRect(forFrame: view.frame)
                 if !parent.bounds.insetBy(dx: -0.5, dy: -0.5).contains(inParent), inParent.width > 0, inParent.height > 0 {
                     outside.append("\(name): \(type(of: view)) \(inParent.integral) leaves \(type(of: parent)) \(parent.bounds.integral)")
                 }
-                // Nothing inside a surface casts a shadow of its own: a key
-                // stands on a side, and a picture carries its shadow in it.
                 if let layer = view.layer, layer.shadowOpacity > 0, layer.shadowRadius <= 8 {
                     shadows.append("\(name): \(type(of: view)) casts a shadow")
                 }
             }
 
-            // A key is as wide as its legend needs and no wider, square at
-            // the least: nothing stretches it.
             walk(root) { view in
                 guard let key = view as? Key, !key.isHidden else { return }
                 counts["key columns", default: 0] += 1
@@ -335,7 +278,6 @@ final class GeometryTests: XCTestCase {
                 }
             }
 
-            // A column with nothing in it takes no space.
             walk(root) { view in
                 guard let stack = view as? NSStackView, !stack.isHidden, !isInsideScroller(stack) else { return }
                 let shown = stack.arrangedSubviews.filter { !$0.isHidden }
@@ -345,9 +287,6 @@ final class GeometryTests: XCTestCase {
                 }
             }
 
-            // A row's leading key or icon, its title and its trailing
-            // control share the centre of the title's first line (or the
-            // row's centre, for trailing keys of a row that asks).
             walk(root) { view in
                 if view.identifier?.rawValue == "settings.row", let line = view.subviews.first {
                     var title: NSTextField?
@@ -370,8 +309,6 @@ final class GeometryTests: XCTestCase {
                     guard let title else { return }
                     counts["raised rows", default: 0] += 1
                     let centre = frame(of: title, in: root).midY
-                    // A row that centres its trailing keys on itself holds
-                    // them on the row's centre, so they form one column.
                     let onRow = (view as? ListRow).flatMap { $0.trailingCentredOnRow ? $0.trailing : nil }
                     let rowCentre = frame(of: view, in: root).midY
                     walk(view) { part in
@@ -387,8 +324,6 @@ final class GeometryTests: XCTestCase {
                 }
             }
 
-            // A control that holds words pads 12 at its sides, and a popup's
-            // chevron stands 8 from its words.
             walk(root) { view in
                 if let popup = view as? NSPopUpButton, !popup.isHidden, popup.bounds.width > 0,
                    let cell = popup.cell as? NSPopUpButtonCell {
@@ -416,7 +351,6 @@ final class GeometryTests: XCTestCase {
                 }
             }
 
-            // Anything clickable is at least 24 by 24.
             walk(root) { view in
                 guard let control = view as? NSControl, !(control is NSTextField), !(control is NSImageView), !control.isHidden,
                       !isInsideScroller(control) else { return }
@@ -442,9 +376,6 @@ final class GeometryTests: XCTestCase {
         GallerySweep.expectNone(targets, "anything clickable is 24 by 24 at least")
     }
 
-    /// Nested things round at the outer radius less their inset: the launcher's
-    /// rows, a Settings group's rows, a Keep card's swatch and sheets, the
-    /// walk's tiles and Feedback's note.
     func testWhatIsNestedRoundsConcentrically() throws {
         GalleryLook.day.apply()
         func radii(of shot: String, state: String, where match: (NSView) -> Bool) throws -> [CGFloat] {

@@ -3,19 +3,12 @@ import CoreAudio
 import XCTest
 @testable import lodestar
 
-/// The engine's keeper, driven the way `AudioInput` drives it: a session
-/// starts, a scripted device delivers buffers on a clock the test owns,
-/// the silence watch's window closes, the session stops. Nothing here
-/// touches audio hardware or asks for the microphone.
 final class AudioKeeperTests: XCTestCase {
     private static let builtIn: AudioDeviceID = 1
     private static let headset: AudioDeviceID = 2
     private static let dock: AudioDeviceID = 3
     private static let usb: AudioDeviceID = 4
 
-    /// A buffer the way a device delivers one: exact zeros (a deaf engine,
-    /// a lid-closed microphone, a dock with nothing behind it) or the
-    /// quietest live room, -80 dBFS.
     static func buffer(live: Bool) -> AVAudioPCMBuffer {
         let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
@@ -24,19 +17,15 @@ final class AudioKeeperTests: XCTestCase {
         return buffer
     }
 
-    /// One `AudioInput`, its engine replaced by a script: what it asks the
-    /// keeper at each event is what `AudioInput` asks, in the same order.
     private final class Ears {
         var keeper = AudioKeeper()
         let clock = VirtualClock()
         var machine = AudioKeeper.Machine(devices: [builtIn, headset, dock], systemDefault: dock,
                                           builtIn: builtIn, lidClosed: false, isBluetooth: { $0 == headset })
-        /// The device the engine was built for, as `engineDevice` is.
         private(set) var reading: AudioDeviceID?
         private(set) var rebuilt = 0
         private(set) var gaveUp = false
         private(set) var charges: [AudioKeeper.Charge] = []
-        /// What reached the session's sink, by device: a rebuild keeps the sink.
         private(set) var heard: [AudioDeviceID] = []
         private var signalled = false
         private var generation = 0
@@ -45,7 +34,6 @@ final class AudioKeeperTests: XCTestCase {
 
         var window: TimeInterval { AudioInput.deafnessWindow(bluetooth: reading.map(machine.isBluetooth) ?? false) }
 
-        /// `start`: a new session, its rebuilds from none.
         @discardableResult
         func start(named: AudioDeviceID? = nil) -> AudioInput.Choice {
             keeper.sessionBegan()
@@ -87,18 +75,14 @@ final class AudioKeeperTests: XCTestCase {
             startNow(named: named)
         }
 
-        /// The tap: a buffer from the device the engine reads.
         func deliver(live: Bool) {
             guard running, let reading else { return }
             if !signalled, AudioInput.hasSignal(AudioKeeperTests.buffer(live: live)) { signalled = true }
             heard.append(reading)
         }
 
-        /// Devices with a microphone behind them; every other delivers zeros.
         var live: Set<AudioDeviceID> = []
 
-        /// The device read delivers every sixty-four milliseconds for
-        /// `seconds`: signal if it has a microphone, zeros if not.
         func run(_ seconds: TimeInterval) {
             let end = clock.now.addingTimeInterval(seconds)
             while clock.now < end {
@@ -107,7 +91,6 @@ final class AudioKeeperTests: XCTestCase {
             }
         }
 
-        /// The device delivers nothing for `seconds`.
         func wait(_ seconds: TimeInterval) { clock.advance(by: seconds) }
 
         func stop() {
@@ -121,11 +104,6 @@ final class AudioKeeperTests: XCTestCase {
         }
     }
 
-    // MARK: - The engine that hears nothing
-
-    /// A second and a half of exact zeros from an engine claiming to run is
-    /// a deaf engine: rebuilt on the spot, mid-session, on the session's
-    /// own sink, and the device that ran it charged.
     func testZerosThroughTheWindowRebuildTheEngineMidSession() {
         let ears = Ears()
         ears.live = [Self.builtIn]
@@ -141,11 +119,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertGreaterThan(ears.heard.count, before, "the session's sink still hears")
     }
 
-    /// Once is an engine that may have been born deaf; twice is the device.
-    /// One silent window charges the device once, so the rebuild gives the
-    /// same device a fresh engine. The rebuild stops the deaf engine first,
-    /// and that stop must not judge the window the watch already judged:
-    /// it once did, and one silent window wrote a device off.
     func testOneSilentWindowIsChargedOnce() {
         let ears = Ears()
         ears.start()
@@ -154,7 +127,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.reading, Self.dock, "the rebuild gives the device another engine")
     }
 
-    /// Buffers are not the fact: no buffers at all is deafness too.
     func testAnEngineThatDeliversNothingIsDeafToo() {
         let ears = Ears()
         ears.start()
@@ -162,7 +134,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.rebuilt, 1)
     }
 
-    /// One buffer carrying the quietest room is enough to keep the engine.
     func testOneLiveBufferKeepsTheEngine() {
         let ears = Ears()
         ears.start()
@@ -174,8 +145,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertTrue(ears.charges.isEmpty)
     }
 
-    /// A Bluetooth radio's telephone link comes up cold and silent: four
-    /// seconds before it is called deaf, not one and a half.
     func testARadioIsGivenFourSecondsBeforeItIsCalledDeaf() {
         let ears = Ears()
         ears.machine.systemDefault = Self.headset
@@ -187,8 +156,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.rebuilt, 1, "silent past four seconds is the radio")
     }
 
-    /// A watch about an engine that has gone (the session stopped, or a
-    /// newer engine took over) never acts.
     func testAWatchForAnEngineGoneByNeverActs() {
         let ears = Ears()
         ears.start()
@@ -199,12 +166,10 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertTrue(ears.charges.isEmpty, "stopped inside the window: nothing charged either")
     }
 
-    /// A machine whose microphone is genuinely gone does not rebuild
-    /// forever: six rebuilds a session, and a new session has six again.
     func testTheRebuildsASessionMaySpendAreBounded() {
         let ears = Ears()
         ears.machine.devices = [Self.builtIn, Self.dock]
-        ears.machine.builtIn = nil // nowhere else to go: the dock is read every time
+        ears.machine.builtIn = nil
         ears.start()
         ears.wait(20)
         XCTAssertEqual(ears.rebuilt, AudioInput.rebuildCap)
@@ -215,11 +180,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.rebuilt, AudioInput.rebuildCap + 1, "a new session's budget is whole again")
     }
 
-    // MARK: - The device that hears nothing
-
-    /// A default with no microphone behind it is written off, the session
-    /// goes on on the Mac's own, and so does the next draft: it does not
-    /// open the same silence again.
     func testASilentDefaultIsWrittenOffAndTheMacsMicrophoneHeard() {
         let ears = Ears()
         ears.live = [Self.builtIn]
@@ -234,8 +194,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.start(), .device(Self.builtIn), "and so does the next draft")
     }
 
-    /// Twice is the device: the first silent window gives the default a
-    /// fresh engine, the second writes it off.
     func testTwoSilentWindowsWriteTheDefaultOff() {
         let ears = Ears()
         ears.live = [Self.builtIn]
@@ -246,8 +204,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.charges.map(\.windows), [1, 2])
     }
 
-    /// A write-off lasts only while the inputs it was charged under are
-    /// the machine's: a device arriving or leaving forgives everything.
     func testANewSetOfInputsForgetsTheSilence() {
         let ears = Ears()
         ears.live = [Self.builtIn]
@@ -263,7 +219,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertNil(ears.keeper.choose(wanted: nil, on: ears.machine).forgotten, "said once")
     }
 
-    /// A device a hand named is read as named, written off or not.
     func testANamedInputIsReadEvenWrittenOff() {
         let ears = Ears()
         ears.start()
@@ -272,8 +227,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.start(named: Self.dock), .device(Self.dock))
     }
 
-    /// With the lid closed the Mac's microphone is never the fallback: a
-    /// written-off default with no headset is refused with the reason.
     func testAClosedLidNeverFallsBackToTheMacsMicrophone() {
         let ears = Ears()
         ears.machine.devices = [Self.builtIn, Self.dock]
@@ -284,12 +237,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(ears.start(), .off(AudioInput.lidClosedWhy))
     }
 
-    // MARK: - A session that stops
-
-    /// A session that ran a whole window and heard nothing indicts the
-    /// engine and the device, so the next start does not inherit either.
-    /// The watch is what usually catches it; this is the stop that does
-    /// when the watch did not (a resume that reset it, an engine replaced).
     func testAWholeSilentSessionIndictsTheEngineAndTheDevice() throws {
         var keeper = AudioKeeper()
         let start = Date()
@@ -307,8 +254,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertFalse(keeper.deaf, "which, started clean, is believed")
     }
 
-    /// A timed-out start's retry stops a session before its first buffer:
-    /// a run shorter than the window says nothing about anything.
     func testAStopInsideTheWindowIndictsNothing() {
         var keeper = AudioKeeper()
         let start = Date()
@@ -320,8 +265,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertTrue(keeper.silentWindows.isEmpty)
     }
 
-    /// Anything heard clears the device, however long it ran; and an
-    /// engine that never ran is judged by nothing.
     func testAHeardOrNeverRunSessionIndictsNothing() {
         var keeper = AudioKeeper()
         let start = Date()
@@ -336,8 +279,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertFalse(keeper.deaf)
     }
 
-    /// The machine is asked for its devices only when a charge is made:
-    /// the stop of an ordinary session costs no CoreAudio query.
     func testAnOrdinaryStopAsksTheMachineNothing() {
         var keeper = AudioKeeper()
         let start = Date()
@@ -349,8 +290,6 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(asked, 1, "the window, to judge the run; never the roster")
     }
 
-    /// Only a clean start believes the engine again: a restart in place or
-    /// a resume measures the run from there, and a deaf verdict stands.
     func testOnlyACleanStartLiftsTheDeafVerdict() {
         var keeper = AudioKeeper()
         let start = Date()

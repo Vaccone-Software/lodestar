@@ -3,15 +3,10 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// Keep's arrangement, decided from the screen alone: every card over the
-/// key that pastes it, the keepsakes over the numbers, the bar over the
-/// right hand, at the bars' height.
 final class StripLayoutTests: XCTestCase {
     private let wide = NSRect(x: 0, y: 0, width: 1728, height: 1117)
     private let narrow = NSRect(x: 0, y: 0, width: 1280, height: 800)
 
-    /// The keyboard's order, left to right: A S D F, the gutter at G,
-    /// then J K L ;.
     func testEveryCardStandsOverItsKeyInTheKeyboardsOrder() {
         let placed = ClipboardStrip.layout(in: wide)
         let xs = ["a", "s", "d", "f", "j", "k", "l", ";"].map { placed.places[$0]!.minX }
@@ -22,8 +17,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(placed.places["4"]!.minX, placed.places["f"]!.minX, "4 over F")
     }
 
-    /// The newest leads by a step: J tallest, each to its right a little
-    /// shorter, the left hand's level and shorter still.
     func testTheRightHandStepsAndTheLeftIsLevel() {
         let placed = ClipboardStrip.layout(in: wide)
         let right = ["j", "k", "l", ";"].map { placed.places[$0]!.height }
@@ -37,7 +30,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(bottoms.count, 1, "one baseline")
     }
 
-    /// The keepsakes' tops and the bar's are one line, the bars' own.
     func testTheKeepsakesAndTheBarShareTheBarsLine() {
         let placed = ClipboardStrip.layout(in: wide)
         let tops = Set((1...4).map { placed.places["\($0)"]!.maxY })
@@ -49,9 +41,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertGreaterThan(placed.places["1"]!.minY, placed.places["a"]!.maxY, "over the older clips")
     }
 
-    /// J stands over H and J on a screen wide enough for nine readable
-    /// cards; on a narrower one it gives up its second key, and no card
-    /// falls below the width a command needs.
     func testJGivesUpItsSecondKeyBeforeAnyCardGetsTooNarrow() {
         let roomy = ClipboardStrip.layout(in: wide)
         XCTAssertTrue(roomy.wideJ)
@@ -71,8 +60,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual((left + right) / 2, screen.midX, accuracy: 1)
     }
 
-    /// While searching every match wears the chord that takes it, and the
-    /// best match wears ⏎; in Keep the cards wear their bare letters.
     func testSearchingShowsTheChordThatTakesEachMatch() {
         let stage = Stage()
         let older = stage.seedClip("build one")
@@ -91,8 +78,6 @@ final class StripLayoutTests: XCTestCase {
         stage.press("escape")
     }
 
-    /// Bring types in pieces an app will take whole, never splitting a
-    /// character, and the pieces put back together are the text.
     func testBringTypesInPiecesThatKeepEveryCharacter() {
         let text = "web/src/bar.ts:42:17 👩🏽‍💻 café " + String(repeating: "x", count: 40)
         let pieces = BringTyping.pieces(of: text)
@@ -101,8 +86,6 @@ final class StripLayoutTests: XCTestCase {
                        "no character cut in two")
     }
 
-    /// Bring on the stage: two windows read, the words typed, the best
-    /// match's token typed into the app in front, the pasteboard untouched.
     func testBringTypesTheTokenFromAnotherWindow() {
         let stage = Stage()
         var typed: [(String, pid_t)] = []
@@ -151,7 +134,6 @@ final class StripLayoutTests: XCTestCase {
         wait(for: [done], timeout: 1)
     }
 
-    /// A miss keeps Bring and the words; nothing is typed.
     func testABringMissKeepsTheWords() {
         var typed: [String] = []
         let stage = bringStage([]) { typed.append($0) }
@@ -165,8 +147,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(typed, [])
     }
 
-    /// The text goes only where the hand was, and never into a field that
-    /// takes no typed input.
     func testBringRefusesAnotherAppInFrontAndSecureInput() {
         var typed: [String] = []
         var stage = bringStage(["ssh build-02.internal"]) { typed.append($0) }
@@ -184,8 +164,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(typed, [], "secure input")
     }
 
-    /// A secret on a Bring card keeps its ends and hides its middle, to
-    /// the eye and to VoiceOver; the hit late in a long line is on the card.
     func testBringCardsMaskSecretsAndShowTheHit() throws {
         let line = "export OPENAI_API_KEY=sk-proj-" + "AbCdEf1234567890GhIjKlMnOpQr"
         let found = Bring.search([Bring.Line(source: 0, text: line)],
@@ -204,8 +182,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertLessThan((shown as NSString).range(of: "needle").location, 48)
     }
 
-    /// Four places full: K asks for a place, ⌘2 replaces that keepsake,
-    /// and esc puts it back.
     func testAFullKeepChoosesAPlaceAndEscPutsItBack() {
         let stage = Stage()
         var kept: [Clipboard.Clip] = []
@@ -241,8 +217,6 @@ final class StripLayoutTests: XCTestCase {
         })
     }
 
-    /// A clip kept onto 4, traded onto 2, then esc: every keepsake is back
-    /// where it was, the one traded off 2 included.
     func testEscapeAfterATradeRestoresEveryPlace() {
         let stage = Stage()
         let b = stage.seedClip("on two")
@@ -259,8 +233,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(places(stage), before)
     }
 
-    /// All four full: replace 2, trade onto 3, esc: no place holds two
-    /// keepsakes, and every one is where it was.
     func testEscapeAfterAReplacementAndATradeRestoresEveryPlace() {
         let stage = Stage()
         _ = keepFour(stage)
@@ -276,7 +248,6 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(Set(places(stage).values).count, 4, "one keepsake per place")
     }
 
-    /// VoiceOver reaches the bar, not only the cards.
     func testVoiceOverReachesTheBar() {
         let stage = Stage()
         stage.seedClip("one")
@@ -288,7 +259,6 @@ final class StripLayoutTests: XCTestCase {
         stage.press("escape")
     }
 
-    /// Electron apps report their fields late: Bring types into them.
     func testElectronAppsAreTypedInto() throws {
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("Fake-\(UUID()).app")
         let framework = bundle.appendingPathComponent("Contents/Frameworks/Electron Framework.framework")
@@ -310,8 +280,6 @@ final class StripLayoutTests: XCTestCase {
         stage.press("escape")
     }
 
-    // MARK: - Captions
-
     func testACaptionJoinsWhatIsKnownWithAMiddleDot() {
         XCTAssertEqual(Caption.line(["12 lines", "3m ago"]), "12 lines · 3m ago")
         XCTAssertEqual(Caption.line([nil, "3m ago"]), "3m ago")
@@ -332,7 +300,6 @@ final class StripLayoutTests: XCTestCase {
     }
 }
 
-/// A clip that is only a color is drawn as the color.
 final class StripColorTests: XCTestCase {
     func testAColorClipIsASwatchAndTextStaysText() {
         let stage = Stage()
@@ -355,31 +322,22 @@ final class StripColorTests: XCTestCase {
 final class StripTimeTests: XCTestCase {
     private static let newYork = TimeZone(identifier: "America/New_York")!
 
-    /// 17 October 2026 at this time on a New York clock.
     private static func moment(hour: Int, minute: Int) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = newYork
         return calendar.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: hour, minute: minute))!
     }
 
-    /// The frame a card's text is drawn in.
     private func textFrame(_ stage: Stage, _ clip: Clipboard.Clip) -> NSRect? {
         stage.engine.strip.shownCards[clip.id]?.subviews
             .compactMap { $0 as? NSTextField }.first { $0.stringValue == clip.preview }?.frame
     }
 
-    /// The clip stays where every card keeps its text; Lodestar's note sits
-    /// beneath it, its voice first: how long ago, then the clock and UTC.
     func testATimestampKeepsItsPlaceAndGetsANote() throws {
         let stage = Stage()
-        // The hour is pinned, not read: the same clip reads differently
-        // across the day, and this one is the late evening where UTC is
-        // already tomorrow and its line carries a weekday.
         let now = Self.moment(hour: 22, minute: 46)
         stage.engine.strip.now = { now }
         stage.engine.strip.localZone = Self.newYork
-        // Five hours, not six: under six the voice counts hours whatever the
-        // day, and six hours ago after midnight is rightly "Yesterday evening".
         let unix = stage.seedClip(String(Int(now.timeIntervalSince1970) - 5 * 3600))
         let text = stage.seedClip("just some words")
         let phone = stage.seedClip("2125551234")
@@ -389,8 +347,6 @@ final class StripTimeTests: XCTestCase {
         let note = try XCTUnwrap(notes[unix.id])
         XCTAssertEqual(note.first, "5 hours ago", "the voice first")
         XCTAssertTrue(note.contains { $0.contains("UTC") }, "UTC, a day ahead: \(note)")
-        // Measured from each card's top edge: the right hand's cards stand
-        // at different heights on purpose.
         let inset = { (clip: Clipboard.Clip) -> CGFloat? in
             guard let card = stage.engine.strip.shownCards[clip.id], let frame = self.textFrame(stage, clip)
             else { return nil }
@@ -404,9 +360,6 @@ final class StripTimeTests: XCTestCase {
         stage.press("escape")
     }
 
-    /// Whatever the hour, the note keeps its voice and your clock below
-    /// the clip. Each hour is its own strip, with the neighbours the card is
-    /// drawn among: how many cards there are decides how wide each one is.
     func testTheNoteStandsAtEveryHourOfTheDay() throws {
         for (hour, minute) in [(0, 5), (3, 46), (6, 0), (9, 30), (12, 0), (15, 15), (19, 59), (20, 0), (22, 46), (23, 59)] {
             let stage = Stage()
@@ -425,8 +378,6 @@ final class StripTimeTests: XCTestCase {
         }
     }
 
-    /// The note stays below the clip: its lines take the rows there are
-    /// and no more.
     func testTheNoteStaysBelowTheClip() throws {
         let stage = Stage()
         let clip = stage.seedClip("2026-09-25T13:14:17.123+09:00")
@@ -452,8 +403,6 @@ final class StripColorNoteTests: XCTestCase {
 }
 
 final class StripReadNoteTests: XCTestCase {
-    /// A measurement in the other system is read into yours; one in yours
-    /// stays a plain card. Arithmetic is read as its answer.
     func testMeasurementsAndSums() throws {
         let stage = Stage()
         var config = stage.engine.config
@@ -471,12 +420,6 @@ final class StripReadNoteTests: XCTestCase {
     }
 }
 
-/// No card cuts its words off, except where cutting off is the design: a
-/// clip's own text trails off on its last line, and a long source name
-/// gives way to the chip. Every other label — a note's voice, its exact
-/// lines, a color's notation, the foot — must fit the frame it is drawn
-/// in, on every kind of card. Two cut-offs were found by eye before this
-/// existed (rgb(52 199… and a zone ending Tok…).
 final class StripNoCutOffTests: XCTestCase {
     private static let batches: [[String]] = [
         ["#FF4F00", "rgb(52 199 89 / 50%)", "hsl(280deg 60% 55%)", "#34C75980", "#BCF5A6"],
@@ -521,8 +464,6 @@ final class StripNoCutOffTests: XCTestCase {
     }
 }
 
-/// A card holding a secret draws its middle as blocks, and is still found
-/// by what it holds.
 final class StripSecretTests: XCTestCase {
     func testASecretDrawsItsEndsAndIsFoundByItsMiddle() {
         let stage = Stage()
@@ -543,7 +484,6 @@ final class StripSecretTests: XCTestCase {
         stage.press("escape")
     }
 
-    /// ⏎ in Keep pastes the lit card, the latest, as J does.
     func testReturnPastesTheLatestClip() {
         let stage = Stage()
         stage.seedClip("the older clip")
@@ -554,8 +494,6 @@ final class StripSecretTests: XCTestCase {
         XCTAssertFalse(stage.engine.strip.isVisible, "a paste closes Keep")
     }
 
-    /// A secret pasted back is marked concealed, so other clipboard tools
-    /// look away; an ordinary clip is not.
     func testASecretPastesBackConcealed() {
         let stage = Stage()
         stage.seedClip("de595f9a1b2c3d4e5f60718293a4b5c6d7e8f901")

@@ -1,9 +1,6 @@
 import XCTest
 @testable import lodestar
 
-/// The alert strike lives where Sound settings looks, kept current by
-/// the app and taken away with it; naming it as the alert stays the
-/// person's choice.
 final class AlertSoundTests: XCTestCase {
     private var scratch: URL!
 

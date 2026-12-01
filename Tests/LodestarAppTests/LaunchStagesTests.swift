@@ -36,7 +36,6 @@ final class LaunchStagesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Int(lines.first?.fields["exec-ms"] ?? "") ?? -1, 0, "how long since exec")
     }
 
-    /// A launch that never finishes has already said which steps were slow.
     func testASlowStepIsWrittenAsItEnds() async {
         let launch = stages()
         launch.enter("config")

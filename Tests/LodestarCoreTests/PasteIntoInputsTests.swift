@@ -1,11 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// ⌘V into the inputs that read their keys off the tap — the strip's
-/// band, select, the click door — where no field editor exists to hear
-/// it. The launcher, the commands bar and Ask are real text fields; the
-/// Edit menu the app installs is what makes ⌘V land there, and its test
-/// lives with the app.
 final class PasteIntoInputsTests: XCTestCase {
     private var world = WorldStub()
     private var core = EngineCore()

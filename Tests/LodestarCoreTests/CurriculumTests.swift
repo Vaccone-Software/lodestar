@@ -13,8 +13,6 @@ final class CurriculumTests: XCTestCase {
                         verbsLastUsed: used, records: records, walkDone: walkDone, settled: settled)
     }
 
-    // MARK: - The other doors
-
     func testTheLauncherComesFirstForWhoeverDidNotChooseSwitch() {
         XCTAssertEqual(next(after: 1, settled: [.editor]), .launcher,
                        "the Switch door's core, the day after the walk")

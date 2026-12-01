@@ -1,9 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// Which profile a destination opens in, and what decided it. The precedence
-/// is the whole contract: a pin beats a rule, a rule beats the default
-/// profile, the default profile beats the profile you were last in.
 final class WebProfilesTests: XCTestCase {
     private let google = BrowserProfile(browser: .brave, display: "Google")
     private let work = BrowserProfile(browser: .chrome, display: "Work")
@@ -41,7 +38,6 @@ final class WebProfilesTests: XCTestCase {
     }
 
     func testRulesMatchQueriesNotJustHosts() {
-        // The reason a search row is worth routing at all.
         let resolved = context(routes: ["acme": "work"])
             .resolve(pinned: nil, routedOn: "acme deploy runbook")
         XCTAssertEqual(resolved.profile, work)
@@ -63,9 +59,6 @@ final class WebProfilesTests: XCTestCase {
         XCTAssertEqual(resolved.source.phrase, "last used")
     }
 
-    /// A default browser keeps an unrouted link in it: the window you were
-    /// in last counts only when it is that browser's, and with none open the
-    /// answer is still one of its profiles, never another browser's.
     func testTheDefaultBrowserKeepsTheLinkInIt() {
         let elsewhere = context(defaultBrowser: .brave, mostRecent: work)
             .resolve(pinned: nil, routedOn: "unrouted.com")
@@ -81,18 +74,15 @@ final class WebProfilesTests: XCTestCase {
     }
 
     func testWithNothingToGoOnItStillNamesSomewhere() {
-        // A destination always has somewhere to go, even with no browser open.
         let resolved = context().resolve(pinned: nil, routedOn: "unrouted.com")
         XCTAssertEqual(resolved.source, .none)
-        XCTAssertEqual(resolved.profile, google) // alphabetically first display
-        // And with no registry at all, something openable rather than nil.
+        XCTAssertEqual(resolved.profile, google)
         let bare = WebContext().resolve(pinned: nil, routedOn: "x.com")
         XCTAssertEqual(bare.source, .none)
         XCTAssertEqual(bare.profile.browser, .brave)
     }
 
     func testAPinToAnUnknownKeyFallsThroughRatherThanFailing() {
-        // A renamed profile is flagged at reload; resolution must not die on it.
         let resolved = context(routes: ["youtube": "google"])
             .resolve(pinned: "deleted-profile", routedOn: "youtube.com")
         XCTAssertEqual(resolved.source, .route("youtube"))

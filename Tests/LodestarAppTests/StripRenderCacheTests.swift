@@ -2,9 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The strip redraws on every key, and a key that only moves the selection
-/// shows the same cards: they are not searched for again until the history,
-/// the source or the words change.
 final class StripRenderCacheTests: XCTestCase {
     func testMovingTheSelectionDoesNotSearchAgain() {
         let stage = Stage()

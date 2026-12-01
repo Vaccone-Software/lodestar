@@ -1,10 +1,6 @@
 import XCTest
 @testable import LodestarCore
 
-/// The page behind the Health group's Keyboards row: one board chosen at
-/// the top, its fourteen keys below, only a placement that differs ever
-/// written. The first page the window has; the shape every later one
-/// inherits.
 final class KeyboardsPageTests: XCTestCase {
     private let kinesis = SettingsModel.Keyboard(id: "7504:24926:782ec294", name: "Kinesis Advantage360",
                                                  builtIn: false, attached: true)
@@ -31,9 +27,6 @@ final class KeyboardsPageTests: XCTestCase {
             .contains { $0.name == SettingsModel.keyboardsPage }, "never on the rail")
     }
 
-    /// The board chosen at the top, opened to the external one, because
-    /// a laptop's own keyboard is standard and the other one is why the
-    /// page exists.
     func testTheFirstRowChoosesTheBoardAndOpensToTheExternalOne() {
         let page = page(keyboards: [apple, kinesis])
         guard case .selector(let options, let labels, let current) = page.rows[0].control else {
@@ -58,8 +51,6 @@ final class KeyboardsPageTests: XCTestCase {
         XCTAssertEqual(labels.last, "Keychron Q1 Max · not attached")
     }
 
-    /// Fourteen keys, each its own row, each addressed by the file's
-    /// own path, standard shown as the standard placement's name.
     func testEveryKeyIsARowAtItsOwnPathWithStandardLabelled() {
         let page = page(keyboards: [apple, kinesis])
         let keys = page.rows.dropFirst()
@@ -92,7 +83,6 @@ final class KeyboardsPageTests: XCTestCase {
         if case .choice(_, _, let current) = enter.control { XCTAssertEqual(current, "right thumb") }
         let tab = page.rows.first { $0.title == "Tab" }!
         XCTAssertTrue(tab.isDefault)
-        // The other board is untouched by it.
         let applePage = self.page(config: config, keyboards: [apple, kinesis], selected: apple.id)
         XCTAssertTrue(applePage.rows.dropFirst().allSatisfy(\.isDefault))
     }
@@ -115,21 +105,15 @@ final class KeyboardsPageTests: XCTestCase {
         XCTAssertTrue(none.detail?.contains("split or custom keyboard") ?? false)
     }
 
-    /// A board that is neither attached nor declared is not on the page
-    /// at all. The window once showed one for hours after it was
-    /// unpaired, which was a stale render rather than this — but the
-    /// invariant is worth holding here, where it can be read.
     func testABoardNeitherAttachedNorDeclaredIsAbsent() {
         let gone = SettingsModel.Keyboard(id: "13364:2064:cf3d8489", name: "Keychron Q1 Max",
                                           builtIn: false, attached: true)
         var config = Config()
         config.fingerMap = FingerMap([gone.id: [.enter: FingerMap.Placement(.right, .thumb)]])
-        // Declared and away: present, and marked so.
         let declared = page(config: config, keyboards: [apple, kinesis], selected: nil)
         guard case .selector(let options, let labels, _) = declared.rows[0].control else { return XCTFail() }
         XCTAssertFalse(options.contains(gone.id), "the machine did not offer it, so the page cannot")
         XCTAssertFalse(labels.contains { $0.contains("Keychron") })
-        // Neither: gone from the summary too.
         let coach = SettingsModel.catalog(config: Config(), machine: machine([apple, kinesis]))
             .first { $0.name == "Input" }!
         XCTAssertFalse(coach.rows.first { $0.path == "health.keyboards" }!

@@ -3,8 +3,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// "A pointer crossing the text opens nothing": the card waits for the
-/// pointer to rest on the word, not merely to be over it for a while.
 final class EditorHoverRestTests: XCTestCase {
     private let word = EditorController.Mark(
         issue: EditorIssue(range: NSRange(location: 100, length: 5), original: "Their", replacement: "They're",
@@ -21,9 +19,6 @@ final class EditorHoverRestTests: XCTestCase {
         return (hover, clock, { point = $0 })
     }
 
-    /// A sweep across a long word at hand speed: ten points an event, an
-    /// event every sixteen milliseconds, so the pointer is over the word
-    /// for a quarter second and has never rested.
     func testAPointerSweepingAcrossAWordOpensNothing() {
         let (hover, clock, move) = rig([word])
         var x: CGFloat = 96

@@ -4,16 +4,10 @@ import StoicHTTP
 import XCTest
 @testable import LodestarCore
 
-/// The daily count: what is sent (three words and nothing that could tell
-/// one Mac from another), when (once a UTC day, with the switch on), who may
-/// send at all, what each answer means, and the one sentence that says so.
 final class DailyCountTests: XCTestCase {
     private let day: TimeInterval = 86_400
-    /// 2026-11-12T15:00:00Z.
     private let noon = Date(timeIntervalSince1970: 1_794_495_600)
     private var known: DailyCount.Record { DailyCount.Record(installedAt: noon) }
-
-    // MARK: - What is sent
 
     func testTheAgeBucketsMeetAtTheRetentionDays() {
         let cases: [(Int, DailyCount.Age)] = [
@@ -70,15 +64,12 @@ final class DailyCountTests: XCTestCase {
         XCTAssertEqual(policy.schedule.maximumAttempts, 1)
     }
 
-    // MARK: - The answers
-
     private func status(_ code: Int) -> HTTPError {
         .status(code, excerpt: "", retryAfter: nil, keyed: false, attempts: 1)
     }
 
     func testOnlyA204IsCounted() {
         XCTAssertEqual(DailyCount.classify(HTTPResponse(status: 204, body: [])), .counted)
-        // A wifi sign-in page answers 200 to everything.
         for code in [200, 201, 202] {
             XCTAssertEqual(DailyCount.classify(HTTPResponse(status: code, body: Array("<html>".utf8))), .later, "\(code)")
         }
@@ -107,8 +98,6 @@ final class DailyCountTests: XCTestCase {
         XCTAssertNil(retries.next(elapsed: .zero), "then the day goes uncounted")
     }
 
-    // MARK: - Who may count
-
     func testOnlyTheInstalledReleaseCounts() {
         XCTAssertTrue(DailyCount.eligible(debug: false, testRun: false, development: false, installed: true))
         XCTAssertFalse(DailyCount.eligible(debug: true, testRun: false, development: false, installed: true))
@@ -120,8 +109,6 @@ final class DailyCountTests: XCTestCase {
     func testThisTestRunNeverCounts() {
         XCTAssertFalse(DailyCount.thisProcessIsEligible())
     }
-
-    // MARK: - When
 
     func testTheDayIsTheUTCDay() {
         XCTAssertEqual(DailyCount.day(of: noon), "2026-11-12")
@@ -180,8 +167,6 @@ final class DailyCountTests: XCTestCase {
         XCTAssertEqual(DailyCount.installedAt(evidence: [], now: noon), noon)
     }
 
-    // MARK: - The record
-
     func testRecordsMergeToTheEarliestFirstRunAndTheLatestDay() {
         let older = DailyCount.Record(installedAt: noon.addingTimeInterval(-9 * day), lastSentDay: "2026-11-10")
         let newer = DailyCount.Record(installedAt: noon, lastSentDay: "2026-11-12",
@@ -198,22 +183,17 @@ final class DailyCountTests: XCTestCase {
         state.dailyCount = known
         let data = try JSONEncoder().encode(state)
         XCTAssertEqual(try JSONDecoder().decode(PersistedState.self, from: data).dailyCount, known)
-        // A state written before the count has no such key, and reads as never counted.
         let older = try JSONEncoder().encode(PersistedState())
         XCTAssertFalse(String(decoding: older, as: UTF8.self).contains("dailyCount"))
         XCTAssertNil(try JSONDecoder().decode(PersistedState.self, from: older).dailyCount)
     }
 
     func testARecordFromTheUnshippedNoticeBuildStillReads() throws {
-        // A build of this branch kept `noticeSeenAt`; it never shipped, and a
-        // record that carries it reads with the field ignored.
         let json = #"{"installedAt":0,"noticeSeenAt":0,"lastSentDay":"2026-11-12"}"#
         let record = try JSONDecoder().decode(DailyCount.Record.self, from: Data(json.utf8))
         XCTAssertEqual(record.lastSentDay, "2026-11-12")
         XCTAssertNotNil(record.installedAt)
     }
-
-    // MARK: - Words
 
     func testTheWordsSayWhatIsSentAndWhereToTurnItOff() {
         let note = DailyCount.welcomeNote

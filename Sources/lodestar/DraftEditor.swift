@@ -1,16 +1,6 @@
 import AppKit
 import LodestarCore
 
-/// The editor, inside the draft. Dictation makes exactly the slips the
-/// model catches best — "their" for "they're", a word heard twice — and the
-/// draft is where they can be fixed before anything lands in an app.
-///
-/// The draft is Lodestar's own glass, so nothing here goes through
-/// accessibility: the marks are a line drawn by the draft's text, the lens
-/// is `lode ⇥` as everywhere, with its chips over the draft, and a fix (or
-/// a whole ⏎) is one undo step in the draft's own history. The rules are
-/// the editor's: spelling and the fixed rules at once, a finished sentence
-/// (or one the hand paused in) read by the same model, loaded once for both.
 final class DraftEditor: EditorLens {
     weak var draft: DraftController?
     var observations: ObservationStore?
@@ -39,8 +29,6 @@ final class DraftEditor: EditorLens {
         self.memoryLevel = memoryLevel
     }
 
-    /// Is the model waiting out a memory warning? The hold is the
-    /// proofreader's, shared with the field's editor (`EditorHold`).
     private var modelHeld: Bool {
         proofreader.memoryHold.holds(at: clock.now(), level: memoryLevel())
     }
@@ -55,9 +43,6 @@ final class DraftEditor: EditorLens {
         refresh()
     }
 
-    // MARK: - Reading the draft
-
-    /// The draft's settled text changed. Answers with its marks at once.
     func textChanged(_ text: String, caret: Int, ghost: Bool) -> [NSRange] {
         let edited = text != self.text
         self.text = text
@@ -66,7 +51,6 @@ final class DraftEditor: EditorLens {
         guard enabled else { return [] }
         issues = session.issues(text: text, caret: caret)
         ask(paused: false)
-        // A pause finishes the sentence the caret is in.
         pauseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.ask(paused: true) }
         pauseWork = work
@@ -74,7 +58,6 @@ final class DraftEditor: EditorLens {
         return ghost ? [] : issues.map(\.range)
     }
 
-    /// Read again: an answer landed, a word was kept, the config changed.
     private func refresh() {
         guard let draft, draft.isOpen else { return }
         issues = enabled ? session.issues(text: text, caret: caret) : []
@@ -83,7 +66,6 @@ final class DraftEditor: EditorLens {
 
     private func ask(paused: Bool) {
         guard enabled, modelReady, !ghost, !modelHeld else { return }
-        // The sentence just asked about goes ahead of what was waiting.
         let fresh = session.sentencesToCheck(text: text, caret: caret, paused: paused).filter { !inFlight.contains($0) }
         inFlight.formUnion(fresh)
         queue = fresh + queue
@@ -91,7 +73,6 @@ final class DraftEditor: EditorLens {
     }
 
     private func drain() {
-        // Asking would load the weights: what is queued waits with the rest.
         guard !working, !modelHeld, let next = queue.first else { return }
         queue.removeFirst()
         guard EditorController.holds(text, sentence: next) else {
@@ -106,17 +87,12 @@ final class DraftEditor: EditorLens {
             guard let self else { return }
             self.working = false
             self.inFlight.remove(next)
-            // Nothing from a model that was held away is no answer: the
-            // sentence is not recorded, and is asked again once the hold is
-            // over.
             if corrected == nil, self.modelHeld { return }
             self.session.record(sentence: next, corrected: corrected)
             self.refresh()
             self.drain()
         }
     }
-
-    // MARK: - The lens
 
     var lensMarks: [EditorController.Mark] {
         guard enabled, !ghost, let draft else { return [] }
@@ -125,17 +101,8 @@ final class DraftEditor: EditorLens {
         return EditorController.nearestFirst(marks, caret: caret)
     }
 
-    /// The chips are drawn over the draft, not the app beneath it.
     var lensCanvas: CGRect? { draft?.editorCanvas }
 
-    /// The draft records its answers (`applied`, `dismissed`, all
-    /// under the app "draft") and no `shown`, and the report reads them as a
-    /// line of their own. A field's marks are judged by how long they
-    /// stood and how they ended, which needs a field the hand leaves and
-    /// edits without the editor; the draft's marks are drawn on its own
-    /// glass, redrawn with every keystroke, and answered in the breath
-    /// they are read, so a "shown" here would be a count of redraws and
-    /// its rate a different number from the field's under the same name.
     func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
         let issue = mark.issue
         guard let draft, draft.editorReplace(issue.range, expected: issue.original, with: issue.replacement) else {
@@ -146,8 +113,6 @@ final class DraftEditor: EditorLens {
         completion(true)
     }
 
-    /// ⏎ in the lens, as `EditorController` does it: last in the text
-    /// first, and all in one undo step, so one ⌘Z takes the batch back.
     func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
         guard let draft else { completion(0); return }
         let order = EditorController.fixOrder(marks.map(\.issue))
@@ -162,9 +127,6 @@ final class DraftEditor: EditorLens {
     func ignore(_ mark: EditorController.Mark) { settle(mark, learning: false) }
     func learn(_ mark: EditorController.Mark) { settle(mark, learning: true) }
 
-    /// The editor's two answers that are not a fix, as `EditorController`
-    /// gives them: ignore leaves the words while their sentence stands,
-    /// learn teaches a word the dictionary did not know.
     private func settle(_ mark: EditorController.Mark, learning: Bool) {
         let issue = mark.issue
         let learns = learning && EditorController.isName(issue, language: session.language)
@@ -179,8 +141,6 @@ final class DraftEditor: EditorLens {
         draft?.setEditorMarks(issues.map(\.range))
     }
 
-    /// The draft's own spelling keys: `z=` fixes the mark under the
-    /// cursor, `zg` learns its word, as vim adds a good word.
     func spellKey(on range: NSRange, keep: Bool) {
         guard let issue = issues.first(where: { $0.range == range }) else { return }
         let mark = EditorController.Mark(issue: issue, rect: .zero)

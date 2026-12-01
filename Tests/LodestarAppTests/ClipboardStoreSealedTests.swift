@@ -4,10 +4,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// The sealed history as the store lives it: opened off the main thread with
-/// copies queued behind it, paused when the key cannot be asked for, moved
-/// aside when the key is gone, and every deletion made real by the fold that
-/// follows it.
 final class ClipboardStoreSealedTests: XCTestCase {
     private var directory: URL!
     private var root: URL { directory.appendingPathComponent("clipboard", isDirectory: true) }
@@ -61,12 +57,9 @@ final class ClipboardStoreSealedTests: XCTestCase {
         return clips
     }
 
-    // MARK: Opening off the main thread
-
     func testTheHistoryOpensOffTheMainThreadAndACopyMadeMeanwhileIsKeptInOrder() throws {
         let clips = try older(200)
         let store = ClipboardStore(root: root, vault: vault)
-        // Nothing has been published: init returned before the journal was read, or even the migration begun.
         XCTAssertEqual(store.phase, .opening)
         XCTAssertEqual(store.clips.count, 0, "an honest empty strip")
         XCTAssertEqual(store.statusLine, "⌂ clipboard history is opening — a moment")
@@ -93,7 +86,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         _ = try older(5)
         var thread: Thread?
         let store = ClipboardStore(root: root, vault: vault)
-        // The load is not on this thread: it is done by the io queue, and published here a turn later.
         XCTAssertEqual(store.phase, .opening)
         store.onThumbnail = { thread = Thread.current }
         store.waitUntilOpen()
@@ -101,8 +93,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(store.clips.count, 5)
         store.close()
     }
-
-    // MARK: Key states
 
     func testAHistoryWhoseKeychainDidNotOpenIsPausedAndNothingIsReadWrittenOrDeleted() throws {
         let first = SealedFixture.clipboardStore(root)
@@ -119,7 +109,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertTrue(store.isPaused)
         XCTAssertEqual(store.clips.count, 0)
         XCTAssertEqual(store.statusLine, "⌂ clipboard history is unavailable — the keychain didn't open\ntry again after unlocking, or at the next launch")
-        // No capture.
         copy(store, "copied while paused")
         store.delete("nothing")
         XCTAssertFalse(store.clearAll(), "no clear")
@@ -130,7 +119,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(ClipboardSynth.everything(under: root), before, "not a byte written, moved or removed, and the older files not migrated")
         XCTAssertEqual(custody.contents(of: "lodestar.ring.clipboard"), ringBefore)
 
-        // The controller does not even read the pasteboard.
         let controller = ClipboardController(store: store)
         controller.frontmost = { (nil, nil) }
         let board = NSPasteboard(name: NSPasteboard.Name("lodestar-paused-\(UUID().uuidString)"))
@@ -140,15 +128,12 @@ final class ClipboardStoreSealedTests: XCTestCase {
         controller.capture()
         XCTAssertEqual(store.clips.count, 0)
 
-        // Unlocking asks again.
         locked.unlock()
         store.retryAfterUnlock()
         XCTAssertEqual(store.waitUntilOpen(), .ready)
         XCTAssertEqual(store.clips.count, 1 + 3, "the history, and the older files taken in")
         XCTAssertEqual(ClipboardV1.plaintextFiles(root), [])
 
-        // The copy made while it was paused was never read, so it was never
-        // spent: once the history opens, the next tick keeps it.
         controller.capture()
         XCTAssertEqual(store.clips.count, 1 + 3 + 1)
         XCTAssertEqual(store.clips.first?.preview, "secret while paused")
@@ -190,12 +175,9 @@ final class ClipboardStoreSealedTests: XCTestCase {
         var again1: [String] = []
         again.onNotice = { again1.append($0) }
         again.waitUntilOpen()
-        // (A different custody again: but the point is the first launch told once, and the folder stayed.)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("clipboard-unreadable-") }.count, 2)
         again.close()
     }
-
-    // MARK: Making a deletion real
 
     func testADeletedClipsKeyIsGoneOnceTheFoldAfterTheDeleteHasRun() throws {
         let store = SealedFixture.clipboardStore(root)
@@ -212,7 +194,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         wait("the fold runs") { store.compactions >= 1 }
         store.flushIO()
         XCTAssertFalse(FileManager.default.fileExists(atPath: blob.path), "the blob was unlinked at once")
-        // The records that held its key can no longer be opened by anyone.
         let scratch = directory.appendingPathComponent("old")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         try recordsBefore.write(to: scratch.appendingPathComponent("index.sj"))
@@ -274,8 +255,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         store.close()
     }
 
-    /// A crash between a delete and its fold must not leave the key readable
-    /// for ever: the next launch knows a deletion is owed and does it.
     func testADeleteCutShortByACrashIsFinishedAtTheNextLaunch() throws {
         ClipboardStore.deletionDelay = 600
         let store = SealedFixture.clipboardStore(root)
@@ -286,7 +265,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
         let before = try Data(contentsOf: journal)
         store.delete(doomed)
         store.saveNow()
-        store.flushIO()          // the record is on disk, the fold has not run: the process "dies" here
+        store.flushIO()
         XCTAssertEqual(store.compactions, 0)
 
         ClipboardStore.deletionDelay = 0.05
@@ -302,8 +281,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(replay.records.count, 0, "the doomed clip's key is gone")
         next.close()
     }
-
-    // MARK: Plaintext
 
     func testNothingUnderTheClipboardFolderHoldsAWordOfAClipAfterACopyAnImageAndAMigration() throws {
         _ = try older(10)
@@ -321,8 +298,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(ClipboardSynth.everything(under: root).values.filter { $0.range(of: png.prefix(16)) != nil }.count, 0, "nor a PNG header")
     }
 
-    // MARK: A paste reads what it wrote
-
     func testAPasteReadsBackEveryKindOfClipExactly() throws {
         let store = SealedFixture.clipboardStore(root)
         let png = Stage.pngData(width: 30, height: 20)
@@ -332,7 +307,6 @@ final class ClipboardStoreSealedTests: XCTestCase {
                      imageData: nil, preview: "a\nb", sourceBundleID: nil, sourceAppName: nil)
         store.record(id: "img", kind: .image, items: [.init(plain: nil, natives: [("public.png", png)])],
                      imageData: nil, preview: "image", sourceBundleID: nil, sourceAppName: nil)
-        // Read at once, with the writes perhaps still in flight: the read waits for them.
         let multi = try XCTUnwrap(store.clips.first { $0.id == "multi" })
         let items = store.itemData(multi)
         XCTAssertEqual(items.count, 2)

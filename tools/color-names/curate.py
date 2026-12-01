@@ -19,30 +19,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "Sources", "LodestarCore", "ColorNameData.swift")
 
 DENY = {
-    # crude
     "booger", "booger green", "baby shit brown", "baby puke green", "shit green", "poop green",
     "piss yellow", "barf green", "baby shit green", "diarrhea", "puke brown", "baby poo",
     "vomit yellow", "baby poop green", "snot", "poo", "baby poop", "poo brown", "poop brown",
     "shit brown", "shit", "snot green", "puke yellow", "poop", "vomit green", "vomit", "puke",
     "puke green", "bile", "dried blood", "blood", "bruise",
-    # judgmental
     "nasty green", "boring green", "ugly brown", "ugly blue", "ugly purple", "ugly pink",
     "ugly yellow", "ugly green", "bland", "sickly yellow", "sick green", "sickly green",
     "icky green", "gross green", "weird green", "nice blue", "drab", "toxic green",
     "radioactive green", "poison green", "slime green", "murky green", "muddy green",
     "muddy yellow", "muddy brown", "dirty purple", "dirty blue", "dirty pink", "dirty orange",
     "dirty green", "dirty yellow",
-    # a bare word or suffix is not a name
     "pale", "dark", "purply", "purpley", "pinky", "greyish", "reddish", "bluish", "yellowish",
     "brownish", "greenish", "pinkish", "purplish", "purpleish", "orangeish", "orangish", "tealish",
-    # jokes and misspellings
     "light urple", "burple", "blurple", "perrywinkle", "liliac", "toupe", "terracota",
     "burnt siena", "ocre", "light lavendar", "forrest green", "kelley green", "manilla",
     "azul", "rosa", "aqua marine", "robin's egg", "robin egg blue",
-    # repeats of a spaced name
     "light light green", "light light blue", "blue blue", "darkgreen", "darkblue", "lightgreen",
     "lightblue", "greenblue", "bluegreen", "greyblue", "bluegrey", "yellowgreen",
-    # slang, brands and characters, and names that are a sentence
     "fluro green", "hospital green", "easter purple", "easter green", "windows blue",
     "tiffany blue", "kermit green", "barney", "barney purple", "barbie pink",
     "blue with a hint of purple", "really light blue", "pig pink",

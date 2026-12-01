@@ -2,8 +2,6 @@ import XCTest
 @testable import lodestar
 @testable import LodestarCore
 
-/// ⏎ in the editor's lens: fixes land from the end of the text back, so
-/// none moves another's range.
 final class FixAllOrderTests: XCTestCase {
     private func issue(_ location: Int, _ original: String, _ replacement: String) -> EditorIssue {
         EditorIssue(range: NSRange(location: location, length: (original as NSString).length),

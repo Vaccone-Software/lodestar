@@ -1,61 +1,30 @@
 import Foundation
 import Stoic
 
-// Audio longer than the encoder's 15 s window, heard in overlapping windows
-// and joined at the seams without losing or doubling a word.
-//
-// Derived from FluidAudio (https://github.com/FluidInference/FluidAudio,
-// commit 0b1f462), Copyright FluidInference, licensed under the Apache License,
-// Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):
-// `ChunkProcessor.swift` (the v2 layout, mergeChunks, collapseSeamWordDuplicates,
-// the seam-gap repair pass) and `SequenceMatcher.swift`. Changed for Lodestar:
-// only the path FluidAudio takes for Parakeet v2 (80 ms of left context per
-// window, regular strides, no end alignment), pure functions over
-// `ParakeetToken`, no worker actors. The rules and constants are FluidAudio's,
-// so a long hold is joined the way the measured probe joined it.
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 
 enum ParakeetSeams {
-    /// The encoder's fixed input: 15 s at 16 kHz (mel 128 × 1501).
     static let windowSamples = 240_000
-    /// Left context prepended to every window after the first, so the
-    /// encoder's convolutions see the audio before the window (one frame).
     static let contextSamples = ParakeetTiming.samplesPerFrame
-    /// Audio per window: the window less the context and one mel hop, on a
-    /// frame boundary (14.88 s).
     static let chunkSamples = (windowSamples - contextSamples - 160) / ParakeetTiming.samplesPerFrame
         * ParakeetTiming.samplesPerFrame
-    /// Windows overlap by 2 s.
     static let overlapSeconds = 2.0
     static let overlapSamples = min(Int(overlapSeconds * Double(ParakeetTiming.sampleRate)), chunkSamples / 2)
         / ParakeetTiming.samplesPerFrame * ParakeetTiming.samplesPerFrame
     static let strideSamples = (chunkSamples - overlapSamples) / ParakeetTiming.samplesPerFrame
         * ParakeetTiming.samplesPerFrame
 
-    /// One window of a long recording.
     struct Window: Equatable {
-        /// Where its audio starts, context included.
         var contextStart: Int
-        /// Where its own audio starts; frames are counted from here.
         var start: Int
         var end: Int
         var isLast: Bool
         var context: Int { start - contextStart }
     }
 
-    /// How many windows are heard at once. A window is blocking Core ML work
-    /// (the mel spectrogram on the CPU, the encoder on the Neural Engine, which
-    /// takes one prediction at a time), and it holds a thread of the
-    /// cooperative pool for as long as it takes: one window's CPU work is
-    /// overlapped with another's time on the engine by two in flight, and the
-    /// third keeps the engine from waiting on the hand-off between them. More
-    /// only queue behind the engine while holding pool threads the rest of the
-    /// app (the draft's own tasks among them) needs, which a long hold,
-    /// one window per fifteen seconds, would otherwise take all of.
+    // Three: the Neural Engine takes one prediction at a time, so more windows only hold cooperative-pool threads.
     static let hearingLimit = 3
 
-    /// Every window decoded with `decode`, at most `limit` at a time, in the
-    /// windows' order. The first window to fail ends the rest and its error
-    /// is thrown, as an unbounded task group threw it.
     static func hear(_ windows: [Window], limit: Int = hearingLimit,
                      decode: @escaping @Sendable (Window) throws -> [ParakeetToken]) async throws -> [[ParakeetToken]] {
         do throws(PolicyError<any Error>) {
@@ -65,13 +34,11 @@ enum ParakeetSeams {
         } catch {
             switch error {
             case .failed(let failure): throw failure
-            // The caller was cancelled: the windows that never ran have no answer.
             case .rejected: throw CancellationError()
             }
         }
     }
 
-    /// The windows that cover `total` samples (more than one window's worth).
     static func windows(total: Int) -> [Window] {
         var windows: [Window] = []
         var start = 0
@@ -88,19 +55,12 @@ enum ParakeetSeams {
         return windows
     }
 
-    // MARK: - Joining two windows
-
-    /// Pieces that may begin a splice without gluing two words: word-initial
-    /// or pure punctuation.
     static func spliceSafeIds(_ vocabulary: ParakeetVocabulary) -> Set<Int> {
         Set(vocabulary.pieces.compactMap { id, piece in
             (ParakeetVocabulary.startsWord(piece) || ParakeetVocabulary.isPunctuation(piece)) ? id : nil
         })
     }
 
-    /// Ids with a case-only twin ("▁Meeting", "▁meeting") mapped to one
-    /// canonical id (the lower-case one), so a seam word falsely capitalized
-    /// by one window still anchors the join.
     static func caseVariants(_ vocabulary: ParakeetVocabulary) -> [Int: Int] {
         var groups: [String: [Int]] = [:]
         for (id, piece) in vocabulary.pieces { groups[piece.lowercased(), default: []].append(id) }
@@ -118,9 +78,6 @@ enum ParakeetSeams {
         let start: Double
     }
 
-    /// The left window's tokens joined to the right's, which overlaps it:
-    /// the tokens both heard in the overlap are matched (same id, or case
-    /// twins, within a second), and each side keeps what it heard best.
     static func merge(_ left: [ParakeetToken], _ right: [ParakeetToken],
                       spliceSafe: Set<Int>, caseVariants: [Int: Int]) -> [ParakeetToken] {
         if left.isEmpty { return right }
@@ -158,7 +115,6 @@ enum ParakeetSeams {
         return mergeUsing(common, overlapLeft, overlapRight, left, right, spliceSafe: spliceSafe)
     }
 
-    /// The longest run of consecutive matches, as index pairs.
     static func contiguousMatches<T>(_ left: [T], _ right: [T], _ matches: (T, T) -> Bool) -> [(Int, Int)] {
         var best: [(Int, Int)] = []
         for i in 0..<left.count {
@@ -176,7 +132,6 @@ enum ParakeetSeams {
         return best
     }
 
-    /// The longest common subsequence, as index pairs in order.
     static func longestCommonSubsequence<T>(_ left: [T], _ right: [T], _ matches: (T, T) -> Bool) -> [(Int, Int)] {
         let n = left.count, m = right.count
         guard n > 0, m > 0 else { return [] }
@@ -221,16 +176,11 @@ enum ParakeetSeams {
         if let lastRight = rightIndices.last, lastRight + 1 < right.count {
             let tail = right[(lastRight + 1)...]
             if let first = tail.first, !spliceSafe.contains(first.id) {
-                // The splice lands mid-word: let exactly one window own the
-                // seam word.
                 if let wordStart = (0...lastRight).reversed().first(where: { spliceSafe.contains(right[$0].id) }),
                    let cut = result.lastIndex(where: { spliceSafe.contains($0.id) }) {
-                    // The right window heard the seam word from its start.
                     result.removeLast(result.count - cut)
                     result.append(contentsOf: right[wordStart...])
                 } else {
-                    // The right window begins mid-word: the left finishes the
-                    // word and the right resumes at its next word.
                     if let lastLeft = leftIndices.last {
                         var cursor = lastLeft + 1
                         while cursor < left.count, !spliceSafe.contains(left[cursor].id) {
@@ -266,10 +216,6 @@ enum ParakeetSeams {
         return Array(left[..<leftCut]) + Array(right[rightCut...])
     }
 
-    // MARK: - After the join
-
-    /// Frames made non-decreasing without reordering: the merged order is
-    /// the text's order; a token that would step back in time is clamped.
     static func monotonic(_ tokens: [ParakeetToken]) -> [ParakeetToken] {
         guard tokens.count > 1 else { return tokens }
         var result = tokens
@@ -280,8 +226,6 @@ enum ParakeetSeams {
         return result
     }
 
-    /// An adjacent case-only duplicate of a seam word ("have Have") left by
-    /// one window's false sentence start goes; the lower-case copy stays.
     static func collapseCaseDuplicates(_ tokens: [ParakeetToken], vocabulary: ParakeetVocabulary) -> [ParakeetToken] {
         guard tokens.count > 1 else { return tokens }
         let overlapFrames = Int((overlapSeconds / ParakeetTiming.secondsPerFrame).rounded())
@@ -327,15 +271,9 @@ enum ParakeetSeams {
         return words.indices.filter { keep[$0] }.flatMap { words[$0].tokens }
     }
 
-    // MARK: - Seam-gap repair
-
-    /// A gap between tokens this long (or longer) with speech in it is
-    /// heard again by a fresh window.
     static let repairMinGapSeconds = 1.5
-    /// Speech needed inside a gap before it is probed.
     static let repairMinSpeechSeconds = 0.5
     static let repairMaxProbes = 32
-    /// The repair window: the whole encoder window less one mel hop.
     static let repairWindowSamples = max(ParakeetTiming.samplesPerFrame,
                                          (windowSamples - 160) / ParakeetTiming.samplesPerFrame
                                              * ParakeetTiming.samplesPerFrame)
@@ -343,8 +281,6 @@ enum ParakeetSeams {
     static let speechRmsCeiling: Float = 0.008
     static let speechRmsFloor: Float = 0.0005
 
-    /// The recording's own speech level: a quarter of the way down its
-    /// loudest frames, less 10.5 dB, held between the floor and the ceiling.
     static func speechThreshold(_ samples: [Float]) -> Float {
         let n = ParakeetTiming.samplesPerFrame
         var levels: [Float] = []
@@ -361,7 +297,6 @@ enum ParakeetSeams {
         return min(speechRmsCeiling, max(speechRmsFloor, reference * 0.3))
     }
 
-    /// Seconds of frames above `threshold` between two sample offsets.
     static func speechSeconds(_ samples: [Float], from: Int, to: Int, threshold: Float) -> Double {
         let n = ParakeetTiming.samplesPerFrame
         var frames = 0
@@ -375,7 +310,6 @@ enum ParakeetSeams {
         return Double(frames) * ParakeetTiming.secondsPerFrame
     }
 
-    /// The token bordering a gap, past punctuation (`step` -1 walks left).
     static func neighbor(_ tokens: [ParakeetToken], from index: Int, step: Int,
                          vocabulary: ParakeetVocabulary) -> ParakeetToken {
         var i = index
@@ -386,8 +320,6 @@ enum ParakeetSeams {
         return tokens[i]
     }
 
-    /// What a probe heard strictly inside a gap, starting on a word, less
-    /// any re-heard copy of the words on either side.
     static func spliceCandidate(_ heard: [ParakeetToken], gapStart: Int, gapEnd: Int, lead: ParakeetToken,
                                 tail: ParakeetToken, spliceSafe: Set<Int>,
                                 vocabulary: ParakeetVocabulary) -> [ParakeetToken] {
@@ -412,16 +344,13 @@ enum ParakeetSeams {
         return candidate
     }
 
-    /// A gap worth probing: where it lies, and where to put the probes.
     struct Gap: Equatable {
         var after: Int
         var startFrame: Int
         var endFrame: Int
-        /// Window starts to try in order: at the gap, then centred on it.
         var placements: [Int]
     }
 
-    /// The gaps in `tokens` long enough, with enough speech, not yet probed.
     static func gaps(in tokens: [ParakeetToken], samples: [Float], threshold: Float,
                      probed: Set<Int>) -> [Gap] {
         let n = ParakeetTiming.samplesPerFrame

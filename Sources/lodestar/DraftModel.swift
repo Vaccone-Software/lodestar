@@ -174,12 +174,15 @@ actor DraftModel {
         dropIfLost()
         guard let backend else { return nil }
         if !warmed.contains(prompt) {
+            let reading = calls.generation
             let read = await calls.ask(deadline: EditorModel.warmDeadline, wait: EditorModel.warmWait) {
                 (try? await backend.warm(prompt)).map { true }
             }
             guard read.value != nil else { return nil }
+            // Let go, or replaced, while it read: the weights that read it
+            // are gone, and the next ones read it themselves.
+            guard calls.generation == reading else { return nil }
             warmed.insert(prompt)
-            guard self.backend != nil else { return nil }
         }
         let began = ContinuousClock.now
         let answer = await calls.ask(deadline: EditorModel.rewriteDeadline, wait: EditorModel.rewriteWait) {

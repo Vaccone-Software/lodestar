@@ -366,6 +366,82 @@ final class EditorModelRecoveryTests: XCTestCase {
         }
     }
 
+    // MARK: - A prompt read is the weights' that read it
+
+    /// Counts the prompt readings; the first waits to be let through.
+    private final class Warms: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _count = 0
+        private var parked: [CheckedContinuation<Void, Never>] = []
+        var count: Int { lock.withLock { _count } }
+        var waiting: Int { lock.withLock { parked.count } }
+        func warm() async {
+            await withCheckedContinuation { continuation in
+                let first = lock.withLock { () -> Bool in
+                    _count += 1
+                    if _count == 1 { parked.append(continuation) }
+                    return _count == 1
+                }
+                if !first { continuation.resume() }
+            }
+        }
+        func letThrough() {
+            let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+                defer { parked = [] }
+                return parked
+            }
+            all.forEach { $0.resume() }
+        }
+    }
+
+    private struct Warming: EditorBackend {
+        let warms: Warms
+        func respond(to sentence: String, instructions: String) async throws -> String { sentence }
+        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String { text }
+        func warm(_ prompt: IntentPass.Prompt) async throws { await warms.warm() }
+    }
+
+    /// The draft's model was let go while it read a prompt's beginning:
+    /// the weights loaded next read it themselves. Before, the reading was
+    /// recorded after the release cleared the record, so the next weights
+    /// skipped it and paid for it under the answer's deadline.
+    func testTheDraftsModelLetGoMidReadingHasTheNextWeightsReadThePrompt() async {
+        let warms = Warms()
+        let draft = DraftModel(model: .gemma, gate: MLXGate(), loader: { _ in Warming(warms: warms) }, clearCache: {})
+        let prompt = IntentPass.Prompt(instructions: "x", examples: [])
+        await draft.load()
+        let first = Task { await draft.rewrite("hello", prompt: prompt) }
+        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await draft.release()
+        warms.letThrough()
+        let answer = await first.value
+        XCTAssertNil(answer, "not the answer of weights let go")
+        await draft.load()
+        let again = await draft.rewrite("hello", prompt: prompt)
+        XCTAssertEqual(again, "hello")
+        XCTAssertEqual(warms.count, 2, "the new weights read the prompt themselves")
+    }
+
+    /// The same for the editor's model, which recorded the reading before
+    /// it looked whether the weights were still there.
+    func testTheEditorsModelLetGoMidReadingHasTheNextWeightsReadThePrompt() async {
+        let warms = Warms()
+        let model = EditorModel(engine: .standard, idleRelease: 3600, gate: MLXGate(),
+                                loader: { _ in Warming(warms: warms) }, clearCache: {})
+        let prompt = IntentPass.Prompt(instructions: "x", examples: [])
+        await model.prepare()
+        let first = Task { await model.rewrite("hello", prompt: prompt) }
+        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await model.release(reason: "test")
+        warms.letThrough()
+        let answer = await first.value
+        XCTAssertNil(answer, "not the answer of weights let go")
+        await model.prepare()
+        let again = await model.rewrite("hello", prompt: prompt)
+        XCTAssertEqual(again, "hello")
+        XCTAssertEqual(warms.count, 2, "the new weights read the prompt themselves")
+    }
+
     // MARK: - Clearing MLX's cache takes the lane too
 
     /// What happened, in order, with whether the lane was held at the time.

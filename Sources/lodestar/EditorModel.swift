@@ -444,14 +444,16 @@ actor EditorModel: EditorProofreader {
         scheduleRelease()
         if !warmed.contains(prompt) {
             let started = ContinuousClock.now
+            let reading = calls.generation
             let read = await calls.ask(deadline: Self.warmDeadline, wait: Self.warmWait) {
                 (try? await backend.warm(prompt)).map { true }
             }
             guard read.value != nil else { return nil }
+            // Released or switched while it read: not this model's answer,
+            // and the weights loaded next read the prompt themselves.
+            guard calls.generation == reading else { return nil }
             warmed.insert(prompt)
             Log.info("intent", ["warmed": Int(started.secondsElapsed * 1000), "engine": engine.rawValue])
-            // Released or switched while it read: not this model's answer.
-            guard self.backend != nil, backendEngine == .standard || backendEngine == .full else { return nil }
         }
         let started = ContinuousClock.now
         let answer = await calls.ask(deadline: Self.rewriteDeadline, wait: Self.rewriteWait) {

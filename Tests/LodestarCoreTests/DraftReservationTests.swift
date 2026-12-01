@@ -17,6 +17,7 @@ final class DraftReservationTests: XCTestCase {
     /// the reservation (bounded: each moves it toward the start), one after
     /// it and one into it. Every state is left by `closed`.
     func testTheGraphIsCompleteAndEveryReservationCanBeLetGo() {
+        // graph: Reservation
         let page = Array("xyabc")
         let events: [Reservation.Event] = [
             .cutIn(at: 2, now: t0, session: 1), .cutIn(at: 2, now: t0, session: 2),

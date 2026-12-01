@@ -407,6 +407,14 @@ final class DraftController {
     /// declare are armed on the draft's own clock (`lifecycleWait`), so the
     /// scenarios turn them by hand; the machine keeps the state and its
     /// history.
+    ///
+    /// The machine is handed the transitions with their timeouts taken off,
+    /// so it never arms a timer of its own, and nothing the draft sends
+    /// comes through a `whileIn` sender: Stoic's per-visit drop of stale
+    /// events does not apply here. Staleness is kept out instead by the
+    /// controller cancelling the wait on every `.to` (`send`), and by the
+    /// draft number (and the session, for a restart) that every timeout and
+    /// callback event carries, which the transition compares.
     private let lifecycle = StateMachine<Draft.Lifecycle.State, Draft.Lifecycle.Event>(
         initial: .closed, label: "lodestar.draft"
     ) { state, event in

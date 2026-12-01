@@ -87,6 +87,7 @@ final class MeetingAccessTests: XCTestCase {
     /// has a timeout or is final: the machine is live), nothing is invalid,
     /// and every state can be left.
     func testTheGraphReachesEveryStateItDeclaresAndCanLeaveEach() {
+        // graph: MeetingAccess
         let graph = StateGraph.explore(Access.self, from: [Access.State()], events: Access.Event.allCases)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid, [])

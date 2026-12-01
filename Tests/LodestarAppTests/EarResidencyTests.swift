@@ -274,6 +274,7 @@ final class EarResidencyTests: XCTestCase {
     /// definition calls impossible are an end with nothing begun: a phrase
     /// that never began, a load that never started.
     func testTheGraphIsCompleteAndOnlyAnEndWithNothingBegunIsInvalid() {
+        // graph: EarResidency
         let graph = StateGraph.explore(from: Ears.State(), events: Self.events, transition: Self.bounded)
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.deadEnds, [])
@@ -315,6 +316,7 @@ final class EarResidencyTests: XCTestCase {
     }
 
     func testTheIdleSpansGraphCountsLetsGoOnceAndIsLeftByUse() {
+        // graph: IdleSpan
         let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
         let graph = StateGraph.explore(IdleSpan.self, from: [.kept], events: events)
         XCTAssertTrue(graph.isComplete)

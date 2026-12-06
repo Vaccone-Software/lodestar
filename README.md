@@ -81,6 +81,7 @@ succinct.
 
 ```sh
 swift build && ./scripts/test.sh   # the whole suite, sharded, about 20 s
+./scripts/format.sh                # SwiftFormat, default rules (brew install swiftformat)
 ```
 
 The gesture grammar, layout engine, and state stores are pure and tested in

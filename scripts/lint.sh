@@ -30,6 +30,7 @@ fi
 if [[ "${1:-}" == "--write-baseline" ]]; then
     exec "$tool" --write-baseline "$baseline" Sources
 fi
+./scripts/format.sh --lint || { echo "✕ lint: the swiftformat check failed (scripts/format.sh reformats)"; exit 1; }
 if [[ -f "$baseline" ]]; then
     exec "$tool" --baseline "$baseline" Sources
 fi

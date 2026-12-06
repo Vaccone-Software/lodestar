@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LocalDayCountTests: XCTestCase {
     private var newYork: Calendar {
@@ -20,14 +20,14 @@ final class LocalDayCountTests: XCTestCase {
 
     func testAnEveningAndTheSmallHoursAfterItAreOneDay() throws {
         let events = [pulse("2026-09-28T23:00:00Z"), pulse("2026-09-29T02:30:00Z"), pulse("2026-09-29T06:00:00Z")]
-        let now = ISO8601DateFormatter().date(from: "2026-09-29T12:00:00Z")!
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-29T12:00:00Z"))
         let health = try XCTUnwrap(Health.summary(events: events, days: 28, now: now, calendar: newYork))
         XCTAssertEqual(health.days, 1)
     }
 
     func testFourInTheMorningStartsTheNextDay() throws {
         let events = [pulse("2026-09-28T23:00:00Z"), pulse("2026-09-29T09:00:00Z")]
-        let now = ISO8601DateFormatter().date(from: "2026-09-29T12:00:00Z")!
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-29T12:00:00Z"))
         let health = try XCTUnwrap(Health.summary(events: events, days: 28, now: now, calendar: newYork))
         XCTAssertEqual(health.days, 2)
     }

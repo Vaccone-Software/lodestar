@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class LodePhaseTests: XCTestCase {
     private static let events: [LodePhase.Event] = [
@@ -39,7 +39,7 @@ final class LodePhaseTests: XCTestCase {
     }
 
     func testASummonIsAChordOnlyUnderTheUnbrokenHoldThatOpenedItsPhrase() {
-        for seed: UInt64 in [3, 11, 99, 2026, 31_337] {
+        for seed: UInt64 in [3, 11, 99, 2026, 31337] {
             var rng = SeededLCG(seed)
             var core = EngineCore()
             let world = WorldStub()
@@ -48,7 +48,7 @@ final class LodePhaseTests: XCTestCase {
             var standing: Int?
             var opened = Set<Int>()
             var summons = 0, chords = 0
-            for step in 0..<5000 {
+            for step in 0 ..< 5000 {
                 switch rng.next(10) {
                 case 0, 1:
                     hand = true
@@ -58,29 +58,35 @@ final class LodePhaseTests: XCTestCase {
                     standing = nil
                     core.lode(held: false)
                 case 4:
-                    for _ in 0..<rng.next(3) { hand.toggle() }
+                    for _ in 0 ..< rng.next(3) {
+                        hand.toggle()
+                    }
                     standing = nil
                     core.lodeLost()
-                    if !core.isIdle { _ = core.reset() }
+                    if !core.isIdle {
+                        _ = core.reset()
+                    }
                 case 5:
                     standing = nil
                     _ = core.reset()
                 default:
                     let key = ["g", "b", "e", "o"][rng.next(4)]
                     let effects = core.keyDown(key: key, held: hand, shift: false, world: world)
-                    for case .summonGraph(_, let beside, let phrase) in effects {
+                    for case let .summonGraph(_, beside, phrase) in effects {
                         summons += 1
                         if let open = standing {
                             XCTAssertEqual(phrase, .joins(open), "seed \(seed) step \(step): a letter of the hold")
                             XCTAssertTrue(beside)
                             chords += 1
                         } else {
-                            guard case .opens(let id) = phrase else {
+                            guard case let .opens(id) = phrase else {
                                 return XCTFail("seed \(seed) step \(step): \(phrase) joined a broken hold")
                             }
                             XCTAssertFalse(opened.contains(id), "seed \(seed) step \(step): a phrase id used twice")
                             opened.insert(id)
-                            if hand { standing = id }
+                            if hand {
+                                standing = id
+                            }
                         }
                     }
                 }

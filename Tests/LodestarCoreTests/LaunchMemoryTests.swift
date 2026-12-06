@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LaunchMemoryTests: XCTestCase {
     private struct Reading: Decodable {
@@ -13,7 +13,9 @@ final class LaunchMemoryTests: XCTestCase {
         let archived: Int?
         let held: Int?
 
-        var megabytes: Double { Double(peak - baseline) / 1_048_576 }
+        var megabytes: Double {
+            Double(peak - baseline) / 1_048_576
+        }
     }
 
     private var probe: URL {
@@ -47,7 +49,8 @@ final class LaunchMemoryTests: XCTestCase {
             process.terminate()
             _ = finished.wait(timeout: .now() + 10)
             try? FileManager.default.removeItem(
-                at: FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-memprobe-\(pid)"))
+                at: FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-memprobe-\(pid)"),
+            )
             XCTFail("the probe did not finish in \(Int(seconds)) s: \(arguments)")
             throw CocoaError(.fileReadUnknown)
         }
@@ -61,14 +64,14 @@ final class LaunchMemoryTests: XCTestCase {
     private func assertCleanStart(_ reading: Reading, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertLessThan(reading.baseline, 100 << 20,
                           "a probe that starts big cannot say what the read added", file: file, line: line)
-        XCTAssertLessThanOrEqual(reading.stride, 1_024, "the probe measures the event as it is", file: file, line: line)
+        XCTAssertLessThanOrEqual(reading.stride, 1024, "the probe measures the event as it is", file: file, line: line)
     }
 
     func testTheBootSeedHoldsAShardNotTheRing() throws {
         let reading = try measure(["memory-seed", "--events", "220000"])
         assertCleanStart(reading)
         XCTAssertEqual(reading.path, "stream")
-        XCTAssertGreaterThan(reading.switches ?? 0, 1_000, "the seed ran: it scored the switches")
+        XCTAssertGreaterThan(reading.switches ?? 0, 1000, "the seed ran: it scored the switches")
         XCTAssertLessThan(reading.megabytes, 150, "the boot seed held \(Int(reading.megabytes)) MB")
     }
 

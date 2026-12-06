@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MeetingStubTests: XCTestCase {
     typealias RGB = Readability.RGB
@@ -28,20 +28,24 @@ final class MeetingStubTests: XCTestCase {
             eventID: "stub", title: "Standup", start: start,
             end: start.addingTimeInterval(minutes * 60),
             link: Meetings.Link(provider: .zoom, url: "https://zoom.us/j/123456789"),
-            calendar: "Work", account: "Google")
+            calendar: "Work", account: "Google",
+        )
     }
 
     private func stub(_ seconds: TimeInterval, lead: Int)
-        -> (number: String, unit: String?, lit: Bool, quiet: Bool)? {
+        -> (number: String, unit: String?, lit: Bool, quiet: Bool)?
+    {
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
         guard let candidate = Meetings.candidate(
-            occurrences: [occurrence(startsIn: -seconds)], now: now, leadMinutes: lead, spent: []) else { return nil }
+            occurrences: [occurrence(startsIn: -seconds)], now: now, leadMinutes: lead, spent: [],
+        ) else { return nil }
         return MeetingController.stub(for: candidate.phase)
     }
 
     private func expect(_ seconds: TimeInterval, lead: Int, _ number: String, _ unit: String?,
                         lit: Bool, quiet: Bool, _ message: String,
-                        file: StaticString = #filePath, line: UInt = #line) {
+                        file: StaticString = #filePath, line: UInt = #line)
+    {
         guard let said = stub(seconds, lead: lead) else {
             return XCTFail("no chip \(message)", file: file, line: line)
         }
@@ -81,7 +85,9 @@ final class MeetingStubTests: XCTestCase {
     private func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
         var out: [T] = []
         for sub in view.subviews {
-            if let hit = sub as? T { out.append(hit) }
+            if let hit = sub as? T {
+                out.append(hit)
+            }
             out += all(type, in: sub)
         }
         return out
@@ -228,11 +234,11 @@ final class MeetingStubTests: XCTestCase {
 
         let chord = try XCTUnwrap(all(KeyStrokes.self, in: controller.chipRoot).first)
         XCTAssertFalse(chord.lit)
-        let legend = rgb(try XCTUnwrap(chord.caps.first).legendColor)
+        let legend = try rgb(XCTUnwrap(chord.caps.first).legendColor)
         XCTAssertEqual(Readability.contrast(legend.luminance, full.pane.luminance), 7, accuracy: 0.01,
                        "the resting chord's letter is in the receded ink")
         let times = try XCTUnwrap(all(KeyTimes.self, in: chord).first)
-        XCTAssertEqual(Readability.contrast(rgb(try XCTUnwrap(times.ink)).luminance, full.pane.luminance), 4.5,
+        XCTAssertEqual(try Readability.contrast(rgb(XCTUnwrap(times.ink)).luminance, full.pane.luminance), 4.5,
                        accuracy: 0.01, "and its ×2 in the receded quiet ink")
 
         controller.advanceCountdown(now: start.addingTimeInterval(3 * 60 + 1))
@@ -240,7 +246,7 @@ final class MeetingStubTests: XCTestCase {
         controller.recess.touch()
         XCTAssertFalse(controller.recess.receded)
         let woken = try XCTUnwrap(all(KeyStrokes.self, in: controller.chipRoot).first)
-        let wokenLegend = rgb(try XCTUnwrap(woken.caps.first).legendColor)
+        let wokenLegend = try rgb(XCTUnwrap(woken.caps.first).legendColor)
         XCTAssertEqual(Readability.contrast(wokenLegend.luminance, full.pane.luminance),
                        Readability.contrast(full.ink.luminance, full.pane.luminance), accuracy: 0.01,
                        "back at full ink, the chord's letter with it")

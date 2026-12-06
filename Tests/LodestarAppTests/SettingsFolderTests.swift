@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsFolderTests: XCTestCase {
     private let keep = 3
@@ -33,7 +33,7 @@ final class SettingsFolderTests: XCTestCase {
             return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Pictures/Clips", isDirectory: true)
         }
         settings.renderForTesting(place: keep)
-        settings.pressForTesting(try letter(settings))
+        try settings.pressForTesting(letter(settings))
         XCTAssertEqual(openedAt?.standardizedFileURL.path,
                        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads").path)
         XCTAssertEqual(written.map(\.0), ["clipboard.save-to"])
@@ -46,7 +46,7 @@ final class SettingsFolderTests: XCTestCase {
         let settings = window { written.append(($0, $1)) }
         settings.chooseFolder = { _ in nil }
         settings.renderForTesting(place: keep)
-        settings.pressForTesting(try letter(settings))
+        try settings.pressForTesting(letter(settings))
         XCTAssertTrue(written.isEmpty)
         settings.close()
     }

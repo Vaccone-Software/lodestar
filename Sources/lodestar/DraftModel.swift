@@ -9,22 +9,22 @@ enum CleanupModel: String, CaseIterable {
 
     var name: String {
         switch self {
-        case .gemma: return "Gemma 4 E2B"
-        case .qwen36: return "Qwen3.6 35B"
+        case .gemma: "Gemma 4 E2B"
+        case .qwen36: "Qwen3.6 35B"
         }
     }
 
     var manifest: EditorManifest {
         switch self {
-        case .gemma: return .standard
-        case .qwen36: return .full
+        case .gemma: .standard
+        case .qwen36: .full
         }
     }
 
     var editorEngine: EditorEngine {
         switch self {
-        case .gemma: return .standard
-        case .qwen36: return .full
+        case .gemma: .standard
+        case .qwen36: .full
         }
     }
 
@@ -36,9 +36,9 @@ enum CleanupModel: String, CaseIterable {
 extension EarTier {
     var cleanup: CleanupModel? {
         switch self {
-        case .apple, .small: return nil
-        case .standard, .full: return .gemma
-        case .max: return .qwen36
+        case .apple, .small: nil
+        case .standard, .full: .gemma
+        case .max: .qwen36
         }
     }
 }
@@ -61,12 +61,13 @@ actor DraftModel {
          gate: MLXGate = .shared, loader: @escaping Loader = DraftModel.load,
          clearCache: @escaping @Sendable () -> Void = {},
          holdClock: @escaping @Sendable () -> Date = { Moment.now.date },
-         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current }) {
+         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current })
+    {
         self.model = model
         self.holdClock = holdClock
         self.memoryLevel = memoryLevel
         self.loadDeadline = loadDeadline
-        self.calls = ModelCalls(name: "intent.model", gate: gate, stuckAfter: stuckAfter)
+        calls = ModelCalls(name: "intent.model", gate: gate, stuckAfter: stuckAfter)
         self.loader = loader
         self.clearCache = clearCache
     }
@@ -79,7 +80,9 @@ actor DraftModel {
                                           additionalContext: model.additionalContext)
     }
 
-    var isLoaded: Bool { backend.map { !$0.isLost } ?? false }
+    var isLoaded: Bool {
+        backend.map { !$0.isLost } ?? false
+    }
 
     nonisolated func memoryPressed() {
         memoryHold.pressed(at: holdClock())
@@ -88,25 +91,31 @@ actor DraftModel {
     func load() async {
         recoverIfStuck()
         dropIfLost()
-        if backend != nil { return }
-        if memoryHold.holds(at: holdClock(), level: memoryLevel()) { return }
-        if let loading { await loading.value; return }
+        if backend != nil {
+            return
+        }
+        if memoryHold.holds(at: holdClock(), level: memoryLevel()) {
+            return
+        }
+        if let loading {
+            await loading.value; return
+        }
         let began = ContinuousClock.now
-        let model = self.model
-        let loader = self.loader
-        let calls = self.calls
-        let clear = self.clearCache
+        let model = model
+        let loader = loader
+        let calls = calls
+        let clear = clearCache
         let deadline = loadDeadline
         // Store inside the task: a second awaiter may resume before the starter and find nothing loaded.
-        let task = Task { () -> Void in
+        let task = Task { () in
             let asked = await calls.ask(deadline: deadline, wait: deadline) { () -> Result<any EditorBackend, Error>? in
                 calls.clearIfPending(clear)
-                do { return .success(try await loader(model)) } catch { return .failure(error) }
+                do { return try await .success(loader(model)) } catch { return .failure(error) }
             }
             var loaded: (any EditorBackend)?
             switch asked {
-            case .answer(.success(let backend)): loaded = backend
-            case .answer(.failure(let error)):
+            case let .answer(.success(backend)): loaded = backend
+            case let .answer(.failure(error)):
                 Log.info("intent", ["model": model.rawValue, "load failed": "\(error)"])
             case .unanswered, .busy:
                 Log.info("intent", ["model": model.rawValue, "load failed": "no answer in \(Int(deadline)) seconds"])
@@ -151,10 +160,9 @@ actor DraftModel {
         if !warmed.contains(prompt) {
             let reading = calls.generation
             let read = await calls.ask(deadline: EditorModel.warmDeadline, wait: EditorModel.warmWait) {
-                (try? await backend.warm(prompt)).map { true }
+                await (try? backend.warm(prompt)).map { true }
             }
-            guard read.value != nil else { return nil }
-            guard calls.generation == reading else { return nil }
+            guard read.value != nil, calls.generation == reading else { return nil }
             warmed.insert(prompt)
         }
         let began = ContinuousClock.now

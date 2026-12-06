@@ -1,8 +1,8 @@
 import Foundation
-import XCTest
 @testable import lodestar
-@testable import LodestarEars
 import LodestarCore
+@testable import LodestarEars
+import XCTest
 
 final class DictationTierTests: XCTestCase {
     func testAutomaticFollowsTheMemory() {
@@ -40,7 +40,7 @@ final class DictationTierTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-ears-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let ear = root.appendingPathComponent(EditorManifest(try XCTUnwrap(EarEngines.manifest("qwen3-asr-1.7b"))).folder)
+        let ear = try root.appendingPathComponent(EditorManifest(XCTUnwrap(EarEngines.manifest("qwen3-asr-1.7b"))).folder)
         try FileManager.default.createDirectory(at: ear, withIntermediateDirectories: true)
         EarHost.removeAll(except: .max, root: root)
         XCTAssertTrue(FileManager.default.fileExists(atPath: ear.path), "Max hears with Full's ear")
@@ -59,8 +59,13 @@ final class DictationTierTests: XCTestCase {
     }
 
     private struct Echo: EditorBackend {
-        func respond(to sentence: String, instructions: String) async throws -> String { sentence }
-        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String { "meant: " + text }
+        func respond(to sentence: String, instructions _: String) async throws -> String {
+            sentence
+        }
+
+        func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
+            "meant: " + text
+        }
     }
 
     func testTheDraftsOwnModelAnswersOnlyOnceLoaded() async {

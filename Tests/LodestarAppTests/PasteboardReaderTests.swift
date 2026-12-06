@@ -1,11 +1,11 @@
 import AppKit
 import Foundation
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import StoicXPC
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class PasteboardReaderTests: XCTestCase {
     private struct Rig {
@@ -25,14 +25,19 @@ final class PasteboardReaderTests: XCTestCase {
             let asleep = await PasteboardReaderTests.eventually("no timer went to sleep for \(duration)", file: file, line: line) {
                 !clock.pendingDeadlines.isEmpty
             }
-            if asleep { await clock.advance(by: duration) }
+            if asleep {
+                await clock.advance(by: duration)
+            }
         }
     }
 
     private final class ReaderBox: @unchecked Sendable {
         private let lock = NSLock()
         private var all: [XPCPasteboardReader] = []
-        func add(_ reader: XPCPasteboardReader) { lock.withLock { all.append(reader) } }
+        func add(_ reader: XPCPasteboardReader) {
+            lock.withLock { all.append(reader) }
+        }
+
         func stopAll() async {
             let readers = lock.withLock { all }
             await MainActor.run { readers.forEach { $0.stop() } }
@@ -42,21 +47,28 @@ final class PasteboardReaderTests: XCTestCase {
     private final class Box<Value>: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: Value?
-        func set(_ value: Value) { lock.withLock { stored = value } }
-        var value: Value? { lock.withLock { stored } }
+        func set(_ value: Value) {
+            lock.withLock { stored = value }
+        }
+
+        var value: Value? {
+            lock.withLock { stored }
+        }
     }
 
     private func withRig(
         host makeHost: (@Sendable (Int) -> XPCHost)? = nil,
         build: String = Build.id,
-        _ body: (Rig) async throws -> Void
+        _ body: (Rig) async throws -> Void,
     ) async throws {
         let clock = TestClock()
         let events = RecordingInstrumentation()
         try await withTestAmbient(clock: clock, seed: 7, events: events) { () async throws in
             let runs = Counter()
             let service = XPCSimulatedService {
-                if let makeHost { return makeHost(runs.next()) }
+                if let makeHost {
+                    return makeHost(runs.next())
+                }
                 let host = XPCHost(build: Build.id)
                 _ = PasteboardReaderService(host: host)
                 return host
@@ -77,7 +89,9 @@ final class PasteboardReaderTests: XCTestCase {
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var count = 0
-        func next() -> Int { lock.withLock { count += 1; return count } }
+        func next() -> Int {
+            lock.withLock { count += 1; return count }
+        }
     }
 
     private static func silentHost(_ parked: ReadsParked) -> XPCHost {
@@ -94,9 +108,18 @@ final class PasteboardReaderTests: XCTestCase {
         private let lock = NSLock()
         private var count = 0
         private var parked: [CheckedContinuation<Void, Never>] = []
-        func note() { lock.withLock { count += 1 } }
-        var started: Int { lock.withLock { count } }
-        func park() async { await withCheckedContinuation { c in lock.withLock { parked.append(c) } } }
+        func note() {
+            lock.withLock { count += 1 }
+        }
+
+        var started: Int {
+            lock.withLock { count }
+        }
+
+        func park() async {
+            await withCheckedContinuation { c in lock.withLock { parked.append(c) } }
+        }
+
         func unpark() {
             let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in defer { parked = [] }; return parked }
             all.forEach { $0.resume() }
@@ -105,34 +128,43 @@ final class PasteboardReaderTests: XCTestCase {
 
     @discardableResult
     static func eventually(_ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line,
-                           _ condition: () -> Bool) async -> Bool {
+                           _ condition: () -> Bool) async -> Bool
+    {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(2)) }
+        while !condition(), Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         let held = condition()
         XCTAssertTrue(held, what, file: file, line: line)
         return held
     }
 
     private func read(_ reader: XPCPasteboardReader, source: String? = nil, excluded: Set<String> = [],
-                      during: (() async -> Void)? = nil) async -> PasteboardSnapshot?? {
+                      during: (() async -> Void)? = nil) async -> PasteboardSnapshot??
+    {
         let answer = Box<PasteboardSnapshot?>()
         await MainActor.run {
             reader.read(sourceBundleID: source, excludedApps: excluded) { answer.set($0) }
         }
-        if let during { await during() }
+        if let during {
+            await during()
+        }
         await Self.eventually("the read answered") { answer.value != nil }
         return answer.value
     }
 
     private func snapshot(_ reader: XPCPasteboardReader, source: String? = nil, excluded: Set<String> = [],
-                          during: (() async -> Void)? = nil) async throws -> PasteboardSnapshot {
+                          during: (() async -> Void)? = nil) async throws -> PasteboardSnapshot
+    {
         let answer = await read(reader, source: source, excluded: excluded, during: during)
         return try XCTUnwrap(try XCTUnwrap(answer, "answered"), "and read")
     }
 
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -146,7 +178,7 @@ final class PasteboardReaderTests: XCTestCase {
             first.setString("https://github.com/x/y", forType: NSPasteboard.PasteboardType(Clipboard.sourceURLType))
             let second = NSPasteboardItem()
             second.setString("the second", forType: .string)
-            second.setData(Data((0..<200_000).map { UInt8($0 & 0xff) }), forType: NSPasteboard.PasteboardType("com.example.raw"))
+            second.setData(Data((0 ..< 200_000).map { UInt8($0 & 0xFF) }), forType: NSPasteboard.PasteboardType("com.example.raw"))
             XCTAssertTrue(board.writeObjects([first, second]))
         }
         let ranOnMain = Box<Bool>()
@@ -241,21 +273,26 @@ final class PasteboardReaderTests: XCTestCase {
 
     private final class HeldReader: PasteboardReading {
         var asked: [(snapshot: PasteboardSnapshot, done: (PasteboardSnapshot?) -> Void)] = []
-        var busy: Bool { !asked.isEmpty }
+        var busy: Bool {
+            !asked.isEmpty
+        }
+
         func read(sourceBundleID: String?, excludedApps: Set<String>, done: @escaping (PasteboardSnapshot?) -> Void) {
             guard asked.isEmpty else { return done(nil) }
             asked.append((PasteboardRead.snapshot(of: SystemEvents.pasteboard, sourceBundleID: sourceBundleID,
                                                   excludedApps: excludedApps), done))
         }
+
         func answer(file: StaticString = #filePath, line: UInt = #line) {
             guard !asked.isEmpty else { return XCTFail("no read was asked", file: file, line: line) }
             let (snapshot, done) = asked.removeFirst()
             done(snapshot)
         }
+
         func stop() {}
     }
 
-    func testACopyMadeDuringAReadIsReadNext() throws {
+    func testACopyMadeDuringAReadIsReadNext() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("reader-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = SealedFixture.clipboardStore(directory)
@@ -322,7 +359,7 @@ final class PasteboardReaderTests: XCTestCase {
         defer { parked.unpark() }
         try await withRig(host: { _ in Self.silentHost(parked) }) { rig in
             let reader = rig.reader()
-            for attempt in 1...XPCPasteboardReader.failuresBeforeFallingBack {
+            for attempt in 1 ... XPCPasteboardReader.failuresBeforeFallingBack {
                 let box = Box<PasteboardSnapshot?>()
                 await MainActor.run { reader.read(sourceBundleID: nil, excludedApps: []) { box.set($0) } }
                 await Self.eventually("attempt \(attempt) reached the service") { parked.started == attempt }
@@ -330,7 +367,7 @@ final class PasteboardReaderTests: XCTestCase {
                 XCTAssertNil(box.value, "not yet: the deadline is fifteen seconds")
                 await rig.advance(by: .seconds(1))
                 await Self.eventually("attempt \(attempt) ended") { box.value != nil }
-                XCTAssertEqual(box.value.flatMap { $0 }?.items.count, nil, "nothing came back from a service that never answers")
+                XCTAssertEqual(box.value.flatMap(\.self)?.items.count, nil, "nothing came back from a service that never answers")
                 await Self.eventually("and the service was ended, stuck as it was") { rig.service.exits.count == attempt }
                 XCTAssertFalse(DispatchQueue.main.sync { reader.busy }, "the read is over")
             }
@@ -349,7 +386,7 @@ final class PasteboardReaderTests: XCTestCase {
         try await withRig { rig in
             rig.service.refusesConnections = "no such service"
             let reader = rig.reader()
-            for attempt in 1...XPCPasteboardReader.failuresBeforeFallingBack {
+            for attempt in 1 ... XPCPasteboardReader.failuresBeforeFallingBack {
                 let answer = await read(reader)
                 XCTAssertNotNil(answer, "attempt \(attempt) ended")
                 XCTAssertNil(answer ?? nil, "with nothing")
@@ -394,5 +431,7 @@ final class PasteboardReaderTests: XCTestCase {
 }
 
 private extension RecordingInstrumentation {
-    func count(_ name: EventName) -> Int { events(named: name).count }
+    func count(_ name: EventName) -> Int {
+        events(named: name).count
+    }
 }

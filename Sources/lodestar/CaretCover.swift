@@ -13,7 +13,8 @@ enum CaretCover {
             return flipped(caret).insetBy(dx: -1, dy: 0).intersects(block) ? "caret covered" : "caret clear"
         }
         if let origin = AX.point(focused, kAXPositionAttribute as String),
-           let size = AX.size(focused, kAXSizeAttribute as String), size.width > 0, size.height > 0 {
+           let size = AX.size(focused, kAXSizeAttribute as String), size.width > 0, size.height > 0
+        {
             return flipped(CGRect(origin: origin, size: size)).intersects(block) ? "field covered" : "field clear"
         }
         return "unknown"
@@ -28,7 +29,8 @@ enum CaretCover {
         guard let parameter = AXValueCreate(.cfRange, &probe) else { return nil }
         var out: CFTypeRef?
         guard AXUIElementCopyParameterizedAttributeValue(
-            element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out) == .success,
+                  element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out,
+              ) == .success,
               let value = out, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
         guard AXValueGetValue(value as! AXValue, .cgRect, &rect) else { return nil }

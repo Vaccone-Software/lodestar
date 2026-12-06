@@ -1,16 +1,16 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DraftLinesTests: XCTestCase {
     private func lines(for text: String, width: Int = 10) -> Draft.Lines {
         let chars = Array(text)
-        var starts: [Int] = [0]
+        var starts = [0]
         var lineStart = 0
         var i = 0
         while i < chars.count {
             if chars[i] == "\n" {
                 starts.append(i + 1); lineStart = i + 1
-            } else if i - lineStart >= width - 1, let space = (lineStart...i).last(where: { chars[$0] == " " }) {
+            } else if i - lineStart >= width - 1, let space = (lineStart ... i).last(where: { chars[$0] == " " }) {
                 starts.append(space + 1); lineStart = space + 1; i = space
             }
             i += 1
@@ -19,8 +19,10 @@ final class DraftLinesTests: XCTestCase {
             let k = starts.lastIndex(where: { $0 <= index }) ?? 0
             let lower = starts[k]
             var upper = k + 1 < starts.count ? starts[k + 1] : chars.count
-            if k + 1 < starts.count { upper -= 1 }
-            return lower..<max(lower, upper)
+            if k + 1 < starts.count {
+                upper -= 1
+            }
+            return lower ..< max(lower, upper)
         }
         return Draft.Lines(
             move: { _, index, down in
@@ -29,7 +31,8 @@ final class DraftLinesTests: XCTestCase {
                 guard starts.indices.contains(target) else { return nil }
                 return min(starts[target] + (index - starts[k]), bounds(starts[target]).upperBound)
             },
-            bounds: { _, index in bounds(index) })
+            bounds: { _, index in bounds(index) },
+        )
     }
 
     private let paragraph = "aaaa bbbb cccc dddd eeee"
@@ -126,9 +129,9 @@ final class DraftLinesTests: XCTestCase {
         let eye = lines(for: paragraph)
         var b = Draft.Buffer(text: paragraph, cursor: 12)
         XCTAssertTrue(Draft.Standard.move("up", shift: true, option: false, command: false, lines: eye, in: &b))
-        XCTAssertEqual(b.selection, 2..<12)
+        XCTAssertEqual(b.selection, 2 ..< 12)
         XCTAssertTrue(Draft.Standard.move("left", shift: true, option: false, command: true, lines: eye, in: &b))
-        XCTAssertEqual(b.selection, 0..<12, "⇧⌘← runs to the start of the line the caret is on")
+        XCTAssertEqual(b.selection, 0 ..< 12, "⇧⌘← runs to the start of the line the caret is on")
     }
 
     func testCommandUpAndDownStayTheTextsEnds() {

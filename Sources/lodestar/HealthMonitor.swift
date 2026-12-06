@@ -1,13 +1,13 @@
 import AppKit
 import ApplicationServices
-import CoreGraphics
 import Carbon.HIToolbox
+import CoreGraphics
 import IOKit.ps
 import LodestarCore
 import Stoic
 import StoicTime
 
-// Tap callbacks never take a lock: macOS disables an event tap whose callback blocks.
+/// Tap callbacks never take a lock: macOS disables an event tap whose callback blocks.
 final class HealthMonitor {
     var observations: ObservationStore?
 
@@ -16,6 +16,7 @@ final class HealthMonitor {
         var category: AppCategory?
         var dictation: Bool
     }
+
     var context: (() -> WindowContext)?
     var roads: RoadTracker?
     var listensToTheMouse = true
@@ -77,13 +78,13 @@ final class HealthMonitor {
             var outcome = RecordMigration()
             switch ledgerFile.file.migrate() {
             case .nothing: break
-            case .sealed(let bytes):
+            case let .sealed(bytes):
                 outcome.files += 1
                 outcome.bytes += Int64(bytes)
             case .paused:
                 outcome.paused = true
                 outcome.remaining += 1
-            case .failed(let why):
+            case let .failed(why):
                 outcome.remaining += 1
                 outcome.failed.append("blind.json")
                 Log.error("health: could not seal blind.json (\(why)) — the plaintext was kept")
@@ -107,7 +108,7 @@ final class HealthMonitor {
     private var secureSeenOffAt: Date?
     private var sleepObservers: [NSObjectProtocol] = []
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
-    // Secure input posts no notification and hides every key from the tap, so it is polled.
+    /// Secure input posts no notification and hides every key from the tap, so it is polled.
     static let secureInputInterval: TimeInterval = 2
 
     private struct PendingClick {
@@ -231,10 +232,14 @@ final class HealthMonitor {
         guard map != declaredFingers else { return }
         declaredFingers = map
         queue.async { [self] in fingerMap = map }
-        if enabled { checkEra() }
+        if enabled {
+            checkEra()
+        }
     }
 
-    func attachedKeyboards() -> [DeviceRoster.Device] { roster.refresh() }
+    func attachedKeyboards() -> [DeviceRoster.Device] {
+        roster.refresh()
+    }
 
     func forceKeyboardForTesting(_ id: String?) {
         queue.async { [self] in forcedKeyboard = id }
@@ -245,14 +250,22 @@ final class HealthMonitor {
         var windows: [WindowStats] = []
         queue.sync {
             events.append(contentsOf: drainPendingLocked(all: true))
-            if let final = pulse.flush() { events.append(dressedLocked(final)) }
+            if let final = pulse.flush() {
+                events.append(dressedLocked(final))
+            }
             events.append(contentsOf: clickPulse.flush())
-            if let closed = window.close() { windows.append(dressedLocked(closed)) }
+            if let closed = window.close() {
+                windows.append(dressedLocked(closed))
+            }
             keys.flushSync()
             pointerStore.flushSync()
         }
-        for event in events { deliver(event) }
-        for stats in windows { deliverWindow(stats) }
+        for event in events {
+            deliver(event)
+        }
+        for stats in windows {
+            deliverWindow(stats)
+        }
     }
 
     func noteKey(backspace: Bool, autorepeat: Bool = false, at now: Date = Moment.now.date) {
@@ -286,29 +299,39 @@ final class HealthMonitor {
                 press = fingerMap.apply(to: press, keyboard: id)
             }
             keys.append(press, roster: ids)
-            if let closed = window.add(press) { emitWindow(closed) }
-            if window.count == 1 { sampleRole() }
+            if let closed = window.add(press) {
+                emitWindow(closed)
+            }
+            if window.count == 1 {
+                sampleRole()
+            }
         }
     }
 
     func noteHold(_ seconds: Double, at now: Date = Moment.now.date) {
         guard enabled else { return }
         queue.async { [self] in
-            if let flushed = pulse.hold(seconds, at: now) { emitPulse(flushed) }
+            if let flushed = pulse.hold(seconds, at: now) {
+                emitPulse(flushed)
+            }
         }
     }
 
     func noteJitter(_ seconds: Double, at now: Date = Moment.now.date) {
         guard enabled else { return }
         queue.async { [self] in
-            if let flushed = pulse.jitter(seconds, at: now) { emitPulse(flushed) }
+            if let flushed = pulse.jitter(seconds, at: now) {
+                emitPulse(flushed)
+            }
         }
     }
 
     func noteTapReset(at now: Date = Moment.now.date) {
         guard enabled else { return }
         queue.async { [self] in
-            if let flushed = pulse.tapReset(at: now) { emitPulse(flushed) }
+            if let flushed = pulse.tapReset(at: now) {
+                emitPulse(flushed)
+            }
         }
     }
 
@@ -337,12 +360,14 @@ final class HealthMonitor {
 
     private func beginSeeingLocked(at now: Date) {
         switch ledgerFile.load() {
-        case .ledger(var stored):
+        case var .ledger(stored):
             ledgerRead = true
             pausedSince = nil
             let events = stored.start(at: now)
             ledger = stored
-            for event in events { recordBlindLocked(event) }
+            for event in events {
+                recordBlindLocked(event)
+            }
             saveLedgerLocked()
         case .unavailable:
             ledgerRead = false
@@ -354,26 +379,31 @@ final class HealthMonitor {
     }
 
     private func resumeLedgerLocked(now: Date) {
-        guard !ledgerRead, let since = pausedSince, ledger.stopped == nil else { return }
-        guard case .ledger(var stored) = ledgerFile.load() else { return }
+        guard !ledgerRead, let since = pausedSince, ledger.stopped == nil, case var .ledger(stored) = ledgerFile.load() else { return }
         let waiting = ledger
         var events = stored.start(at: since)
         for (raw, span) in waiting.open.sorted(by: { $0.key < $1.key }) {
             guard let kind = BlindKind(rawValue: raw), kind != .keyUnavailable else { continue }
             stored.begin(kind, at: span.start, startBound: span.startBound, resolution: span.resolution)
         }
-        if let span = ledger.end(.keyUnavailable, at: now) { events.append(span) }
+        if let span = ledger.end(.keyUnavailable, at: now) {
+            events.append(span)
+        }
         ledger = stored
         ledgerRead = true
         pausedSince = nil
-        for event in events { recordBlindLocked(event) }
+        for event in events {
+            recordBlindLocked(event)
+        }
         saveLedgerLocked()
     }
 
     func stopSeeing(_ why: BlindKind) {
         secureTimer?.invalidate()
         secureTimer = nil
-        for observer in sleepObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        for observer in sleepObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
         sleepObservers = []
         let now = Moment.now.date
         queue.sync {
@@ -395,16 +425,21 @@ final class HealthMonitor {
             noteBlindEnded(.secureInput, at: now)
         }
         secureOn = on
-        if !on { secureSeenOffAt = now }
+        if !on {
+            secureSeenOffAt = now
+        }
     }
 
     func noteBlindBegan(_ kind: BlindKind, at start: Date = Moment.now.date, startBound: Bool = false,
-                        resolution: Double? = nil) {
+                        resolution: Double? = nil)
+    {
         guard enabled else { return }
         queue.async { [self] in
             guard ledger.begin(kind, at: start, startBound: startBound, resolution: resolution) else { return }
             pulse.blindBegan()
-            if let closed = window.close() { emitWindow(closed) }
+            if let closed = window.close() {
+                emitWindow(closed)
+            }
             saveLedgerLocked()
         }
     }
@@ -427,8 +462,12 @@ final class HealthMonitor {
 
     private func recordBlindLocked(_ event: ObservationEvent) {
         guard let span = event.blind else { return }
-        if let closed = window.close() { emitWindow(closed) }
-        if let flushed = pulse.blindEnded(from: event.t, to: span.end) { emitPulse(flushed) }
+        if let closed = window.close() {
+            emitWindow(closed)
+        }
+        if let flushed = pulse.blindEnded(from: event.t, to: span.end) {
+            emitPulse(flushed)
+        }
         deliverAsync(event)
     }
 
@@ -437,12 +476,15 @@ final class HealthMonitor {
         ledgerFile.save(ledger)
     }
 
-    func ledgerForTesting() -> BlindLedger { queue.sync { ledger } }
+    func ledgerForTesting() -> BlindLedger {
+        queue.sync { ledger }
+    }
 
     private var askedToListen = false
     private lazy var listener = KeyboardListener { [weak self] usage, stamp, device in
         self?.queue.async { self?.reportLocked(usage: usage, stamp: stamp, device: device) }
     }
+
     private(set) var exactActive = false
     var canListen: () -> Bool = TestRun.active ? { false } : { Permissions.canListenToKeyboards }
     private(set) var listenGranted: Bool?
@@ -450,7 +492,9 @@ final class HealthMonitor {
     var requestListening: () -> Void = TestRun.active ? {} : { Permissions.requestKeyboardListening() }
 
     private func reconcileExact() {
-        if !enabled { applyExact(granted: nil) }
+        if !enabled {
+            applyExact(granted: nil)
+        }
         let canListen = canListen
         permissionReads.async { [weak self] in
             let granted = canListen()
@@ -463,7 +507,9 @@ final class HealthMonitor {
     }
 
     private func applyExact(granted reading: Bool?) {
-        if let reading { listenGranted = reading }
+        if let reading {
+            listenGranted = reading
+        }
         let granted = reading ?? listenGranted ?? false
         if reading != nil, enabled, !askedToListen, !granted {
             askedToListen = true
@@ -472,7 +518,11 @@ final class HealthMonitor {
         }
         let was = exactActive
         let want = enabled && granted
-        defer { if enabled, was != exactActive { checkEra() } }
+        defer {
+            if enabled, was != exactActive {
+                checkEra()
+            }
+        }
         if want, !exactActive {
             exactActive = listener.start()
         } else if !want, exactActive {
@@ -481,7 +531,9 @@ final class HealthMonitor {
         }
         let active = exactActive
         queue.async { [self] in
-            if exactOnQueue != active { matcher = KeyReportMatcher() }
+            if exactOnQueue != active {
+                matcher = KeyReportMatcher()
+            }
             exactOnQueue = active
         }
     }
@@ -552,7 +604,8 @@ final class HealthMonitor {
         case .scrollWheel:
             lastMouseAt = r.at
             if let open = pendingScrolls.last,
-               r.at.timeIntervalSince(open.last) <= HealthPulse.scrollBurstGap {
+               r.at.timeIntervalSince(open.last) <= HealthPulse.scrollBurstGap
+            {
                 let index = pendingScrolls.count - 1
                 pendingScrolls[index].last = r.at
                 pendingScrolls[index].precise = pendingScrolls[index].precise || r.precise
@@ -569,8 +622,8 @@ final class HealthMonitor {
                 let location = r.location
                 lookup.async { [weak self] in
                     guard let self else { return }
-                    let pid = self.pid(at: location)
-                    self.queue.async {
+                    let pid = pid(at: location)
+                    queue.async {
                         if let index = self.pendingScrolls.firstIndex(where: { $0.start == start }) {
                             self.pendingScrolls[index].pid = pid
                         }
@@ -578,8 +631,11 @@ final class HealthMonitor {
                 }
             }
         default:
-            let trip: Bool
-            if let key = lastKeyAt { trip = key > (lastMouseAt ?? .distantPast) } else { trip = false }
+            let trip: Bool = if let key = lastKeyAt {
+                key > (lastMouseAt ?? .distantPast)
+            } else {
+                false
+            }
             lastMouseAt = r.at
             lastDownAt = r.at
             lastDownButton = r.button
@@ -606,13 +662,16 @@ final class HealthMonitor {
                 var element: AXUIElement?
                 var pid: pid_t = 0
                 var role: String?
-                if AXUIElementCopyElementAtPosition(self.systemWide, Float(location.x),
+                if AXUIElementCopyElementAtPosition(systemWide, Float(location.x),
                                                     Float(location.y), &element) == .success,
-                   let element {
-                    if AXUIElementGetPid(element, &pid) != .success { pid = 0 }
+                    let element
+                {
+                    if AXUIElementGetPid(element, &pid) != .success {
+                        pid = 0
+                    }
                     role = AX.string(element, kAXRoleAttribute)
                 }
-                self.queue.async {
+                queue.async {
                     self.pendingClicks.append(PendingClick(at: at, trip: trip,
                                                            pid: pid > 0 ? pid : nil, role: role,
                                                            act: act))
@@ -622,7 +681,8 @@ final class HealthMonitor {
     }
 
     private func deviceLocked(touch: Bool, pressureAt: Date?, now: Date)
-        -> (kind: PointerStore.DeviceKind, index: Int, roster: [String]) {
+        -> (kind: PointerStore.DeviceKind, index: Int, roster: [String])
+    {
         let devices = pointers.current(now: now)
         let pressed = pressureAt.map { now.timeIntervalSince($0) <= 0.5 } ?? false
         let on = Self.pointerDevice(touch: touch || pressed, devices: devices)
@@ -630,7 +690,8 @@ final class HealthMonitor {
     }
 
     static func pointerDevice(touch: Bool, devices: [DeviceRoster.Device])
-        -> (kind: PointerStore.DeviceKind, index: Int) {
+        -> (kind: PointerStore.DeviceKind, index: Int)
+    {
         let kind: PointerStore.DeviceKind = touch ? .trackpad : .mouse
         let candidates = devices.enumerated().filter { isTrackpad($0.element) == touch }
         return (kind, candidates.count == 1 ? candidates[0].offset + 1 : 0)
@@ -641,7 +702,9 @@ final class HealthMonitor {
     }
 
     private func lidClosedLocked(now: Date) -> Bool? {
-        if now.timeIntervalSince(lidAt) < DeviceRoster.cacheSeconds { return lidCached }
+        if now.timeIntervalSince(lidAt) < DeviceRoster.cacheSeconds {
+            return lidCached
+        }
         lidCached = Lid.isClosed()
         lidAt = now
         return lidCached
@@ -664,10 +727,14 @@ final class HealthMonitor {
         let releaseByStamp = Dictionary(releases.map { ($0.downAt, $0.release) }, uniquingKeysWith: { a, _ in a })
         let returnByStamp = Dictionary(returns.map { ($0.downAt, $0.seconds) }, uniquingKeysWith: { a, _ in a })
         for at in posted {
-            if let flushed = pulse.postedClick(at: at) { out.append(dressedLocked(flushed)) }
+            if let flushed = pulse.postedClick(at: at) {
+                out.append(dressedLocked(flushed))
+            }
         }
         for click in clicks {
-            if let flushed = pulse.click(at: click.at) { out.append(dressedLocked(flushed)) }
+            if let flushed = pulse.click(at: click.at) {
+                out.append(dressedLocked(flushed))
+            }
             let app = Self.appName(click.pid)
             out.append(contentsOf: clickPulse.click(app: app, category: Self.appCategory(click.pid),
                                                     role: click.role, trip: click.trip,
@@ -681,7 +748,8 @@ final class HealthMonitor {
         }
         for burst in scrolls {
             if let flushed = pulse.scroll(from: burst.start, to: burst.last,
-                                          precise: burst.precise, momentum: burst.momentum) {
+                                          precise: burst.precise, momentum: burst.momentum)
+            {
                 out.append(dressedLocked(flushed))
             }
             out.append(contentsOf: clickPulse.scroll(app: Self.appName(burst.pid),
@@ -775,7 +843,7 @@ final class HealthMonitor {
         observations?.healthWindow(event)
     }
 
-    // cfprefsd and IORegistry reads can hang for good, so they run off main; a hang there kills the app.
+    /// cfprefsd and IORegistry reads can hang for good, so they run off main; a hang there kills the app.
     private func checkEra() {
         guard !eraInFlight else { return }
         eraInFlight = true
@@ -784,7 +852,7 @@ final class HealthMonitor {
         let fingerprint = declaredFingers.fingerprint
         let readSettings = readSettings
         let exact = exactActive
-        let roster = self.roster, pointers = self.pointers, eras = self.eras
+        let roster = roster, pointers = pointers, eras = eras
         eraReads.async { [weak self] in
             guard self != nil else { return }
             let info = EraInfo(appVersion: Lodestar.version, keySchema: Int(KeyStore.version),
@@ -797,10 +865,10 @@ final class HealthMonitor {
             let event = eras.check(info)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.eraInFlight = false
+                eraInFlight = false
                 guard let event else { return }
                 Log.info("health: era", ["reason": event.era?.reason ?? "?", "version": info.appVersion])
-                self.observations?.era(event)
+                observations?.era(event)
             }
         }
     }
@@ -819,9 +887,9 @@ final class HealthMonitor {
             AXUIElementSetMessagingTimeout(axElement, 0.1)
             var role: CFTypeRef?
             guard AXUIElementCopyAttributeValue(axElement, kAXRoleAttribute as CFString, &role) == .success,
-                  let name = role as? String else { return }
-            guard let self else { return }
-            self.queue.async { self.sampledRole = name }
+                  let name = role as? String,
+                  let self else { return }
+            queue.async { self.sampledRole = name }
         }
     }
 
@@ -849,7 +917,7 @@ final class HealthMonitor {
         var pid: pid_t = 0
         guard AXUIElementCopyElementAtPosition(systemWide, Float(location.x),
                                                Float(location.y), &element) == .success,
-              let element, AXUIElementGetPid(element, &pid) == .success, pid > 0
+            let element, AXUIElementGetPid(element, &pid) == .success, pid > 0
         else { return nil }
         return pid
     }
@@ -858,7 +926,7 @@ final class HealthMonitor {
         flushTimer?.invalidate()
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.tick()
+            tick()
         }
         timer.tolerance = 10
         RunLoop.main.add(timer, forMode: .common)
@@ -868,8 +936,12 @@ final class HealthMonitor {
     func tick(now: Date = Moment.now.date) {
         queue.async { [self] in
             let events = drainPendingLocked(now: now)
-            for event in events { deliverAsync(event) }
-            if let closed = window.closeIfStale(now: now) { emitWindow(closed) }
+            for event in events {
+                deliverAsync(event)
+            }
+            if let closed = window.closeIfStale(now: now) {
+                emitWindow(closed)
+            }
             keys.flush()
             pointerStore.flush()
             resumeLedgerLocked(now: now)
@@ -917,7 +989,7 @@ final class HealthMonitor {
                 options: .listenOnly,
                 eventsOfInterest: CGEventMask(mask),
                 callback: callback,
-                userInfo: Unmanaged.passUnretained(listener).toOpaque()
+                userInfo: Unmanaged.passUnretained(listener).toOpaque(),
             ) else {
                 Log.error("health: could not create the mouse tap")
                 return
@@ -951,30 +1023,38 @@ final class HealthMonitor {
             guard let self else { return }
             let sample = (Int(event.stage), Double(event.pressure),
                           event.cgEvent.flatMap(EventTime.date(of:)) ?? Moment.now.date)
-            self.queue.async {
+            queue.async {
                 self.lastPressure = sample
                 self.pressureSamples += 1
-                if self.pressureSamples == 1 { Log.info("health: force touch samples arriving") }
+                if self.pressureSamples == 1 {
+                    Log.info("health: force touch samples arriving")
+                }
             }
         }
     }
 
     private func stopPressureMonitor() {
-        if let pressureMonitor { NSEvent.removeMonitor(pressureMonitor) }
+        if let pressureMonitor {
+            NSEvent.removeMonitor(pressureMonitor)
+        }
         pressureMonitor = nil
     }
 }
 
-// Confined to the tap's thread: the port is set before the run loop starts, and only the callback reads it after.
+/// Confined to the tap's thread: the port is set before the run loop starts, and only the callback reads it after.
 private final class MouseTapListener {
     let monitor: HealthMonitor
     var port: CFMachPort?
 
-    init(monitor: HealthMonitor) { self.monitor = monitor }
+    init(monitor: HealthMonitor) {
+        self.monitor = monitor
+    }
 
     func heard(_ type: CGEventType, _ event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            if let port {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
             monitor.tapRevived(timedOut: type == .tapDisabledByTimeout)
             return
         }
@@ -987,15 +1067,21 @@ enum AppCategories {
 
     private final class Box {
         let category: AppCategory
-        init(_ category: AppCategory) { self.category = category }
+        init(_ category: AppCategory) {
+            self.category = category
+        }
     }
 
     static func of(_ app: NSRunningApplication) -> AppCategory {
         let id = app.bundleIdentifier ?? ""
-        if let known = cache.object(forKey: id as NSString) { return known.category }
+        if let known = cache.object(forKey: id as NSString) {
+            return known.category
+        }
         let declared = app.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String }
         let category = AppCategory.of(bundleID: app.bundleIdentifier, declared: declared)
-        if !id.isEmpty { cache.setObject(Box(category), forKey: id as NSString) }
+        if !id.isEmpty {
+            cache.setObject(Box(category), forKey: id as NSString)
+        }
         return category
     }
 }

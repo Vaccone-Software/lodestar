@@ -28,11 +28,13 @@ func readConfig(_ bundle: URL) -> (url: URL, raw: [String: Any], config: Config)
 func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
     let config = readConfig(bundle).config
     guard let modelData = Data(base64Encoded: config.hardwareModel),
-          let model = VZMacHardwareModel(dataRepresentation: modelData), model.isSupported else {
+          let model = VZMacHardwareModel(dataRepresentation: modelData), model.isSupported
+    else {
         fail("this Mac cannot run the bundle's hardware model")
     }
     guard let ecid = Data(base64Encoded: config.ecid),
-          let identifier = VZMacMachineIdentifier(dataRepresentation: ecid) else {
+          let identifier = VZMacMachineIdentifier(dataRepresentation: ecid)
+    else {
         fail("the bundle's machine identifier does not read")
     }
     guard let mac = VZMACAddress(string: config.macAddress) else { fail("bad MAC address \(config.macAddress)") }
@@ -120,7 +122,7 @@ func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
         case .success:
             print("started \(bundle.lastPathComponent) mac \(config.macAddress) cpus \(vm.cpuCount) memory \(vm.memorySize >> 30) GB")
             fflush(stdout)
-        case .failure(let error):
+        case let .failure(error):
             fail("the guest did not start: \(error.localizedDescription)")
         }
     }
@@ -134,12 +136,12 @@ final class Watcher: NSObject, @preconcurrency VZVirtualMachineDelegate {
     var window: NSWindow?
     var stopping = false
 
-    func guestDidStop(_ virtualMachine: VZVirtualMachine) {
+    func guestDidStop(_: VZVirtualMachine) {
         print("stopped")
         exit(0)
     }
 
-    func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
+    func virtualMachine(_: VZVirtualMachine, didStopWithError error: Error) {
         fail("the guest stopped with an error: \(error.localizedDescription)")
     }
 }
@@ -167,7 +169,7 @@ func clone(_ from: URL, _ to: URL) {
     print(to.path)
 }
 
-// The DHCP leases file writes each MAC address byte without its leading zero.
+/// The DHCP leases file writes each MAC address byte without its leading zero.
 func ip(_ bundle: URL) {
     let mac = readConfig(bundle).config.macAddress.lowercased()
         .split(separator: ":").map { String(Int($0, radix: 16) ?? 0, radix: 16) }.joined(separator: ":")
@@ -188,9 +190,10 @@ var args = Array(CommandLine.arguments.dropFirst())
 @MainActor
 func option(_ name: String) -> Int? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count, let value = Int(args[i + 1]) else { return nil }
-    args.removeSubrange(i...(i + 1))
+    args.removeSubrange(i ... (i + 1))
     return value
 }
+
 let cpus = option("--cpus")
 let memoryGB = option("--memory-gb")
 let window = args.contains("--window")

@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class DraftStashTests: XCTestCase {
     private var directory: URL!
@@ -37,7 +37,7 @@ final class DraftStashTests: XCTestCase {
         XCTAssertEqual(stash().recover(), .text(words))
     }
 
-    func testACleanCloseRemovesItEvenWhileTheKeyIsUnavailable() throws {
+    func testACleanCloseRemovesItEvenWhileTheKeyIsUnavailable() {
         let first = stash()
         first.write("words")
         let locked = Vault(custody: LockedCustody(copying: custody), directory: directory)
@@ -48,7 +48,7 @@ final class DraftStashTests: XCTestCase {
         XCTAssertEqual(stash().recover(), .none)
     }
 
-    func testNothingIsWrittenWhileTheHistorysKeyIsNotReady() throws {
+    func testNothingIsWrittenWhileTheHistorysKeyIsNotReady() {
         let gated = stash(allowed: { false })
         gated.write("these words are not written")
         XCTAssertFalse(FileManager.default.fileExists(atPath: gated.url.path), "no plaintext fallback, and no sealed file without a key")

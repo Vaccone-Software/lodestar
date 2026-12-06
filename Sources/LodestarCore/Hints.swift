@@ -23,7 +23,9 @@ public enum HintLabels {
         outer: for first in letters {
             for second in letters {
                 pairs.append("\(first)\(second)")
-                if pairs.count >= count { break outer }
+                if pairs.count >= count {
+                    break outer
+                }
             }
         }
         return pairs
@@ -44,7 +46,8 @@ public enum HintLabels {
     }
 
     public static func paintsWord(target: CGRect, words: [CGRect],
-                                  inside share: CGFloat = 0.7) -> Bool {
+                                  inside share: CGFloat = 0.7) -> Bool
+    {
         guard !target.isNull, !target.isEmpty else { return false }
         return words.contains { word in
             guard !word.isNull, !word.isEmpty, word.intersects(target) else { return false }
@@ -55,7 +58,8 @@ public enum HintLabels {
     }
 
     public static func spendChipsNow(harvested: Int?, alphabet: Int,
-                                     words: Int, forced: Bool) -> Bool {
+                                     words: Int, forced: Bool) -> Bool
+    {
         guard let harvested else { return false }
         return harvested <= alphabet || words > 0 || forced
     }
@@ -68,7 +72,9 @@ public enum HintLabels {
 
     public static func match(typed: String, labels: [String]) -> Match {
         guard !typed.isEmpty else { return labels.isEmpty ? .none : .partial }
-        if let index = labels.firstIndex(of: typed) { return .exact(index) }
+        if let index = labels.firstIndex(of: typed) {
+            return .exact(index)
+        }
         return labels.contains { $0.hasPrefix(typed) } ? .partial : .none
     }
 }

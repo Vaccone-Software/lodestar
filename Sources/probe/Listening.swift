@@ -1,5 +1,5 @@
-import AppKit
 import Accelerate
+import AppKit
 import AVFoundation
 import CoreAudio
 import Foundation
@@ -50,7 +50,8 @@ enum ListeningProbe {
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
-                        _ element: UInt32 = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress {
+                        _ element: UInt32 = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress
+    {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
@@ -71,7 +72,7 @@ enum ListeningProbe {
     }
 
     static func fourCC(_ value: UInt32) -> String {
-        String(bytes: [24, 16, 8, 0].map { UInt8((value >> $0) & 0xff) }, encoding: .ascii) ?? "\(value)"
+        String(bytes: [24, 16, 8, 0].map { UInt8((value >> $0) & 0xFF) }, encoding: .ascii) ?? "\(value)"
     }
 
     static func defaultOutput() -> AudioObjectID {
@@ -92,7 +93,7 @@ enum ListeningProbe {
         }
     }
 
-    // Bluetooth devices have no main volume element, only channels 1 and 2.
+    /// Bluetooth devices have no main volume element, only channels 1 and 2.
     static func volumeElements(_ id: AudioObjectID) -> [UInt32] {
         [0, 1, 2].filter { element in
             var address = address(kAudioDevicePropertyVolumeScalar, output, element)
@@ -111,7 +112,7 @@ enum ListeningProbe {
         return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
-    // kAudioDevicePropertyVolumeDecibels misreads on Bluetooth; use the device's own scalar-to-dB translation.
+    /// kAudioDevicePropertyVolumeDecibels misreads on Bluetooth; use the device's own scalar-to-dB translation.
     static func decibels(_ id: AudioObjectID, _ element: UInt32, scalar: Float32) -> Float32? {
         read(id, address(kAudioDevicePropertyVolumeScalarToDecibels, output, element), scalar)
     }
@@ -147,7 +148,8 @@ enum ListeningProbe {
     }
 
     static func tap(seconds: Double, noiseDBFS: Double?, nudge: Bool, lean: Bool, bufferFrames: UInt32?,
-                    onDevice: Bool, mono: Bool) {
+                    onDevice: Bool, mono: Bool)
+    {
         let description = onDevice
             ? CATapDescription(excludingProcesses: [], deviceUID: string(defaultOutput(), kAudioDevicePropertyDeviceUID), stream: 0)
             : mono ? CATapDescription(monoGlobalTapButExcludeProcesses: [])
@@ -207,48 +209,48 @@ enum ListeningProbe {
             let start = mach_absolute_time()
             let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             io.withLock { state in
-            if lean, let setup = state.setup {
-                var raw = 0.0, weighted = 0.0, frames = 0
-                for buffer in list {
-                    guard let data = buffer.mData?.assumingMemoryBound(to: Float32.self) else { continue }
-                    let stride = Int(buffer.mNumberChannels)
-                    let count = Int(buffer.mDataByteSize) / MemoryLayout<Float32>.size / max(stride, 1)
-                    let n = min(count, state.scratch.count)
-                    for channel in 0..<min(stride, state.delays.count) {
-                        var energy: Float = 0
-                        vDSP_svesq(data + channel, vDSP_Stride(stride), &energy, vDSP_Length(n))
-                        raw += Double(energy)
-                        state.scratch.withUnsafeMutableBufferPointer { out in
-                            state.delays[channel].withUnsafeMutableBufferPointer { delay in
-                                vDSP_biquad(setup, delay.baseAddress!, data + channel, vDSP_Stride(stride),
-                                            out.baseAddress!, 1, vDSP_Length(n))
-                                vDSP_svesq(out.baseAddress!, 1, &energy, vDSP_Length(n))
+                if lean, let setup = state.setup {
+                    var raw = 0.0, weighted = 0.0, frames = 0
+                    for buffer in list {
+                        guard let data = buffer.mData?.assumingMemoryBound(to: Float32.self) else { continue }
+                        let stride = Int(buffer.mNumberChannels)
+                        let count = Int(buffer.mDataByteSize) / MemoryLayout<Float32>.size / max(stride, 1)
+                        let n = min(count, state.scratch.count)
+                        for channel in 0 ..< min(stride, state.delays.count) {
+                            var energy: Float = 0
+                            vDSP_svesq(data + channel, vDSP_Stride(stride), &energy, vDSP_Length(n))
+                            raw += Double(energy)
+                            state.scratch.withUnsafeMutableBufferPointer { out in
+                                state.delays[channel].withUnsafeMutableBufferPointer { delay in
+                                    vDSP_biquad(setup, delay.baseAddress!, data + channel, vDSP_Stride(stride),
+                                                out.baseAddress!, 1, vDSP_Length(n))
+                                    vDSP_svesq(out.baseAddress!, 1, &energy, vDSP_Length(n))
+                                }
                             }
+                            weighted += Double(energy)
                         }
-                        weighted += Double(energy)
+                        frames = n
                     }
-                    frames = n
+                    state.block.raw += raw; state.block.weighted += weighted; state.block.frames += frames
+                    state.block.callbacks += 1; state.block.busy += mach_absolute_time() - start
+                    return
+                }
+                var raw = 0.0, weighted = 0.0, frames = 0
+                for (index, buffer) in list.enumerated() {
+                    guard let data = buffer.mData?.assumingMemoryBound(to: Float32.self) else { continue }
+                    let count = Int(buffer.mDataByteSize) / MemoryLayout<Float32>.size
+                    let stride = interleaved ? Int(buffer.mNumberChannels) : 1
+                    for sample in 0 ..< count {
+                        let channel = interleaved ? sample % stride : index
+                        let x = Double(data[sample])
+                        raw += x * x
+                        let y = state.weighting.process(x, channel: channel)
+                        weighted += y * y
+                    }
+                    frames = interleaved ? count / max(stride, 1) : count
                 }
                 state.block.raw += raw; state.block.weighted += weighted; state.block.frames += frames
                 state.block.callbacks += 1; state.block.busy += mach_absolute_time() - start
-                return
-            }
-            var raw = 0.0, weighted = 0.0, frames = 0
-            for (index, buffer) in list.enumerated() {
-                guard let data = buffer.mData?.assumingMemoryBound(to: Float32.self) else { continue }
-                let count = Int(buffer.mDataByteSize) / MemoryLayout<Float32>.size
-                let stride = interleaved ? Int(buffer.mNumberChannels) : 1
-                for sample in 0..<count {
-                    let channel = interleaved ? sample % stride : index
-                    let x = Double(data[sample])
-                    raw += x * x
-                    let y = state.weighting.process(x, channel: channel)
-                    weighted += y * y
-                }
-                frames = interleaved ? count / max(stride, 1) : count
-            }
-            state.block.raw += raw; state.block.weighted += weighted; state.block.frames += frames
-            state.block.callbacks += 1; state.block.busy += mach_absolute_time() - start
             }
         }
         guard status == noErr, let procID else { print("tap: IOProc failed \(status)"); exit(1) }
@@ -262,7 +264,9 @@ enum ListeningProbe {
         let device = defaultOutput()
         let elements = volumeElements(device)
         let original = elements.map { scalar(device, $0) ?? 0 }
-        let restore = { for (element, value) in zip(elements, original) { setScalar(device, element, value) } }
+        let restore = { for (element, value) in zip(elements, original) {
+            setScalar(device, element, value)
+        } }
         defer { restore() }
 
         let volumeDB = { () -> Double in
@@ -270,7 +274,9 @@ enum ListeningProbe {
             return Double(decibels(device, element, scalar: now) ?? 0)
         }
         print("output: \(string(device, kAudioObjectPropertyName)), volume \(String(format: "%.1f", volumeDB())) dB on elements \(elements)")
-        if let noiseDBFS { print(String(format: "playing pink noise at %.1f dBFS (rms, unweighted)", noiseDBFS)) }
+        if let noiseDBFS {
+            print(String(format: "playing pink noise at %.1f dBFS (rms, unweighted)", noiseDBFS))
+        }
 
         let answered = Mutex<[Double]>([])
         let setTime = Mutex<UInt64>(0)
@@ -301,7 +307,9 @@ enum ListeningProbe {
             if nudge, !nudged, Double(seconds_) >= seconds / 2 {
                 nudged = true
                 setTime.withLock { $0 = mach_absolute_time() }
-                for (element, value) in zip(elements, original) { setScalar(device, element, max(0, value - 0.0625)) }
+                for (element, value) in zip(elements, original) {
+                    setScalar(device, element, max(0, value - 0.0625))
+                }
                 print("  -- volume lowered one step (2.5 dB on Bluetooth) --")
             }
             let block = io.withLock { state -> Block in let copy = state.block; state.block = Block(); return copy }
@@ -344,10 +352,12 @@ enum ListeningProbe {
 
     enum ClampMode: String { case scalar, swallow }
 
-    static func pressVolumeUp() { pressVolume(soundUp) }
+    static func pressVolumeUp() {
+        pressVolume(soundUp)
+    }
 
     static func pressVolume(_ key: Int) {
-        for state in [0xa, 0xb] {
+        for state in [0xA, 0xB] {
             let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
                                            modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
                                            timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
@@ -379,7 +389,9 @@ enum ListeningProbe {
         guard !elements.isEmpty else { print("clamp: the default output has no settable volume"); exit(1) }
         let original = elements.map { scalar(device, $0) ?? 0 }
         let ceiling = original.max() ?? 0
-        let restore = { for (element, value) in zip(elements, original) { setScalar(device, element, value) } }
+        let restore = { for (element, value) in zip(elements, original) {
+            setScalar(device, element, value)
+        } }
         defer { restore() }
 
         let timebase = ListeningProbe.timebase
@@ -413,14 +425,15 @@ enum ListeningProbe {
             let first = elements[0]
             let started = SwallowTap.start(
                 atCeiling: { (scalar(device, first) ?? 0) >= ceiling - 0.0005 },
-                note: { line in log.withLock { $0.append(String(format: "  %7.1f ms  %@", ms(), line)) } })
+                note: { line in log.withLock { $0.append(String(format: "  %7.1f ms  %@", ms(), line)) } },
+            )
             guard started else { print("clamp: could not create the event tap (Accessibility?)"); exit(1) }
         }
 
         print(String(format: "clamp (%@): %@, ceiling = current %.3f (%@ dB), pressing volume up %d times",
                      mode.rawValue, string(device, kAudioObjectPropertyName), ceiling,
                      decibels(device, elements[0], scalar: ceiling).map { String(format: "%.1f", $0) } ?? "?", presses))
-        for press in 0..<presses {
+        for press in 0 ..< presses {
             log.withLock { $0.append(String(format: "  %7.1f ms  press %d", ms(), press + 1)) }
             pressVolumeUp()
             Thread.sleep(forTimeInterval: 0.25)
@@ -437,7 +450,9 @@ enum ListeningProbe {
         let after = scalar(device, elements[0]) ?? -1
         restore()
 
-        for line in log.withLock({ $0 }) { print(line) }
+        for line in log.withLock({ $0 }) {
+            print(line)
+        }
         let db = { (s: Float32) in Double(decibels(device, elements[0], scalar: s) ?? 0) }
         print(String(format: "result: %d clamps, highest seen %.3f (%+.1f dB over the ceiling), settled at %@",
                      clamps.withLock { $0 }, top, db(top) - db(ceiling),
@@ -456,9 +471,13 @@ extension ListeningProbe {
         guard let first = elements.first else { print("drift: the default output has no settable volume"); exit(1) }
         let original = elements.map { scalar(device, $0) ?? 0 }
         let ceiling = original[0]
-        let restore = { for (element, value) in zip(elements, original) { setScalar(device, element, value) } }
+        let restore = { for (element, value) in zip(elements, original) {
+            setScalar(device, element, value)
+        } }
         defer { restore() }
-        let setAll = { (value: Float32) in for element in elements { setScalar(device, element, value) } }
+        let setAll = { (value: Float32) in for element in elements {
+            setScalar(device, element, value)
+        } }
         let now = { scalar(device, first) ?? -1 }
         let db = { (s: Float32) in Double(decibels(device, first, scalar: s) ?? 0) }
         let rel = { (s: Float32) in String(format: "%.3f (%+.1f dB from the ceiling)", s, db(s) - db(ceiling)) }
@@ -544,8 +563,12 @@ extension ListeningProbe {
         Thread.sleep(forTimeInterval: 0.6)
         let up = now()
 
-        for line in log.withLock({ $0 }) { print(line) }
-        for line in results { print("result: \(line)") }
+        for line in log.withLock({ $0 }) {
+            print(line)
+        }
+        for line in results {
+            print("result: \(line)")
+        }
         print("result: highest seen \(rel(peak.withLock { $0 }))")
         print("result: count check after restoring, down went to \(rel(down)), up to \(rel(up)) (aligned = one step below, then the ceiling)")
     }
@@ -558,25 +581,26 @@ enum SwallowTap {
         var port: CFMachPort?
         var loop: CFRunLoop?
     }
+
     private static let state = Mutex(State())
 
     static func start(atCeiling: @escaping @Sendable () -> Bool, note: @escaping @Sendable (String) -> Void) -> Bool {
         let mask = CGEventMask(1) << 14 // NX_SYSDEFINED
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: { _, type, event, _ in
-            guard type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
-                return Unmanaged.passUnretained(event)
-            }
-            let key = (ns.data1 & 0xFFFF0000) >> 16
-            let down = (ns.data1 & 0xFF00) >> 8 == 0xa
-            guard key == ListeningProbe.soundUp else { return Unmanaged.passUnretained(event) }
-            let (check, note) = SwallowTap.state.withLock { ($0.atCeiling, $0.note) }
-            if check() {
-                note("tap swallowed volume-up (\(down ? "down" : "up"))")
-                return nil
-            }
-            return Unmanaged.passUnretained(event)
-        }, userInfo: nil) else { return false }
+                                               guard type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
+                                                   return Unmanaged.passUnretained(event)
+                                               }
+                                               let key = (ns.data1 & 0xFFFF_0000) >> 16
+                                               let down = (ns.data1 & 0xFF00) >> 8 == 0xA
+                                               guard key == ListeningProbe.soundUp else { return Unmanaged.passUnretained(event) }
+                                               let (check, note) = SwallowTap.state.withLock { ($0.atCeiling, $0.note) }
+                                               if check() {
+                                                   note("tap swallowed volume-up (\(down ? "down" : "up"))")
+                                                   return nil
+                                               }
+                                               return Unmanaged.passUnretained(event)
+                                           }, userInfo: nil) else { return false }
         state.withLock { $0.atCeiling = atCeiling; $0.note = note; $0.port = port }
         let ready = DispatchSemaphore(value: 0)
         Thread {
@@ -596,8 +620,12 @@ enum SwallowTap {
             defer { s.port = nil; s.loop = nil }
             return (s.port, s.loop)
         }
-        if let port { CGEvent.tapEnable(tap: port, enable: false) }
-        if let loop { CFRunLoopStop(loop) }
+        if let port {
+            CGEvent.tapEnable(tap: port, enable: false)
+        }
+        if let loop {
+            CFRunLoopStop(loop)
+        }
     }
 }
 
@@ -610,9 +638,15 @@ struct AWeighting: Sendable {
 
     init(sampleRate fs: Double, channels: Int) {
         let k = 2 * fs
-        func warp(_ hz: Double) -> Double { k * tan(.pi * hz / fs) }
-        func highPass(_ hz: Double) -> Section { let w = warp(hz); return Section(b0: k / (k + w), b1: -k / (k + w), a1: (w - k) / (k + w)) }
-        func lowPass(_ hz: Double) -> Section { let w = warp(hz); return Section(b0: w / (k + w), b1: w / (k + w), a1: (w - k) / (k + w)) }
+        func warp(_ hz: Double) -> Double {
+            k * tan(.pi * hz / fs)
+        }
+        func highPass(_ hz: Double) -> Section {
+            let w = warp(hz); return Section(b0: k / (k + w), b1: -k / (k + w), a1: (w - k) / (k + w))
+        }
+        func lowPass(_ hz: Double) -> Section {
+            let w = warp(hz); return Section(b0: w / (k + w), b1: w / (k + w), a1: (w - k) / (k + w))
+        }
         sections = [highPass(20.598997), highPass(20.598997), highPass(107.65265), highPass(737.86223),
                     lowPass(12194.217), lowPass(12194.217)]
         x1 = Array(repeating: Array(repeating: 0, count: 6), count: max(channels, 1))
@@ -637,7 +671,7 @@ struct AWeighting: Sendable {
     mutating func process(_ input: Double, channel: Int) -> Double {
         let c = min(channel, x1.count - 1)
         var x = input
-        for i in 0..<sections.count {
+        for i in 0 ..< sections.count {
             let s = sections[i]
             let y = s.b0 * x + s.b1 * x1[c][i] - s.a1 * y1[c][i]
             x1[c][i] = x
@@ -659,8 +693,8 @@ final class NoisePlayer {
         var b = [Double](repeating: 0, count: 7)
         var samples = [Double](repeating: 0, count: Int(frames))
         var generator = SystemRandomNumberGenerator()
-        for i in 0..<Int(frames) {
-            let white = Double.random(in: -1...1, using: &generator)
+        for i in 0 ..< Int(frames) {
+            let white = Double.random(in: -1 ... 1, using: &generator)
             b[0] = 0.99886 * b[0] + white * 0.0555179; b[1] = 0.99332 * b[1] + white * 0.0750759
             b[2] = 0.96900 * b[2] + white * 0.1538520; b[3] = 0.86650 * b[3] + white * 0.3104856
             b[4] = 0.55000 * b[4] + white * 0.5329522; b[5] = -0.7616 * b[5] - white * 0.0168980
@@ -669,9 +703,11 @@ final class NoisePlayer {
         }
         let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Double(samples.count))
         let scale = pow(10, dBFS / 20) / rms
-        for channel in 0..<2 {
+        for channel in 0 ..< 2 {
             let out = buffer.floatChannelData![channel]
-            for i in 0..<Int(frames) { out[i] = Float(samples[i] * scale) }
+            for i in 0 ..< Int(frames) {
+                out[i] = Float(samples[i] * scale)
+            }
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-listening-noise.caf")
         try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
@@ -679,7 +715,11 @@ final class NoisePlayer {
         player.numberOfLoops = -1
     }
 
-    func start() { player.play() }
+    func start() {
+        player.play()
+    }
 
-    func stop() { player.stop() }
+    func stop() {
+        player.stop()
+    }
 }

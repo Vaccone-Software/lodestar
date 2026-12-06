@@ -11,12 +11,12 @@ public enum WebJsonEditor {
 
         public var description: String {
             switch self {
-            case .emptyName: return "a link needs a name"
-            case .emptyPattern: return "a route needs a pattern"
-            case .taken(let name, let target): return "\(name) is already \(target)"
-            case .missing(let name): return "\(name) is not in the config"
-            case .blocked(let path): return "\(path) in the config is not a section"
-            case .noProfile: return "pick a profile — a route has to name one"
+            case .emptyName: "a link needs a name"
+            case .emptyPattern: "a route needs a pattern"
+            case let .taken(name, target): "\(name) is already \(target)"
+            case let .missing(name): "\(name) is not in the config"
+            case let .blocked(path): "\(path) in the config is not a section"
+            case .noProfile: "pick a profile — a route has to name one"
             }
         }
     }
@@ -51,14 +51,19 @@ public enum WebJsonEditor {
         }
         host = String(host.split(separator: "/").first ?? "")
         host = String(host.split(separator: ":").first ?? "")
-        if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+        if host.hasPrefix("www.") {
+            host = String(host.dropFirst(4))
+        }
         return host
     }
 
     public static func nameProblem(_ name: String, url: String,
-                                   existing: [Config.WebLink]) -> String? {
+                                   existing: [Config.WebLink]) -> String?
+    {
         let key = normalizeName(name)
-        if key.isEmpty { return EditError.emptyName.description }
+        if key.isEmpty {
+            return EditError.emptyName.description
+        }
         guard let clash = existing.first(where: { $0.name == key }) else { return nil }
         if WebRouting.normalize(clash.url) == WebRouting.normalize(url) {
             return "\(key) already points here"
@@ -67,9 +72,12 @@ public enum WebJsonEditor {
     }
 
     public static func patternProblem(_ pattern: String, profileKey: String?,
-                                      existing: [String: String]) -> String? {
+                                      existing: [String: String]) -> String?
+    {
         let key = normalizePattern(pattern)
-        if key.isEmpty { return EditError.emptyPattern.description }
+        if key.isEmpty {
+            return EditError.emptyPattern.description
+        }
         guard let profileKey, !profileKey.isEmpty else { return EditError.noProfile.description }
         if let clash = existing[key] {
             return clash == profileKey
@@ -80,7 +88,8 @@ public enum WebJsonEditor {
     }
 
     public static func addingLink(name: String, url: String, profileKey: String?,
-                                  in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                  in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         let key = normalizeName(name)
         guard !key.isEmpty else { throw EditError.emptyName }
         var links = try table(at: "links", in: root)
@@ -99,7 +108,8 @@ public enum WebJsonEditor {
     }
 
     public static func removingLink(name: String,
-                                    in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                    in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         let key = normalizeName(name)
         var links = try table(at: "links", in: root)
         guard let existing = links.first(where: { $0.key.lowercased() == key }) else {
@@ -110,7 +120,8 @@ public enum WebJsonEditor {
     }
 
     public static func addingRoute(pattern: String, profileKey: String,
-                                   in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                   in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         let key = normalizePattern(pattern)
         guard !key.isEmpty else { throw EditError.emptyPattern }
         guard !profileKey.isEmpty else { throw EditError.noProfile }
@@ -123,7 +134,8 @@ public enum WebJsonEditor {
     }
 
     public static func removingRoute(pattern: String,
-                                     in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                     in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         let key = normalizePattern(pattern)
         var routes = try table(at: "routes", in: root)
         guard let existing = routes.first(where: { $0.key.lowercased() == key }) else {
@@ -134,24 +146,25 @@ public enum WebJsonEditor {
     }
 
     private static func table(at key: String,
-                              in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                              in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         guard let existing = root["web"]?.table?[key] else { return [:] }
         guard let table = existing.table else { throw EditError.blocked("web.\(key)") }
         return table
     }
 
     private static func writing(_ table: [String: ConfigValue], to key: String,
-                                in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         let path = ["web", key]
-        let updated: [String: ConfigValue]?
-        if table.isEmpty {
+        let updated: [String: ConfigValue]? = if table.isEmpty {
             switch Json.removing(root, path: path) {
-            case .removed(let pruned): updated = pruned
-            case .absent: updated = root
-            case .blocked: updated = nil
+            case let .removed(pruned): pruned
+            case .absent: root
+            case .blocked: nil
             }
         } else {
-            updated = Json.setting(root, path: path, to: .table(table))
+            Json.setting(root, path: path, to: .table(table))
         }
         guard let updated else { throw EditError.blocked("web") }
         return updated

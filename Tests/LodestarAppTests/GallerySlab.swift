@@ -1,13 +1,14 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GallerySlab {
     static let size = NSSize(width: 720, height: 520)
 
     static func row(_ name: String, note: String, chosen: Bool, pressed: Bool = false,
-                    width: CGFloat = 640) -> (SlabRow, [AnyObject]) {
+                    width: CGFloat = 640) -> (SlabRow, [AnyObject])
+    {
         let row = ListRow(height: BarTheme.rowHeight)
         row.choose(chosen)
         let icon = GlyphView(.copied, size: BarTheme.glyphRow)
@@ -40,7 +41,9 @@ enum GallerySlab {
         enter.isHidden = !chosen
         row.setTrailing([chip, address, enter])
         row.widthAnchor.constraint(equalToConstant: width).isActive = true
-        if pressed { row.press(true) }
+        if pressed {
+            row.press(true)
+        }
         return (row, [row, enter])
     }
 
@@ -114,6 +117,6 @@ enum GallerySlab {
             window.contentView?.layoutSubtreeIfNeeded()
             return (window.contentView!, keep)
         },
-         GalleryShot(surface: "inputmenu", state: "pointer-chosen", looks: GalleryLook.all) { _ in try inputMenu() }]
+        GalleryShot(surface: "inputmenu", state: "pointer-chosen", looks: GalleryLook.all) { _ in try inputMenu() }]
     }
 }

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ImageDoorGrammarTests: XCTestCase {
     private var core = EngineCore()
@@ -12,7 +12,8 @@ final class ImageDoorGrammarTests: XCTestCase {
     }
 
     private func press(_ key: String, held: Bool = false, shift: Bool = false,
-                       command: Bool = false, option: Bool = false) -> [EngineEffect] {
+                       command: Bool = false, option: Bool = false) -> [EngineEffect]
+    {
         core.keyDown(key: key, held: held, shift: shift, command: command,
                      option: option, world: world)
     }

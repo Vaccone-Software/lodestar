@@ -16,7 +16,9 @@ public enum SealedFailures {
         public var unknownKey = 0
         public var other = 0
         public var files = 0
-        public var total: Int { tampered + unknownKey + other + files }
+        public var total: Int {
+            tampered + unknownKey + other + files
+        }
     }
 
     private struct State {
@@ -26,9 +28,13 @@ public enum SealedFailures {
 
     private static let state = Mutex(State())
 
-    public static var tally: Tally { state.withLock { $0.tally } }
+    public static var tally: Tally {
+        state.withLock { $0.tally }
+    }
 
-    public static func reset() { state.withLock { $0 = State() } }
+    public static func reset() {
+        state.withLock { $0 = State() }
+    }
 
     static func note(_ failures: [SealedJournal.Replay.Failure], file: String) {
         guard !failures.isEmpty else { return }
@@ -57,11 +63,13 @@ public enum SealedFailures {
             state.tally.files += 1
             return state.logged.insert(path + "#file").inserted
         }
-        if first { Log.error("sealed: \(path) could not be read (\(why)) and was left as it is") }
+        if first {
+            Log.error("sealed: \(path) could not be read (\(why)) and was left as it is")
+        }
     }
 }
 
-// Readers use readOnlyReplay, never open: open repairs the tail and would cut another process's append in flight.
+/// Readers use readOnlyReplay, never open: open repairs the tail and would cut another process's append in flight.
 enum SealedRead {
     enum Outcome {
         case absent
@@ -72,27 +80,36 @@ enum SealedRead {
 
     static func replay(
         at path: String, context: SealContext, ring: Vault.Ring?, fileSystem: any FileSystem,
-        options: Journal.Options
+        options: Journal.Options,
     ) -> Outcome {
         guard (try? fileSystem.exists(path)) == true else { return .absent }
         guard let keyring = ring?.existing() else { return .unavailable }
         func look() -> Result<SealedJournal.Replay, SealedStoreError> {
             do {
-                return .success(try SealedJournal.readOnlyReplay(
-                    at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: options))
+                return try .success(SealedJournal.readOnlyReplay(
+                    at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: options,
+                ))
             } catch {
                 return .failure(error)
             }
         }
         var seen = look()
-        if case .success(let replay) = seen, replay.failures.contains(where: { if case .unknownKey = $0.error { true } else { false } }) {
-            if (try? keyring.reload()) != nil { seen = look() }
+        if case let .success(replay) = seen, replay.failures.contains(where: {
+            if case .unknownKey = $0.error {
+                true
+            } else {
+                false
+            }
+        }) {
+            if (try? keyring.reload()) != nil {
+                seen = look()
+            }
         }
         switch seen {
-        case .success(let replay):
+        case let .success(replay):
             SealedFailures.note(replay.failures, file: SealedPath.name(of: path))
             return .opened(replay)
-        case .failure(let error):
+        case let .failure(error):
             SealedFailures.note(file: SealedPath.name(of: path), why: "\(error)")
             return .failed("\(error)")
         }

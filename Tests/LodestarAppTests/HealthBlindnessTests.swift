@@ -1,8 +1,8 @@
 import AppKit
-import StoicSealed
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import StoicSealed
+import XCTest
 
 final class HealthBlindnessTests: XCTestCase {
     private var directory: URL!
@@ -13,7 +13,9 @@ final class HealthBlindnessTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func store() -> ObservationStore {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
@@ -150,6 +152,7 @@ final class HealthBlindnessTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: blindFile), sealedLedger, "the ledger is written again, under the key")
         second.setEnabled(false)
     }
+
     func testHealthSwitchedOffDuringAKeyPauseIsNotSavedRunningByTheUnlock() throws {
         let custody = InMemoryKeyCustody()
         _ = SealedFixture.vault(directory, custody: custody)

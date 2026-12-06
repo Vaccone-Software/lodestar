@@ -1,13 +1,14 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorHoverRestTests: XCTestCase {
     private let word = EditorController.Mark(
         issue: EditorIssue(range: NSRange(location: 100, length: 5), original: "Their", replacement: "They're",
                            kind: .grammar),
-        rect: CGRect(x: 100, y: 300, width: 160, height: 18))
+        rect: CGRect(x: 100, y: 300, width: 160, height: 18),
+    )
 
     private func rig(_ marks: [EditorController.Mark]) -> (EditorHover, VirtualClock, (CGPoint) -> Void) {
         let clock = VirtualClock()
@@ -87,7 +88,8 @@ final class EditorHoverRestTests: XCTestCase {
         let second = EditorController.Mark(
             issue: EditorIssue(range: NSRange(location: 300, length: 7), original: "recieve", replacement: "receive",
                                kind: .spelling),
-            rect: CGRect(x: 300, y: 300, width: 60, height: 18))
+            rect: CGRect(x: 300, y: 300, width: 60, height: 18),
+        )
         let (hover, clock, move) = rig([word, second])
         move(CGPoint(x: 120, y: 309))
         hover.moved()

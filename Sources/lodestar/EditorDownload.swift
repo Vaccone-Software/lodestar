@@ -15,19 +15,24 @@ struct EditorManifest: Equatable {
         let gitSHA1: String?
 
         init(path: String, size: Int64, sha256: String) {
-            self.path = path; self.size = size; self.sha256 = sha256; self.gitSHA1 = nil
+            self.path = path; self.size = size; self.sha256 = sha256; gitSHA1 = nil
         }
 
         init(path: String, size: Int64, gitSHA1: String) {
-            self.path = path; self.size = size; self.sha256 = nil; self.gitSHA1 = gitSHA1
+            self.path = path; self.size = size; sha256 = nil; self.gitSHA1 = gitSHA1
         }
     }
 
     let repo: String
     let revision: String
     let files: [File]
-    var total: Int64 { files.reduce(0) { $0 + $1.size } }
-    var folder: String { repo.split(separator: "/").last.map(String.init) ?? repo }
+    var total: Int64 {
+        files.reduce(0) { $0 + $1.size }
+    }
+
+    var folder: String {
+        repo.split(separator: "/").last.map(String.init) ?? repo
+    }
 
     func url(for file: File) -> URL {
         URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)")!
@@ -35,9 +40,9 @@ struct EditorManifest: Equatable {
 
     static func forEngine(_ engine: EditorEngine) -> EditorManifest? {
         switch engine {
-        case .standard: return standard
-        case .full: return full
-        case .spelling, .minimal: return nil
+        case .standard: standard
+        case .full: full
+        case .spelling, .minimal: nil
         }
     }
 
@@ -54,7 +59,8 @@ struct EditorManifest: Equatable {
             .init(path: "tokenizer.json", size: 32_169_626,
                   sha256: "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"),
             .init(path: "tokenizer_config.json", size: 2740, gitSHA1: "cf6235aee46a24bf71f251c0a4e7a0379948f7d2"),
-        ])
+        ],
+    )
 
     static let full = EditorManifest(
         repo: "mlx-community/Qwen3.6-35B-A3B-4bit", revision: "38740b847e4cb78f352aba30aa41c76e08e6eb46",
@@ -79,14 +85,14 @@ struct EditorManifest: Equatable {
             .init(path: "tokenizer_config.json", size: 1139, gitSHA1: "a068e2468cff426a9b105006e74e044030a6faf4"),
             .init(path: "video_preprocessor_config.json", size: 385, gitSHA1: "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"),
             .init(path: "vocab.json", size: 6_722_759, gitSHA1: "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"),
-        ])
+        ],
+    )
 
     func download(of file: File, in manifest: EditorManifest) throws(ContentDigest.Invalid) -> DownloadBundle.File {
-        let digest: ContentDigest
-        if let sha256 = file.sha256 {
-            digest = try .sha256(sha256)
+        let digest: ContentDigest = if let sha256 = file.sha256 {
+            try .sha256(sha256)
         } else {
-            digest = try .gitBlobSHA1(file.gitSHA1 ?? "")
+            try .gitBlobSHA1(file.gitSHA1 ?? "")
         }
         return DownloadBundle.File(file.path, manifest.url(for: file), expectedSize: Int(file.size), digest: digest)
             .adoptingUnrecordedPartial()
@@ -94,7 +100,9 @@ struct EditorManifest: Equatable {
 
     func bundle(in root: URL, requiredFreeBytes: UInt64? = nil) throws(ContentDigest.Invalid) -> DownloadBundle {
         var parts: [DownloadBundle.File] = []
-        for file in files { parts.append(try download(of: file, in: self)) }
+        for file in files {
+            try parts.append(download(of: file, in: self))
+        }
         return DownloadBundle(parts, to: root.appendingPathComponent(folder, isDirectory: true).path,
                               stagingPath: root.appendingPathComponent(".\(folder).partial", isDirectory: true).path,
                               fileMode: 0o644, requiredFreeBytes: requiredFreeBytes)
@@ -108,17 +116,17 @@ enum ModelID: Hashable {
 
     var name: String {
         switch self {
-        case .editor(let engine): return engine.name
-        case .ear(let engine): return EarEngines.displayName(engine)
-        case .cleanup(let model): return model.name
+        case let .editor(engine): engine.name
+        case let .ear(engine): EarEngines.displayName(engine)
+        case let .cleanup(model): model.name
         }
     }
 
     static func manifest(_ id: ModelID) -> EditorManifest? {
         switch id {
-        case .editor(let engine): return EditorManifest.forEngine(engine)
-        case .ear(let engine): return EarEngines.manifest(engine).map(EditorManifest.init)
-        case .cleanup(let model): return model.manifest
+        case let .editor(engine): EditorManifest.forEngine(engine)
+        case let .ear(engine): EarEngines.manifest(engine).map(EditorManifest.init)
+        case let .cleanup(model): model.manifest
         }
     }
 }
@@ -140,9 +148,23 @@ final class EditorDownload {
         case ready
     }
 
-    private(set) var state: State = .idle { didSet { if state != oldValue { changed() } } }
+    private(set) var state: State = .idle {
+        didSet {
+            if state != oldValue {
+                changed()
+            }
+        }
+    }
+
     private(set) var model: ModelID?
-    var engine: EditorEngine? { if case .editor(let engine)? = model { return engine } else { return nil } }
+    var engine: EditorEngine? {
+        if case let .editor(engine)? = model {
+            engine
+        } else {
+            nil
+        }
+    }
+
     var changed: () -> Void = {}
     var finished: (EditorEngine) -> Void = { _ in }
     var finishedEar: (String) -> Void = { _ in }
@@ -173,7 +195,8 @@ final class EditorDownload {
          policy: DownloadPolicy = EditorDownload.retryPolicy,
          spaceMargin: UInt64 = 2_000_000_000,
          waitingGrace: Duration = .seconds(3),
-         onMain: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+         onMain: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) })
+    {
         self.root = root
         self.onMain = onMain
         self.manifests = manifests
@@ -204,18 +227,22 @@ final class EditorDownload {
         .capped(at: .seconds(300))
         .jittered(.equal)
 
-    static var retryPolicy: DownloadPolicy { DownloadPolicy(schedule: defaultRetrySchedule) }
+    static var retryPolicy: DownloadPolicy {
+        DownloadPolicy(schedule: defaultRetrySchedule)
+    }
 
     var status: String? {
         guard let model else { return nil }
         let name = model.name
-        func gb(_ bytes: Int64) -> String { String(format: "%.1f", Double(bytes) / 1e9) }
+        func gb(_ bytes: Int64) -> String {
+            String(format: "%.1f", Double(bytes) / 1e9)
+        }
         switch state {
         case .idle, .ready: return nil
         case .waiting: return "\(name) · waiting for a connection that is not metered"
-        case .downloading(let done, let total): return "\(name) · downloading \(gb(done)) of \(gb(total)) GB"
+        case let .downloading(done, total): return "\(name) · downloading \(gb(done)) of \(gb(total)) GB"
         case .verifying: return "\(name) · checking the download"
-        case .failed(let why): return "\(name) · \(why)"
+        case let .failed(why): return "\(name) · \(why)"
         }
     }
 
@@ -223,15 +250,21 @@ final class EditorDownload {
         root.appendingPathComponent(".\(manifest.folder).partial", isDirectory: true)
     }
 
-    func fetch(_ engine: EditorEngine) { fetch(.editor(engine)) }
+    func fetch(_ engine: EditorEngine) {
+        fetch(.editor(engine))
+    }
 
     func fetch(_ wanted: ModelID) {
-        if wanted == model, state != .idle, !isFailed { return }
-        if wanted != model { cancel() }
+        if wanted == model, state != .idle, !isFailed {
+            return
+        }
+        if wanted != model {
+            cancel()
+        }
         guard let manifest = manifests(wanted) else { return }
         model = wanted
         generation += 1
-        let generation = self.generation
+        let generation = generation
         state = .downloading(done: 0, total: manifest.total)
         running?.cancel()
         let before = line
@@ -243,7 +276,13 @@ final class EditorDownload {
         line = task
     }
 
-    private var isFailed: Bool { if case .failed = state { return true } else { return false } }
+    private var isFailed: Bool {
+        if case .failed = state {
+            true
+        } else {
+            false
+        }
+    }
 
     func cancel(keepingPartial: Bool = false) {
         generation += 1
@@ -255,8 +294,8 @@ final class EditorDownload {
         let before = line
         line = Task { [weak self] in
             await before?.value
-            guard let self, !keepingPartial, let fetching, let manifest = self.manifests(fetching) else { return }
-            let staged = self.staging(manifest)
+            guard let self, !keepingPartial, let fetching, let manifest = manifests(fetching) else { return }
+            let staged = staging(manifest)
             Log.attemptUnlessAbsent("editor: could not remove the half fetched model") {
                 try FileManager.default.removeItem(at: staged)
             }
@@ -267,11 +306,11 @@ final class EditorDownload {
         onMain { [weak self] in
             guard let self, self.generation == generation else { return }
             self.state = state
-            if state == .ready, let model = self.model {
+            if state == .ready, let model {
                 switch model {
-                case .editor(let engine): self.finished(engine)
-                case .ear(let engine): self.finishedEar(engine)
-                case .cleanup(let model): self.finishedCleanup(model)
+                case let .editor(engine): finished(engine)
+                case let .ear(engine): finishedEar(engine)
+                case let .cleanup(model): finishedCleanup(model)
                 }
             }
         }
@@ -284,7 +323,7 @@ final class EditorDownload {
             post(.ready, generation: generation)
             return
         }
-        let staging = self.staging(manifest)
+        let staging = staging(manifest)
         EditorModels.excludeFromBackup(root)
         let have = manifest.files.reduce(Int64(0)) { sum, file in
             let path = staging.appendingPathComponent(file.path)
@@ -295,11 +334,11 @@ final class EditorDownload {
         let phase = Phase()
         do {
             let bundle = try manifest.bundle(in: root, requiredFreeBytes: needed)
-            let result = try await withAmbient({ ambient in
+            let result = try await withAmbient { ambient in
                 ambient.instrumentation = Tee(ambient.instrumentation) { progress.observe($0) }
-            }, operation: {
+            } operation: {
                 try await downloader.download(bundle) { phase.set($0.phase); progress.report($0) }
-            })
+            }
             progress.end()
             Log.info("editor", ["downloaded": manifest.folder, "bytes": manifest.total, "durable": result.isDurable])
             post(.ready, generation: generation)
@@ -314,16 +353,18 @@ final class EditorDownload {
     }
 
     static func words(for error: any Error, placing: Bool) -> String {
-        if placing { return "could not be put in place" }
+        if placing {
+            return "could not be put in place"
+        }
         guard let error = error as? DownloadError else { return "could not be downloaded" }
         switch error {
-        case .insufficientSpace(let required, _):
+        case let .insufficientSpace(required, _):
             return "needs \(Int((Double(required) / 1e9).rounded(.up))) GB free"
         case .digestMismatch, .sizeMismatch, .byteLimitExceeded:
             return "the download did not match, try again later"
-        case .http(.status(let code, _, _, _, _)):
+        case let .http(.status(code, _, _, _, _)):
             return "could not be downloaded (\(code))"
-        case .store(let store) where store.kind == .diskFull:
+        case let .store(store) where store.kind == .diskFull:
             return "ran out of disk space"
         case .store:
             return "could not be saved"
@@ -339,8 +380,13 @@ final class EditorDownload {
 
 private final class Phase: Sendable {
     private let phase = Mutex(DownloadProgress.Phase.waiting)
-    func set(_ new: DownloadProgress.Phase) { phase.withLock { $0 = new } }
-    var value: DownloadProgress.Phase { phase.withLock { $0 } }
+    func set(_ new: DownloadProgress.Phase) {
+        phase.withLock { $0 = new }
+    }
+
+    var value: DownloadProgress.Phase {
+        phase.withLock { $0 }
+    }
 }
 
 // stoic:allow(unchecked-sendable): `model` (weak) and `manifest` are set once in `init` and only read; off the main thread the only things done through `model` are `post`, which hands the state to `onMain`, and a read of `waitingGrace`, a `let`; `retrying`, `sequence` and `ended` are touched only under `lock`
@@ -362,7 +408,9 @@ private final class Progress: @unchecked Sendable {
     func report(_ progress: DownloadProgress) {
         let (retry, number): (String?, Int) = lock.withLock {
             sequence += 1
-            if progress.phase == .downloading { retrying = nil }
+            if progress.phase == .downloading {
+                retrying = nil
+            }
             return (retrying, sequence)
         }
         let total = Int64(progress.totalBytes ?? Int(manifest.total))
@@ -381,12 +429,11 @@ private final class Progress: @unchecked Sendable {
     }
 
     func observe(_ event: Event) {
-        guard event.name == "download.retry", case .string(let reason)? = event["reason"] else { return }
-        let words: String
-        if reason.hasPrefix("status_"), let code = Int(reason.dropFirst("status_".count)), code >= 400 {
-            words = "could not be downloaded (\(code))"
+        guard event.name == "download.retry", case let .string(reason)? = event["reason"] else { return }
+        let words = if reason.hasPrefix("status_"), let code = Int(reason.dropFirst("status_".count)), code >= 400 {
+            "could not be downloaded (\(code))"
         } else {
-            words = "download paused, retrying"
+            "download paused, retrying"
         }
         lock.withLock { retrying = words }
         model?.say(.failed(words), generation: generation)
@@ -400,21 +447,29 @@ private final class Progress: @unchecked Sendable {
         }
     }
 
-    func isCurrent(_ number: Int) -> Bool { lock.withLock { !ended && sequence == number && retrying == nil } }
+    func isCurrent(_ number: Int) -> Bool {
+        lock.withLock { !ended && sequence == number && retrying == nil }
+    }
 
-    func end() { lock.withLock { ended = true } }
+    func end() {
+        lock.withLock { ended = true }
+    }
 }
 
-extension EditorDownload {
-    fileprivate func say(_ state: State, generation: Int) { post(state, generation: generation) }
+private extension EditorDownload {
+    func say(_ state: State, generation: Int) {
+        post(state, generation: generation)
+    }
 
-    fileprivate var grace: Duration { waitingGrace }
+    var grace: Duration {
+        waitingGrace
+    }
 
-    fileprivate func applyWaiting(number: Int, from progress: Progress) {
+    func applyWaiting(number: Int, from progress: Progress) {
         let generation = progress.generation
         onMain { [weak self] in
             guard let self, self.generation == generation, progress.isCurrent(number) else { return }
-            self.state = .waiting
+            state = .waiting
         }
     }
 }
@@ -433,5 +488,7 @@ private struct Tee: Instrumentation {
         observe(event)
     }
 
-    func isEnabled(_ level: Event.Level) -> Bool { base.isEnabled(level) }
+    func isEnabled(_ level: Event.Level) -> Bool {
+        base.isEnabled(level)
+    }
 }

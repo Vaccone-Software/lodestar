@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClickRouterTests: XCTestCase {
     private let personal = BrowserProfile(browser: .brave, display: "Personal")
@@ -9,7 +9,8 @@ final class ClickRouterTests: XCTestCase {
                          enabled: Bool = true,
                          links: [Config.WebLink] = [],
                          defaultBrowser: DefaultBrowser = .unset,
-                         mostRecent: BrowserProfile? = nil) -> WebContext {
+                         mostRecent: BrowserProfile? = nil) -> WebContext
+    {
         WebContext(links: links, routes: routes,
                    profiles: ["personal": personal, "work": work],
                    defaultBrowser: defaultBrowser, mostRecent: mostRecent, handlesClicks: enabled)
@@ -49,8 +50,8 @@ final class ClickRouterTests: XCTestCase {
 
     func testNamedLinksDoNotParticipate() {
         let withLink = context(routes: [:],
-                              links: [Config.WebLink(name: "yt", url: "youtube.com",
-                                                     profileKey: "work")])
+                               links: [Config.WebLink(name: "yt", url: "youtube.com",
+                                                      profileKey: "work")])
         XCTAssertEqual(ClickRouter.route("https://youtube.com/watch?v=1", in: withLink),
                        .passThrough)
     }
@@ -63,7 +64,8 @@ final class ClickRouterTests: XCTestCase {
     func testOnlyTheWebIsOurs() {
         for url in ["file:///Users/vac/notes.txt", "mailto:someone@example.com",
                     "zoommtg://zoom.us/join?confno=1", "javascript:alert(1)",
-                    "data:text/html,<h1>x.com</h1>", "x.com/no-scheme"] {
+                    "data:text/html,<h1>x.com</h1>", "x.com/no-scheme"]
+        {
             XCTAssertEqual(ClickRouter.route(url, in: context()), .passThrough, url)
         }
         XCTAssertEqual(ClickRouter.route("HTTPS://X.COM/a", in: context()),
@@ -85,7 +87,7 @@ final class ClickRouterTests: XCTestCase {
 
     func testTheURLIsNeverRewritten() {
         let awkward = "https://x.com/search?q=a%20b&t=1#frag/../%2E%2E"
-        guard case .profile(_, let pattern) = ClickRouter.route(awkward, in: context()) else {
+        guard case let .profile(_, pattern) = ClickRouter.route(awkward, in: context()) else {
             return XCTFail("expected a route")
         }
         XCTAssertEqual(pattern, "x.com")
@@ -96,16 +98,18 @@ final class ClickRouterTests: XCTestCase {
     }
 
     func testTheDecisionIsFreeAtAnyPlausibleScale() {
-        let routes = Dictionary(uniqueKeysWithValues: (0..<19).map { ("pattern\($0).example", "work") })
+        let routes = Dictionary(uniqueKeysWithValues: (0 ..< 19).map { ("pattern\($0).example", "work") })
             .merging(["x.com": "personal"]) { a, _ in a }
         let context = context(routes: routes)
-        let urls = (0..<10_000).map { "https://sub\($0).x.com/path/\($0)?q=\($0)" }
+        let urls = (0 ..< 10000).map { "https://sub\($0).x.com/path/\($0)?q=\($0)" }
         var diverted = 0
         let (_, elapsed) = ThreadClock.measure {
-            for url in urls where ClickRouter.route(url, in: context) != .passThrough { diverted += 1 }
+            for url in urls where ClickRouter.route(url, in: context) != .passThrough {
+                diverted += 1
+            }
         }
-        let each = elapsed / 10_000
-        XCTAssertEqual(diverted, 10_000)
+        let each = elapsed / 10000
+        XCTAssertEqual(diverted, 10000)
         XCTAssertLessThan(each, 200.0e-6,
                           "\(String(format: "%.1f", each * 1_000_000))µs per decision")
         print("click routing over 20 rules: "
@@ -143,7 +147,7 @@ final class ClickLoopGuardTests: XCTestCase {
 
     func testAHumanBeingImpatientIsNeverRefused() {
         var loop = ClickLoopGuard()
-        for lap in 0..<ClickLoopGuard.limit {
+        for lap in 0 ..< ClickLoopGuard.limit {
             XCTAssertTrue(loop.admit(link, at: Double(lap) * 0.25), "lap \(lap)")
         }
     }
@@ -151,7 +155,7 @@ final class ClickLoopGuardTests: XCTestCase {
     func testACircuitIsCutOnceAndStaysCut() {
         var loop = ClickLoopGuard()
         var admitted = 0
-        for lap in 0..<5_000 where loop.admit(link, at: Double(lap) * 0.008) {
+        for lap in 0 ..< 5000 where loop.admit(link, at: Double(lap) * 0.008) {
             admitted += 1
         }
         XCTAssertEqual(admitted, ClickLoopGuard.limit)
@@ -160,7 +164,7 @@ final class ClickLoopGuardTests: XCTestCase {
     func testTheRefusalAgesOut() {
         var loop = ClickLoopGuard()
         var last = 0.0
-        for lap in 0...ClickLoopGuard.limit {
+        for lap in 0 ... ClickLoopGuard.limit {
             last = Double(lap) * 0.008
             _ = loop.admit(link, at: last)
         }
@@ -171,14 +175,16 @@ final class ClickLoopGuardTests: XCTestCase {
 
     func testOneLoopingLinkDoesNotBlockTheRest() {
         var loop = ClickLoopGuard()
-        for lap in 0...(ClickLoopGuard.limit * 3) { _ = loop.admit(link, at: Double(lap) * 0.008) }
+        for lap in 0 ... (ClickLoopGuard.limit * 3) {
+            _ = loop.admit(link, at: Double(lap) * 0.008)
+        }
         XCTAssertFalse(loop.admit(link, at: 0.5))
         XCTAssertTrue(loop.admit("https://insight.xonar.com", at: 0.5))
     }
 
     func testTheTableDoesNotGrowWithOrdinaryBrowsing() {
         var loop = ClickLoopGuard()
-        for lap in 0..<2_000 {
+        for lap in 0 ..< 2000 {
             XCTAssertTrue(loop.admit("https://example.com/\(lap)", at: Double(lap) * 30))
         }
         XCTAssertEqual(loop.tracked, 1)

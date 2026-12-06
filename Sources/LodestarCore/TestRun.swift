@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TestRun {
-    // xcrun xctest sets no environment flag, so the XCTest class is checked too.
+    /// xcrun xctest sets no environment flag, so the XCTest class is checked too.
     public static let active: Bool = {
         let env = ProcessInfo.processInfo.environment
         return env["XCTestConfigurationFilePath"] != nil || env["SWIFT_TESTING_ENABLED"] != nil

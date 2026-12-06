@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import Synchronization
-@testable import LodestarCore
 
 enum ClipboardSynth {
     static let marker = "LODESTAR-SYNTH-PLAINTEXT"
@@ -13,11 +13,13 @@ enum ClipboardSynth {
         var thumbnails: [String: Data]
     }
 
-    static func identity(_ n: Int) -> String { String(format: "%032x", n &* 2_654_435_761 &+ 1) }
+    static func identity(_ n: Int) -> String {
+        String(format: "%032x", n &* 2_654_435_761 &+ 1)
+    }
 
-    static func make(count: Int = 60, now: Date = Date(timeIntervalSince1970: 1_800_000_000), imageBytes: Int = 4_000) -> Made {
+    static func make(count: Int = 60, now: Date = Date(timeIntervalSince1970: 1_800_000_000), imageBytes: Int = 4000) -> Made {
         var made = Made(clips: [], items: [:], thumbnails: [:])
-        for n in 0..<count {
+        for n in 0 ..< count {
             let id = identity(n)
             let created = now.addingTimeInterval(-Double(n) * 60)
             var clip: Clipboard.Clip
@@ -26,13 +28,13 @@ enum ClipboardSynth {
             case 1:
                 let text = "\(marker) rich \(n)"
                 items = [.init(plain: Data(text.utf8), natives: [("public.html", Data("<b>\(text)</b>".utf8)),
-                                                                  ("public.rtf", Data("{\\rtf1 \(text)}".utf8))])]
+                                                                 ("public.rtf", Data("{\\rtf1 \(text)}".utf8))])]
                 clip = Clipboard.Clip(id: id, kind: .text, created: created, sourceBundleID: "com.apple.Safari",
                                       sourceAppName: "Safari", preview: text, bytes: 3 * text.utf8.count,
                                       nativeTypes: ["public.html", "public.rtf"], sourceHost: "github.com",
                                       lines: 1, characters: text.count)
             case 2:
-                let png = Data("\(marker) png \(n) ".utf8) + Data((0..<imageBytes).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ n) })
+                let png = Data("\(marker) png \(n) ".utf8) + Data((0 ..< imageBytes).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ n) })
                 items = [.init(plain: nil, natives: [("public.png", png)])]
                 clip = Clipboard.Clip(id: id, kind: .image, created: created, sourceBundleID: "com.apple.screencaptureui",
                                       sourceAppName: "Screenshot",
@@ -40,18 +42,18 @@ enum ClipboardSynth {
                                       bytes: png.count, nativeTypes: ["public.png"])
                 made.thumbnails[id] = Data("\(marker) thumb \(n)".utf8)
             case 3:
-                let paths = (0..<3).map { "/Users/x/\(marker)-file-\(n)-\($0).txt" }
+                let paths = (0 ..< 3).map { "/Users/x/\(marker)-file-\(n)-\($0).txt" }
                 items = paths.map { .init(plain: Data($0.utf8), natives: [("public.file-url", Data("file://\($0)".utf8))]) }
                 clip = Clipboard.Clip(id: id, kind: .text, created: created, sourceBundleID: "com.apple.finder",
                                       sourceAppName: "Finder", preview: paths.joined(separator: "\n"), bytes: 400,
                                       nativeTypes: ["public.file-url"],
                                       otherItemTypes: [["public.file-url"], ["public.file-url"]])
             case 4:
-                let text = (0..<2_000).map { "\(marker) line \(n) \($0)" }.joined(separator: "\n")
+                let text = (0 ..< 2000).map { "\(marker) line \(n) \($0)" }.joined(separator: "\n")
                 items = [.init(plain: Data(text.utf8), natives: [])]
                 clip = Clipboard.Clip(id: id, kind: .text, created: created, sourceBundleID: "com.apple.Terminal",
                                       sourceAppName: "Terminal", preview: String(text.prefix(2000)), bytes: text.utf8.count,
-                                      lines: 2_000, characters: text.count)
+                                      lines: 2000, characters: text.count)
             default:
                 let text = "\(marker) text \(n)"
                 items = [.init(plain: Data(text.utf8), natives: [])]
@@ -64,7 +66,9 @@ enum ClipboardSynth {
         }
         made.clips[0].pinnedSlot = 4
         made.clips[0].keptName = "\(marker) the first one"
-        if made.clips.count > 5 { made.clips[5].pinnedSlot = 2 }
+        if made.clips.count > 5 {
+            made.clips[5].pinnedSlot = 2
+        }
         return made
     }
 
@@ -113,39 +117,107 @@ final class DyingFileSystem: FileSystem, @unchecked Sendable {
         state.withLock { $0.limit = limit }
     }
 
-    var calls: Int { state.withLock { $0.count } }
+    var calls: Int {
+        state.withLock { $0.count }
+    }
 
     private func step() throws(StoreError) {
         let dead = state.withLock { state -> Bool in
-            if state.count >= state.limit { return true }
+            if state.count >= state.limit {
+                return true
+            }
             state.count += 1
             return false
         }
-        if dead { throw StoreError(kind: .ioFailure, operation: "dying") }
+        if dead {
+            throw StoreError(kind: .ioFailure, operation: "dying")
+        }
     }
 
     func open(_ path: String, mode: OpenMode) throws(StoreError) -> OpenFile {
-        if mode != .read { try step() }
+        if mode != .read {
+            try step()
+        }
         return try base.open(path, mode: mode)
     }
-    func setPermissions(_ file: OpenFile, to permissions: UInt16) throws(StoreError) { try base.setPermissions(file, to: permissions) }
-    func read(_ file: OpenFile, at offset: Int, count: Int) throws(StoreError) -> [UInt8] { try base.read(file, at: offset, count: count) }
-    func write(_ file: OpenFile, _ bytes: [UInt8], at offset: Int) throws(StoreError) { try step(); try base.write(file, bytes, at: offset) }
-    func size(of file: OpenFile) throws(StoreError) -> Int { try base.size(of: file) }
-    func truncate(_ file: OpenFile, to size: Int) throws(StoreError) { try step(); try base.truncate(file, to: size) }
-    func fullSync(_ file: OpenFile) throws(StoreError) { try step(); try base.fullSync(file) }
-    func close(_ file: OpenFile) throws(StoreError) { try base.close(file) }
-    func syncDirectory(_ directory: String) throws(StoreError) { try step(); try base.syncDirectory(directory) }
-    func rename(from source: String, to destination: String) throws(StoreError) { try step(); try base.rename(from: source, to: destination) }
-    func remove(_ path: String) throws(StoreError) { try step(); try base.remove(path) }
-    func list(directory: String) throws(StoreError) -> [String] { try base.list(directory: directory) }
-    func exists(_ path: String) throws(StoreError) -> Bool { try base.exists(path) }
-    func freeSpace(at directory: String) throws(StoreError) -> UInt64 { try base.freeSpace(at: directory) }
-    func createDirectory(_ path: String) throws(StoreError) { try step(); try base.createDirectory(path) }
-    func permissions(of path: String) throws(StoreError) -> UInt16? { try base.permissions(of: path) }
-    func readLink(_ path: String) throws(StoreError) -> String? { try base.readLink(path) }
-    func exchange(_ first: String, _ second: String) throws(StoreError) { try step(); try base.exchange(first, second) }
-    func removeTree(_ path: String) throws(StoreError) { try step(); try base.removeTree(path) }
-    func tryLock(_ file: OpenFile) throws(StoreError) -> Bool { try base.tryLock(file) }
-    func unlock(_ file: OpenFile) throws(StoreError) { try base.unlock(file) }
+
+    func setPermissions(_ file: OpenFile, to permissions: UInt16) throws(StoreError) {
+        try base.setPermissions(file, to: permissions)
+    }
+
+    func read(_ file: OpenFile, at offset: Int, count: Int) throws(StoreError) -> [UInt8] {
+        try base.read(file, at: offset, count: count)
+    }
+
+    func write(_ file: OpenFile, _ bytes: [UInt8], at offset: Int) throws(StoreError) {
+        try step(); try base.write(file, bytes, at: offset)
+    }
+
+    func size(of file: OpenFile) throws(StoreError) -> Int {
+        try base.size(of: file)
+    }
+
+    func truncate(_ file: OpenFile, to size: Int) throws(StoreError) {
+        try step(); try base.truncate(file, to: size)
+    }
+
+    func fullSync(_ file: OpenFile) throws(StoreError) {
+        try step(); try base.fullSync(file)
+    }
+
+    func close(_ file: OpenFile) throws(StoreError) {
+        try base.close(file)
+    }
+
+    func syncDirectory(_ directory: String) throws(StoreError) {
+        try step(); try base.syncDirectory(directory)
+    }
+
+    func rename(from source: String, to destination: String) throws(StoreError) {
+        try step(); try base.rename(from: source, to: destination)
+    }
+
+    func remove(_ path: String) throws(StoreError) {
+        try step(); try base.remove(path)
+    }
+
+    func list(directory: String) throws(StoreError) -> [String] {
+        try base.list(directory: directory)
+    }
+
+    func exists(_ path: String) throws(StoreError) -> Bool {
+        try base.exists(path)
+    }
+
+    func freeSpace(at directory: String) throws(StoreError) -> UInt64 {
+        try base.freeSpace(at: directory)
+    }
+
+    func createDirectory(_ path: String) throws(StoreError) {
+        try step(); try base.createDirectory(path)
+    }
+
+    func permissions(of path: String) throws(StoreError) -> UInt16? {
+        try base.permissions(of: path)
+    }
+
+    func readLink(_ path: String) throws(StoreError) -> String? {
+        try base.readLink(path)
+    }
+
+    func exchange(_ first: String, _ second: String) throws(StoreError) {
+        try step(); try base.exchange(first, second)
+    }
+
+    func removeTree(_ path: String) throws(StoreError) {
+        try step(); try base.removeTree(path)
+    }
+
+    func tryLock(_ file: OpenFile) throws(StoreError) -> Bool {
+        try base.tryLock(file)
+    }
+
+    func unlock(_ file: OpenFile) throws(StoreError) {
+        try base.unlock(file)
+    }
 }

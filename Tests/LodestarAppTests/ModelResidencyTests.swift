@@ -1,16 +1,17 @@
 import AppKit
+@testable import lodestar
 import LodestarCore
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class ModelResidencyTests: XCTestCase {
     private struct Tagged: EditorBackend {
         let engine: EditorEngine
-        func respond(to sentence: String, instructions: String) async throws -> String {
+        func respond(to sentence: String, instructions _: String) async throws -> String {
             "\(engine.rawValue): \(sentence)"
         }
-        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String {
+
+        func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
             "\(engine.rawValue): \(text)"
         }
     }
@@ -22,12 +23,29 @@ final class ModelResidencyTests: XCTestCase {
         private var waiting: [EditorEngine: [CheckedContinuation<Void, Never>]] = [:]
         private var inside = 0
         private var _mostInside = 0
-        init(parking engines: Set<EditorEngine> = []) { parked = engines }
-        var entered: [EditorEngine] { lock.withLock { _entered } }
-        var mostInside: Int { lock.withLock { _mostInside } }
-        func park(_ engine: EditorEngine) { lock.withLock { _ = parked.insert(engine) } }
-        func count(_ engine: EditorEngine) -> Int { lock.withLock { _entered.filter { $0 == engine }.count } }
-        var total: Int { lock.withLock { _entered.count } }
+        init(parking engines: Set<EditorEngine> = []) {
+            parked = engines
+        }
+
+        var entered: [EditorEngine] {
+            lock.withLock { _entered }
+        }
+
+        var mostInside: Int {
+            lock.withLock { _mostInside }
+        }
+
+        func park(_ engine: EditorEngine) {
+            lock.withLock { _ = parked.insert(engine) }
+        }
+
+        func count(_ engine: EditorEngine) -> Int {
+            lock.withLock { _entered.filter { $0 == engine }.count }
+        }
+
+        var total: Int {
+            lock.withLock { _entered.count }
+        }
 
         func load(_ engine: EditorEngine) async -> any EditorBackend {
             let wait = lock.withLock { () -> Bool in
@@ -40,10 +58,14 @@ final class ModelResidencyTests: XCTestCase {
             if wait {
                 await withCheckedContinuation { continuation in
                     let through = lock.withLock { () -> Bool in
-                        if parked.contains(engine) { waiting[engine, default: []].append(continuation) }
+                        if parked.contains(engine) {
+                            waiting[engine, default: []].append(continuation)
+                        }
                         return !parked.contains(engine)
                     }
-                    if through { continuation.resume() }
+                    if through {
+                        continuation.resume()
+                    }
                 }
             }
             return Tagged(engine: engine)
@@ -62,33 +84,49 @@ final class ModelResidencyTests: XCTestCase {
     final class TestTime: @unchecked Sendable {
         private let lock = NSLock()
         private var _now = Date()
-        var now: Date { lock.withLock { _now } }
-        func advance(by seconds: TimeInterval) { lock.withLock { _now = _now.addingTimeInterval(seconds) } }
-        var clock: Clock { Clock(now: { [self] in now }, after: { _, _ in }) }
+        var now: Date {
+            lock.withLock { _now }
+        }
+
+        func advance(by seconds: TimeInterval) {
+            lock.withLock { _now = _now.addingTimeInterval(seconds) }
+        }
+
+        var clock: Clock {
+            Clock(now: { [self] in now }, after: { _, _ in })
+        }
     }
 
     private final class Clears: @unchecked Sendable {
         private let lock = NSLock()
         private var _count = 0
-        var count: Int { lock.withLock { _count } }
-        func note() { lock.withLock { _count += 1 } }
+        var count: Int {
+            lock.withLock { _count }
+        }
+
+        func note() {
+            lock.withLock { _count += 1 }
+        }
     }
 
     private func model(_ loads: Loads, engine: EditorEngine = .standard, clears: Clears? = nil,
-                       clock: TestTime? = nil, idleRelease: TimeInterval = 3600) -> EditorModel {
-        return EditorModel(engine: engine, idleRelease: idleRelease, answerDeadline: 8, gateWait: 3, loadDeadline: 60,
-                           stuckAfter: 20, gate: MLXGate(),
-                           loader: { engine in await loads.load(engine) },
-                           clearCache: { clears?.note() },
-                           holdClock: { clock?.now ?? Date() },
-                           memoryLevel: { .normal })
+                       clock: TestTime? = nil, idleRelease: TimeInterval = 3600) -> EditorModel
+    {
+        EditorModel(engine: engine, idleRelease: idleRelease, answerDeadline: 8, gateWait: 3, loadDeadline: 60,
+                    stuckAfter: 20, gate: MLXGate(),
+                    loader: { engine in await loads.load(engine) },
+                    clearCache: { clears?.note() },
+                    holdClock: { clock?.now ?? Date() },
+                    memoryLevel: { .normal })
     }
 
     private let prompt = IntentPass.Prompt(instructions: "", examples: [])
 
     private func eventually(_ what: String, _ condition: () -> Bool) async {
-        for _ in 0..<500 {
-            if condition() { return }
+        for _ in 0 ..< 500 {
+            if condition() {
+                return
+            }
             try? await Task.sleep(for: .milliseconds(5))
         }
         XCTFail("never: \(what)")
@@ -283,14 +321,16 @@ final class ModelResidencyTests: XCTestCase {
         let loading = Task { await model.prepare() }
         await eventually("the first load begins") { loads.count(.standard) == 1 }
         await model.setEngine(.full)
-        let asking = (0..<3).map { number in Task { await model.correct("Their going \(number).") } }
+        let asking = (0 ..< 3).map { number in Task { await model.correct("Their going \(number).") } }
         await window()
         XCTAssertEqual(loads.entered, [.standard], "Full waits for the load that is running")
         loads.open(.standard)
         var answers: [String?] = []
-        for question in asking { answers.append(await question.value) }
+        for question in asking {
+            await answers.append(question.value)
+        }
         await loading.value
-        XCTAssertEqual(answers, (0..<3).map { "full: Their going \($0)." })
+        XCTAssertEqual(answers, (0 ..< 3).map { "full: Their going \($0)." })
         XCTAssertEqual(loads.entered, [.standard, .full], "one load for Full, shared")
         XCTAssertEqual(loads.mostInside, 1, "never two loads at once")
     }
@@ -316,7 +356,7 @@ final class ModelResidencyTests: XCTestCase {
         func type(_ text: String) async {
             let field = EditorRig.field(text)
             source.field = field
-            for _ in 0..<6 {
+            for _ in 0 ..< 6 {
                 clock.advance(by: 2)
                 controller.receive(source.field)
                 try? await Task.sleep(for: .milliseconds(50))
@@ -420,8 +460,13 @@ final class ModelResidencyTests: XCTestCase {
         final class Lines: @unchecked Sendable {
             private let lock = NSLock()
             private var all: [String] = []
-            func add(_ line: String) { lock.withLock { all.append(line) } }
-            var held: [String] { lock.withLock { all.filter { $0.contains("editor held=") } } }
+            func add(_ line: String) {
+                lock.withLock { all.append(line) }
+            }
+
+            var held: [String] {
+                lock.withLock { all.filter { $0.contains("editor held=") } }
+            }
         }
         let lines = Lines()
         Log.listener = { lines.add($0) }
@@ -429,8 +474,12 @@ final class ModelResidencyTests: XCTestCase {
         let hold = EditorHold()
         let start = Date()
         hold.pressed(at: start)
-        for _ in 0..<5 { XCTAssertTrue(hold.holds(at: start.addingTimeInterval(1), level: .normal)) }
-        for _ in 0..<5 { XCTAssertFalse(hold.holds(at: start.addingTimeInterval(ModelHold.quiet), level: .normal)) }
+        for _ in 0 ..< 5 {
+            XCTAssertTrue(hold.holds(at: start.addingTimeInterval(1), level: .normal))
+        }
+        for _ in 0 ..< 5 {
+            XCTAssertFalse(hold.holds(at: start.addingTimeInterval(ModelHold.quiet), level: .normal))
+        }
         let said = lines.held
         XCTAssertEqual(said.count, 2, "\(said)")
         XCTAssertTrue(said.first?.contains("memory pressure") == true, "\(said)")
@@ -444,7 +493,7 @@ final class ModelResidencyTests: XCTestCase {
         editor.apply(enabled: true, engine: .standard, language: "en_US", vocabulary: [], modelReady: true)
         let text = "Their going to push it."
         let caret = (text as NSString).length
-        for round in 1...3 {
+        for round in 1 ... 3 {
             loads.park(.standard)
             _ = editor.textChanged(text, caret: caret, ghost: false)
             await eventually("round \(round): the load begins") { loads.count(.standard) == round }
@@ -464,7 +513,7 @@ final class ModelResidencyTests: XCTestCase {
         let world = World(loads, test: self)
         var flashes: [String] = []
         world.controller.flash = { flashes.append($0) }
-        for round in 1...EditorController.silentAfter {
+        for round in 1 ... EditorController.silentAfter {
             loads.park(.standard)
             await world.type("Their going to push change \(round).")
             await eventually("round \(round): the load begins") { loads.count(.standard) >= round }

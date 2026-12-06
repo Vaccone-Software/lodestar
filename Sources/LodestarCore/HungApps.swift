@@ -3,7 +3,7 @@ import ApplicationServices
 import Stoic
 import Synchronization
 
-// A hung app answers .cannotComplete only after the whole AX timeout, and main hosts the keyboard tap.
+/// A hung app answers .cannotComplete only after the whole AX timeout, and main hosts the keyboard tap.
 public final class HungApps: Sendable {
     public static let shared = HungApps()
 
@@ -22,7 +22,8 @@ public final class HungApps: Sendable {
     public init(ask: @escaping @Sendable (pid_t) -> AXError = HungApps.askRole,
                 alive: @escaping @Sendable (pid_t) -> Bool = HungApps.isRunning,
                 isMain: @escaping @Sendable () -> Bool = { Thread.isMainThread },
-                probeInterval: Duration = .milliseconds(500)) {
+                probeInterval: Duration = .milliseconds(500))
+    {
         self.ask = ask
         self.alive = alive
         self.isMain = isMain
@@ -88,7 +89,7 @@ public final class HungApps: Sendable {
         }
     }
 
-    // .apiDisabled and .failure say nothing about whether the app is answering.
+    /// .apiDisabled and .failure say nothing about whether the app is answering.
     private static let answered: Set<AXError> = [
         .success, .noValue, .attributeUnsupported, .actionUnsupported,
         .parameterizedAttributeUnsupported, .invalidUIElement, .notImplemented, .illegalArgument,

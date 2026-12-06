@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class GeometryTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     func testTheRadiiAreTheLadderOnThePillsCurve() {
         let phi = BarTheme.phi
@@ -94,8 +96,9 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(CoachCard.width, BarTheme.offerWidth)
         XCTAssertEqual(CoachCard.maxWidth, BarTheme.offerMaxWidth)
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources)
-        where ["InputMenu.swift", "ClipboardStrip.swift", "CoachCard.swift", "Ceramic.swift"].contains(file.lastPathComponent) {
-            let text = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+            where ["InputMenu.swift", "ClipboardStrip.swift", "CoachCard.swift", "Ceramic.swift"].contains(file.lastPathComponent)
+        {
+            let text = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
             XCTAssertNil(text.range(of: #"static let \w+(?::\s*CGFloat)?\s*=\s*(?:32|36|428|540)\b"#, options: .regularExpression),
                          "\(file.lastPathComponent): a height or a width is a token, not a number")
         }
@@ -118,14 +121,17 @@ final class GeometryTests: XCTestCase {
     ]
 
     private static func isAllowed(_ value: Double, before: Character?) -> Bool {
-        if [0, 0.5, 1].contains(abs(value)) { return true }
+        if [0, 0.5, 1].contains(abs(value)) {
+            return true
+        }
         return abs(value) == 2 && (before == "*" || before == "/")
     }
 
     private static let literal = try! NSRegularExpression(pattern: #"(?<![\w.])-?[0-9]+(?:\.[0-9]+)?(?![\w.]*\w)"#)
 
     private static let namedConstant = try! NSRegularExpression(
-        pattern: #"^\s*(?:(?:private|fileprivate|internal|public)\s+)?static\s+(?:let|var)\s"#)
+        pattern: #"^\s*(?:(?:private|fileprivate|internal|public)\s+)?static\s+(?:let|var)\s"#,
+    )
 
     static func offenders(in text: String) throws -> [String] {
         var found: [String] = []
@@ -143,10 +149,14 @@ final class GeometryTests: XCTestCase {
                         var index = number.range.location - 1
                         while index >= 0 {
                             let character = Character(region.substring(with: NSRange(location: index, length: 1)))
-                            if character != " " { before = character; break }
+                            if character != " " {
+                                before = character; break
+                            }
                             index -= 1
                         }
-                        if !isAllowed(value, before: before) { found.append("\(what): \(region.trimmingCharacters(in: .whitespaces))") }
+                        if !isAllowed(value, before: before) {
+                            found.append("\(what): \(region.trimmingCharacters(in: .whitespaces))")
+                        }
                     }
                 }
             }
@@ -160,7 +170,11 @@ final class GeometryTests: XCTestCase {
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if depth > 0 {
-                if trimmed.hasPrefix("#if") { depth += 1 } else if trimmed.hasPrefix("#endif") { depth -= 1 }
+                if trimmed.hasPrefix("#if") {
+                    depth += 1
+                } else if trimmed.hasPrefix("#endif") {
+                    depth -= 1
+                }
                 kept.append("")
             } else if trimmed == "#if DEBUG" {
                 depth = 1
@@ -179,9 +193,12 @@ final class GeometryTests: XCTestCase {
     func testNoLayoutCodeWritesANumberWhereATokenBelongs() throws {
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources)
-        where !Self.exempt.contains(file.lastPathComponent) {
-            let text = Self.layoutCode(try String(contentsOf: file, encoding: .utf8))
-            for hit in try Self.offenders(in: text) { found.append("\(file.lastPathComponent): \(hit)") }
+            where !Self.exempt.contains(file.lastPathComponent)
+        {
+            let text = try Self.layoutCode(String(contentsOf: file, encoding: .utf8))
+            for hit in try Self.offenders(in: text) {
+                found.append("\(file.lastPathComponent): \(hit)")
+            }
         }
         XCTAssertEqual(found, [], "name a step (Grid), a rung (BarTheme.*Radius, BarTheme.nested) or a size from Geometry.swift")
     }
@@ -217,13 +234,17 @@ final class GeometryTests: XCTestCase {
         var found: [String] = []
         let aliases = #"\b(?:glassRadius|rowRadius|chipRadius|wellRadius|highlightRadius|glassChipRadius)\b|BarTheme\.hairlineRadius\b[^(]|surfaceRadius\s*=\s*pillHeight\s*/\s*\("#
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) {
-            let text = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
-            if text.range(of: aliases, options: .regularExpression) != nil { found.append(file.lastPathComponent) }
+            let text = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
+            if text.range(of: aliases, options: .regularExpression) != nil {
+                found.append(file.lastPathComponent)
+            }
         }
         XCTAssertEqual(found, [], "every radius is a rung of the ladder or the nesting helper")
     }
 
-    private func frame(of view: NSView, in root: NSView) -> NSRect { view.convert(view.bounds, to: root) }
+    private func frame(of view: NSView, in root: NSView) -> NSRect {
+        view.convert(view.bounds, to: root)
+    }
 
     private func lineCentre(of view: NSView, in root: NSView) -> CGFloat {
         frame(of: view, in: root).midY
@@ -231,13 +252,17 @@ final class GeometryTests: XCTestCase {
 
     private func walk(_ view: NSView, _ visit: (NSView) -> Void) {
         visit(view)
-        for sub in view.subviews { walk(sub, visit) }
+        for sub in view.subviews {
+            walk(sub, visit)
+        }
     }
 
     private func isInsideScroller(_ view: NSView) -> Bool {
         var up: NSView? = view.superview
         while let current = up {
-            if current is NSScrollView || current is NSClipView || current is NSTextView { return true }
+            if current is NSScrollView || current is NSClipView || current is NSTextView {
+                return true
+            }
             up = current.superview
         }
         return false
@@ -247,7 +272,7 @@ final class GeometryTests: XCTestCase {
         view is ObjectSurface || String(describing: type(of: view)).contains("ShadowHost")
     }
 
-    func testEverySurfaceKeepsTheGeometryRules() throws {
+    func testEverySurfaceKeepsTheGeometryRules() {
         var outside: [String] = [], shadows: [String] = [], keys: [String] = [], empty: [String] = []
         var rows: [String] = [], targets: [String] = [], words: [String] = [], checked = 0
         var counts = ["key columns": 0, "empty": 0, "settings rows": 0, "word controls": 0, "raised rows": 0, "targets": 0]
@@ -259,8 +284,12 @@ final class GeometryTests: XCTestCase {
 
             walk(root) { view in
                 guard view !== root, !view.isHidden, let parent = view.superview else { return }
-                if isInsideScroller(view) || hangsByDesign(view) || hangsByDesign(parent) { return }
-                if parent.bounds.isEmpty || String(describing: type(of: view)).contains("KeyboardFocus") { return }
+                if isInsideScroller(view) || hangsByDesign(view) || hangsByDesign(parent) {
+                    return
+                }
+                if parent.bounds.isEmpty || String(describing: type(of: view)).contains("KeyboardFocus") {
+                    return
+                }
                 let inParent = view.alignmentRect(forFrame: view.frame)
                 if !parent.bounds.insetBy(dx: -0.5, dy: -0.5).contains(inParent), inParent.width > 0, inParent.height > 0 {
                     outside.append("\(name): \(type(of: view)) \(inParent.integral) leaves \(type(of: parent)) \(parent.bounds.integral)")
@@ -290,7 +319,11 @@ final class GeometryTests: XCTestCase {
             walk(root) { view in
                 if view.identifier?.rawValue == "settings.row", let line = view.subviews.first {
                     var title: NSTextField?
-                    walk(line) { if title == nil, let field = $0 as? NSTextField, field.typeStyle?.role == .label { title = field } }
+                    walk(line) {
+                        if title == nil, let field = $0 as? NSTextField, field.typeStyle?.role == .label {
+                            title = field
+                        }
+                    }
                     guard let title else { return }
                     counts["settings rows", default: 0] += 1
                     let centre = frame(of: title, in: root).midY
@@ -305,7 +338,11 @@ final class GeometryTests: XCTestCase {
                 }
                 if view is SlabRow, !(view is SlabRow && String(describing: type(of: view)).contains("Landing")) {
                     var title: NSTextField?
-                    walk(view) { if title == nil, let field = $0 as? NSTextField, field.typeStyle?.role == .title, !field.isHidden { title = field } }
+                    walk(view) {
+                        if title == nil, let field = $0 as? NSTextField, field.typeStyle?.role == .title, !field.isHidden {
+                            title = field
+                        }
+                    }
                     guard let title else { return }
                     counts["raised rows", default: 0] += 1
                     let centre = frame(of: title, in: root).midY
@@ -313,10 +350,14 @@ final class GeometryTests: XCTestCase {
                     let rowCentre = frame(of: view, in: root).midY
                     walk(view) { part in
                         guard !part.isHidden, part is Key || (part is NSImageView && !(part.superview is NSTextField)) else { return }
-                        if part is NSImageView, part.superview?.superview is Key { return }
+                        if part is NSImageView, part.superview?.superview is Key {
+                            return
+                        }
                         let mid = lineCentre(of: part, in: root)
                         if let onRow, part.isDescendant(of: onRow) {
-                            if abs(mid - rowCentre) > 0.5 { rows.append("\(name): \(type(of: part)) \(mid) is off the row's \(rowCentre)") }
+                            if abs(mid - rowCentre) > 0.5 {
+                                rows.append("\(name): \(type(of: part)) \(mid) is off the row's \(rowCentre)")
+                            }
                         } else if abs(mid - centre) > 0.5 {
                             rows.append("\(name): \(type(of: part)) \(mid) is off the title's \(centre)")
                         }
@@ -326,7 +367,8 @@ final class GeometryTests: XCTestCase {
 
             walk(root) { view in
                 if let popup = view as? NSPopUpButton, !popup.isHidden, popup.bounds.width > 0,
-                   let cell = popup.cell as? NSPopUpButtonCell {
+                   let cell = popup.cell as? NSPopUpButtonCell
+                {
                     counts["word controls", default: 0] += 1
                     let title = cell.titleRect(forBounds: popup.bounds)
                     if abs(title.minX - BarTheme.wordPadding) > 0.5 {
@@ -384,7 +426,11 @@ final class GeometryTests: XCTestCase {
             root.window?.contentView?.layoutSubtreeIfNeeded()
             root.layoutSubtreeIfNeeded()
             var out: [CGFloat] = []
-            walk(root) { if match($0), let layer = $0.layer { out.append(layer.cornerRadius) } }
+            walk(root) {
+                if match($0), let layer = $0.layer {
+                    out.append(layer.cornerRadius)
+                }
+            }
             _ = keep
             return out
         }

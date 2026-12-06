@@ -1,9 +1,9 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicStore
 import StoicTesting
 import XCTest
-@testable import LodestarCore
 
 final class ReleaseLifecycleTests: XCTestCase {
     typealias Release = ReleaseOnThisMac
@@ -28,17 +28,19 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertFalse(Release.isFinal(.running), "the watchdog's verdict can still arrive")
         XCTAssertTrue(Release.isFinal(.rolledBack))
         XCTAssertTrue(Release.isFinal(.refused))
-        for state in [Release.State.offered, .downloading, .staged, .applying] { XCTAssertFalse(Release.isFinal(state)) }
+        for state in [Release.State.offered, .downloading, .staged, .applying] {
+            XCTAssertFalse(Release.isFinal(state))
+        }
     }
 
     func testEachWaitingStateHasItsTimeout() {
-        XCTAssertEqual(Release.timeout(in: .downloading), .after(.seconds(6 * 3_600), send: .stall))
-        XCTAssertEqual(Release.timeout(in: .staged), .after(.seconds(7 * 24 * 3_600), send: .stall))
-        XCTAssertEqual(Release.timeout(in: .applying), .after(.seconds(24 * 3_600), send: .stall))
+        XCTAssertEqual(Release.timeout(in: .downloading), .after(.seconds(6 * 3600), send: .stall))
+        XCTAssertEqual(Release.timeout(in: .staged), .after(.seconds(7 * 24 * 3600), send: .stall))
+        XCTAssertEqual(Release.timeout(in: .applying), .after(.seconds(24 * 3600), send: .stall))
         for state in [Release.State.offered, .running, .rolledBack, .refused] {
             XCTAssertNil(Release.timeout(in: state), "\(state)")
         }
-        if case .after(let limit, _) = Release.timeout(in: .downloading) {
+        if case let .after(limit, _) = Release.timeout(in: .downloading) {
             XCTAssertGreaterThan(limit, UpdateDownload.deadline + .seconds(4 * 120))
         } else {
             XCTFail("a download waits a stated time")
@@ -46,14 +48,15 @@ final class ReleaseLifecycleTests: XCTestCase {
     }
 
     private func record(in state: Release.State, at moment: Moment = Moment(sinceEpoch: .seconds(1_767_225_600)))
-        -> Release.Record {
+        -> Release.Record
+    {
         .new(in: state, by: .updater, because: "a test", at: moment)
     }
 
     private func apply(_ event: Release.Event, to state: Release.State, at moment: Moment? = nil) -> Result<Release.Change, Release.Refusal> {
         let start = Moment(sinceEpoch: .seconds(1_767_225_600))
         do {
-            return .success(try record(in: state, at: start).applying(event, by: .updater, because: "a test", at: moment ?? start))
+            return try .success(record(in: state, at: start).applying(event, by: .updater, because: "a test", at: moment ?? start))
         } catch {
             return .failure(error)
         }
@@ -73,16 +76,16 @@ final class ReleaseLifecycleTests: XCTestCase {
     }
 
     func testTheRelayAndTheResidentReadingTheSameMarkerIsTheSecondOneIgnored() {
-        guard case .failure(let refusal) = apply(.confirm, to: .running) else { return XCTFail("a second confirm must not move") }
+        guard case let .failure(refusal) = apply(.confirm, to: .running) else { return XCTFail("a second confirm must not move") }
         XCTAssertEqual(refusal, .ignored(state: .running, event: .confirm))
-        guard case .failure(let again) = apply(.rollBack, to: .rolledBack) else { return XCTFail("a second rollback must not move") }
+        guard case let .failure(again) = apply(.rollBack, to: .rolledBack) else { return XCTFail("a second rollback must not move") }
         XCTAssertEqual(again, .ignored(state: .rolledBack, event: .rollBack))
     }
 
     func testAReleaseThatFailedItsHandoverIsRefusedForEverything() {
         for state in [Release.State.rolledBack, .refused] {
             for event in [Release.Event.download, .confirm, .apply] {
-                guard case .failure(let refusal) = apply(event, to: state) else { return XCTFail("\(state) took \(event)") }
+                guard case let .failure(refusal) = apply(event, to: state) else { return XCTFail("\(state) took \(event)") }
                 XCTAssertEqual(refusal, .refused(state: state, event: event, reason: Release.failedOnce))
             }
         }
@@ -94,13 +97,13 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertEqual(change.effects.count, 0, "the v0.32.4 guard only logs")
     }
 
-    func testAnApplyingThatNobodyConfirmedBecomesRefusedOnItsOwnAfterADay() throws {
+    func testAnApplyingThatNobodyConfirmedBecomesRefusedOnItsOwnAfterADay() {
         let start = Moment(sinceEpoch: .seconds(1_767_225_600))
         let applying = record(in: .applying, at: start)
-        XCTAssertEqual(applying.state(at: start + .seconds(8 * 3_600)), .applying, "a night asleep")
-        XCTAssertEqual(applying.state(at: start + .seconds(24 * 3_600 - 1)), .applying)
-        XCTAssertEqual(applying.state(at: start + .seconds(24 * 3_600)), .refused)
-        XCTAssertEqual(applying.read(at: start + .seconds(25 * 3_600)).pending.first?.by, .timeout)
+        XCTAssertEqual(applying.state(at: start + .seconds(8 * 3600)), .applying, "a night asleep")
+        XCTAssertEqual(applying.state(at: start + .seconds(24 * 3600 - 1)), .applying)
+        XCTAssertEqual(applying.state(at: start + .seconds(24 * 3600)), .refused)
+        XCTAssertEqual(applying.read(at: start + .seconds(25 * 3600)).pending.first?.by, .timeout)
     }
 
     func testAReleaseRunBeforeIsAppliedAgainAfterADowngradeAndSaidAgain() throws {
@@ -118,11 +121,11 @@ final class ReleaseLifecycleTests: XCTestCase {
 
     func testADownloadThatNeverEndedIsOfferedAgainAndAStagedOneAWeekLater() {
         let start = Moment(sinceEpoch: .seconds(1_767_225_600))
-        XCTAssertEqual(record(in: .downloading, at: start).state(at: start + .seconds(2 * 3_600)), .downloading,
+        XCTAssertEqual(record(in: .downloading, at: start).state(at: start + .seconds(2 * 3600)), .downloading,
                        "a download and its checks that a sleep stretched")
-        XCTAssertEqual(record(in: .downloading, at: start).state(at: start + .seconds(6 * 3_600)), .offered)
-        XCTAssertEqual(record(in: .staged, at: start).state(at: start + .seconds(7 * 24 * 3_600 - 1)), .staged)
-        XCTAssertEqual(record(in: .staged, at: start).state(at: start + .seconds(7 * 24 * 3_600)), .offered)
+        XCTAssertEqual(record(in: .downloading, at: start).state(at: start + .seconds(6 * 3600)), .offered)
+        XCTAssertEqual(record(in: .staged, at: start).state(at: start + .seconds(7 * 24 * 3600 - 1)), .staged)
+        XCTAssertEqual(record(in: .staged, at: start).state(at: start + .seconds(7 * 24 * 3600)), .offered)
     }
 
     func testAnIncompatibleBuildIsRefusedWhereItIsBeingDownloaded() throws {
@@ -144,8 +147,9 @@ final class ReleaseLifecycleTests: XCTestCase {
                     if announced != (enters ? 1 : 0) {
                         return "\(announced) announcement(s) on \(entry.from) → \(entry.to) by \(entry.event)"
                     }
-                    if announced > 0, !(entry.event == .confirm && entry.to == .running)
-                        && !(entry.event == .rollBack && entry.to == .rolledBack) {
+                    if announced > 0, !(entry.event == .confirm && entry.to == .running),
+                       !(entry.event == .rollBack && entry.to == .rolledBack)
+                    {
                         return "announced on \(entry.event)"
                     }
                     if [.unchanged, .stall, .incompatible].contains(entry.event), announced > 0 {
@@ -170,9 +174,9 @@ final class ReleaseLifecycleTests: XCTestCase {
         XCTAssertNil(Release.id(for: "0.54.x"))
     }
 
-    func testTheIdAgreesWithTheUpdatersOwnRuleForSameVersion() {
+    func testTheIdAgreesWithTheUpdatersOwnRuleForSameVersion() throws {
         for (a, b) in [("0.18", "0.18.0"), ("v1.2.3", "1.2.3.0"), ("0.9.10", "0.9.9")] {
-            let same = Updater.sameVersion(Updater.parseVersion(a)!, Updater.parseVersion(b)!)
+            let same = try Updater.sameVersion(XCTUnwrap(Updater.parseVersion(a)), XCTUnwrap(Updater.parseVersion(b)))
             XCTAssertEqual(Release.id(for: a) == Release.id(for: b), same, "\(a) and \(b)")
         }
     }

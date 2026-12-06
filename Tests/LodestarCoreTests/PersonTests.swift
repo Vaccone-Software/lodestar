@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class PersonTests: XCTestCase {
     private var directory: URL!

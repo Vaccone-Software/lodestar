@@ -1,10 +1,11 @@
 import Foundation
-import Synchronization
 import StoicStore
+import Synchronization
 
 public enum DurableFile {
     public static func write(_ data: Data, to url: URL, newFileMode: UInt16 = 0o644,
-                             fileSystem: any FileSystem = PosixFileSystem()) throws {
+                             fileSystem: any FileSystem = PosixFileSystem()) throws
+    {
         let atomic = AtomicFile(fileSystem: fileSystem, options: .init(envelope: false, newFileMode: newFileMode))
         try acceptingUnknownDurability(of: url.lastPathComponent) {
             try atomic.write([UInt8](data), to: url.path)
@@ -24,7 +25,8 @@ public enum DurableFile {
 
     @discardableResult
     public static func save(_ data: Data, to url: URL, as label: String,
-                            newFileMode: UInt16 = 0o644, fileSystem: any FileSystem = PosixFileSystem()) -> Bool {
+                            newFileMode: UInt16 = 0o644, fileSystem: any FileSystem = PosixFileSystem()) -> Bool
+    {
         do {
             try write(data, to: url, newFileMode: newFileMode, fileSystem: fileSystem)
             failing.withLock { _ = $0.remove(url.path) }
@@ -62,7 +64,8 @@ public enum DurableFile {
         } catch {
             var after = stat()
             if let start, fstat(descriptor, &after) == 0,
-               after.st_size > start, after.st_size - start < off_t(data.count) {
+               after.st_size > start, after.st_size - start < off_t(data.count)
+            {
                 _ = ftruncate(descriptor, start)
             }
             throw error
@@ -72,7 +75,10 @@ public enum DurableFile {
 
 final class Locked<Value>: Sendable {
     private let mutex: Mutex<Value>
-    init(_ value: sending Value) { mutex = Mutex(value) }
+    init(_ value: sending Value) {
+        mutex = Mutex(value)
+    }
+
     func withLock<R: Sendable>(_ body: (inout Value) -> R) -> R {
         mutex.withLock { body(&$0) }
     }

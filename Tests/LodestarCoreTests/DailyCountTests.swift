@@ -1,20 +1,24 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import XCTest
-@testable import LodestarCore
 
 final class DailyCountTests: XCTestCase {
-    private let day: TimeInterval = 86_400
+    private let day: TimeInterval = 86400
     private let noon = Date(timeIntervalSince1970: 1_794_495_600)
-    private var known: DailyCount.Record { DailyCount.Record(installedAt: noon) }
+    private var known: DailyCount.Record {
+        DailyCount.Record(installedAt: noon)
+    }
 
     func testTheAgeBucketsMeetAtTheRetentionDays() {
         let cases: [(Int, DailyCount.Age)] = [
             (-3, .firstDay), (0, .firstDay), (1, .firstWeek), (6, .firstWeek), (7, .firstMonth), (29, .firstMonth),
             (30, .firstQuarter), (89, .firstQuarter), (90, .later), (4000, .later),
         ]
-        for (days, age) in cases { XCTAssertEqual(DailyCount.Age(days: days), age, "\(days) days") }
+        for (days, age) in cases {
+            XCTAssertEqual(DailyCount.Age(days: days), age, "\(days) days")
+        }
         XCTAssertEqual(DailyCount.Age.allCases.map(\.rawValue), ["0", "1-6", "7-29", "30-89", "90+"],
                        "the site accepts exactly these words")
     }
@@ -127,7 +131,7 @@ final class DailyCountTests: XCTestCase {
     func testTheFirstUseOfADayWaitsItsRandomDelay() {
         XCTAssertEqual(DailyCount.use(known, now: noon, enabled: true, delay: 600),
                        .schedule(DailyCount.Pending(day: "2026-11-12", due: noon.addingTimeInterval(600))))
-        XCTAssertEqual(DailyCount.use(known, now: noon, enabled: true, delay: 99_999),
+        XCTAssertEqual(DailyCount.use(known, now: noon, enabled: true, delay: 99999),
                        .schedule(DailyCount.Pending(day: "2026-11-12", due: noon.addingTimeInterval(7200))),
                        "never more than two hours")
         XCTAssertEqual(DailyCount.use(known, now: noon, enabled: true, delay: -5),

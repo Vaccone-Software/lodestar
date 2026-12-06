@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryWell {
     struct Cell {
@@ -12,7 +12,8 @@ enum GalleryWell {
     }
 
     private static func cell(_ caption: String, size: NSSize, look: GalleryLook,
-                             _ build: (NSView) -> NSView?) -> Cell {
+                             _ build: (NSView) -> NSView?) -> Cell
+    {
         let panel = KeyablePanel(contentRect: NSRect(origin: GalleryRender.away, size: size),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         DisplayScale.pin()
@@ -26,7 +27,9 @@ enum GalleryWell {
         panel.setContentSize(size)
         let focus = build(root)
         root.layoutSubtreeIfNeeded()
-        if let focus { panel.makeFirstResponder(focus) }
+        if let focus {
+            panel.makeFirstResponder(focus)
+        }
         return Cell(caption: caption, panel: panel, root: root, focus: focus)
     }
 
@@ -42,7 +45,9 @@ enum GalleryWell {
             field.setRole(.field)
             field.textColor = BarTheme.ink
             field.setPlaceholder("Search apps and windows")
-            if let text { field.stringValue = text }
+            if let text {
+                field.stringValue = text
+            }
             field.translatesAutoresizingMaskIntoConstraints = false
             let symbol = GlyphView(.appsAndWindows, size: BarTheme.inputGlyph)
             symbol.contentTintColor = BarTheme.secondaryColor
@@ -64,19 +69,24 @@ enum GalleryWell {
             ])
             return focused ? field : nil
         }
-        if let field = made.focus as? NSTextField { end(of: field) }
+        if let field = made.focus as? NSTextField {
+            end(of: field)
+        }
         return made
     }
 
     private static func field(_ caption: String, text: String?, focused: Bool, selected: Bool = false,
-                              look: GalleryLook) -> Cell {
+                              look: GalleryLook) -> Cell
+    {
         let size = NSSize(width: 560, height: BarTheme.fieldHeight)
         let made = cell(caption, size: size, look: look) { root in
             let field = WellField(frame: .zero)
             field.setRole(.body)
             field.textColor = BarTheme.ink
             field.setPlaceholder("Search every setting")
-            if let text { field.stringValue = text }
+            if let text {
+                field.stringValue = text
+            }
             root.addSubview(field)
             NSLayoutConstraint.activate([
                 field.topAnchor.constraint(equalTo: root.topAnchor),
@@ -85,7 +95,9 @@ enum GalleryWell {
             ])
             return focused ? field : nil
         }
-        if let field = made.focus as? NSTextField, !selected { end(of: field) }
+        if let field = made.focus as? NSTextField, !selected {
+            end(of: field)
+        }
         return made
     }
 
@@ -105,7 +117,9 @@ enum GalleryWell {
             focused.topAnchor.constraint(equalTo: resting.bottomAnchor, constant: Grid.close).isActive = true
             return focused
         }
-        if let field = made.focus as? NSTextField { end(of: field) }
+        if let field = made.focus as? NSTextField {
+            end(of: field)
+        }
         return made
     }
 
@@ -159,8 +173,8 @@ enum GalleryWell {
         }
         let strip = try XCTUnwrap(keep.compactMap { $0 as? ClipboardStrip }.first)
         let rep = GalleryRender.bitmapBySiblings(of: view)
-        let frames = [try XCTUnwrap(strip.bandFrame), try XCTUnwrap(strip.shownFreePlaces.values.first).frame,
-                      try XCTUnwrap(strip.shownCards["p1"]).frame]
+        let frames = try [XCTUnwrap(strip.bandFrame), XCTUnwrap(strip.shownFreePlaces.values.first).frame,
+                          XCTUnwrap(strip.shownCards["p1"]).frame]
         return (frames.map { crop(rep, $0) }, keep)
     }
 
@@ -208,7 +222,7 @@ enum GalleryWell {
                 columns.topAnchor.constraint(equalTo: root.topAnchor, constant: Grid.section),
             ])
         }
-        return (window, [window] + cells.map { $0.panel } + stripKeep)
+        return (window, [window] + cells.map(\.panel) + stripKeep)
     }
 
     private static func column() -> NSStackView {

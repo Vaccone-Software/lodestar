@@ -36,7 +36,9 @@ enum MeetingAccess: Lifecycle {
         case .switchedOff:
             next.phase = .off
             next.primed = false
-            if state.phase != .off { effects.append(.stop) }
+            if state.phase != .off {
+                effects.append(.stop)
+            }
         case .undecided:
             next.phase = .undecided
             effects.append(.watch)
@@ -46,7 +48,9 @@ enum MeetingAccess: Lifecycle {
             }
         case .refused:
             next.phase = .refused
-            if state.phase != .refused { effects.append(.stop) }
+            if state.phase != .refused {
+                effects.append(.stop)
+            }
             effects.append(.watch)
             if !state.told {
                 next.told = true
@@ -55,7 +59,9 @@ enum MeetingAccess: Lifecycle {
         case .granted:
             next.phase = .open
             next.told = false
-            if state.phase != .open { effects.append(.start) }
+            if state.phase != .open {
+                effects.append(.start)
+            }
         }
         return next == state ? .stay(effects: effects) : .to(next, effects: effects)
     }

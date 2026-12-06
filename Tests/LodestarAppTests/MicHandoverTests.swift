@@ -1,16 +1,21 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class MicHandoverTests: XCTestCase {
     private func buffer(_ tag: Float, voiced: Bool) -> AVAudioPCMBuffer {
-        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 160)!
         buffer.frameLength = 160
-        for i in 0..<160 { buffer.floatChannelData![0][i] = voiced ? (i == 0 ? tag : 0.05) : 0 }
+        for i in 0 ..< 160 {
+            buffer.floatChannelData![0][i] = voiced ? (i == 0 ? tag : 0.05) : 0
+        }
         return buffer
     }
-    private func tag(_ buffer: AVAudioPCMBuffer) -> Float { buffer.floatChannelData![0][0] }
+
+    private func tag(_ buffer: AVAudioPCMBuffer) -> Float {
+        buffer.floatChannelData![0][0]
+    }
 
     func testWithoutABridgeTheHeadsetIsHeardSilenceAndAll() {
         var heard: [Float] = []
@@ -66,7 +71,7 @@ final class MicHandoverTests: XCTestCase {
         let gate = Handover { heard.append(self.tag($0)) }
         gate.onHandover = { _ in handovers += 1 }
         gate.openBridge()
-        for i in 1...5 {
+        for i in 1 ... 5 {
             gate.fromHeadset(buffer(0, voiced: false))
             gate.fromBridge(buffer(Float(i), voiced: true))
         }

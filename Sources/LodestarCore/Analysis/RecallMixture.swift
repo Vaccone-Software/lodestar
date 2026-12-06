@@ -15,7 +15,8 @@ public struct RecallMixture: Equatable {
     }
 
     public static func fit(observations: Observations, minimumSamples: Int = 30,
-                           iterations: Int = 60) -> RecallMixture? {
+                           iterations: Int = 60) -> RecallMixture?
+    {
         var points: [Point] = []
         for (address, record) in observations.addresses {
             for sample in record.recent where sample.pos == 0 {
@@ -27,7 +28,9 @@ public struct RecallMixture: Equatable {
         let values = points.map(\.log).sorted()
         var muFast = values[values.count / 4]
         var muSlow = values[(values.count * 3) / 4]
-        if muSlow - muFast < 0.2 { muSlow = muFast + 0.5 }
+        if muSlow - muFast < 0.2 {
+            muSlow = muFast + 0.5
+        }
         var sdFast = 0.4
         var sdSlow = 0.8
         var weight = 0.7
@@ -38,7 +41,7 @@ public struct RecallMixture: Equatable {
         }
 
         var responsibilities = Array(repeating: 0.5, count: points.count)
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             for (index, point) in points.enumerated() {
                 if point.pinnedSlow {
                     responsibilities[index] = 0

@@ -1,13 +1,13 @@
 import CryptoKit
 import Darwin
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicDownloads
 import StoicHTTP
 import StoicStore
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 struct TestDisk: FileSystem {
     final class Script: @unchecked Sendable {
@@ -18,64 +18,141 @@ struct TestDisk: FileSystem {
         private var _failSyncAfterExchange: Int32?
         private var _exchanged = false
         private var _failWrite: Int32?
-        var free: UInt64? { get { lock.withLock { _free } } set { lock.withLock { _free = newValue } } }
-        var failExchange: Int32? { get { lock.withLock { _failExchange } } set { lock.withLock { _failExchange = newValue } } }
+        var free: UInt64? {
+            get { lock.withLock { _free } } set { lock.withLock { _free = newValue } }
+        }
+
+        var failExchange: Int32? {
+            get { lock.withLock { _failExchange } } set { lock.withLock { _failExchange = newValue } }
+        }
+
         var failSyncAfterExchange: Int32? {
             get { lock.withLock { _failSyncAfterExchange } } set { lock.withLock { _failSyncAfterExchange = newValue } }
         }
-        var failWrite: Int32? { get { lock.withLock { _failWrite } } set { lock.withLock { _failWrite = newValue } } }
-        var exchanged: Bool { get { lock.withLock { _exchanged } } set { lock.withLock { _exchanged = newValue } } }
+
+        var failWrite: Int32? {
+            get { lock.withLock { _failWrite } } set { lock.withLock { _failWrite = newValue } }
+        }
+
+        var exchanged: Bool {
+            get { lock.withLock { _exchanged } } set { lock.withLock { _exchanged = newValue } }
+        }
     }
 
     let script = Script()
     let base: PosixFileSystem
 
-    init(newFileMode: UInt16 = 0o644) { base = PosixFileSystem(newFileMode: newFileMode, newDirectoryMode: 0o755) }
+    init(newFileMode: UInt16 = 0o644) {
+        base = PosixFileSystem(newFileMode: newFileMode, newDirectoryMode: 0o755)
+    }
 
-    var newFileMode: UInt16 { base.newFileMode }
-    func open(_ path: String, mode: OpenMode) throws(StoreError) -> OpenFile { try base.open(path, mode: mode) }
-    func read(_ file: OpenFile, at offset: Int, count: Int) throws(StoreError) -> [UInt8] { try base.read(file, at: offset, count: count) }
+    var newFileMode: UInt16 {
+        base.newFileMode
+    }
+
+    func open(_ path: String, mode: OpenMode) throws(StoreError) -> OpenFile {
+        try base.open(path, mode: mode)
+    }
+
+    func read(_ file: OpenFile, at offset: Int, count: Int) throws(StoreError) -> [UInt8] {
+        try base.read(file, at: offset, count: count)
+    }
+
     func write(_ file: OpenFile, _ bytes: [UInt8], at offset: Int) throws(StoreError) {
-        if let code = script.failWrite { throw StoreError(errno: code, operation: "write") }
+        if let code = script.failWrite {
+            throw StoreError(errno: code, operation: "write")
+        }
         try base.write(file, bytes, at: offset)
     }
-    func size(of file: OpenFile) throws(StoreError) -> Int { try base.size(of: file) }
-    func truncate(_ file: OpenFile, to size: Int) throws(StoreError) { try base.truncate(file, to: size) }
-    func fullSync(_ file: OpenFile) throws(StoreError) { try base.fullSync(file) }
-    func close(_ file: OpenFile) throws(StoreError) { try base.close(file) }
+
+    func size(of file: OpenFile) throws(StoreError) -> Int {
+        try base.size(of: file)
+    }
+
+    func truncate(_ file: OpenFile, to size: Int) throws(StoreError) {
+        try base.truncate(file, to: size)
+    }
+
+    func fullSync(_ file: OpenFile) throws(StoreError) {
+        try base.fullSync(file)
+    }
+
+    func close(_ file: OpenFile) throws(StoreError) {
+        try base.close(file)
+    }
+
     func syncDirectory(_ directory: String) throws(StoreError) {
         if script.exchanged, let code = script.failSyncAfterExchange {
             throw StoreError(errno: code, operation: "fsync", path: directory)
         }
         try base.syncDirectory(directory)
     }
-    func rename(from source: String, to destination: String) throws(StoreError) { try base.rename(from: source, to: destination) }
-    func remove(_ path: String) throws(StoreError) { try base.remove(path) }
-    func list(directory: String) throws(StoreError) -> [String] { try base.list(directory: directory) }
-    func exists(_ path: String) throws(StoreError) -> Bool { try base.exists(path) }
+
+    func rename(from source: String, to destination: String) throws(StoreError) {
+        try base.rename(from: source, to: destination)
+    }
+
+    func remove(_ path: String) throws(StoreError) {
+        try base.remove(path)
+    }
+
+    func list(directory: String) throws(StoreError) -> [String] {
+        try base.list(directory: directory)
+    }
+
+    func exists(_ path: String) throws(StoreError) -> Bool {
+        try base.exists(path)
+    }
+
     func freeSpace(at directory: String) throws(StoreError) -> UInt64 {
-        if let free = script.free { return free }
+        if let free = script.free {
+            return free
+        }
         return try base.freeSpace(at: directory)
     }
-    func createDirectory(_ path: String) throws(StoreError) { try base.createDirectory(path) }
-    func permissions(of path: String) throws(StoreError) -> UInt16? { try base.permissions(of: path) }
-    func setPermissions(_ file: OpenFile, to permissions: UInt16) throws(StoreError) { try base.setPermissions(file, to: permissions) }
-    func readLink(_ path: String) throws(StoreError) -> String? { try base.readLink(path) }
+
+    func createDirectory(_ path: String) throws(StoreError) {
+        try base.createDirectory(path)
+    }
+
+    func permissions(of path: String) throws(StoreError) -> UInt16? {
+        try base.permissions(of: path)
+    }
+
+    func setPermissions(_ file: OpenFile, to permissions: UInt16) throws(StoreError) {
+        try base.setPermissions(file, to: permissions)
+    }
+
+    func readLink(_ path: String) throws(StoreError) -> String? {
+        try base.readLink(path)
+    }
+
     func exchange(_ first: String, _ second: String) throws(StoreError) {
-        if let code = script.failExchange { throw StoreError(errno: code, operation: "exchange", path: first) }
+        if let code = script.failExchange {
+            throw StoreError(errno: code, operation: "exchange", path: first)
+        }
         try base.exchange(first, second)
         script.exchanged = true
     }
-    func removeTree(_ path: String) throws(StoreError) { try base.removeTree(path) }
-    func tryLock(_ file: OpenFile) throws(StoreError) -> Bool { try base.tryLock(file) }
-    func unlock(_ file: OpenFile) throws(StoreError) { try base.unlock(file) }
+
+    func removeTree(_ path: String) throws(StoreError) {
+        try base.removeTree(path)
+    }
+
+    func tryLock(_ file: OpenFile) throws(StoreError) -> Bool {
+        try base.tryLock(file)
+    }
+
+    func unlock(_ file: OpenFile) throws(StoreError) {
+        try base.unlock(file)
+    }
 }
 
 @MainActor
 final class EditorDownloadTests: XCTestCase {
     private var root: URL!
     private var events = RecordingInstrumentation()
-    private let weights = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    private let weights = Data((0 ..< 300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
     private let config = Data(#"{"model_type":"test"}"#.utf8)
     private let weightsRoute = HTTPRequest.get(URL(string: "https://huggingface.co/test/tiny-model/resolve/abc123/model.safetensors")!)
     private let configRoute = HTTPRequest.get(URL(string: "https://huggingface.co/test/tiny-model/resolve/abc123/config.json")!)
@@ -95,7 +172,9 @@ final class EditorDownloadTests: XCTestCase {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private var weightsResource: ScriptedTransport.Resource { .init([UInt8](weights), etag: "\"w1\"") }
+    private var weightsResource: ScriptedTransport.Resource {
+        .init([UInt8](weights), etag: "\"w1\"")
+    }
 
     override func setUp() {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("models-\(UUID().uuidString)")
@@ -113,13 +192,20 @@ final class EditorDownloadTests: XCTestCase {
     }
 
     private func download(_ transport: ScriptedTransport, disk: any FileSystem = TestDisk(),
-                          grace: Duration = .zero) -> EditorDownload {
-        let manifest = self.manifest
+                          grace: Duration = .zero) -> EditorDownload
+    {
+        let manifest = manifest
         return EditorDownload(root: root, transport: transport, fileSystem: disk,
                               manifests: { $0 == .editor(.standard) ? manifest : nil }, waitingGrace: grace)
     }
 
-    private func isFailed(_ state: EditorDownload.State) -> Bool { if case .failed = state { return true } else { return false } }
+    private func isFailed(_ state: EditorDownload.State) -> Bool {
+        if case .failed = state {
+            true
+        } else {
+            false
+        }
+    }
 
     private enum Drive {
         case retries
@@ -129,7 +215,8 @@ final class EditorDownloadTests: XCTestCase {
 
     private func settle(_ download: EditorDownload, _ clock: TestClock, _ drive: Drive? = nil,
                         until done: (EditorDownload.State) -> Bool,
-                        file: StaticString = #filePath, line: UInt = #line) async {
+                        file: StaticString = #filePath, line: UInt = #line) async
+    {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         var handled = 0
         while !done(download.state), ContinuousClock.now < limit {
@@ -140,8 +227,10 @@ final class EditorDownloadTests: XCTestCase {
                     handled = retries
                     await clock.advance(by: .seconds(300))
                 }
-            case .always(let step):
-                if clock.sleeperCount > 0 { await clock.advance(by: step) }
+            case let .always(step):
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: step)
+                }
             case .never:
                 break
             }
@@ -164,9 +253,17 @@ final class EditorDownloadTests: XCTestCase {
         await clock.waitForSleepers()
     }
 
-    private var finalFolder: URL { root.appendingPathComponent("tiny-model", isDirectory: true) }
-    private var staging: URL { root.appendingPathComponent(".tiny-model.partial", isDirectory: true) }
-    private func requests(_ transport: ScriptedTransport, _ route: HTTPRequest) -> [HTTPRequest] { transport.requests(to: route) }
+    private var finalFolder: URL {
+        root.appendingPathComponent("tiny-model", isDirectory: true)
+    }
+
+    private var staging: URL {
+        root.appendingPathComponent(".tiny-model.partial", isDirectory: true)
+    }
+
+    private func requests(_ transport: ScriptedTransport, _ route: HTTPRequest) -> [HTTPRequest] {
+        transport.requests(to: route)
+    }
 
     func testAModelArrivesWholeAndChecked() async throws {
         try await run { clock, _ in
@@ -212,7 +309,7 @@ final class EditorDownloadTests: XCTestCase {
         try await run { clock, _ in
             var resource = weightsResource
             resource.honoursRange = false
-            let transport = transport(weights: [.serving(resource, fault: .cut(after: 50_000)), .serving(resource)])
+            let transport = transport(weights: [.serving(resource, fault: .cut(after: 50000)), .serving(resource)])
             let download = download(transport)
             download.fetch(.standard)
             await settle(download, clock) { $0 == .ready }
@@ -308,7 +405,9 @@ final class EditorDownloadTests: XCTestCase {
             await settle(download, clock, .never) { self.isFailed($0) }
             XCTAssertEqual(download.state, .failed("could not be downloaded (404)"))
             await clock.advance(by: .seconds(10))
-            for _ in 0..<20 { await Task.yield() }
+            for _ in 0 ..< 20 {
+                await Task.yield()
+            }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
             XCTAssertEqual(download.state, .failed("could not be downloaded (404)"), "the grace said waiting over it")
         }
@@ -324,7 +423,9 @@ final class EditorDownloadTests: XCTestCase {
                 await settle(download, clock) { self.isFailed($0) }
                 XCTAssertEqual(download.state, .failed("could not be downloaded (\(status))"))
                 await clock.advance(by: .seconds(3600))
-                for _ in 0..<20 { await Task.yield() }
+                for _ in 0 ..< 20 {
+                    await Task.yield()
+                }
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
                 XCTAssertEqual(download.state, .failed("could not be downloaded (\(status))"),
                                "the failure stays said: \(status)")
@@ -385,7 +486,7 @@ final class EditorDownloadTests: XCTestCase {
                 let seconds = Double(nap.components.seconds)
                 XCTAssertLessThanOrEqual(seconds, ceiling, "wait \(index + 1)")
                 XCTAssertGreaterThanOrEqual(seconds, ceiling / 2 - 1, "wait \(index + 1)")
-                await clock.advance(to: try XCTUnwrap(clock.pendingDeadlines.first))
+                try await clock.advance(to: XCTUnwrap(clock.pendingDeadlines.first))
             }
             XCTAssertGreaterThan(Set(drawn[2...]).count, 1, "waits at the ceiling are not the same wait")
             await settle(download, clock) { $0 == .ready }
@@ -396,14 +497,14 @@ final class EditorDownloadTests: XCTestCase {
         try await run { clock, events in
             let steps: [ScriptedTransport.Step] = [
                 .status(503), .status(503),
-                .serving(weightsResource, fault: .cut(after: 50_000)),
-                .serving(weightsResource, fault: .cut(after: 50_000)),
+                .serving(weightsResource, fault: .cut(after: 50000)),
+                .serving(weightsResource, fault: .cut(after: 50000)),
                 .serving(weightsResource),
             ]
             let download = download(transport(weights: steps))
             download.fetch(.standard)
             var naps: [Double] = []
-            for index in 1...4 {
+            for index in 1 ... 4 {
                 await waitForRetries(index, events, clock)
                 let deadline = try XCTUnwrap(clock.pendingDeadlines.first)
                 naps.append(Double(clock.now.duration(to: deadline).components.seconds))
@@ -421,7 +522,7 @@ final class EditorDownloadTests: XCTestCase {
         try await run { clock, events in
             let download = download(transport(weights: [.failure(.notConnectedToInternet)]))
             download.fetch(.standard)
-            for index in 1...12 {
+            for index in 1 ... 12 {
                 await waitForRetries(index, events, clock)
                 await clock.advance(by: .seconds(300))
             }
@@ -435,7 +536,9 @@ final class EditorDownloadTests: XCTestCase {
             let download = download(transport(weights: [.hang]), grace: .seconds(3))
             download.fetch(.standard)
             await clock.waitForSleepers(count: 2)
-            for _ in 0..<50 { await Task.yield() }
+            for _ in 0 ..< 50 {
+                await Task.yield()
+            }
             XCTAssertNotEqual(download.state, .waiting, "a request is always waiting for a moment: not said")
             await settle(download, clock, .always(step: .seconds(1))) { $0 == .waiting }
             XCTAssertEqual(download.status, "Standard · waiting for a connection that is not metered")
@@ -445,7 +548,7 @@ final class EditorDownloadTests: XCTestCase {
 
     func testNoDeadlineCutsASlowTransfer() async throws {
         try await run { clock, _ in
-            let slow = transport(weights: [.serving(weightsResource, chunkSize: 30_000, chunkDelay: .seconds(60))])
+            let slow = transport(weights: [.serving(weightsResource, chunkSize: 30000, chunkDelay: .seconds(60))])
             let download = download(slow)
             download.fetch(.standard)
             await settle(download, clock, .always(step: .seconds(60))) { $0 == .ready }
@@ -522,19 +625,23 @@ final class EditorDownloadTests: XCTestCase {
     func testTurningOffKeepsThePartialAndResumesFromIt() async throws {
         try await run { clock, _ in
             let steps: [ScriptedTransport.Step] = [
-                .serving(weightsResource, chunkSize: 10_000, chunkDelay: .seconds(1)), .serving(weightsResource),
+                .serving(weightsResource, chunkSize: 10000, chunkDelay: .seconds(1)), .serving(weightsResource),
             ]
             let first = transport(weights: steps)
             let download = download(first)
             download.fetch(.standard)
             await settle(download, clock, .always(step: .seconds(1))) {
-                if case .downloading(let done, _) = $0 { return done >= 30_000 }
+                if case let .downloading(done, _) = $0 {
+                    return done >= 30000
+                }
                 return false
             }
             download.cancel(keepingPartial: true)
             let drained = expectation(description: "the cancel has let go")
             let kept = staging.appendingPathComponent("model.safetensors.partial.resume")
-            Task { while FileManager.default.fileExists(atPath: kept.path) == false { await Task.yield() }; drained.fulfill() }
+            Task { while FileManager.default.fileExists(atPath: kept.path) == false {
+                await Task.yield()
+            }; drained.fulfill() }
             await fulfillment(of: [drained], timeout: 10)
             XCTAssertTrue(FileManager.default.fileExists(atPath: staging.path), "off: kept to resume")
             XCTAssertEqual(download.state, .idle)
@@ -543,21 +650,23 @@ final class EditorDownloadTests: XCTestCase {
             await settle(download, clock) { $0 == .ready }
             let range = requests(first, weightsRoute).dropFirst().first?.headers["Range"]
             let from = range.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) } ?? 0
-            XCTAssertGreaterThanOrEqual(from, 30_000, "it resumed from what had arrived: \(String(describing: range))")
-            XCTAssertEqual(from % 10_000, 0)
+            XCTAssertGreaterThanOrEqual(from, 30000, "it resumed from what had arrived: \(String(describing: range))")
+            XCTAssertEqual(from % 10000, 0)
             XCTAssertEqual(try Data(contentsOf: finalFolder.appendingPathComponent("model.safetensors")), weights)
         }
     }
 
     func testChoosingAnotherModelDeletesThePartial() async throws {
-        try await run { clock, _ in
+        try await run { _, _ in
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             try weights.prefix(1000).write(to: staging.appendingPathComponent("model.safetensors.partial"))
             let download = download(transport(weights: [.hang]))
             download.fetch(.standard)
             download.cancel()
             let gone = expectation(description: "gone")
-            Task { while FileManager.default.fileExists(atPath: staging.path) { await Task.yield() }; gone.fulfill() }
+            Task { while FileManager.default.fileExists(atPath: staging.path) {
+                await Task.yield()
+            }; gone.fulfill() }
             await fulfillment(of: [gone], timeout: 10)
             XCTAssertEqual(download.state, .idle)
             XCTAssertNil(download.status)
@@ -576,14 +685,16 @@ final class EditorDownloadTests: XCTestCase {
     }
 
     func testACancelledFetchSaysNothingMore() async throws {
-        try await run { clock, _ in
+        try await run { _, _ in
             let transport = transport()
             let download = download(transport)
             var finished: [EditorEngine] = []
             download.finished = { finished.append($0) }
             download.fetch(.standard)
             download.cancel(keepingPartial: true)
-            for _ in 0..<50 { await Task.yield() }
+            for _ in 0 ..< 50 {
+                await Task.yield()
+            }
             XCTAssertEqual(download.state, .idle)
             XCTAssertTrue(finished.isEmpty)
         }
@@ -600,11 +711,11 @@ final class EditorDownloadTests: XCTestCase {
         }
     }
 
-    func testTheWordsForWhatCanGoWrong() {
+    func testTheWordsForWhatCanGoWrong() throws {
         let words = EditorDownload.words(for:placing:)
         XCTAssertEqual(words(DownloadError.insufficientSpace(required: 2_000_000_001, available: 0), false), "needs 3 GB free")
         XCTAssertEqual(words(DownloadError.insufficientSpace(required: 21_900_000_000, available: 0), false), "needs 22 GB free")
-        XCTAssertEqual(words(DownloadError.digestMismatch(expected: try! .sha256(String(repeating: "a", count: 64)), actual: "b", attempts: 2), false),
+        XCTAssertEqual(try words(DownloadError.digestMismatch(expected: .sha256(String(repeating: "a", count: 64)), actual: "b", attempts: 2), false),
                        "the download did not match, try again later")
         XCTAssertEqual(words(DownloadError.sizeMismatch(expected: 1, reported: 2), false), "the download did not match, try again later")
         XCTAssertEqual(words(DownloadError.http(.status(404, excerpt: "", retryAfter: nil, attempts: 1)), false), "could not be downloaded (404)")
@@ -717,7 +828,8 @@ final class EditorDownloadTests: XCTestCase {
 final class EditorDownloadLiveTests: XCTestCase {
     func testARealModelDownloadsLoadsAndAnswers() async throws {
         guard let name = ProcessInfo.processInfo.environment["LODESTAR_EDITOR_DOWNLOAD"],
-              let engine = EditorEngine(rawValue: name), let manifest = EditorManifest.forEngine(engine) else {
+              let engine = EditorEngine(rawValue: name), let manifest = EditorManifest.forEngine(engine)
+        else {
             throw XCTSkip("LODESTAR_EDITOR_DOWNLOAD=standard downloads the real model")
         }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("live-models-\(UUID().uuidString)")
@@ -726,7 +838,7 @@ final class EditorDownloadLiveTests: XCTestCase {
         let started = Date()
         await MainActor.run { download.fetch(engine) }
         while await MainActor.run(body: { download.state != .ready }) {
-            if case .failed(let why) = await MainActor.run(body: { download.state }), !why.contains("retrying") {
+            if case let .failed(why) = await MainActor.run(body: { download.state }), !why.contains("retrying") {
                 XCTFail(why); return
             }
             try await Task.sleep(for: .seconds(1))

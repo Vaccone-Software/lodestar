@@ -1,6 +1,6 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class AudioInputStopTests: XCTestCase {
     private final class Engine: @unchecked Sendable {
@@ -10,18 +10,28 @@ final class AudioInputStopTests: XCTestCase {
         private var starts = 0
         private var _stopsRun = 0
         let slowStart = DispatchSemaphore(value: 0)
-        var events: [String] { lock.withLock { _events } }
-        var running: Bool { lock.withLock { _running } }
-        var stopsRun: Int { lock.withLock { _stopsRun } }
+        var events: [String] {
+            lock.withLock { _events }
+        }
+
+        var running: Bool {
+            lock.withLock { _running }
+        }
+
+        var stopsRun: Int {
+            lock.withLock { _stopsRun }
+        }
 
         func start() -> (format: AVAudioFormat, name: String?) {
             let number = lock.withLock { () -> Int in starts += 1; return starts }
-            if number == 1 { slowStart.wait() }
+            if number == 1 {
+                slowStart.wait()
+            }
             lock.withLock {
                 _running = true
                 _events.append("start \(number)")
             }
-            return (AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!, "script")
+            return (AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!, "script")
         }
 
         func stopped() {
@@ -41,7 +51,8 @@ final class AudioInputStopTests: XCTestCase {
     }
 
     private func start(_ input: AudioInput, ticket: Int,
-                       completion: @escaping (Result<(format: AVAudioFormat, name: String?), Error>) -> Void = { _ in }) {
+                       completion: @escaping (Result<(format: AVAudioFormat, name: String?), Error>) -> Void = { _ in })
+    {
         input.start(device: nil, ticket: ticket, sink: { _ in }, completion: completion)
     }
 
@@ -100,7 +111,9 @@ final class AudioInputStopTests: XCTestCase {
         let retry = DispatchSemaphore(value: 0)
         var refused: Error?
         start(input, ticket: a) { result in
-            if case .failure(let error) = result { refused = error }
+            if case let .failure(error) = result {
+                refused = error
+            }
             retry.signal()
         }
         engine.slowStart.signal()

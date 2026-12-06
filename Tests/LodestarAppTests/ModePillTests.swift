@@ -1,5 +1,5 @@
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class ModePillTests: XCTestCase {
     private let icon = NSImage(size: NSSize(width: 16, height: 16))

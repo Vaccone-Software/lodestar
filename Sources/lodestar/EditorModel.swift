@@ -4,8 +4,8 @@ import LodestarEars
 import Stoic
 import Synchronization
 #if canImport(FoundationModels)
-import FoundationModels
-import StoicTime
+    import FoundationModels
+    import StoicTime
 #endif
 
 enum EditorPrompt {
@@ -30,45 +30,47 @@ enum EditorEngine: String, CaseIterable {
 
     var name: String {
         switch self {
-        case .spelling: return "Spelling"
-        case .minimal: return "Minimal"
-        case .standard: return "Standard"
-        case .full: return "Full"
+        case .spelling: "Spelling"
+        case .minimal: "Minimal"
+        case .standard: "Standard"
+        case .full: "Full"
         }
     }
 
     var repo: String? {
         switch self {
-        case .standard: return "mlx-community/gemma-4-e2b-it-4bit"
-        case .full: return "mlx-community/Qwen3.6-35B-A3B-4bit"
-        case .spelling, .minimal: return nil
+        case .standard: "mlx-community/gemma-4-e2b-it-4bit"
+        case .full: "mlx-community/Qwen3.6-35B-A3B-4bit"
+        case .spelling, .minimal: nil
         }
     }
 
-    var usesModel: Bool { self != .spelling }
+    var usesModel: Bool {
+        self != .spelling
+    }
 
     var memoryNeeded: Int? {
         switch self {
-        case .spelling, .minimal: return nil
-        case .standard: return 16
-        case .full: return 64
+        case .spelling, .minimal: nil
+        case .standard: 16
+        case .full: 64
         }
     }
 
     var memoryHeld: String {
         switch self {
-        case .spelling: return "no model, and no memory held"
-        case .minimal: return "about 2 GB of memory while you write, managed by macOS"
-        case .standard: return "about 4 GB of memory while you write, returned when you stop"
-        case .full: return "about 20 GB of memory while you write, returned when you stop"
+        case .spelling: "no model, and no memory held"
+        case .minimal: "about 2 GB of memory while you write, managed by macOS"
+        case .standard: "about 4 GB of memory while you write, returned when you stop"
+        case .full: "about 20 GB of memory while you write, returned when you stop"
         }
     }
 
     var confidenceThreshold: Double? {
         switch self {
-        case .standard: return EditorConfidence.standard
-        case .full: return EditorConfidence.full
-        case .spelling, .minimal: return nil
+        case .standard: EditorConfidence.standard
+        case .full: EditorConfidence.full
+        case .spelling, .minimal: nil
         }
     }
 
@@ -77,30 +79,40 @@ enum EditorEngine: String, CaseIterable {
     }
 
     static func unavailable(_ engine: EditorEngine, memoryGB: Double, appleIntelligence: Bool) -> String? {
-        if engine == .minimal, !appleIntelligence { return "needs Apple Intelligence" }
-        if let needed = engine.memoryNeeded, memoryGB < Double(needed) - 1 { return "needs \(needed) GB" }
+        if engine == .minimal, !appleIntelligence {
+            return "needs Apple Intelligence"
+        }
+        if let needed = engine.memoryNeeded, memoryGB < Double(needed) - 1 {
+            return "needs \(needed) GB"
+        }
         return nil
     }
 
     static func resolved(_ named: String, memoryGB: Double, appleIntelligence: Bool) -> EditorEngine {
         if let engine = EditorEngine(rawValue: named),
-           unavailable(engine, memoryGB: memoryGB, appleIntelligence: appleIntelligence) == nil { return engine }
+           unavailable(engine, memoryGB: memoryGB, appleIntelligence: appleIntelligence) == nil
+        {
+            return engine
+        }
         for engine in [EditorEngine.standard, .minimal]
-        where unavailable(engine, memoryGB: memoryGB, appleIntelligence: appleIntelligence) == nil {
+            where unavailable(engine, memoryGB: memoryGB, appleIntelligence: appleIntelligence) == nil
+        {
             return engine
         }
         return .spelling
     }
 
-    static var physicalGB: Double { Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824 }
+    static var physicalGB: Double {
+        Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+    }
 
     static var appleIntelligence: Bool {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
-            if case .available = SystemLanguageModel(guardrails: .permissiveContentTransformations).availability {
-                return true
+            if #available(macOS 26.0, *) {
+                if case .available = SystemLanguageModel(guardrails: .permissiveContentTransformations).availability {
+                    return true
+                }
             }
-        }
         #endif
         return false
     }
@@ -124,15 +136,22 @@ protocol EditorBackend: Sendable {
 }
 
 extension EditorBackend {
-    func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String {
+    func rewrite(_: String, prompt _: IntentPass.Prompt) async throws -> String {
         throw EditorModelError.unavailable("this model does not rewrite")
     }
-    func warm(_ prompt: IntentPass.Prompt) async throws {}
-    func likelihoods(of answers: [String], to text: String, instructions: String) async throws -> [Double] {
+
+    func warm(_: IntentPass.Prompt) async throws {}
+    func likelihoods(of _: [String], to _: String, instructions _: String) async throws -> [Double] {
         throw EditorModelError.unavailable("this model does not score")
     }
-    var scores: Bool { false }
-    var isLost: Bool { false }
+
+    var scores: Bool {
+        false
+    }
+
+    var isLost: Bool {
+        false
+    }
 }
 
 protocol EditorProofreader: Sendable {
@@ -147,8 +166,13 @@ protocol EditorProofreader: Sendable {
 }
 
 extension EditorProofreader {
-    func rewrite(_ text: String, prompt: IntentPass.Prompt) async -> String? { nil }
-    var ability: ModelAbility { .able }
+    func rewrite(_: String, prompt _: IntentPass.Prompt) async -> String? {
+        nil
+    }
+
+    var ability: ModelAbility {
+        .able
+    }
 }
 
 final class EditorHold: Sendable {
@@ -156,6 +180,7 @@ final class EditorHold: Sendable {
         var hold = ModelHold()
         var announced = false
     }
+
     private let state = Mutex(State())
     private let subsystem: String
 
@@ -173,7 +198,9 @@ final class EditorHold: Sendable {
             defer { state.announced = held }
             return (held, held != state.announced)
         }
-        if changed { Log.info(subsystem, ["held": held ? "memory pressure" : "over"]) }
+        if changed {
+            Log.info(subsystem, ["held": held ? "memory pressure" : "over"])
+        }
         return held
     }
 }
@@ -184,8 +211,8 @@ enum EditorModelError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .missing(let engine): return "the \(engine.rawValue) model is not on this Mac"
-        case .unavailable(let why): return why
+        case let .missing(engine): "the \(engine.rawValue) model is not on this Mac"
+        case let .unavailable(why): why
         }
     }
 }
@@ -207,6 +234,7 @@ actor EditorModel: EditorProofreader {
         let started = ContinuousClock.now
         let task: Task<(any EditorBackend)?, Never>
     }
+
     private var loading: Load?
     private var loadsBegun = 0
     private let loader: Loader
@@ -230,7 +258,8 @@ actor EditorModel: EditorProofreader {
          loader: @escaping Loader = EditorModel.load,
          clearCache: @escaping @Sendable () -> Void = {},
          holdClock: @escaping @Sendable () -> Date = { Moment.now.date },
-         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current }) {
+         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current })
+    {
         self.engine = engine
         self.holdClock = holdClock
         self.memoryLevel = memoryLevel
@@ -238,12 +267,14 @@ actor EditorModel: EditorProofreader {
         self.answerDeadline = answerDeadline
         self.gateWait = gateWait
         self.loadDeadline = loadDeadline
-        self.calls = ModelCalls(name: "editor.model", gate: gate, stuckAfter: stuckAfter)
+        calls = ModelCalls(name: "editor.model", gate: gate, stuckAfter: stuckAfter)
         self.loader = loader
         self.clearCache = clearCache
     }
 
-    nonisolated var ability: ModelAbility { calls.ability }
+    nonisolated var ability: ModelAbility {
+        calls.ability
+    }
 
     private var instructions = EditorPrompt.instructions
     private var language = "en_US"
@@ -270,7 +301,7 @@ actor EditorModel: EditorProofreader {
         defer { Log.info("editor", ["checked": sentence.count, "ms": Int(started.secondsElapsed * 1000),
                                     "engine": engine.rawValue]) }
         guard let backend = await loaded() else { return nil }
-        let instructions = self.instructions
+        let instructions = instructions
         let asked = await calls.ask(deadline: answerDeadline, wait: gateWait, gated: backendEngine != .minimal) {
             try? await backend.respond(to: sentence, instructions: instructions)
         }
@@ -284,9 +315,11 @@ actor EditorModel: EditorProofreader {
     }
 
     private func weighed(_ answer: String, to sentence: String, backend: any EditorBackend,
-                         instructions: String) async -> String {
+                         instructions: String) async -> String
+    {
         guard backend.scores, let threshold = engine.confidenceThreshold,
-              let found = EditorConfidence.weighable(sentence: sentence, corrected: answer, language: language) else {
+              let found = EditorConfidence.weighable(sentence: sentence, corrected: answer, language: language)
+        else {
             return answer
         }
         let replies = [sentence] + found.grammar.map { EditorConfidence.fixed(sentence, by: found.issues[$0]) }
@@ -313,10 +346,9 @@ actor EditorModel: EditorProofreader {
             let started = ContinuousClock.now
             let reading = calls.generation
             let read = await calls.ask(deadline: Self.warmDeadline, wait: Self.warmWait) {
-                (try? await backend.warm(prompt)).map { true }
+                await (try? backend.warm(prompt)).map { true }
             }
-            guard read.value != nil else { return nil }
-            guard calls.generation == reading else { return nil }
+            guard read.value != nil, calls.generation == reading else { return nil }
             warmed.insert(prompt)
             Log.info("intent", ["warmed": Int(started.secondsElapsed * 1000), "engine": engine.rawValue])
         }
@@ -333,8 +365,12 @@ actor EditorModel: EditorProofreader {
         recoverIfStuck()
         dropIfLost()
         while true {
-            if let backend { return backend }
-            if memoryHold.holds(at: holdClock(), level: memoryLevel()) { return nil }
+            if let backend {
+                return backend
+            }
+            if memoryHold.holds(at: holdClock(), level: memoryLevel()) {
+                return nil
+            }
             guard let load = loading else { return await beginLoad() }
             if load.engine == engine {
                 if !load.wanted {
@@ -351,25 +387,26 @@ actor EditorModel: EditorProofreader {
         state = .loading
         loadsBegun += 1
         let id = loadsBegun
-        let engine = self.engine
-        let loader = self.loader
-        let calls = self.calls
-        let clear = self.clearCache
+        let engine = engine
+        let loader = loader
+        let calls = calls
+        let clear = clearCache
         let deadline = loadDeadline
         let task = Task { [self] () -> (any EditorBackend)? in
             let asked = await calls.ask(deadline: deadline, wait: deadline, gated: engine != .minimal) { () -> Result<any EditorBackend, Error>? in
-                if engine != .minimal { calls.clearIfPending(clear) }
-                do { return .success(try await loader(engine)) } catch { return .failure(error) }
+                if engine != .minimal {
+                    calls.clearIfPending(clear)
+                }
+                do { return try await .success(loader(engine)) } catch { return .failure(error) }
             }
-            let result: Result<any EditorBackend, Error>
-            switch asked {
-            case .answer(let answer): result = answer
+            let result: Result<any EditorBackend, Error> = switch asked {
+            case let .answer(answer): answer
             case .unanswered:
-                result = .failure(EditorModelError.unavailable("the model did not load in \(Int(deadline)) seconds"))
+                .failure(EditorModelError.unavailable("the model did not load in \(Int(deadline)) seconds"))
             case .busy:
-                result = .failure(EditorModelError.unavailable("the GPU stayed busy for \(Int(deadline)) seconds"))
+                .failure(EditorModelError.unavailable("the GPU stayed busy for \(Int(deadline)) seconds"))
             }
-            return await self.settle(id, result)
+            return await settle(id, result)
         }
         loading = Load(id: id, engine: engine, task: task)
         return await task.value
@@ -377,15 +414,21 @@ actor EditorModel: EditorProofreader {
 
     private func settle(_ id: Int, _ result: Result<any EditorBackend, Error>) -> (any EditorBackend)? {
         let load = loading?.id == id ? loading : nil
-        if load != nil { loading = nil }
-        let engine = load?.engine ?? self.engine
+        if load != nil {
+            loading = nil
+        }
+        let engine = load?.engine ?? engine
         let wanted = load.map { $0.wanted && $0.engine == self.engine } ?? false
         let ms = load?.started.millisecondsElapsed ?? 0
         switch result {
-        case .success(let loaded):
+        case let .success(loaded):
             guard wanted else {
-                if backend == nil { state = .unloaded }
-                if engine != .minimal { calls.clearCacheSoon(clearCache) }
+                if backend == nil {
+                    state = .unloaded
+                }
+                if engine != .minimal {
+                    calls.clearCacheSoon(clearCache)
+                }
                 Log.info("editor", ["load dropped": engine.rawValue, "ms": ms])
                 return nil
             }
@@ -396,9 +439,11 @@ actor EditorModel: EditorProofreader {
             calls.loadEnded(succeeded: true)
             Log.info("editor", ["loaded": engine.rawValue, "ms": ms])
             return loaded
-        case .failure(let error):
+        case let .failure(error):
             guard wanted else {
-                if backend == nil { state = .unloaded }
+                if backend == nil {
+                    state = .unloaded
+                }
                 Log.info("editor", ["load dropped": engine.rawValue, "ms": ms])
                 return nil
             }
@@ -444,14 +489,17 @@ actor EditorModel: EditorProofreader {
     private func dropBackend() {
         backend = nil
         warmed = []
-        if backendEngine != .minimal { calls.clearCacheSoon(clearCache) }
+        if backendEngine != .minimal {
+            calls.clearCacheSoon(clearCache)
+        }
         backendEngine = nil
         state = .unloaded
         calls.backendReplaced()
     }
 
     static func within<T: Sendable>(_ seconds: TimeInterval, label: String = "editor.model",
-                                    _ work: @escaping @Sendable () async -> T?) async -> T? {
+                                    _ work: @escaping @Sendable () async -> T?) async -> T?
+    {
         do throws(PolicyError<Never>) {
             return try await abandoningAsyncAfter(.seconds(seconds), label: label, limit: 3) {
                 await work()
@@ -481,32 +529,34 @@ actor EditorModel: EditorProofreader {
     }
 
     static func load(fromDirectory directory: URL, label: String, additionalContext: [String: Bool],
-                     client: ModelsClient = .shared) async throws -> any EditorBackend {
+                     client: ModelsClient = .shared) async throws -> any EditorBackend
+    {
         try await client.loadLanguageModel(LanguageModelSpec(
             directory: directory.path, label: label, context: additionalContext,
-            cachesInstructions: ProcessInfo.processInfo.environment["LODESTAR_EDITOR_NO_PREFIX"] == nil))
+            cachesInstructions: ProcessInfo.processInfo.environment["LODESTAR_EDITOR_NO_PREFIX"] == nil,
+        ))
     }
 }
 
 private struct AppleBackend: EditorBackend {
     init() throws {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
-            guard case .available = SystemLanguageModel(guardrails: .permissiveContentTransformations).availability
-            else { throw EditorModelError.unavailable("Apple Intelligence is not available") }
-            return
-        }
+            if #available(macOS 26.0, *) {
+                guard case .available = SystemLanguageModel(guardrails: .permissiveContentTransformations).availability
+                else { throw EditorModelError.unavailable("Apple Intelligence is not available") }
+                return
+            }
         #endif
         throw EditorModelError.unavailable("Apple's model needs macOS 26")
     }
 
     func respond(to sentence: String, instructions: String) async throws -> String {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
-            let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-            let session = LanguageModelSession(model: model, instructions: instructions)
-            return try await session.respond(to: sentence, options: GenerationOptions(temperature: 0)).content
-        }
+            if #available(macOS 26.0, *) {
+                let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+                let session = LanguageModelSession(model: model, instructions: instructions)
+                return try await session.respond(to: sentence, options: GenerationOptions(temperature: 0)).content
+            }
         #endif
         throw EditorModelError.unavailable("Apple's model needs macOS 26")
     }
@@ -521,7 +571,9 @@ enum EditorModels {
 
     static func directory(for manifest: EditorManifest, root: URL = root) -> URL? {
         let own = root.appendingPathComponent(manifest.folder, isDirectory: true)
-        if isComplete(own, manifest) { return own }
+        if isComplete(own, manifest) {
+            return own
+        }
         let cache = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub/models--\(manifest.repo.replacingOccurrences(of: "/", with: "--"))")
             .appendingPathComponent("snapshots/\(manifest.revision)", isDirectory: true)
@@ -537,9 +589,9 @@ enum EditorModels {
 
     static func isReady(_ engine: EditorEngine) -> Bool {
         switch engine {
-        case .spelling: return false
-        case .minimal: return EditorEngine.appleIntelligence
-        case .standard, .full: return directory(for: engine) != nil
+        case .spelling: false
+        case .minimal: EditorEngine.appleIntelligence
+        case .standard, .full: directory(for: engine) != nil
         }
     }
 
@@ -555,7 +607,8 @@ enum EditorModels {
 
     @discardableResult
     static func removeAll(except keep: EditorEngine, alsoKeeping kept: Set<String> = [],
-                          root: URL = root) -> [(EditorEngine, Double)] {
+                          root: URL = root) -> [(EditorEngine, Double)]
+    {
         var removed: [(EditorEngine, Double)] = []
         for engine in EditorEngine.allCases where engine != keep {
             guard let manifest = EditorManifest.forEngine(engine), !kept.contains(manifest.folder) else { continue }
@@ -566,7 +619,9 @@ enum EditorModels {
                 Log.attemptUnlessAbsent("editor: could not remove a model's files", ["name": url.lastPathComponent]) {
                     try FileManager.default.removeItem(at: url)
                 }
-                if url == folder { removed.append((engine, gb)) }
+                if url == folder {
+                    removed.append((engine, gb))
+                }
                 Log.info("editor", ["removed": url.lastPathComponent])
             }
         }
@@ -585,8 +640,12 @@ enum EditorModels {
 
     static func status(for engine: EditorEngine) -> String {
         let name = engine.name
-        if engine == .spelling { return "\(name) · no model" }
-        if engine == .minimal { return "\(name) · Apple's model, managed by macOS" }
+        if engine == .spelling {
+            return "\(name) · no model"
+        }
+        if engine == .minimal {
+            return "\(name) · Apple's model, managed by macOS"
+        }
         guard let manifest = EditorManifest.forEngine(engine) else { return name }
         let gb = String(format: "%.1f GB", Double(manifest.total) / 1e9)
         return directory(for: engine) != nil ? "\(name) · Ready · \(gb)" : "\(name) · a \(gb) download"
@@ -601,7 +660,9 @@ enum EditorCheck {
         let engine = EditorEngine.resolved(config.editorModel)
         print("engine: \(engine.name)\(config.editorModel.isEmpty ? " (chosen for this Mac)" : "")")
         print("status: \(EditorModels.status(for: engine))")
-        if let why = EditorEngine.unavailable(engine) { print("unavailable: \(why)") }
+        if let why = EditorEngine.unavailable(engine) {
+            print("unavailable: \(why)")
+        }
         guard engine.usesModel else {
             print("no model to check: Spelling reads with the spell checker and the rules")
             return 0
@@ -624,8 +685,8 @@ enum EditorCheck {
                      loaded.duration(to: answered).inSeconds * 1000, answered.duration(to: again).inSeconds * 1000))
         if let service {
             print("answered by: the models service, pid \(service.pid), \(service.footprintMB) MB, "
-                  + "MLX \(service.mlxActiveMB.map(String.init) ?? "none") MB active; "
-                  + "this process (pid \(getpid())) \(MemoryReport.ownFootprintMB().now) MB")
+                + "MLX \(service.mlxActiveMB.map(String.init) ?? "none") MB active; "
+                + "this process (pid \(getpid())) \(MemoryReport.ownFootprintMB().now) MB")
         } else if engine != .minimal {
             print("answered by: no models service answered")
         }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 extension GalleryFoundations {
     static func motion(look: GalleryLook) -> (NSWindow, [AnyObject]) {
@@ -44,7 +44,9 @@ extension GalleryFoundations {
                           at: NSPoint(x: margin + 260, y: page.y + 2), role: .meta, color: Page.ink)
                 page.text(Motion.curveText, at: NSPoint(x: margin + 340, y: page.y + 2))
                 page.y += 24
-                func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+                func sentence(_ text: String) -> String {
+                    text.prefix(1).uppercased() + text.dropFirst()
+                }
                 page.text("\(sentence(motion.why)). \(sentence(motion.how)).",
                           at: NSPoint(x: margin + 16, y: page.y))
                 page.y += 20

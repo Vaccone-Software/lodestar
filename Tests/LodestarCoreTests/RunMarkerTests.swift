@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import LodestarCore
 
 final class RunMarkerTests: XCTestCase {
     func testADeadPidWithNoQuitNoteIsACrash() {
@@ -62,14 +62,16 @@ final class LaunchGuardTests: XCTestCase {
     }
 
     func testAQuitIsNotACrash() throws {
-        for _ in 0..<6 {
+        for _ in 0 ..< 6 {
             XCTAssertEqual(launch(), .normal)
             try RunMarker.launchGuard(in: directory, build: "0.41.0", bootSession: "boot-1").markCleanExit()
         }
     }
 
     func testANewBuildIsTheWayOutOfALoop() {
-        for _ in 0..<4 { _ = launch() }
+        for _ in 0 ..< 4 {
+            _ = launch()
+        }
         XCTAssertEqual(launch(), .safe(uncleanLaunches: 4))
         XCTAssertEqual(launch(build: "0.41.1"), .normal)
     }
@@ -77,7 +79,8 @@ final class LaunchGuardTests: XCTestCase {
     func testTheStateFileSitsBesideTheOtherState() {
         _ = launch()
         XCTAssertTrue(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent(RunMarker.launchGuardFile).path))
+            atPath: directory.appendingPathComponent(RunMarker.launchGuardFile).path,
+        ))
     }
 
     func testAGuardThatCannotWriteStillLetsTheLaunchGoOnAndSaysSo() async {

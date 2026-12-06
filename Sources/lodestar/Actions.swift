@@ -7,9 +7,9 @@ import StoicTime
 final class Actions {
     static func spoken(_ names: [String]) -> String {
         switch names.count {
-        case 0: return ""
-        case 1: return names[0]
-        default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        case 0: ""
+        case 1: names[0]
+        default: names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
         }
     }
 
@@ -32,7 +32,8 @@ final class Actions {
     private var pendingLinks: [String: AnyClock.Instant] = [:]
 
     init(model: WindowModel, parking: ParkingLot, layout: LayoutController,
-         appIndex: AppIndex, store: StateStore, hud: HUD) {
+         appIndex: AppIndex, store: StateStore, hud: HUD)
+    {
         self.model = model
         self.parking = parking
         self.layout = layout
@@ -45,38 +46,38 @@ final class Actions {
         model.onFocus = { [weak self] id in
             guard let self else { return }
             var unparked = false
-            if self.parking.isParked(id), let window = self.model.windows[id],
-               window.isAlive {
-                if self.parking.unpark(window) {
-                    self.store.setParked(self.parking.snapshot())
-                    Log.info("unpark", ["window": id, "via": "external focus"])
-                    unparked = true
-                }
+            if parking.isParked(id), let window = model.windows[id],
+               window.isAlive,
+               parking.unpark(window)
+            {
+                store.setParked(parking.snapshot())
+                Log.info("unpark", ["window": id, "via": "external focus"])
+                unparked = true
             }
-            let returned = self.lastFocusRecorded == id && !unparked
-            self.lastFocusRecorded = id
-            if let window = self.model.windows[id] {
+            let returned = lastFocusRecorded == id && !unparked
+            lastFocusRecorded = id
+            if let window = model.windows[id] {
                 let now = Moment.now.date
                 if !returned {
-                    self.observations?.focused(app: window.appName,
-                                               road: self.roads?.road(at: now),
-                                               pulled: unparked || (self.roads?.pulled(at: now) ?? false))
+                    observations?.focused(app: window.appName,
+                                          road: roads?.road(at: now),
+                                          pulled: unparked || (roads?.pulled(at: now) ?? false))
                 }
                 AXWarmer.warm(window.pid)
-                self.prewarmer?.focused(app: window.appName)
+                prewarmer?.focused(app: window.appName)
             }
         }
         model.onCreated = { [weak self] id in self?.windowAppeared(id) }
         model.onTitleChanged = { [weak self] id in self?.windowAppeared(id) }
         model.onDestroyed = { [weak self] id in
             guard let self else { return }
-            self.layout.remove(id)
-            self.parking.forget(id)
-            self.store.setParked(self.parking.snapshot())
+            layout.remove(id)
+            parking.forget(id)
+            store.setParked(parking.snapshot())
         }
         layout.onChange = { [weak self] in
             guard let self else { return }
-            self.store.setParked(self.parking.snapshot())
+            store.setParked(parking.snapshot())
         }
         parking.adopt(store.parkedSpots)
     }
@@ -86,20 +87,22 @@ final class Actions {
     private var chordSummons: Int?
 
     func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph,
-                phrase: LodePhase.Phrase? = nil) {
+                phrase: LodePhase.Phrase? = nil)
+    {
         roads?.summoned(via: route)
         observations?.reached(target.label, via: route)
         coachBoundary?(target.label.lowercased())
         switch target {
-        case .app(let name):
+        case let .app(name):
             summonApp(named: name, beside: beside, phrase: phrase)
-        case .browserProfile(let profile):
+        case let .browserProfile(profile):
             summonBrowser(profile, beside: beside, phrase: phrase)
         }
     }
 
     func openWeb(url: String, profile: BrowserProfile, beside: Bool,
-                 row: String? = nil) {
+                 row: String? = nil)
+    {
         // Never log the URL: diagnose output is pasted to others, and browsing history is not diagnostics.
         Log.info("open-web", ["browser": profile.browser.rawValue,
                               "profile": profile.display, "beside": beside])
@@ -111,14 +114,14 @@ final class Actions {
         BrowserProfiles.openURL(url, in: profile) { [weak self] opened in
             guard let self else { return }
             guard opened else {
-                self.flashOpenFailed(profile)
+                flashOpenFailed(profile)
                 return
             }
-            if let window = BrowserProfiles.window(for: profile, in: self.model) {
-                self.place(window, beside: beside)
+            if let window = BrowserProfiles.window(for: profile, in: model) {
+                place(window, beside: beside)
                 return
             }
-            self.awaitWindow(of: profile, beside: beside)
+            awaitWindow(of: profile, beside: beside)
         }
     }
 
@@ -128,7 +131,8 @@ final class Actions {
         observations?.webOpened(host: host, profile: nil, source: "typed", row: row)
         coachWebOpen?(host)
         guard let link = URL(string: url),
-              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        else {
             hud.flash("✕ \(name) is not on this Mac")
             return
         }
@@ -184,7 +188,9 @@ final class Actions {
         let key = target.label
         let now = Ambient.current.clock.now
         pendingLinks = pendingLinks.filter { $0.value > now }
-        if pendingLinks[key] != nil { return }
+        if pendingLinks[key] != nil {
+            return
+        }
         pendingLinks[key] = now.advanced(by: .seconds(Self.linkIntentSeconds))
         expect(seconds: Self.linkIntentSeconds,
                matches: { window in Self.window(window, matches: target) },
@@ -217,7 +223,9 @@ final class Actions {
         let wasShown = openingWork == nil && openingExpiry != nil
         openingWork?.cancel(); openingWork = nil
         openingExpiry?.cancel(); openingExpiry = nil
-        if wasShown { onOpened?() }
+        if wasShown {
+            onOpened?()
+        }
     }
 
     var onLinkSpent: (() -> Void)?
@@ -243,30 +251,33 @@ final class Actions {
 
     private func linkWindow(for target: GraphTarget) -> WindowModel.Window? {
         switch target {
-        case .browserProfile(let profile):
-            return BrowserProfiles.window(for: profile, in: model)
-        case .app(let name):
-            return bestAliveWindow(bundleID: appIndex.entry(named: name)?.bundleID,
-                                   appName: name)
+        case let .browserProfile(profile):
+            BrowserProfiles.window(for: profile, in: model)
+        case let .app(name):
+            bestAliveWindow(bundleID: appIndex.entry(named: name)?.bundleID,
+                            appName: name)
         }
     }
 
     private static func window(_ window: WindowModel.Window,
-                               matches target: GraphTarget) -> Bool {
+                               matches target: GraphTarget) -> Bool
+    {
         switch target {
-        case .browserProfile(let profile):
-            return BrowserProfiles.matches(window, profile)
-        case .app(let name):
-            return window.appName.lowercased() == name.lowercased()
+        case let .browserProfile(profile):
+            BrowserProfiles.matches(window, profile)
+        case let .app(name):
+            window.appName.lowercased() == name.lowercased()
         }
     }
 
     var revealLodestar: (() -> Void)?
 
     func pick(_ entry: AppIndex.Entry, beside: Bool,
-              cost: Observations.LauncherCost? = nil) {
+              cost: Observations.LauncherCost? = nil)
+    {
         if entry.bundleID == Lodestar.bundleID
-            || entry.name.lowercased() == "lodestar" {
+            || entry.name.lowercased() == "lodestar"
+        {
             revealLodestar?()
             return
         }
@@ -316,11 +327,11 @@ final class Actions {
         }
         model.refreshWindows(bundleID: profile.browser.bundleID) { [weak self] in
             guard let self else { return }
-            if let window = BrowserProfiles.window(for: profile, in: self.model) {
+            if let window = BrowserProfiles.window(for: profile, in: model) {
                 Log.info("summon", ["target": "\(profile.browser.rawValue):\(profile.display)", "found": "after-refresh"])
-                self.place(window, beside: beside, phrase: phrase)
+                place(window, beside: beside, phrase: phrase)
             } else {
-                self.openBrowserWindow(profile, beside: beside, phrase: phrase)
+                openBrowserWindow(profile, beside: beside, phrase: phrase)
             }
         }
     }
@@ -330,14 +341,14 @@ final class Actions {
         BrowserProfiles.openWindow(profile) { [weak self] opened in
             guard let self else { return }
             guard opened else {
-                self.flashOpenFailed(profile)
+                flashOpenFailed(profile)
                 return
             }
-            if let window = BrowserProfiles.window(for: profile, in: self.model) {
-                self.place(window, beside: beside, phrase: phrase)
+            if let window = BrowserProfiles.window(for: profile, in: model) {
+                place(window, beside: beside, phrase: phrase)
                 return
             }
-            self.awaitWindow(of: profile, beside: beside, phrase: phrase)
+            awaitWindow(of: profile, beside: beside, phrase: phrase)
         }
     }
 
@@ -395,10 +406,9 @@ final class Actions {
             let child = node.children[letter]!
             let path = prefix + [letter]
             if let target = child.target, child.children.isEmpty {
-                let rowIcon: NSImage?
-                switch target {
-                case .app(let name): rowIcon = icon(forAppNamed: name)
-                case .browserProfile(let profile): rowIcon = icon(forAppNamed: profile.browser.appName)
+                let rowIcon: NSImage? = switch target {
+                case let .app(name): icon(forAppNamed: name)
+                case let .browserProfile(profile): icon(forAppNamed: profile.browser.appName)
                 }
                 rows.append(GuideRow(keys: path, label: target.label, icon: rowIcon))
             } else {
@@ -437,7 +447,8 @@ final class Actions {
             return
         }
         guard let home = Displays.display(containing: focused.frame),
-              let destination = Displays.neighbor(of: home, direction: direction) else {
+              let destination = Displays.neighbor(of: home, direction: direction)
+        else {
             hud.flash("✕ Only one display is attached")
             return
         }
@@ -456,7 +467,8 @@ final class Actions {
 
     func reorderFocused(toDigit digit: Int) {
         guard let focused = model.focusedWindow, model.verify(focused.id),
-              let display = layout.display(of: focused.id) else {
+              let display = layout.display(of: focused.id)
+        else {
             hud.flash("✕ The window in front is not in a layout")
             return
         }
@@ -476,7 +488,8 @@ final class Actions {
     func indexJump(_ digit: Int) {
         guard let active = layout.activeDisplay(),
               let id = layout.windowID(atDigit: digit, on: active.id),
-              let window = model.window(id), model.verify(id) else {
+              let window = model.window(id), model.verify(id)
+        else {
             hud.flash("✕ No window \(digit) in this layout")
             return
         }
@@ -503,13 +516,12 @@ final class Actions {
 
     func graphGuideRows(_ node: GraphNode) -> [GuideRow] {
         node.guideRows().map { key, label in
-            let icon: NSImage?
-            if label.hasPrefix("→") {
-                icon = nil
+            let icon: NSImage? = if label.hasPrefix("→") {
+                nil
             } else if let browser = Browser.allCases.first(where: { label.hasPrefix("\($0.label) (") }) {
-                icon = self.icon(forAppNamed: browser.appName)
+                self.icon(forAppNamed: browser.appName)
             } else {
-                icon = self.icon(forAppNamed: label)
+                self.icon(forAppNamed: label)
             }
             return GuideRow(key: key, label: label, icon: icon)
         }
@@ -529,12 +541,14 @@ final class Actions {
         if store.breath(at: path) != nil {
             OffTap.run { [weak self] in
                 guard let self else { return }
-                _ = self.store.deleteBreath(at: path)
-                self.hud.flash("◎ Breath \(path) deleted")
+                _ = store.deleteBreath(at: path)
+                hud.flash("◎ Breath \(path) deleted")
             }
             return .done(flash: nil)
         }
-        if store.isBreathPrefix(path) { return .continuing(hint: nil) }
+        if store.isBreathPrefix(path) {
+            return .continuing(hint: nil)
+        }
         return .failed(flash: "✕ no breath at \(path)")
     }
 
@@ -553,7 +567,9 @@ final class Actions {
 
     func bindBreath(_ letters: [String]) -> ChainStep {
         let path = letters.joined()
-        if let refusal = Self.breathPathRefusal(path) { return .failed(flash: refusal) }
+        if let refusal = Self.breathPathRefusal(path) {
+            return .failed(flash: refusal)
+        }
         if let shadowed = store.breathWouldShadow(path) {
             return .failed(flash: "✕ \(path) would shadow breath \(shadowed)")
         }
@@ -591,7 +607,7 @@ final class Actions {
         var windows: [WindowModel.Window] = []
         for name in apps {
             guard let window = bestAliveWindow(
-                bundleID: appIndex.entry(named: name)?.bundleID, appName: name
+                bundleID: appIndex.entry(named: name)?.bundleID, appName: name,
             ) else { return "open \(name) first, then accept" }
             windows.append(window)
         }
@@ -599,22 +615,24 @@ final class Actions {
         Log.info("compose-breath", ["path": path, "apps": apps.count])
         OffTap.run { [weak self] in
             guard let self else { return }
-            for window in windows { self.sessionClaimed.insert(window.id) }
-            self.layout.replace(with: windows[0].id, on: active.id)
-            for window in windows.dropFirst() {
-                guard self.layout.add(window.id, on: active.id) else { return }
+            for window in windows {
+                sessionClaimed.insert(window.id)
             }
-            self.raise(windows[0])
+            layout.replace(with: windows[0].id, on: active.id)
+            for window in windows.dropFirst() {
+                guard layout.add(window.id, on: active.id) else { return }
+            }
+            raise(windows[0])
             onMain(after: .milliseconds(800)) { [weak self] in
-                guard let self, self.store.breath(at: path) == nil else { return }
-                let members = self.currentBreathMembers()
+                guard let self, store.breath(at: path) == nil else { return }
+                let members = currentBreathMembers()
                 guard !members.isEmpty else { return }
-                let orientation = self.layout.orientation(on: active.id)
-                self.store.setBreath(BreathRecord(path: path,
-                                                  orientation: orientation.rawValue,
-                                                  members: members,
-                                                  orientations: self.breathOrientations()))
-                self.hud.flash("◎ Breath \(path) saved with "
+                let orientation = layout.orientation(on: active.id)
+                store.setBreath(BreathRecord(path: path,
+                                             orientation: orientation.rawValue,
+                                             members: members,
+                                             orientations: breathOrientations()))
+                hud.flash("◎ Breath \(path) saved with "
                     + Self.spoken(apps))
             }
         }
@@ -623,20 +641,21 @@ final class Actions {
 
     private func writeBreathOffTap(emptyFlash: String,
                                    record: @escaping ([BreathMember], String) -> BreathRecord?,
-                                   done: @escaping (Int) -> String) {
+                                   done: @escaping (Int) -> String)
+    {
         OffTap.run { [weak self] in
             guard let self else { return }
-            let members = self.currentBreathMembers()
+            let members = currentBreathMembers()
             guard !members.isEmpty else {
-                self.hud.flash(emptyFlash)
+                hud.flash(emptyFlash)
                 return
             }
-            let orientation = self.layout.activeDisplay()
+            let orientation = layout.activeDisplay()
                 .map { self.layout.orientation(on: $0.id) } ?? .horizontal
             guard var built = record(members, orientation.rawValue) else { return }
-            built.orientations = self.breathOrientations()
-            self.store.setBreath(built)
-            self.hud.flash(done(members.count))
+            built.orientations = breathOrientations()
+            store.setBreath(built)
+            hud.flash(done(members.count))
         }
     }
 
@@ -647,7 +666,7 @@ final class Actions {
             return BreathMember(
                 windowID: UInt32(id), bundleID: w.bundleID,
                 appName: w.appName, title: w.title, frame: w.frame,
-                display: layout.display(of: id).flatMap(layout.uuid(of:))
+                display: layout.display(of: id).flatMap(layout.uuid(of:)),
             )
         }
     }
@@ -685,7 +704,9 @@ final class Actions {
             }
         }
 
-        for (_, id) in resolvedPairs { sessionClaimed.insert(id) }
+        for (_, id) in resolvedPairs {
+            sessionClaimed.insert(id)
+        }
         if !resolvedPairs.isEmpty {
             observations?.breathRestored(path: record.path,
                                          apps: record.members.map(\.appName))
@@ -700,9 +721,13 @@ final class Actions {
             })
             let stack = resolvedPairs.reversed().compactMap { model.window($0.id)?.element }
             layout.onMoveLane {
-                for element in stack { AXWindow(element: element)?.raise() }
+                for element in stack {
+                    AXWindow(element: element)?.raise()
+                }
             }
-            if let first = resolvedPairs.first, let w = model.window(first.id) { raise(w) }
+            if let first = resolvedPairs.first, let w = model.window(first.id) {
+                raise(w)
+            }
         }
         store.touchLatestBreath(record.path)
 
@@ -718,24 +743,27 @@ final class Actions {
     }
 
     private func relaunchIntoBreath(_ member: BreathMember, record: BreathRecord,
-                                    raiseOnArrival: Bool) {
+                                    raiseOnArrival: Bool)
+    {
         let path = record.path
         guard let entry = appIndex.entry(named: member.appName) else { return }
         expect(seconds: 15, matches: { [bundleID = member.bundleID, appName = member.appName] window in
             (bundleID != nil && window.bundleID == bundleID) || window.appName == appName
         }, action: { [weak self] window in
             guard let self else { return }
-            self.sessionClaimed.insert(window.id)
-            self.store.rebindBreathMember(path: path, oldID: member.windowID,
-                                          newID: UInt32(window.id), title: window.title)
-            let display = self.layout.home(for: member) ?? self.layout.activeDisplay()?.id
+            sessionClaimed.insert(window.id)
+            store.rebindBreathMember(path: path, oldID: member.windowID,
+                                     newID: UInt32(window.id), title: window.title)
+            let display = layout.home(for: member) ?? layout.activeDisplay()?.id
             if let display {
-                if self.layout.members(on: display).isEmpty {
-                    self.layout.setOrientation(self.orientation(of: record, on: display), on: display)
+                if layout.members(on: display).isEmpty {
+                    layout.setOrientation(orientation(of: record, on: display), on: display)
                 }
-                self.layout.add(window.id, on: display)
+                layout.add(window.id, on: display)
             }
-            if raiseOnArrival { self.raise(window) }
+            if raiseOnArrival {
+                raise(window)
+            }
         })
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
@@ -746,7 +774,9 @@ final class Actions {
         var count = 0
         for (id, _) in parking.snapshot() {
             if let window = model.window(id), window.isAlive {
-                if parking.unpark(window) { count += 1 }
+                if parking.unpark(window) {
+                    count += 1
+                }
             } else {
                 parking.forget(id)
             }
@@ -769,7 +799,8 @@ final class Actions {
 
     private func expect(seconds: TimeInterval,
                         matches: @escaping (WindowModel.Window) -> Bool,
-                        action: @escaping (WindowModel.Window) -> Void) {
+                        action: @escaping (WindowModel.Window) -> Void)
+    {
         intents.expect(.init(matches: { window in
             guard matches(window) else { return false }
             let subrole = AXWindow(element: window.element)?.subrole
@@ -840,7 +871,8 @@ final class Actions {
     }
 
     private func sweepCandidates(on active: Displays.DisplayInfo,
-                                 summoning id: CGWindowID) -> [CGWindowID] {
+                                 summoning id: CGWindowID) -> [CGWindowID]
+    {
         Sweep.windows(
             claimed: sessionClaimed, summoned: id,
             members: layout.allMembers,
@@ -849,7 +881,8 @@ final class Actions {
             among: model.windows.values.map {
                 Sweep.Candidate(id: $0.id, frame: $0.frame,
                                 isAlive: $0.isAlive, isMinimized: $0.isMinimized)
-            })
+            },
+        )
     }
 
     private func raise(_ window: WindowModel.Window) {
@@ -882,7 +915,8 @@ final class Actions {
     private func bestAliveWindow(among candidates: [WindowModel.Window]) -> WindowModel.Window? {
         guard let anyone = candidates.first else { return nil }
         if let best = model.bestWindow(pid: anyone.pid),
-           candidates.contains(where: { $0.id == best.id }) {
+           candidates.contains(where: { $0.id == best.id })
+        {
             return best
         }
         return WindowModel.mostCurrent(candidates)
@@ -891,12 +925,14 @@ final class Actions {
     private func aliveCandidates(bundleID: String?, appName: String) -> [WindowModel.Window] {
         if let bundleID {
             let byBundle = model.aliveWindows(bundleID: bundleID)
-            if !byBundle.isEmpty { return byBundle }
+            if !byBundle.isEmpty {
+                return byBundle
+            }
         }
         return model.aliveWindows(appNamed: appName)
     }
 
-    // aliveWindows order is Swift dictionary order, reseeded per process: break ties with mostCurrent, not first.
+    /// aliveWindows order is Swift dictionary order, reseeded per process: break ties with mostCurrent, not first.
     private func bestTitleMatch(_ target: String, in candidates: [WindowModel.Window]) -> WindowModel.Window? {
         guard !candidates.isEmpty else { return nil }
         let scored = candidates.map { ($0, Fuzzy.titleAffinity(of: $0.title, against: target)) }

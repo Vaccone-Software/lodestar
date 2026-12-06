@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ReadabilityTests: XCTestCase {
     override func setUp() {
@@ -65,15 +65,15 @@ final class ReadabilityTests: XCTestCase {
         XCTAssertEqual(color(panel, at: 1), BarTheme.ink)
     }
 
-    func testNoInversionWhileAGhostStands() {
+    func testNoInversionWhileAGhostStands() throws {
         let panel = DraftPanel()
         defer { panel.hide() }
         var buffer = Draft.Buffer(text: "ab", cursor: 0)
         buffer.showGhost("more")
         panel.show(DraftView(buffer: buffer, mode: .normal, editor: .normal, speech: nil,
                              destination: nil, replacing: false))
-        let storage = panel.textView.textStorage!
-        for i in 0..<storage.length {
+        let storage = try XCTUnwrap(panel.textView.textStorage)
+        for i in 0 ..< storage.length {
             XCTAssertNotEqual(color(panel, at: i), DraftPanel.ground,
                               "the ghost shifts every position after the cursor, so nothing is inverted")
         }
@@ -117,7 +117,7 @@ final class ReadabilityTests: XCTestCase {
         }
         XCTAssertEqual(Clipboard.age(of: aged(10), now: base), "just now")
         XCTAssertEqual(Clipboard.age(of: aged(90), now: base), "1m ago")
-        XCTAssertEqual(Clipboard.age(of: aged(90_000), now: base), "1d ago")
+        XCTAssertEqual(Clipboard.age(of: aged(90000), now: base), "1d ago")
         XCTAssertTrue(Clipboard.age(of: aged(5000), now: base).hasSuffix(" ago"))
     }
 }

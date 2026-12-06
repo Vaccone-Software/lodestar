@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SafariProfilesTests: XCTestCase {
     func testMenuIdentifiersNameTheProfiles() {

@@ -11,12 +11,26 @@ public struct AXWindow {
         self.id = id
     }
 
-    public var title: String? { AX.string(element, kAXTitleAttribute) }
-    public var subrole: String? { AX.string(element, kAXSubroleAttribute) }
-    public var isMinimized: Bool { AX.bool(element, kAXMinimizedAttribute) ?? false }
+    public var title: String? {
+        AX.string(element, kAXTitleAttribute)
+    }
 
-    public var position: CGPoint? { AX.point(element, kAXPositionAttribute) }
-    public var size: CGSize? { AX.size(element, kAXSizeAttribute) }
+    public var subrole: String? {
+        AX.string(element, kAXSubroleAttribute)
+    }
+
+    public var isMinimized: Bool {
+        AX.bool(element, kAXMinimizedAttribute) ?? false
+    }
+
+    public var position: CGPoint? {
+        AX.point(element, kAXPositionAttribute)
+    }
+
+    public var size: CGSize? {
+        AX.size(element, kAXSizeAttribute)
+    }
+
     public var frame: CGRect? {
         guard let position, let size else { return nil }
         return CGRect(origin: position, size: size)
@@ -27,7 +41,7 @@ public struct AXWindow {
         withoutMoveAnimation { AX.set(element, kAXPositionAttribute, to: point) }
     }
 
-    // macOS clamps a size to the display the window is on now, so a cross-display move sets size, position, size.
+    /// macOS clamps a size to the display the window is on now, so a cross-display move sets size, position, size.
     @discardableResult
     public func setFrame(_ frame: CGRect) -> Bool {
         withoutMoveAnimation {
@@ -38,7 +52,7 @@ public struct AXWindow {
         }
     }
 
-    // With AXEnhancedUserInterface on (VoiceOver and similar), macOS animates AX moves; drop it for the move.
+    /// With AXEnhancedUserInterface on (VoiceOver and similar), macOS animates AX moves; drop it for the move.
     private func withoutMoveAnimation(_ mutate: () -> Bool) -> Bool {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return mutate() }

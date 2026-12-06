@@ -12,7 +12,9 @@ public enum Draft {
     public enum EditingStyle: String, CaseIterable, Equatable, Sendable {
         case standard, vim
 
-        public var label: String { self == .vim ? "Vim" : "Standard" }
+        public var label: String {
+            self == .vim ? "Vim" : "Standard"
+        }
     }
 
     public enum Grain: Equatable, Sendable {
@@ -33,13 +35,21 @@ public enum Draft {
             self.cursor = min(max(cursor ?? characters.count, 0), characters.count)
         }
 
-        public var text: String { String(characters) }
-        public var isEmpty: Bool { characters.isEmpty }
-        public var count: Int { characters.count }
+        public var text: String {
+            String(characters)
+        }
+
+        public var isEmpty: Bool {
+            characters.isEmpty
+        }
+
+        public var count: Int {
+            characters.count
+        }
 
         public var selection: Range<Int>? {
             guard let anchor, anchor != cursor else { return nil }
-            return min(anchor, cursor)..<max(anchor, cursor)
+            return min(anchor, cursor) ..< max(anchor, cursor)
         }
 
         @discardableResult
@@ -74,7 +84,9 @@ public enum Draft {
             ghost = volatile.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        public mutating func clearGhost() { ghost = "" }
+        public mutating func clearGhost() {
+            ghost = ""
+        }
 
         public mutating func newline() {
             deleteSelection()
@@ -85,7 +97,11 @@ public enum Draft {
 
         public mutating func backspace() {
             guard !deleteSelection() else { return }
-            if lastGrain == .spoken { deleteSpokenWord() } else { deleteBackward() }
+            if lastGrain == .spoken {
+                deleteSpokenWord()
+            } else {
+                deleteBackward()
+            }
         }
 
         public mutating func deleteSpokenWord() {
@@ -105,9 +121,13 @@ public enum Draft {
         public mutating func deleteWordBackward() {
             guard !deleteSelection(), cursor > 0 else { return }
             var start = cursor
-            while start > 0, characters[start - 1].isWhitespace { start -= 1 }
-            while start > 0, !characters[start - 1].isWhitespace { start -= 1 }
-            characters.removeSubrange(start..<cursor)
+            while start > 0, characters[start - 1].isWhitespace {
+                start -= 1
+            }
+            while start > 0, !characters[start - 1].isWhitespace {
+                start -= 1
+            }
+            characters.removeSubrange(start ..< cursor)
             cursor = start
         }
 
@@ -120,7 +140,7 @@ public enum Draft {
             guard !deleteSelection() else { return }
             let end = lineEnd(from: cursor)
             guard end > cursor else { return }
-            characters.removeSubrange(cursor..<end)
+            characters.removeSubrange(cursor ..< end)
             lastGrain = .typed
         }
 
@@ -128,7 +148,7 @@ public enum Draft {
             guard !deleteSelection() else { return }
             let start = lineStart(from: cursor)
             guard start < cursor else { return }
-            characters.removeSubrange(start..<cursor)
+            characters.removeSubrange(start ..< cursor)
             cursor = start
         }
 
@@ -142,21 +162,27 @@ public enum Draft {
         }
 
         private mutating func collapse(toEnd: Bool) {
-            if let range = selection { cursor = toEnd ? range.upperBound : range.lowerBound }
+            if let range = selection {
+                cursor = toEnd ? range.upperBound : range.lowerBound
+            }
             anchor = nil
         }
 
         public mutating func moveLeft() {
             let selected = selection != nil
             collapse(toEnd: false)
-            if !selected { cursor = max(0, cursor - 1) }
+            if !selected {
+                cursor = max(0, cursor - 1)
+            }
             lastGrain = nil
         }
 
         public mutating func moveRight() {
             let selected = selection != nil
             collapse(toEnd: true)
-            if !selected { cursor = min(characters.count, cursor + 1) }
+            if !selected {
+                cursor = min(characters.count, cursor + 1)
+            }
             lastGrain = nil
         }
 
@@ -172,14 +198,23 @@ public enum Draft {
             lastGrain = nil
         }
 
-        public mutating func moveStart() { cursor = 0; anchor = nil; lastGrain = nil }
-        public mutating func moveEnd() { cursor = characters.count; anchor = nil; lastGrain = nil }
+        public mutating func moveStart() {
+            cursor = 0; anchor = nil; lastGrain = nil
+        }
+
+        public mutating func moveEnd() {
+            cursor = characters.count; anchor = nil; lastGrain = nil
+        }
 
         public mutating func moveWordLeft() {
             collapse(toEnd: false)
             var i = cursor
-            while i > 0, characters[i - 1].isWhitespace { i -= 1 }
-            while i > 0, !characters[i - 1].isWhitespace { i -= 1 }
+            while i > 0, characters[i - 1].isWhitespace {
+                i -= 1
+            }
+            while i > 0, !characters[i - 1].isWhitespace {
+                i -= 1
+            }
             cursor = i
             anchor = nil
             lastGrain = nil
@@ -188,8 +223,12 @@ public enum Draft {
         public mutating func moveWordRight() {
             collapse(toEnd: true)
             var i = cursor
-            while i < characters.count, characters[i].isWhitespace { i += 1 }
-            while i < characters.count, !characters[i].isWhitespace { i += 1 }
+            while i < characters.count, characters[i].isWhitespace {
+                i += 1
+            }
+            while i < characters.count, !characters[i].isWhitespace {
+                i += 1
+            }
             cursor = i
             anchor = nil
             lastGrain = nil
@@ -222,7 +261,9 @@ public enum Draft {
         public mutating func moveVisualUp(_ lines: Lines?) {
             collapse(toEnd: false)
             guard let lines, let line = lines.bounds(self, cursor) else { moveUp(); return }
-            if line.lowerBound == 0 { cursor = 0; anchor = nil; lastGrain = nil; return }
+            if line.lowerBound == 0 {
+                cursor = 0; anchor = nil; lastGrain = nil; return
+            }
             guard let landed = lines.move(self, cursor, false) else { moveUp(); return }
             cursor = max(0, min(landed, characters.count))
             anchor = nil
@@ -232,7 +273,9 @@ public enum Draft {
         public mutating func moveVisualDown(_ lines: Lines?) {
             collapse(toEnd: true)
             guard let lines, let line = lines.bounds(self, cursor) else { moveDown(); return }
-            if line.upperBound >= characters.count { cursor = characters.count; anchor = nil; lastGrain = nil; return }
+            if line.upperBound >= characters.count {
+                cursor = characters.count; anchor = nil; lastGrain = nil; return
+            }
             guard let landed = lines.move(self, cursor, true) else { moveDown(); return }
             cursor = max(0, min(landed, characters.count))
             anchor = nil
@@ -258,11 +301,12 @@ public enum Draft {
             guard let lines, let line = lines.bounds(self, cursor) else { deleteToLineStart(); return }
             var start = max(line.lowerBound, lineStart(from: cursor))
             if start == cursor, cursor > lineStart(from: cursor),
-               let before = lines.bounds(self, cursor - 1) {
+               let before = lines.bounds(self, cursor - 1)
+            {
                 start = max(before.lowerBound, lineStart(from: cursor))
             }
             guard start < cursor else { return }
-            characters.removeSubrange(start..<cursor)
+            characters.removeSubrange(start ..< cursor)
             cursor = start
         }
 
@@ -289,23 +333,29 @@ public enum Draft {
 
         public func lineStart(from index: Int) -> Int {
             var i = min(index, characters.count)
-            while i > 0, characters[i - 1] != "\n" { i -= 1 }
+            while i > 0, characters[i - 1] != "\n" {
+                i -= 1
+            }
             return i
         }
 
         public func lineEnd(from index: Int) -> Int {
             var i = min(index, characters.count)
-            while i < characters.count, characters[i] != "\n" { i += 1 }
+            while i < characters.count, characters[i] != "\n" {
+                i += 1
+            }
             return i
         }
 
-        public var display: String { text + ghost }
+        public var display: String {
+            text + ghost
+        }
 
         public mutating func replace(_ range: Range<Int>, with text: String) {
             let lower = max(0, min(range.lowerBound, characters.count))
             let upper = max(lower, min(range.upperBound, characters.count))
             let incoming = Array(text)
-            characters.replaceSubrange(lower..<upper, with: incoming)
+            characters.replaceSubrange(lower ..< upper, with: incoming)
             cursor = lower + incoming.count
             anchor = nil
             lastGrain = .typed
@@ -327,7 +377,7 @@ public enum Draft {
         public func slice(_ range: Range<Int>) -> String {
             let lower = max(0, min(range.lowerBound, characters.count))
             let upper = max(lower, min(range.upperBound, characters.count))
-            return String(characters[lower..<upper])
+            return String(characters[lower ..< upper])
         }
     }
 
@@ -336,7 +386,8 @@ public enum Draft {
         public var bounds: (Buffer, Int) -> Range<Int>?
 
         public init(move: @escaping (Buffer, Int, Bool) -> Int?,
-                    bounds: @escaping (Buffer, Int) -> Range<Int>?) {
+                    bounds: @escaping (Buffer, Int) -> Range<Int>?)
+        {
             self.move = move
             self.bounds = bounds
         }
@@ -350,19 +401,29 @@ public enum Draft {
     }
 
     public static func separator<C: BidirectionalCollection>(after existing: C, before incoming: String) -> String
-    where C.Element == Character {
+        where C.Element == Character
+    {
         guard let last = existing.last, let first = incoming.first else { return "" }
-        if last.isWhitespace || last.isNewline { return "" }
-        if attaching.contains(first) { return "" }
-        if last == "(" || last == "[" || last == "{" || last == "“" || last == "‘" { return "" }
-        if (last == "\"" || last == "'") && opens(last, in: existing) { return "" }
+        if last.isWhitespace || last.isNewline {
+            return ""
+        }
+        if attaching.contains(first) {
+            return ""
+        }
+        if last == "(" || last == "[" || last == "{" || last == "“" || last == "‘" {
+            return ""
+        }
+        if last == "\"" || last == "'", opens(last, in: existing) {
+            return ""
+        }
         return " "
     }
 
     private static let attaching: Set<Character> = [".", ",", ";", ":", "!", "?", ")", "]", "}", "”", "’", "…", "%"]
 
     private static func opens<C: BidirectionalCollection>(_ quote: Character, in existing: C) -> Bool
-    where C.Element == Character {
+        where C.Element == Character
+    {
         var count = 0
         var i = existing.index(before: existing.endIndex)
         while i > existing.startIndex {
@@ -370,7 +431,9 @@ public enum Draft {
             guard existing[i] == quote else { continue }
             if quote == "'" {
                 let after = existing[existing.index(after: i)]
-                if after.isLetter, i > existing.startIndex, existing[existing.index(before: i)].isLetter { continue }
+                if after.isLetter, i > existing.startIndex, existing[existing.index(before: i)].isLetter {
+                    continue
+                }
             }
             count += 1
         }
@@ -379,23 +442,38 @@ public enum Draft {
 
     public static func cased<C: BidirectionalCollection>(_ incoming: String, after existing: C,
                                                          isOrdinary: ((String) -> Bool)? = nil) -> String
-    where C.Element == Character {
+        where C.Element == Character
+    {
         guard let first = incoming.first, first.isUppercase else { return incoming }
         var i = existing.endIndex
         var last: Character?
         while i > existing.startIndex {
             i = existing.index(before: i)
-            if !existing[i].isWhitespace { last = existing[i]; break }
-            if existing[i].isNewline { return incoming }
+            if !existing[i].isWhitespace {
+                last = existing[i]; break
+            }
+            if existing[i].isNewline {
+                return incoming
+            }
         }
         guard let last else { return incoming }
-        if ".!?".contains(last) { return incoming }
+        if ".!?".contains(last) {
+            return incoming
+        }
         let word = incoming.prefix { $0.isLetter || $0.isNumber || $0 == "'" || $0 == "’" }
-        if word.count == 1 { return incoming }
-        if word.dropFirst().contains(where: { $0.isUppercase }) { return incoming }
+        if word.count == 1 {
+            return incoming
+        }
+        if word.dropFirst().contains(where: \.isUppercase) {
+            return incoming
+        }
         let lower = word.lowercased()
-        if lower.hasPrefix("i'") || lower.hasPrefix("i’") { return incoming }
-        if let isOrdinary, !isOrdinary(lower) { return incoming }
+        if lower.hasPrefix("i'") || lower.hasPrefix("i’") {
+            return incoming
+        }
+        if let isOrdinary, !isOrdinary(lower) {
+            return incoming
+        }
         return first.lowercased() + incoming.dropFirst()
     }
 
@@ -406,7 +484,8 @@ public enum Draft {
     }
 
     public static func ending(hasDestination: Bool, destinationIsOrigin: Bool,
-                              pulledFromOrigin: Bool) -> Ending {
+                              pulledFromOrigin: Bool) -> Ending
+    {
         guard hasDestination else { return .clipboard }
         return destinationIsOrigin && pulledFromOrigin ? .replace : .paste
     }
@@ -422,7 +501,9 @@ public enum Draft {
         if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .unchanged : .empty
         }
-        if current == original { return .unchanged }
+        if current == original {
+            return .unchanged
+        }
         return commit ? .saved : .kept
     }
 }

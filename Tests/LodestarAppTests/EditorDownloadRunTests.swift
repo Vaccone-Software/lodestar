@@ -1,22 +1,26 @@
 import CryptoKit
 import Darwin
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicDownloads
 import StoicHTTP
 import StoicStore
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class HeldMain: @unchecked Sendable {
     // stoic:allow(unchecked-sendable): a lock guards the queue
     private let lock = NSLock()
     private var blocks: [@Sendable () -> Void] = []
 
-    var count: Int { lock.withLock { blocks.count } }
+    var count: Int {
+        lock.withLock { blocks.count }
+    }
 
-    func hold(_ block: @escaping @Sendable () -> Void) { lock.withLock { blocks.append(block) } }
+    func hold(_ block: @escaping @Sendable () -> Void) {
+        lock.withLock { blocks.append(block) }
+    }
 
     @MainActor func release(_ count: Int? = nil) {
         let run: [@Sendable () -> Void] = lock.withLock {
@@ -24,7 +28,9 @@ final class HeldMain: @unchecked Sendable {
             defer { blocks.removeFirst(take) }
             return Array(blocks.prefix(take))
         }
-        for block in run { block() }
+        for block in run {
+            block()
+        }
     }
 }
 
@@ -32,15 +38,21 @@ final class HeldMain: @unchecked Sendable {
 final class EditorDownloadRunTests: XCTestCase {
     private var root: URL!
     private var events = RecordingInstrumentation()
-    private let weights = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-    private let otherWeights = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 17) })
+    private let weights = Data((0 ..< 300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    private let otherWeights = Data((0 ..< 200_000).map { UInt8(truncatingIfNeeded: $0 &* 17) })
     private let config = Data(#"{"model_type":"test"}"#.utf8)
 
     private func route(_ repo: String, _ revision: String, _ file: String) -> HTTPRequest {
         .get(URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file)")!)
     }
-    private var weightsRoute: HTTPRequest { route("test/tiny-model", "abc123", "model.safetensors") }
-    private var otherWeightsRoute: HTTPRequest { route("test/other-model", "def456", "model.safetensors") }
+
+    private var weightsRoute: HTTPRequest {
+        route("test/tiny-model", "abc123", "model.safetensors")
+    }
+
+    private var otherWeightsRoute: HTTPRequest {
+        route("test/other-model", "def456", "model.safetensors")
+    }
 
     private func manifest(_ repo: String, _ revision: String, _ body: Data) -> EditorManifest {
         EditorManifest(repo: repo, revision: revision, files: [
@@ -49,12 +61,26 @@ final class EditorDownloadRunTests: XCTestCase {
                   sha256: SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()),
         ])
     }
-    private var tiny: EditorManifest { manifest("test/tiny-model", "abc123", weights) }
-    private var other: EditorManifest { manifest("test/other-model", "def456", otherWeights) }
 
-    private var finalFolder: URL { root.appendingPathComponent("tiny-model", isDirectory: true) }
-    private var staging: URL { root.appendingPathComponent(".tiny-model.partial", isDirectory: true) }
-    private var otherFolder: URL { root.appendingPathComponent("other-model", isDirectory: true) }
+    private var tiny: EditorManifest {
+        manifest("test/tiny-model", "abc123", weights)
+    }
+
+    private var other: EditorManifest {
+        manifest("test/other-model", "def456", otherWeights)
+    }
+
+    private var finalFolder: URL {
+        root.appendingPathComponent("tiny-model", isDirectory: true)
+    }
+
+    private var staging: URL {
+        root.appendingPathComponent(".tiny-model.partial", isDirectory: true)
+    }
+
+    private var otherFolder: URL {
+        root.appendingPathComponent("other-model", isDirectory: true)
+    }
 
     private let standard = ModelID.editor(.standard)
     private let full = ModelID.editor(.full)
@@ -67,12 +93,21 @@ final class EditorDownloadRunTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private var weightsResource: ScriptedTransport.Resource { .init([UInt8](weights), etag: "\"w1\"") }
-    private var otherResource: ScriptedTransport.Resource { .init([UInt8](otherWeights), etag: "\"o1\"") }
-    private var slow: ScriptedTransport.Step { .serving(weightsResource, chunkSize: 10_000, chunkDelay: .seconds(1)) }
+    private var weightsResource: ScriptedTransport.Resource {
+        .init([UInt8](weights), etag: "\"w1\"")
+    }
+
+    private var otherResource: ScriptedTransport.Resource {
+        .init([UInt8](otherWeights), etag: "\"o1\"")
+    }
+
+    private var slow: ScriptedTransport.Step {
+        .serving(weightsResource, chunkSize: 10000, chunkDelay: .seconds(1))
+    }
 
     private func transport(weights steps: [ScriptedTransport.Step]? = nil,
-                           other otherSteps: [ScriptedTransport.Step]? = nil) -> ScriptedTransport {
+                           other otherSteps: [ScriptedTransport.Step]? = nil) -> ScriptedTransport
+    {
         let transport = ScriptedTransport()
         let configResource = ScriptedTransport.Resource([UInt8](config), etag: "\"c1\"")
         transport.on(route("test/tiny-model", "abc123", "config.json"), respond: [.serving(configResource)])
@@ -83,13 +118,14 @@ final class EditorDownloadRunTests: XCTestCase {
     }
 
     private func download(_ transport: ScriptedTransport, grace: Duration = .seconds(3600),
-                          held: HeldMain? = nil) -> EditorDownload {
-        let (tiny, other) = (self.tiny, self.other)
+                          held: HeldMain? = nil) -> EditorDownload
+    {
+        let (tiny, other) = (self.tiny, other)
         let manifests: (ModelID) -> EditorManifest? = { id in
             switch id {
-            case .editor(.standard), .ear("parakeet-v2"), .cleanup(.gemma): return tiny
-            case .editor(.full): return other
-            default: return nil
+            case .editor(.standard), .ear("parakeet-v2"), .cleanup(.gemma): tiny
+            case .editor(.full): other
+            default: nil
             }
         }
         if let held {
@@ -106,31 +142,43 @@ final class EditorDownloadRunTests: XCTestCase {
     }
 
     private func drive(_ clock: TestClock, step: Duration = .seconds(1), until done: () -> Bool,
-                       file: StaticString = #filePath, line: UInt = #line) async {
+                       file: StaticString = #filePath, line: UInt = #line) async
+    {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         while !done(), ContinuousClock.now < limit {
-            if clock.sleeperCount > 0 { await clock.advance(by: step) }
+            if clock.sleeperCount > 0 {
+                await clock.advance(by: step)
+            }
             await Task.yield()
         }
         XCTAssertTrue(done(), "stuck", file: file, line: line)
     }
 
     private func settle(_ clock: TestClock, _ download: EditorDownload, held: HeldMain? = nil,
-                        until done: (EditorDownload.State) -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+                        until done: (EditorDownload.State) -> Bool, file: StaticString = #filePath, line: UInt = #line) async
+    {
         await drive(clock, until: { held?.release(); return done(download.state) }, file: file, line: line)
     }
 
-    private func yields(_ count: Int = 100) async { for _ in 0..<count { await Task.yield() } }
+    private func yields(_ count: Int = 100) async {
+        for _ in 0 ..< count {
+            await Task.yield()
+        }
+    }
 
     private func waitForRetries(_ count: Int, _ clock: TestClock) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
-        while events.events(named: "download.retry").count < count, ContinuousClock.now < limit { await Task.yield() }
+        while events.events(named: "download.retry").count < count, ContinuousClock.now < limit {
+            await Task.yield()
+        }
         await clock.waitForSleepers()
     }
 
     private func gone(_ url: URL) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
-        while FileManager.default.fileExists(atPath: url.path), ContinuousClock.now < limit { await Task.yield() }
+        while FileManager.default.fileExists(atPath: url.path), ContinuousClock.now < limit {
+            await Task.yield()
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) is gone")
     }
 
@@ -138,12 +186,24 @@ final class EditorDownloadRunTests: XCTestCase {
         .downloading(done: done, total: (manifest ?? tiny).total)
     }
 
-    private func isFailed(_ state: EditorDownload.State) -> Bool { if case .failed = state { return true } else { return false } }
+    private func isFailed(_ state: EditorDownload.State) -> Bool {
+        if case .failed = state {
+            true
+        } else {
+            false
+        }
+    }
 
     private final class Seen {
         var log: [String] = []
-        var states: [String] { log.filter { $0.hasPrefix("state ") } }
-        var finished: [String] { log.filter { $0.hasPrefix("finished ") } }
+        var states: [String] {
+            log.filter { $0.hasPrefix("state ") }
+        }
+
+        var finished: [String] {
+            log.filter { $0.hasPrefix("finished ") }
+        }
+
         init(_ download: EditorDownload) {
             download.changed = { [unowned self, unowned download] in log.append("state \(download.state)") }
             download.finished = { [unowned self] in log.append("finished \($0)") }
@@ -189,7 +249,8 @@ final class EditorDownloadRunTests: XCTestCase {
         try await run { clock in
             for (id, expected) in [(ModelID.editor(.standard), "finished standard"),
                                    (.ear("parakeet-v2"), "finishedEar parakeet-v2"),
-                                   (.cleanup(.gemma), "finishedCleanup gemma")] {
+                                   (.cleanup(.gemma), "finishedCleanup gemma")]
+            {
                 try? FileManager.default.removeItem(at: root)
                 let download = download(transport())
                 let seen = Seen(download)
@@ -208,7 +269,11 @@ final class EditorDownloadRunTests: XCTestCase {
             let download = download(transport)
             let seen = Seen(download)
             download.fetch(standard)
-            await drive(clock) { if case .downloading(let done, _) = download.state { return done >= 30_000 }; return false }
+            await drive(clock) {
+                if case let .downloading(done, _) = download.state {
+                    return done >= 30000
+                }; return false
+            }
             let (state, logged) = (download.state, seen.log.count)
             download.fetch(standard)
             XCTAssertEqual(download.state, state, "not back to nothing fetched")
@@ -241,7 +306,11 @@ final class EditorDownloadRunTests: XCTestCase {
             let download = download(transport)
             let seen = Seen(download)
             download.fetch(standard)
-            await drive(clock) { if case .downloading(let done, _) = download.state { return done >= 30_000 }; return false }
+            await drive(clock) {
+                if case let .downloading(done, _) = download.state {
+                    return done >= 30000
+                }; return false
+            }
             download.fetch(full)
             XCTAssertEqual(download.state, downloading(of: other), "the second, from nothing")
             XCTAssertEqual(download.model, full)
@@ -270,7 +339,11 @@ final class EditorDownloadRunTests: XCTestCase {
             let download = download(transport)
             let seen = Seen(download)
             download.fetch(standard)
-            await drive(clock) { if case .downloading(let done, _) = download.state { return done >= 30_000 }; return false }
+            await drive(clock) {
+                if case let .downloading(done, _) = download.state {
+                    return done >= 30000
+                }; return false
+            }
             download.fetch(.editor(.minimal))
             XCTAssertEqual(download.state, .idle)
             XCTAssertNil(download.model)
@@ -278,7 +351,11 @@ final class EditorDownloadRunTests: XCTestCase {
             XCTAssertEqual(seen.states.last, "state idle")
             await gone(staging)
             let logged = seen.log.count
-            for _ in 0..<20 { if clock.sleeperCount > 0 { await clock.advance(by: .seconds(1)) }; await Task.yield() }
+            for _ in 0 ..< 20 {
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: .seconds(1))
+                }; await Task.yield()
+            }
             XCTAssertEqual(seen.log.count, logged, "and nothing after")
             XCTAssertEqual(transport.requests(to: weightsRoute).count, 1)
         }
@@ -290,7 +367,11 @@ final class EditorDownloadRunTests: XCTestCase {
             let download = download(transport)
             let seen = Seen(download)
             download.fetch(standard)
-            await drive(clock) { if case .downloading(let done, _) = download.state { return done >= 30_000 }; return false }
+            await drive(clock) {
+                if case let .downloading(done, _) = download.state {
+                    return done >= 30000
+                }; return false
+            }
             download.cancel()
             XCTAssertEqual(download.state, .idle)
             XCTAssertNil(download.model)
@@ -300,7 +381,11 @@ final class EditorDownloadRunTests: XCTestCase {
             XCTAssertEqual(seen.states.filter { $0 == "state idle" }.count, 1)
             await gone(staging)
             let logged = seen.log.count
-            for _ in 0..<40 { if clock.sleeperCount > 0 { await clock.advance(by: .seconds(1)) }; await Task.yield() }
+            for _ in 0 ..< 40 {
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: .seconds(1))
+                }; await Task.yield()
+            }
             XCTAssertEqual(seen.log.count, logged, "the run said nothing after the cancel")
             XCTAssertTrue(seen.finished.isEmpty)
             XCTAssertEqual(transport.requests(to: weightsRoute).count, 1, "and did not start again")
@@ -349,7 +434,11 @@ final class EditorDownloadRunTests: XCTestCase {
             download.fetch(standard)
             download.cancel(keepingPartial: true)
             await yields()
-            for _ in 0..<10 { if clock.sleeperCount > 0 { await clock.advance(by: .seconds(1)) }; await Task.yield() }
+            for _ in 0 ..< 10 {
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: .seconds(1))
+                }; await Task.yield()
+            }
             XCTAssertEqual(transport.requestCount, 0)
             XCTAssertEqual(seen.states, ["state \(downloading())", "state idle"])
             XCTAssertTrue(seen.finished.isEmpty)
@@ -397,7 +486,11 @@ final class EditorDownloadRunTests: XCTestCase {
             XCTAssertEqual(download.state, .idle, "what was on its way did not move it")
             XCTAssertNil(download.status)
             XCTAssertEqual(seen.log.count, logged)
-            for _ in 0..<20 { if clock.sleeperCount > 0 { await clock.advance(by: .seconds(1)) }; await Task.yield() }
+            for _ in 0 ..< 20 {
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: .seconds(1))
+                }; await Task.yield()
+            }
             held.release()
             XCTAssertEqual(download.state, .idle)
             XCTAssertEqual(seen.log.count, logged)
@@ -463,7 +556,9 @@ final class EditorDownloadRunTests: XCTestCase {
             XCTAssertEqual(download.state, downloading(), "asked again")
             let logged = seen.log.count
             let limit = ContinuousClock.now.advanced(by: .seconds(30))
-            while held.count <= stale, ContinuousClock.now < limit { await Task.yield() }
+            while held.count <= stale, ContinuousClock.now < limit {
+                await Task.yield()
+            }
             held.release(stale)
             XCTAssertEqual(download.state, downloading(), "what the first run had said was dropped")
             XCTAssertEqual(seen.log.count, logged)
@@ -483,7 +578,11 @@ final class EditorDownloadRunTests: XCTestCase {
             await yields()
             download.cancel(keepingPartial: true)
             let logged = seen.log.count
-            for _ in 0..<10 { if clock.sleeperCount > 0 { await clock.advance(by: .seconds(1)) }; await Task.yield() }
+            for _ in 0 ..< 10 {
+                if clock.sleeperCount > 0 {
+                    await clock.advance(by: .seconds(1))
+                }; await Task.yield()
+            }
             XCTAssertEqual(download.state, .idle)
             XCTAssertNil(download.status)
             XCTAssertEqual(seen.log.count, logged)

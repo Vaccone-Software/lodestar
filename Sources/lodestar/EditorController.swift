@@ -13,7 +13,9 @@ protocol EditorLens: AnyObject {
 }
 
 extension EditorLens {
-    var lensCanvas: CGRect? { nil }
+    var lensCanvas: CGRect? {
+        nil
+    }
 }
 
 final class EditorController: EditorLens {
@@ -66,12 +68,18 @@ final class EditorController: EditorLens {
     private var inFlight: Set<String> = []
     private var queue: [String] = []
     private var working = false
-    var asking: Bool { working }
+    var asking: Bool {
+        working
+    }
+
     private var lastGeometry = Date.distantPast
     private var geometryGeneration = 0
     private var ledger = EditorMarkLedger()
     private var shelf = EditorMarkShelf()
-    var parkedFields: Int { shelf.count }
+    var parkedFields: Int {
+        shelf.count
+    }
+
     private var lastRead = Date.distantPast
     private var editedSinceRead = false
     private var settles = 0
@@ -79,7 +87,7 @@ final class EditorController: EditorLens {
     private var unanswered = 0
     private var toldSilent = false
 
-    static let maxLength = 20_000
+    static let maxLength = 20000
     static let pause: TimeInterval = 0.6
     static let beat: TimeInterval = 1.0
     // Chromium rebuilds AX elements behind the same text; a field silent for less than this is the same field.
@@ -92,12 +100,13 @@ final class EditorController: EditorLens {
          drawing: EditorMarksDrawing = EditorMarks(), hover: EditorHover? = EditorHover(),
          clock: Clock = .live, polls: Bool = true,
          modelReady: @escaping (EditorEngine) -> Bool = EditorModels.isReady,
-         memoryLevel: @escaping () -> MemoryLevel = { .current }) {
+         memoryLevel: @escaping () -> MemoryLevel = { .current })
+    {
         self.memoryLevel = memoryLevel
         self.source = source
-        self.watch = EditorWatch(queue: queue)
+        watch = EditorWatch(queue: queue)
         self.modelReady = modelReady
-        self.axQueue = queue
+        axQueue = queue
         self.proofreader = proofreader
         self.drawing = drawing
         self.hover = hover
@@ -111,8 +120,8 @@ final class EditorController: EditorLens {
         Task { [settings, proofreader] in
             for await setting in settings {
                 switch setting {
-                case .language(let language): await proofreader.setLanguage(language)
-                case .engine(let engine): await proofreader.setEngine(engine)
+                case let .language(language): await proofreader.setLanguage(language)
+                case let .engine(engine): await proofreader.setEngine(engine)
                 }
             }
         }
@@ -134,13 +143,14 @@ final class EditorController: EditorLens {
     }
 
     func apply(enabled: Bool, engine: EditorEngine, language: String, vocabulary: [String],
-               skipApps: Set<String>) {
+               skipApps: Set<String>)
+    {
         if language != self.language || !languageSent {
             languageSent = true
             tell(.language(language))
         }
         self.language = language
-        let session = self.session
+        let session = session
         let guards = EditorGuards(vocabulary: Set(vocabulary))
         axQueue.async {
             session.language = language
@@ -182,7 +192,9 @@ final class EditorController: EditorLens {
     }
 
     private func stop() {
-        if let summary = readCost.flush() { logReadCost(summary) }
+        if let summary = readCost.flush() {
+            logReadCost(summary)
+        }
         timer?.cancel()
         timer = nil
         pauseWork?.cancel()
@@ -195,13 +207,13 @@ final class EditorController: EditorLens {
         queue = []
         inFlight = []
         hover?.stop()
-        let proofreader = self.proofreader
+        let proofreader = proofreader
         Task { await proofreader.release(reason: "editor off") }
         Log.info("editor", ["enabled": false])
     }
 
     func memoryPressure() {
-        let proofreader = self.proofreader
+        let proofreader = proofreader
         proofreader.memoryHold.pressed(at: clock.now())
         Task { await proofreader.release(reason: "memory pressure") }
     }
@@ -212,7 +224,10 @@ final class EditorController: EditorLens {
 
     func noticed(_ name: String) {
         if field == nil, !readQueued,
-           name == kAXValueChangedNotification || name == kAXSelectedTextChangedNotification { return }
+           name == kAXValueChangedNotification || name == kAXSelectedTextChangedNotification
+        {
+            return
+        }
         poll()
     }
 
@@ -229,11 +244,13 @@ final class EditorController: EditorLens {
         }
         let front = frontmostApp()
         if let front, Self.neverReads(bundleID: front.bundleID, name: front.name, skipApps: skipApps) {
-            if field != nil { clearField() }
+            if field != nil {
+                clearField()
+            }
             return
         }
         readQueued = true
-        let source = self.source
+        let source = source
         let frontmost = front?.pid, frontName = front?.name
         axQueue.async { [weak self] in
             let started = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
@@ -256,7 +273,9 @@ final class EditorController: EditorLens {
 
     private func noteReadCost(_ ms: Double, read: EditorField?, frontName: String?) {
         let app = read?.appName ?? frontName ?? "?"
-        if let summary = readCost.add(app: app, ms: ms) { logReadCost(summary) }
+        if let summary = readCost.add(app: app, ms: ms) {
+            logReadCost(summary)
+        }
     }
 
     private func logReadCost(_ s: EditorReadCost.Summary) {
@@ -326,7 +345,9 @@ final class EditorController: EditorLens {
         var resumed = silentSince != nil
         let continues = field.map { $0.isSame(as: read) || Self.continues($0, read, silent: now.timeIntervalSince(lastRead)) }
         if continues == true {
-            if field.map({ !$0.isSame(as: read) }) == true { resumed = true }
+            if field.map({ !$0.isSame(as: read) }) == true {
+                resumed = true
+            }
             silentSince = nil
             if read.text != fieldTextSeen {
                 if Self.similar(fieldTextSeen, read.text) {
@@ -348,7 +369,9 @@ final class EditorController: EditorLens {
             record(back.ended)
             if let held = back.parked {
                 ledger = held.ledger
-                if held.field.text != read.text { ledger.edit(from: held.field.text, to: read.text, at: now) }
+                if held.field.text != read.text {
+                    ledger.edit(from: held.field.text, to: read.text, at: now)
+                }
             }
         }
         lastRead = now
@@ -358,7 +381,7 @@ final class EditorController: EditorLens {
             schedulePauseRead()
             if modelReadyNow, !modelHeld(at: now), now.timeIntervalSince(lastPrepare) > 20 {
                 lastPrepare = now
-                let proofreader = self.proofreader
+                let proofreader = proofreader
                 Task { await proofreader.prepare() }
             }
         }
@@ -370,7 +393,9 @@ final class EditorController: EditorLens {
         field = read
 
         if changed {
-            if read.text != issuesText { hover?.hide() }
+            if read.text != issuesText {
+                hover?.hide()
+            }
             issuesText = read.text
         }
         if resumed || (!changed && now.timeIntervalSince(lastGeometry) > 0.5) {
@@ -392,14 +417,20 @@ final class EditorController: EditorLens {
     }
 
     static func similar(_ a: String, _ b: String) -> Bool {
-        if a == b { return true }
+        if a == b {
+            return true
+        }
         let x = Array(a.utf16), y = Array(b.utf16)
         let longer = max(x.count, y.count)
         guard longer > 0 else { return true }
         var p = 0
-        while p < x.count, p < y.count, x[p] == y[p] { p += 1 }
+        while p < x.count, p < y.count, x[p] == y[p] {
+            p += 1
+        }
         var s = 0
-        while s < x.count - p, s < y.count - p, x[x.count - 1 - s] == y[y.count - 1 - s] { s += 1 }
+        while s < x.count - p, s < y.count - p, x[x.count - 1 - s] == y[y.count - 1 - s] {
+            s += 1
+        }
         return (p + s) * 5 >= longer * 4
     }
 
@@ -421,7 +452,7 @@ final class EditorController: EditorLens {
             return
         }
         computing = true
-        let session = self.session
+        let session = session
         let modelReady = modelReadyNow && !modelHeld(at: clock.now())
         let settlesAtRead = settles
         axQueue.async { [weak self] in
@@ -462,30 +493,30 @@ final class EditorController: EditorLens {
             return
         }
         working = true
-        let proofreader = self.proofreader
+        let proofreader = proofreader
         Task { @MainActor [weak self] in
             let corrected = await proofreader.correct(next)
             guard let self else { return }
-            self.working = false
-            if corrected != nil || !self.modelHeld(at: self.clock.now()) {
-                self.noteAnswer(corrected != nil)
+            working = false
+            if corrected != nil || !modelHeld(at: clock.now()) {
+                noteAnswer(corrected != nil)
             }
-            let session = self.session
-            self.axQueue.async {
+            let session = session
+            axQueue.async {
                 session.record(sentence: next, corrected: corrected)
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
-                    self.inFlight.remove(next)
-                    self.issuesText = ""
-                    if self.editedSinceRead {
-                        self.poll()
-                    } else if let field = self.field, !self.readQueued {
-                        self.compute(field, issues: true,
-                                     paused: self.clock.now().timeIntervalSince(self.lastTextChange) >= Self.pause)
+                    inFlight.remove(next)
+                    issuesText = ""
+                    if editedSinceRead {
+                        poll()
+                    } else if let field, !self.readQueued {
+                        compute(field, issues: true,
+                                paused: clock.now().timeIntervalSince(lastTextChange) >= Self.pause)
                     }
                 }
             }
-            self.drain()
+            drain()
         }
     }
 
@@ -513,7 +544,7 @@ final class EditorController: EditorLens {
         lastGeometry = clock.now()
         geometryGeneration += 1
         let expected = geometryGeneration
-        let issues = self.issues
+        let issues = issues
         guard !issues.isEmpty else {
             marks = []
             lowerMarks()
@@ -521,7 +552,7 @@ final class EditorController: EditorLens {
             stand(drawn: [], all: [])
             return
         }
-        let source = self.source
+        let source = source
         axQueue.async { [weak self] in
             let rects = source.rects(for: issues.map(\.range), in: field)
             DispatchQueue.main.async {
@@ -539,7 +570,7 @@ final class EditorController: EditorLens {
         }
     }
 
-    // Telegram's composer reports no AXWindow, so the field's own frame is the canvas.
+    /// Telegram's composer reports no AXWindow, so the field's own frame is the canvas.
     private func redraw(over field: EditorField) {
         if let canvas = field.windowFrame ?? field.frame?.insetBy(dx: -Grid.close, dy: -Grid.close), !marks.isEmpty {
             drawing.show(marks.map(\.rect), over: canvas)
@@ -555,22 +586,28 @@ final class EditorController: EditorLens {
         let quiet = now.timeIntervalSince(lastTextChange) >= Self.pause
         let result = ledger.sync(drawn: drawn, all: all, text: field.text, caret: field.caret, quiet: quiet, at: now)
         record(result.endings, app: field.appName)
-        for _ in 0..<result.appeared { onMarked() }
+        for _ in 0 ..< result.appeared {
+            onMarked()
+        }
     }
 
     private func record(_ ended: [EditorMarkShelf.Ended]) {
-        for one in ended { record(one.endings, app: one.app) }
+        for one in ended {
+            record(one.endings, app: one.app)
+        }
     }
 
     private func record(_ endings: [EditorMarkLedger.Ending], app: String) {
         let now = clock.now()
         for ending in endings {
             let kind = ending.kind.rawValue
-            if ending.shown { observations?.edited(action: "stood", kind: kind, app: app, sort: ending.sort, at: now) }
+            if ending.shown {
+                observations?.edited(action: "stood", kind: kind, app: app, sort: ending.sort, at: now)
+            }
             switch ending.outcome {
-            case .fixed(let via):
+            case let .fixed(via):
                 observations?.edited(action: "applied", kind: kind, app: app, via: via, stood: ending.stood, sort: ending.sort, at: now)
-            case .answered(let learned, let via):
+            case let .answered(learned, via):
                 observations?.edited(action: "dismissed", kind: learned ? "name" : "sentence", app: app, via: via,
                                      mark: kind, stood: ending.stood, sort: ending.sort, at: now)
             case .byHand:
@@ -587,12 +624,16 @@ final class EditorController: EditorLens {
         }
     }
 
-    var lensMarks: [Mark] { Self.nearestFirst(marks, caret: field?.caret) }
+    var lensMarks: [Mark] {
+        Self.nearestFirst(marks, caret: field?.caret)
+    }
 
     static func nearestFirst(_ marks: [Mark], caret: Int?) -> [Mark] {
         guard let caret else { return marks }
         func rank(_ range: NSRange) -> (Int, Int) {
-            if caret < range.location { return (range.location - caret, 1) }
+            if caret < range.location {
+                return (range.location - caret, 1)
+            }
             return (max(0, caret - (range.location + range.length)), 0)
         }
         return marks.enumerated().sorted { a, b in
@@ -608,7 +649,7 @@ final class EditorController: EditorLens {
     func fix(_ mark: Mark, via: String, completion: @escaping (Bool) -> Void) {
         guard let field else { completion(false); return }
         let issue = mark.issue
-        let source = self.source
+        let source = source
         axQueue.async { [weak self] in
             let done = source.replace(issue.range, expected: issue.original, with: issue.replacement, in: field)
             DispatchQueue.main.async {
@@ -633,7 +674,7 @@ final class EditorController: EditorLens {
     func fixAll(_ marks: [Mark], completion: @escaping (Int) -> Void) {
         guard let field, !marks.isEmpty else { completion(0); return }
         let order = Self.fixOrder(marks.map(\.issue))
-        let source = self.source
+        let source = source
         axQueue.async { [weak self] in
             let landed = order.filter {
                 source.replace($0.range, expected: $0.original, with: $0.replacement, in: field)
@@ -662,17 +703,29 @@ final class EditorController: EditorLens {
     static func fixOrder(_ issues: [EditorIssue]) -> [EditorIssue] {
         var taken: [EditorIssue] = []
         for issue in issues.sorted(by: { $0.range.location > $1.range.location }) {
-            if let lower = taken.last, issue.range.location + issue.range.length > lower.range.location { continue }
+            if let lower = taken.last, issue.range.location + issue.range.length > lower.range.location {
+                continue
+            }
             taken.append(issue)
         }
         return taken
     }
 
-    func ignore(_ mark: Mark) { ignore(mark, via: "keys") }
-    func learn(_ mark: Mark) { learn(mark, via: "keys") }
+    func ignore(_ mark: Mark) {
+        ignore(mark, via: "keys")
+    }
 
-    func ignore(_ mark: Mark, via: String) { settle(mark, learning: false, via: via) }
-    func learn(_ mark: Mark, via: String) { settle(mark, learning: true, via: via) }
+    func learn(_ mark: Mark) {
+        learn(mark, via: "keys")
+    }
+
+    func ignore(_ mark: Mark, via: String) {
+        settle(mark, learning: false, via: via)
+    }
+
+    func learn(_ mark: Mark, via: String) {
+        settle(mark, learning: true, via: via)
+    }
 
     private func settle(_ mark: Mark, learning: Bool, via: String) {
         guard let field else { return }
@@ -681,7 +734,7 @@ final class EditorController: EditorLens {
         if learns {
             learnName(Self.word(issue))
         } else {
-            let session = self.session
+            let session = session
             let text = field.text
             axQueue.async { session.dismissOnce(issue, in: text) }
         }
@@ -700,7 +753,7 @@ final class EditorController: EditorLens {
     }
 
     static func isName(_ issue: EditorIssue, language: String) -> Bool {
-        let word = self.word(issue)
+        let word = word(issue)
         return issue.kind == .spelling && !word.contains(" ")
             && (word.first?.isUppercase == true || EditorSpelling.isMisspelled(word, language: language))
     }

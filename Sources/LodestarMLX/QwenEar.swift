@@ -20,7 +20,9 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
         self.folder = folder
     }
 
-    public var isLoaded: Bool { lock.withLock { loaded } }
+    public var isLoaded: Bool {
+        lock.withLock { loaded }
+    }
 
     public func load() async throws {
         try await onQueue {
@@ -43,7 +45,7 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
         try await onQueue {
             guard let model = self.model, let tokenizer = self.tokenizer else { throw QwenEarError.notLoaded }
             return try MLXGate.shared.runBlocking {
-                Heard(try Self.hear(samples, context: context, model: model, tokenizer: tokenizer))
+                try Heard(Self.hear(samples, context: context, model: model, tokenizer: tokenizer))
             }
         }
     }
@@ -67,9 +69,12 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
     }
 
     static func hear(_ samples: [Float], context: [String], model: QwenASRModel, tokenizer: Tokenizer,
-                     cap: Int? = nil) throws -> String {
+                     cap: Int? = nil) throws -> String
+    {
         var audio = samples
-        if audio.count < QwenMel.sampleRate { audio += [Float](repeating: 0, count: QwenMel.sampleRate - audio.count) }
+        if audio.count < QwenMel.sampleRate {
+            audio += [Float](repeating: 0, count: QwenMel.sampleRate - audio.count)
+        }
         let mel = QwenMel.features(audio)
         let count = qwenAudioTokens(frames: mel.dim(1))
         let heard = model.audioTower(mel)
@@ -92,7 +97,9 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
             let next = argMax(decoder.lastLogits(decoder.embedTokens(token.reshaped(1, 1)), cache: cache), axis: -1)
             asyncEval(next)
             let id = token.item(Int.self)
-            if QwenPrompt.endOfTurn.contains(id) { break }
+            if QwenPrompt.endOfTurn.contains(id) {
+                break
+            }
             out.append(id)
             token = next
         }
@@ -154,11 +161,11 @@ enum QwenEarError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .missing(let file): return "qwen ear: \(file) missing or unreadable"
-        case .badConfig(let key): return "qwen ear: config has no usable \(key)"
-        case .tokenizer(let token): return "qwen ear: tokenizer disagrees on \(token)"
-        case .badPrompt: return "qwen ear: prompt has no audio"
-        case .notLoaded: return "qwen ear: not loaded"
+        case let .missing(file): "qwen ear: \(file) missing or unreadable"
+        case let .badConfig(key): "qwen ear: config has no usable \(key)"
+        case let .tokenizer(token): "qwen ear: tokenizer disagrees on \(token)"
+        case .badPrompt: "qwen ear: prompt has no audio"
+        case .notLoaded: "qwen ear: not loaded"
         }
     }
 }

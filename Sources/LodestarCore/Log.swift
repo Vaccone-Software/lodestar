@@ -17,12 +17,14 @@ public enum Log {
     }()
 
     private static let appender = Mutex(
-        AppendingFile(url: file, maxBytes: UInt64(maxBytes), keptRotations: keptRotations))
+        AppendingFile(url: file, maxBytes: UInt64(maxBytes), keptRotations: keptRotations),
+    )
 
     private struct Switches {
         var stdoutEnabled = true
         var fileEnabled = !TestRun.active
     }
+
     private static let switches = Mutex(Switches())
 
     public static var stdoutEnabled: Bool {
@@ -39,6 +41,7 @@ public enum Log {
     private struct Listener: @unchecked Sendable {
         var call: ((String) -> Void)?
     }
+
     private static let listenerSlot = Mutex(Listener(call: nil))
 
     public static var fileEnabled: Bool {
@@ -78,18 +81,19 @@ public enum Log {
         line += "\n"
         listener?(line)
         let (toStdout, toFile) = switches.withLock { ($0.stdoutEnabled, $0.fileEnabled) }
-        if toStdout { print(line, terminator: "") }
+        if toStdout {
+            print(line, terminator: "")
+        }
         guard toFile, let data = line.data(using: .utf8) else { return }
         appender.withLock { $0.append(data) }
     }
 
     private static func format(_ value: Any) -> String {
-        let text: String
-        switch value {
+        let text = switch value {
         case let array as [Any]:
-            text = "[" + array.map { "\($0)" }.joined(separator: ",") + "]"
+            "[" + array.map { "\($0)" }.joined(separator: ",") + "]"
         default:
-            text = "\(value)"
+            "\(value)"
         }
         if text.contains(" ") || text.contains("=") || text.contains("\"") {
             return "\"\(text.replacingOccurrences(of: "\"", with: "'"))\""
@@ -122,13 +126,17 @@ public final class AppendingFile {
             return
         }
         var status = stat()
-        if fstat(descriptor, &status) == 0, UInt64(status.st_size) > maxBytes { rotate() }
+        if fstat(descriptor, &status) == 0, UInt64(status.st_size) > maxBytes {
+            rotate()
+        }
     }
 
     private func openIfNeeded() {
         if descriptor >= 0 {
             var onDisk = stat()
-            if stat(url.path, &onDisk) == 0, onDisk.st_ino == inode { return }
+            if stat(url.path, &onDisk) == 0, onDisk.st_ino == inode {
+                return
+            }
             closeDescriptor()
         }
         // stoic:allow(discarded-try): the log cannot log its own failure (this runs inside the appender's lock, which Log.write takes, so a line from here would deadlock); a folder that could not be made makes the open just below fail, and the append then does nothing.
@@ -148,7 +156,9 @@ public final class AppendingFile {
     }
 
     private func closeDescriptor() {
-        if descriptor >= 0 { close(descriptor) }
+        if descriptor >= 0 {
+            close(descriptor)
+        }
         descriptor = -1
     }
 

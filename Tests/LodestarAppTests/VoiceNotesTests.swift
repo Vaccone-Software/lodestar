@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class VoiceNotesTests: XCTestCase {
     private func check(_ words: (String, String?)) {
@@ -9,7 +9,9 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertFalse(sentence.contains(" I "), sentence)
         XCTAssertFalse(sentence.hasPrefix("I "), sentence)
         XCTAssertFalse(sentence.contains("we "), sentence)
-        if let detail { XCTAssertFalse(detail.hasSuffix("."), detail) }
+        if let detail {
+            XCTAssertFalse(detail.hasSuffix("."), detail)
+        }
     }
 
     func testTheUpdateNotes() {

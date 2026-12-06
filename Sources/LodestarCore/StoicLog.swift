@@ -30,7 +30,9 @@ public struct StoicLog: Instrumentation {
 
     static func format(_ event: Event) -> (event: String, fields: [(key: String, value: Any)]) {
         var fields: [(key: String, value: Any)] = []
-        if let label = event.label { fields.append(("label", label)) }
+        if let label = event.label {
+            fields.append(("label", label))
+        }
         for field in event.fields {
             fields.append((field.key, field.privacy == .private ? "<private>" : field.value))
         }

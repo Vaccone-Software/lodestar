@@ -10,8 +10,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
         var identity: String {
             switch self {
-            case .app(let entry): return "app:\(entry.bundleID ?? entry.url.path)"
-            case .window(let window): return "win:\(window.id)"
+            case let .app(entry): "app:\(entry.bundleID ?? entry.url.path)"
+            case let .window(window): "win:\(window.id)"
             }
         }
     }
@@ -75,7 +75,9 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let panelWidth = BarTheme.panelWidth
     private let inputHeight = BarTheme.inputHeight
     private let rowHeight = BarTheme.rowHeight
-    private var footerHeight: CGFloat { footerShown ? BarTheme.footerHeight : 0 }
+    private var footerHeight: CGFloat {
+        footerShown ? BarTheme.footerHeight : 0
+    }
 
     init(appIndex: AppIndex, actions: Actions, model: WindowModel) {
         self.appIndex = appIndex
@@ -85,7 +87,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: inputHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: true,
         )
         super.init()
 
@@ -155,13 +157,21 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         ])
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     private let keys = BarKeys()
-    var keysShown: Bool { keys.isShown }
+    var keysShown: Bool {
+        keys.isShown
+    }
 
     func toggleKeys(_ sections: [CheatSheet.Section]) {
-        if keys.isShown { hideKeys() } else { showKeys(sections) }
+        if keys.isShown {
+            hideKeys()
+        } else {
+            showKeys(sections)
+        }
     }
 
     func showKeys(_ sections: [CheatSheet.Section]) {
@@ -177,7 +187,11 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     func toggle() {
-        if panel.isVisible { hide() } else { show() }
+        if panel.isVisible {
+            hide()
+        } else {
+            show()
+        }
     }
 
     func show() {
@@ -219,7 +233,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         switch mode {
         case .apps:
             rows = appIndex.query(query).map(Row.app)
-        case .windows(let pid, _, _):
+        case let .windows(pid, _, _):
             var windows = model.windows.values.filter { $0.isAlive && $0.pid == pid }
             let trimmed = query.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty {
@@ -227,7 +241,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                     ($0.lastFocused ?? .distantPast) > ($1.lastFocused ?? .distantPast)
                 }
                 if windows.count > 1, let focusedID = model.focusedID,
-                   windows.first?.id == focusedID {
+                   windows.first?.id == focusedID
+                {
                     windows.append(windows.removeFirst())
                 }
             } else {
@@ -246,8 +261,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     private func rowName(_ row: Row) -> String {
         switch row {
-        case .app(let entry): return entry.name
-        case .window(let window): return window.title
+        case let .app(entry): entry.name
+        case let .window(window): window.title
         }
     }
 
@@ -274,7 +289,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     private func configure(_ view: SearcherRowView, row: Row) {
         switch row {
-        case .app(let entry):
+        case let .app(entry):
             var chips: [[String]] = []
             if let address = graphAddress(entry.name.lowercased()) {
                 chips.append(address)
@@ -284,15 +299,15 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 icon: { NSWorkspace.shared.icon(forFile: entry.url.path) },
                 title: entry.name,
                 chips: chips,
-                showDot: entry.isRunning
+                showDot: entry.isRunning,
             )
-        case .window(let window):
+        case let .window(window):
             view.configure(
                 identity: row.identity,
                 icon: { NSRunningApplication(processIdentifier: window.pid)?.icon },
                 title: window.title.isEmpty ? window.appName : window.title,
                 chips: [],
-                showDot: false
+                showDot: false,
             )
         }
     }
@@ -304,7 +319,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let visible = ActivePolicy.presentationFrame
         let origin = NSPoint(
             x: visible.midX - panelWidth / 2,
-            y: visible.minY + visible.height * BarTheme.topLine - height
+            y: visible.minY + visible.height * BarTheme.topLine - height,
         )
         return NSRect(origin: origin, size: NSSize(width: panelWidth, height: height))
     }
@@ -313,16 +328,19 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    func controlTextDidChange(_ notification: Notification) {
-        if firstKeyAt == nil, !field.stringValue.isEmpty { firstKeyAt = ContinuousClock.now }
+    func controlTextDidChange(_: Notification) {
+        if firstKeyAt == nil, !field.stringValue.isEmpty {
+            firstKeyAt = ContinuousClock.now
+        }
         requery()
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
-                                          .contains(.control) ?? false) {
+                                          .contains(.control) ?? false)
+        {
             moveSelection(delta)
             return true
         }
@@ -350,8 +368,9 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case #selector(NSResponder.insertTab(_:)):
             if case .apps = mode,
                rows.indices.contains(selected),
-               case .app(let entry) = rows[selected],
-               entry.isRunning, let pid = entry.pid {
+               case let .app(entry) = rows[selected],
+               entry.isRunning, let pid = entry.pid
+            {
                 mode = .windows(pid: pid, appName: entry.name, cameFromApps: true)
                 field.setPlaceholder("Search \(entry.name) windows")
                 field.stringValue = ""
@@ -372,8 +391,12 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         guard !rows.isEmpty else { return }
         let previous = selected
         selected = (selected + delta + rows.count) % rows.count
-        if rowViews.indices.contains(previous) { rowViews[previous].setSelected(false) }
-        if rowViews.indices.contains(selected) { rowViews[selected].setSelected(true) }
+        if rowViews.indices.contains(previous) {
+            rowViews[previous].setSelected(false)
+        }
+        if rowViews.indices.contains(selected) {
+            rowViews[selected].setSelected(true)
+        }
     }
 
     private func setFooter(_ note: (now: String, next: String)?) {
@@ -390,10 +413,11 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private func pick(beside: Bool) {
         guard rows.indices.contains(selected) else { return }
         let row = rows[selected]
-        if case .app(let entry) = row, let observations,
+        if case let .app(entry) = row, let observations,
            let chain = Coach.roadClosed(observations: observations.observations,
                                         app: entry.name),
-           confirmedRoad != entry.name.lowercased() {
+           confirmedRoad != entry.name.lowercased()
+        {
             confirmedRoad = entry.name.lowercased()
             let address = (["lode"] + chain).map { "[\($0)]" }.joined()
             setFooter(("Press again to open", address))
@@ -404,7 +428,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         hide()
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
         switch row {
-        case .app(let entry):
+        case let .app(entry):
             let cost = Observations.LauncherCost(
                 typed: query.count,
                 prefix: String(query.lowercased().prefix(2)),
@@ -413,10 +437,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 openToFirstKey: firstKeyAt.flatMap { first in
                     openedAt.map { $0.duration(to: first).inSeconds }
                 },
-                openToCommit: openedAt.map { $0.duration(to: now).inSeconds }
+                openToCommit: openedAt.map { $0.duration(to: now).inSeconds },
             )
             actions.pick(entry, beside: beside, cost: cost)
-        case .window(let window):
+        case let .window(window):
             observations?.reached(window.appName, via: .chooser, at: Moment.now.date)
             actions.summonWindow(window.id, beside: beside)
         }
@@ -424,13 +448,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         firstKeyAt = nil
     }
 
-    // AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
+    /// AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]) == .command,
               event.charactersIgnoringModifiers?.lowercased() == "k" else { return false }
         if case .closed = menuState {
             if case .apps = mode, rows.indices.contains(selected),
-               case .app(let entry) = rows[selected] {
+               case let .app(entry) = rows[selected]
+            {
                 menuState = .list(entry: entry, bindings: bindings(for: entry), error: nil)
                 renderMenu()
             }
@@ -449,7 +474,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             return graphChains(entry.name.lowercased()).map { Binding(chain: $0, profile: nil) }
         }
         return browserBindings(browser, entry.name).map { chain, target in
-            guard case .browserProfile(let profile) = target else {
+            guard case let .browserProfile(profile) = target else {
                 return Binding(chain: chain, profile: nil)
             }
             return Binding(chain: chain, profile: profile)
@@ -470,12 +495,13 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func duplicateProblem(_ entry: AppIndex.Entry,
-                                  profile: BrowserProfile?) -> String? {
+                                  profile: BrowserProfile?) -> String?
+    {
         let taken = bindings(for: entry).first {
             switch ($0.profile, profile) {
-            case (nil, nil): return true
-            case (let bound?, let picked?): return bound.canonical == picked.canonical
-            default: return false
+            case (nil, nil): true
+            case let (bound?, picked?): bound.canonical == picked.canonical
+            default: false
             }
         }
         guard let taken else { return nil }
@@ -487,7 +513,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func listActions(entry: AppIndex.Entry,
-                             bindings: [Binding]) -> [(keycap: String, action: ListAction)] {
+                             bindings: [Binding]) -> [(keycap: String, action: ListAction)]
+    {
         var actions: [(keycap: String, action: ListAction)] = []
         if hasUnboundTarget(entry, bindings: bindings) {
             actions.append((keycap: "a", action: .add))
@@ -503,10 +530,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func handleMenuKey(_ event: NSEvent) -> Bool {
-        if case .closed = menuState { return false }
+        if case .closed = menuState {
+            return false
+        }
         let mods = event.modifierFlags.intersection([.command, .option, .control])
         if mods == .command {
-            if event.charactersIgnoringModifiers?.lowercased() == "k" { closeMenu() }
+            if event.charactersIgnoringModifiers?.lowercased() == "k" {
+                closeMenu()
+            }
             return true
         }
         guard mods.isEmpty else { return true }
@@ -514,11 +545,11 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         switch event.keyCode {
         case 53:
             switch menuState {
-            case .profiles(let entry, let letters, let profile):
+            case let .profiles(entry, letters, profile):
                 menuState = .chain(entry: entry, letters: letters, profile: profile,
                                    error: nil)
                 renderMenu()
-            case .chain(let entry, _, _, _):
+            case let .chain(entry, _, _, _):
                 menuState = .list(entry: entry, bindings: bindings(for: entry), error: nil)
                 renderMenu()
             default:
@@ -530,12 +561,12 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             return true
         case 48:
             switch menuState {
-            case .chain(let entry, let letters, let profile, _):
+            case let .chain(entry, letters, profile, _):
                 if let browser = browser(for: entry), !profileChoices(for: browser).isEmpty {
                     menuState = .profiles(entry: entry, letters: letters, profile: profile)
                     renderMenu()
                 }
-            case .profiles(let entry, let letters, let profile):
+            case let .profiles(entry, letters, profile):
                 menuState = .chain(entry: entry, letters: letters, profile: profile,
                                    error: nil)
                 renderMenu()
@@ -545,7 +576,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             return true
         case 51:
             if case .chain(let entry, var letters, let profile, _) = menuState,
-               !letters.isEmpty {
+               !letters.isEmpty
+            {
                 letters.removeLast()
                 menuState = .chain(entry: entry, letters: letters, profile: profile,
                                    error: nil)
@@ -562,18 +594,20 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             return true
         }
         switch menuState {
-        case .list(let entry, let bindings, _):
+        case let .list(entry, bindings, _):
             guard let match = listActions(entry: entry, bindings: bindings)
                 .first(where: { $0.keycap == typed }) else { break }
             switch match.action {
             case .add: beginChain(entry)
-            case .remove(let binding): removeChain(binding.chain)
+            case let .remove(binding): removeChain(binding.chain)
             }
         case .chain(let entry, var letters, let profile, _):
-            for ch in typed where ch.isASCII && ch.isLetter { letters.append(String(ch)) }
+            for ch in typed where ch.isASCII && ch.isLetter {
+                letters.append(String(ch))
+            }
             menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
             renderMenu()
-        case .profiles(let entry, let letters, _):
+        case let .profiles(entry, letters, _):
             guard let index = Int(typed) else { break }
             if index == 0 {
                 menuState = .chain(entry: entry, letters: letters, profile: nil, error: nil)
@@ -594,14 +628,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     private func fireMenuSelection() {
         switch menuState {
-        case .list(let entry, let bindings, _):
+        case let .list(entry, bindings, _):
             let actions = listActions(entry: entry, bindings: bindings)
             guard actions.count == 1, let only = actions.first else { return }
             switch only.action {
             case .add: beginChain(entry)
-            case .remove(let binding): removeChain(binding.chain)
+            case let .remove(binding): removeChain(binding.chain)
             }
-        case .chain(let entry, let letters, let profile, _):
+        case let .chain(entry, letters, profile, _):
             guard !letters.isEmpty, chainProblem(letters) == nil,
                   duplicateProblem(entry, profile: profile) == nil else { return }
             if let problem = addToGraph(letters, entry, profile) {
@@ -612,7 +646,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                 closeMenu()
                 requery()
             }
-        case .profiles(let entry, let letters, let profile):
+        case let .profiles(entry, letters, profile):
             menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
             renderMenu()
         case .closed:
@@ -626,7 +660,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func removeChain(_ chain: [String]) {
-        guard case .list(let entry, let bindings, _) = menuState else { return }
+        guard case let .list(entry, bindings, _) = menuState else { return }
         if let problem = removeFromGraph(chain) {
             menuState = .list(entry: entry, bindings: bindings, error: problem)
             renderMenu()
@@ -648,26 +682,26 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case .closed:
             graphCard.hide()
             profilesCard.hide()
-        case .list(let entry, let bindings, let error):
+        case let .list(entry, bindings, error):
             profilesCard.hide()
             let isBrowser = browser(for: entry) != nil
             let items = listActions(entry: entry, bindings: bindings).map { keycap, action in
                 switch action {
                 case .add:
-                    return OptionsCard.Item(keycap: keycap, title: "Add to graph",
-                                            symbol: .add)
-                case .remove(let binding):
-                    return OptionsCard.Item(keycap: keycap, title: "Remove from graph",
-                                            symbol: .remove, isDestructive: true,
-                                            chain: bindings.count > 1 ? binding.chain : [],
-                                            detail: isBrowser
-                                                ? (binding.profile?.display ?? "Inherit") : nil)
+                    OptionsCard.Item(keycap: keycap, title: "Add to graph",
+                                     symbol: .add)
+                case let .remove(binding):
+                    OptionsCard.Item(keycap: keycap, title: "Remove from graph",
+                                     symbol: .remove, isDestructive: true,
+                                     chain: bindings.count > 1 ? binding.chain : [],
+                                     detail: isBrowser
+                                         ? (binding.profile?.display ?? "Inherit") : nil)
                 }
             }
             graphCard.present(.items(OptionsCard.Menu(
                 items: items, error: error,
                 note: bindings.count > 9
-                    ? "the digits stop at nine, the config file holds the rest" : nil
+                    ? "the digits stop at nine, the config file holds the rest" : nil,
             )), anchor: anchor)
         case .chain, .profiles:
             renderChainCard(anchor: anchor)
@@ -681,9 +715,9 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let error: String?
         let listOpen: Bool
         switch menuState {
-        case .chain(let e, let l, let p, let problem):
+        case let .chain(e, l, p, problem):
             (entry, letters, profile, error, listOpen) = (e, l, p, problem, false)
-        case .profiles(let e, let l, let p):
+        case let .profiles(e, l, p):
             (entry, letters, profile, error, listOpen) = (e, l, p, nil, true)
         default:
             return
@@ -717,7 +751,8 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
                     keycap: "⇥", title: "Profile",
                     symbol: profile == nil
                         ? .profileUnpinned : .profilePinned,
-                    detail: profile?.display ?? "Inherit")
+                    detail: profile?.display ?? "Inherit",
+                )
             }
         }
 
@@ -727,7 +762,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             verdict: verdict,
             problem: problem,
             control: control,
-            footer: "⌫ back up    esc back"
+            footer: "⌫ back up    esc back",
         )), anchor: anchor)
 
         guard listOpen, !choices.isEmpty else {
@@ -736,15 +771,17 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
         var items = [OptionsCard.Item(
             keycap: "0", title: "Inherit",
-            symbol: profile == nil ? .chosen : .notChosen)]
+            symbol: profile == nil ? .chosen : .notChosen,
+        )]
         for (index, choice) in choices.enumerated() {
             items.append(OptionsCard.Item(
                 keycap: "\(index + 1)", title: choice.display,
                 symbol: profile?.canonical == choice.canonical
-                    ? .chosen : .notChosen))
+                    ? .chosen : .notChosen,
+            ))
         }
         profilesCard.present(.items(OptionsCard.Menu(
-            header: "Opens in", items: items, footer: "⇥ back    esc cancel"
+            header: "Opens in", items: items, footer: "⇥ back    esc cancel",
         )), anchor: .card(graphCard.frame, panel: SoftShadow.inset(panel.frame)))
     }
 
@@ -754,7 +791,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return panel.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
-    func windowDidResignKey(_ notification: Notification) {
+    func windowDidResignKey(_: Notification) {
         hide()
     }
 }
@@ -776,10 +813,13 @@ private final class SearcherRowView: ListRow {
         setTrailing([enter])
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func configure(identity: String, icon iconLoader: () -> NSImage?, title: String,
-                   chips: [[String]], showDot: Bool) {
+                   chips: [[String]], showDot: Bool)
+    {
         if identity != self.identity {
             self.identity = identity
             icon.image = iconLoader() ?? NSImage()
@@ -791,7 +831,9 @@ private final class SearcherRowView: ListRow {
             trailingSignature = signature
             keys = chips.map { KeyStrokes($0) }
             setTrailing(keys + [enter])
-            if let dot { titleLine.removeArrangedSubview(dot); dot.removeFromSuperview() }
+            if let dot {
+                titleLine.removeArrangedSubview(dot); dot.removeFromSuperview()
+            }
             dot = nil
             if showDot {
                 let mark = RowDot(.quiet)
@@ -816,26 +858,36 @@ private final class SearcherRowView: ListRow {
     }
 }
 
-// Titled with a hidden title bar: a borderless key window gets a square shadow and hairline around rounded glass.
+/// Titled with a hidden title bar: a borderless key window gets a square shadow and hairline around rounded glass.
 final class KeyablePanel: CeramicPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override var canBecomeMain: Bool {
+        false
+    }
 
     var onKeyEquivalent: ((NSEvent) -> Bool)?
     var onKeyDown: ((NSEvent) -> Bool)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let onKeyEquivalent, onKeyEquivalent(event) { return true }
+        if let onKeyEquivalent, onKeyEquivalent(event) {
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, let onKeyDown, onKeyDown(event) { return }
+        if event.type == .keyDown, let onKeyDown, onKeyDown(event) {
+            return
+        }
         super.sendEvent(event)
     }
 
-    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask,
-                  backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
+    override init(contentRect: NSRect, styleMask _: NSWindow.StyleMask,
+                  backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool)
+    {
         super.init(contentRect: contentRect,
                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: backingStoreType, defer: flag)
@@ -849,57 +901,57 @@ final class KeyablePanel: CeramicPanel {
 }
 
 #if DEBUG
-enum SearcherRowPreview {
-    static func show() -> NSPanel {
-        let panel = Ceramic.makePanel(level: .statusBar)
-        let height = 230 + BarTheme.fieldArea
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: BarTheme.panelWidth, height: height))
-        Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
+    enum SearcherRowPreview {
+        static func show() -> NSPanel {
+            let panel = Ceramic.makePanel(level: .statusBar)
+            let height = 230 + BarTheme.fieldArea
+            let root = NSView(frame: NSRect(x: 0, y: 0, width: BarTheme.panelWidth, height: height))
+            Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
 
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
+            let stack = NSStackView()
+            stack.orientation = .vertical
+            stack.spacing = 2
+            stack.translatesAutoresizingMaskIntoConstraints = false
 
-        func icon(_ path: String) -> NSImage? {
-            FileManager.default.fileExists(atPath: path)
-                ? NSWorkspace.shared.icon(forFile: path) : nil
+            func icon(_ path: String) -> NSImage? {
+                FileManager.default.fileExists(atPath: path)
+                    ? NSWorkspace.shared.icon(forFile: path) : nil
+            }
+            let samples: [(String, String, [[String]], Bool)] = [
+                ("/Applications/Safari.app", "Safari", [["w"]], false),
+                ("/System/Applications/Mail.app", "Mail", [["e", "p"]], true),
+                ("/System/Applications/Notes.app", "Notes", [["n"]], false),
+                ("/System/Applications/Utilities/Terminal.app", "Terminal", [], false),
+            ]
+            for (offset, sample) in samples.enumerated() {
+                let row = SearcherRowView(rowHeight: BarTheme.rowHeight)
+                row.configure(identity: sample.1, icon: { icon(sample.0) },
+                              title: sample.1, chips: sample.2, showDot: sample.3)
+                row.setSelected(offset == 1)
+                stack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
+
+            let glyph = GlyphView(.appsAndWindows, size: BarTheme.inputGlyph)
+            glyph.contentTintColor = BarTheme.secondaryColor
+            let placeholder = NSTextField(labelWithAttributedString: BarTheme.placeholder("Apps and windows", role: .field))
+            let field = NSStackView(views: [glyph, placeholder])
+            field.spacing = Grid.part
+            field.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(field)
+            root.addSubview(stack)
+            NSLayoutConstraint.activate([
+                field.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: BarTheme.fieldInset),
+                field.centerYAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea / 2),
+                stack.topAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea + 12),
+                stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+                stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            ])
+            SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius)
+            panel.setFrame(SoftShadow.outset(NSRect(x: 400, y: 400, width: BarTheme.panelWidth, height: height)),
+                           display: true)
+            panel.orderFrontRegardless()
+            return panel
         }
-        let samples: [(String, String, [[String]], Bool)] = [
-            ("/Applications/Safari.app", "Safari", [["w"]], false),
-            ("/System/Applications/Mail.app", "Mail", [["e", "p"]], true),
-            ("/System/Applications/Notes.app", "Notes", [["n"]], false),
-            ("/System/Applications/Utilities/Terminal.app", "Terminal", [], false),
-        ]
-        for (offset, sample) in samples.enumerated() {
-            let row = SearcherRowView(rowHeight: BarTheme.rowHeight)
-            row.configure(identity: sample.1, icon: { icon(sample.0) },
-                          title: sample.1, chips: sample.2, showDot: sample.3)
-            row.setSelected(offset == 1)
-            stack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-
-        let glyph = GlyphView(.appsAndWindows, size: BarTheme.inputGlyph)
-        glyph.contentTintColor = BarTheme.secondaryColor
-        let placeholder = NSTextField(labelWithAttributedString: BarTheme.placeholder("Apps and windows", role: .field))
-        let field = NSStackView(views: [glyph, placeholder])
-        field.spacing = Grid.part
-        field.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(field)
-        root.addSubview(stack)
-        NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: BarTheme.fieldInset),
-            field.centerYAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea / 2),
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea + 12),
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-        ])
-        SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius)
-        panel.setFrame(SoftShadow.outset(NSRect(x: 400, y: 400, width: BarTheme.panelWidth, height: height)),
-                       display: true)
-        panel.orderFrontRegardless()
-        return panel
     }
-}
 #endif

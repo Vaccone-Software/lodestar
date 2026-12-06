@@ -1,7 +1,7 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
 import LodestarEars
+import XCTest
 
 final class DraftFinishingScenarioTests: XCTestCase {
     private func timed(_ text: String, _ start: Double, _ end: Double) -> Heard {
@@ -12,7 +12,7 @@ final class DraftFinishingScenarioTests: XCTestCase {
         ear.holdFirst()
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 6), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 6), rate: 16000)
         return stage
     }
 

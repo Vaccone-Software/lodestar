@@ -1,16 +1,20 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class AnalysisTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private struct Noise {
         private var state: UInt64
-        init(seed: UInt64) { state = seed }
+        init(seed: UInt64) {
+            state = seed
+        }
+
         mutating func uniform() -> Double {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Double(state >> 11) / Double(1 << 53)
         }
+
         mutating func normal(sd: Double) -> Double {
             let u1 = max(1e-12, uniform())
             let u2 = uniform()
@@ -22,7 +26,7 @@ final class AnalysisTests: XCTestCase {
         var noise = Noise(seed: 7)
         var rows: [[Double]] = []
         var y: [Double] = []
-        for _ in 0..<200 {
+        for _ in 0 ..< 200 {
             let x1 = noise.uniform()
             let x2 = noise.uniform() * 2
             rows.append([1, x1, x2])
@@ -69,7 +73,7 @@ final class AnalysisTests: XCTestCase {
     func testLatencyModelSeparatesFluencyFromChainShape() {
         var noise = Noise(seed: 11)
         var samples: [LatencyModel.Sample] = []
-        for _ in 0..<60 {
+        for _ in 0 ..< 60 {
             samples.append(.init(address: "g", chain: ["g"], pos: 0,
                                  log: log(0.4) + noise.normal(sd: 0.2)))
             samples.append(.init(address: "b d", chain: ["b", "d"], pos: 0,
@@ -90,7 +94,7 @@ final class AnalysisTests: XCTestCase {
     func testLatencyModelPricesAnUnseenChain() {
         var noise = Noise(seed: 13)
         var samples: [LatencyModel.Sample] = []
-        for _ in 0..<80 {
+        for _ in 0 ..< 80 {
             samples.append(.init(address: "s", chain: ["s"], pos: 0,
                                  log: log(0.35) + noise.normal(sd: 0.15)))
             samples.append(.init(address: "m", chain: ["m"], pos: 0,
@@ -109,7 +113,7 @@ final class AnalysisTests: XCTestCase {
     func testLearningCurveRecoversTheAsymptoteAndTheBill() {
         var o = Observations()
         var noise = Noise(seed: 17)
-        for n in 1...40 {
+        for n in 1 ... 40 {
             let gap = exp(log(0.2) + 1.2 * exp(-0.25 * Double(n)) + noise.normal(sd: 0.05))
             var event = ObservationEvent(t: start.addingTimeInterval(Double(n) * 3600),
                                          kind: .chain)
@@ -130,7 +134,7 @@ final class AnalysisTests: XCTestCase {
     func testHardAddressesCannotBuyTheGridWithSilence() {
         var o = Observations()
         var noise = Noise(seed: 23)
-        for n in 1...40 {
+        for n in 1 ... 40 {
             let gap = exp(log(0.2) + 1.2 * exp(-0.25 * Double(n)) + noise.normal(sd: 0.05))
             var event = ObservationEvent(t: start.addingTimeInterval(Double(n) * 3600),
                                          kind: .chain)
@@ -139,7 +143,7 @@ final class AnalysisTests: XCTestCase {
             o.apply(event)
         }
         for letter in ["a", "b", "c", "d", "e"] {
-            for n in 1...60 {
+            for n in 1 ... 60 {
                 var event = ObservationEvent(t: start.addingTimeInterval(Double(n) * 3600),
                                              kind: .chain)
                 event.chain = [letter]
@@ -149,7 +153,7 @@ final class AnalysisTests: XCTestCase {
             bump.address = letter
             bump.change = "retargeted"
             o.apply(bump)
-            for n in 61...76 {
+            for n in 61 ... 76 {
                 var event = ObservationEvent(t: start.addingTimeInterval(Double(n) * 3600),
                                              kind: .chain)
                 event.chain = [letter]
@@ -185,13 +189,14 @@ final class AnalysisTests: XCTestCase {
 
     func testRetireStandsOutsideTheFamily() {
         var o = Observations()
-        var seen = ObservationEvent(t: start.addingTimeInterval(-30 * 86_400), kind: .focus)
+        var seen = ObservationEvent(t: start.addingTimeInterval(-30 * 86400), kind: .focus)
         seen.app = "slack"
         o.apply(seen)
         let context = Advisor.Context(
             observations: o, events: [],
             leaves: [Advisor.Leaf(chain: ["z"], label: "Zed", value: "Zed")],
-            meetingsEnabled: false, now: start)
+            meetingsEnabled: false, now: start,
+        )
         let candidates = Advisor.retireCandidates(context)
         XCTAssertEqual(candidates.count, 1)
         XCTAssertNil(candidates.first?.p, "a fact is not a rejection of chance")
@@ -201,14 +206,14 @@ final class AnalysisTests: XCTestCase {
     func testMixtureSeparatesRecallFromReconstruction() {
         var o = Observations()
         var noise = Noise(seed: 19)
-        for i in 0..<60 {
+        for i in 0 ..< 60 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)), kind: .chain)
             event.chain = ["g"]
             let slow = i % 10 == 0
             event.gaps = [exp((slow ? log(2.2) : log(0.15)) + noise.normal(sd: 0.15))]
             o.apply(event)
         }
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) + 5000),
                                          kind: .chain)
             event.chain = ["x", "y"]
@@ -268,7 +273,7 @@ final class AnalysisTests: XCTestCase {
     func testShadowScoresBothModelsAndPrefersTheInformedOne() {
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 23)
-        for i in 0..<300 {
+        for i in 0 ..< 300 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 60),
                                          kind: .chain)
             event.chain = i % 2 == 0 ? ["b", "d"] : ["g"]
@@ -289,11 +294,12 @@ final class AnalysisTests: XCTestCase {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 29)
-        for week in 0..<4 {
-            for day in 0..<6 {
+        for week in 0 ..< 4 {
+            for day in 0 ..< 6 {
                 var event = ObservationEvent(
-                    t: start.addingTimeInterval(Double(week) * 604_800 + Double(day) * 86_400),
-                    kind: .reach)
+                    t: start.addingTimeInterval(Double(week) * 604_800 + Double(day) * 86400),
+                    kind: .reach,
+                )
                 event.app = "facetime"
                 event.route = "searcher"
                 event.typed = 3
@@ -306,7 +312,7 @@ final class AnalysisTests: XCTestCase {
                 o.apply(event)
             }
         }
-        for i in 0..<50 {
+        for i in 0 ..< 50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 3000),
                                          kind: .chain)
             event.chain = ["g"]
@@ -318,7 +324,8 @@ final class AnalysisTests: XCTestCase {
             observations: o, events: events,
             leaves: [.init(chain: ["g"], label: "Ghostty", value: "Ghostty")],
             webRoutes: [:],
-            now: start.addingTimeInterval(4 * 604_800))
+            now: start.addingTimeInterval(4 * 604_800),
+        )
     }
 
     func testAdvisorFindsTheAppThatDeservesAnAddress() {
@@ -337,7 +344,7 @@ final class AnalysisTests: XCTestCase {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 11)
-        for i in 0..<50 {
+        for i in 0 ..< 50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 600),
                                          kind: .chain)
             event.chain = ["g"]
@@ -345,7 +352,7 @@ final class AnalysisTests: XCTestCase {
             events.append(event)
             o.apply(event)
         }
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 900),
                                          kind: .chain)
             event.chain = ["b", "x"]
@@ -360,7 +367,8 @@ final class AnalysisTests: XCTestCase {
                      .init(chain: ["b", "x"], label: "Brave (Xonar)",
                            value: "brave:xonar")],
             webRoutes: [:],
-            now: start.addingTimeInterval(3 * 86_400))
+            now: start.addingTimeInterval(3 * 86400),
+        )
         let shorten = Advisor.recommend(context).first { $0.kind == .shorten }
         XCTAssertNotNil(shorten, "a deep chain typed 40 times has earned a letter")
         XCTAssertEqual(shorten?.edit,
@@ -378,7 +386,9 @@ final class AnalysisTests: XCTestCase {
         reach.route = "searcher"
         reach.typed = 3
         reach.openToCommit = 2.0
-        for _ in 0..<3 { o.apply(reach) }
+        for _ in 0 ..< 3 {
+            o.apply(reach)
+        }
         let context = Advisor.Context(observations: o, events: [reach, reach, reach],
                                       leaves: [], webRoutes: [:], now: start)
         XCTAssertTrue(Advisor.recommend(context).isEmpty,
@@ -387,8 +397,8 @@ final class AnalysisTests: XCTestCase {
 
     func testAdvisorProposesARouteForAOneProfileHost() {
         var o = Observations()
-        for i in 0..<12 {
-            var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 86_400),
+        for i in 0 ..< 12 {
+            var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 86400),
                                          kind: .web)
             event.host = "github.com"
             event.profile = "brave:work"
@@ -416,7 +426,7 @@ final class AnalysisTests: XCTestCase {
 
     func testAdvisorFlagsTheLetterTheHandBelievesIn() {
         var o = Observations()
-        for _ in 0..<8 {
+        for _ in 0 ..< 8 {
             var event = ObservationEvent(t: start, kind: .wrongKey)
             event.chain = ["v"]
             event.pressed = "x"
@@ -451,14 +461,14 @@ final class AnalysisTests: XCTestCase {
 
     func testPassThroughOpensAreEvidenceOfNothing() {
         var o = Observations()
-        for _ in 0..<12 {
+        for _ in 0 ..< 12 {
             var event = ObservationEvent(t: start, kind: .web)
             event.host = "tailscale.com"
             event.profile = "pass"
             event.source = "clicked"
             o.apply(event)
         }
-        for i in 0..<10 {
+        for i in 0 ..< 10 {
             var event = ObservationEvent(t: start, kind: .web)
             event.host = "github.com"
             event.profile = i < 9 ? "brave:work" : "pass"
@@ -530,16 +540,16 @@ final class AnalysisTests: XCTestCase {
 
     func testAGestureQuietForASeasonIsNamedNeverActed() {
         var o = Observations()
-        o.since = start.addingTimeInterval(-200 * 86_400)
-        o.verbsLastUsed = ["scroll": start.addingTimeInterval(-100 * 86_400),
-                           "select": start.addingTimeInterval(-3 * 86_400)]
+        o.since = start.addingTimeInterval(-200 * 86400)
+        o.verbsLastUsed = ["scroll": start.addingTimeInterval(-100 * 86400),
+                           "select": start.addingTimeInterval(-3 * 86400)]
         let dormant = Advisor.dormantGestures(o, disabled: [], now: start)
         XCTAssertEqual(dormant.map(\.name), ["launcher", "web-bar", "commands", "draft", "hints",
-                                              "maximize", "index-jump", "flip-orientation",
-                                              "layout-undo", "display-move", "scroll"].sorted { a, b in
-            let days = { (n: String) -> Int in n == "scroll" ? 100 : 200 }
-            return days(a) > days(b) || (days(a) == days(b) && a < b)
-        }, "every counted gesture unfired for ninety days, quietest first; select fired last week")
+                                             "maximize", "index-jump", "flip-orientation",
+                                             "layout-undo", "display-move", "scroll"].sorted { a, b in
+                let days = { (n: String) -> Int in n == "scroll" ? 100 : 200 }
+                return days(a) > days(b) || (days(a) == days(b) && a < b)
+            }, "every counted gesture unfired for ninety days, quietest first; select fired last week")
         let context = Advisor.Context(observations: o, events: [], leaves: [],
                                       webRoutes: [:], disabledGestures: ["scroll"], now: start)
         let recs = Advisor.recommend(context).filter { $0.kind == .dormant }
@@ -552,7 +562,7 @@ final class AnalysisTests: XCTestCase {
 
     func testAFreshRecordSaysNothingIsDormant() {
         var o = Observations()
-        o.since = start.addingTimeInterval(-10 * 86_400)
+        o.since = start.addingTimeInterval(-10 * 86400)
         XCTAssertTrue(Advisor.dormantGestures(o, disabled: [], now: start).isEmpty)
         XCTAssertTrue(Advisor.dormantGestures(Observations(), disabled: [], now: start).isEmpty,
                       "no record at all is no evidence")
@@ -561,7 +571,7 @@ final class AnalysisTests: XCTestCase {
     func testMixtureStaysSilentOnUnimodalData() {
         var o = Observations()
         var noise = Noise(seed: 41)
-        for i in 0..<80 {
+        for i in 0 ..< 80 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)),
                                          kind: .chain)
             event.chain = ["g"]
@@ -576,7 +586,7 @@ final class AnalysisTests: XCTestCase {
         var o = Observations()
         var events: [ObservationEvent] = []
         var noise = Noise(seed: 17)
-        for i in 0..<50 {
+        for i in 0 ..< 50 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 600),
                                          kind: .chain)
             event.chain = ["g"]
@@ -584,7 +594,7 @@ final class AnalysisTests: XCTestCase {
             events.append(event)
             o.apply(event)
         }
-        for i in 0..<30 {
+        for i in 0 ..< 30 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 900),
                                          kind: .chain)
             event.chain = ["v", "z"]
@@ -594,7 +604,7 @@ final class AnalysisTests: XCTestCase {
             o.apply(event)
         }
         let scatter = ["q", "w", "e"]
-        for i in 0..<stumbles {
+        for i in 0 ..< stumbles {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 1000),
                                          kind: .wrongKey)
             event.chain = ["v"]
@@ -607,7 +617,8 @@ final class AnalysisTests: XCTestCase {
             leaves: [.init(chain: ["g"], label: "Ghostty", value: "Ghostty"),
                      .init(chain: ["v", "z"], label: "Zoom", value: "Zoom")],
             webRoutes: [:],
-            now: start.addingTimeInterval(3 * 86_400))
+            now: start.addingTimeInterval(3 * 86400),
+        )
         return (context, o)
     }
 
@@ -648,7 +659,7 @@ final class AnalysisTests: XCTestCase {
     func testANudgeOffersToCloseTheLauncherRoad() {
         var o = Observations()
         var events: [ObservationEvent] = []
-        for i in 0..<12 {
+        for i in 0 ..< 12 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 3600),
                                          kind: .reach)
             event.app = "slack"
@@ -666,7 +677,8 @@ final class AnalysisTests: XCTestCase {
         let context = Advisor.Context(
             observations: o, events: events,
             leaves: [.init(chain: ["s"], label: "Slack", value: "Slack")],
-            webRoutes: [:], now: start.addingTimeInterval(2 * 86_400))
+            webRoutes: [:], now: start.addingTimeInterval(2 * 86400),
+        )
         let nudge = Advisor.recommend(context).first { $0.kind == .nudge }
         XCTAssertNotNil(nudge, "an address the launcher keeps beating is a road to close")
         XCTAssertEqual(nudge?.edit, .closeRoad(app: "slack", chain: ["s"]),

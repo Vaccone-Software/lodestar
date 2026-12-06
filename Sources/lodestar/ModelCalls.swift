@@ -15,7 +15,9 @@ final class ModelCalls: Sendable {
         case busy
 
         var value: T? {
-            if case .answer(let value) = self { return value }
+            if case let .answer(value) = self {
+                return value
+            }
             return nil
         }
     }
@@ -48,7 +50,9 @@ final class ModelCalls: Sendable {
 
         func end() {
             phase.withLock { phase in
-                if case .lost = phase { return }
+                if case .lost = phase {
+                    return
+                }
                 phase = .finished
             }
         }
@@ -70,7 +74,7 @@ final class ModelCalls: Sendable {
 
         func abandonedFor(_ now: AnyClock.Instant) -> Duration? {
             phase.withLock { phase in
-                guard case .abandoned(let at) = phase else { return nil }
+                guard case let .abandoned(at) = phase else { return nil }
                 return at.duration(to: now)
             }
         }
@@ -101,7 +105,7 @@ final class ModelCalls: Sendable {
         self.stuckAfter = .seconds(stuckAfter)
     }
 
-    // The clear holds the lane: MLX's allocator is not known safe against an evaluation on another thread.
+    /// The clear holds the lane: MLX's allocator is not known safe against an evaluation on another thread.
     func clearCacheSoon(_ clear: @escaping @Sendable () -> Void) {
         clearPending.withLock { $0 = true }
         Task { [self] in
@@ -110,14 +114,22 @@ final class ModelCalls: Sendable {
     }
 
     func clearIfPending(_ clear: () -> Void) {
-        if clearPending.withLock({ pending in defer { pending = false }; return pending }) { clear() }
+        if clearPending.withLock({ pending in defer { pending = false }; return pending }) {
+            clear()
+        }
     }
 
-    var ability: ModelAbility { state.withLock { $0.ability } }
+    var ability: ModelAbility {
+        state.withLock { $0.ability }
+    }
 
-    var label: String { state.withLock { "\(name).\($0.generation)" } }
+    var label: String {
+        state.withLock { "\(name).\($0.generation)" }
+    }
 
-    var generation: Int { state.withLock { $0.generation } }
+    var generation: Int {
+        state.withLock { $0.generation }
+    }
 
     func backendReplaced() {
         state.withLock { $0.generation += 1 }
@@ -128,7 +140,8 @@ final class ModelCalls: Sendable {
     }
 
     func ask<T: Sendable>(deadline: TimeInterval, wait: TimeInterval, gated: Bool = true,
-                          _ work: @escaping @Sendable () async -> T?) async -> Asked<T> {
+                          _ work: @escaping @Sendable () async -> T?) async -> Asked<T>
+    {
         var permit: MLXGate.Permit?
         if gated {
             guard let got = await gate.acquire(within: .seconds(wait)) else { return .busy }
@@ -146,7 +159,9 @@ final class ModelCalls: Sendable {
             defer { finish(hold) }
             return await work()
         }
-        if hold.settle(abandoning: Ambient.current.clock.now) { finish(hold) }
+        if hold.settle(abandoning: Ambient.current.clock.now) {
+            finish(hold)
+        }
         if let answer {
             state.withLock { $0.ability = .able }
             return .answer(answer)
@@ -160,7 +175,9 @@ final class ModelCalls: Sendable {
     private func finish(_ hold: Hold) {
         hold.end()
         state.withLock { _ = $0.holds.removeValue(forKey: hold.id) }
-        if let permit = hold.permit { gate.release(permit) }
+        if let permit = hold.permit {
+            gate.release(permit)
+        }
     }
 
     func recoverIfStuck() -> Int {
@@ -177,7 +194,11 @@ final class ModelCalls: Sendable {
             }
             return Array(stuck)
         }
-        for hold in lost { if let permit = hold.permit { gate.release(permit) } }
+        for hold in lost {
+            if let permit = hold.permit {
+                gate.release(permit)
+            }
+        }
         return lost.count
     }
 }

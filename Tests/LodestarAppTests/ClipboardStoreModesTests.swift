@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreModesTests: XCTestCase {
     private var directory: URL!
@@ -69,7 +69,7 @@ final class ClipboardStoreModesTests: XCTestCase {
                      imageData: nil, preview: "one", sourceBundleID: nil, sourceAppName: nil)
         store.flushIO()
         XCTAssertEqual(store.plainText("t"), "different")
-        let mode = (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int)
+        let mode = try (FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int)
         XCTAssertEqual(mode, 0o600)
         store.close()
     }

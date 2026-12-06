@@ -42,10 +42,16 @@ enum Environment {
         func trackpad(_ key: String) -> Any? {
             CFPreferencesCopyAppValue(key as CFString, "com.apple.AppleMultitouchTrackpad" as CFString)
         }
-        func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+        func number(_ value: Any?) -> Double? {
+            (value as? NSNumber)?.doubleValue
+        }
         func flag(_ value: Any?) -> Bool? {
-            if let n = value as? NSNumber { return n.boolValue }
-            if let s = value as? String { return s.lowercased() == "true" || s == "1" }
+            if let n = value as? NSNumber {
+                return n.boolValue
+            }
+            if let s = value as? String {
+                return s.lowercased() == "true" || s == "1"
+            }
             return nil
         }
         return InputSettings(
@@ -55,7 +61,8 @@ enum Environment {
             trackpadScaling: number(global("com.apple.trackpad.scaling")),
             naturalScroll: flag(global("com.apple.swipescrolldirection")),
             tapToClick: flag(trackpad("Clicking")),
-            forceClick: flag(trackpad("ForceSuppressed")).map { !$0 } ?? flag(global("com.apple.trackpad.forceClick")))
+            forceClick: flag(trackpad("ForceSuppressed")).map { !$0 } ?? flag(global("com.apple.trackpad.forceClick")),
+        )
     }
 }
 
@@ -65,7 +72,7 @@ final class EraTracker {
 
     init(file: URL = Paths.data.appendingPathComponent("era.json"), ring: Vault.Ring) {
         self.file = file
-        self.stored = SealedValueFile(url: file, ring: ring)
+        stored = SealedValueFile(url: file, ring: ring)
     }
 
     private struct Stored: Codable {
@@ -78,13 +85,13 @@ final class EraTracker {
         var outcome = RecordMigration()
         switch stored.migrate() {
         case .nothing: break
-        case .sealed(let bytes):
+        case let .sealed(bytes):
             outcome.files = 1
             outcome.bytes = Int64(bytes)
         case .paused:
             outcome.paused = true
             outcome.remaining = 1
-        case .failed(let why):
+        case let .failed(why):
             outcome.remaining = 1
             outcome.failed = ["era.json"]
             Log.error("era: could not seal era.json (\(why)) — the plaintext was kept")
@@ -97,7 +104,7 @@ final class EraTracker {
         switch stored.read() {
         case .absent:
             previous = nil
-        case .value(let data, _):
+        case let .value(data, _):
             previous = try? JSONDecoder().decode(Stored.self, from: Data(data))
         case .unavailable, .unreadable:
             return nil

@@ -1,11 +1,13 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class StripRenderCacheTests: XCTestCase {
     func testMovingTheSelectionDoesNotSearchAgain() {
         let stage = Stage()
-        for text in ["build one", "build two", "build three", "unrelated"] { stage.seedClip(text) }
+        for text in ["build one", "build two", "build three", "unrelated"] {
+            stage.seedClip(text)
+        }
         stage.openStrip()
         stage.press("/")
         stage.press("b")

@@ -1,10 +1,10 @@
-import Testing
 import Foundation
-import StoicHTTP
-import StoicStore
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import StoicHTTP
+import StoicStore
+import Testing
+import XCTest
 
 @MainActor
 final class FeedbackOutboxTests: XCTestCase {
@@ -268,7 +268,9 @@ final class FeedbackOutboxTests: XCTestCase {
             let first = Task { await rig.queue.submit(Feedback(message: "A")) }
             await clock.waitForSleepers(count: 2)
             let second = Task { await rig.queue.submit(Feedback(message: "B")) }
-            while await rig.queue.deliveriesInProgress < 2 { await Task.yield() }
+            while await rig.queue.deliveriesInProgress < 2 {
+                await Task.yield()
+            }
             XCTAssertEqual(rig.transport.requestCount, 1, "B waits for A's run, and does not start its own")
             let mark = clock.totalSleeps
             await clock.advance(by: .seconds(5))
@@ -318,7 +320,8 @@ final class FeedbackOutboxTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         try PosixFileSystem().createDirectory(directory.path)
         let outbox = try Outbox<[UInt8]>.open(
-            at: directory.appendingPathComponent("outbox").path, codec: .bytes, fileSystem: FeedbackQueue.privateFileSystem())
+            at: directory.appendingPathComponent("outbox").path, codec: .bytes, fileSystem: FeedbackQueue.privateFileSystem(),
+        )
         try await outbox.enqueue(Array("not a note".utf8))
         try await outbox.close()
         try await FeedbackRig.run(directory: directory) { rig, _ in
@@ -336,7 +339,9 @@ final class FeedbackOutboxTests: XCTestCase {
             rig.script([FeedbackRig.offline])
             await rig.send("Private words")
             let fm = FileManager.default
-            func mode(_ url: URL) -> Int { (try? fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1 }
+            func mode(_ url: URL) -> Int {
+                (try? fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1
+            }
             XCTAssertEqual(mode(rig.directory), 0o700)
             let names = try fm.contentsOfDirectory(atPath: rig.directory.path)
             XCTAssertFalse(names.isEmpty)

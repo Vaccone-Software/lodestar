@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClickDoorChipsTests: XCTestCase {
     private var stage: Stage!
@@ -13,7 +13,8 @@ final class ClickDoorChipsTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: 1, appName: "Brave Browser",
             bundleID: "com.brave.Browser", title: "page",
             frame: CGRect(x: 0, y: 0, width: 1600, height: 1000),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
         stage.engine.select.sensing = { _ in nil }
         stage.engine.select.harvesting = { [weak self] _, _, completion in self?.answer = completion }
     }
@@ -34,7 +35,8 @@ final class ClickDoorChipsTests: XCTestCase {
     }
 
     private func settle(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                        until condition: () -> Bool) {
+                        until condition: () -> Bool)
+    {
         let deadline = Date().addingTimeInterval(60)
         while !condition() {
             guard Date() < deadline else { XCTFail("never settled: \(what)", file: file, line: line); return }
@@ -46,7 +48,7 @@ final class ClickDoorChipsTests: XCTestCase {
         let capacity = HintLabels.capacity(alphabet: stage.engine.select.letters)
         let button = CGRect(x: 10, y: 10, width: 120, height: 30)
         var first = [target(button, viaAction: false)]
-        for index in 1..<capacity {
+        for index in 1 ..< capacity {
             first.append(target(CGRect(x: 10 + CGFloat(index % 20) * 70, y: 60 + CGFloat(index / 20) * 40,
                                        width: 60, height: 30), viaAction: true))
         }

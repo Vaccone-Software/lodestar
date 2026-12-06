@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WebJsonEditorTests: XCTestCase {
     private let base: [String: ConfigValue] = [
@@ -43,7 +43,8 @@ final class WebJsonEditorTests: XCTestCase {
 
     func testRefusesTakenNamesRatherThanOverwriting() {
         XCTAssertThrowsError(try WebJsonEditor.addingLink(name: "YT", url: "youtu.be",
-                                                          profileKey: nil, in: base)) {
+                                                          profileKey: nil, in: base))
+        {
             XCTAssertEqual($0 as? WebJsonEditor.EditError,
                            .taken(name: "yt", target: "youtube.com"))
         }
@@ -68,7 +69,8 @@ final class WebJsonEditorTests: XCTestCase {
         XCTAssertEqual(out["web"]?.table?["routes"]?.table?["x.com"], .string("personal"))
         XCTAssertEqual(ConfigFile.problems(in: out), [])
         XCTAssertThrowsError(try WebJsonEditor.addingRoute(pattern: "x.com",
-                                                           profileKey: "work", in: out)) {
+                                                           profileKey: "work", in: out))
+        {
             XCTAssertEqual($0 as? WebJsonEditor.EditError,
                            .taken(name: "x.com", target: "personal"))
         }
@@ -78,7 +80,8 @@ final class WebJsonEditorTests: XCTestCase {
 
     func testARouteMustNameAProfile() {
         XCTAssertThrowsError(try WebJsonEditor.addingRoute(pattern: "x.com", profileKey: "",
-                                                           in: base)) {
+                                                           in: base))
+        {
             XCTAssertEqual($0 as? WebJsonEditor.EditError, .noProfile)
         }
         XCTAssertEqual(WebJsonEditor.patternProblem("x.com", profileKey: nil, existing: [:]),
@@ -115,7 +118,8 @@ final class WebJsonEditorTests: XCTestCase {
 
     func testRefusesAnEmptyName() {
         XCTAssertThrowsError(try WebJsonEditor.addingLink(name: "  ", url: "youtube.com",
-                                                          profileKey: nil, in: base)) {
+                                                          profileKey: nil, in: base))
+        {
             XCTAssertEqual($0 as? WebJsonEditor.EditError, .emptyName)
         }
     }

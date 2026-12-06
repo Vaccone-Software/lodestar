@@ -8,9 +8,9 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
             var menuKind: WebMenu.RowKind {
                 switch self {
-                case .link: return .link
-                case .domain: return .domain
-                case .search: return .search
+                case .link: .link
+                case .domain: .domain
+                case .search: .search
                 }
             }
         }
@@ -22,7 +22,10 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         var name: String?
         var pinnedProfileKey: String?
         let resolution: ProfileResolution
-        var profile: BrowserProfile { resolution.profile }
+        var profile: BrowserProfile {
+            resolution.profile
+        }
+
         let target: WebDestination
     }
 
@@ -41,6 +44,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var browsers: () -> (installed: [InstalledBrowser], unreadable: Set<Browser>, keys: [String: Character]) = {
         ([], [], [:])
     }
+
     var refreshBrowsers: () -> Void = {}
     private var destination: WebDestination?
     private var keepSelection: Int?
@@ -49,10 +53,12 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var addLink: (_ name: String, _ url: String, _ profileKey: String?) -> String? = { _, _, _ in
         "link editing is unavailable"
     }
+
     var removeLink: (_ name: String) -> String? = { _ in "link editing is unavailable" }
     var addRoute: (_ pattern: String, _ profileKey: String) -> String? = { _, _ in
         "route editing is unavailable"
     }
+
     var removeRoute: (_ pattern: String) -> String? = { _ in "route editing is unavailable" }
 
     private var rows: [WebRow] = []
@@ -70,7 +76,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: inputHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: true,
         )
         super.init()
 
@@ -90,7 +96,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
 
-                globe.contentTintColor = BarTheme.secondaryColor
+        globe.contentTintColor = BarTheme.secondaryColor
         globe.translatesAutoresizingMaskIntoConstraints = false
 
         field.isBordered = false
@@ -146,13 +152,21 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         ])
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     private let keys = BarKeys()
-    var keysShown: Bool { keys.isShown }
+    var keysShown: Bool {
+        keys.isShown
+    }
 
     func toggleKeys(_ sections: [CheatSheet.Section]) {
-        if keys.isShown { hideKeys() } else { showKeys(sections) }
+        if keys.isShown {
+            hideKeys()
+        } else {
+            showKeys(sections)
+        }
     }
 
     func showKeys(_ sections: [CheatSheet.Section]) {
@@ -168,7 +182,11 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func toggle() {
-        if panel.isVisible { hide() } else { show() }
+        if panel.isVisible {
+            hide()
+        } else {
+            show()
+        }
     }
 
     func show() {
@@ -198,12 +216,16 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private func resolveProfile(pinned: String?, routedOn text: String) -> ProfileResolution {
-        if case .profile(let chosen)? = destination { return chosen }
+        if case let .profile(chosen)? = destination {
+            return chosen
+        }
         return context.resolve(pinned: pinned, routedOn: text)
     }
 
     private func resolveTarget(pinned: String?, routedOn text: String) -> WebDestination {
-        if let destination { return destination }
+        if let destination {
+            return destination
+        }
         return context.destination(pinned: pinned, routedOn: text)
     }
 
@@ -223,7 +245,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 name: link.name,
                 pinnedProfileKey: link.profileKey,
                 resolution: resolveProfile(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)"),
-                target: resolveTarget(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)")
+                target: resolveTarget(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)"),
             ))
         }
         if WebRouting.isDomainLike(query) {
@@ -233,7 +255,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 url: WebRouting.normalize(query),
                 raw: query,
                 resolution: resolveProfile(pinned: nil, routedOn: query),
-                target: resolveTarget(pinned: nil, routedOn: query)
+                target: resolveTarget(pinned: nil, routedOn: query),
             ))
         }
         if !query.isEmpty {
@@ -243,7 +265,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 url: WebRouting.searchURL(template: config.webSearchURL, query: query),
                 raw: query,
                 resolution: resolveProfile(pinned: nil, routedOn: query),
-                target: resolveTarget(pinned: nil, routedOn: query)
+                target: resolveTarget(pinned: nil, routedOn: query),
             ))
         }
 
@@ -254,9 +276,9 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         inferred = fallback
         if let destination {
             switch destination {
-            case .profile(let chosen):
+            case let .profile(chosen):
                 inferredLabel.stringValue = "\(chosen.profile.display) · \(chosen.profile.browser.label)"
-            case .app(_, let name):
+            case let .app(_, name):
                 inferredLabel.stringValue = name
             }
             inferredLabel.textColor = BarTheme.onAccent
@@ -304,7 +326,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let visible = ActivePolicy.presentationFrame
         let origin = NSPoint(
             x: visible.midX - panelWidth / 2,
-            y: visible.minY + visible.height * BarTheme.topLine - height
+            y: visible.minY + visible.height * BarTheme.topLine - height,
         )
         return NSRect(origin: origin, size: NSSize(width: panelWidth, height: height))
     }
@@ -313,15 +335,16 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    func controlTextDidChange(_ notification: Notification) {
+    func controlTextDidChange(_: Notification) {
         requery()
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
-                                          .contains(.control) ?? false) {
+                                          .contains(.control) ?? false)
+        {
             moveSelection(delta)
             return true
         }
@@ -346,9 +369,9 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private static func sameTarget(_ row: WebDestination, _ field: WebDestination?) -> Bool {
         switch (row, field) {
-        case (.profile(let a), .profile(let b)?): return a.profile == b.profile
-        case (.app(let a, _), .app(let b, _)?): return a == b
-        default: return false
+        case let (.profile(a), .profile(b)?): a.profile == b.profile
+        case let (.app(a, _), .app(b, _)?): a == b
+        default: false
         }
     }
 
@@ -362,21 +385,20 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard rows.indices.contains(selected) else { return }
         let row = rows[selected]
         hide()
-        let kind: String
-        switch row.kind {
-        case .link: kind = "link"
-        case .domain: kind = "domain"
-        case .search: kind = "search"
+        let kind = switch row.kind {
+        case .link: "link"
+        case .domain: "domain"
+        case .search: "search"
         }
         switch row.target {
-        case .profile(let resolved):
+        case let .profile(resolved):
             perform(row.url, resolved.profile, beside, kind)
-        case .app(let bundleID, let name):
+        case let .app(bundleID, name):
             performApp(row.url, bundleID, name, beside, kind)
         }
     }
 
-    // AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
+    /// AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]) == .command,
               event.charactersIgnoringModifiers?.lowercased() == "k" else { return false }
@@ -389,7 +411,9 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard menu.isOpen else { return false }
         let mods = event.modifierFlags.intersection([.command, .option, .control])
         if mods == .command {
-            if event.charactersIgnoringModifiers?.lowercased() == "k" { closeMenu() }
+            if event.charactersIgnoringModifiers?.lowercased() == "k" {
+                closeMenu()
+            }
             return true
         }
         guard mods.isEmpty, let key = Self.menuKey(for: event) else { return true }
@@ -426,25 +450,25 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .dismissed:
             closeMenu()
             return
-        case .addLink(let name, let url, let profileKey):
+        case let .addLink(name, url, profileKey):
             failure = addLink(name, url, profileKey)
-        case .removeLink(let name):
+        case let .removeLink(name):
             failure = removeLink(name)
-        case .addRoute(let pattern, let profileKey):
+        case let .addRoute(pattern, profileKey):
             failure = addRoute(pattern, profileKey)
-        case .removeRoute(let pattern):
+        case let .removeRoute(pattern):
             failure = removeRoute(pattern)
-        case .openOnce(let place):
+        case let .openOnce(place):
             keepSelection = selected
             switch place {
-            case .profile(let profile):
+            case let .profile(profile):
                 destination = .profile(ProfileResolution(profile: profile, source: .chosen))
-            case .lastUsed(let browser):
+            case let .lastUsed(browser):
                 let last = recentProfile(browser)
                     ?? config.browserProfiles.values.filter { $0.browser == browser }
-                        .min { $0.display.lowercased() < $1.display.lowercased() }
+                    .min { $0.display.lowercased() < $1.display.lowercased() }
                 destination = last.map { .profile(ProfileResolution(profile: $0, source: .chosen)) }
-            case .app(let bundleID, let name):
+            case let .app(bundleID, name):
                 destination = .app(bundleID: bundleID, name: name)
             }
             failure = nil
@@ -472,7 +496,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             card.present(.items(OptionsCard.Menu(
                 items: options.items.map(Self.item),
                 error: options.error,
-                note: options.note
+                note: options.note,
             )), anchor: anchor)
         } else if let compose = rendering.compose {
             card.present(.typing(OptionsCard.Typing(
@@ -482,7 +506,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 problem: compose.problem,
                 control: compose.control.map(Self.item),
                 detail: compose.detail,
-                footer: compose.footer
+                footer: compose.footer,
             )), anchor: anchor)
         } else {
             card.hide()
@@ -492,7 +516,7 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             profileCard.present(.items(OptionsCard.Menu(
                 header: profiles.header,
                 items: profiles.items.map(Self.item),
-                footer: profiles.footer
+                footer: profiles.footer,
             )), anchor: .card(card.frame, panel: SoftShadow.inset(panel.frame)))
         } else {
             profileCard.hide()
@@ -500,16 +524,15 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private static func item(_ item: WebMenu.Item) -> OptionsCard.Item {
-        let symbol: Glyph
-        switch item.role {
-        case .openIn: symbol = .open
-        case .addLink: symbol = .addLink
-        case .route: symbol = .route
-        case .removeLink, .removeRoute: symbol = .remove
-        case .profile(let pinned):
-            symbol = pinned ? .profilePinned : .profileUnpinned
-        case .choice(let selected):
-            symbol = selected ? .chosen : .notChosen
+        let symbol: Glyph = switch item.role {
+        case .openIn: .open
+        case .addLink: .addLink
+        case .route: .route
+        case .removeLink, .removeRoute: .remove
+        case let .profile(pinned):
+            pinned ? .profilePinned : .profileUnpinned
+        case let .choice(selected):
+            selected ? .chosen : .notChosen
         }
         return OptionsCard.Item(keycap: item.key, title: item.title, symbol: symbol,
                                 isDestructive: item.role.isDestructive, detail: item.detail)
@@ -522,7 +545,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let view = rowViews[selected]
         return panel.convertToScreen(view.convert(view.bounds, to: nil))
     }
-    func windowDidResignKey(_ notification: Notification) {
+
+    func windowDidResignKey(_: Notification) {
         hide()
     }
 }
@@ -560,7 +584,9 @@ private final class WebRowView: ListRow {
         restyle()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func configure(_ row: WebBarController.WebRow, showsProfile: Bool) {
         kind = row.kind
@@ -579,12 +605,16 @@ private final class WebRowView: ListRow {
             title.attributedStringValue = text
             title.followLook()
         }
-        if chipLabel.stringValue != row.target.label { chipLabel.stringValue = row.target.label }
+        if chipLabel.stringValue != row.target.label {
+            chipLabel.stringValue = row.target.label
+        }
         chip.isHidden = !showsProfile
         refreshTrailing()
     }
 
-    var showsProfile: Bool { !chip.isHidden }
+    var showsProfile: Bool {
+        !chip.isHidden
+    }
 
     func setSelected(_ selected: Bool) {
         guard selected != selectedState else { return }
@@ -601,44 +631,52 @@ private final class WebRowView: ListRow {
 }
 
 #if DEBUG
-extension WebBarController {
-    static func preview(query: String, config: Config) -> WebBarController {
-        let bar = WebBarController()
-        bar.config = config
-        return preview(bar: bar, query: query)
-    }
-
-    var shownExceptions: [Bool] { rowViews.prefix(rows.count).map(\.showsProfile) }
-    var shownInferred: String { inferredChip.isHidden ? "" : inferredLabel.stringValue }
-    var shownSources: [String] {
-        rows.map { row in
-            if case .app = row.target { return "app" }
-            return row.resolution.source.label
+    extension WebBarController {
+        static func preview(query: String, config: Config) -> WebBarController {
+            let bar = WebBarController()
+            bar.config = config
+            return preview(bar: bar, query: query)
         }
-    }
 
-    func pressForPreview(_ keys: String) {
-        for token in keys.split(separator: " ").map(String.init) {
-            switch token {
-            case "⌘K":
-                menu.toggle(on: menuRow(), in: context)
-                renderMenu()
-            case "⏎": perform(menu.handle(.enter, in: context))
-            case "⌫": perform(menu.handle(.delete, in: context))
-            case "esc": perform(menu.handle(.escape, in: context))
-            default:
-                guard let character = token.first, token.count == 1 else { continue }
-                perform(menu.handle(.character(character), in: context))
+        var shownExceptions: [Bool] {
+            rowViews.prefix(rows.count).map(\.showsProfile)
+        }
+
+        var shownInferred: String {
+            inferredChip.isHidden ? "" : inferredLabel.stringValue
+        }
+
+        var shownSources: [String] {
+            rows.map { row in
+                if case .app = row.target {
+                    return "app"
+                }
+                return row.resolution.source.label
             }
         }
-    }
 
-    static func preview(bar: WebBarController, query: String) -> WebBarController {
-        bar.show()
-        bar.field.stringValue = query
-        bar.field.currentEditor()?.selectedRange = NSRange(location: query.count, length: 0)
-        bar.requery()
-        return bar
+        func pressForPreview(_ keys: String) {
+            for token in keys.split(separator: " ").map(String.init) {
+                switch token {
+                case "⌘K":
+                    menu.toggle(on: menuRow(), in: context)
+                    renderMenu()
+                case "⏎": perform(menu.handle(.enter, in: context))
+                case "⌫": perform(menu.handle(.delete, in: context))
+                case "esc": perform(menu.handle(.escape, in: context))
+                default:
+                    guard let character = token.first, token.count == 1 else { continue }
+                    perform(menu.handle(.character(character), in: context))
+                }
+            }
+        }
+
+        static func preview(bar: WebBarController, query: String) -> WebBarController {
+            bar.show()
+            bar.field.stringValue = query
+            bar.field.currentEditor()?.selectedRange = NSRange(location: query.count, length: 0)
+            bar.requery()
+            return bar
+        }
     }
-}
 #endif

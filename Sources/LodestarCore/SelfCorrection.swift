@@ -1,7 +1,7 @@
 import Foundation
 
-extension Draft {
-    public enum SelfCorrection {
+public extension Draft {
+    enum SelfCorrection {
         public struct Result: Equatable, Sendable {
             public let text: String
             public let fillers: Int
@@ -12,7 +12,7 @@ extension Draft {
             let (unfilled, fillers) = withoutFillers(text)
             var out = unfilled
             var corrections = 0
-            for _ in 0..<4 {
+            for _ in 0 ..< 4 {
                 guard let next = repairOnce(out) else { break }
                 out = next
                 corrections += 1
@@ -21,7 +21,8 @@ extension Draft {
         }
 
         private static let filler = try! NSRegularExpression(
-            pattern: #"(?:,\s*|\s+|^)(?:um+|uh+|uhm+|erm+|hmm+)(?=$|[\s,.;!?]),?"#, options: [.caseInsensitive])
+            pattern: #"(?:,\s*|\s+|^)(?:um+|uh+|uhm+|erm+|hmm+)(?=$|[\s,.;!?]),?"#, options: [.caseInsensitive],
+        )
 
         static func withoutFillers(_ text: String) -> (String, Int) {
             let ns = text as NSString
@@ -46,16 +47,18 @@ extension Draft {
 
         private static let between = #"[,.]?\s+"#
         private static let scratch = NSRegularExpression.constant(
-            #"[,.;]?\s*\b(?:scratch that|never mind|forget that)\b[,.;]?\s*"#, options: [.caseInsensitive])
+            #"[,.;]?\s*\b(?:scratch that|never mind|forget that)\b[,.;]?\s*"#, options: [.caseInsensitive],
+        )
         private static let repair = NSRegularExpression.constant(
             #"[,.;]?\s*\b(?:no"# + between + #"wait(?:"# + between + #"I mean)?|wait"# + between
                 + #"no|no"# + between + #"I mean|sorry"# + between + #"I mean|or rather|or actually|no"#
                 + between + #"actually)\b[,.;]?\s*"#,
-            options: [.caseInsensitive])
+            options: [.caseInsensitive],
+        )
         private static let sorry = try! NSRegularExpression(pattern: #"[,.]\s+sorry[,.]\s+"#, options: [.caseInsensitive])
         private static let boundary: Set<String> = Set("""
-            to of in on at for with by from into onto about over under is are was were be the a an and or but than as via
-            """.split(whereSeparator: \.isWhitespace).map(String.init))
+        to of in on at for with by from into onto about over under is are was were be the a an and or but than as via
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
         static func repairOnce(_ text: String) -> String? {
             let ns = text as NSString
@@ -64,7 +67,8 @@ extension Draft {
                 guard let match = pattern.firstMatch(in: text, range: all) else { continue }
                 var start = sentenceStart(ns, before: match.range.location)
                 if ns.substring(with: NSRange(location: start, length: match.range.location - start))
-                    .trimmingCharacters(in: .whitespaces).isEmpty, start > 0 {
+                    .trimmingCharacters(in: .whitespaces).isEmpty, start > 0
+                {
                     start = sentenceStart(ns, before: start - 1)
                 }
                 var pre = ns.substring(with: NSRange(location: start, length: match.range.location - start))
@@ -89,17 +93,20 @@ extension Draft {
         static func cutPoint(pre: [String], repair: [String]) -> Int? {
             if repair.count > 1 {
                 for j in stride(from: min(pre.count, repair.count - 1), through: 1, by: -1)
-                where Array(pre.suffix(j)) == Array(repair[1..<(1 + j)]) {
+                    where Array(pre.suffix(j)) == Array(repair[1 ..< (1 + j)])
+                {
                     return max(0, pre.count - j - 1)
                 }
                 for p in stride(from: pre.count - 1, to: max(-1, pre.count - 5), by: -1)
-                where p > 0 && pre[p] == repair[1] {
+                    where p > 0 && pre[p] == repair[1]
+                {
                     return p - 1
                 }
             }
             if !repair.isEmpty {
                 for j in stride(from: min(pre.count, repair.count), through: 1, by: -1)
-                where Array(pre.suffix(j)) == Array(repair.prefix(j)) {
+                    where Array(pre.suffix(j)) == Array(repair.prefix(j))
+                {
                     return pre.count - j
                 }
             }
@@ -107,8 +114,12 @@ extension Draft {
                 return at
             }
             var k = pre.count
-            while k > 0, !boundary.contains(pre[k - 1]), pre.count - k < 3 { k -= 1 }
-            if k > 0, !boundary.contains(pre[k - 1]) { return nil }
+            while k > 0, !boundary.contains(pre[k - 1]), pre.count - k < 3 {
+                k -= 1
+            }
+            if k > 0, !boundary.contains(pre[k - 1]) {
+                return nil
+            }
             return k
         }
 

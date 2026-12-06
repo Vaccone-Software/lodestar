@@ -1,8 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipColorTests: XCTestCase {
-    private func hex(_ text: String) -> String? { ClipColor.parse(text)?.hex }
+    private func hex(_ text: String) -> String? {
+        ClipColor.parse(text)?.hex
+    }
 
     func testHexInEveryShape() {
         XCTAssertEqual(hex("#FF4F00"), "#FF4F00")
@@ -43,9 +45,9 @@ final class ClipColorTests: XCTestCase {
         XCTAssertEqual(hex("hsla(240, 100%, 50%, 0.25)"), "#0000FF40")
     }
 
-    func testLuminanceChoosesReadableText() {
-        XCTAssertGreaterThan(ClipColor.parse("#FFFFFF")!.luminance, 0.9)
-        XCTAssertLessThan(ClipColor.parse("#000000")!.luminance, 0.01)
+    func testLuminanceChoosesReadableText() throws {
+        XCTAssertGreaterThan(try XCTUnwrap(ClipColor.parse("#FFFFFF")?.luminance), 0.9)
+        XCTAssertLessThan(try XCTUnwrap(ClipColor.parse("#000000")?.luminance), 0.01)
     }
 
     func testOnlyTextClipsAreColors() {
@@ -56,7 +58,8 @@ final class ClipColorTests: XCTestCase {
 
     func testANumberThatIsNotFiniteIsNotAColor() {
         for text in ["hsl(nan 50% 50%)", "hsl(1e999, 50%, 50%)", "hsla(infinity 100% 50% / 1)",
-                     "hsl(-inf 50% 50%)", "rgb(nan, 0, 0)", "rgb(0 0 0 / inf)", "hsl(10 nan% 50%)"] {
+                     "hsl(-inf 50% 50%)", "rgb(nan, 0, 0)", "rgb(0 0 0 / inf)", "hsl(10 nan% 50%)"]
+        {
             XCTAssertNil(ClipColor.parse(text), text)
         }
         XCTAssertNotNil(ClipColor.parse("hsl(19deg 100% 50%)"), "a real one still reads")

@@ -1,23 +1,37 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicStore
 import StoicTesting
 import Synchronization
 import XCTest
-@testable import LodestarCore
 
 final class ReleaseRecordsTests: XCTestCase {
     typealias Release = ReleaseOnThisMac
     private var directory: URL!
-    private var path: String { directory.appendingPathComponent("releases").path }
+    private var path: String {
+        directory.appendingPathComponent("releases").path
+    }
+
     private final class Lines: Sendable {
         private let stored = Mutex<[String]>([])
-        func add(_ line: String) { stored.withLock { $0.append(line) } }
-        func clear() { stored.withLock { $0 = [] } }
-        var all: [String] { stored.withLock { $0 } }
+        func add(_ line: String) {
+            stored.withLock { $0.append(line) }
+        }
+
+        func clear() {
+            stored.withLock { $0 = [] }
+        }
+
+        var all: [String] {
+            stored.withLock { $0 }
+        }
     }
+
     private let logged = Lines()
-    private var lines: [String] { logged.all }
+    private var lines: [String] {
+        logged.all
+    }
 
     override func setUp() {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("release-records-\(UUID().uuidString)")
@@ -38,7 +52,8 @@ final class ReleaseRecordsTests: XCTestCase {
     private func heldByAnotherProcess() async throws -> ReleaseRecords.Store {
         try await ReleaseRecords.Store.open(
             at: path, fileSystem: PosixFileSystem(newFileMode: 0o600, newDirectoryMode: 0o700),
-            journalOptions: Journal.Options(crossProcessLock: true))
+            journalOptions: Journal.Options(crossProcessLock: true),
+        )
     }
 
     private func ambient<R>(_ body: (TestClock) async throws -> R) async throws -> R {
@@ -46,12 +61,12 @@ final class ReleaseRecordsTests: XCTestCase {
         return try await withTestAmbient(clock: clock) { try await body(clock) }
     }
 
-    private let applied = ReleaseRecords.Boot(version: "0.54.25", pid: 4_242, updated: "0.54.25")
+    private let applied = ReleaseRecords.Boot(version: "0.54.25", pid: 4242, updated: "0.54.25")
 
     func testWhatWasDecidedFirstIsWrittenFirst() async throws {
         try await ambient { _ in
             let records = records()
-            for number in 0..<12 {
+            for number in 0 ..< 12 {
                 let tag = "v0.60.\(number)"
                 records.offered(tag, because: "the stable feed offered it")
                 records.record(.verified, of: tag, because: "its signature and version checked out")
@@ -60,7 +75,7 @@ final class ReleaseRecordsTests: XCTestCase {
             await records.settled()
             let all = await records.rows()
             let rows = try XCTUnwrap(all)
-            XCTAssertEqual(rows.map(\.id), (0..<12).map { "0.60.\($0)" }, "in the order they were offered")
+            XCTAssertEqual(rows.map(\.id), (0 ..< 12).map { "0.60.\($0)" }, "in the order they were offered")
             XCTAssertEqual(Set(rows.map(\.state)), [.applying], "download, verified, apply: out of order any one of them is ignored")
             XCTAssertTrue(rows.allSatisfy { $0.by == "updater" && $0.because == "the quiet gate opened" })
         }
@@ -102,7 +117,7 @@ final class ReleaseRecordsTests: XCTestCase {
             let held = try await heldByAnotherProcess()
             let records = records(lockWait: .seconds(1))
             let booted = Task { [applied] in await records.boot(applied) }
-            for _ in 0..<9 {
+            for _ in 0 ..< 9 {
                 await clock.waitForSleepers(count: 1)
                 await clock.advance(by: .milliseconds(100))
             }
@@ -160,7 +175,7 @@ final class ReleaseRecordsTests: XCTestCase {
             let resident = records()
             let said = Said()
             async let relayBooted = relay.boot(applied)
-            async let residentBooted = resident.boot(.init(version: "0.54.25", pid: 4_243, updated: "0.54.25"))
+            async let residentBooted = resident.boot(.init(version: "0.54.25", pid: 4243, updated: "0.54.25"))
             let booted = await [relayBooted, residentBooted]
             XCTAssertEqual(booted.map { $0?.updated }, [.running, .running], "the second finds it confirmed: running, not moved")
             async let relaySaid = relay.deliver(using: said.say)
@@ -275,11 +290,11 @@ final class ReleaseRecordsTests: XCTestCase {
             records.record(.apply, of: "0.54.25", because: "swapped in")
             await records.settled()
             XCTAssertTrue(records.refuses("0.54.25"), "applying: a successor may still confirm")
-            await clock.advance(by: .seconds(8 * 3_600))
+            await clock.advance(by: .seconds(8 * 3600))
             _ = await records.boot(.init(version: "0.54.24", pid: 1))
             let overnight = await records.rows()
             XCTAssertEqual(overnight?.first?.state, .applying, "a night asleep is not a successor that never came")
-            await clock.advance(by: .seconds(17 * 3_600))
+            await clock.advance(by: .seconds(17 * 3600))
             _ = await records.boot(.init(version: "0.54.24", pid: 1))
             XCTAssertTrue(records.refuses("0.54.25"))
             let rows = await records.rows()
@@ -351,12 +366,12 @@ final class ReleaseRecordsTests: XCTestCase {
         }
     }
 
-    func testTheReportSaysWhoMovedEachReleaseAndWhy() async throws {
+    func testTheReportSaysWhoMovedEachReleaseAndWhy() async {
         let records = records()
         _ = await records.boot(.init(version: "0.54.24", pid: 9, rolledBack: "0.54.25"))
         records.offered("0.54.26", because: "the stable feed offered it")
         await records.settled()
-        let path = self.path
+        let path = path
         let lines = await Task.detached { ReleaseRecords.diagnosis(path: path, lockWait: .seconds(2)) }.value
         XCTAssertEqual(lines.first, "releases:")
         XCTAssertEqual(lines.count, 3, "\(lines)")
@@ -367,7 +382,7 @@ final class ReleaseRecordsTests: XCTestCase {
         XCTAssertTrue(lines[2].contains("by updater"), lines[2])
     }
 
-    func testTheReportMakesNoJournalAndSaysSoWhenThereIsNoneOrItCannotBeRead() throws {
+    func testTheReportMakesNoJournalAndSaysSoWhenThereIsNoneOrItCannotBeRead() {
         XCTAssertEqual(ReleaseRecords.diagnosis(path: path), ["releases: none recorded yet"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: path), "a report makes no journal that is not there")
         XCTAssertEqual(ReleaseRecords.lines(for: []), ["releases: none recorded yet"])
@@ -377,7 +392,10 @@ final class ReleaseRecordsTests: XCTestCase {
 
     private final class Said: Sendable {
         private let seen = Mutex<[ReleaseRecords.Delivery]>([])
-        var all: [ReleaseRecords.Delivery] { seen.withLock { $0 } }
+        var all: [ReleaseRecords.Delivery] {
+            seen.withLock { $0 }
+        }
+
         var say: @Sendable (ReleaseRecords.Delivery) async -> DeliveryResult {
             { [self] delivery in seen.withLock { $0.append(delivery) }; return .delivered }
         }
@@ -402,7 +420,7 @@ final class ReleaseRecordsTests: XCTestCase {
         let store = try await heldByAnotherProcess()
         let all = await store.records()
         XCTAssertEqual(all.count, 1)
-        let history = try await store.history(of: try XCTUnwrap(all.first?.id))
+        let history = try await store.history(of: XCTUnwrap(all.first?.id))
         try await store.close()
         return history
     }

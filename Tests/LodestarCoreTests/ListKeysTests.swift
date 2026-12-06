@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ListKeysTests: XCTestCase {
     private func delta(_ selector: Selector, letter: String? = nil, control: Bool = false) -> Int? {
@@ -36,7 +36,8 @@ final class ListKeysTests: XCTestCase {
                          #selector(NSResponder.moveToBeginningOfParagraph(_:)),
                          #selector(NSResponder.moveToEndOfParagraph(_:)),
                          #selector(NSResponder.moveForward(_:)),
-                         #selector(NSResponder.moveBackward(_:))] {
+                         #selector(NSResponder.moveBackward(_:))]
+        {
             XCTAssertNil(delta(selector, letter: "x", control: true),
                          "\(NSStringFromSelector(selector)) is not the list's key")
         }
@@ -46,18 +47,21 @@ final class ListKeysTests: XCTestCase {
         let key = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [.control], timestamp: 0,
             windowNumber: 0, context: nil, characters: "\n", charactersIgnoringModifiers: "j",
-            isARepeat: false, keyCode: 38))
+            isARepeat: false, keyCode: 38,
+        ))
         XCTAssertEqual(ListKeys.letter(of: key), "j")
         XCTAssertNil(ListKeys.letter(of: nil))
         for type in [NSEvent.EventType.systemDefined, .appKitDefined, .applicationDefined] {
             let other = try XCTUnwrap(NSEvent.otherEvent(
                 with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-                context: nil, subtype: 0, data1: 0, data2: 0), "\(type)")
+                context: nil, subtype: 0, data1: 0, data2: 0,
+            ), "\(type)")
             XCTAssertNil(ListKeys.letter(of: other), "\(type) is not a key event")
         }
         let click = try XCTUnwrap(NSEvent.mouseEvent(
             with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+        ))
         XCTAssertNil(ListKeys.letter(of: click))
     }
 }

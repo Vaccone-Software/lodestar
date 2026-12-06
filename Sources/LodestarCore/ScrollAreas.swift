@@ -20,7 +20,8 @@ public enum ScrollAreas {
             if AX.string(element, kAXRoleAttribute) == "AXScrollArea" {
                 if let position = AX.point(element, kAXPositionAttribute),
                    let size = AX.size(element, kAXSizeAttribute),
-                   size.width > 80, size.height > 80 {
+                   size.width > 80, size.height > 80
+                {
                     found.append(Pane(element: element, frame: CGRect(origin: position, size: size)))
                 }
                 continue

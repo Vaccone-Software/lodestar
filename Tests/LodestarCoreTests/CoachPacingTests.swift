@@ -1,11 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CoachPacingTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func shortenRec(_ target: String, seconds: Double,
-                            probability: Double = 0.97) -> Recommendation {
+                            probability: Double = 0.97) -> Recommendation
+    {
         Recommendation(kind: .shorten, target: target,
                        detail: "\(target) has earned a shorter address",
                        secondsPerWeek: seconds, probability: probability,
@@ -29,7 +30,8 @@ final class CoachPacingTests: XCTestCase {
         let spent = Observations.LedgerEntry(
             id: "shorten:v z", kind: "shorten", target: "v z",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 2950,
-            lastOfferedWeek: 2950, offers: 3, status: .offered)
+            lastOfferedWeek: 2950, offers: 3, status: .offered,
+        )
         let rec = shortenRec("e p", seconds: 6)
         XCTAssertNil(Coach.standingOffer(observations: observations([spent]),
                                          recommendations: [rec], now: start))
@@ -55,11 +57,13 @@ final class CoachPacingTests: XCTestCase {
             kind: .retire, target: "q w",
             detail: "lode Q W has never been typed",
             secondsPerWeek: 0, probability: 0.95, evidence: [],
-            edit: .removeChain(chain: ["q", "w"]))
+            edit: .removeChain(chain: ["q", "w"]),
+        )
         let spent = Observations.LedgerEntry(
             id: "shorten:v z", kind: "shorten", target: "v z",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 2950,
-            lastOfferedWeek: 2950, offers: 3, status: .offered)
+            lastOfferedWeek: 2950, offers: 3, status: .offered,
+        )
         XCTAssertEqual(Coach.standingOffer(observations: observations([spent]),
                                            recommendations: [retire], now: start)?.kind,
                        .retire)
@@ -92,7 +96,7 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testTheMomentGateHoldsAnIgnoredSuggestionLonger() {
-        let twoAndAHalfDays: TimeInterval = 2.5 * 86_400
+        let twoAndAHalfDays: TimeInterval = 2.5 * 86400
         let stood = Coach.Moment(sinceThisOffered: twoAndAHalfDays,
                                  channelOffers: 4, thisOffers: 2, thisStoodFull: true)
         XCTAssertEqual(Coach.hold(stood), .retryCooldown)
@@ -128,7 +132,7 @@ final class CoachPacingTests: XCTestCase {
 
     func testANewShowingClearsTheFlag() {
         var o = Observations()
-        for (offset, action) in [(0.0, "offered"), (60.0, "ignored"), (86_400.0, "offered")] {
+        for (offset, action) in [(0.0, "offered"), (60.0, "ignored"), (86400.0, "offered")] {
             var event = ObservationEvent(t: start.addingTimeInterval(offset), kind: .coach)
             event.action = action
             event.rec = "shorten"
@@ -143,7 +147,7 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testAProvenKindWaitsOutShorterQuiets() {
-        var moment = Coach.Moment(sinceAnswered: 2 * 86_400)
+        var moment = Coach.Moment(sinceAnswered: 2 * 86400)
         XCTAssertEqual(Coach.hold(moment), .answerQuiet, "book rate: three days of quiet")
         moment.pacingScale = 0.5
         XCTAssertEqual(Coach.hold(moment), .speak,
@@ -151,7 +155,7 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testALosingKindWaitsLonger() {
-        var moment = Coach.Moment(sinceAnswered: 3.5 * 86_400)
+        var moment = Coach.Moment(sinceAnswered: 3.5 * 86400)
         XCTAssertEqual(Coach.hold(moment), .speak)
         moment.pacingScale = 1.5
         XCTAssertEqual(Coach.hold(moment), .answerQuiet,
@@ -164,15 +168,17 @@ final class CoachPacingTests: XCTestCase {
         let never = Observations.LedgerEntry(
             id: "shorten:b x", kind: "shorten", target: "b x",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
-            lastOfferedWeek: 0, offers: 1, status: .never, neverWeek: 0)
+            lastOfferedWeek: 0, offers: 1, status: .never, neverWeek: 0,
+        )
         XCTAssertGreaterThan(Coach.pacingScale(observations: observations([never]),
                                                kind: .shorten, now: start), 1.0)
         var o = observations([Observations.LedgerEntry(
             id: "shorten:b x", kind: "shorten", target: "b x", chain: "x",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
             lastOfferedWeek: 0, offers: 1, status: .accepted,
-            acceptedWeek: Observations.week(start))])
-        for i in 0..<Coach.bentCompletions {
+            acceptedWeek: Observations.week(start),
+        )])
+        for i in 0 ..< Coach.bentCompletions {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)),
                                          kind: .chain)
             event.chain = ["x"]
@@ -189,8 +195,9 @@ final class CoachPacingTests: XCTestCase {
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0,
             lastOfferedWeek: 0, offers: 1, status: .accepted,
             acceptedWeek: Observations.week(start),
-            lastAnsweredAt: start.addingTimeInterval(-1 * 86_400))])
-        for i in 0..<Coach.bentCompletions {
+            lastAnsweredAt: start.addingTimeInterval(-1 * 86400),
+        )])
+        for i in 0 ..< Coach.bentCompletions {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)),
                                          kind: .chain)
             event.chain = ["x"]
@@ -204,7 +211,8 @@ final class CoachPacingTests: XCTestCase {
             rec: Recommendation(kind: .route, target: "github.com", detail: "",
                                 secondsPerWeek: 40, probability: 0.95, evidence: [],
                                 edit: .addRoute(pattern: "github.com", profileKey: "work")),
-            now: start)
+            now: start,
+        )
         XCTAssertLessThan(proven, untried,
                           "the kind with a bent curve behind it waits out less of the quiet")
     }
@@ -215,13 +223,14 @@ final class CoachPacingTests: XCTestCase {
             predictedSecondsPerWeek: 40, firstOfferedWeek: Observations.week(at),
             lastOfferedWeek: Observations.week(at), offers: 1, status: status,
             acceptedWeek: status == .accepted ? Observations.week(at) : nil,
-            neverWeek: status == .never ? Observations.week(at) : nil)
+            neverWeek: status == .never ? Observations.week(at) : nil,
+        )
         entry.lastAnsweredAt = at
         return entry
     }
 
     func testEachAcceptInARowHalvesTheQuiets() {
-        let day = 86_400.0
+        let day = 86400.0
         let two = observations([
             answered("breath:a + b", kind: "breath", status: .accepted, at: start.addingTimeInterval(-3 * day)),
             answered("breath:c + d", kind: "breath", status: .accepted, at: start.addingTimeInterval(-1 * day)),
@@ -240,7 +249,7 @@ final class CoachPacingTests: XCTestCase {
     }
 
     func testOneNoPutsTheBookRateBack() {
-        let day = 86_400.0
+        let day = 86400.0
         let o = observations([
             answered("breath:a + b", kind: "breath", status: .accepted, at: start.addingTimeInterval(-3 * day)),
             answered("breath:c + d", kind: "breath", status: .accepted, at: start.addingTimeInterval(-2 * day)),
@@ -257,12 +266,13 @@ final class CoachPacingTests: XCTestCase {
         let undated = Observations.LedgerEntry(
             id: "breath:a + b", kind: "breath", target: "a + b",
             predictedSecondsPerWeek: 40, firstOfferedWeek: 0, lastOfferedWeek: 0,
-            offers: 1, status: .accepted, acceptedWeek: 0)
+            offers: 1, status: .accepted, acceptedWeek: 0,
+        )
         XCTAssertEqual(Coach.acceptStreak(observations: observations([undated])), 0)
     }
 
     func testAnAcceptedBreathNobodyRecallsIsALoss() {
-        let day = 86_400.0
+        let day = 86400.0
         var o = observations([
             answered("breath:brave browser + ghostty", kind: "breath", status: .accepted,
                      at: start.addingTimeInterval(-30 * day)),
@@ -274,7 +284,9 @@ final class CoachPacingTests: XCTestCase {
         recall.route = Observations.Route.breath.rawValue
         recall.chain = ["x"]
         recall.apps = ["ghostty", "brave browser", "slack"]
-        for _ in 0..<Coach.bentBreathRecalls { o.apply(recall) }
+        for _ in 0 ..< Coach.bentBreathRecalls {
+            o.apply(recall)
+        }
         XCTAssertEqual(Coach.kindWeight(observations: o, kind: .breath, now: start),
                        0.5 + 2.0 / 3.0, accuracy: 0.001,
                        "recalled at any letter, in a layout that grew: taken")
@@ -283,7 +295,7 @@ final class CoachPacingTests: XCTestCase {
     func testAFreshBreathHoldsTheLearningSlot() {
         var o = observations([
             answered("breath:brave browser + ghostty", kind: "breath", status: .accepted,
-                     at: start.addingTimeInterval(-86_400)),
+                     at: start.addingTimeInterval(-86400)),
         ])
         o.ledger[0].chain = "g"
         XCTAssertTrue(Coach.slotBusy(observations: o, now: start),

@@ -73,7 +73,9 @@ public enum Vigilance {
     static func boutOrdinals(_ pulses: [ObservationEvent]) -> [Int] {
         var bout = -1
         return pulses.map { pulse in
-            if pulse.boutIndex == 0 || bout < 0 { bout += 1 }
+            if pulse.boutIndex == 0 || bout < 0 {
+                bout += 1
+            }
             return bout
         }
     }
@@ -83,8 +85,9 @@ public enum Vigilance {
     }
 
     public static func report(events: [ObservationEvent], days: Int,
-                              now: Date = Moment.now.date) -> Report? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                              now: Date = Moment.now.date) -> Report?
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let pulses = events.filter { $0.kind == .pulse && $0.t >= cutoff && $0.boutIndex != nil }
             .sorted { $0.t < $1.t }
         guard !pulses.isEmpty else { return nil }
@@ -105,7 +108,7 @@ public enum Vigilance {
                 correctionRate: keys > 0 ? Double(pulse.backspaces ?? 0) / Double(keys) : nil,
                 pauseShare: gaps > 0 ? Double(pulse.ikTailN ?? 0) / Double(gaps) : nil,
                 holdTime: holdN > 0 ? (pulse.holdSum ?? 0) / Double(holdN) : nil,
-                weight: Double(max(1, keys))
+                weight: Double(max(1, keys)),
             ))
         }
 
@@ -139,7 +142,9 @@ public enum Vigilance {
         }
 
         var grouped: [Int: [(x: Double, y: Double)]] = [:]
-        for row in usable { grouped[row.bout, default: []].append((row.x, row.y)) }
+        for row in usable {
+            grouped[row.bout, default: []].append((row.x, row.y))
+        }
         var sxx = 0.0
         var sxy = 0.0
         var centred: [(x: Double, y: Double)] = []

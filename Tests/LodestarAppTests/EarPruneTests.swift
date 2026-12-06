@@ -1,7 +1,7 @@
 import Foundation
-import XCTest
 @testable import lodestar
 @testable import LodestarEars
+import XCTest
 
 final class EarPruneTests: XCTestCase {
     func testOnlyTheKeptSetupsEarsStay() throws {
@@ -10,11 +10,11 @@ final class EarPruneTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let fm = FileManager.default
         func folder(_ engine: String, partial: Bool = false) throws -> URL {
-            let name = EditorManifest(try XCTUnwrap(EarEngines.manifest(engine))).folder
+            let name = try EditorManifest(XCTUnwrap(EarEngines.manifest(engine))).folder
             return root.appendingPathComponent(partial ? ".\(name).partial" : name, isDirectory: true)
         }
         let (parakeet, small, large) = ("parakeet-v2", "qwen3-asr-0.6b", "qwen3-asr-1.7b")
-        for url in [try folder(parakeet), try folder(small), try folder(small, partial: true), try folder(large)] {
+        for url in try [folder(parakeet), folder(small), folder(small, partial: true), folder(large)] {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
         }
         let byHand = root.appendingPathComponent("my-own-model", isDirectory: true)
@@ -23,10 +23,10 @@ final class EarPruneTests: XCTestCase {
         let removed = EarHost.removeAll(except: .full, root: root)
 
         XCTAssertEqual(removed, [small])
-        XCTAssertFalse(fm.fileExists(atPath: try folder(small).path))
-        XCTAssertFalse(fm.fileExists(atPath: try folder(small, partial: true).path))
-        XCTAssertTrue(fm.fileExists(atPath: try folder(large).path), "the ear behind stays")
-        XCTAssertTrue(fm.fileExists(atPath: try folder(parakeet).path), "the quick ear stays")
+        XCTAssertFalse(try fm.fileExists(atPath: folder(small).path))
+        XCTAssertFalse(try fm.fileExists(atPath: folder(small, partial: true).path))
+        XCTAssertTrue(try fm.fileExists(atPath: folder(large).path), "the ear behind stays")
+        XCTAssertTrue(try fm.fileExists(atPath: folder(parakeet).path), "the quick ear stays")
         XCTAssertTrue(fm.fileExists(atPath: byHand.path), "a model put there by hand stays")
     }
 }

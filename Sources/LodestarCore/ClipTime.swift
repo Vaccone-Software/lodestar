@@ -27,8 +27,12 @@ public struct ClipTime: Equatable {
     public static func parse(_ text: String) -> ClipTime? {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, s.count <= 40, !s.contains("\n") else { return nil }
-        if let unix = unix(s) { return unix }
-        if let day = day(s) { return day }
+        if let unix = unix(s) {
+            return unix
+        }
+        if let day = day(s) {
+            return day
+        }
         if let written = iso(s) ?? rfc2822(s) {
             return ClipTime(date: written, kind: .written, writtenOffset: offset(s))
         }
@@ -38,22 +42,28 @@ public struct ClipTime: Equatable {
     private static func unix(_ s: String) -> ClipTime? {
         let parts = s.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count <= 2, let whole = parts.first, whole.allSatisfy(\.isNumber), !whole.isEmpty else { return nil }
-        if parts.count == 2, !parts[1].allSatisfy(\.isNumber) || parts[1].isEmpty { return nil }
+        if parts.count == 2, !parts[1].allSatisfy(\.isNumber) || parts[1].isEmpty {
+            return nil
+        }
         guard let value = Double(s) else { return nil }
         let units: [(Int, Unit, Double)] = [(10, .seconds, 1), (13, .milliseconds, 1e3),
                                             (16, .microseconds, 1e6), (19, .nanoseconds, 1e9)]
         guard let (_, unit, scale) = units.first(where: { $0.0 == whole.count }) else { return nil }
-        if parts.count == 2, unit != .seconds { return nil }
+        if parts.count == 2, unit != .seconds {
+            return nil
+        }
         let seconds = value / scale
         guard seconds >= 1_000_000_000, seconds < 2_000_000_000 else { return nil }
         return ClipTime(date: Date(timeIntervalSince1970: seconds), kind: .unix(unit))
     }
 
-    private static func digits(_ bytes: ArraySlice<UInt8>) -> Bool { bytes.allSatisfy { (0x30...0x39).contains($0) } }
+    private static func digits(_ bytes: ArraySlice<UInt8>) -> Bool {
+        bytes.allSatisfy { (0x30 ... 0x39).contains($0) }
+    }
 
     private static func day(_ s: String) -> ClipTime? {
         let b = Array(s.utf8)
-        guard b.count == 10, b[4] == 0x2D, b[7] == 0x2D, digits(b[0..<4]), digits(b[5..<7]), digits(b[8..<10])
+        guard b.count == 10, b[4] == 0x2D, b[7] == 0x2D, digits(b[0 ..< 4]), digits(b[5 ..< 7]), digits(b[8 ..< 10])
         else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
@@ -68,14 +78,18 @@ public struct ClipTime: Equatable {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return Mutex(formatter)
     }()
+
     private static let isoWhole = Mutex(ISO8601DateFormatter())
     private static func fixed(_ format: String, zone: TimeZone? = nil) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        if let zone { formatter.timeZone = zone }
+        if let zone {
+            formatter.timeZone = zone
+        }
         formatter.dateFormat = format
         return formatter
     }
+
     private static let isoLocal = ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"]
         .map { fixed($0, zone: .autoupdatingCurrent) }
     private static let mail = ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z"]
@@ -84,13 +98,15 @@ public struct ClipTime: Equatable {
     private static func iso(_ s: String) -> Date? {
         let b = Array(s.utf8)
         guard b.count >= 16, b[4] == 0x2D, b[7] == 0x2D, b[10] == 0x54 || b[10] == 0x20, b[13] == 0x3A,
-              digits(b[0..<4]), digits(b[11..<13]) else { return nil }
+              digits(b[0 ..< 4]), digits(b[11 ..< 13]) else { return nil }
         let normalized = s.replacingOccurrences(of: " ", with: "T")
         if let date = isoFractional.withLock({ $0.date(from: normalized) }) ?? isoWhole.withLock({ $0.date(from: normalized) }) {
             return date
         }
         for formatter in isoLocal {
-            if let date = formatter.date(from: normalized) { return date }
+            if let date = formatter.date(from: normalized) {
+                return date
+            }
         }
         return nil
     }
@@ -98,9 +114,11 @@ public struct ClipTime: Equatable {
     private static func rfc2822(_ s: String) -> Date? {
         let b = Array(s.utf8)
         guard b.count >= 20, b.filter({ $0 == 0x3A }).count == 2, b.contains(0x20),
-              b.contains(where: { (0x41...0x5A).contains($0) }) else { return nil }
+              b.contains(where: { (0x41 ... 0x5A).contains($0) }) else { return nil }
         for formatter in mail {
-            if let date = formatter.date(from: s) { return date }
+            if let date = formatter.date(from: s) {
+                return date
+            }
         }
         return nil
     }
@@ -123,7 +141,8 @@ public struct ClipTime: Equatable {
     }
 
     public func note(local: TimeZone = .current, now: Date = Moment.now.date,
-                     locale: Locale = .current, compact: Bool = false) -> Note {
+                     locale: Locale = .current, compact: Bool = false) -> Note
+    {
         let calendar = Calendar(identifier: .gregorian)
         let sameYear = calendar.dateComponents(in: local, from: date).year == calendar.dateComponents(in: local, from: now).year
         let full = DateFormatter()
@@ -132,18 +151,20 @@ public struct ClipTime: Equatable {
         let voice = felt(now: now, zone: local, locale: locale)
         if kind == .day {
             full.setLocalizedDateFormatFromTemplate(compact ? (sameYear ? "dMMMM" : "dMMMMy")
-                                                    : (sameYear ? "EEEEdMMMM" : "EEEEdMMMMy"))
+                : (sameYear ? "EEEEdMMMM" : "EEEEdMMMMy"))
             return Note(voice: voice, local: full.string(from: date), zones: [])
         }
         var dayCalendar = Calendar(identifier: .gregorian)
         dayCalendar.timeZone = local
         let days = dayCalendar.dateComponents([.day], from: dayCalendar.startOfDay(for: now),
-                                            to: dayCalendar.startOfDay(for: date)).day ?? 0
+                                              to: dayCalendar.startOfDay(for: date)).day ?? 0
         full.setLocalizedDateFormatFromTemplate(abs(days) < 7 ? "jmm"
             : compact ? (sameYear ? "dMMMjmm" : "dMMMyjmm")
             : (sameYear ? "EEEdMMMjmm" : "EEEdMMMyjmm"))
         var shown: Set<Int> = [local.secondsFromGMT(for: date)]
-        if let writtenOffset { shown.insert(writtenOffset) }
+        if let writtenOffset {
+            shown.insert(writtenOffset)
+        }
         var lines: [String] = []
         for zone in [TimeZone(identifier: "UTC")!] where shown.insert(zone.secondsFromGMT(for: date)).inserted {
             let short = DateFormatter()
@@ -180,9 +201,15 @@ public struct ClipTime: Equatable {
         }
         func far() -> String {
             let count = abs(days)
-            if count == 7 { return past ? "A week ago" : "A week from today" }
-            if count < 14 { return span(count, "day") }
-            if count < 60 { return span(count / 7, "week") }
+            if count == 7 {
+                return past ? "A week ago" : "A week from today"
+            }
+            if count < 14 {
+                return span(count, "day")
+            }
+            if count < 60 {
+                return span(count / 7, "week")
+            }
             if count < 365 {
                 let months = abs(calendar.dateComponents([.month], from: now, to: date).month ?? 2)
                 return span(max(2, months), "month")
@@ -195,36 +222,49 @@ public struct ClipTime: Equatable {
             case -1: return "Yesterday"
             case 1: return "Tomorrow"
             case -6 ... -2: return "Last \(format("EEEE"))"
-            case 2...6: return "This \(format("EEEE"))"
+            case 2 ... 6: return "This \(format("EEEE"))"
             default: return far()
             }
         }
         let seconds = abs(date.timeIntervalSince(now))
-        if seconds < 60 { return past ? "Just now" : "In a moment" }
-        if seconds < 3600 { return span(Int(seconds / 60), "minute") }
-        if seconds < 6 * 3600 || days == 0 { return span(Int(seconds / 3600), "hour") }
-        let part: String
-        switch calendar.component(.hour, from: date) {
-        case 5..<12: part = "morning"
-        case 12..<17: part = "afternoon"
-        case 17..<21: part = "evening"
-        default: part = "night"
+        if seconds < 60 {
+            return past ? "Just now" : "In a moment"
         }
-        if days == -1 { return part == "night" ? "Last night" : "Yesterday \(part)" }
-        if days == 1 { return "Tomorrow \(part)" }
-        if abs(days) < 7 { return "\(format("EEEE")) \(part)" }
+        if seconds < 3600 {
+            return span(Int(seconds / 60), "minute")
+        }
+        if seconds < 6 * 3600 || days == 0 {
+            return span(Int(seconds / 3600), "hour")
+        }
+        let part = switch calendar.component(.hour, from: date) {
+        case 5 ..< 12: "morning"
+        case 12 ..< 17: "afternoon"
+        case 17 ..< 21: "evening"
+        default: "night"
+        }
+        if days == -1 {
+            return part == "night" ? "Last night" : "Yesterday \(part)"
+        }
+        if days == 1 {
+            return "Tomorrow \(part)"
+        }
+        if abs(days) < 7 {
+            return "\(format("EEEE")) \(part)"
+        }
         return far()
     }
 
     public static func place(_ zone: TimeZone) -> String {
-        if ["UTC", "GMT", "Etc/UTC", "Etc/GMT"].contains(zone.identifier) { return "UTC" }
+        if ["UTC", "GMT", "Etc/UTC", "Etc/GMT"].contains(zone.identifier) {
+            return "UTC"
+        }
         let city = zone.identifier.split(separator: "/").last.map(String.init) ?? zone.identifier
         return city.replacingOccurrences(of: "_", with: " ")
     }
 }
 
-extension Clipboard.Clip {
-    public var time: ClipTime? {
+public extension Clipboard.Clip {
+    var time: ClipTime? {
         kind == .text ? ClipTime.parse(preview) : nil
     }
 }

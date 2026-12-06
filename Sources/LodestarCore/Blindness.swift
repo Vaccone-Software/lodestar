@@ -1,6 +1,6 @@
 import Foundation
-import StoicStore
 import Stoic
+import StoicStore
 import StoicTime
 
 public enum BlindKind: String, Codable, CaseIterable, Sendable {
@@ -14,13 +14,13 @@ public enum BlindKind: String, Codable, CaseIterable, Sendable {
 
     public var words: String {
         switch self {
-        case .secureInput: return "secure input"
-        case .tapOff: return "tap off"
-        case .untrusted: return "no accessibility"
-        case .healthOff: return "health off"
-        case .notRunning: return "not running"
-        case .asleep: return "asleep"
-        case .keyUnavailable: return "key unavailable"
+        case .secureInput: "secure input"
+        case .tapOff: "tap off"
+        case .untrusted: "no accessibility"
+        case .healthOff: "health off"
+        case .notRunning: "not running"
+        case .asleep: "asleep"
+        case .keyUnavailable: "key unavailable"
         }
     }
 }
@@ -34,7 +34,8 @@ public struct BlindSpan: Codable, Equatable, Sendable {
     public var resolution: Double?
 
     public init(kind: BlindKind, end: Date, startBound: Bool? = nil, endBound: Bool? = nil,
-                resolution: Double? = nil) {
+                resolution: Double? = nil)
+    {
         self.kind = kind.rawValue
         self.end = end
         self.startBound = startBound
@@ -42,10 +43,13 @@ public struct BlindSpan: Codable, Equatable, Sendable {
         self.resolution = resolution
     }
 
-    public var blindKind: BlindKind? { BlindKind(rawValue: kind) }
+    public var blindKind: BlindKind? {
+        BlindKind(rawValue: kind)
+    }
 
     public static func event(_ kind: BlindKind, from start: Date, to end: Date, startBound: Bool = false,
-                             endBound: Bool = false, resolution: Double? = nil) -> ObservationEvent {
+                             endBound: Bool = false, resolution: Double? = nil) -> ObservationEvent
+    {
         var event = ObservationEvent(t: start, kind: .blind)
         event.blind = BlindSpan(kind: kind, end: max(start, end), startBound: startBound ? true : nil,
                                 endBound: endBound ? true : nil, resolution: resolution)
@@ -73,7 +77,8 @@ public struct BlindLedger: Codable, Equatable {
 
     @discardableResult
     public mutating func begin(_ kind: BlindKind, at start: Date, startBound: Bool = false,
-                               resolution: Double? = nil) -> Bool {
+                               resolution: Double? = nil) -> Bool
+    {
         guard open[kind.rawValue] == nil else { return false }
         open[kind.rawValue] = Open(start: start, startBound: startBound, resolution: resolution)
         return true
@@ -85,9 +90,13 @@ public struct BlindLedger: Codable, Equatable {
                                resolution: span.resolution)
     }
 
-    public func isOpen(_ kind: BlindKind) -> Bool { open[kind.rawValue] != nil }
+    public func isOpen(_ kind: BlindKind) -> Bool {
+        open[kind.rawValue] != nil
+    }
 
-    public mutating func heartbeat(at now: Date) { lastSeen = now }
+    public mutating func heartbeat(at now: Date) {
+        lastSeen = now
+    }
 
     public mutating func stop(_ kind: BlindKind, at now: Date) {
         stopped = Stop(at: now, kind: kind.rawValue)
@@ -103,7 +112,9 @@ public struct BlindLedger: Codable, Equatable {
                                               startBound: span.startBound, resolution: span.resolution))
             }
             let kind = BlindKind(rawValue: stop.kind) ?? .notRunning
-            if now > stop.at { events.append(BlindSpan.event(kind, from: stop.at, to: now)) }
+            if now > stop.at {
+                events.append(BlindSpan.event(kind, from: stop.at, to: now))
+            }
         } else if let seen = lastSeen {
             for (raw, span) in open.sorted(by: { $0.key < $1.key }) {
                 guard let kind = BlindKind(rawValue: raw) else { continue }
@@ -111,7 +122,9 @@ public struct BlindLedger: Codable, Equatable {
                                               startBound: span.startBound, endBound: true,
                                               resolution: span.resolution))
             }
-            if now > seen { events.append(BlindSpan.event(.notRunning, from: seen, to: now, startBound: true)) }
+            if now > seen {
+                events.append(BlindSpan.event(.notRunning, from: seen, to: now, startBound: true))
+            }
         }
         open = [:]
         stopped = nil
@@ -128,7 +141,7 @@ public enum BlindSummary {
     }
 
     public static func rows(events: [ObservationEvent], days: Int, now: Date = Moment.now.date) -> [Row] {
-        rows(events: events, from: now.addingTimeInterval(-Double(days) * 86_400), to: now)
+        rows(events: events, from: now.addingTimeInterval(-Double(days) * 86400), to: now)
     }
 
     public static func rows(events: [ObservationEvent], from: Date, to: Date) -> [Row] {
@@ -147,8 +160,12 @@ public enum BlindSummary {
 
     public static func duration(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
-        if minutes < 1 { return "under a minute" }
-        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 1 {
+            return "under a minute"
+        }
+        if minutes < 60 {
+            return "\(minutes)m"
+        }
         return String(format: "%dh %02dm", minutes / 60, minutes % 60)
     }
 
@@ -179,11 +196,11 @@ public struct BlindLedgerFile: Sendable {
         switch file.read() {
         case .absent:
             return .ledger(BlindLedger())
-        case .value(let data, _):
+        case let .value(data, _):
             return .ledger((try? JSONDecoder().decode(BlindLedger.self, from: Data(data))) ?? BlindLedger())
         case .unavailable:
             return .unavailable
-        case .unreadable(let why):
+        case let .unreadable(why):
             let aside = Quarantine.setAside(file.url)
             Log.error("health: blind.json did not open (\(why)) — set aside at \(aside.lastPathComponent), starting a new ledger")
             return .ledger(BlindLedger())

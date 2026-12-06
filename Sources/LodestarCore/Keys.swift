@@ -23,11 +23,16 @@ public enum Keys {
         var layout: [Int64: String] = [:]
         var overrides: [Int64: String] = [:]
     }
+
     private static let tables = Mutex(Tables())
 
-    public static var names: [Int64: String] { tables.withLock { $0.names } }
+    public static var names: [Int64: String] {
+        tables.withLock { $0.names }
+    }
 
-    public static var codes: [String: Int64] { tables.withLock { $0.codes } }
+    public static var codes: [String: Int64] {
+        tables.withLock { $0.codes }
+    }
 
     public static func apply(overrides: [Int64: String]) {
         tables.withLock {
@@ -66,7 +71,9 @@ public enum Keys {
         let ansiNames = ansi.filter { characterCodes.contains($0.key) }.values.sorted()
         func keepsEveryName(_ overlay: [Int64: String]) -> Bool {
             var table = ansi
-            for (code, char) in overlay { table[code] = char }
+            for (code, char) in overlay {
+                table[code] = char
+            }
             let names = table.filter { characterCodes.contains($0.key) }.values.sorted()
             return names == ansiNames
         }
@@ -87,7 +94,9 @@ public enum Keys {
     private static func reverse(_ table: [Int64: String]) -> [String: Int64] {
         var reversed: [String: Int64] = [:]
         for (code, name) in table.sorted(by: { $0.key < $1.key }) {
-            if reversed[name] == nil { reversed[name] = code }
+            if reversed[name] == nil {
+                reversed[name] = code
+            }
         }
         return reversed
     }
@@ -99,9 +108,13 @@ public enum Keys {
     ]
 
     public static func character(for key: String, shift: Bool) -> String? {
-        if key == "space" { return " " }
+        if key == "space" {
+            return " "
+        }
         guard key.count == 1, let first = key.first else { return nil }
-        if first.isLetter { return shift ? key.uppercased() : key }
+        if first.isLetter {
+            return shift ? key.uppercased() : key
+        }
         return shift ? shifted[key] : key
     }
 
@@ -109,5 +122,7 @@ public enum Keys {
         ansi.values.contains(name)
     }
 
-    public static func name(for keycode: Int64) -> String? { names[keycode] }
+    public static func name(for keycode: Int64) -> String? {
+        names[keycode]
+    }
 }

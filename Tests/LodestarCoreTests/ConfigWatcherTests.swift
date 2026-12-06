@@ -1,10 +1,10 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicJSON
 import StoicSettings
 import StoicTesting
 import XCTest
-@testable import LodestarCore
 
 final class ConfigWatcherTests: XCTestCase {
     private var directory: URL!
@@ -27,10 +27,11 @@ final class ConfigWatcherTests: XCTestCase {
     }
 
     private func start(debounce: Duration = .milliseconds(40), clock: TestClock? = nil,
-                       _ arrived: @escaping () -> Void = {}) throws -> ConfigStore.Store {
+                       _ arrived: @escaping () -> Void = {}) throws -> ConfigStore.Store
+    {
         let store = try ConfigStore.store(at: file)
         let watcher = ConfigWatcher(store: store, debounce: debounce) { [unowned self] in
-            self.arrivals += 1
+            arrivals += 1
             let problem = store.fileProblem
             self.watcher?.didApply(ConfigStore.Snapshot(value: store.value, problem: problem))
             arrived()
@@ -45,7 +46,8 @@ final class ConfigWatcherTests: XCTestCase {
     }
 
     private func advance(_ clock: TestClock, by step: Duration = .milliseconds(200), until what: String,
-                         seconds: Double = 5, _ condition: () -> Bool) {
+                         seconds: Double = 5, _ condition: () -> Bool)
+    {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition(), Date() < deadline {
             Task { await clock.advance(by: step) }
@@ -64,11 +66,19 @@ final class ConfigWatcherTests: XCTestCase {
 
     private func settle(_ seconds: Double = 0.5) {
         let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        while Date() < deadline {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+        }
     }
 
-    private func save(_ text: String) throws { try text.write(to: file, atomically: true, encoding: .utf8) }
-    private func json(_ speed: Int) -> String { "{\n  \"scroll\": {\n    \"speed\": \(speed)\n  }\n}\n" }
+    private func save(_ text: String) throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private func json(_ speed: Int) -> String {
+        "{\n  \"scroll\": {\n    \"speed\": \(speed)\n  }\n}\n"
+    }
+
     private func speed(_ store: ConfigStore.Store) -> Int? {
         Int(store.value.scroll.speed)
     }
@@ -94,7 +104,7 @@ final class ConfigWatcherTests: XCTestCase {
         }
         XCTAssertEqual(arrivals, 0, "nothing is due while the clock stands still")
         advance(clock, until: "the reload") { arrivals >= 1 }
-        for _ in 0..<10 {
+        for _ in 0 ..< 10 {
             Task { await clock.advance(by: .milliseconds(200)) }
             settle(0.02)
         }

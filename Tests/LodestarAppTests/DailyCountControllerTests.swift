@@ -1,9 +1,9 @@
 import Foundation
+@testable import lodestar
+import LodestarCore
 import Stoic
 import StoicHTTP
 import XCTest
-import LodestarCore
-@testable import lodestar
 
 @MainActor
 final class DailyCountControllerTests: XCTestCase {
@@ -11,7 +11,9 @@ final class DailyCountControllerTests: XCTestCase {
         var now: Date
         var queued: [(due: Date, work: DispatchWorkItem)] = []
 
-        init(_ now: Date) { self.now = now }
+        init(_ now: Date) {
+            self.now = now
+        }
 
         var clock: Clock {
             Clock(now: { [unowned self] in now }, after: { [unowned self] delay, work in
@@ -21,15 +23,20 @@ final class DailyCountControllerTests: XCTestCase {
 
         func advance(to moment: Date) {
             while let next = queued.enumerated().filter({ $0.element.due <= moment })
-                .min(by: { $0.element.due < $1.element.due }) {
+                .min(by: { $0.element.due < $1.element.due })
+            {
                 queued.remove(at: next.offset)
                 now = max(now, next.element.due)
-                if !next.element.work.isCancelled { next.element.work.perform() }
+                if !next.element.work.isCancelled {
+                    next.element.work.perform()
+                }
             }
             now = moment
         }
 
-        func advance(by seconds: TimeInterval) { advance(to: now.addingTimeInterval(seconds)) }
+        func advance(by seconds: TimeInterval) {
+            advance(to: now.addingTimeInterval(seconds))
+        }
     }
 
     private let noon = Date(timeIntervalSince1970: 1_794_495_600)
@@ -54,12 +61,14 @@ final class DailyCountControllerTests: XCTestCase {
         controller.stateKnown = { true }
         controller.read = { [unowned self] in record }
         controller.write = { [unowned self] in record = $0 }
-        controller.evidence = { [unowned self] in [noon.addingTimeInterval(-10 * 86_400)] }
+        controller.evidence = { [unowned self] in [noon.addingTimeInterval(-10 * 86400)] }
         current = controller
         return controller
     }
 
-    private var sent: [HTTPRequest] { transport.requests }
+    private var sent: [HTTPRequest] {
+        transport.requests
+    }
 
     private var current: DailyCountController?
 
@@ -71,7 +80,7 @@ final class DailyCountControllerTests: XCTestCase {
         let controller = controller(eligible: false)
         controller.start()
         controller.used(byHand: true)
-        hands.advance(by: 86_400)
+        hands.advance(by: 86400)
         await settle()
         XCTAssertEqual(record, DailyCount.Record())
         XCTAssertEqual(sent.count, 0)
@@ -92,7 +101,7 @@ final class DailyCountControllerTests: XCTestCase {
         let controller = controller()
         controller.start()
         controller.used(byHand: true)
-        XCTAssertEqual(record.installedAt, noon.addingTimeInterval(-10 * 86_400), "the oldest evidence")
+        XCTAssertEqual(record.installedAt, noon.addingTimeInterval(-10 * 86400), "the oldest evidence")
         let pending = try XCTUnwrap(record.pending, "the first use queues the day, with nothing to dismiss first")
         XCTAssertEqual(pending.day, "2026-11-12")
         XCTAssertLessThanOrEqual(pending.due.timeIntervalSince(noon), DailyCount.maximumDelay)
@@ -127,7 +136,7 @@ final class DailyCountControllerTests: XCTestCase {
         let pending = try XCTUnwrap(record.pending)
         hands.advance(to: pending.due)
         await settle()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             hands.advance(by: 1800)
             await settle()
         }
@@ -141,7 +150,7 @@ final class DailyCountControllerTests: XCTestCase {
         transport.on(.post(DailyCount.path, body: [], contentType: "application/json"), respond: [.status(400)])
         let controller = controller()
         controller.used(byHand: true)
-        hands.advance(to: try XCTUnwrap(record.pending).due)
+        try hands.advance(to: XCTUnwrap(record.pending).due)
         await settle()
         hands.advance(by: 3 * 3600)
         await settle()
@@ -150,7 +159,7 @@ final class DailyCountControllerTests: XCTestCase {
         XCTAssertNil(record.lastSentDay, "refused is not counted")
     }
 
-    func testTurningItOffForgetsTheWaitingDay() async throws {
+    func testTurningItOffForgetsTheWaitingDay() async {
         transport.on(.post(DailyCount.path, body: [], contentType: "application/json"), respond: [.status(204)])
         let controller = controller()
         controller.used(byHand: true)
@@ -158,7 +167,7 @@ final class DailyCountControllerTests: XCTestCase {
         controller.enabled = false
         XCTAssertNil(record.pending)
         controller.used(byHand: true)
-        hands.advance(by: 86_400)
+        hands.advance(by: 86400)
         await settle()
         XCTAssertEqual(sent.count, 0)
     }
@@ -178,7 +187,7 @@ final class DailyCountControllerTests: XCTestCase {
         XCTAssertEqual(record.lastSentDay, "2026-11-12")
 
         record = DailyCount.Record(installedAt: noon,
-                                   pending: DailyCount.Pending(day: "2026-11-11", due: noon.addingTimeInterval(-86_400)))
+                                   pending: DailyCount.Pending(day: "2026-11-11", due: noon.addingTimeInterval(-86400)))
         let next = self.controller()
         next.start()
         hands.advance(by: 3600)

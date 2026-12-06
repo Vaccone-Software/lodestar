@@ -11,7 +11,8 @@ public struct IntentQueue {
 
         public init(matches: @escaping (WindowModel.Window) -> Bool,
                     action: @escaping (WindowModel.Window) -> Void,
-                    expires: Date) {
+                    expires: Date)
+        {
             self.matches = matches
             self.action = action
             self.expires = expires
@@ -27,7 +28,8 @@ public struct IntentQueue {
     }
 
     public mutating func claim(_ window: WindowModel.Window,
-                               now: Date = Moment.now.date) -> ((WindowModel.Window) -> Void)? {
+                               now: Date = Moment.now.date) -> ((WindowModel.Window) -> Void)?
+    {
         intents.removeAll { $0.expires < now }
         guard let index = intents.firstIndex(where: { $0.matches(window) }) else { return nil }
         return intents.remove(at: index).action

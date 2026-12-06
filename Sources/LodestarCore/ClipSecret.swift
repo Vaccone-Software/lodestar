@@ -42,7 +42,7 @@ public enum ClipSecret {
                 let prefix = format.prefix(ns.substring(with: range))
                 let rest = range.length - prefix
                 guard format.accepts(ns.substring(with: NSRange(location: range.location + prefix,
-                                                                 length: rest))) else { continue }
+                                                                length: rest))) else { continue }
                 take(Span(range: range, kind: .known, head: prefix, tail: ends(rest)))
             }
         }
@@ -92,7 +92,8 @@ public enum ClipSecret {
     }
 
     private static let privateKey = regex(
-        #"(-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----)\s*([\s\S]*?)(?=\s*-----END [A-Z0-9 ]*PRIVATE KEY-----|\s*\z)"#)
+        #"(-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----)\s*([\s\S]*?)(?=\s*-----END [A-Z0-9 ]*PRIVATE KEY-----|\s*\z)"#,
+    )
 
     struct Format: Sendable {
         let pattern: NSRegularExpression
@@ -133,7 +134,7 @@ public enum ClipSecret {
 
     private static let labelled: [NSRegularExpression] = [
         regex(#"(?i)(?<![A-Za-z0-9])[A-Za-z0-9_\-]*"# + secretWord
-              + #"(?![A-Za-z])["']?[ \t]*[:=][ \t]*["']?([^\s"'`&,;<>)\]}]{4,})"#),
+            + #"(?![A-Za-z])["']?[ \t]*[:=][ \t]*["']?([^\s"'`&,;<>)\]}]{4,})"#),
         regex(#"(?i)\b(?:password|passcode|passphrase)\s+is\s+["']?([^\s"'`,;<>]{4,})"#),
         regex(#"(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/\-]{12,}=*)"#),
         regex(#"://[^/\s:@]+:([^/\s@]{3,})@"#),
@@ -141,11 +142,15 @@ public enum ClipSecret {
 
     static func isValue(_ value: String) -> Bool {
         guard let first = value.first else { return false }
-        if "$<{%*•".contains(first) { return false }
+        if "$<{%*•".contains(first) {
+            return false
+        }
         if value.hasPrefix("process.env") || value.hasPrefix("os.environ") || value.hasPrefix("ENV[") {
             return false
         }
-        if Set(value).count == 1 { return false }
+        if Set(value).count == 1 {
+            return false
+        }
         let lowered = value.lowercased()
         return !["true", "false", "null", "none", "nil", "required", "optional", "undefined"].contains(lowered)
     }
@@ -159,16 +164,25 @@ public enum ClipSecret {
         let letters = characters.filter { $0.isASCII && $0.isLetter }.count
         let digits = characters.filter { $0.isASCII && $0.isNumber }.count
         guard letters > 0, digits > 0 else { return false }
-        if characters.allSatisfy({ $0.isHexDigit || $0 == "-" }) { return false }
-        if characters.filter({ $0 == "-" || $0 == "_" }).count >= 3 { return false }
-        if let underscore = characters.firstIndex(of: "_"), (2...10).contains(underscore),
-           characters[..<underscore].allSatisfy({ $0.isASCII && $0.isLowercase }) {
+        if characters.allSatisfy({ $0.isHexDigit || $0 == "-" }) {
+            return false
+        }
+        if characters.filter({ $0 == "-" || $0 == "_" }).count >= 3 {
+            return false
+        }
+        if let underscore = characters.firstIndex(of: "_"), (2 ... 10).contains(underscore),
+           characters[..<underscore].allSatisfy({ $0.isASCII && $0.isLowercase })
+        {
             return false
         }
         let upper = characters.contains { $0.isASCII && $0.isUppercase }
         let lower = characters.contains { $0.isASCII && $0.isLowercase }
-        if !(upper && lower), characters.count < 20 { return false }
-        if Double(Set(characters).count) < Double(characters.count) * 0.45 { return false }
+        if !(upper && lower), characters.count < 20 {
+            return false
+        }
+        if Double(Set(characters).count) < Double(characters.count) * 0.45 {
+            return false
+        }
         let pieces = pieces(of: characters)
         let wordy = pieces.filter(isWord).reduce(0) { $0 + $1.count }
         return Double(wordy) <= Double(letters + digits) * 0.35
@@ -179,17 +193,23 @@ public enum ClipSecret {
         var current: [Character] = []
         for c in characters {
             guard c.isASCII, c.isLetter || c.isNumber else {
-                if !current.isEmpty { pieces.append(current) }
+                if !current.isEmpty {
+                    pieces.append(current)
+                }
                 current = []
                 continue
             }
             if let last = current.last {
                 let breaks = last.isNumber != c.isNumber || (last.isLowercase && c.isUppercase)
-                if breaks { pieces.append(current); current = [] }
+                if breaks {
+                    pieces.append(current); current = []
+                }
             }
             current.append(c)
         }
-        if !current.isEmpty { pieces.append(current) }
+        if !current.isEmpty {
+            pieces.append(current)
+        }
         return pieces
     }
 
@@ -199,15 +219,17 @@ public enum ClipSecret {
         return tail.allSatisfy(\.isLowercase) || piece.allSatisfy(\.isUppercase)
     }
 
-    private static func hasDigit(_ s: String) -> Bool { s.contains(where: \.isNumber) }
+    private static func hasDigit(_ s: String) -> Bool {
+        s.contains(where: \.isNumber)
+    }
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
         NSRegularExpression.constant(pattern)
     }
 }
 
-extension Clipboard.Clip {
-    public var masked: ClipSecret.Masked? {
+public extension Clipboard.Clip {
+    var masked: ClipSecret.Masked? {
         kind == .text ? ClipSecret.masked(preview) : nil
     }
 }

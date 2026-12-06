@@ -22,18 +22,26 @@ public enum PrivateFile {
             while written < bytes.count {
                 let count = Darwin.write(descriptor, bytes.baseAddress! + written, bytes.count - written)
                 if count < 0 {
-                    if errno == EINTR { continue }
+                    if errno == EINTR {
+                        continue
+                    }
                     throw failure()
                 }
                 written += count
             }
-            if sync, fsync(descriptor) != 0 { throw failure() }
+            if sync, fsync(descriptor) != 0 {
+                throw failure()
+            }
         } catch {
             failed = error
         }
-        if close(descriptor) != 0, failed == nil { failed = failure() }
+        if close(descriptor) != 0, failed == nil {
+            failed = failure()
+        }
         if let failed {
-            if atomically { unlink(target) }
+            if atomically {
+                unlink(target)
+            }
             throw failed
         }
         if atomically, rename(target, path) != 0 {

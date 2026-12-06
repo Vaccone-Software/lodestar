@@ -1,9 +1,11 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PointerTrackerTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
-    private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+    private func at(_ seconds: Double) -> Date {
+        start.addingTimeInterval(seconds)
+    }
 
     func testAReachIsTimedFromFirstMotionToThePress() {
         var tracker = PointerTracker()
@@ -172,10 +174,10 @@ final class PointerMomentsTests: XCTestCase {
         encoder.dateEncodingStrategy = .secondsSince1970
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        let back = try decoder.decode(ObservationEvent.self, from: try encoder.encode(event))
+        let back = try decoder.decode(ObservationEvent.self, from: encoder.encode(event))
         XCTAssertEqual(back.pointer, moments)
         XCTAssertEqual(back.scrollSeconds, 4.5)
-        let text = String(decoding: try encoder.encode(event), as: UTF8.self)
+        let text = try String(decoding: encoder.encode(event), as: UTF8.self)
         XCTAssertFalse(text.contains("\"x\""), "no position leaves the tracker")
     }
 }
@@ -218,14 +220,14 @@ final class ClickPulsePointerTests: XCTestCase {
         XCTAssertEqual(summary?.apps["brave"]?.pointer.homingMean ?? 0, 0.5, accuracy: 1e-9)
     }
 
-    func testAWholeBurstTimesTheWheel() {
+    func testAWholeBurstTimesTheWheel() throws {
         var pulse = HealthPulse()
         _ = pulse.scroll(from: start, to: start.addingTimeInterval(2.5))
         _ = pulse.scroll(from: start.addingTimeInterval(10), to: start.addingTimeInterval(10.5))
         let event = pulse.flush(now: start.addingTimeInterval(20))
         XCTAssertEqual(event?.scrolls, 2)
         XCTAssertEqual(event?.scrollSeconds ?? 0, 3.0, accuracy: 1e-9)
-        let summary = Health.summary(events: [event!], days: 28, now: start.addingTimeInterval(3600))
+        let summary = try Health.summary(events: [XCTUnwrap(event)], days: 28, now: start.addingTimeInterval(3600))
         XCTAssertEqual(summary?.scrollSeconds ?? 0, 3.0, accuracy: 1e-9)
     }
 
@@ -245,11 +247,11 @@ final class ClickPulsePointerTests: XCTestCase {
         clicks.trips = 50
         clicks.roles = ["link": 100]
         var moments = PointerMoments()
-        for _ in 0..<80 {
+        for _ in 0 ..< 80 {
             moments.add(PointerTracker.Click(travel: 0.5, settle: 0.2, homing: 0.3, path: 100, displacement: 100))
             moments.add(PointerTracker.Release(press: 0.1))
         }
-        for _ in 0..<20 {
+        for _ in 0 ..< 20 {
             moments.add(PointerTracker.Click(stationary: true))
             moments.add(PointerTracker.Release(press: 0.1))
         }
@@ -268,7 +270,7 @@ final class ClickPulsePointerTests: XCTestCase {
         XCTAssertEqual(pointing.ratio ?? 0, 1.5, accuracy: 1e-6, "against 100 keyed acts at 0.6s")
     }
 
-    func testTheMeasuredFromKeysShareSupersedesTheTripFlag() {
+    func testTheMeasuredFromKeysShareSupersedesTheTripFlag() throws {
         var pulse = ClickPulse()
         _ = pulse.click(app: "brave", role: "AXLink", trip: true,
                         act: .init(travel: 0.4, settle: 0.1, homing: 0.3, path: 10, displacement: 10), at: start)
@@ -279,7 +281,7 @@ final class ClickPulsePointerTests: XCTestCase {
         _ = pulse.click(app: "brave", role: "AXLink", trip: false,
                         act: .init(travel: 0.4, settle: 0.1, path: 10, displacement: 10), at: start)
         let events = pulse.flush()
-        let summary = Health.clicks(events: events, days: 28, now: start.addingTimeInterval(3600))!
+        let summary = try XCTUnwrap(Health.clicks(events: events, days: 28, now: start.addingTimeInterval(3600)))
         XCTAssertEqual(summary.fromKeysShare ?? 0, 0.5, accuracy: 1e-9, "two of four reaches began after a key")
         XCTAssertEqual(summary.tripShare ?? 0, 0.75, accuracy: 1e-9, "the cruder flag still reads, for old data")
     }
@@ -300,7 +302,7 @@ final class ClickPulsePointerTests: XCTestCase {
         pulse.scrolls = 1
         pulse.scrollSeconds = 2
         pulse.activeMinutes = 1
-        let now = start.addingTimeInterval(120 * 86_400)
+        let now = start.addingTimeInterval(120 * 86400)
         let months = Rollup.build(events: [click, click, pulse], now: now)
         let month = months[Rollup.monthKey(start)]
         let record = month?.health.clicksByApp["brave"]

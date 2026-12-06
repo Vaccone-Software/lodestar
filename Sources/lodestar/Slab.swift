@@ -15,7 +15,9 @@ enum Slab {
     static func encloses(_ view: NSView) -> Bool {
         var up = view.superview
         while let ancestor = up {
-            if let surface = ancestor as? SlabSurface, surface.isSlab { return true }
+            if let surface = ancestor as? SlabSurface, surface.isSlab {
+                return true
+            }
             up = ancestor.superview
         }
         return false
@@ -25,12 +27,20 @@ enum Slab {
         private weak var view: NSView?
         private var observation: NSKeyValueObservation?
         private weak var watching: NSView?
-        var active: Bool { didSet { if active != oldValue { settle() } } }
+        var active: Bool {
+            didSet {
+                if active != oldValue {
+                    settle()
+                }
+            }
+        }
 
         init(_ view: NSView, active: Bool = false) {
             self.view = view
             self.active = active
-            if active { settle() }
+            if active {
+                settle()
+            }
         }
 
         func settle() {
@@ -49,9 +59,11 @@ enum Slab {
             }
             let wanted: NSAppearance? = active
                 ? Slab.inside(host?.effectiveAppearance ?? view.window?.effectiveAppearance
-                              ?? NSApplication.shared.effectiveAppearance)
+                    ?? NSApplication.shared.effectiveAppearance)
                 : nil
-            if view.appearance?.name != wanted?.name { view.appearance = wanted }
+            if view.appearance?.name != wanted?.name {
+                view.appearance = wanted
+            }
         }
     }
 }
@@ -60,13 +72,15 @@ extension NSView {
     func remeasureWords(padding: CGFloat) {
         let fields = subviews.compactMap { $0 as? NSTextField }
             .filter { $0.translatesAutoresizingMaskIntoConstraints && $0.maximumNumberOfLines <= 1
-                && !($0.cell?.wraps ?? false) && !$0.stringValue.isEmpty }
+                && !($0.cell?.wraps ?? false) && !$0.stringValue.isEmpty
+            }
         func natural(_ field: NSTextField) -> CGFloat? {
             guard let style = field.typeStyle else { return nil }
             let cell = NSTextFieldCell(textCell: "")
             cell.attributedStringValue = NSAttributedString(
                 string: field.stringValue,
-                attributes: BarTheme.attributes(style.role, tabular: style.tabular, in: field.effectiveAppearance))
+                attributes: BarTheme.attributes(style.role, tabular: style.tabular, in: field.effectiveAppearance),
+            )
             return ceil(cell.cellSize.width)
         }
         var rightEdge: [NSTextField: CGFloat] = [:]
@@ -94,6 +108,7 @@ extension BarTheme {
     static let slabFill = NSColor(name: "LodestarSlab") { appearance in
         steps(for: Slab.inside(appearance)).slab.color
     }
+
     static let slabSideFill = NSColor(name: "LodestarSlabSide") { appearance in
         steps(for: Slab.inside(appearance)).slabSide.color
     }
@@ -106,35 +121,81 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
     private(set) var chosen = false
     private var ready = false
     private(set) var pressed = false
-    var flipsLook = true { didSet { flip.active = flipsLook && chosen } }
-    var isSlab: Bool { chosen }
-    var reservesTop = false { didSet { if reservesTop != oldValue { refit() } } }
+    var flipsLook = true {
+        didSet { flip.active = flipsLook && chosen }
+    }
+
+    var isSlab: Bool {
+        chosen
+    }
+
+    var reservesTop = false {
+        didSet {
+            if reservesTop != oldValue {
+                refit()
+            }
+        }
+    }
+
     var radius = BarTheme.paneRowRadius {
-        didSet { if radius != oldValue { needsLayout = true } }
+        didSet {
+            if radius != oldValue {
+                needsLayout = true
+            }
+        }
     }
 
     func setupSlab() {
         wantsLayer = true
         layer?.cornerRadius = BarTheme.paneRowRadius
         layer?.masksToBounds = false
-        if let layer { standing.install(in: layer) }
+        if let layer {
+            standing.install(in: layer)
+        }
         choose(false)
     }
 
-    var depth: Ceramic.Depth { chosen ? .standsUp(side: standing.side) : .flat }
-    var drawnSide: CGFloat { chosen ? standing.visibleSide : 0 }
-    var face: CGRect { standing.faceFrame.offsetBy(dx: 0, dy: standing.lift) }
-    var reservedTop: CGFloat { reservesTop ? Slab.side : 0 }
-    var faceColor: CGColor? { standing.faceColor }
-    var sideColor: CGColor? { standing.sideColor }
-    var rimColor: CGColor? { standing.rimColor }
-    var edgeColor: CGColor? { standing.edgeColor }
+    var depth: Ceramic.Depth {
+        chosen ? .standsUp(side: standing.side) : .flat
+    }
+
+    var drawnSide: CGFloat {
+        chosen ? standing.visibleSide : 0
+    }
+
+    var face: CGRect {
+        standing.faceFrame.offsetBy(dx: 0, dy: standing.lift)
+    }
+
+    var reservedTop: CGFloat {
+        reservesTop ? Slab.side : 0
+    }
+
+    var faceColor: CGColor? {
+        standing.faceColor
+    }
+
+    var sideColor: CGColor? {
+        standing.sideColor
+    }
+
+    var rimColor: CGColor? {
+        standing.rimColor
+    }
+
+    var edgeColor: CGColor? {
+        standing.edgeColor
+    }
 
     func choose(_ on: Bool) {
-        if on == chosen, ready { return }
+        if on == chosen, ready {
+            return
+        }
         ready = true
         chosen = on
-        if !on { pressed = false; standing.pressed = false }
+        if !on {
+            pressed = false; standing.pressed = false
+        }
         flip.active = flipsLook && on
         paintSlab()
         refit()
@@ -148,11 +209,19 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if chosen { press(true) } else { super.mouseDown(with: event) }
+        if chosen {
+            press(true)
+        } else {
+            super.mouseDown(with: event)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
-        if pressed { press(false) } else { super.mouseUp(with: event) }
+        if pressed {
+            press(false)
+        } else {
+            super.mouseUp(with: event)
+        }
     }
 
     override func layout() {
@@ -166,7 +235,9 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
         let corner = BarTheme.radius(radius, height: bounds.height)
         layer?.cornerRadius = corner
         var shape = bounds
-        if reservesTop { shape.size.height = max(0, shape.height - Slab.side) }
+        if reservesTop {
+            shape.size.height = max(0, shape.height - Slab.side)
+        }
         standing.fit(shape.offsetBy(dx: 0, dy: -lift), radius: corner)
     }
 
@@ -174,7 +245,9 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
         super.viewDidMoveToSuperview()
         flip.settle()
         paintSlab()
-        if chosen { remeasureWords(padding: Grid.part) }
+        if chosen {
+            remeasureWords(padding: Grid.part)
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -186,7 +259,9 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         paintSlab()
-        if chosen { remeasureWords(padding: Grid.part) }
+        if chosen {
+            remeasureWords(padding: Grid.part)
+        }
     }
 
     private func paintSlab() {

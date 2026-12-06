@@ -1,7 +1,7 @@
 import ApplicationServices
+@testable import LodestarCore
 import Synchronization
 import XCTest
-@testable import LodestarCore
 
 private final class Answer: Sendable {
     let value = Mutex(AXError.cannotComplete)

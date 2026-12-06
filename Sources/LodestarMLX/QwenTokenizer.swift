@@ -11,7 +11,8 @@ enum QwenTokenizer {
 
         let ready = folder.appendingPathComponent("tokenizer.json")
         if let data = try? Data(contentsOf: ready),
-           let json = try JSONSerialization.jsonObject(with: data) as? [NSString: Any] {
+           let json = try JSONSerialization.jsonObject(with: data) as? [NSString: Any]
+        {
             return try PreTrainedTokenizer(tokenizerConfig: Config(config), tokenizerData: Config(json))
         }
 

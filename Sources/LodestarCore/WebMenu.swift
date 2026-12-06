@@ -14,7 +14,8 @@ public struct WebMenu {
         public let pinnedProfileKey: String?
 
         public init(kind: RowKind, raw: String, name: String? = nil,
-                    pinnedProfileKey: String? = nil) {
+                    pinnedProfileKey: String? = nil)
+        {
             self.kind = kind
             self.raw = raw
             self.name = name
@@ -22,7 +23,9 @@ public struct WebMenu {
         }
 
         var routingText: String {
-            if let name { return "\(name) \(raw)" }
+            if let name {
+                return "\(name) \(raw)"
+            }
             return raw
         }
     }
@@ -85,8 +88,8 @@ public struct WebMenu {
 
             public var isDestructive: Bool {
                 switch self {
-                case .removeLink, .removeRoute: return true
-                default: return false
+                case .removeLink, .removeRoute: true
+                default: false
                 }
             }
         }
@@ -132,7 +135,9 @@ public struct WebMenu {
 
     public init() {}
 
-    public var isOpen: Bool { state != .closed }
+    public var isOpen: Bool {
+        state != .closed
+    }
 
     public mutating func toggle(on row: Row?, in context: WebContext) {
         guard case .closed = state else {
@@ -151,7 +156,7 @@ public struct WebMenu {
 
     public mutating func failed(_ message: String) {
         switch state {
-        case .compose(var draft), .profiles(var draft, _):
+        case var .compose(draft), var .profiles(draft, _):
             draft.error = message
             state = .compose(draft)
         case .options, .openIn:
@@ -165,13 +170,13 @@ public struct WebMenu {
         switch state {
         case .closed:
             return .nothing
-        case .options(let row):
+        case let .options(row):
             return handleOptions(key, row: row, in: context)
-        case .compose(let draft):
+        case let .compose(draft):
             return handleCompose(key, draft: draft, in: context)
-        case .profiles(let draft, let picker):
+        case let .profiles(draft, picker):
             return handleProfiles(key, draft: draft, picker: picker)
-        case .openIn(let row, let picker):
+        case let .openIn(row, picker):
             var picker = picker
             switch picker.handle(Self.pickerKey(key)) {
             case .stay:
@@ -180,14 +185,14 @@ public struct WebMenu {
             case .cancelled:
                 state = .options(row)
                 return .nothing
-            case .chose(.profile(let key)):
+            case let .chose(.profile(key)):
                 guard let profile = context.profiles[key] else { return .nothing }
                 state = .closed
                 return .openOnce(.profile(profile))
-            case .chose(.lastUsed(let browser)):
+            case let .chose(.lastUsed(browser)):
                 state = .closed
                 return .openOnce(.lastUsed(browser))
-            case .chose(.app(let bundleID)):
+            case let .chose(.app(bundleID)):
                 state = .closed
                 return .openOnce(.app(bundleID: bundleID, name: context.appName(bundleID)))
             case .chose(.inherit):
@@ -198,11 +203,11 @@ public struct WebMenu {
 
     private static func pickerKey(_ key: Key) -> ProfilePicker.Key {
         switch key {
-        case .character(let character): return .character(character)
-        case .tab: return .tab
-        case .enter: return .enter
-        case .delete: return .delete
-        case .escape: return .escape
+        case let .character(character): .character(character)
+        case .tab: .tab
+        case .enter: .enter
+        case .delete: .delete
+        case .escape: .escape
         }
     }
 
@@ -218,7 +223,8 @@ public struct WebMenu {
     }
 
     private mutating func handleOptions(_ key: Key, row: Row,
-                                        in context: WebContext) -> Effect {
+                                        in context: WebContext) -> Effect
+    {
         switch key {
         case .escape:
             state = .closed
@@ -226,7 +232,7 @@ public struct WebMenu {
         case .enter:
             guard let first = options(for: row, in: context).items.first else { return .nothing }
             return fire(first.role, row: row, in: context)
-        case .character(let character):
+        case let .character(character):
             let typed = String(character).lowercased()
             guard let item = options(for: row, in: context).items
                 .first(where: { $0.key == typed }) else { return .nothing }
@@ -239,12 +245,11 @@ public struct WebMenu {
     private mutating func fire(_ role: Item.Role, row: Row, in context: WebContext) -> Effect {
         switch role {
         case .openIn:
-            let current: ProfilePicker.Choice?
-            switch context.destination(pinned: row.pinnedProfileKey, routedOn: row.routingText) {
-            case .profile(let resolved):
-                current = context.profileKeys.first { context.profiles[$0] == resolved.profile }.map { .profile($0) }
-            case .app(let bundleID, _):
-                current = .app(bundleID)
+            let current: ProfilePicker.Choice? = switch context.destination(pinned: row.pinnedProfileKey, routedOn: row.routingText) {
+            case let .profile(resolved):
+                context.profileKeys.first { context.profiles[$0] == resolved.profile }.map { .profile($0) }
+            case let .app(bundleID, _):
+                .app(bundleID)
             }
             let defaultID = context.defaultBrowser.bundleID
             let picker = ProfilePicker(profiles: context.profiles, apps: context.installed,
@@ -273,14 +278,13 @@ public struct WebMenu {
     }
 
     private mutating func begin(_ kind: Kind, on row: Row, in context: WebContext) {
-        let prefill: String
-        switch (kind, row.kind) {
+        let prefill: String = switch (kind, row.kind) {
         case (.link, _):
-            prefill = WebJsonEditor.suggestedName(for: row.raw)
+            WebJsonEditor.suggestedName(for: row.raw)
         case (.route, .search):
-            prefill = WebJsonEditor.suggestedPattern(forSearch: row.raw)
+            WebJsonEditor.suggestedPattern(forSearch: row.raw)
         case (.route, _):
-            prefill = WebJsonEditor.suggestedPattern(for: row.raw)
+            WebJsonEditor.suggestedPattern(for: row.raw)
         }
         let seed: String? = kind == .route
             ? (resolvedKey(for: row, in: context) ?? context.profileKeys.first)
@@ -290,7 +294,8 @@ public struct WebMenu {
     }
 
     private mutating func handleCompose(_ key: Key, draft: Draft,
-                                        in context: WebContext) -> Effect {
+                                        in context: WebContext) -> Effect
+    {
         var draft = draft
         switch key {
         case .escape:
@@ -307,7 +312,7 @@ public struct WebMenu {
             draft.error = nil
             state = .compose(draft)
             return .nothing
-        case .character(let character):
+        case let .character(character):
             let added = draft.kind == .link
                 ? WebJsonEditor.normalizeName(String(character))
                 : WebJsonEditor.normalizePattern(String(character))
@@ -331,7 +336,8 @@ public struct WebMenu {
     }
 
     private mutating func handleProfiles(_ key: Key, draft: Draft,
-                                         picker: ProfilePicker) -> Effect {
+                                         picker: ProfilePicker) -> Effect
+    {
         var draft = draft
         var picker = picker
         switch picker.handle(Self.pickerKey(key)) {
@@ -339,7 +345,7 @@ public struct WebMenu {
             state = .profiles(draft, picker)
         case .cancelled:
             state = .compose(draft)
-        case .chose(.profile(let key)):
+        case let .chose(.profile(key)):
             draft.profileKey = key
             state = .compose(draft)
         case .chose(.inherit):
@@ -385,7 +391,9 @@ public struct WebMenu {
     }
 
     public func problem(for draft: Draft, in context: WebContext) -> String? {
-        if let error = draft.error { return error }
+        if let error = draft.error {
+            return error
+        }
         switch draft.kind {
         case .link:
             return WebJsonEditor.nameProblem(draft.text, url: draft.row.raw,
@@ -400,18 +408,18 @@ public struct WebMenu {
         switch state {
         case .closed:
             return Rendering()
-        case .options(let row):
+        case let .options(row):
             var options = options(for: row, in: context)
             if let optionsFailure {
                 options = Options(items: options.items, error: optionsFailure, note: options.note)
             }
             return Rendering(options: options)
-        case .compose(let draft):
+        case let .compose(draft):
             return Rendering(compose: compose(draft, in: context))
-        case .profiles(let draft, let picker):
+        case let .profiles(draft, picker):
             return Rendering(compose: compose(draft, in: context),
                              profiles: Self.profiles(picker.rendering(header: "Opens in")))
-        case .openIn(let row, let picker):
+        case let .openIn(row, picker):
             var options = options(for: row, in: context)
             if let optionsFailure {
                 options = Options(items: options.items, error: optionsFailure, note: options.note)
@@ -435,7 +443,7 @@ public struct WebMenu {
                 problem: problem != nil,
                 control: profileControl(draft, in: context),
                 detail: "opens in \(resolved.profile.display) · \(resolved.source.phrase)",
-                footer: "⌫ back up    esc back"
+                footer: "⌫ back up    esc back",
             )
         case .route:
             let pattern = WebJsonEditor.normalizePattern(draft.text)
@@ -449,7 +457,7 @@ public struct WebMenu {
                 problem: problem != nil,
                 control: profileControl(draft, in: context),
                 detail: target.map { "opens in \($0.display) · \($0.browser.label)" },
-                footer: "⌫ back up    esc back"
+                footer: "⌫ back up    esc back",
             )
         }
     }

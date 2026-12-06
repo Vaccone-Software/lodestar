@@ -82,11 +82,13 @@ final class BorderProber {
         panel.contentView = view
     }
 
-    func stamp() -> String { String(format: "[%6.2fs]", began.secondsElapsed) }
+    func stamp() -> String {
+        String(format: "[%6.2fs]", began.secondsElapsed)
+    }
 
     func start() {
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.followFrontmost(reason: "app activated") }
         }
@@ -97,7 +99,9 @@ final class BorderProber {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.settleIfQuiet()
-                if ContinuousClock.now < self.closeWatchUntil { self.checkOrder() }
+                if ContinuousClock.now < self.closeWatchUntil {
+                    self.checkOrder()
+                }
             }
         }
         followFrontmost(reason: "start")
@@ -126,7 +130,9 @@ final class BorderProber {
     func handle(_ notification: String, element: AXUIElement) {
         switch notification {
         case kAXFocusedWindowChangedNotification:
-            if let pid = observedPid { adopt(element, pid: pid, reason: "focus changed") }
+            if let pid = observedPid {
+                adopt(element, pid: pid, reason: "focus changed")
+            }
         case kAXMovedNotification, kAXResizedNotification:
             let now = ContinuousClock.now
             if !moving {
@@ -212,7 +218,9 @@ final class BorderProber {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return }
         let ours = CGWindowID(panel.windowNumber)
-        func id(_ info: [String: Any]) -> CGWindowID? { (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
+        func id(_ info: [String: Any]) -> CGWindowID? {
+            (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+        }
         func bounds(_ info: [String: Any]) -> CGRect? {
             guard let dict = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
             return CGRect(dictionaryRepresentation: dict)
@@ -228,10 +236,12 @@ final class BorderProber {
             riseDelays.append(delay)
             print("\(stamp()) BELOW  the window rose over its outline \(Int(delay * 1000)) ms after focus (after: \(lastEvent)); reordering")
             lastEvent = "reorder after sinking"
-            if !floating { panel.order(.above, relativeTo: Int(target.id)) }
+            if !floating {
+                panel.order(.above, relativeTo: Int(target.id))
+            }
             return
         }
-        let between = list[(panelIndex + 1)..<targetIndex].filter { info in
+        let between = list[(panelIndex + 1) ..< targetIndex].filter { info in
             guard let b = bounds(info), b.intersects(targetBounds) else { return false }
             return (info[kCGWindowAlpha as String] as? Double ?? 1) > 0
         }
@@ -245,7 +255,7 @@ final class BorderProber {
             }
         }
         if floating {
-            let over = list[(panelIndex + 1)..<targetIndex].filter { bounds($0)?.intersects(targetBounds) ?? false }
+            let over = list[(panelIndex + 1) ..< targetIndex].filter { bounds($0)?.intersects(targetBounds) ?? false }
             for info in over {
                 let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
                 coveredBy["(drawn over) \(owner)", default: 0] += 1

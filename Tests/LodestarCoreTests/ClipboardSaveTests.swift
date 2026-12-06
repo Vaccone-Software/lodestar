@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardSaveTests: XCTestCase {
     private let home = "/Users/vac"
@@ -16,8 +16,8 @@ final class ClipboardSaveTests: XCTestCase {
         Clipboard.saveDestination(typed: typed, offered: offered, folder: folder, home: home)
     }
 
-    func testTheOfferedNameSaysWhereAndWhenLikeAScreenshot() {
-        let zone = TimeZone(identifier: "America/New_York")!
+    func testTheOfferedNameSaysWhereAndWhenLikeAScreenshot() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
         XCTAssertEqual(Clipboard.imageFileName(for: clip(host: "github.com", app: "Brave"), timeZone: zone),
                        "github.com 2026-09-06 at 12.04.31.png", "the host comes first")
         XCTAssertEqual(Clipboard.imageFileName(for: clip(app: "Brave"), timeZone: zone),

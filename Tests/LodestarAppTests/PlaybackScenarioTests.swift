@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class PlaybackScenarioTests: XCTestCase {
     func testMusicPausesForTheDraftAndResumesAtItsEnd() {
@@ -18,10 +18,10 @@ final class PlaybackScenarioTests: XCTestCase {
         stage.sharedRoute = true
         stage.playing = ["com.apple.Music"]
         stage.lode(".")
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         XCTAssertTrue(stage.playedPlayers.isEmpty, "resuming into the telephone band helps no one")
-        stage.setOutputRate(44_100)
+        stage.setOutputRate(44100)
         XCTAssertEqual(stage.playedPlayers, ["com.apple.Music"], "the profile returned, and so did the music")
         stage.clock.advance(by: 5)
         XCTAssertEqual(stage.playedPlayers.count, 1, "the backstop was cancelled by the real resume")
@@ -32,7 +32,7 @@ final class PlaybackScenarioTests: XCTestCase {
         stage.sharedRoute = true
         stage.playing = ["com.apple.Music"]
         stage.lode(".")
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         stage.clock.advance(by: 3)
         XCTAssertEqual(stage.playedPlayers, ["com.apple.Music"], "three seconds is as long as the music waits")
@@ -62,10 +62,10 @@ final class PlaybackScenarioTests: XCTestCase {
         stage.sharedRoute = true
         stage.playing = ["com.apple.Music"]
         stage.lode(".")
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         stage.playing = ["com.apple.Music"]
-        stage.setOutputRate(44_100)
+        stage.setOutputRate(44100)
         XCTAssertTrue(stage.playedPlayers.isEmpty, "audible again means resumed by hand, not by us")
         stage.clock.advance(by: 5)
         XCTAssertTrue(stage.playedPlayers.isEmpty, "and the backstop owes nothing either")
@@ -86,14 +86,14 @@ final class PlaybackScenarioTests: XCTestCase {
         stage.sharedRoute = true
         stage.playing = ["com.apple.Music"]
         stage.lode(".")
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         XCTAssertTrue(stage.playedPlayers.isEmpty, "the resume is pending, not sent")
         stage.lode(".")
         stage.clock.advance(by: 5)
         XCTAssertTrue(stage.playedPlayers.isEmpty, "the pause stands through the second draft")
         _ = stage.press("return")
-        stage.setOutputRate(44_100)
+        stage.setOutputRate(44100)
         XCTAssertEqual(stage.playedPlayers, ["com.apple.Music"], "one resume, after the last draft")
     }
 }
@@ -107,8 +107,9 @@ final class PlaybackHandoverTests: XCTestCase {
             pausePlaying: { done in paused += 1; done(["com.apple.Music"]) },
             resumePlayers: { owed, done in done(owed) },
             audibleTabs: { done in done(0) }, pressPlayPause: {},
-            outputRate: { done in done(44_100) },
-            watchRate: { _ in {} })
+            outputRate: { done in done(44100) },
+            watchRate: { _ in {} },
+        )
         let pause = PlaybackPause(world: world, clock: VirtualClock().clock)
         pause.dictationBegan(input: "MacBook Pro Microphone")
         pause.dictationBegan(input: "Cypress")
@@ -125,7 +126,8 @@ final class PlaybackHandoverTests: XCTestCase {
             sharedRoute: { input, done in asks.append(input); DispatchQueue.main.async { done(false) } },
             pausePlaying: { done in done([]) }, resumePlayers: { owed, done in done(owed) },
             audibleTabs: { done in done(0) }, pressPlayPause: {},
-            outputRate: { done in done(44_100) }, watchRate: { _ in {} })
+            outputRate: { done in done(44100) }, watchRate: { _ in {} },
+        )
         let pause = PlaybackPause(world: world, clock: VirtualClock().clock)
         pause.dictationBegan(input: "Cypress")
         pause.dictationBegan(input: "Cypress")
@@ -234,7 +236,8 @@ final class BrowserPauseScenarioTests: XCTestCase {
             resumePlayers: { owed, done in done(owed) },
             audibleTabs: { done in reads += 1; done(1) },
             pressPlayPause: { players = ["com.apple.Music"] },
-            outputRate: { done in done(44_100) }, watchRate: { _ in {} })
+            outputRate: { done in done(44100) }, watchRate: { _ in {} },
+        )
         let pause = PlaybackPause(world: world, clock: clock.clock)
         pause.dictationBegan(input: "Cypress")
         XCTAssertEqual(reads, 1)
@@ -264,10 +267,10 @@ final class BrowserPauseScenarioTests: XCTestCase {
         let stage = makeStage()
         stage.lode(".")
         stage.clock.advance(by: PlaybackPause.tabCheck)
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         XCTAssertEqual(stage.playPausePresses, 1, "resuming into the telephone band helps no one")
-        stage.setOutputRate(44_100)
+        stage.setOutputRate(44100)
         XCTAssertEqual(stage.playPausePresses, 2)
     }
 
@@ -295,13 +298,13 @@ final class BrowserPauseScenarioTests: XCTestCase {
         let stage = makeStage()
         stage.lode(".")
         stage.clock.advance(by: PlaybackPause.tabCheck)
-        stage.setOutputRate(16_000)
+        stage.setOutputRate(16000)
         _ = stage.press("return")
         stage.lode(".")
         stage.clock.advance(by: 10)
         XCTAssertEqual(stage.playPausePresses, 1, "the pause stands through the second draft")
         _ = stage.press("return")
-        stage.setOutputRate(44_100)
+        stage.setOutputRate(44100)
         XCTAssertEqual(stage.playPausePresses, 2, "one press, after the last draft")
     }
 
@@ -312,7 +315,8 @@ final class BrowserPauseScenarioTests: XCTestCase {
             sharedRoute: { _, done in done(true) },
             pausePlaying: { done in done([]) }, resumePlayers: { owed, done in done(owed) },
             audibleTabs: { done in done(1) }, pressPlayPause: { presses += 1 },
-            outputRate: { done in done(44_100) }, watchRate: { _ in {} })
+            outputRate: { done in done(44100) }, watchRate: { _ in {} },
+        )
         let pause = PlaybackPause(world: world, clock: clock.clock)
         pause.dictationBegan(input: "Cypress")
         clock.advance(by: PlaybackPause.tabCheck)

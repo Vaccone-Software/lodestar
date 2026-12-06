@@ -1,7 +1,7 @@
 import Foundation
+import Stoic
 import StoicSealed
 import StoicStore
-import Stoic
 import StoicTime
 
 public enum RecordFiles {
@@ -27,7 +27,7 @@ public enum RecordFiles {
         var stems: Set<String> = []
         for name in names(in: directory.path, fileSystem: fileSystem) {
             guard name == base + journalSuffix || name == base + ".jsonl"
-                    || (name.hasPrefix(base + "-") && (name.hasSuffix(journalSuffix) || name.hasSuffix(".jsonl")))
+                || (name.hasPrefix(base + "-") && (name.hasSuffix(journalSuffix) || name.hasSuffix(".jsonl")))
             else { continue }
             let stem = name.hasSuffix(journalSuffix) ? String(name.dropLast(journalSuffix.count)) : String(name.dropLast(6))
             if stem == base || EventLog.shardMonth(of: directory.appendingPathComponent(stem + ".jsonl")) != nil {
@@ -86,20 +86,32 @@ public enum RecordFiles {
                 }
             }
             for name in top {
-                if isHealthLogName(name), isJournalFile(name) { found.append(name) }
-                if isHealthArchive(name), name.hasSuffix(archiveSealedSuffix) { found.append(name) }
+                if isHealthLogName(name), isJournalFile(name) {
+                    found.append(name)
+                }
+                if isHealthArchive(name), name.hasSuffix(archiveSealedSuffix) {
+                    found.append(name)
+                }
             }
             for name in healthWholeFiles where top.contains(name) {
-                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) { found.append(name) }
+                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) {
+                    found.append(name)
+                }
             }
         case .logbook:
-            for name in top where isLogbookLogName(name) { found.append(name) }
+            for name in top where isLogbookLogName(name) {
+                found.append(name)
+            }
             for name in logbookWholeFiles where top.contains(name) {
-                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) { found.append(name) }
+                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) {
+                    found.append(name)
+                }
             }
         case .state:
             for name in top where isStateSealedName(name) {
-                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) { found.append(name) }
+                if isSealedFile(directory + "/" + name, fileSystem: fileSystem) {
+                    found.append(name)
+                }
             }
         case .clipboard:
             break
@@ -114,27 +126,39 @@ public enum RecordFiles {
         case .health:
             for sub in healthDirectories {
                 for name in names(in: directory + "/" + sub, fileSystem: fileSystem)
-                where name.hasSuffix(".bin") || name.hasSuffix(".bin.z") {
+                    where name.hasSuffix(".bin") || name.hasSuffix(".bin.z")
+                {
                     found.append(sub + "/" + name)
                 }
             }
             for name in top {
-                if isHealthLogName(name), name.hasSuffix(".jsonl") { found.append(name) }
-                if isHealthArchive(name), name.hasSuffix(".jsonl.z") { found.append(name) }
+                if isHealthLogName(name), name.hasSuffix(".jsonl") {
+                    found.append(name)
+                }
+                if isHealthArchive(name), name.hasSuffix(".jsonl.z") {
+                    found.append(name)
+                }
             }
             for name in healthWholeFiles where top.contains(name) {
-                if !isSealedFile(directory + "/" + name, fileSystem: fileSystem) { found.append(name) }
+                if !isSealedFile(directory + "/" + name, fileSystem: fileSystem) {
+                    found.append(name)
+                }
             }
         case .logbook:
             for name in top where name.hasPrefix("events") && name.hasSuffix(".jsonl")
-                && !isHealthLogName(name) {
+                && !isHealthLogName(name)
+            {
                 found.append(name)
             }
             for name in logbookWholeFiles where top.contains(name) {
-                if !isSealedFile(directory + "/" + name, fileSystem: fileSystem) { found.append(name) }
+                if !isSealedFile(directory + "/" + name, fileSystem: fileSystem) {
+                    found.append(name)
+                }
             }
         case .state:
-            for name in statePlaintextNames where top.contains(name) { found.append(name) }
+            for name in statePlaintextNames where top.contains(name) {
+                found.append(name)
+            }
         case .clipboard:
             break
         }
@@ -142,7 +166,7 @@ public enum RecordFiles {
     }
 
     static func moveAside(
-        _ relative: [String], in directory: String, folder: String, fileSystem: any FileSystem, now: Date = Moment.now.date
+        _ relative: [String], in directory: String, folder: String, fileSystem: any FileSystem, now: Date = Moment.now.date,
     ) -> String? {
         let stamp = dateStamp(now)
         var name = "\(folder)-\(stamp)"
@@ -204,7 +228,9 @@ enum SealedDirectory {
 enum SealedPath {
     static func directory(of path: String) -> String {
         guard let slash = path.lastIndex(of: "/") else { return "." }
-        if slash == path.startIndex { return "/" }
+        if slash == path.startIndex {
+            return "/"
+        }
         return String(path[..<slash])
     }
 
@@ -233,5 +259,7 @@ public struct RecordMigration: Equatable, Sendable {
         return sum
     }
 
-    public static func += (lhs: inout RecordMigration, rhs: RecordMigration) { lhs = lhs + rhs }
+    public static func += (lhs: inout RecordMigration, rhs: RecordMigration) {
+        lhs = lhs + rhs
+    }
 }

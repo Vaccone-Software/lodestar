@@ -26,29 +26,40 @@ public enum Maths {
         var xtx = Array(repeating: Array(repeating: 0.0, count: k), count: k)
         var xty = Array(repeating: 0.0, count: k)
         for (row, target) in zip(rows, y) {
-            for i in 0..<k {
+            for i in 0 ..< k {
                 xty[i] += row[i] * target
-                for j in i..<k { xtx[i][j] += row[i] * row[j] }
+                for j in i ..< k {
+                    xtx[i][j] += row[i] * row[j]
+                }
             }
         }
-        for i in 0..<k { for j in 0..<i { xtx[i][j] = xtx[j][i] } }
+        for i in 0 ..< k {
+            for j in 0 ..< i {
+                xtx[i][j] = xtx[j][i]
+            }
+        }
         return solve(xtx, xty)
     }
 
     public static func ridge(rows: [[Double]], y: [Double], lambda: Double = 0.01)
-        -> [Double]? {
+        -> [Double]?
+    {
         guard !rows.isEmpty, rows.count == y.count, let k = rows.first?.count, k > 0,
               rows.allSatisfy({ $0.count == k }) else { return nil }
         var xtx = Array(repeating: Array(repeating: 0.0, count: k), count: k)
         var xty = Array(repeating: 0.0, count: k)
         for (row, target) in zip(rows, y) {
-            for i in 0..<k {
+            for i in 0 ..< k {
                 xty[i] += row[i] * target
-                for j in i..<k { xtx[i][j] += row[i] * row[j] }
+                for j in i ..< k {
+                    xtx[i][j] += row[i] * row[j]
+                }
             }
         }
-        for i in 0..<k {
-            for j in 0..<i { xtx[i][j] = xtx[j][i] }
+        for i in 0 ..< k {
+            for j in 0 ..< i {
+                xtx[i][j] = xtx[j][i]
+            }
             xtx[i][i] += lambda
         }
         return solve(xtx, xty)
@@ -58,7 +69,7 @@ public enum Maths {
         guard n > 0, k <= n, p > 0, p < 1 else { return k <= 0 ? 1 : (p >= 1 ? 1 : 0) }
         guard k > 0 else { return 1 }
         var total = 0.0
-        for i in k...n {
+        for i in k ... n {
             let logTerm = lgamma(Double(n + 1)) - lgamma(Double(i + 1))
                 - lgamma(Double(n - i + 1))
                 + Double(i) * log(p) + Double(n - i) * log(1 - p)
@@ -71,9 +82,9 @@ public enum Maths {
         let n = rhs.count
         var a = matrix
         var b = rhs
-        for column in 0..<n {
+        for column in 0 ..< n {
             var pivot = column
-            for row in (column + 1)..<n where abs(a[row][column]) > abs(a[pivot][column]) {
+            for row in (column + 1) ..< n where abs(a[row][column]) > abs(a[pivot][column]) {
                 pivot = row
             }
             guard abs(a[pivot][column]) > 1e-10 else { return nil }
@@ -81,17 +92,21 @@ public enum Maths {
                 a.swapAt(pivot, column)
                 b.swapAt(pivot, column)
             }
-            for row in (column + 1)..<n {
+            for row in (column + 1) ..< n {
                 let factor = a[row][column] / a[column][column]
                 guard factor != 0 else { continue }
-                for j in column..<n { a[row][j] -= factor * a[column][j] }
+                for j in column ..< n {
+                    a[row][j] -= factor * a[column][j]
+                }
                 b[row] -= factor * b[column]
             }
         }
         var x = Array(repeating: 0.0, count: n)
         for row in stride(from: n - 1, through: 0, by: -1) {
             var value = b[row]
-            for j in (row + 1)..<n { value -= a[row][j] * x[j] }
+            for j in (row + 1) ..< n {
+                value -= a[row][j] * x[j]
+            }
             x[row] = value / a[row][row]
         }
         return x
@@ -103,7 +118,8 @@ public enum Maths {
         let m = Double(pValues.count)
         var cutoff = -1
         for (rank, entry) in sorted.enumerated()
-            where entry.element <= Double(rank + 1) / m * q {
+            where entry.element <= Double(rank + 1) / m * q
+        {
             cutoff = rank
         }
         guard cutoff >= 0 else { return [] }
@@ -111,7 +127,8 @@ public enum Maths {
     }
 
     public static func shrink(groupMeans: [(mean: Double, n: Int)], withinVariance: Double)
-        -> [Double] {
+        -> [Double]
+    {
         let means = groupMeans.map(\.mean)
         guard let grand = mean(means) else { return [] }
         let observed = variance(means) ?? 0

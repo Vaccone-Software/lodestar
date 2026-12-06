@@ -1,5 +1,5 @@
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class DraftRecoveryTests: XCTestCase {
     func testARecoveredDraftBecomesACardAndLeavesThePasteboardAlone() {

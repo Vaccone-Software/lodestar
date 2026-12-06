@@ -53,7 +53,7 @@ public final class ModelsService: Sendable {
         host.handle(ModelsAPI.stats) { [self] _, _ in stats() }
         host.handle(ModelsAPI.check) { [self] _, _ throws(ModelsFailure) in
             let engine = self.engine
-            return try await onLane(gated: true) { ModelsCheck(pid: getpid(), answer: try engine.check()) }
+            return try await onLane(gated: true) { try ModelsCheck(pid: getpid(), answer: engine.check()) }
         }
     }
 
@@ -74,7 +74,7 @@ public final class ModelsService: Sendable {
     }
 
     private func generate<T: Sendable>(
-        _ request: ModelsGenerate, _ work: @escaping @Sendable (any ServedLanguageModel, ModelsGenerate) async throws -> T
+        _ request: ModelsGenerate, _ work: @escaping @Sendable (any ServedLanguageModel, ModelsGenerate) async throws -> T,
     ) async throws(ModelsFailure) -> T {
         try await onLane(gated: true) { [self] () async throws -> T in
             guard let model = state.withLock({ $0.models[request.handle] }) else { throw ModelsFailure.notLoaded }
@@ -91,18 +91,23 @@ public final class ModelsService: Sendable {
     }
 
     private func clearSoon() {
-        let engine = self.engine
-        let gate = self.gate
+        let engine = engine
+        let gate = gate
         Task { _ = await gate.run { engine.clearCache() } }
     }
 
-    private static func reason(_ handle: String) -> String { "language model \(handle)" }
+    private static func reason(_ handle: String) -> String {
+        "language model \(handle)"
+    }
+
     private static let earReason = "ear"
 
     private func loadEar(_ spec: EarSpec) async throws(ModelsFailure) -> XPCEmpty {
         let generation = state.withLock { $0.earGeneration }
         return try await onLane(gated: false) { [self] () async throws -> XPCEmpty in
-            if state.withLock({ $0.ear != nil && $0.earSpec == spec }) { return XPCEmpty() }
+            if state.withLock({ $0.ear != nil && $0.earSpec == spec }) {
+                return XPCEmpty()
+            }
             let ear = try await engine.loadEar(spec)
             let (kept, old) = state.withLock { state -> (Bool, (any ServedEar)?) in
                 guard state.earGeneration == generation else { return (false, nil) }
@@ -151,14 +156,18 @@ public final class ModelsService: Sendable {
     }
 
     private func onLane<T: Sendable>(
-        gated: Bool, _ work: @Sendable () async throws -> T
+        gated: Bool, _ work: @Sendable () async throws -> T,
     ) async throws(ModelsFailure) -> T {
         var permit: MLXGate.Permit?
         if gated {
             permit = await gate.acquire()
             guard permit != nil else { throw .cancelled }
         }
-        defer { if let permit { gate.release(permit) } }
+        defer {
+            if let permit {
+                gate.release(permit)
+            }
+        }
         do {
             try Task.checkCancellation()
             return try await work()

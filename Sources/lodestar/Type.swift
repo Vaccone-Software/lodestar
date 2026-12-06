@@ -24,39 +24,47 @@ extension BarTheme {
 
         var size: CGFloat {
             switch self {
-            case .field, .largeFigure: return Scale.input
-            case .voice, .title, .roomTitle, .figure: return Scale.title
-            case .body, .quietVoice, .typed, .emphasis, .label, .control, .draft, .draftMarked: return Scale.body
-            case .meta, .name, .heading, .key: return Scale.meta
+            case .field, .largeFigure: Scale.input
+            case .voice, .title, .roomTitle, .figure: Scale.title
+            case .body, .quietVoice, .typed, .emphasis, .label, .control, .draft, .draftMarked: Scale.body
+            case .meta, .name, .heading, .key: Scale.meta
             }
         }
 
         var weight: NSFont.Weight {
             switch self {
-            case .field, .voice, .title, .body, .quietVoice, .control, .meta, .draft: return .regular
-            case .name, .label: return .medium
-            case .roomTitle, .typed, .emphasis, .figure, .largeFigure, .heading, .key, .draftMarked: return .semibold
+            case .field, .voice, .title, .body, .quietVoice, .control, .meta, .draft: .regular
+            case .name, .label: .medium
+            case .roomTitle, .typed, .emphasis, .figure, .largeFigure, .heading, .key, .draftMarked: .semibold
             }
         }
 
-        var isFigure: Bool { self == .figure || self == .largeFigure }
+        var isFigure: Bool {
+            self == .figure || self == .largeFigure
+        }
 
-        var isMono: Bool { self == .draft || self == .draftMarked }
+        var isMono: Bool {
+            self == .draft || self == .draftMarked
+        }
 
         static func heavier(_ weight: NSFont.Weight) -> NSFont.Weight {
             switch weight {
-            case .regular: return .medium
-            case .medium: return .semibold
-            case .semibold: return .bold
-            default: return weight
+            case .regular: .medium
+            case .medium: .semibold
+            case .semibold: .bold
+            default: weight
             }
         }
 
-        func weight(night: Bool) -> NSFont.Weight { night ? Self.heavier(weight) : weight }
+        func weight(night: Bool) -> NSFont.Weight {
+            night ? Self.heavier(weight) : weight
+        }
 
         func font(night: Bool, tabular: Bool = false) -> NSFont {
             let weight = weight(night: night)
-            if isMono { return NSFont.monospacedSystemFont(ofSize: size, weight: weight) }
+            if isMono {
+                return NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+            }
             return tabular || isFigure
                 ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
                 : NSFont.systemFont(ofSize: size, weight: weight)
@@ -66,8 +74,13 @@ extension BarTheme {
             font(night: BarTheme.isNight(appearance), tabular: tabular)
         }
 
-        var font: NSFont { font(night: Tone.systemDark) }
-        var tabularFont: NSFont { font(night: Tone.systemDark, tabular: true) }
+        var font: NSFont {
+            font(night: Tone.systemDark)
+        }
+
+        var tabularFont: NSFont {
+            font(night: Tone.systemDark, tabular: true)
+        }
     }
 
     static func isNight(_ appearance: NSAppearance) -> Bool {
@@ -77,17 +90,22 @@ extension BarTheme {
     struct Style: Equatable {
         let role: Role
         let tabular: Bool
-        func font(in appearance: NSAppearance) -> NSFont { role.font(in: appearance, tabular: tabular) }
+        func font(in appearance: NSAppearance) -> NSFont {
+            role.font(in: appearance, tabular: tabular)
+        }
     }
 
     static func attributes(_ role: Role, tabular: Bool = false, color: NSColor? = nil,
-                           in appearance: NSAppearance? = nil) -> [NSAttributedString.Key: Any] {
+                           in appearance: NSAppearance? = nil) -> [NSAttributedString.Key: Any]
+    {
         let night = appearance.map(isNight) ?? Tone.systemDark
         var out: [NSAttributedString.Key: Any] = [
             .font: role.font(night: night, tabular: tabular),
             .lodestarStyle: Style(role: role, tabular: tabular),
         ]
-        if let color { out[.foregroundColor] = color }
+        if let color {
+            out[.foregroundColor] = color
+        }
         return out
     }
 
@@ -111,16 +129,21 @@ protocol TypeBearing: NSView {
 
 extension NSControl: TypeBearing {
     func restyleAttributedText(_ restyle: (NSAttributedString) -> NSAttributedString?) {
-        if let text = restyle(attributedStringValue) { attributedStringValue = text }
+        if let text = restyle(attributedStringValue) {
+            attributedStringValue = text
+        }
         if let field = self as? NSTextField,
-           let placeholder = field.placeholderAttributedString, let text = restyle(placeholder) {
+           let placeholder = field.placeholderAttributedString, let text = restyle(placeholder)
+        {
             field.placeholderAttributedString = text
         }
         if let button = self as? NSButton, let text = restyle(button.attributedTitle) {
             button.attributedTitle = text
         }
         for item in menu?.items ?? [] {
-            if let title = item.attributedTitle, let text = restyle(title) { item.attributedTitle = text }
+            if let title = item.attributedTitle, let text = restyle(title) {
+                item.attributedTitle = text
+            }
         }
     }
 }
@@ -141,13 +164,17 @@ private var typeFollowKey = 0
 
 extension TypeBearing {
     private var follow: TypeFollow {
-        if let existing = objc_getAssociatedObject(self, &typeFollowKey) as? TypeFollow { return existing }
+        if let existing = objc_getAssociatedObject(self, &typeFollowKey) as? TypeFollow {
+            return existing
+        }
         let made = TypeFollow()
         objc_setAssociatedObject(self, &typeFollowKey, made, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return made
     }
 
-    var typeStyle: BarTheme.Style? { follow.style }
+    var typeStyle: BarTheme.Style? {
+        follow.style
+    }
 
     func setRole(_ role: BarTheme.Role, tabular: Bool = false) {
         follow.style = BarTheme.Style(role: role, tabular: tabular)
@@ -167,7 +194,9 @@ extension TypeBearing {
         let appearance = effectiveAppearance
         if let style = follow.style {
             let font = style.font(in: appearance)
-            if self.font != font { self.font = font }
+            if self.font != font {
+                self.font = font
+            }
         }
         restyleAttributedText { text in
             var changed = false

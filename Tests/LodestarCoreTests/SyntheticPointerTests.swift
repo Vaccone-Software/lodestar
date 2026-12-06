@@ -1,15 +1,17 @@
 import CoreGraphics
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SyntheticPointerTests: XCTestCase {
     private let a = CGPoint(x: 100, y: 200)
     private let b = CGPoint(x: 300, y: 200)
 
     private func assertWalksBeforePressing(_ steps: [SyntheticPointer.Step],
-                                           file: StaticString = #filePath, line: UInt = #line) {
+                                           file: StaticString = #filePath, line: UInt = #line)
+    {
         for (index, step) in steps.enumerated()
-        where step.type == .leftMouseDown || step.type == .rightMouseDown {
+            where step.type == .leftMouseDown || step.type == .rightMouseDown
+        {
             let before = index > 0 ? steps[index - 1] : nil
             XCTAssertEqual(before?.type, .mouseMoved,
                            "a press is preceded by a move", file: file, line: line)

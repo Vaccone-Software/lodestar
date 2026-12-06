@@ -120,9 +120,9 @@ public extension EngineEffect {
         case .showSearcher, .showWebBar, .showCommandsBar, .showDraft, .openWindowChooser,
              .enterPaste, .toggleCheat, .showGuide, .scrollGuide, .hideBars,
              .hideGuide:
-            return true
+            true
         default:
-            return false
+            false
         }
     }
 }
@@ -183,22 +183,61 @@ public protocol EngineWorld: AnyObject {
 }
 
 public extension EngineWorld {
-    var editorActive: Bool { false }
-    func enterEditor() -> Bool { false }
-    func pastePanelIsKept() -> Bool { false }
-    func pastePanelIsFiles() -> Bool { false }
-    func pastePanelOpens() -> Bool { false }
-    func pasteDoorIsFile() -> Bool { false }
-    func pastePanelMovesHere() -> Bool { false }
-    func hintType(_ letter: String, shift: Bool, control: Bool, option: Bool) -> HintStep {
+    var editorActive: Bool {
+        false
+    }
+
+    func enterEditor() -> Bool {
+        false
+    }
+
+    func pastePanelIsKept() -> Bool {
+        false
+    }
+
+    func pastePanelIsFiles() -> Bool {
+        false
+    }
+
+    func pastePanelOpens() -> Bool {
+        false
+    }
+
+    func pasteDoorIsFile() -> Bool {
+        false
+    }
+
+    func pastePanelMovesHere() -> Bool {
+        false
+    }
+
+    func hintType(_ letter: String, shift: Bool, control: Bool, option _: Bool) -> HintStep {
         hintType(letter, shift: shift, control: control)
     }
-    func enterBring(carryingQuery: Bool) -> Bool { false }
-    func bringCardExists(_ label: String) -> Bool { true }
-    func pasteQueryIsEmpty() -> Bool { true }
-    func pasteReadingExists(address: String?) -> Bool { true }
-    func pasteBestMatchExists() -> Bool { true }
-    var historyNotice: String? { nil }
+
+    func enterBring(carryingQuery _: Bool) -> Bool {
+        false
+    }
+
+    func bringCardExists(_: String) -> Bool {
+        true
+    }
+
+    func pasteQueryIsEmpty() -> Bool {
+        true
+    }
+
+    func pasteReadingExists(address _: String?) -> Bool {
+        true
+    }
+
+    func pasteBestMatchExists() -> Bool {
+        true
+    }
+
+    var historyNotice: String? {
+        nil
+    }
 }
 
 public struct EngineCore {
@@ -221,7 +260,7 @@ public struct EngineCore {
 
     public mutating func doorClosed() {
         switch state {
-        case .pasteDoor(let searching), .pasteImage(let searching):
+        case let .pasteDoor(searching), let .pasteImage(searching):
             state = .paste(searching: searching)
         default:
             break
@@ -229,7 +268,9 @@ public struct EngineCore {
     }
 
     public mutating func dismissPastePanel() {
-        if case .pastePanel(let searching) = state { state = .paste(searching: searching) }
+        if case let .pastePanel(searching) = state {
+            state = .paste(searching: searching)
+        }
     }
 
     public mutating func openPaste(world: EngineWorld) -> [EngineEffect] {
@@ -267,12 +308,12 @@ public struct EngineCore {
 
     private func endingEffects(scroll reason: ScrollExit) -> [EngineEffect] {
         switch state {
-        case .chain: return [.hideGuide]
-        case .scroll: return [.scrollExit(reason: reason), .hideGuide]
-        case .scrollAim: return [.scrollAimEnd, .scrollExit(reason: reason), .hideGuide]
-        case .hints: return [.exitHints]
-        case .select: return [.exitSelect]
-        default: return []
+        case .chain: [.hideGuide]
+        case .scroll: [.scrollExit(reason: reason), .hideGuide]
+        case .scrollAim: [.scrollAimEnd, .scrollExit(reason: reason), .hideGuide]
+        case .hints: [.exitHints]
+        case .select: [.exitSelect]
+        default: []
         }
     }
 
@@ -332,7 +373,9 @@ public struct EngineCore {
 
     public init() {}
 
-    public var isIdle: Bool { state == .idle }
+    public var isIdle: Bool {
+        state == .idle
+    }
 
     public private(set) var lode: LodePhase = .up
     private var phrases = 0
@@ -344,7 +387,14 @@ public struct EngineCore {
     public mutating func lodeLost() {
         lode = lode.after(.lost)
     }
-    public var isChain: Bool { if case .chain = state { return true } else { return false } }
+
+    public var isChain: Bool {
+        if case .chain = state {
+            true
+        } else {
+            false
+        }
+    }
 
     public mutating func reset() -> [EngineEffect] {
         var effects: [EngineEffect] = []
@@ -399,7 +449,8 @@ public struct EngineCore {
     public mutating func keyDown(key: String, held: Bool, shift: Bool,
                                  command: Bool = false, option: Bool = false,
                                  control: Bool = false,
-                                 world: EngineWorld) -> [EngineEffect] {
+                                 world: EngineWorld) -> [EngineEffect]
+    {
         lode = lode.after(.held(held))
         switch state {
         case .idle:
@@ -408,7 +459,7 @@ public struct EngineCore {
             }
             guard held else { return [.passThrough] }
             return idlePress(key: key, shift: shift, world: world)
-        case .chain(let kind, let letters, let deleting):
+        case let .chain(kind, letters, deleting):
             return chainPress(kind: kind, letters: letters, deleting: deleting,
                               key: key, shift: shift, world: world)
         case .scroll:
@@ -416,33 +467,33 @@ public struct EngineCore {
         case .scrollAim:
             return scrollAimPress(key: key, held: held, shift: shift, command: command,
                                   option: option, world: world)
-        case .hints(let sticky):
+        case let .hints(sticky):
             return hintsPress(key: key, held: held, shift: shift, control: control,
                               command: command, option: option, sticky: sticky, world: world)
         case .select:
             return selectPress(key: key, held: held, shift: shift, command: command,
                                option: option, world: world)
-        case .paste(let searching):
+        case let .paste(searching):
             return pastePress(key: key, held: held, shift: shift, command: command,
                               option: option, control: control, searching: searching, world: world)
-        case .pastePanel(let searching):
+        case let .pastePanel(searching):
             return pastePanelPress(key: key, held: held, shift: shift,
                                    searching: searching, world: world)
         case .pasteDoor:
             return pasteDoorPress(key: key, held: held, shift: shift, world: world)
-        case .pasteImage(let searching):
+        case let .pasteImage(searching):
             return pasteImagePress(key: key, held: held, shift: shift, command: command,
                                    searching: searching, world: world)
-        case .pasteSave(let searching):
+        case let .pasteSave(searching):
             return pasteSavePress(key: key, held: held, shift: shift, command: command,
                                   option: option, searching: searching, world: world)
-        case .pasteSource(let searching):
+        case let .pasteSource(searching):
             return pasteSourcePress(key: key, held: held, shift: shift, command: command,
                                     option: option, searching: searching, world: world)
-        case .pasteName(let searching):
+        case let .pasteName(searching):
             return pasteNamePress(key: key, held: held, shift: shift, command: command,
                                   option: option, searching: searching, world: world)
-        case .bring(let listing):
+        case let .bring(listing):
             return bringPress(key: key, held: held, shift: shift, command: command,
                               option: option, control: control, listing: listing, world: world)
         }
@@ -450,7 +501,7 @@ public struct EngineCore {
 
     private mutating func idlePress(key: String, shift: Bool, world: EngineWorld) -> [EngineEffect] {
         var effects: [EngineEffect] = []
-        if world.cheatVisible && !(key == "/" && shift) {
+        if world.cheatVisible, !(key == "/" && shift) {
             effects.append(.dismissCheat)
         }
         if disabledGestures.contains(key), !(key == "/" && shift) {
@@ -470,11 +521,15 @@ public struct EngineCore {
         case "space":
             let wasVisible = world.searcherVisible
             effects.append(.hideBars)
-            if !wasVisible { effects.append(.showSearcher) }
+            if !wasVisible {
+                effects.append(.showSearcher)
+            }
         case "return":
             let wasVisible = world.webBarVisible
             effects.append(.hideBars)
-            if !wasVisible { effects.append(.showWebBar) }
+            if !wasVisible {
+                effects.append(.showWebBar)
+            }
         case ".":
             let door: Draft.Door = shift ? .edit : .speak
             if world.draftVisible {
@@ -485,7 +540,9 @@ public struct EngineCore {
         case "-":
             let wasVisible = world.commandsBarVisible
             effects.append(.hideBars)
-            if !wasVisible { effects.append(.showCommandsBar) }
+            if !wasVisible {
+                effects.append(.showCommandsBar)
+            }
         case ";":
             effects.append(.hideBars)
             if world.enterHints(sticky: shift) {
@@ -504,7 +561,9 @@ public struct EngineCore {
                 effects.append(.flash("✕ no focused window to scroll"))
             }
         case "tab":
-            if world.searcherVisible { break }
+            if world.searcherVisible {
+                break
+            }
             if shift {
                 effects.append(world.hasFocusedApp ? .openWindowChooser : .flash("✕ no focused window"))
             } else if world.editorActive {
@@ -547,7 +606,8 @@ public struct EngineCore {
     }
 
     private mutating func chainPress(kind: ChainKind, letters: [String], deleting: Bool,
-                                     key: String, shift: Bool, world: EngineWorld) -> [EngineEffect] {
+                                     key: String, shift: Bool, world: EngineWorld) -> [EngineEffect]
+    {
         var effects: [EngineEffect] = []
         switch key {
         case "escape":
@@ -585,13 +645,16 @@ public struct EngineCore {
     }
 
     private mutating func graphStep(letters: [String], shift: Bool, firstLetter: Bool,
-                                    world: EngineWorld, into effects: inout [EngineEffect]) {
+                                    world: EngineWorld, into effects: inout [EngineEffect])
+    {
         switch world.resolveGraph(letters) {
         case .leaf:
             state = .idle
             let fresh = phrases + 1
             let phrase = LodePhase.phrase(summoningIn: lode, fresh: fresh)
-            if phrase == .opens(fresh) { phrases = fresh }
+            if phrase == .opens(fresh) {
+                phrases = fresh
+            }
             lode = lode.after(.summon(fresh: fresh))
             effects.append(contentsOf: [.hideGuide, .summonGraph(letters: letters, beside: shift || phrase.joins,
                                                                  phrase: phrase)])
@@ -618,29 +681,35 @@ public struct EngineCore {
     }
 
     private mutating func react(_ result: ChainStep, kind: ChainKind, letters: [String],
-                                deleting: Bool, into effects: inout [EngineEffect]) {
+                                deleting: Bool, into effects: inout [EngineEffect])
+    {
         switch result {
-        case .done(let flash):
+        case let .done(flash):
             state = .idle
             effects.append(.hideGuide)
-            if let flash { effects.append(.flash(flash)) }
-        case .failed(let flash):
+            if let flash {
+                effects.append(.flash(flash))
+            }
+        case let .failed(flash):
             state = .chain(kind: kind, letters: letters, deleting: deleting)
             effects.append(.showGuide(kind: kind, letters: letters, deleting: deleting, note: flash))
-        case .continuing(let hint):
+        case let .continuing(hint):
             state = .chain(kind: kind, letters: letters, deleting: false)
             effects.append(.showGuide(kind: kind, letters: letters, deleting: false, note: hint))
         }
     }
 
     private mutating func reactDeleting(_ result: ChainStep, kind: ChainKind, letters: [String],
-                                        key: String, into effects: inout [EngineEffect]) {
+                                        key: String, into effects: inout [EngineEffect])
+    {
         switch result {
-        case .done(let flash):
+        case let .done(flash):
             state = .idle
             effects.append(.hideGuide)
-            if let flash { effects.append(.flash(flash)) }
-        case .failed(let flash):
+            if let flash {
+                effects.append(.flash(flash))
+            }
+        case let .failed(flash):
             state = .chain(kind: kind, letters: letters, deleting: true)
             effects.append(.showGuide(kind: kind, letters: letters, deleting: true, note: flash))
         case .continuing:
@@ -650,12 +719,15 @@ public struct EngineCore {
     }
 
     private mutating func scrollPress(key: String, held: Bool, shift: Bool,
-                                      world: EngineWorld) -> [EngineEffect] {
-        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) { return sheet }
+                                      world: EngineWorld) -> [EngineEffect]
+    {
+        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
+            return sheet
+        }
         if held {
             state = .idle
             var effects: [EngineEffect] = [.scrollExit(reason: Self.heldExit(key)), .hideGuide]
-            if key != "j" && key != "escape" {
+            if key != "j", key != "escape" {
                 effects.append(contentsOf: idlePress(key: key, shift: shift, world: world))
             } else if world.cheatVisible {
                 effects.append(.dismissCheat)
@@ -663,7 +735,9 @@ public struct EngineCore {
             return effects
         }
         var effects: [EngineEffect] = []
-        if key != "g" { effects.append(.scrollCancelPendingG) }
+        if key != "g" {
+            effects.append(.scrollCancelPendingG)
+        }
         switch key {
         case "escape":
             state = .idle
@@ -700,29 +774,37 @@ public struct EngineCore {
     }
 
     private func sheetPress(key: String, held: Bool, shift: Bool,
-                            world: EngineWorld) -> [EngineEffect]? {
-        if key == "/", shift, held { return [.toggleCheat] }
-        if !held, key == "escape", world.cheatVisible { return [.dismissCheat] }
+                            world: EngineWorld) -> [EngineEffect]?
+    {
+        if key == "/", shift, held {
+            return [.toggleCheat]
+        }
+        if !held, key == "escape", world.cheatVisible {
+            return [.dismissCheat]
+        }
         return nil
     }
 
     private static func heldExit(_ key: String) -> ScrollExit {
         switch key {
-        case "j", "escape": return .lode
-        case "`": return .toggle
-        default: return .verb
+        case "j", "escape": .lode
+        case "`": .toggle
+        default: .verb
         }
     }
 
     private mutating func scrollAimPress(key: String, held: Bool, shift: Bool,
                                          command: Bool, option: Bool,
-                                         world: EngineWorld) -> [EngineEffect] {
-        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) { return sheet }
+                                         world: EngineWorld) -> [EngineEffect]
+    {
+        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
+            return sheet
+        }
         if held {
             state = .idle
             var effects: [EngineEffect] = [.scrollAimEnd, .scrollExit(reason: Self.heldExit(key)),
                                            .hideGuide]
-            if key != "j" && key != "escape" {
+            if key != "j", key != "escape" {
                 effects.append(contentsOf: idlePress(key: key, shift: shift, world: world))
             } else if world.cheatVisible {
                 effects.append(.dismissCheat)
@@ -763,12 +845,15 @@ public struct EngineCore {
     private mutating func hintsPress(key: String, held: Bool, shift: Bool,
                                      control: Bool, command: Bool, option: Bool,
                                      sticky: Bool,
-                                     world: EngineWorld) -> [EngineEffect] {
-        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) { return sheet }
+                                     world: EngineWorld) -> [EngineEffect]
+    {
+        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
+            return sheet
+        }
         if held {
             state = .idle
             var effects: [EngineEffect] = [.exitHints]
-            if key != ";" && key != "escape" {
+            if key != ";", key != "escape" {
                 effects.append(contentsOf: idlePress(key: key, shift: shift, world: world))
             } else if world.cheatVisible {
                 effects.append(.dismissCheat)
@@ -801,12 +886,15 @@ public struct EngineCore {
 
     private mutating func selectPress(key: String, held: Bool, shift: Bool,
                                       command: Bool, option: Bool,
-                                      world: EngineWorld) -> [EngineEffect] {
-        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) { return sheet }
+                                      world: EngineWorld) -> [EngineEffect]
+    {
+        if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
+            return sheet
+        }
         if held {
             state = .idle
             var effects: [EngineEffect] = [.exitSelect]
-            if key != "/" && key != "escape" {
+            if key != "/", key != "escape" {
                 effects.append(contentsOf: idlePress(key: key, shift: shift, world: world))
             } else if world.cheatVisible {
                 effects.append(.dismissCheat)
@@ -815,7 +903,9 @@ public struct EngineCore {
         }
         switch key {
         case "escape":
-            if world.selectEscapeCopies { world.selectEscapeCopy() }
+            if world.selectEscapeCopies {
+                world.selectEscapeCopy()
+            }
             state = .idle
             return [.exitSelect]
         case "delete":
@@ -843,9 +933,12 @@ public struct EngineCore {
 
     private mutating func pastePress(key: String, held: Bool, shift: Bool, command: Bool,
                                      option: Bool, control: Bool = false, searching: Bool,
-                                     world: EngineWorld) -> [EngineEffect] {
+                                     world: EngineWorld) -> [EngineEffect]
+    {
         if held {
-            if key == "/", shift { return [.toggleCheat] }
+            if key == "/", shift {
+                return [.toggleCheat]
+            }
             state = .idle
             var effects: [EngineEffect] = [.exitPaste]
             if key != "escape" {
@@ -872,12 +965,18 @@ public struct EngineCore {
                     state = .pastePanel(searching: true)
                     return [.pasteSearchCommit(action: .panel), .pastePanelShow]
                 }
-                if action == .reading, !world.pasteReadingExists(address: nil) { return [] }
+                if action == .reading, !world.pasteReadingExists(address: nil) {
+                    return []
+                }
                 state = .idle
                 return [.pasteSearchCommit(action: action), .exitPaste]
             case "delete":
-                if command { return [.pasteSearchDelete(.all)] }
-                if option { return [.pasteSearchDelete(.word)] }
+                if command {
+                    return [.pasteSearchDelete(.all)]
+                }
+                if option {
+                    return [.pasteSearchDelete(.word)]
+                }
                 return [.pasteSearchDelete(.character)]
             case "left":
                 return [.pasteSearchMove(delta: -1)]
@@ -890,14 +989,15 @@ public struct EngineCore {
                 state = .bring(listing: false)
                 return [.exitPaste]
             case _ where (option || control) && (Self.isLetter(key) || Self.isDigit(key)
-                                                 || Clipboard.recentLabels.contains(key)):
+                     || Clipboard.recentLabels.contains(key)):
                 guard world.pasteCardExists(address: key) else { return [] }
-                if action == .reading, !world.pasteReadingExists(address: key) { return [] }
-                let effect: EngineEffect
-                if let slot = Int(key) {
-                    effect = .pastePinned(slot: slot, action: action)
+                if action == .reading, !world.pasteReadingExists(address: key) {
+                    return []
+                }
+                let effect: EngineEffect = if let slot = Int(key) {
+                    .pastePinned(slot: slot, action: action)
                 } else {
-                    effect = .pasteRecent(label: key, action: action)
+                    .pasteRecent(label: key, action: action)
                 }
                 if action == .panel {
                     state = .pastePanel(searching: true)
@@ -913,7 +1013,9 @@ public struct EngineCore {
                     state = .idle
                     return [.exitPaste]
                 }
-                if control { return [] }
+                if control {
+                    return []
+                }
                 return [.pasteSearchType(typed)]
             }
         }
@@ -929,7 +1031,9 @@ public struct EngineCore {
             return [.pasteSearchBegin, .pasteSearchPaste]
         }
         if command, !world.pasteCardExists(address: key) {
-            if Self.isPlace(key) { return [] }
+            if Self.isPlace(key) {
+                return []
+            }
             state = .idle
             return [.exitPaste]
         }
@@ -948,27 +1052,25 @@ public struct EngineCore {
             state = .bring(listing: false)
             return [.exitPaste]
         case _ where Self.isDigit(key):
-            guard let slot = Int(key), slot >= 1, slot <= Clipboard.pinSlots else {
-                return []
-            }
-            guard world.pasteCardExists(address: key) else { return [] }
+            guard let slot = Int(key), slot >= 1, slot <= Clipboard.pinSlots, world.pasteCardExists(address: key) else { return [] }
             if action == .panel {
                 state = .pastePanel(searching: searching)
                 return [.pastePinned(slot: slot, action: .panel), .pastePanelShow]
             }
-            if action == .reading, !world.pasteReadingExists(address: key) { return [] }
+            if action == .reading, !world.pasteReadingExists(address: key) {
+                return []
+            }
             state = .idle
             return [.pastePinned(slot: slot, action: action), .exitPaste]
         case _ where Self.isLetter(key) || Clipboard.recentLabels.contains(key):
-            guard Clipboard.recentLabels.contains(key) else {
-                return []
-            }
-            guard world.pasteCardExists(address: key) else { return [] }
+            guard Clipboard.recentLabels.contains(key), world.pasteCardExists(address: key) else { return [] }
             if action == .panel {
                 state = .pastePanel(searching: searching)
                 return [.pasteRecent(label: key, action: .panel), .pastePanelShow]
             }
-            if action == .reading, !world.pasteReadingExists(address: key) { return [] }
+            if action == .reading, !world.pasteReadingExists(address: key) {
+                return []
+            }
             state = .idle
             return [.pasteRecent(label: key, action: action), .exitPaste]
         default:
@@ -978,7 +1080,8 @@ public struct EngineCore {
 
     private mutating func pastePanelPress(key: String, held: Bool, shift: Bool,
                                           searching: Bool,
-                                          world: EngineWorld) -> [EngineEffect] {
+                                          world: EngineWorld) -> [EngineEffect]
+    {
         if held {
             state = .idle
             var effects: [EngineEffect] = [.pastePanelDismiss, .exitPaste]
@@ -993,7 +1096,9 @@ public struct EngineCore {
             state = .paste(searching: searching)
             return [.pastePanelDismiss]
         case "k":
-            if world.pastePanelIsKept() { action = .pin; break }
+            if world.pastePanelIsKept() {
+                action = .pin; break
+            }
             state = .pasteName(searching: searching)
             return [.pasteNameBegin(fresh: true), .pastePanelDismiss]
         case "r":
@@ -1025,7 +1130,8 @@ public struct EngineCore {
     }
 
     private mutating func pasteDoorPress(key: String, held: Bool, shift: Bool,
-                                         world: EngineWorld) -> [EngineEffect] {
+                                         world: EngineWorld) -> [EngineEffect]
+    {
         guard held else { return [] }
         if key == "." {
             return shift ? [] : [.flash("✕ The clipboard view has no microphone")]
@@ -1040,7 +1146,8 @@ public struct EngineCore {
 
     private mutating func pasteImagePress(key: String, held: Bool, shift: Bool,
                                           command: Bool, searching: Bool,
-                                          world: EngineWorld) -> [EngineEffect] {
+                                          world: EngineWorld) -> [EngineEffect]
+    {
         if held {
             state = .idle
             var effects: [EngineEffect] = [.pasteImageClose(reason: "lode"), .exitPaste]
@@ -1073,7 +1180,8 @@ public struct EngineCore {
 
     private mutating func pasteSavePress(key: String, held: Bool, shift: Bool,
                                          command: Bool, option: Bool, searching: Bool,
-                                         world: EngineWorld) -> [EngineEffect] {
+                                         world: EngineWorld) -> [EngineEffect]
+    {
         if held {
             state = .idle
             var effects: [EngineEffect] = [.pasteSaveEnd, .exitPaste]
@@ -1090,8 +1198,12 @@ public struct EngineCore {
             state = .paste(searching: searching)
             return [.pasteSaveCommit]
         case "delete":
-            if command { return [.pasteSaveDelete(.all)] }
-            if option { return [.pasteSaveDelete(.word)] }
+            if command {
+                return [.pasteSaveDelete(.all)]
+            }
+            if option {
+                return [.pasteSaveDelete(.word)]
+            }
             return [.pasteSaveDelete(.character)]
         case "v" where command && !shift && !option:
             return [.pasteSavePaste]
@@ -1107,7 +1219,8 @@ public struct EngineCore {
 
     private mutating func pasteSourcePress(key: String, held: Bool, shift: Bool,
                                            command: Bool, option: Bool, searching: Bool,
-                                           world: EngineWorld) -> [EngineEffect] {
+                                           world: EngineWorld) -> [EngineEffect]
+    {
         if held {
             state = .idle
             var effects: [EngineEffect] = [.pasteSourceClose, .exitPaste]
@@ -1128,8 +1241,12 @@ public struct EngineCore {
         case "down":
             return [.pasteSourceMove(delta: 1)]
         case "delete":
-            if command { return [.pasteSourceDelete(.all)] }
-            if option { return [.pasteSourceDelete(.word)] }
+            if command {
+                return [.pasteSourceDelete(.all)]
+            }
+            if option {
+                return [.pasteSourceDelete(.word)]
+            }
             return [.pasteSourceDelete(.character)]
         default:
             guard !command, let typed = Keys.character(for: key, shift: shift) else { return [] }
@@ -1139,7 +1256,8 @@ public struct EngineCore {
 
     private mutating func pasteNamePress(key: String, held: Bool, shift: Bool,
                                          command: Bool, option: Bool, searching: Bool,
-                                         world: EngineWorld) -> [EngineEffect] {
+                                         world: EngineWorld) -> [EngineEffect]
+    {
         if held {
             state = .idle
             var effects: [EngineEffect] = [.pasteNameCommit, .exitPaste]
@@ -1156,8 +1274,12 @@ public struct EngineCore {
             state = .paste(searching: searching)
             return [.pasteNameCommit]
         case "delete":
-            if command { return [.pasteNameDelete(.all)] }
-            if option { return [.pasteNameDelete(.word)] }
+            if command {
+                return [.pasteNameDelete(.all)]
+            }
+            if option {
+                return [.pasteNameDelete(.word)]
+            }
             return [.pasteNameDelete(.character)]
         case "v" where command && !shift && !option:
             return [.pasteNamePaste]
@@ -1172,9 +1294,12 @@ public struct EngineCore {
 
     private mutating func bringPress(key: String, held: Bool, shift: Bool, command: Bool,
                                      option: Bool, control: Bool, listing: Bool,
-                                     world: EngineWorld) -> [EngineEffect] {
+                                     world: EngineWorld) -> [EngineEffect]
+    {
         if held {
-            if key == "/", shift { return [.toggleCheat] }
+            if key == "/", shift {
+                return [.toggleCheat]
+            }
             state = .idle
             var effects: [EngineEffect] = [.exitBring]
             if key != "escape" {
@@ -1193,8 +1318,12 @@ public struct EngineCore {
             case "up": return [.bringSourceMove(delta: -1)]
             case "down": return [.bringSourceMove(delta: 1)]
             case "delete":
-                if command { return [.bringSourceDelete(.all)] }
-                if option { return [.bringSourceDelete(.word)] }
+                if command {
+                    return [.bringSourceDelete(.all)]
+                }
+                if option {
+                    return [.bringSourceDelete(.word)]
+                }
                 return [.bringSourceDelete(.character)]
             default:
                 guard !command, let typed = Keys.character(for: key, shift: shift) else { return [] }
@@ -1203,7 +1332,9 @@ public struct EngineCore {
         }
         switch key {
         case "escape":
-            if world.cheatVisible { return [.dismissCheat] }
+            if world.cheatVisible {
+                return [.dismissCheat]
+            }
             if world.enterPaste() {
                 state = .paste(searching: false)
                 return [.exitBring, .enterPaste]
@@ -1220,8 +1351,12 @@ public struct EngineCore {
             state = .bring(listing: true)
             return [.bringSourceShow]
         case "delete":
-            if command { return [.bringDelete(.all)] }
-            if option { return [.bringDelete(.word)] }
+            if command {
+                return [.bringDelete(.all)]
+            }
+            if option {
+                return [.bringDelete(.word)]
+            }
             return [.bringDelete(.character)]
         case "v" where command && !shift && !option:
             return [.bringPaste]
@@ -1248,7 +1383,9 @@ public struct EngineCore {
     }
 
     static func isPlace(_ key: String) -> Bool {
-        if Clipboard.recentLabels.contains(key) { return true }
+        if Clipboard.recentLabels.contains(key) {
+            return true
+        }
         guard let slot = Int(key) else { return false }
         return slot >= 1 && slot <= Clipboard.pinSlots
     }

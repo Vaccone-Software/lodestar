@@ -1,22 +1,34 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftStandardScenarioTests: XCTestCase {
     private func standardStage(field value: String? = nil, cursor: Int? = nil) -> Stage {
         let stage = Stage()
         stage.draft.editingStyle = .standard
-        if let value { stage.field = DraftController.Field(selection: nil, value: value, cursor: cursor) }
+        if let value {
+            stage.field = DraftController.Field(selection: nil, value: value, cursor: cursor)
+        }
         return stage
     }
 
-    private var shift: CGEventFlags { .maskShift }
-    private var option: CGEventFlags { .maskAlternate }
-    private var command: CGEventFlags { .maskCommand }
+    private var shift: CGEventFlags {
+        .maskShift
+    }
+
+    private var option: CGEventFlags {
+        .maskAlternate
+    }
+
+    private var command: CGEventFlags {
+        .maskCommand
+    }
 
     private func type(_ stage: Stage, _ text: String) {
-        for character in text { stage.press(character == " " ? "space" : String(character)) }
+        for character in text {
+            stage.press(character == " " ? "space" : String(character))
+        }
     }
 
     private func selected(_ stage: Stage) -> String? {
@@ -104,7 +116,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "ne two", "x is still a vim verb")
         stage.chord("right", [shift])
         XCTAssertNil(stage.draft.buffer.selection, "and ⇧→ is still only a move")
-        XCTAssertTrue(stage.engine.sheetSections().flatMap { $0.rows }.map(\.label).contains("Left, down, up, right"))
+        XCTAssertTrue(stage.engine.sheetSections().flatMap(\.rows).map(\.label).contains("Left, down, up, right"))
         stage.press("escape")
         XCTAssertFalse(stage.draft.isOpen, "a bare esc in normal mode closes, as Vim's does")
         XCTAssertEqual(stage.lastDraft?.editing, "vim")
@@ -121,9 +133,11 @@ final class DraftStandardScenarioTests: XCTestCase {
     func testShiftArrowsSelectTypingReplacesAndCommandZBringsItBack() {
         let stage = standardStage(field: "hello world", cursor: 11)
         stage.lode(".", shift: true)
-        for _ in 0..<5 { stage.chord("left", [shift]) }
+        for _ in 0 ..< 5 {
+            stage.chord("left", [shift])
+        }
         XCTAssertEqual(selected(stage), "world")
-        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 6..<11, "the panel draws what the buffer holds")
+        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 6 ..< 11, "the panel draws what the buffer holds")
         type(stage, "x")
         XCTAssertEqual(stage.draft.buffer.text, "hello x")
         type(stage, "y")
@@ -196,7 +210,8 @@ final class DraftStandardScenarioTests: XCTestCase {
 
     func testShiftReturnAndTabReplaceTheSelectionToo() {
         for (name, press, expected) in [("⇧⏎", { (stage: Stage) in _ = stage.press("return", shift: true) }, "a \n c"),
-                                        ("tab", { (stage: Stage) in _ = stage.press("tab") }, "a \t c")] {
+                                        ("tab", { (stage: Stage) in _ = stage.press("tab") }, "a \t c")]
+        {
             let stage = standardStage(field: "a b c", cursor: 3)
             stage.lode(".", shift: true)
             stage.chord("left", [shift, option])
@@ -406,7 +421,7 @@ final class DraftStandardScenarioTests: XCTestCase {
     func testTheFoldedViewFollowsTheCursorUp() {
         let panel = DraftPanel()
         defer { panel.hide() }
-        let text = (1...12).map { "line \($0)" }.joined(separator: "\n")
+        let text = (1 ... 12).map { "line \($0)" }.joined(separator: "\n")
         var buffer = Draft.Buffer(text: text)
         buffer.moveEnd()
         var view = DraftView(buffer: buffer, mode: .insert, editor: .insert, speech: nil,
@@ -414,7 +429,9 @@ final class DraftStandardScenarioTests: XCTestCase {
         view.style = .standard
         panel.show(view)
         let atTheEnd = panel.textScrollOrigin
-        for _ in 0..<10 { buffer.moveUp() }
+        for _ in 0 ..< 10 {
+            buffer.moveUp()
+        }
         view = DraftView(buffer: buffer, mode: .insert, editor: .insert, speech: nil,
                          destination: nil, replacing: false)
         view.style = .standard
@@ -422,9 +439,13 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertLessThan(panel.textScrollOrigin, atTheEnd, "the window rose with the cursor")
     }
 
-    private var twelveLines: String { (1...12).map { "line \($0)" }.joined(separator: "\n") }
+    private var twelveLines: String {
+        (1 ... 12).map { "line \($0)" }.joined(separator: "\n")
+    }
 
-    private func height(_ stage: Stage) -> CGFloat { stage.draft.editorCanvas?.height ?? 0 }
+    private func height(_ stage: Stage) -> CGFloat {
+        stage.draft.editorCanvas?.height ?? 0
+    }
 
     func testASelectionThatTheHeldLinesWouldCutShowsTheWholeText() {
         let stage = standardStage(field: twelveLines, cursor: twelveLines.count)
@@ -435,7 +456,9 @@ final class DraftStandardScenarioTests: XCTestCase {
         stage.chord("up", [shift])
         XCTAssertEqual(height(stage), folded, accuracy: 0.5,
                        "a line up is still inside the four, and the window holds still under it")
-        for _ in 0..<3 { stage.chord("up", [shift]) }
+        for _ in 0 ..< 3 {
+            stage.chord("up", [shift])
+        }
         XCTAssertGreaterThan(height(stage), folded + 20,
                              "the cursor left the four, the window followed it up, and its far end is cut")
         stage.press("delete")
@@ -502,9 +525,12 @@ final class DraftStandardScenarioTests: XCTestCase {
 
     func testTheFootSaysWhenAMacSelectionWaitsForSpeech() {
         func note(_ style: Draft.EditingStyle, selecting: Bool = true, mic: Bool = true,
-                  replacing: Bool = false, silent: Bool = false) -> String {
+                  replacing: Bool = false, silent: Bool = false) -> String
+        {
             var buffer = Draft.Buffer(text: "hello world", cursor: 0)
-            if selecting { buffer.selectAll() }
+            if selecting {
+                buffer.selectAll()
+            }
             var view = DraftView(buffer: buffer, mode: .insert, editor: .insert, selection: buffer.selection,
                                  speech: .listening(input: "Mic"), destination: nil, replacing: replacing)
             view.style = style
@@ -584,7 +610,9 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(stage.draft.buffer.cursor, bottom.lowerBound)
         stage.press("down")
         XCTAssertEqual(stage.draft.buffer.cursor, count, "below the last line is the text's end")
-        for _ in 0..<10 { stage.press("up") }
+        for _ in 0 ..< 10 {
+            stage.press("up")
+        }
         XCTAssertEqual(stage.draft.buffer.cursor, 0, "above the first line is the text's start")
     }
 
@@ -614,7 +642,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         stage.chord("right", [shift, command])
         let line = try XCTUnwrap(eyeLine(stage))
         XCTAssertEqual(stage.draft.buffer.cursor, line.upperBound)
-        XCTAssertEqual(stage.draft.buffer.selection, line.upperBound..<start,
+        XCTAssertEqual(stage.draft.buffer.selection, line.upperBound ..< start,
                        "the anchor held where the selection began")
     }
 
@@ -712,7 +740,7 @@ final class DraftStandardScenarioTests: XCTestCase {
 
     func testTheKeysSheetSaysEscClosesUnderStandardAndStopsTypingUnderVim() {
         func labels(_ stage: Stage) -> [String] {
-            stage.engine.sheetSections().flatMap { $0.rows }.map(\.label)
+            stage.engine.sheetSections().flatMap(\.rows).map(\.label)
         }
         let standard = standardStage()
         standard.lode(".", shift: true)
@@ -727,7 +755,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertFalse(labels(vim).contains("Select, then speak to replace it"), "Vim's sheet is unchanged")
 
         let card = HotkeyEngine.draftSections(style: .standard, editor: .insert, card: true)
-            .flatMap { $0.rows }.map(\.label)
+            .flatMap(\.rows).map(\.label)
         XCTAssertTrue(card.contains("Back to the clipboard"))
         XCTAssertFalse(card.contains("Stop typing, start editing"))
         XCTAssertFalse(card.contains("Select, then speak to replace it"), "the clip door has no microphone")

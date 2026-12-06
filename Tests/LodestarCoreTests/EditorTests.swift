@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EditorDiffTests: XCTestCase {
     private func issues(_ text: String, _ corrected: String, guards: EditorGuards = EditorGuards()) -> [EditorIssue] {
@@ -231,7 +231,7 @@ final class EditorSessionSteadinessTests: XCTestCase {
         XCTAssertFalse(EditorSpelling.isSlip(spelling("kubectl", "kibitz")), "a stranger")
         XCTAssertFalse(EditorSpelling.isSlip(spelling("tosses", "toes")), "two letters away")
         XCTAssertFalse(EditorSpelling.isSlip(EditorIssue(range: NSRange(location: 0, length: 3), original: "has",
-                                                          replacement: "had", kind: .grammar)),
+                                                         replacement: "had", kind: .grammar)),
                        "only a spelling mark is a slip")
     }
 
@@ -468,7 +468,7 @@ final class EditorSettingsTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.title == "Model" || $0.title == "Models" })
         let editor = try XCTUnwrap(rows.first { $0.path == "editor.enabled" })
         XCTAssertEqual(editor.detail, "Marks mistakes as you write, in every app. Your text never leaves this Mac and is never kept. "
-                       + "It runs on a model on this Mac (2.6 GB)")
+            + "It runs on a model on this Mac (2.6 GB)")
         let draft = try XCTUnwrap(rows.first { $0.path == "gestures.draft" })
         XCTAssertEqual(draft.detail, "Speak into it and ⏎ pastes where your cursor was. It runs on models on this Mac")
         XCTAssertFalse(draft.detail?.hasSuffix(".") ?? true, "house copy ends without a period")
@@ -554,7 +554,7 @@ final class EditorRegionTests: XCTestCase {
 
     func testTheSpellingFollowsTheMacAndAChosenOneLoadsClean() throws {
         var problems: [String] = []
-        _ = Config.build(from: try Json.parse(#"{"editor": {"language": "en_GB", "enabled": true}}"#), problems: &problems)
+        _ = try Config.build(from: Json.parse(#"{"editor": {"language": "en_GB", "enabled": true}}"#), problems: &problems)
         XCTAssertEqual(problems, [])
         let rows = SettingsModel.catalog(config: Config(), machine: .init()).flatMap(\.rows)
         XCTAssertFalse(rows.contains { $0.path == "editor.language" || $0.title == "Spelling" })
@@ -610,7 +610,9 @@ final class EditorSpellingMarksTests: XCTestCase {
     }
 
     func testDistanceCountsASwapAsOne() {
-        func d(_ a: String, _ b: String) -> Int { EditorSpelling.distance(Array(a), Array(b)) }
+        func d(_ a: String, _ b: String) -> Int {
+            EditorSpelling.distance(Array(a), Array(b))
+        }
         XCTAssertEqual(d("teh", "the"), 1)
         XCTAssertEqual(d("recieve", "receive"), 1)
         XCTAssertEqual(d("kitten", "sitting"), 3)
@@ -762,7 +764,9 @@ final class EditorKeepTests: XCTestCase {
 final class EditorRetryTests: XCTestCase {
     private final class Clock: @unchecked Sendable {
         var at = Date(timeIntervalSince1970: 1_000_000)
-        func advance(_ seconds: TimeInterval) { at = at.addingTimeInterval(seconds) }
+        func advance(_ seconds: TimeInterval) {
+            at = at.addingTimeInterval(seconds)
+        }
     }
 
     private let text = "Their going to push it."
@@ -787,7 +791,7 @@ final class EditorRetryTests: XCTestCase {
         clock.advance(1)
         XCTAssertTrue(asked(session), "a minute after the second failure")
         session.record(sentence: text, corrected: nil)
-        clock.advance(86_400)
+        clock.advance(86400)
         XCTAssertFalse(asked(session), "two retries, then it is given up on while the text stands")
     }
 
@@ -798,7 +802,7 @@ final class EditorRetryTests: XCTestCase {
         clock.advance(10)
         XCTAssertTrue(asked(session))
         session.record(sentence: text, corrected: "They're going to push it.")
-        clock.advance(86_400)
+        clock.advance(86400)
         XCTAssertFalse(asked(session))
         XCTAssertEqual(session.issues(text: text, caret: nil).map(\.replacement), ["They're"])
     }

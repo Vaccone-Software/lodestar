@@ -1,10 +1,10 @@
 import Foundation
 import StoicStore
 
-extension Log {
+public extension Log {
     @discardableResult
-    public static func attempt<T>(
-        _ doing: String, _ fields: KeyValuePairs<String, Any> = [:], _ body: () throws -> T
+    static func attempt<T>(
+        _ doing: String, _ fields: KeyValuePairs<String, Any> = [:], _ body: () throws -> T,
     ) -> T? {
         do {
             return try body()
@@ -17,9 +17,9 @@ extension Log {
     }
 
     @discardableResult
-    public static func attempt<T>(
+    static func attempt<T>(
         _ doing: String, _ fields: KeyValuePairs<String, Any> = [:],
-        _ body: nonisolated(nonsending) () async throws -> T
+        _ body: nonisolated(nonsending) () async throws -> T,
     ) async -> T? {
         do {
             return try await body()
@@ -31,8 +31,8 @@ extension Log {
         }
     }
 
-    public static func attemptUnlessAbsent(
-        _ doing: String, _ fields: KeyValuePairs<String, Any> = [:], _ body: () throws -> Void
+    static func attemptUnlessAbsent(
+        _ doing: String, _ fields: KeyValuePairs<String, Any> = [:], _ body: () throws -> Void,
     ) {
         do {
             try body()
@@ -43,10 +43,16 @@ extension Log {
         }
     }
 
-    static func isAbsence(_ error: any Error) -> Bool {
-        if let store = error as? StoreError { return store.kind == .notFound }
-        if let cocoa = error as? CocoaError { return cocoa.code == .fileNoSuchFile || cocoa.code == .fileReadNoSuchFile }
-        if let posix = error as? POSIXError { return posix.code == .ENOENT }
+    internal static func isAbsence(_ error: any Error) -> Bool {
+        if let store = error as? StoreError {
+            return store.kind == .notFound
+        }
+        if let cocoa = error as? CocoaError {
+            return cocoa.code == .fileNoSuchFile || cocoa.code == .fileReadNoSuchFile
+        }
+        if let posix = error as? POSIXError {
+            return posix.code == .ENOENT
+        }
         return false
     }
 

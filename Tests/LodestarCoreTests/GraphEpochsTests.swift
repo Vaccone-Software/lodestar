@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class GraphEpochsTests: XCTestCase {
     private func changes(_ out: [GraphEpochs.Change], _ change: String) -> [String] {

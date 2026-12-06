@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryRow {
     private static func icon(_ path: String) -> NSImage? {
@@ -12,14 +12,17 @@ enum GalleryRow {
     static let longSentence = "Lodestar adjusts its own surfaces through the day to be easier on your eyes: dimmer and softer after sunset, dimmer still late at night, and quieter when you are not using them. What you copy and view is never changed"
 
     static func row(_ title: String, detail: String = "", keys: [String], chosen: Bool = false, unable: Bool = false,
-                    app: String = "/System/Applications/Notes.app", width: CGFloat = 640) -> ListRow {
+                    app: String = "/System/Applications/Notes.app", width: CGFloat = 640) -> ListRow
+    {
         let row = ListRow(height: detail.isEmpty ? BarTheme.rowHeight : BarTheme.detailRowHeight)
         row.widthAnchor.constraint(equalToConstant: width).isActive = true
         row.setLead(RowIcon.view(icon(app)))
         row.title.stringValue = title
         row.detailText = detail
         var trailing: [NSView] = []
-        if !keys.isEmpty { trailing.append(KeyStrokes(keys, quiet: unable)) }
+        if !keys.isEmpty {
+            trailing.append(KeyStrokes(keys, quiet: unable))
+        }
         if chosen {
             let enter = Key("⏎")
             enter.lit = true
@@ -35,7 +38,8 @@ enum GalleryRow {
     }
 
     static func menu(width: CGFloat, items: [(title: String, current: Bool, enabled: Bool)], chosen: Int?,
-                     made: inout [AnyObject]) -> NSView {
+                     made: inout [AnyObject]) -> NSView
+    {
         let popup = NSPopUpButton()
         popup.autoenablesItems = false
         for item in items {
@@ -111,7 +115,9 @@ enum GalleryRow {
                 row(longName, keys: ["lode", "'", "w"]),
                 row("Paste Style", detail: Row.path(["Format", "Font", longName]), keys: ["⌥⌘V"]),
             ]
-            for item in items { rows.addArrangedSubview(item); made.append(item) }
+            for item in items {
+                rows.addArrangedSubview(item); made.append(item)
+            }
             column.addArrangedSubview(rows)
 
             caption("setting · at least 48, growing with its detail: a letter key in a column as wide as the widest, a switch on and unavailable, a long sentence wrapping")
@@ -135,15 +141,19 @@ enum GalleryRow {
                 SettingsModel.Row(title: "Coach", path: "coach.enabled", control: .toggle(true),
                                   detail: "Needs the logbook", isDefault: false, dimmed: true),
                 SettingsModel.Row(title: "Limit", path: "observations.health-mb",
-                                  control: .number(1024, min: 64, max: 16_384, unit: "MB"),
+                                  control: .number(1024, min: 64, max: 16384, unit: "MB"),
                                   detail: "Needs health", dimmed: true),
                 SettingsModel.Row(title: "Settings", path: "gestures.settings", control: .toggle(true),
                                   detail: longSentence, keycaps: ["lode", ","]),
             ]
-            for index in model.indices { model[index].letter = String(UnicodeScalar(UInt8(97 + index))) }
+            for index in model.indices {
+                model[index].letter = String(UnicodeScalar(UInt8(97 + index)))
+            }
             let letterWidth = model.compactMap(\.letter).map { Key.width(of: $0) }.max() ?? 0
             for (index, row) in model.enumerated() {
-                if index > 0 { list.addArrangedSubview(SettingsController.hairline(width: rowsWidth)) }
+                if index > 0 {
+                    list.addArrangedSubview(SettingsController.hairline(width: rowsWidth))
+                }
                 let line = settings.settingRowForTesting(row, index: index, width: rowsWidth, letterWidth: letterWidth)
                 list.addArrangedSubview(line)
             }
@@ -187,7 +197,9 @@ enum GalleryRow {
             mixed.orientation = .horizontal
             mixed.alignment = .centerY
             mixed.spacing = Grid.tight
-            for view in [resting, quiet, lit, mixed] { keys.addArrangedSubview(view) }
+            for view in [resting, quiet, lit, mixed] {
+                keys.addArrangedSubview(view)
+            }
             keys.addArrangedSubview(Key("7", size: .large, state: .quiet))
             keys.addArrangedSubview(Key("7", size: .large))
             column.addArrangedSubview(keys)
@@ -227,7 +239,7 @@ enum GalleryRow {
                         GuideRow(key: "lode", label: "Summon a chain"), GuideRow(keys: ["lode"], double: true, label: "Jump back"),
                         GuideRow(key: "z o", label: "Fold the window"), GuideRow(key: "⌘K", label: "Options for the row"),
                     ]),
-                     CheatSheet.Section(header: "Write", rows: [
+                    CheatSheet.Section(header: "Write", rows: [
                         GuideRow(key: "esc", label: "Leave"), GuideRow(key: "h j k l", label: "Move"),
                         GuideRow(key: "d u", label: "Half-page down · up", dimmed: true),
                         GuideRow(key: "/", label: "Aim at a word"),

@@ -1,6 +1,6 @@
-import XCTest
 import LodestarCore
 @testable import LodestarEars
+import XCTest
 
 final class ParakeetEarTests: XCTestCase {
     private let vocabulary = ParakeetVocabulary([
@@ -8,7 +8,9 @@ final class ParakeetEarTests: XCTestCase {
         7: "▁ana", 8: "lyz", 9: "ing", 10: "▁dog", 11: "▁have", 12: "▁Have",
     ])
 
-    private func text(_ tokens: [ParakeetToken]) -> String { vocabulary.text(tokens.map(\.id)) }
+    private func text(_ tokens: [ParakeetToken]) -> String {
+        vocabulary.text(tokens.map(\.id))
+    }
 
     func testVocabularyReadsAnObjectOrAnArray() throws {
         let object = try ParakeetVocabulary(json: Data(#"{"0": "▁hi", "2": "."}"#.utf8))
@@ -40,7 +42,7 @@ final class ParakeetEarTests: XCTestCase {
         XCTAssertEqual(ParakeetTiming.times([ParakeetToken(0, frame: 0)])[0].start, 0, "never before the start")
     }
 
-    func testPiecesMergeIntoWordsWithTheirMeanConfidence() {
+    func testPiecesMergeIntoWordsWithTheirMeanConfidence() throws {
         let tokens = [ParakeetToken(0, frame: 1, confidence: 0.9, duration: 2),
                       ParakeetToken(7, frame: 3, confidence: 0.6, duration: 1),
                       ParakeetToken(8, frame: 4, confidence: 0.8, duration: 1),
@@ -49,9 +51,9 @@ final class ParakeetEarTests: XCTestCase {
         let heard = ParakeetTiming.heard(tokens, vocabulary: vocabulary)
         XCTAssertEqual(heard.text, "the analyzing.")
         XCTAssertEqual(heard.words.map(\.text), ["the", "analyzing."], "punctuation stays on its word")
-        XCTAssertEqual(heard.words[1].start!, 0.16, accuracy: 1e-9)
-        XCTAssertEqual(heard.words[1].end!, 0.48, accuracy: 1e-9)
-        XCTAssertEqual(heard.words[1].confidence!, 0.85, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(heard.words[1].start), 0.16, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(heard.words[1].end), 0.48, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(heard.words[1].confidence), 0.85, accuracy: 1e-6)
         XCTAssertEqual(heard.words.map(\.text).joined(separator: " "), heard.text,
                        "the words read back as the text, as the draft's matcher needs")
     }
@@ -65,7 +67,7 @@ final class ParakeetEarTests: XCTestCase {
 
     func testTheWindowLayoutIsFluidAudiosV2Layout() {
         XCTAssertEqual(ParakeetSeams.chunkSamples, 238_080)
-        XCTAssertEqual(ParakeetSeams.overlapSamples, 32_000)
+        XCTAssertEqual(ParakeetSeams.overlapSamples, 32000)
         XCTAssertEqual(ParakeetSeams.strideSamples, 206_080)
         XCTAssertEqual(ParakeetSeams.repairWindowSamples, 239_360)
     }
@@ -91,8 +93,13 @@ final class ParakeetEarTests: XCTestCase {
         private var running = 0
         private var _peak = 0
         private var _started: [Int] = []
-        var peak: Int { lock.withLock { _peak } }
-        var started: [Int] { lock.withLock { _started } }
+        var peak: Int {
+            lock.withLock { _peak }
+        }
+
+        var started: [Int] {
+            lock.withLock { _started }
+        }
 
         static func tokens(_ window: ParakeetSeams.Window) -> [ParakeetToken] {
             [ParakeetToken(window.start % 13, frame: window.start / ParakeetTiming.samplesPerFrame),
@@ -131,7 +138,9 @@ final class ParakeetEarTests: XCTestCase {
         let hearing = Hearing()
         do {
             _ = try await ParakeetSeams.hear(windows, limit: 2) { window in
-                if window.start == windows[1].start { throw Boom() }
+                if window.start == windows[1].start {
+                    throw Boom()
+                }
                 return hearing.decode(window)
             }
             XCTFail("a failed window is a failed phrase")
@@ -196,7 +205,9 @@ final class ParakeetEarTests: XCTestCase {
     func testAGapWithSpeechInItIsProbedAndASilentOneIsNot() {
         let frame = ParakeetTiming.samplesPerFrame
         var samples = [Float](repeating: 0, count: 60 * frame)
-        for i in (2 * frame)..<(38 * frame) { samples[i] = 0.1 * sin(Float(i) * 0.05) }
+        for i in (2 * frame) ..< (38 * frame) {
+            samples[i] = 0.1 * sin(Float(i) * 0.05)
+        }
         let tokens = [ParakeetToken(0, frame: 0, duration: 1), ParakeetToken(1, frame: 40)]
         let threshold = ParakeetSeams.speechThreshold(samples)
         let gaps = ParakeetSeams.gaps(in: tokens, samples: samples, threshold: threshold, probed: [])
@@ -215,12 +226,14 @@ final class ParakeetEarTests: XCTestCase {
                      ParakeetToken(4, frame: 20), ParakeetToken(10, frame: 30)]
         let candidate = ParakeetSeams.spliceCandidate(
             heard, gapStart: 4, gapEnd: 25, lead: ParakeetToken(1, frame: 5), tail: ParakeetToken(4, frame: 21),
-            spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary), vocabulary: vocabulary)
+            spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary), vocabulary: vocabulary,
+        )
         XCTAssertEqual(text(candidate), "sat on", "the re-heard neighbours and the audio past the gap go")
         let midWord = ParakeetSeams.spliceCandidate(
             [ParakeetToken(8, frame: 6), ParakeetToken(10, frame: 8)], gapStart: 4, gapEnd: 25,
             lead: ParakeetToken(1, frame: 0), tail: ParakeetToken(4, frame: 40),
-            spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary), vocabulary: vocabulary)
+            spliceSafe: ParakeetSeams.spliceSafeIds(vocabulary), vocabulary: vocabulary,
+        )
         XCTAssertEqual(text(midWord), "dog", "a splice starts on a word")
     }
 
@@ -242,7 +255,7 @@ final class ParakeetEarTests: XCTestCase {
         } catch ParakeetEar.Failure.missing {}
     }
 
-    func testTheManifestsPinEveryFileTheEarLoads() {
+    func testTheManifestsPinEveryFileTheEarLoads() throws {
         for variant in [ParakeetEar.Variant.v2, .v3] {
             let manifest = variant.manifest
             XCTAssertEqual(manifest.revision.count, 40)
@@ -262,7 +275,7 @@ final class ParakeetEarTests: XCTestCase {
         }
         XCTAssertEqual(ParakeetEar.manifestV2.total, 464_413_247)
         XCTAssertEqual(ParakeetEar.manifestV2.folder, "parakeet-tdt-0.6b-v2-coreml")
-        XCTAssertEqual(ParakeetEar.manifestV2.url(for: ParakeetEar.manifestV2.files.last!).absoluteString,
+        XCTAssertEqual(try ParakeetEar.manifestV2.url(for: XCTUnwrap(ParakeetEar.manifestV2.files.last)).absoluteString,
                        "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/"
                            + "ee09c569f73759e6d44c9bd16766f477b2b36d39/parakeet_vocab.json")
     }

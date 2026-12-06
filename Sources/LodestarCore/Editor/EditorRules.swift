@@ -36,12 +36,13 @@ public enum EditorRules {
             guard index + 1 < tokens.count else { continue }
             let (next, nextRange) = tokens[index + 1]
             let gap = ns.substring(with: NSRange(location: range.location + range.length,
-                                                  length: nextRange.location - range.location - range.length))
+                                                 length: nextRange.location - range.location - range.length))
             guard !gap.contains(where: \.isNewline) else { continue }
             let span = NSRange(location: range.location, length: nextRange.location + nextRange.length - range.location)
 
             if bare == EditorText.normalized(next), neverDoubled.contains(bare),
-               word.last?.isLetter == true, !guarded(span) {
+               word.last?.isLetter == true, !guarded(span)
+            {
                 let tail = String(next.reversed().prefix { !$0.isLetter }.reversed())
                 out.append(EditorIssue(range: span, original: ns.substring(with: span),
                                        replacement: word + tail, kind: .grammar))
@@ -49,7 +50,8 @@ public enum EditorRules {
             }
 
             if modals.contains(bare), word.last?.isLetter == true, EditorText.normalized(next) == "of",
-               next.lowercased().hasPrefix("of"), !guarded(span) {
+               next.lowercased().hasPrefix("of"), !guarded(span)
+            {
                 let after = index + 2 < tokens.count ? EditorText.normalized(tokens[index + 2].0) : ""
                 guard after != "course" else { continue }
                 let tail = String(next.dropFirst(2))

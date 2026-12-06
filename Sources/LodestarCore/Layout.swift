@@ -26,7 +26,10 @@ public final class LayoutController {
     }
 
     private var layouts: [CGDirectDisplayID: DisplayLayout] = [:]
-    private var undoStack: [Step] = [] { didSet { undoEdits &+= 1 } }
+    private var undoStack: [Step] = [] {
+        didSet { undoEdits &+= 1 }
+    }
+
     private var redoStack: [Step] = []
     private var undoEdits = 0
     private var placing = false
@@ -50,7 +53,8 @@ public final class LayoutController {
 
     public init(model: WindowQuerying, parking: ParkingLot,
                 mover: WindowMoving = AXMover(), displays: DisplayOracle = .live,
-                moveQueue: DispatchQueue? = nil) {
+                moveQueue: DispatchQueue? = nil)
+    {
         self.model = model
         self.parking = parking
         self.mover = mover
@@ -60,11 +64,13 @@ public final class LayoutController {
 
     public func activeDisplay() -> Displays.DisplayInfo? {
         if let location = CGEvent(source: nil)?.location,
-           let display = displays.displayContaining(CGRect(origin: location, size: CGSize(width: 1, height: 1))) {
+           let display = displays.displayContaining(CGRect(origin: location, size: CGSize(width: 1, height: 1)))
+        {
             return display
         }
         if let focused = model.focusedWindow, focused.isAlive,
-           let display = displays.displayContaining(focused.frame) {
+           let display = displays.displayContaining(focused.frame)
+        {
             return display
         }
         return displays.ordered().first
@@ -97,14 +103,17 @@ public final class LayoutController {
         Set(layouts.values.flatMap(\.members))
     }
 
-    public func placedFrame(of id: CGWindowID) -> CGRect? { placed[id] }
+    public func placedFrame(of id: CGWindowID) -> CGRect? {
+        placed[id]
+    }
 
     public func display(of windowID: CGWindowID) -> CGDirectDisplayID? {
         layouts.first { $0.value.members.contains(windowID) }?.key
     }
 
     public func replace(with id: CGWindowID, on display: CGDirectDisplayID,
-                        sweeping: [CGWindowID] = []) {
+                        sweeping: [CGWindowID] = [])
+    {
         recordUndo(touching: id, on: display, unparking: sweeping)
         detach(id)
         var layout = layouts[display] ?? fresh(display)
@@ -158,19 +167,26 @@ public final class LayoutController {
     }
 
     public func adoptGroups(_ groups: [CGDirectDisplayID: [CGWindowID]],
-                            orientations: [CGDirectDisplayID: Orientation]) {
+                            orientations: [CGDirectDisplayID: Orientation])
+    {
         let touched = Set(groups.keys)
-            .union(groups.values.flatMap { $0 }.compactMap(display(of:)))
+            .union(groups.values.flatMap(\.self).compactMap(display(of:)))
         recordUndo(touched.sorted())
         for (display, members) in groups {
-            for id in members { detach(id) }
+            for id in members {
+                detach(id)
+            }
             var layout = layouts[display] ?? fresh(display)
             let incoming = Set(members)
             let previous = layout.members.filter { !incoming.contains($0) }
             layout.members = members
-            if let orientation = orientations[display] { layout.orientation = orientation }
+            if let orientation = orientations[display] {
+                layout.orientation = orientation
+            }
             layouts[display] = layout
-            for id in members { parking.claim(id) }
+            for id in members {
+                parking.claim(id)
+            }
             park(previous)
             retile(on: display)
         }
@@ -219,7 +235,9 @@ public final class LayoutController {
             }
             guard !restorable.isEmpty else { continue }
             recordUndo(info.id)
-            for id in restorable { parking.claim(id) }
+            for id in restorable {
+                parking.claim(id)
+            }
             layouts[info.id] = DisplayLayout(members: restorable, orientation: record.orientation)
             retile(on: info.id)
             Log.info("display-returned", ["display": info.id, "restored": restorable.count])
@@ -263,13 +281,17 @@ public final class LayoutController {
 
     private func apply(step: Step) {
         let arriving = Set(step.snapshots.flatMap(\.layout.members))
-        for snapshot in step.snapshots { apply(snapshot, keeping: arriving) }
+        for snapshot in step.snapshots {
+            apply(snapshot, keeping: arriving)
+        }
         for id in step.unpark {
             guard let window = model.window(id), window.isAlive else { continue }
             parking.unpark(window)
         }
         park(step.park)
-        if !step.park.isEmpty || !step.unpark.isEmpty { onChange?() }
+        if !step.park.isEmpty || !step.unpark.isEmpty {
+            onChange?()
+        }
     }
 
     private func current(_ display: CGDirectDisplayID) -> Snapshot {
@@ -279,7 +301,9 @@ public final class LayoutController {
     public func beginPlacement(phrase: LodePhase.Phrase?) {
         placing = true
         placingPhrase = phrase
-        if !(phrase?.joins ?? false) { phraseStep = nil }
+        if !(phrase?.joins ?? false) {
+            phraseStep = nil
+        }
     }
 
     public func endPlacement() {
@@ -292,7 +316,8 @@ public final class LayoutController {
     }
 
     private func recordUndo(touching id: CGWindowID, on display: CGDirectDisplayID,
-                            unparking: [CGWindowID] = []) {
+                            unparking: [CGWindowID] = [])
+    {
         var displays = [display]
         if let source = self.display(of: id), source != display {
             displays.append(source)
@@ -301,13 +326,16 @@ public final class LayoutController {
     }
 
     private func recordUndo(_ displays: [CGDirectDisplayID],
-                            unparking: [CGWindowID] = []) {
+                            unparking: [CGWindowID] = [])
+    {
         let step = Step(snapshots: displays.map(current), unpark: unparking)
         if let phrase = placingPhrase, phrase.joins, let mark = phraseStep,
-           mark.id == phrase.id, mark.edits == undoEdits {
+           mark.id == phrase.id, mark.edits == undoEdits
+        {
             var joined = undoStack.removeLast()
             for snapshot in step.snapshots
-                where !joined.snapshots.contains(where: { $0.display == snapshot.display }) {
+                where !joined.snapshots.contains(where: { $0.display == snapshot.display })
+            {
                 joined.snapshots.append(snapshot)
             }
             joined.unpark += unparking
@@ -316,11 +344,17 @@ public final class LayoutController {
             redoStack.removeAll()
             return
         }
-        if undoStack.last == step { return }
+        if undoStack.last == step {
+            return
+        }
         undoStack.append(step)
-        if undoStack.count > 20 { undoStack.removeFirst() }
+        if undoStack.count > 20 {
+            undoStack.removeFirst()
+        }
         redoStack.removeAll()
-        if placing { phraseStep = placingPhrase.map { ($0.id, undoEdits) } }
+        if placing {
+            phraseStep = placingPhrase.map { ($0.id, undoEdits) }
+        }
     }
 
     private func apply(_ snapshot: Snapshot, keeping: Set<CGWindowID> = []) {
@@ -334,9 +368,13 @@ public final class LayoutController {
             "orientation": snapshot.layout.orientation.rawValue,
             "parking": previous,
         ])
-        for id in snapshot.layout.members { detach(id) }
+        for id in snapshot.layout.members {
+            detach(id)
+        }
         layouts[snapshot.display] = snapshot.layout
-        for id in snapshot.layout.members { parking.claim(id) }
+        for id in snapshot.layout.members {
+            parking.claim(id)
+        }
         park(previous)
         retile(on: snapshot.display)
         onChange?()
@@ -366,9 +404,7 @@ public final class LayoutController {
         placed = placed.filter { everyMember.contains($0.key) && !layout.members.contains($0.key) }
         let generation = (retileGenerations[display] ?? 0) + 1
         retileGenerations[display] = generation
-        guard !layout.members.isEmpty else { return }
-
-        guard let displayBounds = displays.ordered().first(where: { $0.id == display })?.bounds else { return }
+        guard !layout.members.isEmpty, let displayBounds = displays.ordered().first(where: { $0.id == display })?.bounds else { return }
         let bounds = displays.visibleFrame(displayBounds)
         tiledFrames[display] = bounds
         let frames = Tiling.frames(count: layout.members.count, in: bounds, orientation: layout.orientation)
@@ -392,17 +428,19 @@ public final class LayoutController {
     }
 
     private func afterReading(_ ids: [CGWindowID], on display: CGDirectDisplayID, generation: Int,
-                              _ then: @escaping (LayoutController) -> Void) {
+                              _ then: @escaping (LayoutController) -> Void)
+    {
         guard retileGenerations[display] == generation else { return }
         model.refreshFrames(ids) { [weak self] in
-            guard let self, self.retileGenerations[display] == generation else { return }
+            guard let self, retileGenerations[display] == generation else { return }
             then(self)
         }
     }
 
     @discardableResult
     private func settle(_ slices: [(id: CGWindowID, slice: CGRect)],
-                        on display: CGDirectDisplayID, generation: Int) -> Bool {
+                        on display: CGDirectDisplayID, generation: Int) -> Bool
+    {
         var moves: [(WindowModel.Window, CGPoint)] = []
         for (id, slice) in slices {
             guard let window = model.window(id), window.isAlive,
@@ -410,7 +448,7 @@ public final class LayoutController {
             moves.append((window, origin))
         }
         guard !moves.isEmpty else { return false }
-        let ids = moves.map { $0.0.id }
+        let ids = moves.map(\.0.id)
         Log.info("layout-centered", ["display": display, "windows": ids])
         perform(positions: moves) { [weak self] in
             self?.afterReading(ids, on: display, generation: generation) { controller in
@@ -434,10 +472,13 @@ public final class LayoutController {
     }
 
     private func perform(moves: [(WindowModel.Window, CGRect)],
-                         completion: @escaping () -> Void) {
+                         completion: @escaping () -> Void)
+    {
         guard let moveQueue else {
             let began = ContinuousClock.now
-            for (window, frame) in moves { mover.setFrame(window, frame) }
+            for (window, frame) in moves {
+                mover.setFrame(window, frame)
+            }
             onMoves?(began.secondsElapsed, moves.count)
             completion()
             return
@@ -446,7 +487,9 @@ public final class LayoutController {
         let done = MainQueueOnly(value: completion)
         moveQueue.async { [mover] in
             let began = ContinuousClock.now
-            for (window, frame) in moves { mover.setFrame(window, frame) }
+            for (window, frame) in moves {
+                mover.setFrame(window, frame)
+            }
             let took = began.secondsElapsed
             DispatchQueue.main.async {
                 report.value?(took, moves.count)
@@ -456,15 +499,20 @@ public final class LayoutController {
     }
 
     private func perform(positions: [(WindowModel.Window, CGPoint)],
-                         completion: @escaping () -> Void) {
+                         completion: @escaping () -> Void)
+    {
         guard let moveQueue else {
-            for (window, point) in positions { mover.setPosition(window, point) }
+            for (window, point) in positions {
+                mover.setPosition(window, point)
+            }
             completion()
             return
         }
         let done = MainQueueOnly(value: completion)
         moveQueue.async { [mover] in
-            for (window, point) in positions { mover.setPosition(window, point) }
+            for (window, point) in positions {
+                mover.setPosition(window, point)
+            }
             DispatchQueue.main.async { done.value() }
         }
     }
@@ -511,7 +559,8 @@ public final class LayoutController {
         let flexibleSpan = flexibleCount > 0 ? (total - stubbornTotal) / CGFloat(flexibleCount) : 0
         guard flexibleCount > 0, flexibleCount < alive.count, flexibleSpan >= 120 else {
             if !settle(zip(alive, requested).map { (id: $0.id, slice: $1) },
-                       on: display, generation: generation) {
+                       on: display, generation: generation)
+            {
                 recordPlaced(on: display)
             }
             return
@@ -558,8 +607,10 @@ public final class LayoutController {
     public func windowID(atDigit digit: Int, on display: CGDirectDisplayID) -> CGWindowID? {
         let ordered = orderedByPosition(on: display)
         guard !ordered.isEmpty else { return nil }
-        if digit == 9 { return ordered.last }
-        guard digit >= 1 && digit <= ordered.count else { return nil }
+        if digit == 9 {
+            return ordered.last
+        }
+        guard digit >= 1, digit <= ordered.count else { return nil }
         return ordered[digit - 1]
     }
 

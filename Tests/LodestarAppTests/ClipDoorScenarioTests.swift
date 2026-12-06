@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipDoorScenarioTests: XCTestCase {
     private func openDoor(_ stage: Stage, address: String = "j") {
@@ -12,7 +12,9 @@ final class ClipDoorScenarioTests: XCTestCase {
 
     private func append(_ stage: Stage, _ keys: [String]) {
         stage.commandPress("right")
-        for key in keys { stage.press(key) }
+        for key in keys {
+            stage.press(key)
+        }
     }
 
     func testEditOpensTheCardSilentWithTheCursorAtTheTop() {
@@ -214,7 +216,7 @@ final class ClipDoorScenarioTests: XCTestCase {
         XCTAssertFalse(stage.draft.isOpen)
         XCTAssertFalse(stage.engine.strip.isVisible)
         XCTAssertEqual(stage.engine.grammarState, .idle)
-        XCTAssertEqual(stage.actions.summoned.map { $0.target.label }, ["Slack"])
+        XCTAssertEqual(stage.actions.summoned.map(\.target.label), ["Slack"])
         XCTAssertEqual(stage.clipboard.history.clips.map(\.preview), ["before s", "before"],
                        "the edit was kept")
         XCTAssertEqual(stage.lastDraft?.action, "kept")
@@ -362,10 +364,10 @@ final class ClipDoorScenarioTests: XCTestCase {
 
     func testTheCardSaysWhenItIsLong() {
         let stage = Stage()
-        let long = stage.seedClip((1...12).map { "line \($0)" }.joined(separator: "\n"))
+        let long = stage.seedClip((1 ... 12).map { "line \($0)" }.joined(separator: "\n"))
         let wide = stage.seedClip(String(repeating: "w", count: 300))
         let short = stage.seedClip("short")
-        let uncounted = stage.seedClip((1...7).map { "l\($0)" }.joined(separator: "\n"), counted: false)
+        let uncounted = stage.seedClip((1 ... 7).map { "l\($0)" }.joined(separator: "\n"), counted: false)
         stage.openStrip()
         let badges = stage.engine.strip.shownBadges
         XCTAssertEqual(badges[long.id], "12 lines")
@@ -441,7 +443,7 @@ final class ClipDoorScenarioTests: XCTestCase {
         openDoor(stage)
         append(stage, ["x"])
         stage.clock.advance(by: 1)
-        XCTAssertTrue(stashed.compactMap { $0 }.isEmpty, "a stash would come back through the pasteboard")
+        XCTAssertTrue(stashed.compactMap(\.self).isEmpty, "a stash would come back through the pasteboard")
         stage.press("return")
     }
 }
@@ -462,7 +464,7 @@ final class ClipDoorPanelTests: XCTestCase {
     func testALongCardGrowsThePanelToTheDisplay() {
         let panel = DraftPanel()
         defer { panel.hide() }
-        let text = (1...200).map { "line \($0)" }.joined(separator: "\n")
+        let text = (1 ... 200).map { "line \($0)" }.joined(separator: "\n")
         panel.show(view(text))
         let screen = ActivePolicy.presentationFrame
         XCTAssertGreaterThan(panel.frame.maxY, screen.maxY - DraftPanel.margin - 60, "up to the top of the display")
@@ -481,7 +483,7 @@ final class ClipDoorPanelTests: XCTestCase {
     func testTheDraftsOwnDoorsGrowTheSameWayFromTheBottomMargin() {
         let panel = DraftPanel()
         defer { panel.hide() }
-        let text = (1...200).map { "line \($0)" }.joined(separator: "\n")
+        let text = (1 ... 200).map { "line \($0)" }.joined(separator: "\n")
         panel.show(view(text, card: false))
         let screen = ActivePolicy.presentationFrame
         XCTAssertGreaterThan(panel.frame.height, screen.height * 0.4 + 60)
@@ -493,7 +495,7 @@ final class ClipDoorPanelTests: XCTestCase {
         let screen = ActivePolicy.presentationFrame
         let reading = DraftPanel.readingWidth(for: .draft)
         XCTAssertEqual(panel.width(for: "short", style: .vim), reading)
-        XCTAssertEqual(panel.width(for: (1...50).map { "line \($0)" }.joined(separator: "\n"), style: .vim), reading)
+        XCTAssertEqual(panel.width(for: (1 ... 50).map { "line \($0)" }.joined(separator: "\n"), style: .vim), reading)
         let code = String(repeating: "let value = compute(input) ", count: 4)
         let wide = panel.width(for: code, style: .vim)
         XCTAssertGreaterThan(wide, reading)
@@ -502,13 +504,13 @@ final class ClipDoorPanelTests: XCTestCase {
                        "never past the screen")
     }
 
-    func testTheWidthAskedForIsTheWidthDrawn() {
+    func testTheWidthAskedForIsTheWidthDrawn() throws {
         let panel = DraftPanel()
         defer { panel.hide() }
         var wide = view(String(repeating: "let value = compute(input) ", count: 4))
         wide.width = panel.width(for: wide.buffer.text, style: wide.style)
         panel.show(wide)
-        XCTAssertEqual(panel.frame.width, wide.width!, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.width, try XCTUnwrap(wide.width), accuracy: 0.5)
         panel.show(view("short"))
         XCTAssertEqual(panel.frame.width, DraftPanel.readingWidth(for: .body), accuracy: 0.5)
     }
@@ -526,7 +528,7 @@ final class ClipDoorPanelTests: XCTestCase {
 
     func testTheCardsKeysSayTheCardAndTheDraftsSayThePaste() {
         func labels(_ sections: [CheatSheet.Section]) -> [String] {
-            sections.flatMap { $0.rows }.map(\.label)
+            sections.flatMap(\.rows).map(\.label)
         }
         let card = labels(HotkeyEngine.draftSections(style: .vim, editor: .normal, card: true))
         XCTAssertTrue(card.contains("Save to the card"), "\(card)")
@@ -570,17 +572,17 @@ final class ClipboardStoreEditTests: XCTestCase {
         return store.clips.first { $0.id == id }!
     }
 
-    func testReplaceWritesTheFileFirstAndDropsTheOld() {
+    func testReplaceWritesTheFileFirstAndDropsTheOld() throws {
         let clip = seed("old text")
         let replaced = store.replace(clip, withText: "new text")
         XCTAssertNotNil(replaced)
-        XCTAssertEqual(store.plainText(replaced!.id), "new text", "on disk before the index changed")
-        XCTAssertEqual(store.clips.map(\.id), [replaced!.id])
-        XCTAssertEqual(replaced!.created, clip.created)
-        XCTAssertEqual(replaced!.sourceHost, "example.com")
-        XCTAssertEqual(replaced!.lines, 1)
-        XCTAssertEqual(replaced!.characters, 8)
-        XCTAssertEqual(replaced!.bytes, 8)
+        XCTAssertEqual(try store.plainText(XCTUnwrap(replaced?.id)), "new text", "on disk before the index changed")
+        XCTAssertEqual(store.clips.map(\.id), try [XCTUnwrap(replaced?.id)])
+        XCTAssertEqual(replaced?.created, clip.created)
+        XCTAssertEqual(replaced?.sourceHost, "example.com")
+        XCTAssertEqual(replaced?.lines, 1)
+        XCTAssertEqual(replaced?.characters, 8)
+        XCTAssertEqual(replaced?.bytes, 8)
         store.flushIO()
         XCTAssertNil(store.plainData(clip.id), "the old card's file is gone")
     }
@@ -600,19 +602,19 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertTrue(store.clips.isEmpty)
     }
 
-    func testReplaceKeepsTheSlotAndThePosition() {
+    func testReplaceKeepsTheSlotAndThePosition() throws {
         let older = seed("older")
         let pinned = seed("pinned")
         XCTAssertTrue(store.pin(pinned.id))
         let newest = seed("newest")
-        let replaced = store.replace(pinned, withText: "pinned edited")!
+        let replaced = try XCTUnwrap(store.replace(pinned, withText: "pinned edited"))
         XCTAssertEqual(replaced.pinnedSlot, 4, "the first keepsake is on 4")
         XCTAssertEqual(store.clips.map(\.id), [newest.id, replaced.id, older.id])
     }
 
-    func testFileEditPutsANewCardOnTopWithTheOriginalsSource() {
+    func testFileEditPutsANewCardOnTopWithTheOriginalsSource() throws {
         let original = seed("original")
-        let kept = store.fileEdit(from: original, text: "original edited")!
+        let kept = try XCTUnwrap(store.fileEdit(from: original, text: "original edited"))
         XCTAssertEqual(store.clips.map(\.id), [kept.id, original.id])
         XCTAssertEqual(kept.sourceHost, "example.com")
         XCTAssertEqual(kept.sourceAppName, "Example")
@@ -621,10 +623,10 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertEqual(store.plainText(original.id), "original", "the original is untouched")
     }
 
-    func testFileEditOfTextAlreadyInTheHistoryPromotesThatCard() {
+    func testFileEditOfTextAlreadyInTheHistoryPromotesThatCard() throws {
         let existing = seed("twin")
         let other = seed("other")
-        let kept = store.fileEdit(from: other, text: "twin")!
+        let kept = try XCTUnwrap(store.fileEdit(from: other, text: "twin"))
         XCTAssertEqual(kept.id, existing.id, "the id is the content")
         XCTAssertEqual(store.clips.map(\.id), [existing.id, other.id])
     }
@@ -635,7 +637,7 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertEqual(store.clips.count, 1)
     }
 
-    func testOldCardsLearnTheirCounts() {
+    func testOldCardsLearnTheirCounts() throws {
         let old = seed("a\nb\nc\nd\ne\nf\ng", counted: false)
         XCTAssertNil(store.clips.first?.lines)
         let done = expectation(description: "counted")
@@ -643,7 +645,7 @@ final class ClipboardStoreEditTests: XCTestCase {
         wait(for: [done], timeout: 5)
         XCTAssertEqual(store.clips.first { $0.id == old.id }?.lines, 7)
         XCTAssertEqual(store.clips.first { $0.id == old.id }?.characters, 13)
-        XCTAssertEqual(Clipboard.lengthBadge(for: store.clips.first!), "7 lines")
+        XCTAssertEqual(try Clipboard.lengthBadge(for: XCTUnwrap(store.clips.first)), "7 lines")
     }
 
     func testBackfillLeavesCountedCardsAndImagesAlone() {

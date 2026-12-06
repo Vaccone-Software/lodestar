@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class LeakGuardTests: XCTestCase {
     func testTheGuardIsInstalledWhicheverClassRuns() {
@@ -52,17 +52,18 @@ final class LeakGuardTests: XCTestCase {
 
     func testNoTestAssignsAStaticTheGuardCannotWatchExceptThroughAnOverride() throws {
         let unwatched = ["Pointer.post", "Sounds.play", "FileSense.thumbnailer", "FileSense.dataless", "FileSense.clock",
-                        "Players.send", "Players.clock"]
-        let patterns = try unwatched.map { ($0, try NSRegularExpression(pattern: "(?<![A-Za-z0-9_.])\($0)\\s*=[^=]")) }
+                         "Players.send", "Players.clock"]
+        let patterns = try unwatched.map { try ($0, NSRegularExpression(pattern: "(?<![A-Za-z0-9_.])\($0)\\s*=[^=]")) }
         let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let exempt: Set<String> = ["Stage.swift", "Overrides.swift", "LeakRegistry.swift", "LeakGuardTests.swift"]
+        let exempt: Set = ["Stage.swift", "Overrides.swift", "LeakRegistry.swift", "LeakGuardTests.swift"]
         var offenders: [String] = []
         for case let url as URL in try XCTUnwrap(FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil)) {
             guard url.pathExtension == "swift", !exempt.contains(url.lastPathComponent) else { continue }
             let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
             for (number, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 for (name, assignment) in patterns where line.contains(name)
-                    && assignment.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil {
+                    && assignment.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
+                {
                     offenders.append("\(url.lastPathComponent):\(number + 1) assigns \(name)")
                 }
             }

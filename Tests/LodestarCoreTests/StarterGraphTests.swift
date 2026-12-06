@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class StarterGraphTests: XCTestCase {
     private func graph(_ pairs: [String: String]) -> GraphNode {
@@ -10,7 +10,7 @@ final class StarterGraphTests: XCTestCase {
 
     func testInitialsWhereTheyAreFree() {
         let proposals = StarterGraph.propose(running: ["Ghostty", "Slack", "Messages"],
-                                            existing: GraphNode())
+                                             existing: GraphNode())
         XCTAssertEqual(proposals, [
             .init(letter: "g", app: "Ghostty"),
             .init(letter: "s", app: "Slack"),
@@ -29,8 +29,8 @@ final class StarterGraphTests: XCTestCase {
 
     func testReservedVerbsAreOffLimits() {
         let proposals = StarterGraph.propose(running: ["Xcode", "Zoom", "Obsidian"],
-                                            existing: GraphNode(),
-                                            reserved: Config.reservedTopLevel)
+                                             existing: GraphNode(),
+                                             reserved: Config.reservedTopLevel)
         XCTAssertEqual(proposals, [
             .init(letter: "x", app: "Xcode"),
             .init(letter: "z", app: "Zoom"),
@@ -53,14 +53,16 @@ final class StarterGraphTests: XCTestCase {
     func testTheFurnitureOfEveryMacIsIgnored() {
         let proposals = StarterGraph.propose(
             running: ["Finder", "System Settings", "lodestar", "Dock", "Ghostty"],
-            existing: GraphNode())
+            existing: GraphNode(),
+        )
         XCTAssertEqual(proposals, [.init(letter: "g", app: "Ghostty")])
     }
 
     func testItStopsAtTheLimitAndKeepsTheOrderItWasGiven() {
         let proposals = StarterGraph.propose(
             running: ["Ghostty", "Slack", "Messages", "Telegram", "Brave", "Notes"],
-            existing: GraphNode(), limit: 3)
+            existing: GraphNode(), limit: 3,
+        )
         XCTAssertEqual(proposals.map(\.app), ["Ghostty", "Slack", "Messages"])
     }
 

@@ -15,8 +15,13 @@ enum LineCodec {
         return bytes + [0x0A]
     }
 
-    static func batchRecord(_ lines: [UInt8]) -> [UInt8] { [batch] + lines }
-    static func importRecord(digest: [UInt8], lines: [UInt8]) -> [UInt8] { [imported] + digest + lines }
+    static func batchRecord(_ lines: [UInt8]) -> [UInt8] {
+        [batch] + lines
+    }
+
+    static func importRecord(digest: [UInt8], lines: [UInt8]) -> [UInt8] {
+        [imported] + digest + lines
+    }
 
     struct Decoded {
         var lines: [UInt8] = []
@@ -27,7 +32,9 @@ enum LineCodec {
     static func decode(_ replay: SealedJournal.Replay) -> Decoded {
         var decoded = Decoded()
         if let snapshot = replay.snapshot {
-            if !decodeSnapshot(snapshot.bytes, into: &decoded) { decoded.malformed += 1 }
+            if !decodeSnapshot(snapshot.bytes, into: &decoded) {
+                decoded.malformed += 1
+            }
         }
         for record in replay.records {
             let bytes = record.bytes
@@ -39,7 +46,7 @@ enum LineCodec {
                     decoded.malformed += 1
                     continue
                 }
-                decoded.digests.insert(Array(bytes[1..<(1 + digestSize)]))
+                decoded.digests.insert(Array(bytes[1 ..< (1 + digestSize)]))
                 decoded.lines.append(contentsOf: bytes.dropFirst(1 + digestSize))
             default:
                 decoded.malformed += 1
@@ -51,7 +58,9 @@ enum LineCodec {
     static func encodeSnapshot(lines: [UInt8], digests: Set<[UInt8]>) -> [UInt8] {
         var out: [UInt8] = [snapshotVersion]
         out.append(contentsOf: DayFile.leBytes(UInt32(digests.count)))
-        for digest in digests.sorted(by: { $0.lexicographicallyPrecedes($1) }) { out.append(contentsOf: digest) }
+        for digest in digests.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+            out.append(contentsOf: digest)
+        }
         out.append(contentsOf: lines)
         return out
     }
@@ -60,9 +69,9 @@ enum LineCodec {
         guard bytes.first == snapshotVersion, bytes.count >= 5 else { return false }
         let count = Int(DayFile.readLE(bytes, 1, UInt32.self))
         var offset = 5
-        for _ in 0..<count {
+        for _ in 0 ..< count {
             guard offset + digestSize <= bytes.count else { return false }
-            decoded.digests.insert(Array(bytes[offset..<(offset + digestSize)]))
+            decoded.digests.insert(Array(bytes[offset ..< (offset + digestSize)]))
             offset += digestSize
         }
         decoded.lines.append(contentsOf: bytes[offset...])
@@ -76,7 +85,9 @@ struct LineContents {
     var failures = 0
     var imported: Set<[UInt8]> = []
 
-    var whole: Bool { !unavailable && failures == 0 }
+    var whole: Bool {
+        !unavailable && failures == 0
+    }
 }
 
 enum LineStore {
@@ -94,7 +105,7 @@ enum LineStore {
         var contents = LineContents()
         switch SealedRead.replay(
             at: journalPath(forPlaintext: url), context: context(forPlaintext: url), ring: ring,
-            fileSystem: fileSystem, options: LineCodec.options
+            fileSystem: fileSystem, options: LineCodec.options,
         ) {
         case .absent:
             break
@@ -102,14 +113,15 @@ enum LineStore {
             contents.unavailable = true
         case .failed:
             contents.failures += 1
-        case .opened(let replay):
+        case let .opened(replay):
             let decoded = LineCodec.decode(replay)
             contents.failures += replay.failures.count + decoded.malformed
             contents.bytes = Data(decoded.lines)
             contents.imported = decoded.digests
         }
         if let stored = try? fileSystem.readAll(url.path), !stored.isEmpty,
-           !contents.imported.contains(Digest.sha256(stored)) {
+           !contents.imported.contains(Digest.sha256(stored))
+        {
             contents.bytes.append(contentsOf: LineCodec.terminated(stored))
         }
         return contents
@@ -125,13 +137,14 @@ enum LineStore {
             let count = raw.count
             var start = 0
             while start < count {
-                let stop: Int
-                if let found = memchr(base + start, 0x0A, count - start) {
-                    stop = UnsafeRawPointer(found) - base
+                let stop: Int = if let found = memchr(base + start, 0x0A, count - start) {
+                    UnsafeRawPointer(found) - base
                 } else {
-                    stop = count
+                    count
                 }
-                if stop > start { body((bytes.startIndex + start)..<(bytes.startIndex + stop)) }
+                if stop > start {
+                    body((bytes.startIndex + start) ..< (bytes.startIndex + stop))
+                }
                 start = stop + 1
             }
         }
@@ -150,18 +163,26 @@ final class LineJournal {
         self.fileSystem = fileSystem
     }
 
-    var path: String { LineStore.journalPath(forPlaintext: plaintext) }
-    private var context: SealContext { LineStore.context(forPlaintext: plaintext) }
+    var path: String {
+        LineStore.journalPath(forPlaintext: plaintext)
+    }
+
+    private var context: SealContext {
+        LineStore.context(forPlaintext: plaintext)
+    }
 
     enum Failure: Error { case paused, failed(String) }
 
     func open() throws -> SealedJournal {
-        if let journal { return journal }
+        if let journal {
+            return journal
+        }
         guard let keyring = ring.keyring() else { throw Failure.paused }
         SealedDirectory.ensure(SealedPath.directory(of: path), fileSystem: fileSystem)
         do {
             let opened = try SealedJournal.open(
-                at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options)
+                at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options,
+            )
             journal = opened
             return opened
         } catch {
@@ -170,7 +191,9 @@ final class LineJournal {
     }
 
     func close() {
-        if let journal { Log.attempt("line store: could not close its journal") { try journal.close() } }
+        if let journal {
+            Log.attempt("line store: could not close its journal") { try journal.close() }
+        }
         journal = nil
     }
 
@@ -227,19 +250,21 @@ final class LineJournal {
     private func replayForMigration() throws -> LineCodec.Decoded {
         guard let keyring = ring.keyring() else { throw Failure.paused }
         let replay = try SealedJournal.readOnlyReplay(
-            at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options)
+            at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options,
+        )
         return LineCodec.decode(replay)
     }
 
     private func verify(digest: [UInt8], lines: [UInt8], decodedCount: (Data) -> Int) throws -> Bool {
         guard let keyring = ring.keyring() else { throw Failure.paused }
         let replay = try SealedJournal.readOnlyReplay(
-            at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options)
+            at: path, context: context, keyring: keyring, fileSystem: fileSystem, options: LineCodec.options,
+        )
         guard replay.failures.isEmpty else { return false }
         let want = Data(lines)
         for record in replay.records where record.bytes.first == LineCodec.imported {
             guard record.bytes.count >= 1 + LineCodec.digestSize,
-                  Array(record.bytes[1..<(1 + LineCodec.digestSize)]) == digest else { continue }
+                  Array(record.bytes[1 ..< (1 + LineCodec.digestSize)]) == digest else { continue }
             let body = Data(record.bytes.dropFirst(1 + LineCodec.digestSize))
             return body == want && decodedCount(body) == decodedCount(want)
         }

@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class DraftReservationScenarioTests: XCTestCase {
     private func timed(_ text: String, _ start: Double, _ end: Double) -> Heard {
@@ -44,7 +44,7 @@ final class DraftReservationScenarioTests: XCTestCase {
         ear.holdFirst()
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 6), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 6), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("Then rerun the bill.", 0, 2))
         stage.speech.hear("and the tes")

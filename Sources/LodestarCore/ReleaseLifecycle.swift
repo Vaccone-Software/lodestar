@@ -67,9 +67,9 @@ public enum ReleaseOnThisMac: Lifecycle {
 
     public static func timeout(in state: State) -> Self.Timeout? {
         switch state {
-        case .downloading: .after(.seconds(6 * 3_600), send: .stall)
-        case .staged: .after(.seconds(7 * 24 * 3_600), send: .stall)
-        case .applying: .after(.seconds(24 * 3_600), send: .stall)
+        case .downloading: .after(.seconds(6 * 3600), send: .stall)
+        case .staged: .after(.seconds(7 * 24 * 3600), send: .stall)
+        case .applying: .after(.seconds(24 * 3600), send: .stall)
         case .offered, .running, .rolledBack, .refused: nil
         }
     }
@@ -80,14 +80,18 @@ public enum ReleaseOnThisMac: Lifecycle {
 
     public static func id(for version: String) -> String? {
         guard var places = Updater.parseVersion(version) else { return nil }
-        while places.count > 3, places.last == 0 { places.removeLast() }
-        while places.count < 3 { places.append(0) }
+        while places.count > 3, places.last == 0 {
+            places.removeLast()
+        }
+        while places.count < 3 {
+            places.append(0)
+        }
         return places.map(String.init).joined(separator: ".")
     }
 }
 
-extension ReleaseOnThisMac.State {
-    public var holdsTheOffer: Bool {
+public extension ReleaseOnThisMac.State {
+    var holdsTheOffer: Bool {
         switch self {
         case .applying, .rolledBack, .refused: true
         case .offered, .downloading, .staged, .running: false

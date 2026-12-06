@@ -6,5 +6,5 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(name: "lodestar-vm", path: "Sources/lodestar-vm"),
-    ]
+    ],
 )

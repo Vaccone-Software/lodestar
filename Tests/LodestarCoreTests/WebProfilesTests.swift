@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WebProfilesTests: XCTestCase {
     private let google = BrowserProfile(browser: .brave, display: "Google")
@@ -8,7 +8,8 @@ final class WebProfilesTests: XCTestCase {
 
     private func context(routes: [String: String] = [:], fallback: String? = nil,
                          defaultBrowser: Browser? = nil,
-                         mostRecent: BrowserProfile? = nil) -> WebContext {
+                         mostRecent: BrowserProfile? = nil) -> WebContext
+    {
         let profiles = ["google": google, "work": work, "personal": personal]
         var chosen = DefaultBrowser.unset
         if let fallback, let profile = profiles[fallback] {
@@ -21,7 +22,7 @@ final class WebProfilesTests: XCTestCase {
 
     func testPinBeatsEverything() {
         let resolved = context(routes: ["youtube": "google"], fallback: "personal",
-                              mostRecent: work)
+                               mostRecent: work)
             .resolve(pinned: "work", routedOn: "youtube.com")
         XCTAssertEqual(resolved.profile, work)
         XCTAssertEqual(resolved.source, .pinned)

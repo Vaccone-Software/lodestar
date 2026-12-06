@@ -1,6 +1,6 @@
-import XCTest
-@testable import LodestarCore
 @testable import lodestar
+@testable import LodestarCore
+import XCTest
 
 final class LoginItemTests: XCTestCase {
     func testAJobThatIsLoadedAndRunningAnswersItsPid() {
@@ -94,7 +94,9 @@ final class LoginItemTests: XCTestCase {
 
     private let target = "/Applications/lodestar.app/Contents/MacOS/lodestar"
 
-    private var link: String { folder.appendingPathComponent("lodestar").path }
+    private var link: String {
+        folder.appendingPathComponent("lodestar").path
+    }
 
     func testNothingThereGetsTheLink() throws {
         XCTAssertEqual(CLILink.maintain(link: link, target: target), .created)
@@ -139,7 +141,7 @@ final class LoginItemTests: XCTestCase {
         guard case .leftAlone = CLILink.maintain(link: link, target: target) else { return XCTFail("a folder is not ours") }
     }
 
-    func testAFailedCreateSaysSoWhereItWasSilent() throws {
+    func testAFailedCreateSaysSoWhereItWasSilent() {
         let missing = folder.appendingPathComponent("no-such-folder/lodestar").path
         guard case .failed = CLILink.maintain(link: missing, target: target) else { return XCTFail("nothing can be made there") }
     }
@@ -163,7 +165,8 @@ final class LoginItemTests: XCTestCase {
         XCTAssertFalse(CLILink.isLodestars(folder.appendingPathComponent("absent").path))
         let capital = folder.appendingPathComponent("capital").path
         try FileManager.default.createSymbolicLink(
-            atPath: capital, withDestinationPath: "/Applications/Lodestar.app/Contents/MacOS/lodestar")
+            atPath: capital, withDestinationPath: "/Applications/Lodestar.app/Contents/MacOS/lodestar",
+        )
         XCTAssertTrue(CLILink.isLodestars(capital), "the start volume ignores case")
     }
 }

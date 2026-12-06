@@ -26,6 +26,7 @@ final class MeetingController: NSObject {
     private lazy var access = StateMachine(MeetingAccess.self, initial: .init()) { [weak self] effect in
         self?.perform(effect)
     }
+
     private var refreshing = false
     private let pendingRefresh = TaskSlot<Void, any Error>(label: "meetings.refresh")
     private var grantPoll: Task<Void, Never>?
@@ -41,7 +42,8 @@ final class MeetingController: NSObject {
     private var shown: (key: String, lit: Bool, quiet: Bool)?
     private let prime = KeyablePanel(
         contentRect: BarTheme.unplaced,
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+    )
     private let primeRoot = NSView()
     private static let primeWidth = BarTheme.measure + Grid.margin * 2
     private static let primeText = BarTheme.measure
@@ -65,20 +67,26 @@ final class MeetingController: NSObject {
         _ = Ceramic.installPane(in: primeRoot, cornerRadius: BarTheme.surfaceRadius)
         prime.onKeyDown = { [weak self] event in
             guard let self, let key = Keys.name(for: Int64(event.keyCode)),
-                  self.prime.isVisible, self.prime.isKeyWindow else { return false }
+                  prime.isVisible, prime.isKeyWindow else { return false }
             switch key {
-            case "return", "space": self.allowPressed(); return true
-            case "escape": self.notNowPressed(); return true
+            case "return", "space": allowPressed(); return true
+            case "escape": notNowPressed(); return true
             default: return true
             }
         }
     }
 
-    var chipVisible: Bool { panel.isVisible }
+    var chipVisible: Bool {
+        panel.isVisible
+    }
 
-    var chipLit: Bool { current.map { Self.stub(for: $0.phase).lit } ?? false }
+    var chipLit: Bool {
+        current.map { Self.stub(for: $0.phase).lit } ?? false
+    }
 
-    var chipQuiet: Bool { current.map { Self.stub(for: $0.phase).quiet } ?? false }
+    var chipQuiet: Bool {
+        current.map { Self.stub(for: $0.phase).quiet } ?? false
+    }
 
     private func hideChip() {
         panel.orderOut(nil)
@@ -95,7 +103,9 @@ final class MeetingController: NSObject {
         var names = Set<String>()
         for calendar in store.calendars(for: .event) {
             names.insert(calendar.title)
-            if let account = calendar.source?.title { names.insert(account) }
+            if let account = calendar.source?.title {
+                names.insert(account)
+            }
         }
         return names.sorted()
     }
@@ -105,7 +115,9 @@ final class MeetingController: NSObject {
     }
 
     private var authorized: Bool {
-        if #available(macOS 14.0, *) { return authorization == .fullAccess }
+        if #available(macOS 14.0, *) {
+            return authorization == .fullAccess
+        }
         return authorization == .authorized
     }
 
@@ -115,7 +127,9 @@ final class MeetingController: NSObject {
 
     private var seen: MeetingAccess.Event {
         guard config.meetingsEnabled else { return .switchedOff }
-        if authorized { return .granted }
+        if authorized {
+            return .granted
+        }
         return authorization == .notDetermined ? .undecided : .refused
     }
 
@@ -139,14 +153,14 @@ final class MeetingController: NSObject {
         guard grantPoll == nil else { return }
         grantPoll = onMain(every: .seconds(2.5), label: "meetings.calendar-grant") { [weak self] in
             guard let self else { return true }
-            guard self.config.meetingsEnabled else {
-                self.grantPoll = nil
+            guard config.meetingsEnabled else {
+                grantPoll = nil
                 return true
             }
-            guard self.authorized else { return false }
-            self.grantPoll = nil
+            guard authorized else { return false }
+            grantPoll = nil
             Log.info("meetings", ["calendar-access": "granted"])
-            self.reconcile()
+            reconcile()
             return true
         }
     }
@@ -154,13 +168,14 @@ final class MeetingController: NSObject {
     private func start() {
         guard storeObserver == nil else { return }
         storeObserver = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+            forName: .EKEventStoreChanged, object: store, queue: .main,
+        ) { [weak self] _ in
             guard let self else { return }
-            self.pendingRefresh.settle(for: self, after: .seconds(1)) { $0.refresh() }
+            pendingRefresh.settle(for: self, after: .seconds(1)) { $0.refresh() }
         }
         tick = onMain(every: .seconds(30), label: "meetings.refresh") { [weak self] in
             guard let self else { return true }
-            self.refresh()
+            refresh()
             return false
         }
         countdown = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -182,7 +197,9 @@ final class MeetingController: NSObject {
     }
 
     private func stop() {
-        if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
+        if let storeObserver {
+            NotificationCenter.default.removeObserver(storeObserver)
+        }
         storeObserver = nil
         tick?.cancel(); tick = nil
         countdown?.invalidate(); countdown = nil
@@ -202,12 +219,16 @@ final class MeetingController: NSObject {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let predicate = store.predicateForEvents(
                 withStart: now.addingTimeInterval(-12 * 3600),
-                end: now.addingTimeInterval(24 * 3600), calendars: nil)
+                end: now.addingTimeInterval(24 * 3600), calendars: nil,
+            )
             let fetched: [Meetings.Occurrence] = store.events(matching: predicate)
                 .compactMap { event in
                     guard !event.isAllDay else { return nil }
                     if let me = event.attendees?.first(where: { $0.isCurrentUser }),
-                       me.participantStatus == .declined { return nil }
+                       me.participantStatus == .declined
+                    {
+                        return nil
+                    }
                     guard let link = Meetings.sniff(url: event.url?.absoluteString,
                                                     location: event.location,
                                                     notes: event.notes) else { return nil }
@@ -218,7 +239,8 @@ final class MeetingController: NSObject {
                         link: link,
                         calendar: event.calendar?.title,
                         account: event.calendar?.source?.title,
-                        people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count })
+                        people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count },
+                    )
                 }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -263,7 +285,8 @@ final class MeetingController: NSObject {
         if let mapped = Meetings.mappedProfile(calendar: occurrence.calendar,
                                                account: occurrence.account,
                                                mappings: config.meetingsCalendars),
-           let profile = config.browserProfiles[mapped.profile] {
+            let profile = config.browserProfiles[mapped.profile]
+        {
             return Resolved(profile: profile, profileLabel: profile.display,
                             deciderLabel: "calendar")
         }
@@ -286,10 +309,11 @@ final class MeetingController: NSObject {
            let appURL = native.bundleIDs.lazy.compactMap({
                NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
            }).first,
-           let url = URL(string: native.url) {
+           let url = URL(string: native.url)
+        {
             Log.info("meeting", ["join": occurrence.link.provider.rawValue, "via": "app"])
             SystemEvents.open([url], withApplicationAt: appURL,
-                                    configuration: NSWorkspace.OpenConfiguration())
+                              configuration: NSWorkspace.OpenConfiguration())
             return true
         }
         Log.info("meeting", ["join": occurrence.link.provider.rawValue,
@@ -310,7 +334,8 @@ final class MeetingController: NSObject {
     }
 
     private func spend(_ occurrence: Meetings.Occurrence, action: String,
-                       decider: String, lead: Double?) {
+                       decider: String, lead: Double?)
+    {
         var spent = loadSpent()
         spent.insert(occurrence.key)
         saveSpent(Meetings.prune(spent: spent, keeping: occurrences))
@@ -328,8 +353,12 @@ final class MeetingController: NSObject {
     static let stubWidth: CGFloat = {
         var widest: CGFloat = 0
         for night in [false, true] {
-            func figure(_ text: String) -> CGFloat { BarTheme.width(of: text, in: .figure, tabular: true, night: night) }
-            func unit(_ text: String) -> CGFloat { BarTheme.width(of: text, in: .key, night: night) }
+            func figure(_ text: String) -> CGFloat {
+                BarTheme.width(of: text, in: .figure, tabular: true, night: night)
+            }
+            func unit(_ text: String) -> CGFloat {
+                BarTheme.width(of: text, in: .key, night: night)
+            }
             let legends: [CGFloat] = [
                 max(figure("88"), unit("MIN")),
                 max(figure("88"), unit("SEC")),
@@ -340,14 +369,15 @@ final class MeetingController: NSObject {
         }
         return widest + Grid.close * 2
     }()
+
     private static let bodyWidth: CGFloat = 184
 
     static func stub(for phase: Meetings.Phase) -> (number: String, unit: String?, lit: Bool, quiet: Bool) {
         switch phase {
-        case .upcoming(let minutes): return ("\(minutes)", "min", false, false)
-        case .soon(let seconds): return ("\(seconds)", "sec", true, false)
-        case .now: return ("Now", nil, true, false)
-        case .inProgress(let minutes): return ("\(minutes)", "min ago", false, true)
+        case let .upcoming(minutes): ("\(minutes)", "min", false, false)
+        case let .soon(seconds): ("\(seconds)", "sec", true, false)
+        case .now: ("Now", nil, true, false)
+        case let .inProgress(minutes): ("\(minutes)", "min ago", false, true)
         }
     }
 
@@ -389,7 +419,8 @@ final class MeetingController: NSObject {
         let unitField = NSTextField(labelWithString: "")
         if let unit = stub.unit {
             let attributes = BarTheme.attributes(
-                .key, color: stub.lit ? BarTheme.onAccent.withAlphaComponent(0.8) : recess.quietInk)
+                .key, color: stub.lit ? BarTheme.onAccent.withAlphaComponent(0.8) : recess.quietInk,
+            )
             unitField.attributedStringValue = NSAttributedString(string: unit.uppercased(), attributes: attributes)
             unitField.followLook()
         }
@@ -424,7 +455,9 @@ final class MeetingController: NSObject {
         content.addSubview(body)
 
         let strokes = Keycaps.strokes(["lode"], double: true, lit: !stub.quiet)
-        if stub.quiet { strokes.recede(ink: recess.ink, quietInk: recess.quietInk) }
+        if stub.quiet {
+            strokes.recede(ink: recess.ink, quietInk: recess.quietInk)
+        }
         let join = Keycaps.CapGroup(strokes: strokes,
                                     action: { [weak self] in _ = self?.join() })
         join.translatesAutoresizingMaskIntoConstraints = false
@@ -467,10 +500,14 @@ final class MeetingController: NSObject {
                            y: (visible.maxY - size.height - Grid.section).rounded())
         }
         panel.orderFrontRegardless()
-        if !wasVisible { onChipShown() }
+        if !wasVisible {
+            onChipShown()
+        }
         let fresh = !wasVisible || shown?.key != occurrence.key
         if stub.quiet {
-            if fresh || shown?.quiet != true { recess.recedeAtOnce() }
+            if fresh || shown?.quiet != true {
+                recess.recedeAtOnce()
+            }
         } else if fresh || shown?.lit != stub.lit || shown?.quiet == true {
             recess.touch()
         }
@@ -478,22 +515,35 @@ final class MeetingController: NSObject {
     }
 
     #if DEBUG
-    var chipWords: [String] {
-        func words(_ view: NSView) -> [String] {
-            view.subviews.flatMap { sub -> [String] in
-                if let field = sub as? NSTextField, !field.stringValue.isEmpty { return [field.stringValue] }
-                return words(sub)
+        var chipWords: [String] {
+            func words(_ view: NSView) -> [String] {
+                view.subviews.flatMap { sub -> [String] in
+                    if let field = sub as? NSTextField, !field.stringValue.isEmpty {
+                        return [field.stringValue]
+                    }
+                    return words(sub)
+                }
             }
+            return chipContent.map(words) ?? []
         }
-        return chipContent.map(words) ?? []
-    }
-    var stubLit: Bool { chipLit }
-    var chipSize: NSSize { panel.frame.size }
-    var chipRoot: NSView { root }
+
+        var stubLit: Bool {
+            chipLit
+        }
+
+        var chipSize: NSSize {
+            panel.frame.size
+        }
+
+        var chipRoot: NSView {
+            root
+        }
     #endif
 
     private func showPrime() {
-        for view in primeRoot.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in primeRoot.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -506,9 +556,9 @@ final class MeetingController: NSObject {
         stack.addArrangedSubview(title)
         let body = NSTextField(wrappingLabelWithString:
             "Lodestar can offer your next meeting a few minutes before it "
-            + "starts. Tap lode twice and you are in it, in the right app "
-            + "or browser profile.\n\nmacOS asks you to allow calendar "
-            + "access first. Nothing about your events leaves your Mac.")
+                + "starts. Tap lode twice and you are in it, in the right app "
+                + "or browser profile.\n\nmacOS asks you to allow calendar "
+                + "access first. Nothing about your events leaves your Mac.")
         body.setRole(.voice)
         body.textColor = BarTheme.secondaryColor
         body.alignment = .natural
@@ -569,74 +619,77 @@ final class MeetingController: NSObject {
     }
 
     #if DEBUG
-    static func preview(_ index: Int, startingIn offset: TimeInterval = 4 * 60,
-                        title: String = "Product sync") -> MeetingController {
-        let controller = MeetingController()
-        DispatchQueue.main.async {
-            if index == 0 {
-                controller.stage(title: title, startingIn: offset)
-                let frame = controller.panel.frame
-                let content = controller.panel.contentView
-                controller.panel.orderOut(nil)
-                let host = KeyablePanel(
-                    contentRect: frame,
-                    styleMask: [.borderless, .nonactivatingPanel],
-                    backing: .buffered, defer: false)
-                host.level = .floating
-                host.isOpaque = false
-                host.backgroundColor = .clear
-                host.hasShadow = false
-                host.isReleasedWhenClosed = false
-                host.contentView = content
-                host.setFrame(frame, display: true)
-                host.makeKeyAndOrderFront(nil)
-                host.orderFrontRegardless()
-                previewHost = host
-            } else {
-                controller.showPrime()
+        static func preview(_ index: Int, startingIn offset: TimeInterval = 4 * 60,
+                            title: String = "Product sync") -> MeetingController
+        {
+            let controller = MeetingController()
+            DispatchQueue.main.async {
+                if index == 0 {
+                    controller.stage(title: title, startingIn: offset)
+                    let frame = controller.panel.frame
+                    let content = controller.panel.contentView
+                    controller.panel.orderOut(nil)
+                    let host = KeyablePanel(
+                        contentRect: frame,
+                        styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false,
+                    )
+                    host.level = .floating
+                    host.isOpaque = false
+                    host.backgroundColor = .clear
+                    host.hasShadow = false
+                    host.isReleasedWhenClosed = false
+                    host.contentView = content
+                    host.setFrame(frame, display: true)
+                    host.makeKeyAndOrderFront(nil)
+                    host.orderFrontRegardless()
+                    previewHost = host
+                } else {
+                    controller.showPrime()
+                }
             }
+            return controller
         }
-        return controller
-    }
 
-    private func stage(title: String, startingIn offset: TimeInterval) {
-        let start = Moment.now.date.addingTimeInterval(offset)
-        let occurrence = Meetings.Occurrence(
-            eventID: "preview", title: title,
-            start: start, end: start.addingTimeInterval(30 * 60),
-            link: Meetings.Link(provider: .zoom,
-                                url: "https://zoom.us/j/123456789"),
-            calendar: "Work", account: "Google", people: 6)
-        occurrences = [occurrence]
-        evaluate()
-    }
+        private func stage(title: String, startingIn offset: TimeInterval) {
+            let start = Moment.now.date.addingTimeInterval(offset)
+            let occurrence = Meetings.Occurrence(
+                eventID: "preview", title: title,
+                start: start, end: start.addingTimeInterval(30 * 60),
+                link: Meetings.Link(provider: .zoom,
+                                    url: "https://zoom.us/j/123456789"),
+                calendar: "Work", account: "Google", people: 6,
+            )
+            occurrences = [occurrence]
+            evaluate()
+        }
 
-    static func staged(title: String = "Product sync", startingIn offset: TimeInterval) -> MeetingController {
-        let controller = MeetingController()
-        controller.stage(title: title, startingIn: offset)
-        return controller
-    }
+        static func staged(title: String = "Product sync", startingIn offset: TimeInterval) -> MeetingController {
+            let controller = MeetingController()
+            controller.stage(title: title, startingIn: offset)
+            return controller
+        }
 
-    func unstage() {
-        hideChip()
-        current = nil
-    }
+        func unstage() {
+            hideChip()
+            current = nil
+        }
 
-    private static var previewHost: NSPanel?
+        private static var previewHost: NSPanel?
     #endif
 }
 
 extension MeetingController {
     static func sentence(title: String, phase: Meetings.Phase) -> String {
         switch phase {
-        case .upcoming(let minutes):
-            return "\(title) begins in \(spelled(minutes)) minute\(minutes == 1 ? "" : "s")"
-        case .soon(let seconds):
-            return "\(title) begins in \(seconds) second\(seconds == 1 ? "" : "s")"
+        case let .upcoming(minutes):
+            "\(title) begins in \(spelled(minutes)) minute\(minutes == 1 ? "" : "s")"
+        case let .soon(seconds):
+            "\(title) begins in \(seconds) second\(seconds == 1 ? "" : "s")"
         case .now:
-            return "\(title) is beginning"
-        case .inProgress(let minutes):
-            return "\(title) started \(spelled(minutes)) minute\(minutes == 1 ? "" : "s") ago"
+            "\(title) is beginning"
+        case let .inProgress(minutes):
+            "\(title) started \(spelled(minutes)) minute\(minutes == 1 ? "" : "s") ago"
         }
     }
 
@@ -653,11 +706,11 @@ extension MeetingController {
 
     static func providerName(_ provider: Meetings.Provider) -> String {
         switch provider {
-        case .zoom: return "Zoom"
-        case .meet: return "Google Meet"
-        case .teams: return "Teams"
-        case .webex: return "Webex"
-        case .facetime: return "FaceTime"
+        case .zoom: "Zoom"
+        case .meet: "Google Meet"
+        case .teams: "Teams"
+        case .webex: "Webex"
+        case .facetime: "FaceTime"
         }
     }
 }
@@ -665,8 +718,13 @@ extension MeetingController {
 final class StubFace: NSView {
     let lit: Bool
     var onShape: ((StubFace, CGPath) -> Void)? {
-        didSet { if let path = shape { onShape?(self, path) } }
+        didSet {
+            if let path = shape {
+                onShape?(self, path)
+            }
+        }
     }
+
     private var shape: CGPath?
 
     init(lit: Bool) {
@@ -674,7 +732,9 @@ final class StubFace: NSView {
         super.init(frame: .zero)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     static func path(in rect: CGRect, radius: CGFloat) -> CGPath {
         let r = min(radius, rect.height / 2)
@@ -705,7 +765,7 @@ final class StubFace: NSView {
         needsDisplay = true
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard lit, let shape else { return }
         BarTheme.accent.setFill()
         NSBezierPath(cgPath: shape).fill()
@@ -713,9 +773,11 @@ final class StubFace: NSView {
 }
 
 final class PerforationView: NSView {
-    var ink: NSColor = BarTheme.hairline { didSet { needsDisplay = true } }
+    var ink: NSColor = BarTheme.hairline {
+        didSet { needsDisplay = true }
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         let path = NSBezierPath()
         path.move(to: NSPoint(x: bounds.midX, y: bounds.minY + Grid.tight))
         path.line(to: NSPoint(x: bounds.midX, y: bounds.maxY - Grid.tight))

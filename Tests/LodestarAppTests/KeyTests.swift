@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class KeyTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     static let legends = ["a", "g", "y", "e", "s", "A", "⏎", "⇧", "1", "esc", "⌘K", "'", ";"]
     static let states: [KeyState] = [.resting, .lit, .quiet]
@@ -17,7 +19,8 @@ final class KeyTests: XCTestCase {
     }
 
     static func draw(_ legend: String, state: KeyState, size: KeySize = .standard, look: GalleryLook,
-                     pointer: Keycaps.CapState = .resting) -> Drawn {
+                     pointer: Keycaps.CapState = .resting) -> Drawn
+    {
         look.apply()
         let key = Key(legend, size: size, state: state)
         key.fill(pointer)
@@ -38,11 +41,13 @@ final class KeyTests: XCTestCase {
         let scale = CGFloat(with.pixelsWide) / host.frame.width
         var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
         var strongest = 0, brightness: CGFloat = 0
-        for row in 0..<with.pixelsHigh {
-            for column in 0..<with.pixelsWide {
+        for row in 0 ..< with.pixelsHigh {
+            for column in 0 ..< with.pixelsWide {
                 let at = row * with.bytesPerRow + column * 4
                 var difference = 0
-                for channel in 0..<4 { difference += abs(Int(a[at + channel]) - Int(b[at + channel])) }
+                for channel in 0 ..< 4 {
+                    difference += abs(Int(a[at + channel]) - Int(b[at + channel]))
+                }
                 if difference > strongest {
                     strongest = difference
                     brightness = (CGFloat(a[at]) + CGFloat(a[at + 1]) + CGFloat(a[at + 2])) / (3 * 255)
@@ -82,7 +87,8 @@ final class KeyTests: XCTestCase {
                         wrong.append("\(name): ink centre \(drawn.ink.midY) is off the face's \(drawn.face.midY)")
                     }
                     if drawn.ink.minY < band.lowerBound - 2 && !["g", "y", ";"].contains(legend)
-                        || drawn.ink.maxY > band.upperBound + 2 {
+                        || drawn.ink.maxY > band.upperBound + 2
+                    {
                         wrong.append("\(name): ink \(drawn.ink.minY)…\(drawn.ink.maxY) leaves its band \(band)")
                     }
                 }
@@ -128,11 +134,15 @@ final class KeyTests: XCTestCase {
                 let night = look == .night
                 let ink = KeyLegend.measure(legend, size: .standard, night: night).ink.width
                 let expected = max(KeySize.standard.height, ceil(ink) + 16)
-                if key.width != expected { wrong.append("\(legend) \(look.name): \(key.width) is not \(expected)") }
+                if key.width != expected {
+                    wrong.append("\(legend) \(look.name): \(key.width) is not \(expected)")
+                }
                 if abs(drawn.ink.width - ink) > 1.25 {
                     wrong.append("\(legend) \(look.name): drew \(drawn.ink.width) of ink, measured \(ink)")
                 }
-                if key.width < KeySize.standard.height { wrong.append("\(legend): narrower than tall") }
+                if key.width < KeySize.standard.height {
+                    wrong.append("\(legend): narrower than tall")
+                }
             }
         }
         XCTAssertEqual(wrong, [])
@@ -213,7 +223,9 @@ final class KeyTests: XCTestCase {
         XCTAssertEqual(KeyLegend.band(of: "⏎"), .capHeight)
         XCTAssertEqual(KeyLegend.band(of: "⌘K"), .capHeight)
         XCTAssertEqual(KeyLegend.band(of: "⇧"), .capHeight)
-        for mark in ["'", "`", ";", "/", ".", ",", "-", "="] { XCTAssertEqual(KeyLegend.band(of: mark), .capHeight, mark) }
+        for mark in ["'", "`", ";", "/", ".", ",", "-", "="] {
+            XCTAssertEqual(KeyLegend.band(of: mark), .capHeight, mark)
+        }
     }
 
     func testTheThreeStatesAreWhatTheContractSays() {
@@ -249,14 +261,15 @@ final class KeyTests: XCTestCase {
     }
 
     private static func pixel(_ rep: NSBitmapImageRep, x: CGFloat, y: CGFloat, hostHeight: CGFloat)
-        -> (alpha: CGFloat, color: NSColor)? {
+        -> (alpha: CGFloat, color: NSColor)?
+    {
         let scale = CGFloat(rep.pixelsWide) / rep.size.width
         let column = Int((x * scale).rounded(.down)), row = Int(((hostHeight - y) * scale).rounded(.down))
         guard let color = rep.colorAt(x: column, y: row)?.usingColorSpace(.sRGB) else { return nil }
         return (color.alphaComponent, color)
     }
 
-    func testAQuietKeyIsTheRestingKeysShapeLeftUnfilled() {
+    func testAQuietKeyIsTheRestingKeysShapeLeftUnfilled() throws {
         for look in GalleryLook.all {
             look.apply()
             for size in [KeySize.standard, .large] {
@@ -293,7 +306,7 @@ final class KeyTests: XCTestCase {
                 XCTAssertLessThan(edge, 3 * share)
                 let band = at(quiet.width / 2, side / 2)
                 XCTAssertEqual(band?.alpha ?? 0, share, accuracy: 0.03, "\(look.name) \(size): a side of the hairline's share of the ink")
-                let ink = BarTheme.steps(for: window.effectiveAppearance).ink.color.usingColorSpace(.sRGB)!
+                let ink = try XCTUnwrap(BarTheme.steps(for: window.effectiveAppearance).ink.color.usingColorSpace(.sRGB))
                 if let color = band?.color {
                     XCTAssertEqual(color.redComponent, ink.redComponent, accuracy: 0.05, "\(look.name) \(size): in the ink's tone")
                     XCTAssertEqual(color.blueComponent, ink.blueComponent, accuracy: 0.05)
@@ -301,9 +314,11 @@ final class KeyTests: XCTestCase {
                 XCTAssertEqual(at(quiet.width / 2, side + 1.25)?.alpha ?? 1, 0, accuracy: 0.01, "\(look.name) \(size): and no band under the face itself")
                 XCTAssertEqual(at(quiet.width / 2, -0.5)?.alpha ?? 0, 0, accuracy: 0.01, "\(look.name) \(size): nothing below the frame")
                 var tall: CGFloat = 0
-                for step in 0..<Int(side * 4) {
+                for step in 0 ..< Int(side * 4) {
                     let y = CGFloat(step) / 4 + 0.125
-                    if (at(quiet.width / 2, y)?.alpha ?? 0) > share * 0.5 { tall += 0.25 }
+                    if (at(quiet.width / 2, y)?.alpha ?? 0) > share * 0.5 {
+                        tall += 0.25
+                    }
                 }
                 XCTAssertEqual(tall, side, accuracy: 0.5, "\(look.name) \(size): the side is \(side) points")
             }
@@ -332,7 +347,9 @@ final class KeyTests: XCTestCase {
         XCTAssertNotNil(quiet.standing.faceColor, "over another app's window a quiet key keeps a ground, or the content runs through its letter")
     }
 
-    private func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
+    private func allViews(_ view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap(allViews)
+    }
 
     func testAHintDrawsItsTypedLettersQuietInsideTheOneKey() {
         for look in GalleryLook.all {
@@ -350,7 +367,7 @@ final class KeyTests: XCTestCase {
                 var best: CGFloat = 0
                 let face = BarTheme.markFill.usingColorSpace(.sRGB)!
                 for column in columns {
-                    for row in 26..<50 {
+                    for row in 26 ..< 50 {
                         guard let c = rep.colorAt(x: column, y: row)?.usingColorSpace(.sRGB) else { continue }
                         best = max(best, abs(c.redComponent - face.redComponent) + abs(c.greenComponent - face.greenComponent))
                     }
@@ -358,7 +375,7 @@ final class KeyTests: XCTestCase {
                 return best
             }
             let left = Int((8 + key.width / 2 - 6.5) * 2), right = Int((8 + key.width / 2 + 6.5) * 2)
-            XCTAssertLessThan(strongest(left..<(left + 6)), strongest((right - 14)..<right),
+            XCTAssertLessThan(strongest(left ..< (left + 6)), strongest((right - 14) ..< right),
                               "\(look.name): the typed j is quieter than the k still to press")
         }
     }
@@ -427,10 +444,12 @@ final class KeyTests: XCTestCase {
         XCTAssertEqual(GuideRow(key: "h j k l", label: "x").groups, [["h"], ["j"], ["k"], ["l"]])
     }
 
-    func testEveryKeyOnEverySurfaceFollowsTheContract() throws {
+    func testEveryKeyOnEverySurfaceFollowsTheContract() {
         var wrong: [String] = []
         var seen = 0
-        func walk(_ view: NSView, _ visit: (NSView) -> Void) { visit(view); view.subviews.forEach { walk($0, visit) } }
+        func walk(_ view: NSView, _ visit: (NSView) -> Void) {
+            visit(view); view.subviews.forEach { walk($0, visit) }
+        }
         for picture in GallerySweep.pictures(where: { $0.level == 1 }) {
             let shot = picture.shot, look = picture.look, root = picture.root
             let name = shot.name(in: look)
@@ -441,21 +460,29 @@ final class KeyTests: XCTestCase {
                     if legend.range(of: #"\p{L} \p{L}"#, options: .regularExpression) != nil, legend.count < 4 {
                         wrong.append("\(name): the key \"\(legend)\" spaces its letters")
                     }
-                    if key.frame.width < key.size.height - 0.01 { wrong.append("\(name): \"\(legend)\" is narrower than tall") }
-                    if key.frame.width > key.width + 0.5 { wrong.append("\(name): \"\(legend)\" is wider than its legend") }
-                    let named: Set<String> = ["esc", "tab", "space", "lode", "fn", "return", "delete"]
+                    if key.frame.width < key.size.height - 0.01 {
+                        wrong.append("\(name): \"\(legend)\" is narrower than tall")
+                    }
+                    if key.frame.width > key.width + 0.5 {
+                        wrong.append("\(name): \"\(legend)\" is wider than its legend")
+                    }
+                    let named: Set = ["esc", "tab", "space", "lode", "fn", "return", "delete"]
                     if legend.count > 1, legend.allSatisfy({ $0.isLetter && $0.isLowercase }),
-                       !named.contains(legend), !key.overContent {
+                       !named.contains(legend), !key.overContent
+                    {
                         wrong.append("\(name): the key \"\(legend)\" is a sequence in one key; only a hint may be")
                     }
                     if ["lode"].contains(legend), let parent = key.superview {
                         let twins = parent.subviews.compactMap { $0 as? Key }.filter { $0.legend == legend }
-                        if twins.count > 1 { wrong.append("\(name): two \"\(legend)\" keys side by side, a double tap is ×2") }
+                        if twins.count > 1 {
+                            wrong.append("\(name): two \"\(legend)\" keys side by side, a double tap is ×2")
+                        }
                     }
                 } else if view.layer?.cornerRadius == BarTheme.controlRadius, !view.isHidden,
                           view.frame.height == KeySize.standard.height || view.frame.height == KeySize.large.height,
                           !(view is RoomButton), !(view is FlatChip), !(view is NSPopUpButton),
-                          !(view is WellView), !(view is WellField), !(view.superview is Key) {
+                          !(view is WellView), !(view is WellField), !(view.superview is Key)
+                {
                     wrong.append("\(name): a key-shaped \(type(of: view)) that is not a Key")
                 }
             }

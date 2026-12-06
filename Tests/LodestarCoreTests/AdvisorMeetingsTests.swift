@@ -1,11 +1,11 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class AdvisorMeetingsTests: XCTestCase {
     private let base = Date(timeIntervalSinceReferenceDate: 700_000_000)
 
     private func web(host: String, daysAgo: Double) -> ObservationEvent {
-        var event = ObservationEvent(t: base.addingTimeInterval(-daysAgo * 86_400),
+        var event = ObservationEvent(t: base.addingTimeInterval(-daysAgo * 86400),
                                      kind: .web)
         event.host = host
         event.profile = "brave:Work"
@@ -15,13 +15,15 @@ final class AdvisorMeetingsTests: XCTestCase {
 
     private func focus(app: String, daysAgo: Double, minute: Double = 0) -> ObservationEvent {
         var event = ObservationEvent(
-            t: base.addingTimeInterval(-daysAgo * 86_400 + minute * 60), kind: .focus)
+            t: base.addingTimeInterval(-daysAgo * 86400 + minute * 60), kind: .focus,
+        )
         event.app = app
         return event
     }
 
     private func context(events: [ObservationEvent],
-                         meetingsEnabled: Bool = false) -> Advisor.Context {
+                         meetingsEnabled: Bool = false) -> Advisor.Context
+    {
         Advisor.Context(observations: Observations(), events: events,
                         leaves: [], meetingsEnabled: meetingsEnabled, now: base)
     }
@@ -47,7 +49,8 @@ final class AdvisorMeetingsTests: XCTestCase {
 
     func testEnabledRetiresTheOfferForever() {
         let candidates = Advisor.meetingsCandidates(
-            context(events: steadyHabit, meetingsEnabled: true))
+            context(events: steadyHabit, meetingsEnabled: true),
+        )
         XCTAssertTrue(candidates.isEmpty)
     }
 
@@ -86,8 +89,8 @@ final class AdvisorMeetingsTests: XCTestCase {
         let candidates = Advisor.meetingsCandidates(context(events: events))
         XCTAssertEqual(candidates.count, 1)
         XCTAssertTrue(candidates.first?.rec.evidence
-                        .contains { $0.contains("14 manual joins") } ?? false,
-                      "three focus arrivals inside half an hour are one meeting")
+            .contains { $0.contains("14 manual joins") } ?? false,
+            "three focus arrivals inside half an hour are one meeting")
     }
 
     func testALongCallKeepsRefreshingItsOwnSession() {
@@ -100,8 +103,8 @@ final class AdvisorMeetingsTests: XCTestCase {
         let candidates = Advisor.meetingsCandidates(context(events: events))
         XCTAssertEqual(candidates.count, 1)
         XCTAssertTrue(candidates.first?.rec.evidence
-                        .contains { $0.contains("14 manual joins") } ?? false,
-                      "an hour-plus call with periodic re-focus is one meeting")
+            .contains { $0.contains("14 manual joins") } ?? false,
+            "an hour-plus call with periodic re-focus is one meeting")
     }
 
     func testNoMeetingActivityStaysSilent() {

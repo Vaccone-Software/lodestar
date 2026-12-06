@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import LodestarCore
 
 final class MLXGateTests: XCTestCase {
     private final class Log: @unchecked Sendable {
@@ -16,16 +16,20 @@ final class MLXGateTests: XCTestCase {
                 mostInside = max(mostInside, inside)
             }
         }
+
         func leave(_ name: String) {
             lock.withLock {
                 lines.append("out \(name)")
                 inside -= 1
             }
         }
-        var all: [String] { lock.withLock { lines } }
+
+        var all: [String] {
+            lock.withLock { lines }
+        }
     }
 
-    func testOneHolderAtATimeAndFirstComeFirstServed() async {
+    func testOneHolderAtATimeAndFirstComeFirstServed() async throws {
         let gate = MLXGate()
         let log = Log()
         let first = await gate.acquire()
@@ -39,19 +43,24 @@ final class MLXGateTests: XCTestCase {
                     log.leave(name)
                 }
             })
-            while gate.waiting < runs.count { await Task.yield() }
+            while gate.waiting < runs.count {
+                await Task.yield()
+            }
         }
         XCTAssertTrue(log.all.isEmpty, "nobody runs while the first holds it")
-        gate.release(first!)
-        for run in runs { await run.value }
+        try gate.release(XCTUnwrap(first))
+        for run in runs {
+            await run.value
+        }
         XCTAssertEqual(log.all, ["in a", "out a", "in b", "out b", "in c", "out c"])
         XCTAssertEqual(log.mostInside, 1)
         XCTAssertFalse(gate.isHeld)
     }
 
-    func testAWaiterWhoseTaskIsCancelledLeavesWithoutRunning() async {
+    func testAWaiterWhoseTaskIsCancelledLeavesWithoutRunning() async throws {
         let gate = MLXGate()
-        let held = await gate.acquire()!
+        let awaitedHeld = await gate.acquire()
+        let held = try XCTUnwrap(awaitedHeld)
         let ran = Log()
         let gone = Task { () -> Bool in
             await gate.run { ran.enter("gone") } != nil
@@ -59,7 +68,9 @@ final class MLXGateTests: XCTestCase {
         let after = Task { () -> Bool in
             await gate.run { ran.enter("after") } != nil
         }
-        while gate.waiting < 2 { await Task.yield() }
+        while gate.waiting < 2 {
+            await Task.yield()
+        }
         gone.cancel()
         let ranGone = await gone.value
         XCTAssertFalse(ranGone, "a cancelled waiter is turned away")
@@ -74,7 +85,9 @@ final class MLXGateTests: XCTestCase {
     func testATaskCancelledBeforeItAsksNeverTakesTheLane() async {
         let gate = MLXGate()
         let task = Task { () -> MLXGate.Permit? in
-            while !Task.isCancelled { await Task.yield() }
+            while !Task.isCancelled {
+                await Task.yield()
+            }
             return await gate.acquire()
         }
         task.cancel()
@@ -90,7 +103,9 @@ final class MLXGateTests: XCTestCase {
             let held = await gate.acquire()!
             let impatient = Task { await gate.acquire(within: .seconds(3)) }
             let patient = Task { await gate.acquire() }
-            while gate.waiting < 2 { await Task.yield() }
+            while gate.waiting < 2 {
+                await Task.yield()
+            }
             await clock.waitForSleepers()
             await clock.advance(by: .seconds(4))
             let early = await impatient.value
@@ -99,7 +114,9 @@ final class MLXGateTests: XCTestCase {
             gate.release(held)
             let later = await patient.value
             XCTAssertNotNil(later)
-            if let later { gate.release(later) }
+            if let later {
+                gate.release(later)
+            }
             XCTAssertFalse(gate.isHeld)
             XCTAssertEqual(clock.sleeperCount, 0, "a wait that was answered leaves no timer")
         }
@@ -111,28 +128,35 @@ final class MLXGateTests: XCTestCase {
             let gate = MLXGate()
             let permit = await gate.acquire(within: .seconds(3))
             XCTAssertNotNil(permit)
-            for _ in 0..<50 { await Task.yield() }
+            for _ in 0 ..< 50 {
+                await Task.yield()
+            }
             XCTAssertEqual(clock.sleeperCount, 0)
             gate.release(permit!)
         }
     }
 
-    func testAHolderTakenBackFromCannotFreeTheLaneFromItsSuccessor() async {
+    func testAHolderTakenBackFromCannotFreeTheLaneFromItsSuccessor() async throws {
         let gate = MLXGate()
-        let stuck = await gate.acquire()!
+        let awaitedStuck = await gate.acquire()
+        let stuck = try XCTUnwrap(awaitedStuck)
         let next = Task { await gate.acquire() }
-        while gate.waiting < 1 { await Task.yield() }
+        while gate.waiting < 1 {
+            await Task.yield()
+        }
         gate.release(stuck)
-        let successor = await next.value!
+        let awaitedSuccessor = await next.value
+        let successor = try XCTUnwrap(awaitedSuccessor)
         gate.release(stuck)
         XCTAssertTrue(gate.isHeld, "the late release did nothing")
         gate.release(successor)
         XCTAssertFalse(gate.isHeld)
     }
 
-    func testABlockingThreadWaitsItsTurnBehindAnAsyncHolder() async {
+    func testABlockingThreadWaitsItsTurnBehindAnAsyncHolder() async throws {
         let gate = MLXGate()
-        let held = await gate.acquire()!
+        let awaitedHeld = await gate.acquire()
+        let held = try XCTUnwrap(awaitedHeld)
         let log = Log()
         let thread = Task.detached {
             gate.runBlocking {
@@ -140,7 +164,9 @@ final class MLXGateTests: XCTestCase {
                 log.leave("thread")
             }
         }
-        while gate.waiting < 1 { await Task.yield() }
+        while gate.waiting < 1 {
+            await Task.yield()
+        }
         XCTAssertTrue(log.all.isEmpty)
         gate.release(held)
         await thread.value

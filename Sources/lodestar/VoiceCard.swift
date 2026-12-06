@@ -16,10 +16,10 @@ enum GuideRows {
         grid.alignment = .top
         grid.spacing = Grid.section
 
-        for column in 0..<columns {
+        for column in 0 ..< columns {
             let start = column * perColumn
             guard start < rows.count else { break }
-            let slice = rows[start..<min(start + perColumn, rows.count)]
+            let slice = rows[start ..< min(start + perColumn, rows.count)]
             let columnStack = NSStackView()
             columnStack.orientation = .vertical
             columnStack.alignment = .width
@@ -56,7 +56,8 @@ enum GuideRows {
 
 enum VoiceCard {
     static func build(sentence: String, keymap: Coach.Keymap? = nil, detail: String?,
-                      rows: [GuideRow], mark: LitMark? = nil) -> NSStackView {
+                      rows: [GuideRow], mark: LitMark? = nil) -> NSStackView
+    {
         let words = words(sentence: sentence, keymap: keymap, detail: detail, rows: rows)
         guard let mark else { return words }
         let card = NSStackView(views: [mark, words])
@@ -70,7 +71,8 @@ enum VoiceCard {
     static let markGap = Grid.group
 
     private static func words(sentence: String, keymap: Coach.Keymap?, detail: String?,
-                              rows: [GuideRow]) -> NSStackView {
+                              rows: [GuideRow]) -> NSStackView
+    {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -78,8 +80,12 @@ enum VoiceCard {
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         var width = min(BarTheme.measure, BarTheme.width(of: sentence, in: .voice))
-        if let detail { width = min(BarTheme.measure, max(width, BarTheme.width(of: detail, in: .meta))) }
-        if !rows.isEmpty { width = BarTheme.measure }
+        if let detail {
+            width = min(BarTheme.measure, max(width, BarTheme.width(of: detail, in: .meta)))
+        }
+        if !rows.isEmpty {
+            width = BarTheme.measure
+        }
 
         let voice = NSTextField(wrappingLabelWithString: sentence)
         voice.setRole(.voice)
@@ -115,7 +121,9 @@ enum VoiceCard {
 
         if !rows.isEmpty {
             let columns = GuideRows.columns(rows)
-            if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(Grid.section, after: last) }
+            if let last = stack.arrangedSubviews.last {
+                stack.setCustomSpacing(Grid.section, after: last)
+            }
             stack.addArrangedSubview(columns)
             columns.widthAnchor.constraint(equalToConstant: width).isActive = true
         }

@@ -42,6 +42,7 @@ final class ScrollController {
     private var discoveryGeneration = 0 {
         didSet { discoveryRetry?.cancel() }
     }
+
     private var discoveryRetry: Task<Void, Never>?
     static let discoveryInterval = Duration.milliseconds(250)
     static let discoveryLooks = Schedule.fixed(discoveryInterval).attempts(16)
@@ -58,7 +59,9 @@ final class ScrollController {
     }
 
     func opening() -> Opening? {
-        if let focused = model.focusedWindowNow() { return .window(focused) }
+        if let focused = model.focusedWindowNow() {
+            return .window(focused)
+        }
         guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
         return .front(front)
     }
@@ -78,13 +81,13 @@ final class ScrollController {
         aimsAway = 0
         discoveryGeneration += 1
         switch opening {
-        case .window(let focused):
+        case let .window(focused):
             appName = focused.appName
             appIcon = NSRunningApplication(processIdentifier: focused.pid)?.icon
             windowFrame = focused.frame
             discoverPanes(of: focused.element, began: ContinuousClock.now)
             warpToCurrent()
-        case .front(let front):
+        case let .front(front):
             appName = front.localizedName ?? "App"
             appIcon = front.icon
             windowFrame = .zero
@@ -113,7 +116,9 @@ final class ScrollController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found = ScrollAreas.panes(of: element)
                 .sorted { $0.frame.width * $0.frame.height > $1.frame.width * $1.frame.height }
-            if found.count > 6 { found = Array(found.prefix(6)) }
+            if found.count > 6 {
+                found = Array(found.prefix(6))
+            }
             DispatchQueue.main.async {
                 guard let self, self.discoveryGeneration == generation else { return }
                 self.panes = found
@@ -148,16 +153,22 @@ final class ScrollController {
     func directionKeyDown(_ key: String, fast: Bool = false) {
         cancelGlide()
         self.fast = fast
-        if !heldKeys.contains(key) { keysPressed += 1 }
+        if !heldKeys.contains(key) {
+            keysPressed += 1
+        }
         lastKeyDown[key] = ContinuousClock.now
         heldKeys.insert(key)
-        if HotkeyEngine.traceTap { Log.info("smooth: down \(key) held=\(heldKeys.sorted())") }
+        if HotkeyEngine.traceTap {
+            Log.info("smooth: down \(key) held=\(heldKeys.sorted())")
+        }
         startSmoothTimerIfNeeded()
     }
 
     func directionKeyUp(_ key: String) {
         heldKeys.remove(key)
-        if heldKeys.isEmpty { stopSmoothTimer() }
+        if heldKeys.isEmpty {
+            stopSmoothTimer()
+        }
     }
 
     func shiftChanged(_ down: Bool) {
@@ -186,7 +197,8 @@ final class ScrollController {
         for key in heldKeys {
             if let code = Keys.codes[key],
                !CGEventSource.keyState(.hidSystemState, key: CGKeyCode(code)),
-               lastKeyDown[key].map({ $0.secondsElapsed > 0.8 }) ?? true {
+               lastKeyDown[key].map({ $0.secondsElapsed > 0.8 }) ?? true
+            {
                 heldKeys.remove(key)
             }
         }
@@ -198,10 +210,18 @@ final class ScrollController {
         let perTick = Double(speed * (fast ? Self.fastMultiplier : 1)) / 120.0
         var vertical: Double = 0
         var horizontal: Double = 0
-        if heldKeys.contains("j") { vertical += perTick }
-        if heldKeys.contains("k") { vertical -= perTick }
-        if heldKeys.contains("l") { horizontal += perTick }
-        if heldKeys.contains("h") { horizontal -= perTick }
+        if heldKeys.contains("j") {
+            vertical += perTick
+        }
+        if heldKeys.contains("k") {
+            vertical -= perTick
+        }
+        if heldKeys.contains("l") {
+            horizontal += perTick
+        }
+        if heldKeys.contains("h") {
+            horizontal -= perTick
+        }
 
         verticalRemainder += vertical
         horizontalRemainder += horizontal
@@ -210,7 +230,9 @@ final class ScrollController {
         verticalRemainder -= Double(dy)
         horizontalRemainder -= Double(dx)
         if dy != 0 || dx != 0 {
-            if HotkeyEngine.traceTap { Log.info("smooth: tick dy=\(dy) dx=\(dx) held=\(heldKeys.sorted())") }
+            if HotkeyEngine.traceTap {
+                Log.info("smooth: tick dy=\(dy) dx=\(dx) held=\(heldKeys.sorted())")
+            }
             post(dx: Self.rightSign * dx, dy: Self.downSign * dy)
         }
     }
@@ -221,8 +243,12 @@ final class ScrollController {
     }
 
     private var currentPaneFrame: CGRect {
-        if let pane = aimedPane { return pane.frame }
-        if windowFrame.height > 10 { return windowFrame }
+        if let pane = aimedPane {
+            return pane.frame
+        }
+        if windowFrame.height > 10 {
+            return windowFrame
+        }
         if let screen = Screens.screen(containing: NSEvent.mouseLocation) ?? Screens.main {
             return screen.visibleFrame
         }
@@ -244,14 +270,15 @@ final class ScrollController {
         // The scrollbar write is AX into the app and runs off the tap: a wedged app would hold every key for the AX timeout.
         let expected = discoveryGeneration
         OffTap.run { [weak self] in
-            guard let self, self.discoveryGeneration == expected else { return }
+            guard let self, discoveryGeneration == expected else { return }
             // Synthetic wheel deltas past about 500 px are dropped or page-jump, so set the scrollbar directly when one exists.
-            if let pane = self.aimedPane,
-               ScrollAreas.jumpToEnd(pane.element, bottom: bottom) {
+            if let pane = aimedPane,
+               ScrollAreas.jumpToEnd(pane.element, bottom: bottom)
+            {
                 return
             }
             let chunk: Int32 = bottom ? 800 : -800
-            self.glideWork.append(onMain(every: .milliseconds(12), times: 150) { [weak self] in
+            glideWork.append(onMain(every: .milliseconds(12), times: 150) { [weak self] in
                 self?.postVertical(chunk)
             })
         }
@@ -262,13 +289,14 @@ final class ScrollController {
         ends += 1
         let expected = discoveryGeneration
         OffTap.run { [weak self] in
-            guard let self, self.discoveryGeneration == expected else { return }
-            if let pane = self.aimedPane,
-               ScrollAreas.jumpToSide(pane.element, left: left) {
+            guard let self, discoveryGeneration == expected else { return }
+            if let pane = aimedPane,
+               ScrollAreas.jumpToSide(pane.element, left: left)
+            {
                 return
             }
             let chunk: Int32 = left ? -800 : 800
-            self.glideWork.append(onMain(every: .milliseconds(12), times: 150) { [weak self] in
+            glideWork.append(onMain(every: .milliseconds(12), times: 150) { [weak self] in
                 self?.postHorizontal(chunk)
             })
         }
@@ -302,7 +330,9 @@ final class ScrollController {
         aimLabel = label
         aimsLanded += 1
         let away = windowFrame.width > 0 && !windowFrame.contains(point)
-        if away { aimsAway += 1 }
+        if away {
+            aimsAway += 1
+        }
         Log.info("scroll", ["aimed": true, "pane": aimedPane != nil, "away": away])
         defer { onAimed?() }
         guard sink == nil else { return }

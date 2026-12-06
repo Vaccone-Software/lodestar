@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class KeepSessionTests: XCTestCase {
     private func pastes(_ stage: Stage) -> [ObservationEvent] {
@@ -59,7 +59,9 @@ final class KeepSessionTests: XCTestCase {
     func testAPickInBringEndsTheOpeningThere() {
         let stage = bringStage()
         stage.press("=")
-        for key in ["s", "s", "h"] { stage.press(key) }
+        for key in ["s", "s", "h"] {
+            stage.press(key)
+        }
         stage.press("return")
         XCTAssertEqual(stage.engine.grammarState, .idle)
         let events = pastes(stage)

@@ -13,18 +13,26 @@ public final class Pronouncer: Sendable {
             let parts = content.split(separator: " ")
             guard parts.count > 1 else { continue }
             var word = String(parts[0]).lowercased()
-            if let paren = word.firstIndex(of: "(") { word = String(word[..<paren]) }
+            if let paren = word.firstIndex(of: "(") {
+                word = String(word[..<paren])
+            }
             let phones = parts.dropFirst().map { String($0.filter { !$0.isNumber }) }
             table[word, default: []].append(phones)
         }
         self.table = table
     }
 
-    public init() { table = [:] }
+    public init() {
+        table = [:]
+    }
 
-    public var wordCount: Int { table.count }
+    public var wordCount: Int {
+        table.count
+    }
 
-    public func knows(_ word: String) -> Bool { table[word.lowercased()] != nil }
+    public func knows(_ word: String) -> Bool {
+        table[word.lowercased()] != nil
+    }
 
     public func phones(_ phrase: String) -> [String] {
         phrase.split(whereSeparator: { $0 == " " || $0 == "-" }).flatMap { word(String($0)) }
@@ -32,12 +40,14 @@ public final class Pronouncer: Sendable {
 
     public func word(_ raw: String) -> [String] {
         let w = raw.replacingOccurrences(of: "’", with: "'")
-        if let hit = cache.withLock({ $0[w] }) { return hit }
+        if let hit = cache.withLock({ $0[w] }) {
+            return hit
+        }
         let core = w.filter { $0.isLetter || $0.isNumber || $0 == "'" }
         var out: [String]
         if core.isEmpty {
             out = []
-        } else if core.count <= 4, core.allSatisfy({ $0.isUppercase }), core != "I", core != "A" {
+        } else if core.count <= 4, core.allSatisfy(\.isUppercase), core != "I", core != "A" {
             out = core.flatMap { Self.letters[$0] ?? [] }
         } else if let pieces = Self.camelPieces(core), pieces.count > 1 {
             out = pieces.flatMap { word($0) }
@@ -62,16 +72,20 @@ public final class Pronouncer: Sendable {
         guard letters.count >= 3 else { return Self.spelled(word, alone: false) }
         var pair: (left: [String], right: [String], score: (Int, Int))?
         if letters.count >= 6 {
-            for cut in 3...(letters.count - 3) {
+            for cut in 3 ... (letters.count - 3) {
                 guard let left = table[String(letters[..<cut])]?.first,
                       let right = table[String(letters[cut...])]?.first else { continue }
                 let score = (min(cut, letters.count - cut), letters.count - cut)
-                if pair == nil || score > pair!.score { pair = (left, right, score) }
+                if pair == nil || score > pair!.score {
+                    pair = (left, right, score)
+                }
             }
         }
-        if let pair { return Self.joined(pair.left, pair.right) }
+        if let pair {
+            return Self.joined(pair.left, pair.right)
+        }
         if letters.count >= 5 {
-            for cut in 2...(letters.count - 3) {
+            for cut in 2 ... (letters.count - 3) {
                 if let right = table[String(letters[cut...])]?.first {
                     return Self.joined(Self.spelled(String(letters[..<cut])), right)
                 }
@@ -92,7 +106,9 @@ public final class Pronouncer: Sendable {
 
     static func joined(_ a: [String], _ b: [String]) -> [String] {
         var out = a
-        if let last = out.last, let first = b.first, last == first, !vowels.contains(last) { out.removeLast() }
+        if let last = out.last, let first = b.first, last == first, !vowels.contains(last) {
+            out.removeLast()
+        }
         return out + b
     }
 
@@ -108,11 +124,15 @@ public final class Pronouncer: Sendable {
                 let boundary = (c.isUppercase && prev.isLowercase)
                     || (c.isUppercase && prev.isUppercase && (next?.isLowercase ?? false))
                     || (c.isNumber != prev.isNumber)
-                if boundary { pieces.append(current); current = "" }
+                if boundary {
+                    pieces.append(current); current = ""
+                }
             }
             current.append(c)
         }
-        if !current.isEmpty { pieces.append(current) }
+        if !current.isEmpty {
+            pieces.append(current)
+        }
         return pieces
     }
 
@@ -127,51 +147,111 @@ public final class Pronouncer: Sendable {
     ]
 
     static func spelled(_ word: String, alone: Bool = true) -> [String] {
-        let w = Array(word.lowercased().filter { $0.isLetter })
+        let w = Array(word.lowercased().filter(\.isLetter))
         let isVowel: (Character?) -> Bool = { c in c.map { "aeiou".contains($0) } ?? false }
         var out: [String] = []
         var i = 0
-        func at(_ k: Int) -> Character? { k >= 0 && k < w.count ? w[k] : nil }
-        func rest(_ k: Int) -> String { k < w.count ? String(w[k...]) : "" }
+        func at(_ k: Int) -> Character? {
+            k >= 0 && k < w.count ? w[k] : nil
+        }
+        func rest(_ k: Int) -> String {
+            k < w.count ? String(w[k...]) : ""
+        }
         let magicE = w.count >= 3 && w.last == "e" && !isVowel(at(w.count - 2)) && isVowel(at(w.count - 3))
         while i < w.count {
             let c = w[i]
             let r = rest(i)
-            func take(_ n: Int, _ phones: [String]) { out += phones; i += n }
-            if r.hasPrefix("tch") { take(3, ["CH"]); continue }
-            if r.hasPrefix("sch") { take(3, ["S", "K"]); continue }
-            if r.hasPrefix("ch") { take(2, ["CH"]); continue }
-            if r.hasPrefix("sh") { take(2, ["SH"]); continue }
-            if r.hasPrefix("th") { take(2, ["TH"]); continue }
-            if r.hasPrefix("ph") { take(2, ["F"]); continue }
-            if r.hasPrefix("wh") { take(2, ["W"]); continue }
-            if r.hasPrefix("ck") { take(2, ["K"]); continue }
-            if r.hasPrefix("ng") { take(2, ["NG"]); continue }
-            if r.hasPrefix("qu") { take(2, ["K", "W"]); continue }
-            if r.hasPrefix("gh") { take(2, i == 0 ? ["G"] : []); continue }
-            if r.hasPrefix("kn"), i == 0 { take(2, ["N"]); continue }
-            if r.hasPrefix("wr"), i == 0 { take(2, ["R"]); continue }
-            if r.hasPrefix("dg") { take(2, ["JH"]); continue }
-            if r.hasPrefix("ee") || r.hasPrefix("ea") { take(2, ["IY"]); continue }
-            if r.hasPrefix("oo") { take(2, ["UW"]); continue }
-            if r.hasPrefix("ou") { take(2, ["AW"]); continue }
-            if r.hasPrefix("ow") { take(2, i + 2 >= w.count ? ["OW"] : ["AW"]); continue }
+            func take(_ n: Int, _ phones: [String]) {
+                out += phones; i += n
+            }
+            if r.hasPrefix("tch") {
+                take(3, ["CH"]); continue
+            }
+            if r.hasPrefix("sch") {
+                take(3, ["S", "K"]); continue
+            }
+            if r.hasPrefix("ch") {
+                take(2, ["CH"]); continue
+            }
+            if r.hasPrefix("sh") {
+                take(2, ["SH"]); continue
+            }
+            if r.hasPrefix("th") {
+                take(2, ["TH"]); continue
+            }
+            if r.hasPrefix("ph") {
+                take(2, ["F"]); continue
+            }
+            if r.hasPrefix("wh") {
+                take(2, ["W"]); continue
+            }
+            if r.hasPrefix("ck") {
+                take(2, ["K"]); continue
+            }
+            if r.hasPrefix("ng") {
+                take(2, ["NG"]); continue
+            }
+            if r.hasPrefix("qu") {
+                take(2, ["K", "W"]); continue
+            }
+            if r.hasPrefix("gh") {
+                take(2, i == 0 ? ["G"] : []); continue
+            }
+            if r.hasPrefix("kn"), i == 0 {
+                take(2, ["N"]); continue
+            }
+            if r.hasPrefix("wr"), i == 0 {
+                take(2, ["R"]); continue
+            }
+            if r.hasPrefix("dg") {
+                take(2, ["JH"]); continue
+            }
+            if r.hasPrefix("ee") || r.hasPrefix("ea") {
+                take(2, ["IY"]); continue
+            }
+            if r.hasPrefix("oo") {
+                take(2, ["UW"]); continue
+            }
+            if r.hasPrefix("ou") {
+                take(2, ["AW"]); continue
+            }
+            if r.hasPrefix("ow") {
+                take(2, i + 2 >= w.count ? ["OW"] : ["AW"]); continue
+            }
             if r.hasPrefix("ai") || r.hasPrefix("ay") || r.hasPrefix("ei") || r.hasPrefix("ey") && i + 2 < w.count {
                 take(2, ["EY"]); continue
             }
-            if r.hasPrefix("ey") { take(2, ["IY"]); continue }
-            if r.hasPrefix("oa") { take(2, ["OW"]); continue }
-            if r.hasPrefix("oi") || r.hasPrefix("oy") { take(2, ["OY"]); continue }
-            if r.hasPrefix("au") || r.hasPrefix("aw") { take(2, ["AO"]); continue }
-            if r.hasPrefix("ue") || r.hasPrefix("ui") { take(2, ["UW"]); continue }
-            if r.hasPrefix("ie"), i + 2 >= w.count { take(2, ["IY"]); continue }
+            if r.hasPrefix("ey") {
+                take(2, ["IY"]); continue
+            }
+            if r.hasPrefix("oa") {
+                take(2, ["OW"]); continue
+            }
+            if r.hasPrefix("oi") || r.hasPrefix("oy") {
+                take(2, ["OY"]); continue
+            }
+            if r.hasPrefix("au") || r.hasPrefix("aw") {
+                take(2, ["AO"]); continue
+            }
+            if r.hasPrefix("ue") || r.hasPrefix("ui") {
+                take(2, ["UW"]); continue
+            }
+            if r.hasPrefix("ie"), i + 2 >= w.count {
+                take(2, ["IY"]); continue
+            }
             let vowelsBefore = w[..<i].filter { "aeiouy".contains($0) }.count
-            if (r == "ar" || r == "or" || r == "er"), vowelsBefore >= 1, w.count >= 4 { take(2, ["ER"]); continue }
-            if r.hasPrefix("ar") && !isVowel(at(i + 2)) { take(2, ["AA", "R"]); continue }
+            if r == "ar" || r == "or" || r == "er", vowelsBefore >= 1, w.count >= 4 {
+                take(2, ["ER"]); continue
+            }
+            if r.hasPrefix("ar") && !isVowel(at(i + 2)) {
+                take(2, ["AA", "R"]); continue
+            }
             if (r.hasPrefix("er") || r.hasPrefix("ir") || r.hasPrefix("ur")) && !isVowel(at(i + 2)) {
                 take(2, ["ER"]); continue
             }
-            if r.hasPrefix("or") && !isVowel(at(i + 2)) { take(2, ["AO", "R"]); continue }
+            if r.hasPrefix("or") && !isVowel(at(i + 2)) {
+                take(2, ["AO", "R"]); continue
+            }
             if let next = at(i + 1), next == c, !isVowel(c) {
                 i += 1; continue
             }
@@ -179,7 +259,9 @@ public final class Pronouncer: Sendable {
             case "a", "e", "i", "o", "u":
                 let last = i == w.count - 1
                 if last {
-                    if c == "e" { i += 1; continue }
+                    if c == "e" {
+                        i += 1; continue
+                    }
                     take(1, [c == "a" ? "AH" : c == "o" ? "OW" : c == "i" ? "IY" : "UW"]); continue
                 }
                 let lengthened = magicE && i == w.count - 3
@@ -202,9 +284,13 @@ public final class Pronouncer: Sendable {
                     }
                 }
             case "y":
-                if i == 0 { take(1, ["Y"]) }
-                else if i == w.count - 1 { take(1, w.count <= 3 && alone ? ["AY"] : ["IY"]) }
-                else { take(1, ["IH"]) }
+                if i == 0 {
+                    take(1, ["Y"])
+                } else if i == w.count - 1 {
+                    take(1, w.count <= 3 && alone ? ["AY"] : ["IY"])
+                } else {
+                    take(1, ["IH"])
+                }
             case "c": take(1, "eiy".contains(at(i + 1) ?? " ") ? ["S"] : ["K"])
             case "g": take(1, "eiy".contains(at(i + 1) ?? " ") ? ["JH"] : ["G"])
             case "x": take(1, i == 0 && alone ? ["Z"] : ["K", "S"])
@@ -236,14 +322,21 @@ public final class Pronouncer: Sendable {
                      ("SH", "ZH"), ("M", "N"), ("N", "NG"), ("L", "R"), ("S", "SH"), ("Z", "ZH"), ("TH", "F"),
                      ("DH", "V"), ("T", "CH"), ("D", "JH"), ("W", "V"), ("Y", "IY"), ("ER", "R")]
         var out: [String: Double] = [:]
-        for (a, b) in pairs { out[a + "|" + b] = 0.5; out[b + "|" + a] = 0.5 }
+        for (a, b) in pairs {
+            out[a + "|" + b] = 0.5; out[b + "|" + a] = 0.5
+        }
         return out
     }()
+
     private static let reduced: Set<String> = ["AH", "IH", "ER", "UH", "EH"]
 
     static func substitution(_ a: String, _ b: String) -> Double {
-        if a == b { return 0 }
-        if vowels.contains(a), vowels.contains(b) { return reduced.contains(a) || reduced.contains(b) ? 0.3 : 0.5 }
+        if a == b {
+            return 0
+        }
+        if vowels.contains(a), vowels.contains(b) {
+            return reduced.contains(a) || reduced.contains(b) ? 0.3 : 0.5
+        }
         return near[a + "|" + b] ?? 1
     }
 
@@ -255,11 +348,13 @@ public final class Pronouncer: Sendable {
         let n = a.count, m = b.count
         guard n > 0, m > 0 else { return 1 }
         var previous = [Double](repeating: 0, count: m + 1)
-        for j in 1...m { previous[j] = previous[j - 1] + indel(b[j - 1]) }
+        for j in 1 ... m {
+            previous[j] = previous[j - 1] + indel(b[j - 1])
+        }
         var current = [Double](repeating: 0, count: m + 1)
-        for i in 1...n {
+        for i in 1 ... n {
             current[0] = previous[0] + indel(a[i - 1])
-            for j in 1...m {
+            for j in 1 ... m {
                 current[j] = min(previous[j] + indel(a[i - 1]), current[j - 1] + indel(b[j - 1]),
                                  previous[j - 1] + substitution(a[i - 1], b[j - 1]))
             }

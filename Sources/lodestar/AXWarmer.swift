@@ -5,7 +5,7 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-// Chromium and Electron build their AX tree lazily and drop it after idle minutes, so re-assert on every focus.
+/// Chromium and Electron build their AX tree lazily and drop it after idle minutes, so re-assert on every focus.
 enum AXWarmer {
     private static let interval: Duration = .seconds(30)
     private static let timeout: Float = 0.25
@@ -29,8 +29,8 @@ enum AXWarmer {
         return true
     }
 
-    // Chromium browsers refuse AXManualAccessibility (-25205); AXEnhancedUserInterface builds their tree.
-    // AXEnhancedUserInterface makes macOS animate AX window moves; AXWindow drops it around each move.
+    /// Chromium browsers refuse AXManualAccessibility (-25205); AXEnhancedUserInterface builds their tree.
+    /// AXEnhancedUserInterface makes macOS animate AX window moves; AXWindow drops it around each move.
     static func ask(_ app: AXUIElement, pid: pid_t) {
         guard !HungApps.shared.skips(app) else { return }
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -42,7 +42,9 @@ enum AXWarmer {
     private static let browserBundles = Mutex<[String: Bool]>([:])
 
     static func isChromiumBrowser(_ bundle: URL) -> Bool {
-        if let known = browserBundles.withLock({ $0[bundle.path] }) { return known }
+        if let known = browserBundles.withLock({ $0[bundle.path] }) {
+            return known
+        }
         let frameworks = bundle.appendingPathComponent("Contents/Frameworks")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: frameworks.path)) ?? []
         var chromium = false
@@ -52,7 +54,9 @@ enum AXWarmer {
                 for version in (try? FileManager.default.contentsOfDirectory(atPath: versions.path)) ?? [] {
                     let helpers = versions.appendingPathComponent(version).appendingPathComponent("Helpers")
                     let apps = (try? FileManager.default.contentsOfDirectory(atPath: helpers.path)) ?? []
-                    if apps.contains(where: { $0.hasSuffix("Helper (Renderer).app") }) { chromium = true }
+                    if apps.contains(where: { $0.hasSuffix("Helper (Renderer).app") }) {
+                        chromium = true
+                    }
                 }
             }
         }

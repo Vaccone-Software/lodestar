@@ -4,7 +4,9 @@ public struct FingerMap: Equatable {
     public enum Side: String, CaseIterable, Codable, Sendable {
         case left, right, either
 
-        public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+        public var label: String {
+            rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+        }
     }
 
     public struct Placement: Equatable, Codable, Sendable {
@@ -16,9 +18,13 @@ public struct FingerMap: Equatable {
             self.finger = finger
         }
 
-        public var text: String { "\(side.rawValue) \(finger.name)" }
+        public var text: String {
+            "\(side.rawValue) \(finger.name)"
+        }
 
-        public var label: String { "\(side.label) \(finger.name)" }
+        public var label: String {
+            "\(side.label) \(finger.name)"
+        }
 
         public init?(parsing text: String) {
             let words = text.lowercased().split(whereSeparator: { $0 == " " || $0 == "-" }).map(String.init)
@@ -38,9 +44,13 @@ public struct FingerMap: Equatable {
         self.keyboards = keyboards
     }
 
-    public var isEmpty: Bool { keyboards.values.allSatisfy(\.isEmpty) }
+    public var isEmpty: Bool {
+        keyboards.values.allSatisfy(\.isEmpty)
+    }
 
-    public func differing(on keyboard: String) -> Int { keyboards[keyboard]?.count ?? 0 }
+    public func differing(on keyboard: String) -> Int {
+        keyboards[keyboard]?.count ?? 0
+    }
 
     public func placement(of key: Keys.SpecialKey, keyboard: String) -> Placement? {
         keyboards[keyboard]?[key]
@@ -78,8 +88,8 @@ public struct FingerMap: Equatable {
     }
 }
 
-extension Keys {
-    public enum SpecialKey: String, CaseIterable, Codable {
+public extension Keys {
+    enum SpecialKey: String, CaseIterable, Codable {
         case leftShift = "left-shift"
         case rightShift = "right-shift"
         case leftControl = "left-control"
@@ -138,53 +148,52 @@ extension Keys {
 
         public var keycode: Int64 {
             switch self {
-            case .leftShift: return 56
-            case .rightShift: return 60
-            case .leftControl: return 59
-            case .rightControl: return 62
-            case .leftOption: return 58
-            case .rightOption: return 61
-            case .leftCommand: return 55
-            case .rightCommand: return 54
-            case .fn: return 63
-            case .space: return 49
-            case .enter: return 36
-            case .backspace: return 51
-            case .tab: return 48
-            case .escape: return 53
+            case .leftShift: 56
+            case .rightShift: 60
+            case .leftControl: 59
+            case .rightControl: 62
+            case .leftOption: 58
+            case .rightOption: 61
+            case .leftCommand: 55
+            case .rightCommand: 54
+            case .fn: 63
+            case .space: 49
+            case .enter: 36
+            case .backspace: 51
+            case .tab: 48
+            case .escape: 53
             }
         }
 
         public var label: String {
             switch self {
-            case .leftShift: return "Left ⇧"
-            case .rightShift: return "Right ⇧"
-            case .leftControl: return "Left ⌃"
-            case .rightControl: return "Right ⌃"
-            case .leftOption: return "Left ⌥"
-            case .rightOption: return "Right ⌥"
-            case .leftCommand: return "Left ⌘"
-            case .rightCommand: return "Right ⌘"
-            case .fn: return "fn"
-            case .space: return "Space"
-            case .enter: return "Enter"
-            case .backspace: return "Backspace"
-            case .tab: return "Tab"
-            case .escape: return "Escape"
+            case .leftShift: "Left ⇧"
+            case .rightShift: "Right ⇧"
+            case .leftControl: "Left ⌃"
+            case .rightControl: "Right ⌃"
+            case .leftOption: "Left ⌥"
+            case .rightOption: "Right ⌥"
+            case .leftCommand: "Left ⌘"
+            case .rightCommand: "Right ⌘"
+            case .fn: "fn"
+            case .space: "Space"
+            case .enter: "Enter"
+            case .backspace: "Backspace"
+            case .tab: "Tab"
+            case .escape: "Escape"
             }
         }
 
         public var standard: FingerMap.Placement {
             let finger = Keys.finger(for: keycode)
-            let side: FingerMap.Side
-            switch Keys.hand(for: keycode) {
-            case .left: side = .left
-            case .right: side = .right
-            case .thumb: side = .either
+            let side: FingerMap.Side = switch Keys.hand(for: keycode) {
+            case .left: .left
+            case .right: .right
+            case .thumb: .either
             case .other:
                 switch self {
-                case .tab, .escape: side = .left
-                default: side = .right
+                case .tab, .escape: .left
+                default: .right
                 }
             }
             return FingerMap.Placement(side, finger)
@@ -192,26 +201,26 @@ extension Keys {
     }
 }
 
-extension Keys.Finger {
-    public var name: String {
+public extension Keys.Finger {
+    var name: String {
         switch self {
-        case .unknown: return "unknown"
-        case .thumb: return "thumb"
-        case .index: return "index"
-        case .middle: return "middle"
-        case .ring: return "ring"
-        case .pinky: return "pinky"
+        case .unknown: "unknown"
+        case .thumb: "thumb"
+        case .index: "index"
+        case .middle: "middle"
+        case .ring: "ring"
+        case .pinky: "pinky"
         }
     }
 
-    public init?(name: String) {
+    init?(name: String) {
         guard let match = Self.allCases.first(where: { $0.name == name.lowercased() }) else { return nil }
         self = match
     }
 }
 
-extension KeyPress {
-    public func relabeled(by map: FingerMap, keyboard: String) -> KeyPress {
+public extension KeyPress {
+    func relabeled(by map: FingerMap, keyboard: String) -> KeyPress {
         map.apply(to: self, keyboard: keyboard)
     }
 }

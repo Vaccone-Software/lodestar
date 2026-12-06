@@ -15,7 +15,9 @@ public struct ModelHold: Sendable {
     public func holds(at now: Date, level: @autoclosure () -> MemoryLevel) -> Bool {
         guard let pressedAt else { return false }
         let since = now.timeIntervalSince(pressedAt)
-        if since >= Self.longest { return false }
+        if since >= Self.longest {
+            return false
+        }
         return since < Self.quiet || level() != .normal
     }
 }

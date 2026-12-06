@@ -1,14 +1,14 @@
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class UpdateWatchdogTests: XCTestCase {
-    func testTheWatchdogProbesTheSocketBeforeBlessing() {
+    func testTheWatchdogProbesTheSocketBeforeBlessing() throws {
         let script = UpdateController.watchdogScript
         XCTAssertTrue(script.contains("state --json"), "the successor must answer a verb")
         XCTAssertTrue(script.contains("alarm shift; exec @ARGV' 3"), "with a three-second alarm")
-        let probe = script.range(of: "state --json")!.lowerBound
-        let bless = script.range(of: "rm -rf \"$PREVIOUS\"\n        exit 0")!.lowerBound
-        let pid = script.range(of: "kill -0 \"$PID\"")!.lowerBound
+        let probe = try XCTUnwrap(script.range(of: "state --json")?.lowerBound)
+        let bless = try XCTUnwrap(script.range(of: "rm -rf \"$PREVIOUS\"\n        exit 0")?.lowerBound)
+        let pid = try XCTUnwrap(script.range(of: "kill -0 \"$PID\"")?.lowerBound)
         XCTAssertLessThan(pid, probe)
         XCTAssertLessThan(probe, bless)
         let after = script[probe...]
@@ -25,7 +25,9 @@ final class UpdateWatchdogTests: XCTestCase {
         for (name, text) in [("the rollback", UpdateController.watchdogScript), ("smoke.sh", smoke)] {
             let lines = text.split(separator: "\n").filter { $0.contains("open ") && $0.contains("$APP") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
             XCTAssertFalse(lines.isEmpty, "\(name) still launches the app")
-            for line in lines { XCTAssertTrue(line.contains("open -g"), "\(name): \(line.trimmingCharacters(in: .whitespaces))") }
+            for line in lines {
+                XCTAssertTrue(line.contains("open -g"), "\(name): \(line.trimmingCharacters(in: .whitespaces))")
+            }
         }
     }
 
@@ -54,17 +56,32 @@ final class UpdateWatchdogTests: XCTestCase {
 
 final class UpdateWatchdogRunTests: XCTestCase {
     private var root: URL!
-    private var app: URL { root.appendingPathComponent("Lodestar.app") }
-    private var previous: URL { root.appendingPathComponent("Lodestar.previous.app") }
-    private var markers: URL { root.appendingPathComponent("markers") }
-    private var pidFile: URL { root.appendingPathComponent("lodestar.pid") }
-    private var opened: URL { root.appendingPathComponent("opened.log") }
+    private var app: URL {
+        root.appendingPathComponent("Lodestar.app")
+    }
+
+    private var previous: URL {
+        root.appendingPathComponent("Lodestar.previous.app")
+    }
+
+    private var markers: URL {
+        root.appendingPathComponent("markers")
+    }
+
+    private var pidFile: URL {
+        root.appendingPathComponent("lodestar.pid")
+    }
+
+    private var opened: URL {
+        root.appendingPathComponent("opened.log")
+    }
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("watchdog-run-\(UUID().uuidString)")
         let fm = FileManager.default
         for dir in [app.appendingPathComponent("Contents/MacOS"), previous.appendingPathComponent("Contents/MacOS"),
-                    markers, root.appendingPathComponent("bin")] {
+                    markers, root.appendingPathComponent("bin")]
+        {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         try "new".write(to: app.appendingPathComponent("Contents/which"), atomically: true, encoding: .utf8)
@@ -74,7 +91,9 @@ final class UpdateWatchdogRunTests: XCTestCase {
         try executable("bin/open", "#!/bin/bash\necho \"$*\" >> \"\(opened.path)\"\n")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+    }
 
     private func executable(_ path: String, _ text: String) throws {
         let url = root.appendingPathComponent(path)
@@ -100,12 +119,21 @@ final class UpdateWatchdogRunTests: XCTestCase {
         return process.terminationStatus
     }
 
-    private var which: String? { try? String(contentsOf: app.appendingPathComponent("Contents/which"), encoding: .utf8) }
-    private var rolledBack: String? { try? String(contentsOf: markers.appendingPathComponent("rolled-back"), encoding: .utf8) }
+    private var which: String? {
+        try? String(contentsOf: app.appendingPathComponent("Contents/which"), encoding: .utf8)
+    }
+
+    private var rolledBack: String? {
+        try? String(contentsOf: markers.appendingPathComponent("rolled-back"), encoding: .utf8)
+    }
+
     private var opens: [String] {
         ((try? String(contentsOf: opened, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
-    private var alive: String { String(ProcessInfo.processInfo.processIdentifier) }
+
+    private var alive: String {
+        String(ProcessInfo.processInfo.processIdentifier)
+    }
 
     func testASuccessorThatBootsAndAnswersIsBlessed() throws {
         try successorAnswers(0)

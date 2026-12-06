@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsChoiceTests: XCTestCase {
     private struct Written: Equatable {
@@ -13,8 +13,12 @@ final class SettingsChoiceTests: XCTestCase {
         let settings = SettingsController.preview(-1)
         settings.apply = { path, value in written(Written(path: path, value: value)); return nil }
         settings.applyEntries = { removals, sets in
-            for path in removals { written(Written(path: path.joined(separator: "."), value: nil)) }
-            for (path, value) in sets { written(Written(path: path.joined(separator: "."), value: value)) }
+            for path in removals {
+                written(Written(path: path.joined(separator: "."), value: nil))
+            }
+            for (path, value) in sets {
+                written(Written(path: path.joined(separator: "."), value: value))
+            }
             return nil
         }
         return settings
@@ -22,7 +26,9 @@ final class SettingsChoiceTests: XCTestCase {
 
     private func expected(_ path: String, _ option: String) -> [Written] {
         let hasDefault = ConfigFile.defaultTree.value(at: path.split(separator: ".").map(String.init)) != nil
-        if option.isEmpty, !hasDefault, !Person.paths.contains(path) { return [Written(path: path, value: nil)] }
+        if option.isEmpty, !hasDefault, !Person.paths.contains(path) {
+            return [Written(path: path, value: nil)]
+        }
         return [Written(path: path, value: .string(option))]
     }
 
@@ -30,7 +36,7 @@ final class SettingsChoiceTests: XCTestCase {
         let menu = try XCTUnwrap(popup.menu)
         let delegate = try XCTUnwrap(menu.delegate, "the menu draws its own items")
         delegate.menuNeedsUpdate?(menu)
-        return try menu.items.map { ($0, try XCTUnwrap($0.view as? ChoiceMenuItemView, "every item is drawn by the line")) }
+        return try menu.items.map { try ($0, XCTUnwrap($0.view as? ChoiceMenuItemView, "every item is drawn by the line")) }
     }
 
     private func click(_ view: ChoiceMenuItemView) throws {

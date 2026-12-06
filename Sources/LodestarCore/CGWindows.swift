@@ -12,7 +12,9 @@ public struct CGWindowRecord {
 public enum CGWindows {
     private static func rawInfo(onScreenOnly: Bool) -> [[String: Any]] {
         var option: CGWindowListOption = [.excludeDesktopElements]
-        if onScreenOnly { option.insert(.optionOnScreenOnly) }
+        if onScreenOnly {
+            option.insert(.optionOnScreenOnly)
+        }
         return CGWindowListCopyWindowInfo(option, kCGNullWindowID) as? [[String: Any]] ?? []
     }
 
@@ -29,7 +31,7 @@ public enum CGWindows {
                 pid: pid,
                 ownerName: info[kCGWindowOwnerName as String] as? String ?? "?",
                 bounds: bounds,
-                layer: info[kCGWindowLayer as String] as? Int ?? 0
+                layer: info[kCGWindowLayer as String] as? Int ?? 0,
             )
         }
     }

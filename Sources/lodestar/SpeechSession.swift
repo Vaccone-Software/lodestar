@@ -32,12 +32,16 @@ enum SpeechStart {
     }
 
     struct TimedOut: Error, CustomStringConvertible {
-        var description: String { "the microphone did not answer" }
+        var description: String {
+            "the microphone did not answer"
+        }
     }
 
     struct Wedged: Error, CustomStringConvertible {
         let label: String
-        var description: String { "\(label) is wedged" }
+        var description: String {
+            "\(label) is wedged"
+        }
     }
 
     static func unstarted(wedged: Bool) -> SpeechState {
@@ -53,16 +57,17 @@ enum SpeechStart {
     }
 
     static func startAudio<T: Sendable>(within seconds: TimeInterval,
-                                        _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+                                        _ work: @escaping @Sendable () async throws -> T) async throws -> T
+    {
         try await withDeadline(seconds, label: Label.start, work)
     }
 
-    // Not a task group: it waits for every child, so a start stuck in a continuation would hold the deadline.
+    /// Not a task group: it waits for every child, so a start stuck in a continuation would hold the deadline.
     static func withDeadline<T: Sendable>(
         _ seconds: TimeInterval,
         label: String,
         limit: Int = 4,
-        _ work: @escaping @Sendable () async throws -> T
+        _ work: @escaping @Sendable () async throws -> T,
     ) async throws -> T {
         do throws(PolicyError<any Error>) {
             return try await abandoningAsyncAfter(.seconds(seconds), label: label, limit: limit) {
@@ -70,10 +75,12 @@ enum SpeechStart {
             }
         } catch {
             switch error {
-            case .failed(let failure):
+            case let .failed(failure):
                 throw failure
-            case .rejected(let rejection):
-                if rejection.isCancellation { throw CancellationError() }
+            case let .rejected(rejection):
+                if rejection.isCancellation {
+                    throw CancellationError()
+                }
                 if rejection.reason == .abandonmentLimit {
                     throw Wedged(label: label)
                 }
@@ -91,12 +98,12 @@ enum SpeechStart {
 
     static func startLoop(
         began: ContinuousClock.Instant,
-        isolation: isolated (any Actor)? = #isolation,
+        isolation _: isolated (any Actor)? = #isolation,
         start: (_ within: TimeInterval) async throws -> Started,
         bridgeAgain: () -> Void,
         stopped: () -> Bool,
         stopOwnBridge: () -> Void,
-        say: (SpeechState) -> Void
+        say: (SpeechState) -> Void,
     ) async -> Outcome {
         var started: Started?
         var attempt = 0
@@ -137,7 +144,9 @@ enum SpeechStart {
                                    "error": "\(error)"])
             }
         }
-        if let started { return .started(started) }
+        if let started {
+            return .started(started)
+        }
         return .unstarted(wedged: wedged)
     }
 }
@@ -154,11 +163,13 @@ enum SpeechState: Equatable {
     static let modelNotInstalled = "the speech model could not be installed"
 
     var retries: Bool {
-        guard case .failed(let why) = self else { return false }
+        guard case let .failed(why) = self else { return false }
         return why != Self.modelNotInstalled
     }
 
-    var asksAgain: Bool { retries || self == .wedged }
+    var asksAgain: Bool {
+        retries || self == .wedged
+    }
 }
 
 protocol SpeechSession: AnyObject {
@@ -186,7 +197,9 @@ final class AnalyzerSpeechSession: SpeechSession {
     var live: () -> LiveEar? = { nil }
 
     var isAvailable: Bool {
-        if #available(macOS 26, *) { return SpeechTranscriber.isAvailable }
+        if #available(macOS 26, *) {
+            return SpeechTranscriber.isAvailable
+        }
         return false
     }
 
@@ -201,11 +214,14 @@ final class AnalyzerSpeechSession: SpeechSession {
                 onLevel: @escaping (Float, Double) -> Void,
                 onAlive: @escaping () -> Void,
                 onVolatile: @escaping (String) -> Void,
-                onSettled: @escaping (Heard) -> Void) {
+                onSettled: @escaping (Heard) -> Void)
+    {
         guard #available(macOS 26, *) else { onState(.unavailable); return }
         microphone.stop()
         bridge.stop()
-        if let old = box as? AnalyzerBox { Task { await old.stop() } }
+        if let old = box as? AnalyzerBox {
+            Task { await old.stop() }
+        }
         held.clear()
         let box = AnalyzerBox(microphone: microphone, bridge: bridge, held: held, live: live())
         self.box = box
@@ -269,10 +285,12 @@ final class AudioInput: @unchecked Sendable {
         nextTicket += 1
         return nextTicket
     }
+
     private func supersededByNewer(_ ticket: Int) -> Bool {
         tickLock.lock(); defer { tickLock.unlock() }
         return ticket < newestTicket
     }
+
     private func asked(start ticket: Int) -> Bool {
         tickLock.lock(); defer { tickLock.unlock() }
         guard ticket >= newestTicket else { return false }
@@ -280,11 +298,21 @@ final class AudioInput: @unchecked Sendable {
         tick += 1
         return true
     }
+
     struct Superseded: Error, CustomStringConvertible {
-        var description: String { "a newer session began" }
+        var description: String {
+            "a newer session began"
+        }
     }
-    private func bumpTick() { tickLock.lock(); tick += 1; tickLock.unlock() }
-    private func currentTick() -> Int { tickLock.lock(); defer { tickLock.unlock() }; return tick }
+
+    private func bumpTick() {
+        tickLock.lock(); tick += 1; tickLock.unlock()
+    }
+
+    private func currentTick() -> Int {
+        tickLock.lock(); defer { tickLock.unlock() }; return tick
+    }
+
     private var sessionNumber = 0
     static let rebuildCap = 6
     private var engineGeneration = 0
@@ -314,28 +342,36 @@ final class AudioInput: @unchecked Sendable {
 
     struct InputOff: Error, CustomStringConvertible {
         let why: String
-        var description: String { why }
+        var description: String {
+            why
+        }
     }
 
     static func choose(wanted: AudioDeviceID?, systemDefault: AudioDeviceID?,
                        writtenOff: Set<AudioDeviceID>, builtIn: AudioDeviceID?,
-                       lidClosed: Bool = false, headset: AudioDeviceID? = nil) -> Choice {
+                       lidClosed: Bool = false, headset: AudioDeviceID? = nil) -> Choice
+    {
         let builtInOff = lidClosed && builtIn != nil
         if let wanted {
-            if builtInOff, wanted == builtIn { return .off(lidClosedWhy) }
+            if builtInOff, wanted == builtIn {
+                return .off(lidClosedWhy)
+            }
             return .device(wanted)
         }
-        let candidates: [AudioDeviceID?]
-        if let systemDefault, !writtenOff.contains(systemDefault) {
-            candidates = [systemDefault, headset]
+        let candidates: [AudioDeviceID?] = if let systemDefault, !writtenOff.contains(systemDefault) {
+            [systemDefault, headset]
         } else {
-            candidates = [builtIn, headset, systemDefault]
+            [builtIn, headset, systemDefault]
         }
         for case let candidate? in candidates where !writtenOff.contains(candidate) {
-            if builtInOff, candidate == builtIn { continue }
+            if builtInOff, candidate == builtIn {
+                continue
+            }
             return .device(candidate)
         }
-        if builtInOff { return .off(lidClosedWhy) }
+        if builtInOff {
+            return .off(lidClosedWhy)
+        }
         return .device(systemDefault ?? builtIn)
     }
 
@@ -347,29 +383,45 @@ final class AudioInput: @unchecked Sendable {
         guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return false }
         let samples = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
         var sum: Float = 0
-        for sample in samples { sum += sample * sample }
+        for sample in samples {
+            sum += sample * sample
+        }
         return (sum / Float(samples.count)).squareRoot() > 1e-5
     }
 
     init() {}
 
     #if DEBUG
-    struct Stand {
-        var start: (_ device: String?) throws -> (format: AVAudioFormat, name: String?)
-        var stopped: () -> Void
-    }
-    var stand: Stand?
-    func drain() { queue.sync {} }
-    var tickForTests: Int { currentTick() }
-    var sessionInFlight: Bool { queue.sync { inFlight != nil } }
+        struct Stand {
+            var start: (_ device: String?) throws -> (format: AVAudioFormat, name: String?)
+            var stopped: () -> Void
+        }
+
+        var stand: Stand?
+        func drain() {
+            queue.sync {}
+        }
+
+        var tickForTests: Int {
+            currentTick()
+        }
+
+        var sessionInFlight: Bool {
+            queue.sync { inFlight != nil }
+        }
     #endif
 
     static func engineIsStale(hasEngine: Bool, builtFor: AudioDeviceID?, target: AudioDeviceID?,
                               attempt: Int, deaf: Bool,
                               nowReading: (rate: Double, channels: UInt32)?,
-                              builtReading: (rate: Double, channels: UInt32)?) -> Bool {
-        if !hasEngine || deaf || attempt > 0 { return true }
-        if builtFor != target { return true }
+                              builtReading: (rate: Double, channels: UInt32)?) -> Bool
+    {
+        if !hasEngine || deaf || attempt > 0 {
+            return true
+        }
+        if builtFor != target {
+            return true
+        }
         guard let nowReading, let builtReading else { return true }
         return nowReading != builtReading
     }
@@ -390,19 +442,21 @@ final class AudioInput: @unchecked Sendable {
         Self.deafnessWindow(bluetooth: engineDevice.map(Self.isBluetooth) ?? false)
     }
 
-    // The change notice arrives on the engine IO queue, which waits: only hop, never call the engine or keep the object.
+    /// The change notice arrives on the engine IO queue, which waits: only hop, never call the engine or keep the object.
     private func observe(_ fresh: AVAudioEngine) {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
         engineGeneration += 1
         let generation = engineGeneration
         observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: fresh, queue: nil
+            forName: .AVAudioEngineConfigurationChange, object: fresh, queue: nil,
         ) { [weak self] _ in
             self?.queue.async { self?.configurationChanged(generation: generation) }
         }
     }
 
-    // Restart in place: rebuilding on every change makes each new engine post another change.
+    /// Restart in place: rebuilding on every change makes each new engine post another change.
     private func configurationChanged(generation: Int) {
         dispatchPrecondition(condition: .onQueue(queue))
         guard let engine, generation == engineGeneration else { return }
@@ -423,11 +477,15 @@ final class AudioInput: @unchecked Sendable {
     private func restart(attempt: Int, session: Int) {
         dispatchPrecondition(condition: .onQueue(queue))
         guard inFlight != nil, session == sessionNumber, let engine else { rebuildPending = false; return }
-        if engine.isRunning { rebuildPending = false; return }
+        if engine.isRunning {
+            rebuildPending = false; return
+        }
         if let moved = Self.rateMoved(built: engineFormat, now: Self.reading(of: engine)) {
             Log.info("draft", ["speech": "audio configuration changed", "stale": true,
                                "fromHz": Int(moved.from), "toHz": Int(moved.to)])
-            if let device = engineDevice, Self.isBluetooth(device) { refusal = (device, moved.from, Moment.now.date) }
+            if let device = engineDevice, Self.isBluetooth(device) {
+                refusal = (device, moved.from, Moment.now.date)
+            }
             rebuildPending = false
             rebuild(attempt: 1, session: session)
             return
@@ -491,7 +549,9 @@ final class AudioInput: @unchecked Sendable {
             self.observer = nil
         }
         if let engine {
-            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+            if tapInstalled {
+                engine.inputNode.removeTap(onBus: 0)
+            }
             engine.stop()
             retire(engine)
         }
@@ -501,17 +561,20 @@ final class AudioInput: @unchecked Sendable {
         tapInstalled = false
     }
 
-    // Keep a discarded engine five minutes: AVFAudio sends in-flight property changes to a freed engine and crashes.
+    /// Keep a discarded engine five minutes: AVFAudio sends in-flight property changes to a freed engine and crashes.
     private func retire(_ engine: AVAudioEngine) {
         after(.seconds(Self.retirement), on: queue) { withExtendedLifetime(engine) {} }
     }
+
     static let retirement: TimeInterval = 300
 
     private func build(for target: AudioDeviceID?) -> AVAudioEngine {
         dispatchPrecondition(condition: .onQueue(queue))
         let fresh = AVAudioEngine()
         // Set the device before the node reports a format, so the formats it fixes are this device's.
-        if let target, let unit = fresh.inputNode.audioUnit { _ = Self.use(target, on: unit) }
+        if let target, let unit = fresh.inputNode.audioUnit {
+            _ = Self.use(target, on: unit)
+        }
         let format = fresh.inputNode.inputFormat(forBus: 0)
         observe(fresh)
         engine = fresh
@@ -535,7 +598,8 @@ final class AudioInput: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         var size: UInt32 = 0
         let system = AudioObjectID(kAudioObjectSystemObject)
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
@@ -545,7 +609,8 @@ final class AudioInput: @unchecked Sendable {
             var streams = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyStreams,
                 mScope: kAudioObjectPropertyScopeInput,
-                mElement: kAudioObjectPropertyElementMain)
+                mElement: kAudioObjectPropertyElementMain,
+            )
             var streamBytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamBytes) == noErr,
                   streamBytes > 0, let name = name(of: id) else { return nil }
@@ -557,7 +622,8 @@ final class AudioInput: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioObjectPropertyName,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         let status = withUnsafeMutablePointer(to: &value) {
@@ -575,7 +641,8 @@ final class AudioInput: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyTransportType,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         var transport: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &transport) == noErr
@@ -593,7 +660,8 @@ final class AudioInput: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyNominalSampleRate,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         var rate: Float64 = 0
         var size = UInt32(MemoryLayout<Float64>.size)
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &rate) == noErr, rate > 0
@@ -607,19 +675,22 @@ final class AudioInput: @unchecked Sendable {
     }
 
     static func rateMoved(built: (rate: Double, channels: UInt32)?,
-                          now: (rate: Double, channels: UInt32)?) -> (from: Double, to: Double)? {
+                          now: (rate: Double, channels: UInt32)?) -> (from: Double, to: Double)?
+    {
         guard let built, let now, built.rate > 0, now.rate > 0, built.rate != now.rate else { return nil }
         return (built.rate, now.rate)
     }
 
     static func owesSettle(refusal: (device: AudioDeviceID, at: Date)?, device: AudioDeviceID?,
-                           now: Date) -> Bool {
+                           now: Date) -> Bool
+    {
         guard let refusal, let device, refusal.device == device else { return false }
         return now.timeIntervalSince(refusal.at) < refusalMemory
     }
 
     static func settleOwed(refusal: (device: AudioDeviceID, rate: Double?, at: Date)?,
-                           device: AudioDeviceID?, rate: Double?, now: Date) -> TimeInterval {
+                           device: AudioDeviceID?, rate: Double?, now: Date) -> TimeInterval
+    {
         guard let refusal,
               owesSettle(refusal: (refusal.device, refusal.at), device: device, now: now),
               RateSettle.flipComing(from: refusal.rate, rate: rate) else { return 0 }
@@ -634,7 +705,10 @@ final class AudioInput: @unchecked Sendable {
     struct NotBegun: LocalizedError, CustomStringConvertible {
         let owed: TimeInterval
         let remaining: TimeInterval
-        var errorDescription: String? { description }
+        var errorDescription: String? {
+            description
+        }
+
         var description: String {
             "the wait the radio is owed, up to \(String(format: "%.1f", owed)) s, does not fit in the \(String(format: "%.1f", max(0, remaining))) s left"
         }
@@ -643,7 +717,9 @@ final class AudioInput: @unchecked Sendable {
     struct StaleRate: LocalizedError {
         let from: Double
         let to: Double
-        var errorDescription: String? { "the input moved from \(Int(from)) Hz to \(Int(to)) Hz" }
+        var errorDescription: String? {
+            "the input moved from \(Int(from)) Hz to \(Int(to)) Hz"
+        }
     }
 
     private func settle(_ device: AudioDeviceID, from stale: Double?, tick: Int) throws {
@@ -653,15 +729,16 @@ final class AudioInput: @unchecked Sendable {
             from: stale, rate: { Self.nominalRate(of: device) },
             superseded: { self.currentTick() != tick },
             clock: { began.secondsElapsed },
-            pause: { Thread.sleep(forTimeInterval: $0) })
+            pause: { Thread.sleep(forTimeInterval: $0) },
+        )
         switch outcome {
-        case .settled(let rate, let seconds):
+        case let .settled(rate, seconds):
             Log.info("draft", ["speech": "input rate settled", "fromHz": Int(stale ?? 0),
                                "toHz": Int(rate), "ms": Int(seconds * 1000)])
-        case .timedOut(let rate, let seconds):
+        case let .timedOut(rate, seconds):
             Log.info("draft", ["speech": "input rate did not settle", "hz": Int(rate ?? 0),
                                "ms": Int(seconds * 1000)])
-        case .alreadyThere(let rate):
+        case let .alreadyThere(rate):
             Log.info("draft", ["speech": "input already at a phone rate, not waiting", "hz": Int(rate)])
         case .unreadable:
             break
@@ -677,14 +754,17 @@ final class AudioInput: @unchecked Sendable {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),
                                                 &address, 0, nil, &size, &device)
         guard status == noErr, device != kAudioObjectUnknown else { return nil }
         return device
     }
 
-    static var defaultInputName: String? { defaultInput().flatMap(name(of:)) }
+    static var defaultInputName: String? {
+        defaultInput().flatMap(name(of:))
+    }
 
     private static func device(of unit: AudioUnit) -> AudioDeviceID? {
         var id = AudioDeviceID(0)
@@ -704,7 +784,8 @@ final class AudioInput: @unchecked Sendable {
     func start(device: String?, ticket: Int, sink: @escaping (AVAudioPCMBuffer) -> Void,
                lost: @escaping () -> Void = {},
                until: Date? = nil,
-               completion: @escaping (Result<(format: AVAudioFormat, name: String?), Error>) -> Void) {
+               completion: @escaping (Result<(format: AVAudioFormat, name: String?), Error>) -> Void)
+    {
         _ = asked(start: ticket)
         queue.async {
             if let running = self.runningTicket, ticket < running {
@@ -720,15 +801,20 @@ final class AudioInput: @unchecked Sendable {
 
     private func startNow(device: String?, sink: @escaping (AVAudioPCMBuffer) -> Void,
                           lost: @escaping () -> Void, fresh: Bool = false, until: Date? = nil) throws
-        -> (format: AVAudioFormat, name: String?) {
+        -> (format: AVAudioFormat, name: String?)
+    {
         dispatchPrecondition(condition: .onQueue(queue))
         stopNow()
         inFlight = (device, sink, lost)
         deliveryLock.lock(); delivered = 0; signalled = false; deliveryLock.unlock()
         #if DEBUG
-        if let stand { return try stand.start(device) }
+            if let stand {
+                return try stand.start(device)
+            }
         #endif
-        if fresh { discard() }
+        if fresh {
+            discard()
+        }
         let target = try resolveTarget(device: device, logs: true)
         return try startEngine(target: target, sink: sink, until: until)
     }
@@ -738,7 +824,7 @@ final class AudioInput: @unchecked Sendable {
         let wanted = device.flatMap { name in devices.first { $0.name == name }?.id }
         let lidClosed = Lid.isClosed() == true
         let headset = devices.map(\.id).first { isBluetooth($0) }
-        guard case .device(let chosen) = choose(wanted: wanted, systemDefault: defaultInput(), writtenOff: [],
+        guard case let .device(chosen) = choose(wanted: wanted, systemDefault: defaultInput(), writtenOff: [],
                                                 builtIn: builtInInput(), lidClosed: lidClosed, headset: headset)
         else { return nil }
         return chosen ?? defaultInput()
@@ -762,10 +848,12 @@ final class AudioInput: @unchecked Sendable {
         }
         let target: AudioDeviceID?
         switch choice {
-        case .off(let why):
-            if logs { Log.info("draft", ["speech": "input is off", "why": why]) }
+        case let .off(why):
+            if logs {
+                Log.info("draft", ["speech": "input is off", "why": why])
+            }
             throw InputOff(why: why)
-        case .device(let chosen):
+        case let .device(chosen):
             target = chosen
         }
         if logs, let target, wanted == nil, target != systemDefault {
@@ -779,7 +867,8 @@ final class AudioInput: @unchecked Sendable {
 
     private func startEngine(target: AudioDeviceID?, sink: @escaping (AVAudioPCMBuffer) -> Void,
                              until: Date? = nil) throws
-        -> (format: AVAudioFormat, name: String?) {
+        -> (format: AVAudioFormat, name: String?)
+    {
         dispatchPrecondition(condition: .onQueue(queue))
         var attempt = 0
         var format = AVAudioFormat()
@@ -804,8 +893,11 @@ final class AudioInput: @unchecked Sendable {
                 hasEngine: engine != nil, builtFor: engineDevice, target: target,
                 attempt: attempt, deaf: keeper.deaf,
                 nowReading: current.map { ($0.sampleRate, $0.channelCount) },
-                builtReading: engineFormat)
-            if stale { discard(); _ = build(for: target) }
+                builtReading: engineFormat,
+            )
+            if stale {
+                discard(); _ = build(for: target)
+            }
             guard let engine else { throw NSError(domain: "draft", code: 3) }
             let input = engine.inputNode
             format = input.inputFormat(forBus: 0)
@@ -816,10 +908,12 @@ final class AudioInput: @unchecked Sendable {
             // Small tap buffers: 4096 frames at 16 kHz holds a quarter second back from the recognizer.
             input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
                 if let self {
-                    self.deliveryLock.lock()
-                    self.delivered += 1
-                    if !self.signalled, Self.hasSignal(buffer) { self.signalled = true }
-                    self.deliveryLock.unlock()
+                    deliveryLock.lock()
+                    delivered += 1
+                    if !signalled, Self.hasSignal(buffer) {
+                        signalled = true
+                    }
+                    deliveryLock.unlock()
                 }
                 sink(buffer)
             }
@@ -842,7 +936,9 @@ final class AudioInput: @unchecked Sendable {
             discard()
             attempt += 1
             if attempt > 1 {
-                if radio, let device { refusal = (device, builtRate, Moment.now.date) }
+                if radio, let device {
+                    refusal = (device, builtRate, Moment.now.date)
+                }
                 throw failure
             }
             if radio, let device {
@@ -873,15 +969,16 @@ final class AudioInput: @unchecked Sendable {
         // On the liveness clock, so a lid closed mid-draft does not fire the watch at wake.
         after(.seconds(window), on: queue, clock: Ambient.current.livenessClock) { [weak self] in
             guard let self else { return }
-            let watching = self.engineGeneration == generation && self.inFlight != nil
-                && self.engine?.isRunning == true
-            guard case .rebuild(let charge) = self.keeper.windowClosed(
-                watching: watching, signalled: watching && self.heardSignal(), device: self.engineDevice,
-                roster: { Set(Self.inputDevices().map(\.id)) }) else { return }
-            self.logCharge(charge)
+            let watching = engineGeneration == generation && inFlight != nil
+                && engine?.isRunning == true
+            guard case let .rebuild(charge) = keeper.windowClosed(
+                watching: watching, signalled: watching && heardSignal(), device: engineDevice,
+                roster: { Set(Self.inputDevices().map(\.id)) },
+            ) else { return }
+            logCharge(charge)
             Log.info("draft", ["speech": "engine heard nothing", "buffers": self.deliveredCount(),
                                "seconds": window, "rebuilds": self.keeper.rebuilds])
-            self.rebuild(attempt: 1)
+            rebuild(attempt: 1)
         }
     }
 
@@ -914,14 +1011,16 @@ final class AudioInput: @unchecked Sendable {
         }
     }
 
-    // Stop the engine fully: a paused graph keeps the device it had.
+    /// Stop the engine fully: a paused graph keeps the device it had.
     func stop() {
         bumpTick()
         queue.async { self.stopNow() }
     }
 
     func stop(ticket: Int) {
-        if !supersededByNewer(ticket) { bumpTick() }
+        if !supersededByNewer(ticket) {
+            bumpTick()
+        }
         queue.async {
             guard self.runningTicket == ticket else { return }
             self.stopNow()
@@ -935,7 +1034,7 @@ final class AudioInput: @unchecked Sendable {
                                  device: engineDevice, roster: { Set(Self.inputDevices().map(\.id)) }))
         inFlight = nil
         #if DEBUG
-        stand?.stopped()
+            stand?.stopped()
         #endif
         guard let engine else { return }
         if tapInstalled {
@@ -968,13 +1067,13 @@ private actor AnalyzerBox {
 
     init(microphone: AudioInput, bridge: BridgeMic, held: HeldAudio, live: LiveEar? = nil) {
         self.microphone = microphone
-        self.micTicket = microphone.reserveTicket()
+        micTicket = microphone.reserveTicket()
         self.bridge = bridge
         self.held = held
-        self.liveEar = live
+        liveEar = live
     }
 
-    private static let liveFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+    private static let liveFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000,
                                                   channels: 1, interleaved: false)
 
     static func heard(_ text: AttributedString) -> Heard {
@@ -983,8 +1082,12 @@ private actor AnalyzerBox {
             let piece = String(text[run.range].characters)
             var start: Double?, end: Double?
             if let range = run.audioTimeRange {
-                if range.start.isNumeric { start = range.start.seconds }
-                if range.end.isNumeric { end = range.end.seconds }
+                if range.start.isNumeric {
+                    start = range.start.seconds
+                }
+                if range.end.isNumeric {
+                    end = range.end.seconds
+                }
             }
             words.append(Heard.Word(piece, start: start, end: end, confidence: run.transcriptionConfidence))
         }
@@ -1015,7 +1118,8 @@ private actor AnalyzerBox {
                 onLevel: @escaping (Float, Double) -> Void,
                 onAlive: @escaping () -> Void,
                 onVolatile: @escaping (String) -> Void,
-                onSettled: @escaping (Heard) -> Void) async {
+                onSettled: @escaping (Heard) -> Void) async
+    {
         let say: (SpeechState) -> Void = { state in
             Log.info("draft", ["speech": "\(state)"])
             Task { @MainActor in onState(state) }
@@ -1028,40 +1132,42 @@ private actor AnalyzerBox {
             Log.info("draft", ["speech": "live", "recognizer": "nemotron"])
         }
         if liveSession == nil {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
-            Log.info("draft", ["speech": "no supported locale"])
-            say(.unavailable); return
-        }
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [],
-                                            reportingOptions: [.volatileResults, .fastResults],
-                                            attributeOptions: [.audioTimeRange, .transcriptionConfidence])
-        self.transcriber = transcriber
-
-        let status = await AssetInventory.status(forModules: [transcriber])
-        Log.info("draft", ["speech": "assets", "status": "\(status)"])
-        if status == .unsupported { say(.unavailable); return }
-        if status != .installed {
-            say(.preparing(progress: 0))
-            do {
-                if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                    let progress = request.progress
-                    let ticker = Task {
-                        while !Task.isCancelled {
-                            do { try await Ambient.sleep(for: .milliseconds(500)) } catch { break }
-                            say(.preparing(progress: progress.fractionCompleted))
-                        }
-                    }
-                    defer { ticker.cancel() }
-                    try await request.downloadAndInstall()
-                    Log.info("draft", ["speech": "assets installed"])
-                } else {
-                    Log.info("draft", ["speech": "no installation request offered"])
-                }
-            } catch {
-                Log.info("draft", ["speech": "asset install failed", "error": "\(error)"])
-                say(.failed(SpeechState.modelNotInstalled)); return
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
+                Log.info("draft", ["speech": "no supported locale"])
+                say(.unavailable); return
             }
-        }
+            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [],
+                                                reportingOptions: [.volatileResults, .fastResults],
+                                                attributeOptions: [.audioTimeRange, .transcriptionConfidence])
+            self.transcriber = transcriber
+
+            let status = await AssetInventory.status(forModules: [transcriber])
+            Log.info("draft", ["speech": "assets", "status": "\(status)"])
+            if status == .unsupported {
+                say(.unavailable); return
+            }
+            if status != .installed {
+                say(.preparing(progress: 0))
+                do {
+                    if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                        let progress = request.progress
+                        let ticker = Task {
+                            while !Task.isCancelled {
+                                do { try await Ambient.sleep(for: .milliseconds(500)) } catch { break }
+                                say(.preparing(progress: progress.fractionCompleted))
+                            }
+                        }
+                        defer { ticker.cancel() }
+                        try await request.downloadAndInstall()
+                        Log.info("draft", ["speech": "assets installed"])
+                    } else {
+                        Log.info("draft", ["speech": "no installation request offered"])
+                    }
+                } catch {
+                    Log.info("draft", ["speech": "asset install failed", "error": "\(error)"])
+                    say(.failed(SpeechState.modelNotInstalled)); return
+                }
+            }
         }
 
         Log.info("draft", ["speech": "asking for the microphone",
@@ -1076,7 +1182,7 @@ private actor AnalyzerBox {
                              onLevel: onLevel, onAlive: onAlive, onVolatile: onVolatile, onSettled: onSettled)
             return
         }
-        guard let transcriber = self.transcriber else { return }
+        guard let transcriber else { return }
         let analyzer = SpeechAnalyzer(modules: [transcriber], options: Self.options)
         self.analyzer = analyzer
         var prepared: AVAudioFormat?
@@ -1110,7 +1216,8 @@ private actor AnalyzerBox {
         }
 
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(
-            bufferingPolicy: .bufferingNewest(AudioFeed.backlogLimit))
+            bufferingPolicy: .bufferingNewest(AudioFeed.backlogLimit),
+        )
         self.continuation = continuation
         guard let outFormat = format else { say(.failed("the recognizer has no audio format")); return }
         do {
@@ -1132,12 +1239,14 @@ private actor AnalyzerBox {
                             onLevel: @escaping (Float, Double) -> Void,
                             onAlive: @escaping () -> Void,
                             onVolatile: @escaping (String) -> Void,
-                            onSettled: @escaping (Heard) -> Void) async {
+                            onSettled: @escaping (Heard) -> Void) async
+    {
         guard let outFormat = Self.liveFormat else { say(.failed("the recognizer has no audio format")); return }
-        self.format = outFormat
+        format = outFormat
         let (stream, continuation) = AsyncStream<[Float]>.makeStream(
-            bufferingPolicy: .bufferingNewest(AudioFeed.backlogLimit))
-        self.liveContinuation = continuation
+            bufferingPolicy: .bufferingNewest(AudioFeed.backlogLimit),
+        )
+        liveContinuation = continuation
         results = Task {
             await live.hear(id, from: stream, onVolatile: onVolatile, onSettled: onSettled)
         }
@@ -1154,7 +1263,8 @@ private actor AnalyzerBox {
                                 stillWanted: @escaping @MainActor () -> Bool,
                                 say: @escaping (SpeechState) -> Void,
                                 onLevel: @escaping (Float, Double) -> Void,
-                                onAlive: @escaping () -> Void) async {
+                                onAlive: @escaping () -> Void) async
+    {
         let feed = AudioFeed(outFormat: outFormat, yield: yield, held: held,
                              onLevel: onLevel, onAlive: onAlive)
         self.feed = feed
@@ -1172,15 +1282,16 @@ private actor AnalyzerBox {
                 try await Self.startMicrophone(microphone, ticket: micTicket, device: wanted, within: remaining,
                                                stillWanted: stillWanted,
                                                lost: { [weak self] in Task { await self?.lost(gate: gate, say: say) } })
-                                               { buffer in gate.fromHeadset(buffer) }
+                { buffer in gate.fromHeadset(buffer) }
             },
             bridgeAgain: { gate.bridgeAgain() },
             stopped: { self.stopped },
             stopOwnBridge: { self.stopOwnBridge() },
-            say: say) {
+            say: say,
+        ) {
         case .ended: return
-        case .started(let landed): started = landed
-        case .unstarted(let refusedForWedge): wedged = refusedForWedge
+        case let .started(landed): started = landed
+        case let .unstarted(refusedForWedge): wedged = refusedForWedge
         }
         guard let started else {
             switch gate.standing {
@@ -1211,12 +1322,13 @@ private actor AnalyzerBox {
         guard let (builtIn, target) = BridgeMic.plan(
             disabled: ProcessInfo.processInfo.environment["LODESTAR_NO_BRIDGE"] != nil,
             builtIn: AudioInput.builtInInput, lidClosed: Lid.isClosed,
-            target: { AudioInput.plannedTarget(device: wanted) }, isBluetooth: AudioInput.isBluetooth)
+            target: { AudioInput.plannedTarget(device: wanted) }, isBluetooth: AudioInput.isBluetooth,
+        )
         else { return }
-        let bridge = self.bridge
+        let bridge = bridge
         let ticket = bridge.reserveTicket()
         bridgeTicket = ticket
-        let opened = (try? await SpeechStart.openBridge {
+        let opened = await (try? SpeechStart.openBridge {
             await withCheckedContinuation { continuation in
                 bridge.start(device: builtIn, ticket: ticket, sink: { gate.fromBridge($0) }) {
                     continuation.resume(returning: $0)
@@ -1249,14 +1361,17 @@ private actor AnalyzerBox {
     }
 
     private func stopOwnBridge() {
-        if let bridgeTicket { bridge.stop(ticket: bridgeTicket) }
+        if let bridgeTicket {
+            bridge.stop(ticket: bridgeTicket)
+        }
     }
 
     private static func startMicrophone(_ microphone: AudioInput, ticket: Int, device: String?, within seconds: TimeInterval,
                                         stillWanted: @escaping @MainActor () -> Bool,
                                         lost: @escaping () -> Void,
                                         sink: @escaping (AVAudioPCMBuffer) -> Void) async throws
-        -> (format: AVAudioFormat, name: String?) {
+        -> (format: AVAudioFormat, name: String?)
+    {
         // Bounded: a CoreAudio queue wedged by a device transition never runs the completion.
         let until = Moment.now.date.addingTimeInterval(seconds)
         return try await SpeechStart.startAudio(within: seconds) {
@@ -1299,7 +1414,9 @@ private actor AnalyzerBox {
     }
 
     private func noteResultsEnded(_ error: Error) {
-        if !stopped { Log.info("draft", ["speech": "results ended", "error": "\(error)"]) }
+        if !stopped {
+            Log.info("draft", ["speech": "results ended", "error": "\(error)"])
+        }
     }
 
     func stop() async {
@@ -1325,7 +1442,9 @@ private actor AnalyzerBox {
             } catch {
                 finished = false
             }
-            if !finished { await analyzer.cancelAndFinishNow() }
+            if !finished {
+                await analyzer.cancelAndFinishNow()
+            }
         }
         if let results {
             await Log.attempt("draft", ["speech": "the results loop did not end within the bound, and is left to end"]) {
@@ -1350,6 +1469,7 @@ final class BridgeMic: @unchecked Sendable {
         let resume: () -> Void
         let stop: () -> Void
     }
+
     typealias Opener = (_ device: AudioDeviceID, _ queue: DispatchQueue,
                         _ sink: @escaping (AVAudioPCMBuffer) -> Void) -> Opened?
     private let opener: Opener
@@ -1361,11 +1481,13 @@ final class BridgeMic: @unchecked Sendable {
 
     static func plan(disabled: Bool, builtIn: () -> AudioDeviceID?, lidClosed: () -> Bool?,
                      target: () -> AudioDeviceID?, isBluetooth: (AudioDeviceID) -> Bool)
-        -> (bridge: AudioDeviceID, target: AudioDeviceID)? {
+        -> (bridge: AudioDeviceID, target: AudioDeviceID)?
+    {
         guard !disabled, let builtIn = builtIn(), lidClosed() == false,
               let target = target(), target != builtIn, isBluetooth(target) else { return nil }
         return (builtIn, target)
     }
+
     private var openTicket: Int?
     private let ticketLock = NSLock()
     private var nextTicket = 0
@@ -1376,12 +1498,14 @@ final class BridgeMic: @unchecked Sendable {
             return nextTicket
         }
     }
-    private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000,
+
+    private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000,
                                               channels: 1, interleaved: false)!
     private static let framesPerBuffer: UInt32 = 1024
 
     func start(device: AudioDeviceID, ticket: Int, sink: @escaping (AVAudioPCMBuffer) -> Void,
-               completion: @escaping (Bool) -> Void) {
+               completion: @escaping (Bool) -> Void)
+    {
         queue.async {
             self.stopNow()
             guard let opened = self.opener(device, self.queue, sink) else { completion(false); return }
@@ -1392,14 +1516,16 @@ final class BridgeMic: @unchecked Sendable {
     }
 
     static func audioQueue(device: AudioDeviceID, queue: DispatchQueue,
-                           sink: @escaping (AVAudioPCMBuffer) -> Void) -> Opened? {
+                           sink: @escaping (AVAudioPCMBuffer) -> Void) -> Opened?
+    {
         guard var uid = Self.uid(of: device) else { return nil }
         var description = Self.format.streamDescription.pointee
         var made: AudioQueueRef?
         let status = AudioQueueNewInputWithDispatchQueue(&made, &description, 0, queue) { aq, raw, _, _, _ in
             let frames = raw.pointee.mAudioDataByteSize / UInt32(MemoryLayout<Float>.size)
             if frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: frames),
-               let channel = buffer.floatChannelData?[0] {
+               let channel = buffer.floatChannelData?[0]
+            {
                 buffer.frameLength = frames
                 channel.update(from: raw.pointee.mAudioData.assumingMemoryBound(to: Float.self), count: Int(frames))
                 sink(buffer)
@@ -1408,13 +1534,16 @@ final class BridgeMic: @unchecked Sendable {
         }
         guard status == noErr, let aq = made else { return nil }
         guard AudioQueueSetProperty(aq, kAudioQueueProperty_CurrentDevice, &uid,
-                                    UInt32(MemoryLayout<CFString>.size)) == noErr else {
+                                    UInt32(MemoryLayout<CFString>.size)) == noErr
+        else {
             AudioQueueDispose(aq, true); return nil
         }
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             var buffer: AudioQueueBufferRef?
             AudioQueueAllocateBuffer(aq, Self.framesPerBuffer * UInt32(MemoryLayout<Float>.size), &buffer)
-            if let buffer { AudioQueueEnqueueBuffer(aq, buffer, 0, nil) }
+            if let buffer {
+                AudioQueueEnqueueBuffer(aq, buffer, 0, nil)
+            }
         }
         guard AudioQueueStart(aq, nil) == noErr else {
             AudioQueueDispose(aq, true); return nil
@@ -1423,14 +1552,24 @@ final class BridgeMic: @unchecked Sendable {
             AudioQueueStop(aq, true)
             let address = UInt(bitPattern: aq)
             after(.seconds(AudioInput.retirement), on: queue) {
-                if let aq = AudioQueueRef(bitPattern: address) { AudioQueueDispose(aq, true) }
+                if let aq = AudioQueueRef(bitPattern: address) {
+                    AudioQueueDispose(aq, true)
+                }
             }
         })
     }
 
-    func pause() { queue.async { self.opened?.pause() } }
-    func resume() { queue.async { self.opened?.resume() } }
-    func stop() { queue.async { self.stopNow() } }
+    func pause() {
+        queue.async { self.opened?.pause() }
+    }
+
+    func resume() {
+        queue.async { self.opened?.resume() }
+    }
+
+    func stop() {
+        queue.async { self.stopNow() }
+    }
 
     func stop(ticket: Int) {
         queue.async {
@@ -1447,7 +1586,9 @@ final class BridgeMic: @unchecked Sendable {
     }
 
     #if DEBUG
-    func drain() { queue.sync {} }
+        func drain() {
+            queue.sync {}
+        }
     #endif
 
     private static func uid(of device: AudioDeviceID) -> CFString? {
@@ -1474,9 +1615,12 @@ final class Handover: @unchecked Sendable {
         get { lock.withLock { handoverCallback } }
         set { lock.withLock { handoverCallback = newValue } }
     }
+
     private var handoverCallback: ((Int) -> Void)?
 
-    init(push: @escaping (AVAudioPCMBuffer) -> Void) { self.push = push }
+    init(push: @escaping (AVAudioPCMBuffer) -> Void) {
+        self.push = push
+    }
 
     func openBridge() {
         lock.withLock {
@@ -1502,8 +1646,12 @@ final class Handover: @unchecked Sendable {
 
     var standing: Standing {
         lock.withLock {
-            if headsetLive { return .headset }
-            if bridgeOpen, !handedOver { return .bridge }
+            if headsetLive {
+                return .headset
+            }
+            if bridgeOpen, !handedOver {
+                return .bridge
+            }
             return .nothing
         }
     }
@@ -1526,9 +1674,13 @@ final class Handover: @unchecked Sendable {
             }
             bridging = false
         }
-        if headsetLive { push(buffer) }
+        if headsetLive {
+            push(buffer)
+        }
         lock.unlock()
-        if let handedAfter { onHandover?(handedAfter) }
+        if let handedAfter {
+            onHandover?(handedAfter)
+        }
     }
 }
 
@@ -1548,17 +1700,27 @@ private final class AudioFeed: @unchecked Sendable {
         var peak: Float = 0
         var dropped = 0
     }
+
     private let flow = Mutex(Flow())
-    var buffers: Int { flow.withLock { $0.buffers } }
-    var peak: Float { flow.withLock { $0.peak } }
-    var dropped: Int { flow.withLock { $0.dropped } }
+    var buffers: Int {
+        flow.withLock { $0.buffers }
+    }
+
+    var peak: Float {
+        flow.withLock { $0.peak }
+    }
+
+    var dropped: Int {
+        flow.withLock { $0.dropped }
+    }
 
     static let backlogLimit = 4096
 
     private let held: HeldAudio
 
     init(outFormat: AVAudioFormat, yield: @escaping (AVAudioPCMBuffer) -> Bool, held: HeldAudio,
-         onLevel: @escaping (Float, Double) -> Void, onAlive: @escaping () -> Void) {
+         onLevel: @escaping (Float, Double) -> Void, onAlive: @escaping () -> Void)
+    {
         self.outFormat = outFormat
         self.yield = yield
         self.held = held
@@ -1580,7 +1742,9 @@ private final class AudioFeed: @unchecked Sendable {
         var consumed = false
         var error: NSError?
         converter.convert(to: out, error: &error) { _, status in
-            if consumed { status.pointee = .noDataNow; return nil }
+            if consumed {
+                status.pointee = .noDataNow; return nil
+            }
             consumed = true
             status.pointee = .haveData
             return buffer
@@ -1604,7 +1768,7 @@ private final class AudioFeed: @unchecked Sendable {
         if let floats = buffer.floatChannelData {
             held.append(UnsafeBufferPointer(start: floats[0], count: count), rate: outFormat.sampleRate)
         } else if let ints = buffer.int16ChannelData {
-            held.append(UnsafeBufferPointer(start: ints[0], count: count).map { Float($0) / 32_768 },
+            held.append(UnsafeBufferPointer(start: ints[0], count: count).map { Float($0) / 32768 },
                         rate: outFormat.sampleRate)
         }
     }
@@ -1615,7 +1779,9 @@ private final class AudioFeed: @unchecked Sendable {
               buffer.frameLength > 0 else { return }
         let samples = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
         var sum: Float = 0
-        for sample in samples { sum += sample * sample }
+        for sample in samples {
+            sum += sample * sample
+        }
         let rms = (sum / Float(samples.count)).squareRoot()
         if !alive, rms > 1e-5 {
             alive = true
@@ -1632,7 +1798,9 @@ private final class AudioFeed: @unchecked Sendable {
 
 extension AsyncStream.Continuation.YieldResult {
     var isDropped: Bool {
-        if case .dropped = self { return true }
+        if case .dropped = self {
+            return true
+        }
         return false
     }
 }

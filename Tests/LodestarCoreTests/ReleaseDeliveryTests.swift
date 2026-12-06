@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class ReleaseDeliveryTests: XCTestCase {
     private var folder: URL!
@@ -44,7 +44,9 @@ final class ReleaseDeliveryTests: XCTestCase {
         XCTAssertEqual(delivered.value, true)
         XCTAssertNil(presented.value, "the words are on their way to the main thread, not yet said")
         let landed = Date(timeIntervalSinceNow: 2)
-        while presented.value == nil, Date() < landed { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        while presented.value == nil, Date() < landed {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
         XCTAssertEqual(presented.value, "0.54.25")
     }
 
@@ -78,7 +80,8 @@ final class ReleaseLockWaitTests: XCTestCase {
         let result = Result<ReleaseRecords.BootResult?>()
         Task.detached {
             let held = try await ReleaseRecords.Store.open(
-                at: path, journalOptions: Journal.Options(crossProcessLock: true))
+                at: path, journalOptions: Journal.Options(crossProcessLock: true),
+            )
             opened.signal()
             try await Task.sleep(for: .seconds(3))
             try await held.close()

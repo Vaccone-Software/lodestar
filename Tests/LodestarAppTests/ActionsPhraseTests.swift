@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class StandInActionsWorld {
     let display = Displays.DisplayInfo(id: 5_050_505, bounds: Stage.screen)
@@ -18,7 +18,7 @@ final class StandInActionsWorld {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-standin-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let display = self.display
+        let display = display
         let oracle = DisplayOracle(ordered: { [display] }, visibleFrame: { _ in display.bounds },
                                    displayContaining: { _ in display }, uuid: { _ in "standin-display" })
         model = WindowModel(watchesApps: false)
@@ -45,19 +45,32 @@ final class StandInActionsWorld {
             id: id, element: AXUIElementCreateApplication(pid), pid: pid,
             appName: name, bundleID: nil, title: name,
             frame: CGRect(x: display.bounds.minX + 40, y: display.bounds.minY + 40, width: 600, height: 400),
-            isMinimized: false, isAlive: true, lastFocused: nil, deadAt: nil)
+            isMinimized: false, isAlive: true, lastFocused: nil, deadAt: nil,
+        )
     }
 
-    var members: [CGWindowID] { layout.members(on: display.id) }
+    var members: [CGWindowID] {
+        layout.members(on: display.id)
+    }
 
-    func close() { try? FileManager.default.removeItem(at: directory) }
+    func close() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 }
 
 final class ActionsPhraseTests: XCTestCase {
     private var world: StandInActionsWorld!
-    private var actions: Actions { world.actions }
-    private var ids: [CGWindowID] { world.ids }
-    private var members: [CGWindowID] { world.members }
+    private var actions: Actions {
+        world.actions
+    }
+
+    private var ids: [CGWindowID] {
+        world.ids
+    }
+
+    private var members: [CGWindowID] {
+        world.members
+    }
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -105,7 +118,13 @@ final class ActionsPhraseTests: XCTestCase {
 }
 
 final class RecordingMover: WindowMoving, @unchecked Sendable {
-    func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool { true }
-    func setPosition(_ window: WindowModel.Window, _ point: CGPoint) -> Bool { true }
-    func raise(_ window: WindowModel.Window) {}
+    func setFrame(_: WindowModel.Window, _: CGRect) -> Bool {
+        true
+    }
+
+    func setPosition(_: WindowModel.Window, _: CGPoint) -> Bool {
+        true
+    }
+
+    func raise(_: WindowModel.Window) {}
 }

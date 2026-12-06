@@ -1,14 +1,14 @@
+@testable import lodestar
 import Stoic
 import XCTest
-@testable import lodestar
 
 final class MeetingAccessTests: XCTestCase {
     private typealias Access = MeetingAccess
 
     private func step(_ state: Access.State, _ event: Access.Event) -> (next: Access.State, effects: [Access.Effect]) {
         switch Access.transition(from: state, on: event) {
-        case .to(let next, let effects): return (next, effects)
-        case .stay(let effects): return (state, effects)
+        case let .to(next, effects): return (next, effects)
+        case let .stay(effects): return (state, effects)
         case .refuse, .ignore, .invalid:
             XCTFail("\(state) refused \(event)")
             return (state, [])
@@ -59,8 +59,12 @@ final class MeetingAccessTests: XCTestCase {
                 let (next, effects) = step(state, event)
                 var running = running
                 for effect in effects {
-                    if effect == .start { running = true }
-                    if effect == .stop { running = false }
+                    if effect == .start {
+                        running = true
+                    }
+                    if effect == .stop {
+                        running = false
+                    }
                 }
                 switch event {
                 case .granted: XCTAssertTrue(running, "\(seen + [event])")
@@ -99,7 +103,7 @@ final class MeetingAccessTests: XCTestCase {
         XCTAssertEqual(graph.timedCycles, [])
     }
 
-    func testNoWalkRunsMeetingsWithoutAccessOrRepeatsTheCardOrTheDenial() {
+    func testNoWalkRunsMeetingsWithoutAccessOrRepeatsTheCardOrTheDenial() throws {
         for seed: UInt64 in [1, 2, 3, 4] {
             var random = RandomSource.seeded(seed).generator()
             var state = Access.State()
@@ -107,11 +111,15 @@ final class MeetingAccessTests: XCTestCase {
             var primesSinceOn = 0
             var tellsSinceGrant = 0
             var seen: [Access.Event] = []
-            for _ in 0..<3_000 {
-                let event = Access.Event.allCases.randomElement(using: &random)!
+            for _ in 0 ..< 3000 {
+                let event = try XCTUnwrap(Access.Event.allCases.randomElement(using: &random))
                 seen.append(event)
-                if event == .switchedOff { primesSinceOn = 0 }
-                if event == .granted { tellsSinceGrant = 0 }
+                if event == .switchedOff {
+                    primesSinceOn = 0
+                }
+                if event == .granted {
+                    tellsSinceGrant = 0
+                }
                 let (next, effects) = step(state, event)
                 for effect in effects {
                     switch effect {
@@ -130,9 +138,15 @@ final class MeetingAccessTests: XCTestCase {
                 case .off where running, .refused where running: wrong = "running"
                 default: break
                 }
-                if primesSinceOn > 1 { wrong = "the card again" }
-                if tellsSinceGrant > 1 { wrong = "the denial again" }
-                if let wrong { return XCTFail("seed \(seed): \(wrong) after \(tail)") }
+                if primesSinceOn > 1 {
+                    wrong = "the card again"
+                }
+                if tellsSinceGrant > 1 {
+                    wrong = "the denial again"
+                }
+                if let wrong {
+                    return XCTFail("seed \(seed): \(wrong) after \(tail)")
+                }
             }
         }
     }

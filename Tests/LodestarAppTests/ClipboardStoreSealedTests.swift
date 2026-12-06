@@ -1,12 +1,15 @@
 import AppKit
-import StoicSealed
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import StoicSealed
+import XCTest
 
 final class ClipboardStoreSealedTests: XCTestCase {
     private var directory: URL!
-    private var root: URL { directory.appendingPathComponent("clipboard", isDirectory: true) }
+    private var root: URL {
+        directory.appendingPathComponent("clipboard", isDirectory: true)
+    }
+
     private var custody: InMemoryKeyCustody!
     private var vault: Vault!
     private var savedDeletionDelay: TimeInterval = 0
@@ -30,7 +33,9 @@ final class ClipboardStoreSealedTests: XCTestCase {
 
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -46,7 +51,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
 
     private func older(_ count: Int) throws -> [Clipboard.Clip] {
         var clips: [Clipboard.Clip] = []
-        for n in 0..<count {
+        for n in 0 ..< count {
             let text = "\(ClipboardSynth.marker) old \(n)"
             let clip = Clipboard.Clip(id: "old\(n)", kind: .text, created: Date(timeIntervalSince1970: 1_700_000_000 - Double(n)),
                                       sourceBundleID: nil, sourceAppName: nil, preview: text, bytes: text.utf8.count)
@@ -144,7 +149,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
         let first = SealedFixture.clipboardStore(root)
         copy(first, "x")
         first.close()
-        let refusing = InMemoryKeyCustody(["lodestar.ring.clipboard": try XCTUnwrap(custody.contents(of: "lodestar.ring.clipboard"))])
+        let refusing = try InMemoryKeyCustody(["lodestar.ring.clipboard": XCTUnwrap(custody.contents(of: "lodestar.ring.clipboard"))])
         refusing.failNext(with: .unavailable(.accessDenied), on: .load)
         let store = ClipboardStore(root: root, vault: SealedFixture.vault(root, custody: refusing))
         store.waitUntilOpen()
@@ -208,9 +213,9 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(SealedFixture.clipboardStore(root).clips.map(\.id), [keep])
     }
 
-    func testATrimAndAnEditAreFoldedToo() throws {
+    func testATrimAndAnEditAreFoldedToo() {
         let store = SealedFixture.clipboardStore(root)
-        let ids = (0..<6).map { copy(store, "clip \($0)") }
+        let ids = (0 ..< 6).map { copy(store, "clip \($0)") }
         store.flushIO()
         store.trim(maxBytes: Int.max, maxItems: 3)
         wait("trimmed and folded") { store.compactions >= 1 }
@@ -223,14 +228,16 @@ final class ClipboardStoreSealedTests: XCTestCase {
         store.close()
     }
 
-    func testAGrownLogIsFoldedAtIdle() throws {
+    func testAGrownLogIsFoldedAtIdle() {
         let store = SealedFixture.clipboardStore(root)
         let id = copy(store, "pinned and renamed")
-        for n in 0..<600 { store.name(id, "name \(n)") }
+        for n in 0 ..< 600 {
+            store.name(id, "name \(n)")
+        }
         store.saveNow()
         wait("folded because the log grew") { store.compactions >= 1 }
         let log = (try? FileManager.default.attributesOfItem(atPath: SealedFixture.v2(root).appendingPathComponent("index.sj").path)[.size] as? Int) ?? -1
-        XCTAssertLessThan(log, 4_096, "the log is short again")
+        XCTAssertLessThan(log, 4096, "the log is short again")
         store.close()
         XCTAssertEqual(SealedFixture.clipboardStore(root).clips.first?.keptName, "name 599")
     }
@@ -250,7 +257,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
         try before.write(to: scratch.appendingPathComponent("index.sj"))
         let replay = try SealedJournal.readOnlyReplay(at: scratch.appendingPathComponent("index.sj").path,
                                                       context: ClipboardSealed.indexContext,
-                                                      keyring: try XCTUnwrap(vault.ring(.clipboard).held), options: ClipboardSealed.journalOptions)
+                                                      keyring: XCTUnwrap(vault.ring(.clipboard).held), options: ClipboardSealed.journalOptions)
         XCTAssertEqual(replay.records.count, 0)
         store.close()
     }
@@ -277,7 +284,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
         try before.write(to: scratch.appendingPathComponent("index.sj"))
         let replay = try SealedJournal.readOnlyReplay(at: scratch.appendingPathComponent("index.sj").path,
                                                       context: ClipboardSealed.indexContext,
-                                                      keyring: try XCTUnwrap(vault.ring(.clipboard).held), options: ClipboardSealed.journalOptions)
+                                                      keyring: XCTUnwrap(vault.ring(.clipboard).held), options: ClipboardSealed.journalOptions)
         XCTAssertEqual(replay.records.count, 0, "the doomed clip's key is gone")
         next.close()
     }
@@ -312,7 +319,7 @@ final class ClipboardStoreSealedTests: XCTestCase {
         XCTAssertEqual(items.count, 2)
         XCTAssertEqual(items.map { String(decoding: $0.plain ?? Data(), as: UTF8.self) }, ["a", "b"])
         XCTAssertEqual(items[1].natives.first?.type, "public.file-url")
-        XCTAssertEqual(store.itemData(try XCTUnwrap(store.clips.first { $0.id == "img" })).first?.natives.first?.data, png)
+        XCTAssertEqual(try store.itemData(XCTUnwrap(store.clips.first { $0.id == "img" })).first?.natives.first?.data, png)
         store.close()
     }
 }

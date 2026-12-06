@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class DraftLandingScenarioTests: XCTestCase {
     func testReturnLandsAfterEveryFinalTheStopDrains() {
@@ -218,7 +218,7 @@ final class DraftBlindPasteTests: XCTestCase {
 
     override func setUp() {
         heard = []
-        setOverride(\Sounds.Type.play, to: { [unowned self] cue in self.heard.append(cue) })
+        setOverride(\Sounds.Type.play, to: { [unowned self] cue in heard.append(cue) })
     }
 
     private func landed(_ stage: Stage) {
@@ -342,8 +342,8 @@ final class DraftBlindPasteTests: XCTestCase {
             }
             return bundle
         }
-        XCTAssertTrue(DraftController.hostsWebEngine(try app("Slack", "Frameworks/Electron Framework.framework")))
-        XCTAssertTrue(DraftController.hostsWebEngine(try app("Mullvad Browser", "MacOS/XUL")))
-        XCTAssertFalse(DraftController.hostsWebEngine(try app("Finder", nil)))
+        XCTAssertTrue(try DraftController.hostsWebEngine(app("Slack", "Frameworks/Electron Framework.framework")))
+        XCTAssertTrue(try DraftController.hostsWebEngine(app("Mullvad Browser", "MacOS/XUL")))
+        XCTAssertFalse(try DraftController.hostsWebEngine(app("Finder", nil)))
     }
 }

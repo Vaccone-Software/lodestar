@@ -1,14 +1,16 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class VirtualClock {
     private(set) var now: Date
     private var queue: [(at: Date, seq: Int, work: DispatchWorkItem)] = []
     private var seq = 0
 
-    init(start: Date = Date()) { now = start }
+    init(start: Date = Date()) {
+        now = start
+    }
 
     var clock: Clock {
         let start = now
@@ -44,31 +46,63 @@ final class FakeActions: EngineActions {
     var focused: (pid: pid_t, name: String)? = (pid: 1, name: "Ghostty")
     var coachBoundary: ((String?) -> Void)?
 
-    func focusedAppInfo() -> (pid: pid_t, name: String)? { focused }
+    func focusedAppInfo() -> (pid: pid_t, name: String)? {
+        focused
+    }
+
     private(set) var phrases: [LodePhase.Phrase?] = []
-    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
-                phrase: LodePhase.Phrase?) {
+    func summon(_ target: GraphTarget, beside: Bool, via _: Observations.Route,
+                phrase: LodePhase.Phrase?)
+    {
         summoned.append((target: target, beside: beside))
         phrases.append(phrase)
         coachBoundary?(target.label.lowercased())
     }
-    func maximizeFocused(beside: Bool) { maximized += 1 }
+
+    func maximizeFocused(beside _: Bool) {
+        maximized += 1
+    }
+
     func flipOrientation() {}
     func undoLayout() {}
     func redoLayout() {}
-    func indexJump(_ digit: Int) { indexJumps.append(digit) }
-    func reorderFocused(toDigit digit: Int) {}
-    func moveFocusedDisplay(direction: Int, beside: Bool) {}
+    func indexJump(_ digit: Int) {
+        indexJumps.append(digit)
+    }
+
+    func reorderFocused(toDigit _: Int) {}
+    func moveFocusedDisplay(direction _: Int, beside _: Bool) {}
     func graphGuideRows(_ node: GraphNode) -> [GuideRow] {
         node.children.keys.sorted().map { GuideRow(key: $0.uppercased(), label: $0) }
     }
-    func graphCheatRows(_ node: GraphNode, prefix: [String]) -> [GuideRow] { [] }
-    func breathGuide(prefix: String) -> [GuideRow] { [] }
-    func indexBadgeItems() -> [(index: Int, frame: CGRect)] { [] }
-    func breathChain(_ letters: [String]) -> ChainStep { .failed(flash: "✕ no breaths on this stage") }
-    func bindBreath(_ letters: [String]) -> ChainStep { .failed(flash: "✕ no breaths on this stage") }
-    func deleteBreathStep(_ letters: [String]) -> ChainStep { .failed(flash: "✕ no breaths on this stage") }
-    func updateLatestBreath() -> ChainStep { .failed(flash: "✕ no breaths on this stage") }
+
+    func graphCheatRows(_: GraphNode, prefix _: [String]) -> [GuideRow] {
+        []
+    }
+
+    func breathGuide(prefix _: String) -> [GuideRow] {
+        []
+    }
+
+    func indexBadgeItems() -> [(index: Int, frame: CGRect)] {
+        []
+    }
+
+    func breathChain(_: [String]) -> ChainStep {
+        .failed(flash: "✕ no breaths on this stage")
+    }
+
+    func bindBreath(_: [String]) -> ChainStep {
+        .failed(flash: "✕ no breaths on this stage")
+    }
+
+    func deleteBreathStep(_: [String]) -> ChainStep {
+        .failed(flash: "✕ no breaths on this stage")
+    }
+
+    func updateLatestBreath() -> ChainStep {
+        .failed(flash: "✕ no breaths on this stage")
+    }
 }
 
 final class FakeSpeech: SpeechSession {
@@ -77,7 +111,10 @@ final class FakeSpeech: SpeechSession {
     private(set) var pauses = 0
     private(set) var resumes = 0
     private(set) var stops = 0
-    var openSessions: Int { listens - stops }
+    var openSessions: Int {
+        listens - stops
+    }
+
     private var onState: ((SpeechState) -> Void)?
     private var onLevel: ((Float, Double) -> Void)?
     private var onAlive: (() -> Void)?
@@ -92,25 +129,47 @@ final class FakeSpeech: SpeechSession {
     private var stoppingSettled: ((Heard) -> Void)?
     private var ghost: String?
 
-    func warm(input: String?) {}
+    func warm(input _: String?) {}
     let held = HeldAudio()
     private(set) var lastInput: String?
     func listen(input: String?, onState: @escaping (SpeechState) -> Void,
                 onLevel: @escaping (Float, Double) -> Void, onAlive: @escaping () -> Void,
-                onVolatile: @escaping (String) -> Void, onSettled: @escaping (Heard) -> Void) {
+                onVolatile: @escaping (String) -> Void, onSettled: @escaping (Heard) -> Void)
+    {
         listens += 1
         lastInput = input
         previousSettled = self.onSettled
         self.onState = onState; self.onLevel = onLevel; self.onAlive = onAlive
         self.onVolatile = onVolatile; self.onSettled = onSettled
-        if !slowToListen { onState(.listening(input: "Stage Microphone")) }
+        if !slowToListen {
+            onState(.listening(input: "Stage Microphone"))
+        }
     }
-    func ready() { onState?(.listening(input: "Stage Microphone")) }
-    func fail(_ why: String = "the microphone could not start") { onState?(.failed(why)) }
-    func wedge() { onState?(.wedged) }
-    func deny() { onState?(.denied) }
-    func pause() { pauses += 1 }
-    func resume() { resumes += 1 }
+
+    func ready() {
+        onState?(.listening(input: "Stage Microphone"))
+    }
+
+    func fail(_ why: String = "the microphone could not start") {
+        onState?(.failed(why))
+    }
+
+    func wedge() {
+        onState?(.wedged)
+    }
+
+    func deny() {
+        onState?(.denied)
+    }
+
+    func pause() {
+        pauses += 1
+    }
+
+    func resume() {
+        resumes += 1
+    }
+
     func stop(completion: @escaping () -> Void) {
         stops += 1
         if slowToStop {
@@ -118,43 +177,78 @@ final class FakeSpeech: SpeechSession {
             stoppingSettled = onSettled
             return
         }
-        if settlesOnStop, let ghost { onSettled?(Heard(ghost)) }
+        if settlesOnStop, let ghost {
+            onSettled?(Heard(ghost))
+        }
         ghost = nil
         drain(to: onSettled)
         completion()
     }
+
     private func drain(to deliver: ((Heard) -> Void)?) {
         let owed = finalsOnStop
         finalsOnStop = []
-        for heard in owed { deliver?(heard) }
+        for heard in owed {
+            deliver?(heard)
+        }
     }
+
     func finish() {
         let deliver = stoppingSettled ?? onSettled
         stoppingSettled = nil
-        if settlesOnStop, let ghost { deliver?(Heard(ghost)) }
+        if settlesOnStop, let ghost {
+            deliver?(Heard(ghost))
+        }
         ghost = nil
         drain(to: deliver)
         pendingStop?()
         pendingStop = nil
     }
-    func feed(file: URL) -> Bool { false }
+
+    func feed(file _: URL) -> Bool {
+        false
+    }
+
     func level(_ value: Float, db: Double? = nil) {
         onLevel?(value, db ?? Double(value) * 45 - 55)
     }
-    func alive() { onAlive?() }
-    func settleFromPreviousSession(_ text: String) { previousSettled?(Heard(text)) }
-    func hear(_ text: String) { ghost = text; onVolatile?(text) }
-    func settle(_ text: String) { ghost = nil; onSettled?(Heard(text)) }
-    func settle(_ heard: Heard) { ghost = nil; onSettled?(heard) }
+
+    func alive() {
+        onAlive?()
+    }
+
+    func settleFromPreviousSession(_ text: String) {
+        previousSettled?(Heard(text))
+    }
+
+    func hear(_ text: String) {
+        ghost = text; onVolatile?(text)
+    }
+
+    func settle(_ text: String) {
+        ghost = nil; onSettled?(Heard(text))
+    }
+
+    func settle(_ heard: Heard) {
+        ghost = nil; onSettled?(heard)
+    }
 }
 
 final class FakeBar: SearcherSurface, WebBarSurface {
     private(set) var isVisible = false
     var config = Config()
     private(set) var shows = 0
-    func show() { isVisible = true; shows += 1 }
-    func hide() { isVisible = false }
-    func showWindowChooser(pid: pid_t, appName: String) { isVisible = true; shows += 1 }
+    func show() {
+        isVisible = true; shows += 1
+    }
+
+    func hide() {
+        isVisible = false
+    }
+
+    func showWindowChooser(pid _: pid_t, appName _: String) {
+        isVisible = true; shows += 1
+    }
 }
 
 final class Stage {
@@ -194,14 +288,16 @@ final class Stage {
     var audibleTabs = 0
     private(set) var playPausePresses = 0
     lazy var onPlayPause: () -> Void = { [unowned self] in
-        self.audibleTabs += self.audibleTabs > 0 ? -1 : 1
+        audibleTabs += audibleTabs > 0 ? -1 : 1
     }
-    private var outputRate: Double = 44_100
+
+    private var outputRate: Double = 44100
     private var rateWatcher: ((Double) -> Void)?
     func setOutputRate(_ rate: Double) {
         outputRate = rate
         rateWatcher?(rate)
     }
+
     let observations: ObservationStore
     let scroller: ScrollController
     var clicks: [[SyntheticPointer.Step]] = []
@@ -229,11 +325,14 @@ final class Stage {
         kind: .bind, target: "notes", detail: "bind Notes at lode N",
         secondsPerWeek: 40, probability: 0.9,
         evidence: ["reached 30 times through the launcher"],
-        edit: .bindTarget(chain: ["n"], target: "Notes"))
+        edit: .bindTarget(chain: ["n"], target: "Notes"),
+    )
 
     init(voices: [Voice] = []) {
         _ = NSApplication.shared
-        if Self.live == nil { Self.before = (ActivePolicy.frameOverride, NSApplication.shared.appearance) }
+        if Self.live == nil {
+            Self.before = (ActivePolicy.frameOverride, NSApplication.shared.appearance)
+        }
         // A runner's virtual display is narrower than a desk's; this off-screen frame also keeps panels off the person's screen.
         ActivePolicy.frameOverride = Self.screen
         DisplayScale.pin()
@@ -243,7 +342,7 @@ final class Stage {
             .appendingPathComponent("lodestar-stage-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         observations = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+                                        log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         health = HealthMonitor(directory: directory, vault: SealedFixture.vault(directory))
 
         var config = Config()
@@ -255,7 +354,8 @@ final class Stage {
         model.frontmostApp = { nil }
         SystemEvents.pasteboard.clearContents()
         let clipboard = ClipboardController(
-            store: SealedFixture.clipboardStore(directory.appendingPathComponent("clipboard")))
+            store: SealedFixture.clipboardStore(directory.appendingPathComponent("clipboard")),
+        )
         clipboard.frontmost = { (nil, nil) }
         // A locked screen turns on Secure Keyboard Entry (loginwindow holds it), so every paste would read as secure.
         clipboard.secureInput = { false }
@@ -286,81 +386,85 @@ final class Stage {
         coach.cameraRunning = { false }
         coach.present = { _ in true }
         coach.applyEdit = { [unowned self] edit in
-            self.edits.append(edit)
+            edits.append(edit)
             return nil
         }
-        actions.coachBoundary = { [unowned self] app in self.coach.noteBoundary(app: app) }
+        actions.coachBoundary = { [unowned self] app in coach.noteBoundary(app: app) }
         engine.onHumanKey = { [unowned self] backspace, autorepeat, at in
-            if let flushed = self.pulse.key(at: self.clock.now, backspace: backspace,
-                                            autorepeat: autorepeat) {
-                self.pulses.append(flushed)
+            if let flushed = pulse.key(at: clock.now, backspace: backspace,
+                                       autorepeat: autorepeat)
+            {
+                pulses.append(flushed)
             }
-            self.health.noteKey(backspace: backspace, autorepeat: autorepeat, at: at)
+            health.noteKey(backspace: backspace, autorepeat: autorepeat, at: at)
         }
         engine.onHumanPress = { [unowned self] press in
-            self.presses.append(press)
-            self.health.notePress(press)
+            presses.append(press)
+            health.notePress(press)
         }
         engine.onHumanKeyHold = { [unowned self] seconds in
-            self.holds.append(seconds)
-            if let flushed = self.pulse.hold(seconds, at: self.clock.now) {
-                self.pulses.append(flushed)
+            holds.append(seconds)
+            if let flushed = pulse.hold(seconds, at: clock.now) {
+                pulses.append(flushed)
             }
-            self.health.noteHold(seconds)
+            health.noteHold(seconds)
         }
-        engine.onStampJitter = { [unowned self] seconds in self.health.noteJitter(seconds) }
-        engine.onTapReset = { [unowned self] in self.health.noteTapReset() }
+        engine.onStampJitter = { [unowned self] seconds in health.noteJitter(seconds) }
+        engine.onTapReset = { [unowned self] in health.noteTapReset() }
         health.observations = observations
         health.listensToTheMouse = false
         health.context = { HealthMonitor.WindowContext(app: "Stage", dictation: false) }
         health.setEnabled(true)
-        scroller.sink = { [unowned self] dx, dy in self.wheel.append((dx, dy)) }
-        Pointer.post = { [unowned self] steps in self.clicks.append(steps) }
+        scroller.sink = { [unowned self] dx, dy in wheel.append((dx, dy)) }
+        Pointer.post = { [unowned self] steps in clicks.append(steps) }
         Self.live = ObjectIdentifier(self)
-        clipboard.postPaste = { [unowned self] in self.stripPastes += 1 }
-        clipboard.flash = { [unowned self] text in self.hud.flash(text) }
+        clipboard.postPaste = { [unowned self] in stripPastes += 1 }
+        clipboard.flash = { [unowned self] text in hud.flash(text) }
         draft.observations = observations
-        draft.flash = { [unowned self] text in self.hud.flash(text) }
+        draft.flash = { [unowned self] text in hud.flash(text) }
         draft.frontmost = { [unowned self] in
-            self.actions.focused.map { DraftController.Destination(pid: $0.pid, name: $0.name, bundleID: nil) }
+            actions.focused.map { DraftController.Destination(pid: $0.pid, name: $0.name, bundleID: nil) }
         }
-        draft.writePasteboard = { [unowned self] text in self.pasteboard.append(text) }
-        draft.postKey = { [unowned self] key, flags in self.posted.append((key, flags)) }
-        draft.readField = { [unowned self] _, _ in self.field }
+        draft.writePasteboard = { [unowned self] text in pasteboard.append(text) }
+        draft.postKey = { [unowned self] key, flags in posted.append((key, flags)) }
+        draft.readField = { [unowned self] _, _ in field }
         draft.selectAll = { _ in true }
         draft.probeTarget = { [unowned self] _, done in
-            self.targetAsks += 1
-            if self.targetAnswers { done(self.target) }
+            targetAsks += 1
+            if targetAnswers {
+                done(target)
+            }
         }
-        draft.readPasteboard = { [unowned self] in self.pasteboard.last }
+        draft.readPasteboard = { [unowned self] in pasteboard.last }
         draft.enumerateInputs = { done in done(["Stage Microphone", "Other Microphone"], "Stage Microphone") }
-        draft.chooseInput = { [unowned self] name in self.chosenInputs.append(name) }
+        draft.chooseInput = { [unowned self] name in chosenInputs.append(name) }
         draft.playback = PlaybackPause(world: PlaybackPause.World(
-            sharedRoute: { [unowned self] _, done in done(self.sharedRoute) },
+            sharedRoute: { [unowned self] _, done in done(sharedRoute) },
             pausePlaying: { [unowned self] done in
-                let playing = self.playing.sorted()
-                self.pausedPlayers.append(contentsOf: playing)
+                let playing = playing.sorted()
+                pausedPlayers.append(contentsOf: playing)
                 self.playing = []
                 done(playing)
             },
             resumePlayers: { [unowned self] owed, done in
                 let played = owed.filter { !self.playing.contains($0) }
                 for id in played {
-                    self.playedPlayers.append(id)
-                    self.playing.insert(id)
+                    playedPlayers.append(id)
+                    playing.insert(id)
                 }
                 done(played)
             },
-            audibleTabs: { [unowned self] done in done(self.audibleTabs) },
+            audibleTabs: { [unowned self] done in done(audibleTabs) },
             pressPlayPause: { [unowned self] in
-                self.playPausePresses += 1
-                self.onPlayPause()
+                playPausePresses += 1
+                onPlayPause()
             },
-            outputRate: { [unowned self] done in done(self.outputRate) },
+            outputRate: { [unowned self] done in done(outputRate) },
             watchRate: { [unowned self] onChange in
-                self.rateWatcher = onChange
+                rateWatcher = onChange
                 return { [weak self] in self?.rateWatcher = nil }
-            }), clock: clock.clock)
+            },
+        ), clock: clock.clock)
 
         SurfaceWiring.wire(engine: engine, hud: hud, coach: coach,
                            voices: voices, clock: clock.clock)
@@ -368,9 +472,9 @@ final class Stage {
         draftEditor.observations = observations
         SurfaceWiring.wireEditors(engine: engine, draft: draft, app: appEditor, inDraft: draftEditor) { [weak self] word in
             guard let self else { return }
-            var config = self.engine.config
+            var config = engine.config
             config.draftWords = Array(Set(config.draftWords + [word])).sorted()
-            self.engine.config = config
+            engine.config = config
         }
     }
 
@@ -395,7 +499,9 @@ final class Stage {
         hud.hide()
         // AppKit keeps a panel that was only ordered out, never released, in the window list; every run-loop turn then pays for it.
         if Self.live == nil || Self.live == ObjectIdentifier(self) {
-            for window in NSApplication.shared.windows { window.close() }
+            for window in NSApplication.shared.windows {
+                window.close()
+            }
         }
         if last, let before = Self.before {
             NSApplication.shared.appearance = before.appearance
@@ -418,7 +524,8 @@ final class Stage {
     }
 
     private func event(type: CGEventType, keycode: CGKeyCode, flags: CGEventFlags,
-                       posted: Bool) -> CGEvent {
+                       posted: Bool) -> CGEvent
+    {
         let source = CGEventSource(stateID: .hidSystemState)
         let event = CGEvent(keyboardEventSource: source, virtualKey: keycode,
                             keyDown: type != .keyUp)!
@@ -456,7 +563,9 @@ final class Stage {
     func hold(shift: Bool = false, posted: Bool = false, keycode: CGKeyCode? = nil) {
         lodeHeld = true
         var flags = Self.lodeFlags
-        if shift { flags.insert(.maskShift) }
+        if shift {
+            flags.insert(.maskShift)
+        }
         send(event(type: .flagsChanged, keycode: keycode ?? Self.rightCommandKeycode,
                    flags: flags, posted: posted))
     }
@@ -473,11 +582,18 @@ final class Stage {
 
     @discardableResult
     func press(_ name: String, shift: Bool = false, option: Bool = false, command: Bool = false,
-               posted: Bool = false) -> Bool {
+               posted: Bool = false) -> Bool
+    {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
-        if shift { flags.insert(.maskShift) }
-        if option { flags.insert(.maskAlternate) }
-        if command { flags.insert(.maskCommand) }
+        if shift {
+            flags.insert(.maskShift)
+        }
+        if option {
+            flags.insert(.maskAlternate)
+        }
+        if command {
+            flags.insert(.maskCommand)
+        }
         let code = Self.keycode(name)
         let swallowed = send(event(type: .keyDown, keycode: code, flags: flags, posted: posted))
         send(event(type: .keyUp, keycode: code, flags: flags, posted: posted))
@@ -497,9 +613,12 @@ final class Stage {
 
     @discardableResult
     func pressHeld(_ name: String, for seconds: Double, shift: Bool = false,
-                   posted: Bool = false) -> Bool {
+                   posted: Bool = false) -> Bool
+    {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
-        if shift { flags.insert(.maskShift) }
+        if shift {
+            flags.insert(.maskShift)
+        }
         let code = Self.keycode(name)
         let swallowed = send(event(type: .keyDown, keycode: code, flags: flags, posted: posted))
         clock.advance(by: seconds)
@@ -558,7 +677,8 @@ final class Stage {
 
     @discardableResult
     func seedClip(_ text: String, app: String? = "Example", bundle: String? = "com.example",
-                  host: String? = nil, counted: Bool = true) -> Clipboard.Clip {
+                  host: String? = nil, counted: Bool = true) -> Clipboard.Clip
+    {
         let data = Data(text.utf8)
         let id = ClipboardStore.identity(for: data)
         let counts = counted ? Clipboard.counts(of: text) : nil
@@ -573,7 +693,8 @@ final class Stage {
 
     @discardableResult
     func seedImageClip(width: Int = 320, height: Int = 200, app: String? = "Brave",
-                       bundle: String? = "com.brave.Browser", host: String? = nil) -> Clipboard.Clip {
+                       bundle: String? = "com.brave.Browser", host: String? = nil) -> Clipboard.Clip
+    {
         let png = Stage.pngData(width: width, height: height)
         let id = ClipboardStore.identity(for: png)
         clipboard.history.record(id: id, kind: .image,
@@ -594,9 +715,9 @@ final class Stage {
                                    bytesPerRow: 0, bitsPerPixel: 0)!
         if let bytes = rep.bitmapData {
             let stride = rep.bytesPerRow
-            for y in 0..<height {
+            for y in 0 ..< height {
                 let row = bytes + y * stride
-                for x in 0..<width {
+                for x in 0 ..< width {
                     let p = row + x * 4
                     p[0] = UInt8((x * 255) / max(1, width - 1))
                     p[1] = UInt8((y * 255) / max(1, height - 1))
@@ -626,13 +747,17 @@ final class Stage {
     @discardableResult
     func keyDown(_ name: String, shift: Bool = false) -> Bool {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
-        if shift { flags.insert(.maskShift) }
+        if shift {
+            flags.insert(.maskShift)
+        }
         return send(event(type: .keyDown, keycode: Self.keycode(name), flags: flags, posted: false))
     }
 
     func keyUp(_ name: String, shift: Bool = false) {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
-        if shift { flags.insert(.maskShift) }
+        if shift {
+            flags.insert(.maskShift)
+        }
         send(event(type: .keyUp, keycode: Self.keycode(name), flags: flags, posted: false))
     }
 
@@ -644,16 +769,19 @@ final class Stage {
 
     func shift(_ down: Bool) {
         var flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []
-        if down { flags.insert(.maskShift) }
+        if down {
+            flags.insert(.maskShift)
+        }
         send(event(type: .flagsChanged, keycode: Self.leftShiftKeycode, flags: flags, posted: false))
     }
 
     func pump(until condition: () -> Bool, turns: Int = 200, within seconds: TimeInterval = 5,
-              file: StaticString = #filePath, line: UInt = #line) {
+              file: StaticString = #filePath, line: UInt = #line)
+    {
         let deadline = Date().addingTimeInterval(seconds)
         var turned = 0
         while !condition() {
-            if turned >= turns && Date() >= deadline {
+            if turned >= turns, Date() >= deadline {
                 XCTFail("still waiting after \(turned) turns and \(seconds) s of the main queue", file: file, line: line)
                 return
             }
@@ -663,7 +791,9 @@ final class Stage {
     }
 
     func settle(turns: Int) {
-        for _ in 0..<turns { Self.pump() }
+        for _ in 0 ..< turns {
+            Self.pump()
+        }
     }
 
     @discardableResult
@@ -686,9 +816,13 @@ final class Stage {
         tapLode(posted: posted)
     }
 
-    func stand() { coach.stand(Self.offer, since: .distantPast) }
+    func stand() {
+        coach.stand(Self.offer, since: .distantPast)
+    }
 
-    func boundary(app: String = "slack") { coach.noteBoundary(app: app) }
+    func boundary(app: String = "slack") {
+        coach.noteBoundary(app: app)
+    }
 
     func raiseChip(file: StaticString = #filePath, line: UInt = #line) {
         stand()
@@ -724,7 +858,9 @@ final class Stage {
     static func pump() {
         var drained = false
         DispatchQueue.main.async { drained = true }
-        while !drained { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002)) }
+        while !drained {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002))
+        }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001))
     }
 }

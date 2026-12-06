@@ -1,10 +1,10 @@
 import AppKit
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import StoicTesting
 import XCTest
-@testable import LodestarCore
-@testable import lodestar
 
 @MainActor
 final class FeedbackRig {
@@ -46,10 +46,13 @@ final class FeedbackRig {
         transport.requests[index].headers["Idempotency-Key"]
     }
 
-    var messages: [String] { (0..<transport.requestCount).map { body($0)["message"] ?? "" } }
+    var messages: [String] {
+        (0 ..< transport.requestCount).map { body($0)["message"] ?? "" }
+    }
 
     func tick(to deadline: TestClock.Instant, on clock: TestClock,
-              file: StaticString = #filePath, line: UInt = #line) async {
+              file: StaticString = #filePath, line: UInt = #line) async
+    {
         let before = await queue.runsEnded
         await clock.advance(to: deadline)
         let limit = ContinuousClock.now.advanced(by: .seconds(5))
@@ -72,7 +75,11 @@ final class FeedbackRig {
         let clock = TestClock()
         try await withTestAmbient(clock: clock) {
             let rig = FeedbackRig(directory: directory)
-            defer { if directory == nil { try? FileManager.default.removeItem(at: rig.directory) } }
+            defer {
+                if directory == nil {
+                    try? FileManager.default.removeItem(at: rig.directory)
+                }
+            }
             rig.controller.show()
             do {
                 try await body(rig, clock)

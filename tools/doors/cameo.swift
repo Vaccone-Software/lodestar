@@ -3,7 +3,10 @@ import AppKit
 // swift cameo.swift <relief.png> <mask.png> <out-night.png> <out-day.png>
 
 let arguments = CommandLine.arguments
-func load(_ path: String) -> NSBitmapImageRep { NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: path)))! }
+func load(_ path: String) -> NSBitmapImageRep {
+    NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: path)))!
+}
+
 let relief = load(arguments[1]), mask = load(arguments[2])
 let width = relief.pixelsWide, height = relief.pixelsHigh
 
@@ -12,19 +15,31 @@ func rgb(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> RGB {
     let c = rep.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
     return (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent))
 }
-func hex(_ v: Int) -> RGB { (Double((v >> 16) & 255) / 255, Double((v >> 8) & 255) / 255, Double(v & 255) / 255) }
-func mix(_ a: RGB, _ b: RGB, _ t: Double) -> RGB { (a.0 * t + b.0 * (1 - t), a.1 * t + b.1 * (1 - t), a.2 * t + b.2 * (1 - t)) }
+
+func hex(_ v: Int) -> RGB {
+    (Double((v >> 16) & 255) / 255, Double((v >> 8) & 255) / 255, Double(v & 255) / 255)
+}
+
+func mix(_ a: RGB, _ b: RGB, _ t: Double) -> RGB {
+    (a.0 * t + b.0 * (1 - t), a.1 * t + b.1 * (1 - t), a.2 * t + b.2 * (1 - t))
+}
 
 var counts = [Int](repeating: 0, count: 256)
 for y in stride(from: 0, to: height, by: 3) {
-    for x in stride(from: 0, to: width, by: 3) where rgb(mask, x, y).0 < 0.01 { counts[Int(rgb(relief, x, y).0 * 255)] += 1 }
+    for x in stride(from: 0, to: width, by: 3) where rgb(mask, x, y).0 < 0.01 {
+        counts[Int(rgb(relief, x, y).0 * 255)] += 1
+    }
 }
+
 let total = counts.reduce(0, +)
 var seen = 0, groundIndex = 255
-for i in (0..<256).reversed() {
+for i in (0 ..< 256).reversed() {
     seen += counts[i]
-    if Double(seen) > Double(total) * 0.08 { groundIndex = i; break }
+    if Double(seen) > Double(total) * 0.08 {
+        groundIndex = i; break
+    }
 }
+
 let ground = (Double(groundIndex) + 0.5) / 255
 
 struct Look { let clay: RGB; let ink: RGB; let marks: RGB; let shadow: RGB; let shadowGain: Double; let orange: RGB }
@@ -37,18 +52,18 @@ for (look, path) in [(night, arguments[3]), (day, arguments[4])] {
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                bytesPerRow: 0, bitsPerPixel: 0)!
     let data = out.bitmapData!
-    for y in 0..<height {
-        for x in 0..<width {
+    for y in 0 ..< height {
+        for x in 0 ..< width {
             let (r, g, b) = rgb(relief, x, y)
             let inside = rgb(mask, x, y).0
             let value = (r + g + b) / 3
             let shadow = min(1, max(0, (ground - value) / ground - 0.02) * look.shadowGain)
             var color: RGB = (0, 0, 0), alpha = 0.0
-            if g > r + 0.15 && g > b + 0.15 {
+            if g > r + 0.15, g > b + 0.15 {
                 color = mix(inkOnGlaze, look.orange, min(1, (g - max(r, b)) / 0.45)); alpha = 1
-            } else if r > g + 0.15 && b > g + 0.15 {
+            } else if r > g + 0.15, b > g + 0.15 {
                 color = mix(look.marks, look.clay, min(1, (min(r, b) - g) / 0.4)); alpha = 1
-            } else if b > r + 0.12 && b > g + 0.08 {
+            } else if b > r + 0.12, b > g + 0.08 {
                 color = mix(look.ink, look.clay, min(1, (b - max(r, g)) / 0.45)); alpha = 1
             } else if max(r, g, b) - min(r, g, b) > 0.18 {
                 let k = min(1.25, max(0.7, (r * 0.2126 + g * 0.7152 + b * 0.0722) / 0.30))

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class WellTests: XCTestCase {
     override func tearDown() {
@@ -22,12 +22,18 @@ final class WellTests: XCTestCase {
 
     private func walk(_ view: NSView, _ visit: (NSView) -> Void) {
         visit(view)
-        for sub in view.subviews { walk(sub, visit) }
+        for sub in view.subviews {
+            walk(sub, visit)
+        }
     }
 
-    private func find<T: NSView>(_ type: T.Type, in root: NSView) -> [T] {
+    private func find<T: NSView>(_: T.Type, in root: NSView) -> [T] {
         var out: [T] = []
-        walk(root) { if let hit = $0 as? T { out.append(hit) } }
+        walk(root) {
+            if let hit = $0 as? T {
+                out.append(hit)
+            }
+        }
         return out
     }
 
@@ -47,7 +53,7 @@ final class WellTests: XCTestCase {
                 field.setRole(.field)
                 field.setPlaceholder("Search apps and windows")
                 let drawn = rgb(field.placeholderAttributedString?.attribute(.foregroundColor, at: 0, effectiveRange: nil)
-                                    as? NSColor ?? .clear, in: look)
+                    as? NSColor ?? .clear, in: look)
                 let well = rgb(BarTheme.wellFill, in: look)
                 XCTAssertGreaterThanOrEqual(Readability.contrast(drawn.luminance, well.luminance), 4.5,
                                             "\(look.name), \(hour): the placeholder as drawn on the well as drawn")
@@ -129,13 +135,14 @@ final class WellTests: XCTestCase {
                 let row = Int((cell.root.bounds.height - box.midY) * scale)
                 let accent = rgb(BarTheme.caretFill, in: look)
                 var accentColumns = 0, otherSaturated = 0
-                for x in 0..<rep.pixelsWide {
+                for x in 0 ..< rep.pixelsWide {
                     guard let c = rep.colorAt(x: x, y: row)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else { continue }
                     let color = RGB(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
                     let isAccent = abs(color.red - accent.red) < 0.05 && abs(color.green - accent.green) < 0.05
                         && abs(color.blue - accent.blue) < 0.05
-                    if isAccent { accentColumns += 1 }
-                    else if max(color.red, color.green, color.blue) - min(color.red, color.green, color.blue) > 0.3 {
+                    if isAccent {
+                        accentColumns += 1
+                    } else if max(color.red, color.green, color.blue) - min(color.red, color.green, color.blue) > 0.3 {
                         otherSaturated += 1
                     }
                 }
@@ -151,11 +158,11 @@ final class WellTests: XCTestCase {
         let cells = GalleryWell.cells(look: .day).filter { $0.focus != nil }.prefix(3)
         XCTAssertEqual(cells.count, 3)
         for cell in cells {
-            let text = try XCTUnwrap(editor(of: try XCTUnwrap(cell.focus)))
+            let text = try XCTUnwrap(try editor(of: XCTUnwrap(cell.focus)))
             let mark = text.caret
             XCTAssertNil(mark.layer?.animationKeys(), "nothing animates the caret")
             var seen: [Bool] = []
-            for _ in 0..<4 {
+            for _ in 0 ..< 4 {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.45))
                 seen.append(!mark.isHidden && mark.alphaValue == 1 && text.holdsCaret)
             }
@@ -169,9 +176,9 @@ final class WellTests: XCTestCase {
         let steps = Palette.clay
         let cell = GalleryWell.cells(look: .day).first { $0.caption.hasPrefix("a field, typed") }
         let panel = try XCTUnwrap(cell?.panel)
-        let field = try XCTUnwrap(find(WellField.self, in: panel.contentView!).first)
+        let field = try XCTUnwrap(try find(WellField.self, in: XCTUnwrap(panel.contentView)).first)
         func edgeAlpha() throws -> CGFloat {
-            let rep = GalleryRender.bitmap(of: panel.contentView!)
+            let rep = try GalleryRender.bitmap(of: XCTUnwrap(panel.contentView))
             let scale = CGFloat(rep.pixelsWide) / rep.size.width
             let x = Int(field.frame.midX * scale)
             let top = rep.colorAt(x: x, y: 0)?.usingColorSpace(.sRGB) ?? .clear
@@ -206,20 +213,26 @@ final class WellTests: XCTestCase {
     }
 
     private func isInWell(_ field: NSView, root: NSView) -> Bool {
-        if field is WellField { return true }
+        if field is WellField {
+            return true
+        }
         let mine = field.convert(field.bounds, to: root)
         var up = field.superview
         while let view = up {
-            if view is WellView { return true }
+            if view is WellView {
+                return true
+            }
             for sibling in view.subviews.compactMap({ $0 as? WellView }) where sibling.holdsField {
-                if sibling.convert(sibling.bounds, to: root).insetBy(dx: -0.5, dy: -0.5).contains(mine) { return true }
+                if sibling.convert(sibling.bounds, to: root).insetBy(dx: -0.5, dy: -0.5).contains(mine) {
+                    return true
+                }
             }
             up = view.superview
         }
         return false
     }
 
-    func testEveryEditableTextViewOnEverySurfaceIsAWellWithTheOneCaret() throws {
+    func testEveryEditableTextViewOnEverySurfaceIsAWellWithTheOneCaret() {
         var found: [String] = [], wrong: [String] = []
         var surfaces = Set<String>()
         for picture in GallerySweep.pictures(drawing: true, where: { $0.level == 1 && !$0.receded }) {
@@ -227,17 +240,29 @@ final class WellTests: XCTestCase {
             let name = shot.name(in: look)
             var fields: [NSView] = []
             walk(root) { view in
-                if let field = view as? NSTextField, field.isEditable { fields.append(field) }
-                if let text = view as? NSTextView, text.isEditable, !text.isFieldEditor { fields.append(text) }
+                if let field = view as? NSTextField, field.isEditable {
+                    fields.append(field)
+                }
+                if let text = view as? NSTextView, text.isEditable, !text.isFieldEditor {
+                    fields.append(text)
+                }
             }
             for field in fields {
                 found.append(name)
                 surfaces.insert(shot.surface)
-                if !isInWell(field, root: root) { wrong.append("\(name): \(type(of: field)) is not in a well") }
+                if !isInWell(field, root: root) {
+                    wrong.append("\(name): \(type(of: field)) is not in a well")
+                }
                 if let text = field as? NSTextField {
-                    if text.isBezeled || text.isBordered { wrong.append("\(name): \(type(of: field)) draws a bezel") }
-                    if text.focusRingType != .none { wrong.append("\(name): \(type(of: field)) draws a focus ring") }
-                    if !(text.cell is InputCell) { wrong.append("\(name): \(type(of: field)) is not edited in the one editor") }
+                    if text.isBezeled || text.isBordered {
+                        wrong.append("\(name): \(type(of: field)) draws a bezel")
+                    }
+                    if text.focusRingType != .none {
+                        wrong.append("\(name): \(type(of: field)) draws a focus ring")
+                    }
+                    if !(text.cell is InputCell) {
+                        wrong.append("\(name): \(type(of: field)) is not edited in the one editor")
+                    }
                 } else if (field as? NSTextView)?.focusRingType != NSFocusRingType.none {
                     wrong.append("\(name): \(type(of: field)) draws a focus ring")
                 }
@@ -250,10 +275,18 @@ final class WellTests: XCTestCase {
                     continue
                 }
                 let mark = text.caret
-                if text.insertionPointColor != .clear { wrong.append("\(name): the system's caret is not clear") }
-                if mark.frame.width != BarTheme.caretWidth { wrong.append("\(name): the caret is \(mark.frame.width) wide") }
-                if !text.holdsCaret { wrong.append("\(name): the text does not hold the caret") }
-                if mark.layer?.animationKeys() != nil { wrong.append("\(name): the caret is animated") }
+                if text.insertionPointColor != .clear {
+                    wrong.append("\(name): the system's caret is not clear")
+                }
+                if mark.frame.width != BarTheme.caretWidth {
+                    wrong.append("\(name): the caret is \(mark.frame.width) wide")
+                }
+                if !text.holdsCaret {
+                    wrong.append("\(name): the text does not hold the caret")
+                }
+                if mark.layer?.animationKeys() != nil {
+                    wrong.append("\(name): the caret is animated")
+                }
             }
             picture.root.window?.makeFirstResponder(nil)
         }
@@ -295,7 +328,7 @@ final class WellTests: XCTestCase {
                 }
             }
             for strip in keep.compactMap({ $0 as? ClipboardStrip }) {
-                for (plate, field) in [strip.shownBand].compactMap({ $0 }) {
+                for (plate, field) in [strip.shownBand].compactMap(\.self) {
                     bands += 1
                     let surface = try XCTUnwrap(plate as? ObjectSurface, "\(name): a band is a surface")
                     XCTAssertEqual(surface.radius, BarTheme.bandRadius, accuracy: 0.0001,
@@ -370,7 +403,7 @@ final class WellTests: XCTestCase {
             baseline = text.textContainerOrigin.y + fragment.layoutFragmentFrame.minY + line.glyphOrigin.y
             return false
         }
-        let inWell = text.convert(NSPoint(x: 0, y: try XCTUnwrap(baseline)), to: well)
+        let inWell = try text.convert(NSPoint(x: 0, y: XCTUnwrap(baseline)), to: well)
         return well.bounds.height - inWell.y
     }
 

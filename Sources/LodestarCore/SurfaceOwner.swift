@@ -9,7 +9,8 @@ public enum SurfaceOwner: Equatable, Sendable {
 
 public enum Surface {
     public static func displacesCoach(from previous: SurfaceOwner,
-                                      to next: SurfaceOwner) -> Bool {
+                                      to next: SurfaceOwner) -> Bool
+    {
         previous == .coach && next != .coach
     }
 }

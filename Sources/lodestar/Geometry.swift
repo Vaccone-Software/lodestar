@@ -7,7 +7,9 @@ extension BarTheme {
     static let controlRadius: CGFloat = surfaceRadius / (phi * phi)
     static let markRadius: CGFloat = controlRadius / (phi * phi)
 
-    static func hairlineRadius(width: CGFloat) -> CGFloat { width / 2 }
+    static func hairlineRadius(width: CGFloat) -> CGFloat {
+        width / 2
+    }
 
     static func nested(outer: CGFloat, inset: CGFloat, rung: CGFloat = markRadius) -> CGFloat {
         max(rung, outer - inset)
@@ -18,7 +20,9 @@ extension BarTheme {
     static let bandInset: CGFloat = Grid.tight
     static let bandRadius: CGFloat = controlRadius + bandInset
 
-    static func radius(_ rung: CGFloat, height: CGFloat) -> CGFloat { min(rung, height / 2) }
+    static func radius(_ rung: CGFloat, height: CGFloat) -> CGFloat {
+        min(rung, height / 2)
+    }
 
     enum Grid {
         static let hair: CGFloat = 2
@@ -41,7 +45,9 @@ extension BarTheme {
     static let fieldInset: CGFloat = paneInset + Grid.part
     static let topLine: CGFloat = 0.64
 
-    static var fieldArea: CGFloat { paneInset + inputHeight }
+    static var fieldArea: CGFloat {
+        paneInset + inputHeight
+    }
 
     static func rowsArea(count: Int, rowHeight: CGFloat = BarTheme.rowHeight) -> CGFloat {
         guard count > 0 else { return paneInset }
@@ -89,6 +95,7 @@ extension BarTheme {
     static func caretHeight(forPointSize size: CGFloat) -> CGFloat {
         size >= Scale.input ? caretHeight : bodyCaretHeight
     }
+
     static let draftBarWidth: CGFloat = 3
     static let switchWidth: CGFloat = 32
     static let switchTrackHeight: CGFloat = 16

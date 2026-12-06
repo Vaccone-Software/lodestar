@@ -14,13 +14,14 @@ public actor FeedbackQueue {
     public static let launchDelay = Duration.seconds(20)
 
     public static let retrySchedule: Schedule =
-        Schedule.delays([.seconds(60), .seconds(300), .seconds(1800)]).schedule
+        .delays([.seconds(60), .seconds(300), .seconds(1800)]).schedule
             .andThen(.fixed(.seconds(3600)))
             .jittered(.equal)
 
     static let policy = DeliveryPolicy(
         schedule: Schedule.immediate.attempts(1), classify: .standard, budget: RetryBudget(), onFailure: .stopAtFirst,
-        onUndecodable: .discard)
+        onUndecodable: .discard,
+    )
 
     private struct Unsent: Error {
         let reason: FeedbackOutcome.Reason
@@ -43,15 +44,19 @@ public actor FeedbackQueue {
         let cancel: @Sendable () -> Void
         let finished: Task<Void, Never>
     }
+
     private var loop: (id: Int, task: Task<Void, Never>)?
     private var loops = 0
 
-    var deliveriesInProgress: Int { deliveries.count }
+    var deliveriesInProgress: Int {
+        deliveries.count
+    }
 
     private(set) var runsEnded = 0
 
     public init(directory: URL, client: HTTPClient = Feedback.client(), schedule: Schedule = FeedbackQueue.retrySchedule,
-                fileSystem: any FileSystem = FeedbackQueue.privateFileSystem()) {
+                fileSystem: any FileSystem = FeedbackQueue.privateFileSystem())
+    {
         self.directory = directory
         self.client = client
         self.schedule = schedule
@@ -114,8 +119,12 @@ public actor FeedbackQueue {
         loop = nil
         await finishing?.value
         let going = Array(deliveries.values)
-        for delivery in going { delivery.cancel() }
-        for delivery in going { await delivery.finished.value }
+        for delivery in going {
+            delivery.cancel()
+        }
+        for delivery in going {
+            await delivery.finished.value
+        }
         if let outbox {
             do {
                 try await outbox.close()
@@ -130,7 +139,7 @@ public actor FeedbackQueue {
         loop?.task.cancel()
         loops += 1
         let id = loops
-        let schedule = self.schedule
+        let schedule = schedule
         let task = Task { [weak self] in
             await recur(schedule, label: "feedback") { run in
                 guard let self else { return .stop }
@@ -154,7 +163,9 @@ public actor FeedbackQueue {
     }
 
     private func loopEnded(_ id: Int) {
-        if loop?.id == id { loop = nil }
+        if loop?.id == id {
+            loop = nil
+        }
     }
 
     private func hasPending() async -> Bool {
@@ -210,25 +221,29 @@ public actor FeedbackQueue {
         switch outcome {
         case .delivered: return .delivered
         case .refused: return .discard(reason: "refused")
-        case .unsent(let reason): throw Unsent(reason: reason)
+        case let .unsent(reason): throw Unsent(reason: reason)
         }
     }
 
     private func openOutbox() -> Outbox<FeedbackEntry>? {
-        if let outbox { return outbox }
+        if let outbox {
+            return outbox
+        }
         do {
             try fileSystem.createDirectory(directory.path)
             Paths.excludeFromBackup(directory)
             let opened = try Outbox<FeedbackEntry>.open(
                 at: directory.appendingPathComponent("outbox").path, codec: FeedbackEntry.codec,
                 fileSystem: fileSystem, policy: Self.policy,
-                journalOptions: .init(crossProcessLock: true, lostSnapshot: .acceptLoss))
+                journalOptions: .init(crossProcessLock: true, lostSnapshot: .acceptLoss),
+            )
             let report = opened.openReport
             if report.lostSnapshot || !report.corruption.isEmpty {
                 Log.warning("feedback: the outbox was damaged", [
                     "lost_snapshot": report.lostSnapshot ? "yes" : "no",
                     "damaged_stretches": report.corruption.count,
-                    "records_lost": report.corruptRecords])
+                    "records_lost": report.corruptRecords,
+                ])
             }
             outbox = opened
             return opened

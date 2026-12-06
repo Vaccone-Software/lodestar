@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import lodestar
+import XCTest
 
 @inline(never)
 func stackSamplerTestParksHere(ready: DispatchSemaphore, gate: DispatchSemaphore) {

@@ -1,7 +1,6 @@
 import Foundation
 import Stoic
 import StoicStore
-import Stoic
 import StoicTime
 
 public struct ObservationEvent: Codable, Equatable, Sendable {
@@ -72,23 +71,27 @@ public struct ObservationEvent: Codable, Equatable, Sendable {
     public var scrolls: Int?
     public var activeMinutes: Int?
     public var ikN: Int? {
-        get { rhythm.read { $0.ikN }.flatMap { $0 } }
+        get { rhythm.read { $0.ikN }.flatMap(\.self) }
         set { setRhythm(\.ikN, newValue) }
     }
+
     public var ikSum: Double? {
-        get { rhythm.read { $0.ikSum }.flatMap { $0 } }
+        get { rhythm.read { $0.ikSum }.flatMap(\.self) }
         set { setRhythm(\.ikSum, newValue) }
     }
+
     public var ikSumSq: Double? {
-        get { rhythm.read { $0.ikSumSq }.flatMap { $0 } }
+        get { rhythm.read { $0.ikSumSq }.flatMap(\.self) }
         set { setRhythm(\.ikSumSq, newValue) }
     }
+
     public var trips: Int?
     public var roles: [String: Int]?
     public var pointer: PointerMoments? {
         get { pointerBox.value }
         set { pointerBox.value = newValue }
     }
+
     public var scrollSeconds: Double?
     public var pages: Int?
     public var ends: Int?
@@ -111,90 +114,110 @@ public struct ObservationEvent: Codable, Equatable, Sendable {
     public var editing: String?
     public var peakDb: Double?
     public var holdN: Int? {
-        get { rhythm.read { $0.holdN }.flatMap { $0 } }
+        get { rhythm.read { $0.holdN }.flatMap(\.self) }
         set { setRhythm(\.holdN, newValue) }
     }
+
     public var holdSum: Double? {
-        get { rhythm.read { $0.holdSum }.flatMap { $0 } }
+        get { rhythm.read { $0.holdSum }.flatMap(\.self) }
         set { setRhythm(\.holdSum, newValue) }
     }
+
     public var holdSumSq: Double? {
-        get { rhythm.read { $0.holdSumSq }.flatMap { $0 } }
+        get { rhythm.read { $0.holdSumSq }.flatMap(\.self) }
         set { setRhythm(\.holdSumSq, newValue) }
     }
+
     public var holdHist: Histogram?
     public var ikHist: Histogram?
     public var ikTailN: Int? {
-        get { rhythm.read { $0.ikTailN }.flatMap { $0 } }
+        get { rhythm.read { $0.ikTailN }.flatMap(\.self) }
         set { setRhythm(\.ikTailN, newValue) }
     }
+
     public var ikTailSum: Double? {
-        get { rhythm.read { $0.ikTailSum }.flatMap { $0 } }
+        get { rhythm.read { $0.ikTailSum }.flatMap(\.self) }
         set { setRhythm(\.ikTailSum, newValue) }
     }
+
     public var boutIndex: Int? {
-        get { rhythm.read { $0.boutIndex }.flatMap { $0 } }
+        get { rhythm.read { $0.boutIndex }.flatMap(\.self) }
         set { setRhythm(\.boutIndex, newValue) }
     }
+
     public var boutSeconds: Double? {
-        get { rhythm.read { $0.boutSeconds }.flatMap { $0 } }
+        get { rhythm.read { $0.boutSeconds }.flatMap(\.self) }
         set { setRhythm(\.boutSeconds, newValue) }
     }
+
     public var window: WindowStats? {
         get { windowBox.value }
         set { windowBox.value = newValue }
     }
+
     public var voice: VoiceStats? {
         get { voiceBox.value }
         set { voiceBox.value = newValue }
     }
+
     public var keyboards: [String]?
     public var jitterN: Int? {
-        get { rhythm.read { $0.jitterN }.flatMap { $0 } }
+        get { rhythm.read { $0.jitterN }.flatMap(\.self) }
         set { setRhythm(\.jitterN, newValue) }
     }
+
     public var jitterSum: Double? {
-        get { rhythm.read { $0.jitterSum }.flatMap { $0 } }
+        get { rhythm.read { $0.jitterSum }.flatMap(\.self) }
         set { setRhythm(\.jitterSum, newValue) }
     }
+
     public var jitterSumSq: Double? {
-        get { rhythm.read { $0.jitterSumSq }.flatMap { $0 } }
+        get { rhythm.read { $0.jitterSumSq }.flatMap(\.self) }
         set { setRhythm(\.jitterSumSq, newValue) }
     }
+
     public var tapResets: Int? {
-        get { rhythm.read { $0.tapResets }.flatMap { $0 } }
+        get { rhythm.read { $0.tapResets }.flatMap(\.self) }
         set { setRhythm(\.tapResets, newValue) }
     }
+
     public var fixN: Int? {
-        get { rhythm.read { $0.fixN }.flatMap { $0 } }
+        get { rhythm.read { $0.fixN }.flatMap(\.self) }
         set { setRhythm(\.fixN, newValue) }
     }
+
     public var fixSum: Double? {
-        get { rhythm.read { $0.fixSum }.flatMap { $0 } }
+        get { rhythm.read { $0.fixSum }.flatMap(\.self) }
         set { setRhythm(\.fixSum, newValue) }
     }
+
     public var fixSumSq: Double? {
-        get { rhythm.read { $0.fixSumSq }.flatMap { $0 } }
+        get { rhythm.read { $0.fixSumSq }.flatMap(\.self) }
         set { setRhythm(\.fixSumSq, newValue) }
     }
+
     public var scrollPrecise: Int? {
-        get { rhythm.read { $0.scrollPrecise }.flatMap { $0 } }
+        get { rhythm.read { $0.scrollPrecise }.flatMap(\.self) }
         set { setRhythm(\.scrollPrecise, newValue) }
     }
+
     public var scrollMomentum: Int? {
-        get { rhythm.read { $0.scrollMomentum }.flatMap { $0 } }
+        get { rhythm.read { $0.scrollMomentum }.flatMap(\.self) }
         set { setRhythm(\.scrollMomentum, newValue) }
     }
+
     public var clicksPosted: Int? {
-        get { rhythm.read { $0.clicksPosted }.flatMap { $0 } }
+        get { rhythm.read { $0.clicksPosted }.flatMap(\.self) }
         set { setRhythm(\.clicksPosted, newValue) }
     }
+
     public var pointers: [String]?
     public var lid: Bool?
     public var era: EraInfo? {
         get { eraBox.value }
         set { eraBox.value = newValue }
     }
+
     public var blind: BlindSpan? {
         get { blindBox.value }
         set { blindBox.value = newValue }
@@ -236,9 +259,13 @@ public struct ObservationEvent: Codable, Equatable, Sendable {
     }
 
     private mutating func setRhythm<Value>(_ keyPath: WritableKeyPath<Rhythm, Value?>, _ newValue: Value?) {
-        if case .none = newValue, rhythm.isEmpty { return }
+        if case .none = newValue, rhythm.isEmpty {
+            return
+        }
         rhythm.update(creating: Rhythm()) { $0[keyPath: keyPath] = newValue }
-        if case .none = newValue, rhythm.value == Rhythm() { rhythm = Boxed() }
+        if case .none = newValue, rhythm.value == Rhythm() {
+            rhythm = Boxed()
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -448,7 +475,7 @@ public struct FocusStamp: Equatable, Sendable {
 public final class EventLog: @unchecked Sendable {
     public static let defaultFile = Paths.data.appendingPathComponent("events.jsonl")
     public static let advisorWindowDays = 90
-    public static let heldWhilePaused = 20_000
+    public static let heldWhilePaused = 20000
 
     public let file: URL
     public let ring: Vault.Ring
@@ -458,10 +485,12 @@ public final class EventLog: @unchecked Sendable {
         get { state.withLock { _behavioralBound } }
         set { state.withLock { _behavioralBound = newValue } }
     }
+
     public var excludedFromBackup: Bool {
         get { state.withLock { _excludedFromBackup } }
         set { state.withLock { _excludedFromBackup = newValue } }
     }
+
     private let io = DispatchQueue(label: "lodestar.events", qos: .utility)
     private var pending: [ObservationEvent] = []
     private var droppedWhilePaused = 0
@@ -494,12 +523,13 @@ public final class EventLog: @unchecked Sendable {
     }
 
     public init(file: URL = EventLog.defaultFile, ring: Vault.Ring, archiveRing: Vault.Ring? = nil,
-                fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+                fileSystem: any FileSystem = OwnerOnly.fileSystem)
+    {
         self.file = file
         self.ring = ring
         self.archiveRing = archiveRing ?? ring
         self.fileSystem = fileSystem
-        self.live = LineJournal(plaintext: file, ring: ring, fileSystem: fileSystem)
+        live = LineJournal(plaintext: file, ring: ring, fileSystem: fileSystem)
     }
 
     public func append(_ event: ObservationEvent) {
@@ -532,7 +562,9 @@ public final class EventLog: @unchecked Sendable {
         do {
             try live.append(lines: lines)
             pending = []
-            if !existed { settleNew(live.path) }
+            if !existed {
+                settleNew(live.path)
+            }
         } catch LineJournal.Failure.paused {
             let over = pending.count - Self.heldWhilePaused
             if over > 0 {
@@ -563,14 +595,16 @@ public final class EventLog: @unchecked Sendable {
 
     func readAll(into events: inout [ObservationEvent]) {
         io.sync {
-            for month in shardMonthsLocked() { readEvents(of: shardFile(for: month), into: &events) }
+            for month in shardMonthsLocked() {
+                readEvents(of: shardFile(for: month), into: &events)
+            }
             readEvents(of: file, into: &events)
             events.append(contentsOf: pending)
         }
     }
 
     public func recent(days: Int, now: Date = Moment.now.date) -> [ObservationEvent] {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         return io.sync {
             var events: [ObservationEvent] = []
             for month in shardMonthsLocked() where Self.monthEnd(of: month) >= cutoff {
@@ -603,7 +637,9 @@ public final class EventLog: @unchecked Sendable {
         let decoder = makeDecoder()
         LineStore.forEachLine(bytes) { range in
             guard let event = try? decoder.decode(ObservationEvent.self, from: bytes[range]) else { return }
-            if let cutoff, event.t < cutoff { return }
+            if let cutoff, event.t < cutoff {
+                return
+            }
             events.append(event)
         }
     }
@@ -613,7 +649,8 @@ public final class EventLog: @unchecked Sendable {
     }
 
     public static func contents(file: URL, ring: Vault.Ring?, fileSystem: any FileSystem = PosixFileSystem())
-        -> (events: [ObservationEvent], whole: Bool, unavailable: Bool) {
+        -> (events: [ObservationEvent], whole: Bool, unavailable: Bool)
+    {
         let contents = LineStore.read(plaintext: file, ring: ring, fileSystem: fileSystem)
         return (events(in: contents.bytes), contents.whole, contents.unavailable)
     }
@@ -654,7 +691,9 @@ public final class EventLog: @unchecked Sendable {
                 do {
                     try shard.append(lines: Self.joinLines(moved))
                     shard.close()
-                    if !existed { settleNew(shard.path) }
+                    if !existed {
+                        settleNew(shard.path)
+                    }
                 } catch {
                     shard.close()
                     Log.error("events: could not move \(month) to its shard (\(error)) — the live file keeps it")
@@ -750,7 +789,7 @@ public final class EventLog: @unchecked Sendable {
         switch archive.read() {
         case .absent:
             break
-        case .value(let packed, _):
+        case let .value(packed, _):
             guard let inflated = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data else { return false }
             existing = inflated
         case .unavailable, .unreadable:
@@ -762,19 +801,22 @@ public final class EventLog: @unchecked Sendable {
     }
 
     public static func healthArchive(month: String, beside file: URL, ring: Vault.Ring?,
-                                     fileSystem: any FileSystem = PosixFileSystem()) -> [ObservationEvent] {
+                                     fileSystem: any FileSystem = PosixFileSystem()) -> [ObservationEvent]
+    {
         let plain = archiveFile(for: month, beside: file)
         var lines = Data()
         if let ring {
             let sealed = SealedValueFile(url: plain.appendingPathExtension("sealed"), ring: ring, fileSystem: fileSystem)
-            if case .value(let packed, _) = sealed.read(),
-               let inflated = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data {
+            if case let .value(packed, _) = sealed.read(),
+               let inflated = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data
+            {
                 lines.append(inflated)
             }
         }
         if let packed = try? fileSystem.readAll(plain.path),
            let inflated = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data,
-           !lines.hasSuffix(of: inflated) {
+           !lines.hasSuffix(of: inflated)
+        {
             lines.append(inflated)
         }
         return events(in: lines)
@@ -801,7 +843,11 @@ public final class EventLog: @unchecked Sendable {
             let targets = shardMonthsLocked().map { shardFile(for: $0) } + [file]
             for url in targets {
                 let journal = url == file ? live : LineJournal(plaintext: url, ring: ring, fileSystem: fileSystem)
-                defer { if url != file { journal.close() } }
+                defer {
+                    if url != file {
+                        journal.close()
+                    }
+                }
                 guard (try? fileSystem.exists(journal.path)) == true else { continue }
                 do {
                     let replay = try journal.open().replay()
@@ -860,7 +906,7 @@ public final class EventLog: @unchecked Sendable {
             var existing = Data()
             switch sealed.read() {
             case .absent: break
-            case .value(let packed, _):
+            case let .value(packed, _):
                 guard let was = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data else {
                     fail("the sealed month did not inflate")
                     continue
@@ -870,7 +916,7 @@ public final class EventLog: @unchecked Sendable {
                 outcome.paused = true
                 outcome.remaining += 1
                 continue
-            case .unreadable(let why):
+            case let .unreadable(why):
                 fail("the sealed month did not open: \(why)")
                 continue
             }
@@ -879,7 +925,7 @@ public final class EventLog: @unchecked Sendable {
                 guard let deflated = try? (combined as NSData).compressed(using: .zlib) as Data,
                       sealed.write([UInt8](deflated)) == .written else { fail("the sealed month was not written"); continue }
             }
-            guard case .value(let back, _) = sealed.read(),
+            guard case let .value(back, _) = sealed.read(),
                   let readBack = try? (Data(back) as NSData).decompressed(using: .zlib) as Data,
                   readBack == combined, readBack.hasSuffix(of: inflated)
             else { fail("it did not read back as it was written"); continue }
@@ -921,7 +967,9 @@ public final class EventLog: @unchecked Sendable {
                 if let bytes = try journal.migratePlaintext(decodedCount: count) {
                     outcome.files += 1
                     outcome.bytes += Int64(bytes)
-                    if !existed { settleNew(journal.path) }
+                    if !existed {
+                        settleNew(journal.path)
+                    }
                 }
             } catch LineJournal.Failure.paused {
                 outcome.paused = true
@@ -931,7 +979,9 @@ public final class EventLog: @unchecked Sendable {
                 outcome.failed.append(url.lastPathComponent)
                 Log.error("events: could not take \(url.lastPathComponent) into its journal (\(error)) — the plaintext was kept")
             }
-            if url != file { journal.close() }
+            if url != file {
+                journal.close()
+            }
         }
         return outcome
     }
@@ -1028,7 +1078,9 @@ public final class EventLog: @unchecked Sendable {
             } else {
                 continue
             }
-            if let month = Self.shardMonth(of: directory.appendingPathComponent(stem + ".jsonl")) { months.insert(month) }
+            if let month = Self.shardMonth(of: directory.appendingPathComponent(stem + ".jsonl")) {
+                months.insert(month)
+            }
         }
         return months.sorted()
     }
@@ -1054,7 +1106,7 @@ extension EventLog {
 
     public func focusStream(days: Int, now: Date = Moment.now.date) -> [FocusStamp] {
         io.sync { flushLocked() }
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let found: [FocusStamp] = io.sync {
             var focuses: [FocusStamp] = []
             for month in shardMonthsLocked() where Self.monthEnd(of: month) >= cutoff {
@@ -1095,8 +1147,10 @@ extension EventLog {
         var pending: [ObservationEvent] = []
 
         func event(_ entry: Entry, decoder: JSONDecoder) -> ObservationEvent? {
-            if entry.buffer < 0 { return pending[entry.lo] }
-            return try? decoder.decode(ObservationEvent.self, from: buffers[entry.buffer][entry.lo..<entry.hi])
+            if entry.buffer < 0 {
+                return pending[entry.lo]
+            }
+            return try? decoder.decode(ObservationEvent.self, from: buffers[entry.buffer][entry.lo ..< entry.hi])
         }
     }
 
@@ -1121,20 +1175,25 @@ extension EventLog {
             var known: (month: String, from: Date, to: Date)?
             LineStore.forEachLine(bytes) { range in
                 guard let stamp = try? decoder.decode(Placement.self, from: bytes[range]) else { return }
-                if let known, stamp.t >= known.from, stamp.t < known.to { return }
+                if let known, stamp.t >= known.from, stamp.t < known.to {
+                    return
+                }
                 let month = Self.monthKey(stamp.t)
                 known = (month, Self.monthStart(of: month), Self.monthEnd(of: month))
                 manifest.live.insert(month)
             }
             months.formUnion(manifest.live)
-            for event in pending { months.insert(Self.monthKey(event.t)) }
+            for event in pending {
+                months.insert(Self.monthKey(event.t))
+            }
             manifest.months = months.sorted()
             return manifest
         }
     }
 
     func monthLines(_ month: String, manifest: MonthManifest,
-                    kinds: Set<ObservationEvent.Kind>?) throws -> MonthLines {
+                    kinds: Set<ObservationEvent.Kind>?) throws -> MonthLines
+    {
         let from = Self.monthStart(of: month)
         let to = Self.monthEnd(of: month)
         return try io.sync {
@@ -1148,16 +1207,24 @@ extension EventLog {
                 LineStore.forEachLine(bytes) { range in
                     guard let stamp = try? decoder.decode(Placement.self, from: bytes[range]) else { return }
                     guard stamp.t >= from, stamp.t < to else { misplaced = true; return }
-                    if let kinds, !kinds.contains(stamp.kind) { return }
+                    if let kinds, !kinds.contains(stamp.kind) {
+                        return
+                    }
                     lines.entries.append(MonthLines.Entry(t: stamp.t, segment: segment, buffer: buffer,
                                                           lo: range.lowerBound, hi: range.upperBound))
                     kept = true
                 }
-                if kept { lines.buffers.append(bytes) }
-                if strict && misplaced { throw MisplacedLine() }
+                if kept {
+                    lines.buffers.append(bytes)
+                }
+                if strict, misplaced {
+                    throw MisplacedLine()
+                }
             }
             try take(shardFile(for: month), segment: 0, strict: true)
-            if manifest.live.contains(month) { try take(file, segment: 1, strict: false) }
+            if manifest.live.contains(month) {
+                try take(file, segment: 1, strict: false)
+            }
             for event in pending where event.t >= from && event.t < to && kinds?.contains(event.kind) != false {
                 lines.pending.append(event)
                 lines.entries.append(MonthLines.Entry(t: event.t, segment: 2, buffer: -1,

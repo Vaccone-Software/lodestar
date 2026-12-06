@@ -16,7 +16,7 @@ public enum FeedbackOutcome: Equatable, Sendable {
             switch self {
             case .network: "network"
             case .timeout: "timeout"
-            case .status(let code): "status_\(code)"
+            case let .status(code): "status_\(code)"
             case .unrecognized: "unrecognized"
             }
         }
@@ -26,7 +26,7 @@ public enum FeedbackOutcome: Equatable, Sendable {
         switch self {
         case .delivered: "delivered"
         case .refused: "refused"
-        case .unsent(let reason): "unsent_\(reason.word)"
+        case let .unsent(reason): "unsent_\(reason.word)"
         }
     }
 
@@ -41,7 +41,7 @@ public enum FeedbackOutcome: Equatable, Sendable {
         guard let error = error as? HTTPError else { return .unsent(.network) }
         switch error {
         case .status(400, _, _, _, _): return .refused
-        case .status(let code, _, _, _, _): return .unsent(.status(code))
+        case let .status(code, _, _, _, _): return .unsent(.status(code))
         case .timedOut: return .unsent(.timeout)
         case .transport: return .unsent(.network)
         case .responseTooLarge, .decoding, .rejected, .reauthenticationFailed, .redirectRefused,

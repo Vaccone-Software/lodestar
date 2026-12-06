@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ModelHoldTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_000_000)
@@ -35,7 +35,9 @@ final class ModelHoldTests: XCTestCase {
 
     func testTheLevelIsNotAskedWhenNothingWaits() {
         var asked = 0
-        func level() -> MemoryLevel { asked += 1; return .normal }
+        func level() -> MemoryLevel {
+            asked += 1; return .normal
+        }
         XCTAssertFalse(ModelHold().holds(at: start, level: level()))
         XCTAssertEqual(asked, 0, "the editor asks every beat")
     }
@@ -105,7 +107,7 @@ final class MemoryReportTests: XCTestCase {
         let reading = MemoryReport.read(topCount: 2000)
         XCTAssertGreaterThan(reading.footprintMB, 0)
         XCTAssertGreaterThanOrEqual(reading.peakMB, reading.footprintMB)
-        XCTAssertTrue((0...100).contains(reading.freePercent), "\(reading.freePercent)")
+        XCTAssertTrue((0 ... 100).contains(reading.freePercent), "\(reading.freePercent)")
         XCTAssertGreaterThanOrEqual(reading.compressorMB, 0)
         XCTAssertGreaterThanOrEqual(reading.swapMB, 0)
         let own = MemoryReport.appName(path: ProcessInfo.processInfo.arguments[0])

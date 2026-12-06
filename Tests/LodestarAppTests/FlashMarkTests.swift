@@ -1,5 +1,5 @@
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class FlashMarkTests: XCTestCase {
     func testTheGlyphBecomesTheMarkAndTheLineOpensWithACapital() {
@@ -74,8 +74,8 @@ final class CoachCardTests: XCTestCase {
 
     func testTheWhisperIsTheRecordsFirstClause() {
         XCTAssertEqual(CoachCard.record(from: "You searched for it 31 times across 6 weeks · about 40 seconds a week")
-                        .replacingOccurrences(of: CoachCard.noBreak, with: " "),
-                       "You searched for it 31 times across 6 weeks")
+            .replacingOccurrences(of: CoachCard.noBreak, with: " "),
+            "You searched for it 31 times across 6 weeks")
     }
 
     func testAFigureIsNeverPartedFromItsLabel() {

@@ -1,6 +1,6 @@
 import Foundation
-import Synchronization
 import NaturalLanguage
+import Synchronization
 
 public struct EditorIssue: Equatable, Hashable {
     public enum Kind: String, Codable { case spelling, grammar }
@@ -19,7 +19,9 @@ public struct EditorIssue: Equatable, Hashable {
         self.note = note
     }
 
-    public var sort: String? { Self.sort(kind: kind, original: original, replacement: replacement) }
+    public var sort: String? {
+        Self.sort(kind: kind, original: original, replacement: replacement)
+    }
 
     public static func sort(kind: Kind, original: String, replacement: String) -> String? {
         guard kind == .grammar else { return nil }
@@ -29,10 +31,18 @@ public struct EditorIssue: Equatable, Hashable {
                 .filter { !$0.isEmpty }
         }
         let a = words(original), b = words(replacement)
-        if a == b { return "punctuation" }
-        if a.map { $0.lowercased() } == b.map { $0.lowercased() } { return "capital" }
-        if b.count > a.count { return "added" }
-        if b.count < a.count { return "removed" }
+        if a == b {
+            return "punctuation"
+        }
+        if a.map({ $0.lowercased() }) == b.map({ $0.lowercased() }) {
+            return "capital"
+        }
+        if b.count > a.count {
+            return "added"
+        }
+        if b.count < a.count {
+            return "removed"
+        }
         return "word"
     }
 
@@ -42,10 +52,14 @@ public struct EditorIssue: Equatable, Hashable {
         return moved
     }
 
-    public var shown: String { note ?? replacement }
+    public var shown: String {
+        note ?? replacement
+    }
 
     public var label: String {
-        if replacement.isEmpty { return "remove" }
+        if replacement.isEmpty {
+            return "remove"
+        }
         return kind == .spelling ? "spelling" : "grammar"
     }
 }
@@ -63,16 +77,20 @@ public enum EditorText {
                 let piece = ns.substring(with: line)
                 let tokenizer = NLTokenizer(unit: .sentence)
                 tokenizer.string = piece
-                tokenizer.enumerateTokens(in: piece.startIndex..<piece.endIndex) { range, _ in
+                tokenizer.enumerateTokens(in: piece.startIndex ..< piece.endIndex) { range, _ in
                     let local = NSRange(range, in: piece)
                     let sentence = trimmed(NSRange(location: line.location + local.location, length: local.length), in: ns)
-                    if sentence.length > 0 { out.append(sentence) }
+                    if sentence.length > 0 {
+                        out.append(sentence)
+                    }
                     return true
                 }
             }
             guard lineRange.length > 0, lineRange.location + lineRange.length > lineStart else { break }
             lineStart = lineRange.location + lineRange.length
-            if lineStart >= ns.length { break }
+            if lineStart >= ns.length {
+                break
+            }
         }
         return out
     }
@@ -95,13 +113,19 @@ public enum EditorText {
         return earliest
     }
 
-    // Cached per sentence: the recognizer costs about 2 ms a sentence on the tap's thread, and macOS disables a slow tap.
+    /// Cached per sentence: the recognizer costs about 2 ms a sentence on the tap's thread, and macOS disables a slow tap.
     public static func isForeign(_ sentence: String) -> Bool {
-        if let known = foreign.withLock({ $0.known[sentence] }) { return known }
+        if let known = foreign.withLock({ $0.known[sentence] }) {
+            return known
+        }
         let answer = recognizesForeign(sentence)
         foreign.withLock {
-            if $0.known.updateValue(answer, forKey: sentence) == nil { $0.order.append(sentence) }
-            if $0.order.count > foreignCapacity { $0.known[$0.order.removeFirst()] = nil }
+            if $0.known.updateValue(answer, forKey: sentence) == nil {
+                $0.order.append(sentence)
+            }
+            if $0.order.count > foreignCapacity {
+                $0.known[$0.order.removeFirst()] = nil
+            }
         }
         return answer
     }
@@ -110,8 +134,9 @@ public enum EditorText {
         var known: [String: Bool] = [:]
         var order: [String] = []
     }
+
     private static let foreign = Mutex(ForeignAnswers())
-    private static let foreignCapacity = 2_048
+    private static let foreignCapacity = 2048
 
     private static func recognizesForeign(_ sentence: String) -> Bool {
         guard sentence.split(whereSeparator: \.isWhitespace).count >= 3 else { return false }
@@ -124,8 +149,12 @@ public enum EditorText {
     static func trimmed(_ range: NSRange, in text: NSString) -> NSRange {
         var start = range.location, end = range.location + range.length
         let space = CharacterSet.whitespacesAndNewlines
-        while start < end, let scalar = UnicodeScalar(text.character(at: start)), space.contains(scalar) { start += 1 }
-        while end > start, let scalar = UnicodeScalar(text.character(at: end - 1)), space.contains(scalar) { end -= 1 }
+        while start < end, let scalar = UnicodeScalar(text.character(at: start)), space.contains(scalar) {
+            start += 1
+        }
+        while end > start, let scalar = UnicodeScalar(text.character(at: end - 1)), space.contains(scalar) {
+            end -= 1
+        }
         return NSRange(location: start, length: end - start)
     }
 
@@ -164,9 +193,13 @@ public enum EditorText {
             return space.contains(scalar)
         }
         while index < end {
-            while index < end, isSpace(index) { index += 1 }
+            while index < end, isSpace(index) {
+                index += 1
+            }
             let start = index
-            while index < end, !isSpace(index) { index += 1 }
+            while index < end, !isSpace(index) {
+                index += 1
+            }
             if index > start {
                 let r = NSRange(location: start, length: index - start)
                 out.append((text.substring(with: r), r))

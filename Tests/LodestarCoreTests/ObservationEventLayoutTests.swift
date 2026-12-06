@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ObservationEventLayoutTests: XCTestCase {
     static func full() -> ObservationEvent {
@@ -15,7 +15,7 @@ final class ObservationEventLayoutTests: XCTestCase {
         e.bsRunKeys = [3, 5, 7]; e.clicks = 20; e.scrolls = 5; e.activeMinutes = 9; e.ikN = 100
         e.ikSum = 18.5; e.ikSumSq = 3.75; e.trips = 4; e.roles = ["text": 3, "button": 1]
         var pointer = PointerMoments()
-        pointer.n = 7; pointer.travelSum = 412.5; pointer.travelSumSq = 30_000.25; pointer.settleSum = 3.5
+        pointer.n = 7; pointer.travelSum = 412.5; pointer.travelSumSq = 30000.25; pointer.settleSum = 3.5
         pointer.homingN = 2; pointer.homingSum = 1.25; pointer.pressN = 7; pointer.pressSum = 0.875
         var kin = KinMoments()
         kin.n = 7; kin.secondsSum = 2.5; kin.rateSum = 11.5; kin.bandsN = 3; kin.lowSum = 1.5
@@ -33,7 +33,9 @@ final class ObservationEventLayoutTests: XCTestCase {
         e.ikTailN = 3; e.ikTailSum = 4.5; e.boutIndex = 2; e.boutSeconds = 1800.5
         var window = WindowStats(start: start)
         window.seconds = 88.5; window.presses = 400; window.typing = 380; window.valid = true
-        for hold in [0.08, 0.09, 0.1, 0.11] { window.hold.add(hold) }
+        for hold in [0.08, 0.09, 0.1, 0.11] {
+            window.hold.add(hold)
+        }
         window.holdQ = [0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.14]; window.holdCDF = [90, 300, 360, 380]
         window.outliers = 4; window.fluct.add(0.1); window.fluctQ = [-0.1, 0, 0.1]
         window.flight.add(0.02); window.overlap.add(0.01); window.overlapN = 5; window.latency.add(0.2)
@@ -87,21 +89,21 @@ final class ObservationEventLayoutTests: XCTestCase {
     }
 
     func testAnEventIsAKilobyteAtMost() {
-        XCTAssertLessThanOrEqual(MemoryLayout<ObservationEvent>.stride, 1_024)
+        XCTAssertLessThanOrEqual(MemoryLayout<ObservationEvent>.stride, 1024)
     }
 
     func testAnEventWithEveryColumnSetEncodesToTheBytesItAlwaysDid() throws {
         let data = try encoded(Self.full())
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object.keys.sorted(), ["action", "activeMinutes", "address", "after", "aims", "aimsAway", "aimsLanded", "app", "apps", "backspaces", "blind", "boutIndex", "boutSeconds", "bsRunKeys", "bsRuns", "category", "chain", "change", "clicks", "clicksPosted", "closed", "declaredCategory", "depth", "editing", "ends", "epoch", "era", "firstWord", "fixN", "fixSum", "fixSumSq", "gaps", "holdHist", "holdN", "holdSum", "holdSumSq", "host", "hover", "ikHist", "ikN", "ikSum", "ikSumSq", "ikTailN", "ikTailSum", "jitterN", "jitterSum", "jitterSumSq", "keyboards", "keys", "kind", "lead", "lid", "listLength", "matches", "openToCommit", "openToFirstKey", "pages", "peakDb", "peeked", "pointer", "pointerActs", "pointerOn", "pointers", "pressed", "profile", "pulled", "queryPrefix", "rank", "rec", "recents", "roles", "route", "row", "scrollMomentum", "scrollPrecise", "scrollSeconds", "scrolls", "seconds", "source", "switches", "t", "tapResets", "trips", "typed", "verb", "visible", "voice", "warm", "window", "words"], "every column, once")
-        XCTAssertEqual(data.count, 5_463)
+        XCTAssertEqual(data.count, 5463)
         XCTAssertEqual(Digest.sha256([UInt8](data)).map { String(format: "%02x", $0) }.joined(),
                        "cc1213d41b3f8fce74115f8618a91ea238354b763c65a8d362846cfb01f79dfd")
     }
 
     func testAnEventWithEveryColumnSetReadsBackAsItWas() throws {
         let event = Self.full()
-        let back = try decoded(try encoded(event))
+        let back = try decoded(encoded(event))
         XCTAssertEqual(back, event)
         XCTAssertEqual(try encoded(back), try encoded(event))
         XCTAssertEqual(back.window?.presses, 400)

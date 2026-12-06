@@ -18,24 +18,32 @@ public enum Screens {
         }
     }
 
-    public static let standIn = NSRect(x: -40_000, y: -40_000, width: 1920, height: 1050)
+    public static let standIn = NSRect(x: -40000, y: -40000, width: 1920, height: 1050)
 
     public static var all: [Screen] {
-        if TestRun.active { return [Screen(frame: standIn, visibleFrame: standIn, id: nil)] }
+        if TestRun.active {
+            return [Screen(frame: standIn, visibleFrame: standIn, id: nil)]
+        }
         return NSScreen.screens.map(Screen.init)
     }
 
     public static var primary: Screen? {
-        if TestRun.active { return all.first }
+        if TestRun.active {
+            return all.first
+        }
         return NSScreen.screens.first.map(Screen.init)
     }
 
     public static var main: Screen? {
-        if TestRun.active { return primary }
+        if TestRun.active {
+            return primary
+        }
         return NSScreen.main.map(Screen.init)
     }
 
-    public static var primaryHeight: CGFloat { primary?.frame.maxY ?? 0 }
+    public static var primaryHeight: CGFloat {
+        primary?.frame.maxY ?? 0
+    }
 
     public static func screen(for id: CGDirectDisplayID) -> Screen? {
         all.first { $0.id == id }

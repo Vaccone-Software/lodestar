@@ -1,10 +1,15 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EditingStyleMigrationTests: XCTestCase {
     private var directory: URL!
-    private var config: URL { directory.appendingPathComponent("lodestar.json") }
-    private var state: URL { directory.appendingPathComponent("state.json") }
+    private var config: URL {
+        directory.appendingPathComponent("lodestar.json")
+    }
+
+    private var state: URL {
+        directory.appendingPathComponent("state.json")
+    }
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
@@ -12,7 +17,9 @@ final class EditingStyleMigrationTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private var style: Draft.EditingStyle {
         var problems: [String] = []
@@ -46,7 +53,7 @@ final class EditingStyleMigrationTests: XCTestCase {
         XCTAssertEqual(style, .standard)
         XCTAssertNil(Config.userTree(from: config)?.value(at: ["draft", "editing-style"]))
 
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             XCTAssertFalse(try launch(ranBefore: true))
             XCTAssertEqual(style, .standard)
         }

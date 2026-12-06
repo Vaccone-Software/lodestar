@@ -1,6 +1,6 @@
 import Foundation
-import StoicStore
 import Stoic
+import StoicStore
 import StoicTime
 
 // stoic:allow(unchecked-sendable): `lock` (an NSLock) guards `buffer`, `droppedRecords` and `resolvedInstall` in every method that touches them; `writer` is used only inside `queue`, a serial queue (`write` is private and reached only by `queue.async`, and `migrate` and the closes run in `queue.sync`); every other stored property is a `let`
@@ -50,12 +50,12 @@ public final class PointerStore: @unchecked Sendable {
 
         var moment: Date {
             switch self {
-            case .reach(let start, _, _, _): return start
-            case .motion(let start, _, _, _, _): return start
-            case .wheel(let start, _, _, _, _, _, _): return start
-            case .click(let at, _, _, _, _, _, _): return at
-            case .release(let at, _, _): return at
-            case .scroll(let start, _, _, _, _, _): return start
+            case let .reach(start, _, _, _): start
+            case let .motion(start, _, _, _, _): start
+            case let .wheel(start, _, _, _, _, _, _): start
+            case let .click(at, _, _, _, _, _, _): at
+            case let .release(at, _, _): at
+            case let .scroll(start, _, _, _, _, _): start
             }
         }
     }
@@ -76,11 +76,14 @@ public final class PointerStore: @unchecked Sendable {
 
     public var installID: String {
         lock.lock(); defer { lock.unlock() }
-        if let resolvedInstall { return resolvedInstall }
+        if let resolvedInstall {
+            return resolvedInstall
+        }
         let id = resolveInstall()
         resolvedInstall = id
         return id
     }
+
     private let resolveInstall: () -> String
     private var resolvedInstall: String?
     public let appVersion: String
@@ -91,13 +94,14 @@ public final class PointerStore: @unchecked Sendable {
 
     public init(directory: URL, installID: @autoclosure @escaping () -> String,
                 timeZone: TimeZone = .current, appVersion: String = Lodestar.version,
-                ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+                ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem)
+    {
         self.directory = directory
         self.ring = ring
         self.fileSystem = fileSystem
-        self.writer = DayWriter(prefix: Self.prefix, purpose: DayStore.purpose, directory: directory,
-                                ring: ring, fileSystem: fileSystem, wholeLength: Self.wholeLength)
-        self.resolveInstall = installID
+        writer = DayWriter(prefix: Self.prefix, purpose: DayStore.purpose, directory: directory,
+                           ring: ring, fileSystem: fileSystem, wholeLength: Self.wholeLength)
+        resolveInstall = installID
         self.appVersion = appVersion
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -109,7 +113,9 @@ public final class PointerStore: @unchecked Sendable {
         buffer.append((record, roster))
         let due = buffer.count >= Self.flushThreshold
         lock.unlock()
-        if due { flush() }
+        if due {
+            flush()
+        }
     }
 
     public func flush() {
@@ -151,7 +157,9 @@ public final class PointerStore: @unchecked Sendable {
         var byDay: [String: [DayWriter.Run]] = [:]
         for run in runs {
             var bytes = [UInt8]()
-            for record in run.records { bytes.append(contentsOf: Self.encode(record)) }
+            for record in run.records {
+                bytes.append(contentsOf: Self.encode(record))
+            }
             byDay[run.day, default: []].append(.init(header: header(for: run.day, roster: run.roster), rows: bytes))
         }
         var newest = ""
@@ -162,7 +170,9 @@ public final class PointerStore: @unchecked Sendable {
             case .failed: break
             }
         }
-        if !newest.isEmpty { writer.closeDays(before: newest) }
+        if !newest.isEmpty {
+            writer.closeDays(before: newest)
+        }
     }
 
     func header(for day: String, roster: [String]) -> DayFile.Header {
@@ -171,7 +181,8 @@ public final class PointerStore: @unchecked Sendable {
             magic: Self.magic, version: Self.version, recordSize: UInt16(Self.recordSize),
             tzOffset: Int32(calendar.timeZone.secondsFromGMT(for: start)),
             dayStart: UInt64(max(0, start.timeIntervalSince1970 * 1e6)),
-            install: installID, appVersion: appVersion, roster: roster, bodyOffset: 0)
+            install: installID, appVersion: appVersion, roster: roster, bodyOffset: 0,
+        )
     }
 
     public static func days(in directory: URL, fileSystem: any FileSystem = PosixFileSystem()) -> [String] {
@@ -179,13 +190,15 @@ public final class PointerStore: @unchecked Sendable {
     }
 
     public static func records(day: String, in directory: URL, ring: Vault.Ring?,
-                               fileSystem: any FileSystem = PosixFileSystem()) -> [Record] {
+                               fileSystem: any FileSystem = PosixFileSystem()) -> [Record]
+    {
         read(day: day, in: directory, ring: ring, fileSystem: fileSystem).segments.flatMap(\.records)
     }
 
     public static func read(day: String, in directory: URL, ring: Vault.Ring?,
                             fileSystem: any FileSystem = PosixFileSystem())
-        -> (segments: [(header: DayFile.Header, records: [Record])], status: KeyStore.DayStatus) {
+        -> (segments: [(header: DayFile.Header, records: [Record])], status: KeyStore.DayStatus)
+    {
         let contents = DayStore.read(prefix: prefix, purpose: DayStore.purpose, day: day, in: directory,
                                      ring: ring, fileSystem: fileSystem)
         let segments = contents.segments.compactMap { decode(segment: $0) }
@@ -216,61 +229,68 @@ public final class PointerStore: @unchecked Sendable {
         queue.sync { writer.closeAll() }
     }
 
-    static func micros(_ date: Date) -> UInt64 { UInt64(max(0, date.timeIntervalSince1970 * 1e6)) }
-    static func date(_ micros: UInt64) -> Date { Date(timeIntervalSince1970: Double(micros) / 1e6) }
+    static func micros(_ date: Date) -> UInt64 {
+        UInt64(max(0, date.timeIntervalSince1970 * 1e6))
+    }
+
+    static func date(_ micros: UInt64) -> Date {
+        Date(timeIntervalSince1970: Double(micros) / 1e6)
+    }
 
     static func encode(_ record: Record) -> [UInt8] {
         var out = [UInt8](repeating: 0, count: recordSize)
-        func stamp(_ date: Date) { out.replaceSubrange(8..<16, with: DayFile.leBytes(micros(date))) }
+        func stamp(_ date: Date) {
+            out.replaceSubrange(8 ..< 16, with: DayFile.leBytes(micros(date)))
+        }
         func sampled(_ kind: UInt8, start: Date, samples: [Sample], end: Date) {
             out[0] = kind
-            let count = min(samples.count, 65_535)
-            out.replaceSubrange(2..<4, with: DayFile.leBytes(UInt16(count)))
+            let count = min(samples.count, 65535)
+            out.replaceSubrange(2 ..< 4, with: DayFile.leBytes(UInt16(count)))
             stamp(start)
             for sample in samples.prefix(count) {
-                let tenths = UInt16(min(65_535, max(0, (sample.dt * 10_000).rounded())))
+                let tenths = UInt16(min(65535, max(0, (sample.dt * 10000).rounded())))
                 out.append(contentsOf: DayFile.leBytes(tenths))
                 out.append(contentsOf: DayFile.leBytes(Int16(clamping: sample.dx)))
                 out.append(contentsOf: DayFile.leBytes(Int16(clamping: sample.dy)))
             }
             var trailer = [UInt8](repeating: 0, count: recordSize)
             trailer[0] = 3
-            trailer.replaceSubrange(8..<16, with: DayFile.leBytes(micros(end)))
+            trailer.replaceSubrange(8 ..< 16, with: DayFile.leBytes(micros(end)))
             out.append(contentsOf: trailer)
         }
         switch record {
-        case .reach(let start, let screen, let samples, let end):
+        case let .reach(start, screen, samples, end):
             out[1] = UInt8(min(255, max(0, screen)))
             sampled(1, start: start, samples: samples, end: end)
-        case .motion(let start, let screen, let samples, let end, let held):
+        case let .motion(start, screen, samples, end, held):
             out[1] = UInt8(min(255, max(0, screen)))
             out[4] = held ? 1 : 0
             sampled(2, start: start, samples: samples, end: end)
-        case .wheel(let start, let samples, let end, let precise, let momentum, let device, let index):
+        case let .wheel(start, samples, end, precise, momentum, device, index):
             out[1] = (precise ? 1 : 0) | (momentum ? 2 : 0)
             out[4] = device.rawValue
             out[5] = UInt8(min(255, max(0, index)))
             sampled(7, start: start, samples: samples, end: end)
-        case .click(let at, let button, let source, let device, let index, let stage, let pressure):
+        case let .click(at, button, source, device, index, stage, pressure):
             out[0] = 4
             out[1] = UInt8(min(255, max(0, button)))
             out[2] = source.rawValue
             out[3] = device.rawValue
             out[4] = UInt8(min(255, max(0, index)))
             out[5] = UInt8(min(255, max(0, stage)))
-            out.replaceSubrange(6..<8, with: DayFile.leBytes(UInt16(min(65_535, max(0, (pressure * 1000).rounded())))))
+            out.replaceSubrange(6 ..< 8, with: DayFile.leBytes(UInt16(min(65535, max(0, (pressure * 1000).rounded())))))
             stamp(at)
-        case .release(let at, let button, let press):
+        case let .release(at, button, press):
             out[0] = 5
             out[1] = UInt8(min(255, max(0, button)))
-            out.replaceSubrange(4..<8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, press * 1e6)))))
+            out.replaceSubrange(4 ..< 8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, press * 1e6)))))
             stamp(at)
-        case .scroll(let start, let seconds, let precise, let momentum, let device, let index):
+        case let .scroll(start, seconds, precise, momentum, device, index):
             out[0] = 6
             out[1] = (precise ? 1 : 0) | (momentum ? 2 : 0)
             out[2] = device.rawValue
             out[3] = UInt8(min(255, max(0, index)))
-            out.replaceSubrange(4..<8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, seconds * 1000)))))
+            out.replaceSubrange(4 ..< 8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, seconds * 1000)))))
             stamp(start)
         }
         return out
@@ -302,7 +322,7 @@ public final class PointerStore: @unchecked Sendable {
         var offset = 0
         func slice(_ at: Int, _ length: Int) -> [UInt8]? {
             guard at + length <= bytes.count else { return nil }
-            return Array(bytes[at..<(at + length)])
+            return Array(bytes[at ..< (at + length)])
         }
         while let head = slice(offset, recordSize) {
             let stamp = date(DayFile.readLE(head, 8, UInt64.self))
@@ -313,12 +333,13 @@ public final class PointerStore: @unchecked Sendable {
                 guard let raw = slice(body, count * sampleSize) else { return out }
                 var samples: [Sample] = []
                 samples.reserveCapacity(count)
-                for i in 0..<count {
-                    let s = Array(raw[(i * sampleSize)..<((i + 1) * sampleSize)])
+                for i in 0 ..< count {
+                    let s = Array(raw[(i * sampleSize) ..< ((i + 1) * sampleSize)])
                     samples.append(Sample(
-                        dt: Double(DayFile.readLE(s, 0, UInt16.self)) / 10_000,
+                        dt: Double(DayFile.readLE(s, 0, UInt16.self)) / 10000,
                         dx: Int(Int16(bitPattern: DayFile.readLE(s, 2, UInt16.self))),
-                        dy: Int(Int16(bitPattern: DayFile.readLE(s, 4, UInt16.self)))))
+                        dy: Int(Int16(bitPattern: DayFile.readLE(s, 4, UInt16.self))),
+                    ))
                 }
                 var end = stamp.addingTimeInterval(samples.reduce(0) { $0 + $1.dt })
                 var next = body + count * sampleSize

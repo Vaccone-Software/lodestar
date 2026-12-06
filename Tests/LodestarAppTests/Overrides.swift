@@ -1,9 +1,10 @@
 import AppKit
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 func withOverride<Owner, Value, Result>(_ keyPath: ReferenceWritableKeyPath<Owner.Type, Value>, to value: Value,
-                                        _ body: () throws -> Result) rethrows -> Result {
+                                        _ body: () throws -> Result) rethrows -> Result
+{
     let owner = Owner.self
     let prior = owner[keyPath: keyPath]
     owner[keyPath: keyPath] = value

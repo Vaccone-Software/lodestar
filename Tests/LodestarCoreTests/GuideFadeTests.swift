@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class GuideFadeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -11,7 +11,7 @@ final class GuideFadeTests: XCTestCase {
     }
 
     private func complete(_ o: inout Observations, _ chain: [String], times: Int) {
-        for i in 0..<times {
+        for i in 0 ..< times {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i)),
                                          kind: .chain)
             event.chain = chain
@@ -88,7 +88,7 @@ final class GuideFadeTests: XCTestCase {
         let o = learned(["b", "g"], times: Coach.bentCompletions)
         let fade = GuideFade()
         let delay = fade.delay(prefix: ["b"], leaves: [["b", "g"]], observations: o,
-                               now: start.addingTimeInterval(GuideFade.decayHorizon - 86_400))
+                               now: start.addingTimeInterval(GuideFade.decayHorizon - 86400))
         XCTAssertEqual(delay, GuideFade.maxSeconds, accuracy: 0.001,
                        "inside the horizon, disuse forfeits nothing")
     }

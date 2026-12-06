@@ -12,7 +12,9 @@ enum Attention {
 
     static func key(at now: Date = Moment.now.date) {
         lastKey = now
-        if Recess.recededCount > 0 { NotificationCenter.default.post(name: .handKey, object: nil) }
+        if Recess.recededCount > 0 {
+            NotificationCenter.default.post(name: .handKey, object: nil)
+        }
     }
 }
 
@@ -25,6 +27,7 @@ final class Recess {
             Recess.recededCount += receded ? 1 : -1
         }
     }
+
     var onChange: (() -> Void)?
     var mayRecede: () -> Bool = { true }
     var wakesOnKey: () -> Bool = { true }
@@ -46,27 +49,35 @@ final class Recess {
 
     init() {
         observers.append(NotificationCenter.default.addObserver(
-            forName: .eyeComfortDidChange, object: nil, queue: .main
+            forName: .eyeComfortDidChange, object: nil, queue: .main,
         ) { [weak self] _ in self?.settingsChanged() })
         observers.append(NotificationCenter.default.addObserver(
-            forName: .handKey, object: nil, queue: .main
+            forName: .handKey, object: nil, queue: .main,
         ) { [weak self] _ in self?.handKeyed() })
     }
 
     deinit {
         cancel?()
-        if receded { Recess.recededCount -= 1 }
-        for token in observers { NotificationCenter.default.removeObserver(token) }
+        if receded {
+            Recess.recededCount -= 1
+        }
+        for token in observers {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
 
-    private var allowed: Bool { EyeComfortState.shared.enabled && !Accessibility.increaseContrast() }
+    private var allowed: Bool {
+        EyeComfortState.shared.enabled && !Accessibility.increaseContrast()
+    }
 
     func touch() {
         standing = true
         touchedAt = now()
         let wasReceded = receded
         restore()
-        if wasReceded || cancel == nil { arm(after: idle) }
+        if wasReceded || cancel == nil {
+            arm(after: idle)
+        }
     }
 
     func recedeAtOnce() {
@@ -130,7 +141,7 @@ final class Recess {
     var ink: NSColor {
         NSColor(name: nil) { [weak self] appearance in
             let look = BarTheme.steps(for: appearance)
-            guard let self, self.receded, self.allowed else { return look.ink.color }
+            guard let self, receded, allowed else { return look.ink.color }
             return Receding.inks(of: look).ink.color
         }
     }
@@ -138,8 +149,10 @@ final class Recess {
     var quietInk: NSColor {
         NSColor(name: nil) { [weak self] appearance in
             let look = BarTheme.steps(for: appearance)
-            if Accessibility.increaseContrast() { return look.ink.color }
-            guard let self, self.receded, self.allowed else { return look.quietInk.color }
+            if Accessibility.increaseContrast() {
+                return look.ink.color
+            }
+            guard let self, receded, allowed else { return look.quietInk.color }
             return Receding.inks(of: look).quietInk.color
         }
     }
@@ -153,16 +166,24 @@ final class RecessHover: NSObject {
         super.init()
         view.addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-            owner: self, userInfo: nil))
+            owner: self, userInfo: nil,
+        ))
     }
 
-    @objc func mouseEntered(with event: NSEvent) { recess.touch() }
-    @objc func mouseMoved(with event: NSEvent) { recess.touch() }
+    @objc func mouseEntered(with _: NSEvent) {
+        recess.touch()
+    }
+
+    @objc func mouseMoved(with _: NSEvent) {
+        recess.touch()
+    }
 }
 
 extension NSView {
     func redrawAll() {
         needsDisplay = true
-        for sub in subviews { sub.redrawAll() }
+        for sub in subviews {
+            sub.redrawAll()
+        }
     }
 }

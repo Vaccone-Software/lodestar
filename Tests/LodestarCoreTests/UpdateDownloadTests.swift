@@ -1,15 +1,15 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicDownloads
 import StoicHTTP
 import StoicStore
 import StoicTesting
 import XCTest
-@testable import LodestarCore
 
 final class UpdateDownloadTests: XCTestCase {
     private var directory: URL!
-    private let zip = [UInt8]((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+    private let zip = [UInt8]((0 ..< 200_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
     private let route = HTTPRequest.get(URL(string: "https://github.com/Vaccone-Software/lodestar/releases/download/v9.9.9/lodestar-9.9.9.zip")!)
 
     override func setUp() {
@@ -17,9 +17,13 @@ final class UpdateDownloadTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
-    private var destination: URL { directory.appendingPathComponent("download.zip") }
+    private var destination: URL {
+        directory.appendingPathComponent("download.zip")
+    }
 
     private func release(digest: String?) -> Updater.Release {
         Updater.Release(tag: "v9.9.9", version: [9, 9, 9], zipName: "lodestar-9.9.9.zip",
@@ -27,8 +31,13 @@ final class UpdateDownloadTests: XCTestCase {
                         zipDigest: digest)
     }
 
-    private var goodDigest: String { "sha256:" + ContentDigest(algorithm: .sha256, of: zip).hex }
-    private var resource: ScriptedTransport.Resource { .init(zip, etag: "\"z1\"") }
+    private var goodDigest: String {
+        "sha256:" + ContentDigest(algorithm: .sha256, of: zip).hex
+    }
+
+    private var resource: ScriptedTransport.Resource {
+        .init(zip, etag: "\"z1\"")
+    }
 
     private func transport(_ steps: [ScriptedTransport.Step]) -> ScriptedTransport {
         let transport = ScriptedTransport()
@@ -37,7 +46,8 @@ final class UpdateDownloadTests: XCTestCase {
     }
 
     private func fetch(_ release: Updater.Release, _ transport: ScriptedTransport,
-                       progress: (@Sendable (Double) -> Void)? = nil) async throws -> DownloadResult {
+                       progress: (@Sendable (Double) -> Void)? = nil) async throws -> DownloadResult
+    {
         try await UpdateDownload.fetch(release, to: destination, client: UpdateDownload.client(transport: transport),
                                        progress: progress)
     }
@@ -51,14 +61,18 @@ final class UpdateDownloadTests: XCTestCase {
     private func drive(_ clock: TestClock, chunks step: Duration, until finished: () -> Bool) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         while !finished(), ContinuousClock.now < limit {
-            if clock.pendingDeadlines.contains(where: { clock.now.duration(to: $0) == step }) { await clock.advance(by: step) }
+            if clock.pendingDeadlines.contains(where: { clock.now.duration(to: $0) == step }) {
+                await clock.advance(by: step)
+            }
             await Task.yield()
         }
     }
 
     private func waitForRetry(_ events: RecordingInstrumentation, _ clock: TestClock) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
-        while events.events(named: "download.retry").isEmpty, ContinuousClock.now < limit { await Task.yield() }
+        while events.events(named: "download.retry").isEmpty, ContinuousClock.now < limit {
+            await Task.yield()
+        }
         await clock.waitForSleepers()
     }
 
@@ -76,7 +90,8 @@ final class UpdateDownloadTests: XCTestCase {
 
     func testAZipWithNoDigestIsStillARelease() throws {
         for asset in [#"{"name": "lodestar-0.9.9.zip", "browser_download_url": "https://example.com/a.zip", "digest": null}"#,
-                      #"{"name": "lodestar-0.9.9.zip", "browser_download_url": "https://example.com/a.zip"}"#] {
+                      #"{"name": "lodestar-0.9.9.zip", "browser_download_url": "https://example.com/a.zip"}"#]
+        {
             let release = try XCTUnwrap(Updater.parseFeed(Data(#"[{"tag_name": "v0.9.9", "assets": [\#(asset)]}]"#.utf8)))
             XCTAssertNil(release.zipDigest)
             XCTAssertNil(UpdateDownload.digest(of: release))
@@ -117,7 +132,7 @@ final class UpdateDownloadTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path + ".partial"), "no partial is left")
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path + ".partial.resume"))
             XCTAssertFalse(shares.values.isEmpty, "the mark has something to light")
-            XCTAssertTrue(shares.values.allSatisfy { (0...1).contains($0) })
+            XCTAssertTrue(shares.values.allSatisfy { (0 ... 1).contains($0) })
             XCTAssertEqual(transport.requests.first?.headers["User-Agent"], "lodestar/\(Lodestar.version)")
         }
     }
@@ -138,7 +153,7 @@ final class UpdateDownloadTests: XCTestCase {
                 _ = try await fetch(sent, transport)
                 XCTFail("a zip that is not the one GitHub names was delivered")
             } catch let error as DownloadError {
-                guard case .digestMismatch(let expected, let actual, let attempts) = error else { return XCTFail("\(error)") }
+                guard case let .digestMismatch(expected, actual, attempts) = error else { return XCTFail("\(error)") }
                 XCTAssertEqual(expected.hex, String(repeating: "0", count: 64))
                 XCTAssertEqual(actual, goodDigest.dropFirst("sha256:".count).description)
                 XCTAssertEqual(attempts, 2, "once more from the start, then said")
@@ -153,7 +168,7 @@ final class UpdateDownloadTests: XCTestCase {
 
     func testACutDownloadResumesFromWhatArrived() async throws {
         try await run { clock, events in
-            let transport = transport([.serving(resource, fault: .cut(after: 80_000)), .serving(resource)])
+            let transport = transport([.serving(resource, fault: .cut(after: 80000)), .serving(resource)])
             let task = Task { try await fetch(release(digest: goodDigest), transport) }
             await waitForRetry(events, clock)
             await clock.advance(by: .seconds(10))
@@ -170,7 +185,7 @@ final class UpdateDownloadTests: XCTestCase {
 
     func testAPartialFromAnEarlierTryIsResumedByTheNextCheck() async throws {
         try await run { clock, _ in
-            let first = transport([.serving(resource, chunkSize: 10_000, chunkDelay: .seconds(1))])
+            let first = transport([.serving(resource, chunkSize: 10000, chunkDelay: .seconds(1))])
             let shares = SharesBox()
             let done = FlagBox()
             let task = Task { defer { done.set() }; return try await fetch(release(digest: goodDigest), first, progress: { shares.add($0) }) }
@@ -182,7 +197,7 @@ final class UpdateDownloadTests: XCTestCase {
             _ = try await fetch(release(digest: goodDigest), second)
             let range = second.requests.first?.headers["Range"]
             let from = range.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) } ?? 0
-            XCTAssertGreaterThanOrEqual(from, 40_000, "the second try asked for the rest: \(String(describing: range))")
+            XCTAssertGreaterThanOrEqual(from, 40000, "the second try asked for the rest: \(String(describing: range))")
             XCTAssertEqual(try Data(contentsOf: destination), Data(zip))
         }
     }
@@ -194,7 +209,7 @@ final class UpdateDownloadTests: XCTestCase {
                 _ = try await fetch(release(digest: goodDigest), transport)
                 XCTFail("a zip over the limit was delivered")
             } catch let error as DownloadError {
-                guard case .byteLimitExceeded(let limit) = error else { return XCTFail("\(error)") }
+                guard case let .byteLimitExceeded(limit) = error else { return XCTFail("\(error)") }
                 XCTAssertEqual(limit, 1 << 30)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
@@ -204,7 +219,7 @@ final class UpdateDownloadTests: XCTestCase {
 
     func testASlowTransferThatIsMovingIsNotCutAtThreeMinutes() async throws {
         try await run { clock, _ in
-            let slow = transport([.serving(resource, chunkSize: 20_000, chunkDelay: .seconds(20))])
+            let slow = transport([.serving(resource, chunkSize: 20000, chunkDelay: .seconds(20))])
             let shares = SharesBox()
             let done = FlagBox()
             let task = Task { defer { done.set() }; return try await fetch(release(digest: goodDigest), slow, progress: { shares.add($0) }) }
@@ -220,10 +235,14 @@ final class UpdateDownloadTests: XCTestCase {
 
     func testAStuckTransferIsEndedByTheDeadline() async throws {
         try await run { clock, _ in
-            let stuck = transport([.serving(resource, fault: .hang(after: 10_000))])
+            let stuck = transport([.serving(resource, fault: .hang(after: 10000))])
             let task = Task { try await fetch(release(digest: goodDigest), stuck) }
-            while stuck.inFlightCount == 0 { await Task.yield() }
-            for _ in 0..<100 { await Task.yield() }
+            while stuck.inFlightCount == 0 {
+                await Task.yield()
+            }
+            for _ in 0 ..< 100 {
+                await Task.yield()
+            }
             await clock.advance(by: UpdateDownload.deadline + .seconds(1))
             do {
                 _ = try await task.value
@@ -247,13 +266,23 @@ final class UpdateDownloadTests: XCTestCase {
 private final class FlagBox: @unchecked Sendable {
     private let lock = NSLock()
     private var flag = false
-    func set() { lock.withLock { flag = true } }
-    var value: Bool { lock.withLock { flag } }
+    func set() {
+        lock.withLock { flag = true }
+    }
+
+    var value: Bool {
+        lock.withLock { flag }
+    }
 }
 
 private final class SharesBox: @unchecked Sendable {
     private let lock = NSLock()
     private var shares: [Double] = []
-    func add(_ share: Double) { lock.withLock { shares.append(share) } }
-    var values: [Double] { lock.withLock { shares } }
+    func add(_ share: Double) {
+        lock.withLock { shares.append(share) }
+    }
+
+    var values: [Double] {
+        lock.withLock { shares }
+    }
 }

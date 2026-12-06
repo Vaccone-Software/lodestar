@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class FixAllOrderTests: XCTestCase {
     private func issue(_ location: Int, _ original: String, _ replacement: String) -> EditorIssue {

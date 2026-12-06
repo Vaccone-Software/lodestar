@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class GalleryBuildsTests: XCTestCase {
     override func tearDown() {
@@ -19,10 +19,10 @@ final class GalleryBuildsTests: XCTestCase {
             return "sizes \(x.pixelsWide)x\(x.pixelsHigh) and \(y.pixelsWide)x\(y.pixelsHigh)"
         }
         var count = 0, minX = Int.max, maxX = 0, minY = Int.max, maxY = 0
-        for row in 0..<x.pixelsHigh {
-            for column in 0..<x.pixelsWide {
+        for row in 0 ..< x.pixelsHigh {
+            for column in 0 ..< x.pixelsWide {
                 let at = row * x.bytesPerRow + column * 4
-                if (0..<4).contains(where: { p[at + $0] != q[at + $0] }) {
+                if (0 ..< 4).contains(where: { p[at + $0] != q[at + $0] }) {
                     count += 1
                     minX = min(minX, column); maxX = max(maxX, column); minY = min(minY, row); maxY = max(maxY, row)
                 }
@@ -41,7 +41,9 @@ final class GalleryBuildsTests: XCTestCase {
                 look.apply()
                 guard let first = try? shot.built(in: look) else { continue }
                 let before = GalleryBuilds.isQuiet(first) ? pixels(first.view) : nil
-                for other in GalleryLook.all where other != look { other.apply() }
+                for other in GalleryLook.all where other != look {
+                    other.apply()
+                }
                 look.apply()
                 let again = try shot.built(in: look)
                 XCTAssertTrue(again.view === first.view, "\(shot.name(in: look)) is served, not built again")
@@ -49,8 +51,8 @@ final class GalleryBuildsTests: XCTestCase {
                     let drawn = try shot.built(in: look, drawing: true)
                     XCTAssertFalse(drawn.view === first.view, "\(shot.name(in: look)) has a caret in it: built again for a sweep that draws it")
                     XCTAssertTrue(try shot.built(in: look).view === first.view, "and the fresh build is not what readers are served")
-                    XCTAssertEqual(GalleryHost.appearance(of: [again.view.window].compactMap { $0 }),
-                                   GalleryHost.appearance(of: [drawn.view.window].compactMap { $0 }),
+                    XCTAssertEqual(GalleryHost.appearance(of: [again.view.window].compactMap(\.self)),
+                                   GalleryHost.appearance(of: [drawn.view.window].compactMap(\.self)),
                                    "\(shot.name(in: look)) is served as a fresh build stands")
                     seenCaret += 1
                     continue
@@ -68,10 +70,16 @@ final class GalleryBuildsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(seenCaret, 2, "and enough with a caret in them")
     }
 
-    func testACaretTakenForLookingAndGivenBackLeavesTheBuildAsItWas() throws {
+    func testACaretTakenForLookingAndGivenBackLeavesTheBuildAsItWas() {
         func editable(in view: NSView) -> NSTextField? {
-            if let field = view as? NSTextField, field.isEditable, !field.isHidden, field.window != nil { return field }
-            for sub in view.subviews { if let found = editable(in: sub) { return found } }
+            if let field = view as? NSTextField, field.isEditable, !field.isHidden, field.window != nil {
+                return field
+            }
+            for sub in view.subviews {
+                if let found = editable(in: sub) {
+                    return found
+                }
+            }
             return nil
         }
         var checked = 0
@@ -87,7 +95,9 @@ final class GalleryBuildsTests: XCTestCase {
             XCTAssertEqual(GalleryHost.appearance(of: [window]), before, "\(picture.name) stands as it was built")
             XCTAssertEqual(pixels(picture.root), drawn, "\(picture.name) draws as it was built")
             checked += 1
-            if checked == 6 { break }
+            if checked == 6 {
+                break
+            }
         }
         XCTAssertGreaterThanOrEqual(checked, 3, "enough of the surfaces with a field in them were tried")
     }

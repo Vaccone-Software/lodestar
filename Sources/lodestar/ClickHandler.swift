@@ -17,7 +17,9 @@ final class ClickHandler {
     private var lastTarget: URL?
 
     func open(_ urls: [URL]) {
-        for url in urls { open(url) }
+        for url in urls {
+            open(url)
+        }
     }
 
     private func open(_ url: URL) {
@@ -30,16 +32,16 @@ final class ClickHandler {
         case .passThrough:
             observe(url.host()?.lowercased(), nil)
             handOff(url)
-        case .profile(let profile, _), .defaultProfile(let profile):
+        case let .profile(profile, _), let .defaultProfile(profile):
             observe(url.host()?.lowercased(),
                     "\(profile.browser.rawValue):\(profile.display)")
             BrowserProfiles.openURL(url.absoluteString, in: profile) { [weak self] opened in
                 guard let self else { return }
                 if opened {
-                    let arrived = self.arrived
+                    let arrived = arrived
                     DispatchQueue.main.async { arrived(.browserProfile(profile)) }
                 } else {
-                    self.handOff(url)
+                    handOff(url)
                 }
             }
         }
@@ -52,7 +54,8 @@ final class ClickHandler {
             return
         }
         guard loopGuard.admit(url.absoluteString,
-                              at: Moment.now.date.timeIntervalSinceReferenceDate) else {
+                              at: Moment.now.date.timeIntervalSinceReferenceDate)
+        else {
             flash("✕ That link keeps coming back to Lodestar\nChoose another browser in Settings, under Routing")
             Log.error("click", ["handoff": "refused, the same link kept returning",
                                 "target": application.lastPathComponent])
@@ -63,7 +66,8 @@ final class ClickHandler {
         configuration.activates = true
         let target = GraphTarget.app(application.deletingPathExtension().lastPathComponent)
         SystemEvents.open([url], withApplicationAt: application,
-                                configuration: configuration) { [flash, arrived] _, error in
+                          configuration: configuration)
+        { [flash, arrived] _, error in
             guard let error else {
                 DispatchQueue.main.async { arrived(target) }
                 return
@@ -77,10 +81,13 @@ final class ClickHandler {
 
     private func browserURL() -> URL? {
         if let saved = ClickRouter.handoffBrowser(savedBrowser()),
-           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved) {
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved)
+        {
             return url
         }
-        if let discovered = Self.discoverBrowser() { return discovered }
+        if let discovered = Self.discoverBrowser() {
+            return discovered
+        }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.lastResort)
     }
 

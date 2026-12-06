@@ -24,13 +24,19 @@ protocol EditorFieldSource {
 }
 
 struct AXFieldSource: EditorFieldSource {
-    func focusedField(frontmost: pid_t?) -> EditorField? { EditorAX.focusedField(frontmost: frontmost) }
-    func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] { EditorAX.rects(for: ranges, in: field) }
+    func focusedField(frontmost: pid_t?) -> EditorField? {
+        EditorAX.focusedField(frontmost: frontmost)
+    }
+
+    func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
+        EditorAX.rects(for: ranges, in: field)
+    }
+
     func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField) -> Bool {
         EditorAX.replace(range, expected: expected, with: text, in: field, post: { Self.type($0, to: field.pid) })
     }
 
-    static func type(_ text: String, to pid: pid_t, pace: useconds_t = 15_000) {
+    static func type(_ text: String, to pid: pid_t, pace: useconds_t = 15000) {
         let units = Array(text.utf16)
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
@@ -38,18 +44,23 @@ struct AXFieldSource: EditorFieldSource {
             event.flags = event.flags.withoutModifiers
             event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
             SystemEvents.post(event, toPid: pid)
-            if pace > 0 { usleep(pace) }
+            if pace > 0 {
+                usleep(pace)
+            }
         }
     }
 
-    static func strike(_ code: CGKeyCode, to pid: pid_t, pace: useconds_t = 15_000,
-                       flags: CGEventFlags = []) {
+    static func strike(_ code: CGKeyCode, to pid: pid_t, pace: useconds_t = 15000,
+                       flags: CGEventFlags = [])
+    {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
             event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
             SystemEvents.post(event, toPid: pid)
-            if pace > 0 { usleep(pace) }
+            if pace > 0 {
+                usleep(pace)
+            }
         }
     }
 }
@@ -63,11 +74,11 @@ enum EditorAX {
         dispatchPrecondition(condition: .onQueue(queue))
         // System-wide AXFocusedUIElement can fail (-25204), so the frontmost app is asked instead.
         guard var element = AX.element(systemWide, kAXFocusedUIElementAttribute as String)
-                ?? frontmost.flatMap({ pid -> AXUIElement? in
-                    let app = AXUIElementCreateApplication(pid)
-                    AXUIElementSetMessagingTimeout(app, timeout)
-                    return AX.element(app, kAXFocusedUIElementAttribute as String)
-                })
+            ?? frontmost.flatMap({ pid -> AXUIElement? in
+                let app = AXUIElementCreateApplication(pid)
+                AXUIElementSetMessagingTimeout(app, timeout)
+                return AX.element(app, kAXFocusedUIElementAttribute as String)
+            })
         else { return nil }
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success, pid != getpid() else { return nil }
@@ -89,16 +100,21 @@ enum EditorAX {
             facts.description = AX.string(element, kAXDescriptionAttribute as String) ?? ""
             facts.title = AX.string(element, kAXTitleAttribute as String) ?? ""
             facts.placeholder = AX.string(element, "AXPlaceholderValue") ?? ""
-            if facts.asksWhereItStands { facts.insideWebArea = isInsideWebArea(element) }
+            if facts.asksWhereItStands {
+                facts.insideWebArea = isInsideWebArea(element)
+            }
         }
-        guard EditorFieldGate.verdict(facts) == .read else { return nil }
-        guard let text = AX.string(element, kAXValueAttribute as String) else { return nil }
+        guard EditorFieldGate.verdict(facts) == .read, let text = AX.string(element, kAXValueAttribute as String) else { return nil }
         let app = NSRunningApplication(processIdentifier: pid)
         var field = EditorField(element: element, pid: pid, appName: app?.localizedName ?? "",
                                 bundleID: bundleID, text: text)
-        if let selection = selectedRange(element), selection.length == 0 { field.caret = selection.location }
+        if let selection = selectedRange(element), selection.length == 0 {
+            field.caret = selection.location
+        }
         field.frame = frame(of: element)
-        if let window = AX.element(element, kAXWindowAttribute as String) { field.windowFrame = frame(of: window) }
+        if let window = AX.element(element, kAXWindowAttribute as String) {
+            field.windowFrame = frame(of: window)
+        }
         return field
     }
 
@@ -117,11 +133,15 @@ enum EditorAX {
 
     static func walkUpToWebArea(_ element: AXUIElement) -> Bool? {
         var node = element
-        for _ in 0..<40 {
+        for _ in 0 ..< 40 {
             guard let parent = AX.element(node, kAXParentAttribute as String) else { return nil }
             let role = AX.string(parent, kAXRoleAttribute as String)
-            if role == "AXWebArea" { return true }
-            if role == kAXWindowRole as String { return false }
+            if role == "AXWebArea" {
+                return true
+            }
+            if role == kAXWindowRole as String {
+                return false
+            }
             node = parent
         }
         return nil
@@ -169,21 +189,24 @@ enum EditorAX {
         AXWarmer.warm(pid)
     }
 
-    static func isChromiumBrowser(_ bundle: URL) -> Bool { AXWarmer.isChromiumBrowser(bundle) }
+    static func isChromiumBrowser(_ bundle: URL) -> Bool {
+        AXWarmer.isChromiumBrowser(bundle)
+    }
 
     private static func bounds(_ element: AXUIElement, _ range: NSRange) -> CGRect? {
         var cf = CFRange(location: range.location, length: range.length)
         guard let parameter = AXValueCreate(.cfRange, &cf) else { return nil }
         var out: CFTypeRef?
         guard AXUIElementCopyParameterizedAttributeValue(
-                element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out) == .success,
+                  element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out,
+              ) == .success,
               let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
         guard AXValueGetValue(raw as! AXValue, .cgRect, &rect), rect.width > 0, rect.height > 0 else { return nil }
         return rect
     }
 
-    // Some web apps answer every range's bounds with its whole line; then the text nodes inside are measured.
+    /// Some web apps answer every range's bounds with its whole line; then the text nodes inside are measured.
     static func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
         dispatchPrecondition(condition: .onQueue(queue))
         guard !ranges.isEmpty else { return [] }
@@ -193,13 +216,17 @@ enum EditorAX {
             else { return false }
             return first == rect
         }
-        if wholeLine || direct.allSatisfy({ $0 == nil }) {
-            if let byNode = nodeRects(for: ranges, in: field) { direct = byNode }
+        if wholeLine || direct.allSatisfy({ $0 == nil }), let byNode = nodeRects(for: ranges, in: field) {
+            direct = byNode
         }
         return direct.map { rect in
             guard let rect else { return nil }
-            if let frame = field.frame, !frame.insetBy(dx: -Grid.hair, dy: -Grid.hair).contains(rect) { return nil }
-            if let window = field.windowFrame, !window.intersects(rect) { return nil }
+            if let frame = field.frame, !frame.insetBy(dx: -Grid.hair, dy: -Grid.hair).contains(rect) {
+                return nil
+            }
+            if let window = field.windowFrame, !window.intersects(rect) {
+                return nil
+            }
             return rect
         }
     }
@@ -211,10 +238,13 @@ enum EditorAX {
             guard depth < 24, budget > 0 else { return }
             budget -= 1
             if AX.string(element, kAXRoleAttribute as String) == "AXStaticText",
-               let value = AX.string(element, kAXValueAttribute as String), !value.isEmpty {
+               let value = AX.string(element, kAXValueAttribute as String), !value.isEmpty
+            {
                 nodes.append((element, value as NSString))
             }
-            for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] { walk(child, depth: depth + 1) }
+            for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
+                walk(child, depth: depth + 1)
+            }
         }
         walk(field.element, depth: 0)
         guard !nodes.isEmpty else { return nil }
@@ -234,9 +264,10 @@ enum EditorAX {
         }
     }
 
-    // Chromium, Electron and Outlook ignore AX writes to selected text; select the range and type instead.
+    /// Chromium, Electron and Outlook ignore AX writes to selected text; select the range and type instead.
     static func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField,
-                        post: (String) -> Void) -> Bool {
+                        post: (String) -> Void) -> Bool
+    {
         dispatchPrecondition(condition: .onQueue(queue))
         guard let current = AX.string(field.element, kAXValueAttribute as String),
               stillReads(current, range: range, expected: expected) else { return false }
@@ -276,21 +307,24 @@ enum EditorAX {
         guard let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL else {
             return fixesByTyping(bundleID: bundleID, chromium: false, electron: false)
         }
-        if let known = typed.withLock({ $0[bundle.path] }) { return known }
+        if let known = typed.withLock({ $0[bundle.path] }) {
+            return known
+        }
         let electron = FileManager.default.fileExists(
-            atPath: bundle.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
+            atPath: bundle.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path,
+        )
         let answer = fixesByTyping(bundleID: bundleID, chromium: AXWarmer.isChromiumBrowser(bundle), electron: electron)
         typed.withLock { $0[bundle.path] = answer }
         return answer
     }
 
-    // Chromium applies typed text late and moves the caret after a restore, so the caret is re-asserted briefly.
+    /// Chromium applies typed text late and moves the caret after a restore, so the caret is re-asserted briefly.
     private static func settleCaret(_ element: AXUIElement, at wanted: NSRange) {
         select(element, wanted)
         let deadline = ContinuousClock.now + .seconds(0.25)
         var steady = 0
         while ContinuousClock.now < deadline, steady < 3 {
-            usleep(30_000)
+            usleep(30000)
             if selectedRange(element) == wanted {
                 steady += 1
             } else {
@@ -300,12 +334,14 @@ enum EditorAX {
         }
     }
 
-    // Some apps apply an accessibility write up to a quarter second late.
+    /// Some apps apply an accessibility write up to a quarter second late.
     private static func settles(_ element: AXUIElement, to target: String, within seconds: Double) -> Bool {
         let deadline = ContinuousClock.now + .seconds(seconds)
         repeat {
-            if AX.string(element, kAXValueAttribute as String) == target { return true }
-            usleep(30_000)
+            if AX.string(element, kAXValueAttribute as String) == target {
+                return true
+            }
+            usleep(30000)
         } while ContinuousClock.now < deadline
         return AX.string(element, kAXValueAttribute as String) == target
     }
@@ -323,11 +359,17 @@ struct EditorFieldFacts {
     var rangeSettable = false
     var insideWebArea = false
 
-    var isSingleLine: Bool { role == "AXTextField" || role == "AXComboBox" }
+    var isSingleLine: Bool {
+        role == "AXTextField" || role == "AXComboBox"
+    }
 
-    var isBrowser: Bool { AppCategory.of(bundleID: bundleID, declared: nil).kind == "browser" }
+    var isBrowser: Bool {
+        AppCategory.of(bundleID: bundleID, declared: nil).kind == "browser"
+    }
 
-    var asksWhereItStands: Bool { role == "AXTextField" && isBrowser }
+    var asksWhereItStands: Bool {
+        role == "AXTextField" && isBrowser
+    }
 }
 
 enum EditorFieldGate {
@@ -360,14 +402,23 @@ enum EditorFieldGate {
         if facts.subrole == "AXSecureTextField" || kind.contains("secure") || kind.contains("password") {
             return .refused(.secure)
         }
-        if refusesApp(facts.bundleID) { return .refused(.launcher) }
-        if facts.role == "AXComboBox" { return .refused(.comboBox) }
-        if facts.subrole == "AXSearchField" { return .refused(.search) }
-        if facts.isSingleLine,
-           namesSearch([facts.roleDescription, facts.description, facts.title, facts.placeholder]) {
+        if refusesApp(facts.bundleID) {
+            return .refused(.launcher)
+        }
+        if facts.role == "AXComboBox" {
+            return .refused(.comboBox)
+        }
+        if facts.subrole == "AXSearchField" {
             return .refused(.search)
         }
-        if facts.asksWhereItStands, !facts.insideWebArea { return .refused(.addressBar) }
+        if facts.isSingleLine,
+           namesSearch([facts.roleDescription, facts.description, facts.title, facts.placeholder])
+        {
+            return .refused(.search)
+        }
+        if facts.asksWhereItStands, !facts.insideWebArea {
+            return .refused(.addressBar)
+        }
         guard facts.valueSettable || facts.rangeSettable else { return .refused(.notEditable) }
         return .read
     }
@@ -378,10 +429,14 @@ struct PlaceMemory {
     static let capacity = 8
 
     mutating func answer(for element: AXUIElement, walk: () -> Bool?) -> Bool {
-        if let known = seen.first(where: { CFEqual($0.element, element) }) { return known.inside }
+        if let known = seen.first(where: { CFEqual($0.element, element) }) {
+            return known.inside
+        }
         guard let inside = walk() else { return false }
         seen.append((element, inside))
-        if seen.count > Self.capacity { seen.removeFirst() }
+        if seen.count > Self.capacity {
+            seen.removeFirst()
+        }
         return inside
     }
 }
@@ -397,12 +452,15 @@ final class EditorWatch {
         kAXSelectedTextChangedNotification, kAXWindowMovedNotification, kAXWindowResizedNotification,
     ]
 
-    init(queue: DispatchQueue = EditorAX.queue) { self.queue = queue }
+    init(queue: DispatchQueue = EditorAX.queue) {
+        self.queue = queue
+    }
 
     func start() {
         guard activation == nil else { return }
         activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
+        ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.watch(app?.processIdentifier)
             self?.changed("activated")
@@ -411,7 +469,9 @@ final class EditorWatch {
     }
 
     func stop() {
-        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        if let activation {
+            NSWorkspace.shared.notificationCenter.removeObserver(activation)
+        }
         activation = nil
         observer?.invalidate()
         observer = nil
@@ -421,7 +481,7 @@ final class EditorWatch {
         guard let pid, pid != getpid(), pid != observer?.pid else { return }
         observer?.invalidate()
         guard let observer = AppObserver(pid: pid, handler: { [weak self] name, _ in self?.changed(name) }) else {
-            self.observer = nil
+            observer = nil
             return
         }
         self.observer = observer
@@ -429,7 +489,9 @@ final class EditorWatch {
             EditorAX.wake(pid)
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, EditorAX.timeout)
-            for name in Self.notifications { observer.watch(name, on: app) }
+            for name in Self.notifications {
+                observer.watch(name, on: app)
+            }
         }
     }
 }

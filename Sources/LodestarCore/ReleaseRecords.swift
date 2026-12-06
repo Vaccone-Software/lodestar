@@ -7,18 +7,23 @@ public final class ReleaseRecords: Sendable {
     public typealias Store = JournaledLifecycleStore<ReleaseOnThisMac, String>
     typealias Job = @Sendable (Engine) async -> Void
 
-    public static var standardPath: String { Paths.data.path + "/releases" }
+    public static var standardPath: String {
+        Paths.data.path + "/releases"
+    }
 
     private let engine: Engine
     private let work = Channel<Job>(capacity: 64, label: "release.records")
 
     public init(path: String = ReleaseRecords.standardPath,
                 fileSystem: any FileSystem = PosixFileSystem(newFileMode: 0o600, newDirectoryMode: 0o700),
-                lockWait: Duration = .seconds(5)) {
+                lockWait: Duration = .seconds(5))
+    {
         let engine = Engine(path: path, fileSystem: fileSystem, lockWait: lockWait)
         self.engine = engine
         Task(priority: .utility) { [work] in
-            for await job in work { await job(engine) }
+            for await job in work {
+                await job(engine)
+            }
         }
     }
 
@@ -31,7 +36,9 @@ public final class ReleaseRecords: Sendable {
 
     public func settled() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            if !work.trySend({ _ in continuation.resume() }) { continuation.resume() }
+            if !work.trySend({ _ in continuation.resume() }) {
+                continuation.resume()
+            }
         }
     }
 
@@ -46,7 +53,8 @@ public final class ReleaseRecords: Sendable {
     }
 
     public func record(_ event: ReleaseOnThisMac.Event, of tag: String,
-                       by principal: ReleaseOnThisMac.Principal = .updater, because: String) {
+                       by principal: ReleaseOnThisMac.Principal = .updater, because: String)
+    {
         guard let id = ReleaseOnThisMac.id(for: tag) else {
             Log.warning("update", ["record": "none", "event": event.rawValue, "why": "\"\(tag)\" is not a version"])
             return
@@ -104,7 +112,7 @@ public final class ReleaseRecords: Sendable {
             _ = try await store.settleDue()
             _ = try await store.deliverEffects { delivery in
                 switch delivery.effect {
-                case .announce(let announcement): await say(Delivery(id: delivery.id, announcement: announcement))
+                case let .announce(announcement): await say(Delivery(id: delivery.id, announcement: announcement))
                 }
             }
             return true
@@ -113,7 +121,8 @@ public final class ReleaseRecords: Sendable {
     }
 
     public func deliver(deciding decide: @escaping @Sendable (Delivery) -> DeliveryResult,
-                        onMain present: @escaping (Delivery) -> Void) async -> Bool {
+                        onMain present: @escaping (Delivery) -> Void) async -> Bool
+    {
         let box = MainQueueOnly(value: present)
         return await deliver { delivery in
             let result = decide(delivery)
@@ -142,7 +151,7 @@ public final class ReleaseRecords: Sendable {
                 let by: String? = last.map {
                     switch $0.by {
                     case .timeout: "timeout"
-                    case .principal(let principal): String(describing: principal)
+                    case let .principal(principal): String(describing: principal)
                     }
                 }
                 rows.append(Row(id: id, state: reading.state, since: reading.since, by: by, because: last?.because))
@@ -176,8 +185,12 @@ public final class ReleaseRecords: Sendable {
         let formatter = ISO8601DateFormatter()
         return ["releases:"] + rows.map { row in
             var line = "  \(row.id) \(row.state.rawValue) since \(formatter.string(from: row.since.date))"
-            if let by = row.by { line += " · by \(by)" }
-            if let because = row.because, !because.isEmpty { line += " · \(because)" }
+            if let by = row.by {
+                line += " · by \(by)"
+            }
+            if let because = row.because, !because.isEmpty {
+                line += " · \(because)"
+            }
             return line
         }
     }
@@ -194,7 +207,7 @@ public final class ReleaseRecords: Sendable {
     private func perform<T: Sendable>(_ doing: String, _ body: @escaping @Sendable (Store) async throws -> T) async -> T? {
         await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
             let accepted = work.trySend { engine in
-                continuation.resume(returning: await engine.run(doing, body))
+                await continuation.resume(returning: engine.run(doing, body))
             }
             if !accepted {
                 Log.warning("update", ["records": "skipped", "doing": doing, "why": "\(work.count) pieces of work are waiting"])
@@ -221,7 +234,8 @@ public final class ReleaseRecords: Sendable {
             let attempts = max(1, Int(lockWait / Self.retryEvery))
             do throws(StoreError) {
                 return try await retry(.fixed(Self.retryEvery).attempts(attempts), budget: .unlimited,
-                                       label: "release-records.open") { _ throws(StoreError) in
+                                       label: "release-records.open")
+                { _ throws(StoreError) in
                     try await Store.open(at: path, fileSystem: fileSystem,
                                          journalOptions: Journal.Options(crossProcessLock: true))
                 }
@@ -264,7 +278,8 @@ public final class ReleaseRecords: Sendable {
 
         @discardableResult
         static func send(_ event: ReleaseOnThisMac.Event, to id: String, by principal: ReleaseOnThisMac.Principal,
-                         because: String, store: Store) async throws -> Sent {
+                         because: String, store: Store) async throws -> Sent
+        {
             let sent: Sent
             do throws(LifecycleUpdateError<ReleaseOnThisMac, StoreError>) {
                 _ = try await store.apply(event, to: id, by: principal, because: because)
@@ -272,12 +287,12 @@ public final class ReleaseRecords: Sendable {
             } catch {
                 switch error {
                 case .refused(.ignored): sent = .ignored
-                case .refused(.refused(_, _, let reason)): sent = .refused(reason)
-                case .refused(let other): throw other
+                case let .refused(.refused(_, _, reason)): sent = .refused(reason)
+                case let .refused(other): throw other
                 case .notFound: throw Failure.notFound(id)
                 case .conflict: throw Failure.conflict
                 case .cancelled: throw Failure.cancelled
-                case .storage(let failure): throw failure
+                case let .storage(failure): throw failure
                 }
             }
             Log.info("update", ["record": id, "event": event.rawValue, "by": "\(principal)", "answer": "\(sent)"])
@@ -287,7 +302,8 @@ public final class ReleaseRecords: Sendable {
         static func ensureApplying(_ id: String, store: Store) async throws {
             guard try await store.load(id) == nil else { return }
             _ = try await store.insert(
-                .new(in: .applying, by: .importer, because: "applied by an earlier build; from its marker"), as: id)
+                .new(in: .applying, by: .importer, because: "applied by an earlier build; from its marker"), as: id,
+            )
         }
 
         static func state(of id: String, store: Store) async throws -> ReleaseOnThisMac.State? {
@@ -301,14 +317,16 @@ public final class ReleaseRecords: Sendable {
                 await Log.attempt("update: could not import the refusal tombstone as a record") {
                     guard try await store.load(id) == nil else { return }
                     _ = try await store.insert(
-                        .new(in: .refused, by: .importer, because: "the refusal tombstone an earlier build left names it"), as: id)
+                        .new(in: .refused, by: .importer, because: "the refusal tombstone an earlier build left names it"), as: id,
+                    )
                 }
             }
             if let marker = boot.updated, let id = ReleaseOnThisMac.id(for: marker) {
                 result.updated = await Log.attempt("update: could not record the updated-to marker") {
                     try await ensureApplying(id, store: store)
                     if let version = Updater.parseVersion(marker), let here = Updater.parseVersion(boot.version),
-                       Updater.sameVersion(version, here) {
+                       Updater.sameVersion(version, here)
+                    {
                         try await send(.confirm, to: id, by: .successor(pid: boot.pid),
                                        because: "this build, \(boot.version), is the one the update applied", store: store)
                     } else {

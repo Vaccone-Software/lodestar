@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class HandoverFolderTests: XCTestCase {
     private var parent: URL!
@@ -27,7 +27,8 @@ final class HandoverFolderTests: XCTestCase {
 
     private func controller() -> ClipboardController {
         let controller = ClipboardController(
-            store: SealedFixture.clipboardStore(parent.appendingPathComponent("clipboard")))
+            store: SealedFixture.clipboardStore(parent.appendingPathComponent("clipboard")),
+        )
         controller.frontmost = { (nil, nil) }
         controller.handover = folder
         return controller
@@ -71,17 +72,17 @@ final class HandoverFolderTests: XCTestCase {
         XCTAssertEqual(mode(file), 0o600)
         XCTAssertEqual(mode(file.deletingLastPathComponent()), 0o700)
         XCTAssertEqual(try Data(contentsOf: file), natives[0].data)
-        let before = (try FileManager.default.attributesOfItem(atPath: file.path))[.modificationDate] as? Date
+        let before = try (FileManager.default.attributesOfItem(atPath: file.path))[.modificationDate] as? Date
         XCTAssertEqual(controller.imageFileForPasting(clip, natives: natives), file)
-        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: file.path))[.modificationDate] as? Date, before)
+        XCTAssertEqual(try (FileManager.default.attributesOfItem(atPath: file.path))[.modificationDate] as? Date, before)
     }
 
     func testAtMostEightFilesAreKept() throws {
         let controller = controller()
         var written: [URL] = []
-        for n in 0..<11 {
+        for n in 0 ..< 11 {
             let (clip, natives) = image("clip\(n)")
-            written.append(try XCTUnwrap(controller.imageFileForPasting(clip, natives: natives)))
+            try written.append(XCTUnwrap(controller.imageFileForPasting(clip, natives: natives)))
         }
         XCTAssertEqual(names(folder.url), written.suffix(8).map(\.lastPathComponent).sorted(), "the newest eight")
     }
@@ -95,7 +96,7 @@ final class HandoverFolderTests: XCTestCase {
 
     func testSweepingEmptiesTheFolderAndTheLooseFilesEarlierBuildsLeft() throws {
         let controller = controller()
-        for n in 0..<3 {
+        for n in 0 ..< 3 {
             let (clip, natives) = image("clip\(n)")
             _ = controller.imageFileForPasting(clip, natives: natives)
         }

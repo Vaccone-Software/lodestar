@@ -1,11 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CoachPowersTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func wrongKey(_ prefix: [String], pressed: String, at t: Date)
-        -> ObservationEvent {
+        -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: .wrongKey)
         event.chain = prefix
         event.pressed = pressed
@@ -47,10 +48,11 @@ final class CoachPowersTests: XCTestCase {
     }
 
     private func rebindContext(recoveringTo follower: (Date) -> ObservationEvent,
-                               leaves: [Advisor.Leaf]) -> Advisor.Context {
+                               leaves: [Advisor.Leaf]) -> Advisor.Context
+    {
         var o = Observations()
         var events: [ObservationEvent] = []
-        for i in 0..<6 {
+        for i in 0 ..< 6 {
             let t = start.addingTimeInterval(Double(i) * 100)
             let wrong = wrongKey([], pressed: "g", at: t)
             o.apply(wrong)
@@ -58,7 +60,7 @@ final class CoachPowersTests: XCTestCase {
             events.append(follower(t.addingTimeInterval(2)))
         }
         return Advisor.Context(observations: o, events: events, leaves: leaves,
-                               meetingsEnabled: false, now: start.addingTimeInterval(7 * 86_400))
+                               meetingsEnabled: false, now: start.addingTimeInterval(7 * 86400))
     }
 
     func testErrorsBecomeASupersedeProposal() {
@@ -83,7 +85,7 @@ final class CoachPowersTests: XCTestCase {
     func testScatteredRecoveriesStayReportOnly() {
         var o = Observations()
         var events: [ObservationEvent] = []
-        for i in 0..<6 {
+        for i in 0 ..< 6 {
             let t = start.addingTimeInterval(Double(i) * 100)
             let wrong = wrongKey([], pressed: "g", at: t)
             o.apply(wrong)
@@ -93,7 +95,8 @@ final class CoachPowersTests: XCTestCase {
         let context = Advisor.Context(
             observations: o, events: events,
             leaves: [Advisor.Leaf(chain: ["b", "g"], label: "Ghostty", value: "Ghostty")],
-            meetingsEnabled: false, now: start.addingTimeInterval(7 * 86_400))
+            meetingsEnabled: false, now: start.addingTimeInterval(7 * 86400),
+        )
         XCTAssertNil(Advisor.rebindCandidates(context).first?.rec.edit,
                      "an edit needs a destination the recoveries agree on")
     }
@@ -135,7 +138,7 @@ final class CoachPowersTests: XCTestCase {
     func testASavedBreathHoldingBothAppsAnswersTheFinding() {
         var context = breathContext(paths: ["q"])
         context.breaths = [Advisor.Breath(path: "q",
-                                                  apps: ["Brave Browser", "Slack", "Ghostty"])]
+                                          apps: ["Brave Browser", "Slack", "Ghostty"])]
         let candidate = Advisor.breathCandidates(context).first
         XCTAssertNotNil(candidate, "the finding stays in the family")
         XCTAssertEqual(candidate?.offerable, false)
@@ -167,7 +170,7 @@ final class CoachPowersTests: XCTestCase {
     func testBreathOfferComposesAtAFreeLetter() {
         let candidate = Advisor.breathCandidates(breathContext(paths: [])).first
         XCTAssertEqual(candidate?.offerable, true)
-        guard case .composeBreath(let apps, let path)? = candidate?.rec.edit else {
+        guard case let .composeBreath(apps, path)? = candidate?.rec.edit else {
             return XCTFail("a breath offer carries its compose")
         }
         XCTAssertEqual(Set(apps), Set(["ghostty", "brave browser"]))
@@ -176,12 +179,12 @@ final class CoachPowersTests: XCTestCase {
 
     func testBreathLetterAvoidsTakenPaths() {
         let candidate = Advisor.breathCandidates(breathContext(paths: ["b"])).first
-        guard case .composeBreath(_, let path)? = candidate?.rec.edit else {
+        guard case let .composeBreath(_, path)? = candidate?.rec.edit else {
             return XCTFail("still offerable at another letter")
         }
         XCTAssertEqual(path, "g")
         let both = Advisor.breathCandidates(breathContext(paths: ["b", "g"])).first
-        guard case .composeBreath(_, let next)? = both?.rec.edit else { return XCTFail() }
+        guard case let .composeBreath(_, next)? = both?.rec.edit else { return XCTFail() }
         XCTAssertEqual(next, "a")
     }
 
@@ -243,7 +246,8 @@ final class CoachPowersTests: XCTestCase {
         let rec = Recommendation(
             kind: .rebind, target: "b g", detail: "detail", secondsPerWeek: 30,
             probability: 0.9, evidence: [], display: "Ghostty",
-            edit: .supersede(old: ["b", "g"], new: ["g"], target: "Ghostty"))
+            edit: .supersede(old: ["b", "g"], new: ["g"], target: "Ghostty"),
+        )
         let chip = Coach.chip(for: rec, observations: Observations())
         XCTAssertEqual(chip.headline, "lode g → Ghostty")
         XCTAssertTrue(chip.footer.contains("moves it"),
@@ -260,7 +264,8 @@ final class CoachPowersTests: XCTestCase {
     }
 
     private func coachEvent(action: String, kind: String, target: String,
-                            address: String?, at t: Date) -> ObservationEvent {
+                            address: String?, at t: Date) -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: .coach)
         event.action = action
         event.rec = kind
@@ -276,9 +281,10 @@ final class CoachPowersTests: XCTestCase {
                            address: "g", at: start))
         o.apply(coachEvent(action: "accepted", kind: "shorten", target: "b g",
                            address: "g", at: start.addingTimeInterval(60)))
-        for i in 0..<Coach.bentCompletions {
+        for i in 0 ..< Coach.bentCompletions {
             var event = ObservationEvent(
-                t: start.addingTimeInterval(Double(i + 2) * 60), kind: .chain)
+                t: start.addingTimeInterval(Double(i + 2) * 60), kind: .chain,
+            )
             event.chain = ["g"]
             event.gaps = [0.3]
             o.apply(event)
@@ -287,7 +293,7 @@ final class CoachPowersTests: XCTestCase {
                            address: "s", at: start))
         o.apply(coachEvent(action: "never", kind: "bind", target: "slack",
                            address: "s", at: start.addingTimeInterval(60)))
-        let now = start.addingTimeInterval(30 * 86_400)
+        let now = start.addingTimeInterval(30 * 86400)
         let shorten = Coach.kindWeight(observations: o, kind: .shorten, now: now)
         let bind = Coach.kindWeight(observations: o, kind: .bind, now: now)
         let untried = Coach.kindWeight(observations: o, kind: .route, now: now)
@@ -301,7 +307,7 @@ final class CoachPowersTests: XCTestCase {
                            address: "g", at: start))
         o.apply(coachEvent(action: "accepted", kind: "shorten", target: "b g",
                            address: "g", at: start.addingTimeInterval(60)))
-        let now = start.addingTimeInterval(7 * 86_400)
+        let now = start.addingTimeInterval(7 * 86400)
         let weight = Coach.kindWeight(observations: o, kind: .shorten, now: now)
         XCTAssertEqual(weight, Coach.kindWeight(observations: o, kind: .route, now: now),
                        "an accept still inside its learning window scores nothing yet")
@@ -315,15 +321,17 @@ final class CoachPowersTests: XCTestCase {
             o.apply(coachEvent(action: "never", kind: "route", target: target,
                                address: nil, at: start.addingTimeInterval(60)))
         }
-        let now = start.addingTimeInterval(120 * 86_400)
+        let now = start.addingTimeInterval(120 * 86400)
         let route = Recommendation(
             kind: .route, target: "c.com", detail: "d", secondsPerWeek: 60,
             probability: 0.95, evidence: [],
-            edit: .addRoute(pattern: "c.com", profileKey: "brave:Work"))
+            edit: .addRoute(pattern: "c.com", profileKey: "brave:Work"),
+        )
         let bind = Recommendation(
             kind: .bind, target: "slack", detail: "d", secondsPerWeek: 60,
             probability: 0.95, evidence: [],
-            edit: .bindTarget(chain: ["s"], target: "Slack"))
+            edit: .bindTarget(chain: ["s"], target: "Slack"),
+        )
         let offer = Coach.standingOffer(observations: o,
                                         recommendations: [route, bind], now: now)
         XCTAssertEqual(offer?.kind, .bind,

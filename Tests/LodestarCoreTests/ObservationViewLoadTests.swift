@@ -1,11 +1,14 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class ObservationViewLoadTests: XCTestCase {
     private var directory: URL!
-    private var file: URL { directory.appendingPathComponent("observations.json") }
+    private var file: URL {
+        directory.appendingPathComponent("observations.json")
+    }
+
     private let day = Date(timeIntervalSince1970: 1_800_000_000)
 
     override func setUp() {
@@ -65,7 +68,7 @@ final class ObservationViewLoadTests: XCTestCase {
         XCTAssertEqual(completions(second, "h"), 1)
     }
 
-    func testAStoreWhoseLogbookWasClearedAtLaunchStillSaves() throws {
+    func testAStoreWhoseLogbookWasClearedAtLaunchStillSaves() {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         _ = history(vault: vault)
         let second = ObservationStore(file: file, vault: vault)
@@ -122,7 +125,7 @@ final class ObservationViewLoadTests: XCTestCase {
         XCTAssertEqual(completions(second, "h"), 1, "recorded before the load that found the key away")
     }
 
-    func testAClearWhileTheViewIsUnreadLeavesNothingBlockedAndNothingBack() throws {
+    func testAClearWhileTheViewIsUnreadLeavesNothingBlockedAndNothingBack() {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         _ = history(vault: vault)
 
@@ -181,7 +184,7 @@ final class ObservationViewLoadTests: XCTestCase {
         XCTAssertEqual(next.log.readAll().filter { $0.chain == ["h"] }.count, 1)
     }
 
-    func testEventsHeldAcrossALoadThatFoundTheKeyAwayJoinTheViewOnceOnResume() throws {
+    func testEventsHeldAcrossALoadThatFoundTheKeyAwayJoinTheViewOnceOnResume() {
         let custody = InMemoryKeyCustody()
         _ = history(vault: SealedFixture.vault(directory, custody: custody))
 

@@ -7,7 +7,8 @@ public struct Demand: Equatable {
     public let weeks: Int
 
     public static func weeklyCounts(app: String, events: [ObservationEvent], now: Date)
-        -> [Int] {
+        -> [Int]
+    {
         let name = app.lowercased()
         var byWeek: [Int: Int] = [:]
         for event in events where event.kind == .reach && event.app == name {
@@ -17,13 +18,15 @@ public struct Demand: Equatable {
     }
 
     public static func weeklySearcherCounts(app: String, events: [ObservationEvent], now: Date)
-        -> [Int] {
+        -> [Int]
+    {
         series(byWeek: weeklySearcherCountsByApp(events: events)[app.lowercased()] ?? [:],
                now: now)
     }
 
     public static func weeklySearcherCountsByApp(events: [ObservationEvent])
-        -> [String: [Int: Int]] {
+        -> [String: [Int: Int]]
+    {
         var byApp: [String: [Int: Int]] = [:]
         for event in events where event.kind == .reach && event.route == "searcher" {
             guard let app = event.app else { continue }
@@ -36,7 +39,7 @@ public struct Demand: Equatable {
         guard let first = byWeek.keys.min() else { return [] }
         let current = Observations.week(now)
         guard current >= first else { return [] }
-        return (first...current).map { byWeek[$0] ?? 0 }
+        return (first ... current).map { byWeek[$0] ?? 0 }
     }
 
     public static func fit(weeklyCounts: [Int]) -> Demand? {
@@ -52,6 +55,6 @@ public struct Demand: Equatable {
     }
 
     public func horizonUses(weeks: Int, halfLife: Double = 8) -> Double {
-        (0..<weeks).reduce(0) { $0 + perWeek * pow(0.5, Double($1) / halfLife) }
+        (0 ..< weeks).reduce(0) { $0 + perWeek * pow(0.5, Double($1) / halfLife) }
     }
 }

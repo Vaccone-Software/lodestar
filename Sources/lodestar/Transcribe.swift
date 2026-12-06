@@ -11,14 +11,14 @@ enum Transcribe {
 
         var description: String {
             switch self {
-            case .unreadable(let file): return "can't read \(file) as audio"
-            case .empty: return "the file holds no sound"
-            case .noEar: return "dictation has no ear on this Mac yet (Settings › Dictation)"
+            case let .unreadable(file): "can't read \(file) as audio"
+            case .empty: "the file holds no sound"
+            case .noEar: "dictation has no ear on this Mac yet (Settings › Dictation)"
             }
         }
     }
 
-    static let rate: Double = 16_000
+    static let rate: Double = 16000
 
     static func samples(of url: URL) throws -> [Float] {
         let file: AVAudioFile
@@ -26,7 +26,8 @@ enum Transcribe {
         guard file.length > 0 else { throw Failure.empty }
         guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
               let converter = AVAudioConverter(from: file.processingFormat, to: target),
-              let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else {
+              let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
+        else {
             throw Failure.unreadable(url.lastPathComponent)
         }
         do { try file.read(into: input) } catch { throw Failure.unreadable(url.lastPathComponent) }
@@ -35,7 +36,9 @@ enum Transcribe {
         var fed = false
         var problem: NSError?
         converter.convert(to: output, error: &problem) { _, status in
-            if fed { status.pointee = .endOfStream; return nil }
+            if fed {
+                status.pointee = .endOfStream; return nil
+            }
             fed = true
             status.pointee = .haveData
             return input
@@ -54,8 +57,12 @@ enum Transcribe {
     static func answer(_ heard: Heard, ear: String, seconds: Double) -> [String: Any] {
         let words: [[String: Any]] = heard.words.map { word in
             var entry: [String: Any] = ["text": word.text]
-            if let start = word.start { entry["start"] = start }
-            if let end = word.end { entry["end"] = end }
+            if let start = word.start {
+                entry["start"] = start
+            }
+            if let end = word.end {
+                entry["end"] = end
+            }
             return entry
         }
         return ["ok": true, "message": heard.text,

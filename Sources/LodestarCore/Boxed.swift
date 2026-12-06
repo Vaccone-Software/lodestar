@@ -2,14 +2,18 @@ struct Boxed<Value: Equatable & Sendable>: Equatable, Sendable {
     // stoic:allow(unchecked-sendable): copy on write: `update` writes a storage only after `isKnownUniquelyReferenced` says the writer holds the only reference, so a storage that two values or two threads can reach is never written
     private final class Storage: @unchecked Sendable {
         var value: Value
-        init(_ value: Value) { self.value = value }
+        init(_ value: Value) {
+            self.value = value
+        }
     }
 
     private var storage: Storage?
 
     init() {}
 
-    var isEmpty: Bool { storage == nil }
+    var isEmpty: Bool {
+        storage == nil
+    }
 
     var value: Value? {
         get { storage?.value }

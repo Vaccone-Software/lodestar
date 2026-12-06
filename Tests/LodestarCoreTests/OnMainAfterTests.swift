@@ -1,9 +1,9 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import Synchronization
 import XCTest
-@testable import LodestarCore
 
 @MainActor
 final class OnMainAfterTests: XCTestCase {
@@ -51,7 +51,9 @@ final class OnMainAfterTests: XCTestCase {
     }
 
     private func startedWaiting() async {
-        for _ in 0..<5 { await Task.yield() }
+        for _ in 0 ..< 5 {
+            await Task.yield()
+        }
     }
 
     func testTheQueueTimerIsCancelledTheSameWay() async {
@@ -68,13 +70,13 @@ final class OnMainAfterTests: XCTestCase {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
             let looks = Mutex(0)
-            let poll = onMain(every: .milliseconds(2_500), label: "test.poll") {
+            let poll = onMain(every: .milliseconds(2500), label: "test.poll") {
                 looks.withLock { $0 += 1; return $0 == 3 }
             }
-            for expected in 0..<3 {
+            for expected in 0 ..< 3 {
                 await clock.waitForSleepers(timeout: .seconds(60))
                 XCTAssertEqual(looks.withLock { $0 }, expected)
-                await clock.advance(by: .milliseconds(2_400))
+                await clock.advance(by: .milliseconds(2400))
                 XCTAssertEqual(looks.withLock { $0 }, expected, "looked before the interval was over")
                 await clock.advance(by: .milliseconds(100))
             }
@@ -167,7 +169,7 @@ final class OnMainAfterTests: XCTestCase {
         await withTestAmbient(clock: clock) {
             let slot = TaskSlot<Void, any Error>(label: "test.settle")
             let ran = Mutex<[Int]>([])
-            for call in 1...3 {
+            for call in 1 ... 3 {
                 let mark = clock.totalSleeps
                 slot.settle(for: owner, after: .seconds(1)) { _ in ran.withLock { $0.append(call) } }
                 await clock.waitForSleepers(newerThan: mark, timeout: .seconds(60))
@@ -230,17 +232,19 @@ final class OnMainAfterTests: XCTestCase {
         XCTAssertEqual(ran.withLock { $0 }, 2)
     }
 
-    func testNothingRunsForAnOwnerThatIsGone() async {
+    func testNothingRunsForAnOwnerThatIsGone() async throws {
         let slot = TaskSlot<Void, any Error>(label: "test.settle")
         let ran = Mutex(false)
         var owner: Owner? = Owner()
-        slot.settle(for: owner!, after: .milliseconds(20)) { _ in ran.withLock { $0 = true } }
+        try slot.settle(for: XCTUnwrap(owner), after: .milliseconds(20)) { _ in ran.withLock { $0 = true } }
         owner = nil
         await finished(slot)
         XCTAssertFalse(ran.withLock { $0 })
     }
 
     private func finished(_ slot: TaskSlot<Void, any Error>) async {
-        while slot.unfinishedCount > 0 { await Task.yield() }
+        while slot.unfinishedCount > 0 {
+            await Task.yield()
+        }
     }
 }

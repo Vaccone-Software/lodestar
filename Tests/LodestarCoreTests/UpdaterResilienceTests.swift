@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class UpdaterResilienceTests: XCTestCase {
     func testTheSystemIdleClockCountsTheHandTheTapDoesNotSee() {
@@ -56,7 +56,7 @@ final class UpdaterResilienceTests: XCTestCase {
 final class UpdaterStoicTests: XCTestCase {
     func testTheRetryDelayIsJitteredWithinTheScheduleShape() {
         var firsts: Set<Duration> = []
-        for seed in UInt64(0)..<40 {
+        for seed in UInt64(0) ..< 40 {
             var retries = Updater.retrySchedule.makeStepper(random: RandomSource.seeded(seed).generator())
             let first = retries.next(elapsed: .zero)
             let second = retries.next(elapsed: .zero)
@@ -65,7 +65,9 @@ final class UpdaterStoicTests: XCTestCase {
             XCTAssertTrue(.seconds(30 * 60) ... .seconds(60 * 60) ~= second ?? .zero, "\(String(describing: second))")
             XCTAssertNil(retries.next(elapsed: .zero), "then the daily check again")
             XCTAssertNil(retries.next(elapsed: .zero), "and it stays spent until a check reads the feed")
-            if let first { firsts.insert(first) }
+            if let first {
+                firsts.insert(first)
+            }
         }
         XCTAssertGreaterThan(firsts.count, 10, "the waits differ from Mac to Mac")
     }

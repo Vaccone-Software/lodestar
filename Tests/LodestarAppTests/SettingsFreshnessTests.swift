@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsFreshnessTests: XCTestCase {
     private func source(_ name: String) throws -> String {
@@ -18,7 +18,8 @@ final class SettingsFreshnessTests: XCTestCase {
         XCTAssertTrue(controller.contains("machine.keyboards = attachedKeyboards()"),
                       "the render must read the boards fresh; a memoized list is how the page went stale")
         guard let memo = controller.range(of: "doctorCache = (machine, findings, now)"),
-              let fresh = controller.range(of: "machine.keyboards = attachedKeyboards()") else {
+              let fresh = controller.range(of: "machine.keyboards = attachedKeyboards()")
+        else {
             return XCTFail("the render's shape has moved; check the freshness still holds")
         }
         XCTAssertTrue(fresh.lowerBound > memo.lowerBound,

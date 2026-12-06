@@ -25,25 +25,33 @@ public struct ClickPulse: Equatable {
 
     public mutating func click(app: String, category: AppCategory? = nil, role: String?, trip: Bool,
                                act: PointerTracker.Click? = nil,
-                               at now: Date) -> [ObservationEvent] {
+                               at now: Date) -> [ObservationEvent]
+    {
         let flushed = rollIfDue(now: now)
         let name = cellName(for: app, at: now)
         var cell = cells[name] ?? Cell()
-        if name != Self.other { cell.category = cell.category ?? category }
+        if name != Self.other {
+            cell.category = cell.category ?? category
+        }
         cell.clicks += 1
-        if trip { cell.trips += 1 }
+        if trip {
+            cell.trips += 1
+        }
         var roleName = Self.roleName(role)
         if cell.roles[roleName] == nil, cell.roles.count >= Self.roleCap {
             roleName = Self.other
         }
         cell.roles[roleName, default: 0] += 1
-        if let act { cell.pointer.add(act) }
+        if let act {
+            cell.pointer.add(act)
+        }
         cells[name] = cell
         return flushed
     }
 
     public mutating func released(app: String, _ release: PointerTracker.Release,
-                                  at now: Date) -> [ObservationEvent] {
+                                  at now: Date) -> [ObservationEvent]
+    {
         let flushed = rollIfDue(now: now)
         let name = cellName(for: app, at: now)
         var cell = cells[name] ?? Cell()
@@ -53,7 +61,8 @@ public struct ClickPulse: Equatable {
     }
 
     public mutating func returned(app: String, seconds: Double,
-                                  at now: Date) -> [ObservationEvent] {
+                                  at now: Date) -> [ObservationEvent]
+    {
         let flushed = rollIfDue(now: now)
         let name = cellName(for: app, at: now)
         var cell = cells[name] ?? Cell()
@@ -63,11 +72,14 @@ public struct ClickPulse: Equatable {
     }
 
     public mutating func scroll(app: String, category: AppCategory? = nil, seconds: Double,
-                                at now: Date) -> [ObservationEvent] {
+                                at now: Date) -> [ObservationEvent]
+    {
         let flushed = rollIfDue(now: now)
         let name = cellName(for: app, at: now)
         var cell = cells[name] ?? Cell()
-        if name != Self.other { cell.category = cell.category ?? category }
+        if name != Self.other {
+            cell.category = cell.category ?? category
+        }
         cell.scrolls += 1
         cell.scrollSeconds += max(0, seconds)
         cells[name] = cell
@@ -75,13 +87,17 @@ public struct ClickPulse: Equatable {
     }
 
     private mutating func cellName(for app: String, at now: Date) -> String {
-        if windowStart == nil { windowStart = now }
+        if windowStart == nil {
+            windowStart = now
+        }
         let name = app.lowercased()
-        if cells[name] == nil, cells.count >= Self.appCap { return Self.other }
+        if cells[name] == nil, cells.count >= Self.appCap {
+            return Self.other
+        }
         return name
     }
 
-    public mutating func flush(now: Date = Moment.now.date) -> [ObservationEvent] {
+    public mutating func flush(now _: Date = Moment.now.date) -> [ObservationEvent] {
         let events = build()
         windowStart = nil
         cells = [:]
@@ -113,7 +129,9 @@ public struct ClickPulse: Equatable {
             event.clicks = cell.clicks
             event.trips = cell.trips
             event.roles = cell.roles
-            if !cell.pointer.isEmpty { event.pointer = cell.pointer }
+            if !cell.pointer.isEmpty {
+                event.pointer = cell.pointer
+            }
             if cell.scrolls > 0 {
                 event.scrolls = cell.scrolls
                 event.scrollSeconds = cell.scrollSeconds
@@ -123,8 +141,8 @@ public struct ClickPulse: Equatable {
     }
 }
 
-extension Health {
-    public struct ClickApp: Equatable {
+public extension Health {
+    struct ClickApp: Equatable {
         public var clicks = 0
         public var trips = 0
         public var roles: [String: Int] = [:]
@@ -134,7 +152,7 @@ extension Health {
         public init() {}
     }
 
-    public struct Clicks: Equatable {
+    struct Clicks: Equatable {
         public var days = 0
         public var clicks = 0
         public var trips = 0
@@ -146,7 +164,8 @@ extension Health {
         public var scrollRanked: [(app: String, seconds: Double)] {
             apps.filter { $0.value.scrolls > 0 }
                 .sorted { $0.value.scrollSeconds > $1.value.scrollSeconds
-                    || ($0.value.scrollSeconds == $1.value.scrollSeconds && $0.key < $1.key) }
+                    || ($0.value.scrollSeconds == $1.value.scrollSeconds && $0.key < $1.key)
+                }
                 .map { (app: $0.key, seconds: $0.value.scrollSeconds) }
         }
 
@@ -164,9 +183,10 @@ extension Health {
         }
     }
 
-    public static func clicks(events: [ObservationEvent], days: Int,
-                              now: Date = Moment.now.date, calendar: Calendar = .current) -> Clicks? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+    static func clicks(events: [ObservationEvent], days: Int,
+                       now: Date = Moment.now.date, calendar: Calendar = .current) -> Clicks?
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let pulses = events.filter { $0.kind == .clicks && $0.t >= cutoff }
         guard !pulses.isEmpty else { return nil }
         var out = Clicks()

@@ -30,13 +30,17 @@ extension ListeningProbe {
 
     static func mics(watch: Double?) {
         let start = Moment.now.date
-        func stamp() -> String { String(format: "%7.2fs", Moment.now.date.timeIntervalSince(start)) }
+        func stamp() -> String {
+            String(format: "%7.2fs", Moment.now.date.timeIntervalSince(start))
+        }
         func line(_ p: AudioProcess) -> String {
             "\(p.input ? "MIC " : "    ")\(p.output ? "OUT " : "    ")pid \(p.pid)  \(p.bundle)  (object \(p.object))"
         }
         let now = audioProcesses()
         print("\(now.count) audio processes, \(now.filter(\.input).count) with a microphone open:")
-        for p in now.sorted(by: { ($0.input ? 0 : 1, $0.bundle) < ($1.input ? 0 : 1, $1.bundle) }) { print("  " + line(p)) }
+        for p in now.sorted(by: { ($0.input ? 0 : 1, $0.bundle) < ($1.input ? 0 : 1, $1.bundle) }) {
+            print("  " + line(p))
+        }
         guard let watch else { return }
 
         let queue = DispatchQueue(label: "probe.mics")
@@ -48,7 +52,9 @@ extension ListeningProbe {
                 let on = (read(id, address(kAudioProcessPropertyIsRunningInput), UInt32(0)) ?? 0) != 0
                 print("\(stamp()) listener: input \(on ? "OPEN  " : "closed") \(string(id, kAudioProcessPropertyBundleID)) (object \(id))")
             }
-            if status != noErr { print("\(stamp()) listener on object \(id) failed \(status)") }
+            if status != noErr {
+                print("\(stamp()) listener on object \(id) failed \(status)")
+            }
         }
         now.forEach { listenInput($0.object) }
         var list = address(kAudioHardwarePropertyProcessObjectList)

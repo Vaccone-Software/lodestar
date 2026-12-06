@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class LodePhraseScenarioTests: XCTestCase {
     private func summonBrave(_ stage: Stage) {

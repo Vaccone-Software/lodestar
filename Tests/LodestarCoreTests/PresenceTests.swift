@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PresenceTests: XCTestCase {
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)

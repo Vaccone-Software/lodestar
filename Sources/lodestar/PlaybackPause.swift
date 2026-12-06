@@ -50,13 +50,14 @@ final class PlaybackPause {
                         DispatchQueue.main.async { done(rate) }
                     }
                 },
-                watchRate: SystemAudio.watchOutputRate)
+                watchRate: SystemAudio.watchOutputRate,
+            )
         }()
     }
 
     static let resumeBackstop: TimeInterval = 3.0
-    // Hands-free profiles run at 8 to 24 kHz; a rate at or above this is a music profile again.
-    static let musicRate: Double = 32_000
+    /// Hands-free profiles run at 8 to 24 kHz; a rate at or above this is a music profile again.
+    static let musicRate: Double = 32000
     // A browser tab's Audio playing label outlives the sound by about three seconds.
     static let tabCheck: TimeInterval = 4.0
     static let playerCheck: TimeInterval = 1.0
@@ -95,7 +96,9 @@ final class PlaybackPause {
         case .paused:
             cancelResume()
         case .asking:
-            if input != askedInput { newerInput = .some(input) }
+            if input != askedInput {
+                newerInput = .some(input)
+            }
         case .pressed:
             break
         case .idle:
@@ -139,7 +142,9 @@ final class PlaybackPause {
         }
         state = .paused(.players(players))
         Log.info("draft", ["playback": "paused", "players": players.joined(separator: " ")])
-        if !draftOpen { beginResume() }
+        if !draftOpen {
+            beginResume()
+        }
     }
 
     private func tabsAnswered(_ audible: Int) {
@@ -164,9 +169,9 @@ final class PlaybackPause {
         world.pausePlaying { [weak self] strays in
             guard let self, case .pressed = self.state else { return }
             guard strays.isEmpty else {
-                self.state = .idle
-                self.tabCheckWork?.cancel()
-                self.tabCheckWork = nil
+                state = .idle
+                tabCheckWork?.cancel()
+                tabCheckWork = nil
                 Log.info("draft", ["playback": "press reached a player",
                                    "players": strays.joined(separator: " ")])
                 return
@@ -183,7 +188,7 @@ final class PlaybackPause {
     }
 
     private func tabsChecked(_ audible: Int) {
-        guard case .pressed(let before) = state else { return }
+        guard case let .pressed(before) = state else { return }
         guard audible < before else {
             state = .idle
             world.pressPlayPause()
@@ -192,40 +197,46 @@ final class PlaybackPause {
         }
         state = .paused(.tab(left: audible))
         Log.info("draft", ["playback": "paused", "players": "browser"])
-        if !draftOpen { beginResume() }
+        if !draftOpen {
+            beginResume()
+        }
     }
 
     private func beginResume() {
         world.outputRate { [weak self] rate in
             guard let self, case .paused = self.state, !self.draftOpen else { return }
-            if rate >= Self.musicRate { self.resume(); return }
-            self.cancelResume()
-            self.stopWatching = self.world.watchRate { [weak self] rate in
+            if rate >= Self.musicRate {
+                resume(); return
+            }
+            cancelResume()
+            stopWatching = world.watchRate { [weak self] rate in
                 guard rate >= Self.musicRate else { return }
                 self?.resume()
             }
             let work = DispatchWorkItem { [weak self] in self?.resume() }
-            self.backstop = work
-            self.clock.after(Self.resumeBackstop, work)
+            backstop = work
+            clock.after(Self.resumeBackstop, work)
         }
     }
 
     private func resume() {
-        guard case .paused(let owed) = state else { return }
+        guard case let .paused(owed) = state else { return }
         cancelResume()
         switch owed {
-        case .players(let players):
+        case let .players(players):
             state = .idle
             world.resumePlayers(players) { played in
                 Log.info("draft", ["playback": played.isEmpty ? "resumed by hand" : "resumed",
                                    "players": played.joined(separator: " ")])
             }
-        case .tab(let left):
+        case let .tab(left):
             world.audibleTabs { [weak self] audible in
                 guard let self, case .paused(.tab) = self.state, !self.draftOpen else { return }
-                self.state = .idle
+                state = .idle
                 let byHand = audible > left
-                if !byHand { self.world.pressPlayPause() }
+                if !byHand {
+                    world.pressPlayPause()
+                }
                 Log.info("draft", ["playback": byHand ? "resumed by hand" : "resumed", "players": "browser"])
             }
         }
@@ -239,7 +250,7 @@ final class PlaybackPause {
     }
 }
 
-// A player that is not running is never sent script, which would launch it; Apple Events wait minutes.
+/// A player that is not running is never sent script, which would launch it; Apple Events wait minutes.
 enum Players {
     static let known = ["com.apple.Music", "com.spotify.client"]
 
@@ -255,6 +266,7 @@ enum Players {
         var clock: AnyClock?
         var send: @Sendable (String) -> Reply = Players.run
     }
+
     private static let seams = Mutex(Seams())
 
     static var clock: AnyClock? {
@@ -291,7 +303,7 @@ enum Players {
 
     static func ask(_ body: String, of id: String) -> String? {
         let source = "tell application id \"\(id)\" to \(body)"
-        let send = self.send
+        let send = send
         guard let reply = BoundedCall.blocking(deadline, label: "player.\(id)", limit: slots, clock: clock,
                                                qos: .userInitiated, { send(source) })
         else {
@@ -300,9 +312,9 @@ enum Players {
             return nil
         }
         switch reply {
-        case .answer(let answer):
+        case let .answer(answer):
             return answer
-        case .failed(let message):
+        case let .failed(message):
             Log.info("draft", ["playback": "script error", "player": id, "error": message])
             return nil
         }
@@ -321,7 +333,7 @@ enum Players {
 enum BrowserTabs {
     static let known = ["com.brave.Browser", "com.google.Chrome"]
     static let audibleLabel = " - Audio playing"
-    private static let nodeLimit = 3_000
+    private static let nodeLimit = 3000
 
     static func isAudible(_ name: String) -> Bool {
         name.contains(audibleLabel)
@@ -339,17 +351,23 @@ enum BrowserTabs {
             nodes += 1
             guard nodes < nodeLimit else { return }
             let role = AX.string(element, kAXRoleAttribute)
-            if role == "AXWebArea" { return }
+            if role == "AXWebArea" {
+                return
+            }
             if inStrip, role == kAXRadioButtonRole {
                 let names = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { AX.string(element, $0) }
-                if names.contains(where: isAudible) { audible += 1 }
+                if names.contains(where: isAudible) {
+                    audible += 1
+                }
                 return
             }
             for child in AX.elements(element, kAXChildrenAttribute) ?? [] {
                 walk(child, inStrip: inStrip || role == kAXTabGroupRole)
             }
         }
-        for window in AX.elements(app, kAXWindowsAttribute) ?? [] { walk(window, inStrip: false) }
+        for window in AX.elements(app, kAXWindowsAttribute) ?? [] {
+            walk(window, inStrip: false)
+        }
         return audible
     }
 }
@@ -359,7 +377,7 @@ enum MediaKey {
     private static let subtype: Int16 = 8 // NX_SUBTYPE_AUX_CONTROL_BUTTONS
 
     static func pressPlayPause() {
-        for state in [0xa, 0xb] { // key down, key up
+        for state in [0xA, 0xB] { // key down, key up
             let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
                                            modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
                                            timestamp: 0, windowNumber: 0, context: nil, subtype: subtype,
@@ -374,7 +392,8 @@ enum SystemAudio {
 
     private static func address(_ selector: AudioObjectPropertySelector,
                                 scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal)
-        -> AudioObjectPropertyAddress {
+        -> AudioObjectPropertyAddress
+    {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
                                    mElement: kAudioObjectPropertyElementMain)
     }
@@ -422,7 +441,7 @@ enum SystemAudio {
             || transport == kAudioDeviceTransportTypeBluetoothLE
     }
 
-    // One Bluetooth radio is two devices whose UIDs share the root before the last colon.
+    /// One Bluetooth radio is two devices whose UIDs share the root before the last colon.
     private static func uidRoot(_ id: AudioDeviceID) -> String? {
         guard let uid = readString(id, address(kAudioDevicePropertyDeviceUID)) else { return nil }
         guard let colon = uid.lastIndex(of: ":") else { return uid }
@@ -432,11 +451,13 @@ enum SystemAudio {
     static func sharedBluetoothRoute(input name: String?) -> Bool {
         var wanted = name.flatMap { name in AudioInput.inputDevices().first { $0.name == name }?.id }
         // An engine on the system default reports a private aggregate device; it stands for the default input.
-        if let id = wanted, transport(id) == kAudioDeviceTransportTypeAggregate { wanted = nil }
+        if let id = wanted, transport(id) == kAudioDeviceTransportTypeAggregate {
+            wanted = nil
+        }
         guard let input = wanted ?? AudioInput.defaultInput(),
-              let output = defaultOutput() else { return false }
-        guard bluetooth(input), bluetooth(output) else { return false }
-        guard let inRoot = uidRoot(input), let outRoot = uidRoot(output) else { return false }
+              let output = defaultOutput(),
+              bluetooth(input), bluetooth(output),
+              let inRoot = uidRoot(input), let outRoot = uidRoot(output) else { return false }
         return inRoot == outRoot
     }
 

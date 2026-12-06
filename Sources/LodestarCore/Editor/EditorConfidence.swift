@@ -5,7 +5,8 @@ public enum EditorConfidence {
     public static let full = 0.0
 
     public static func weighable(sentence: String, corrected: String, language: String)
-        -> (issues: [EditorIssue], grammar: [Int])? {
+        -> (issues: [EditorIssue], grammar: [Int])?
+    {
         let text = sentence as NSString
         let whole = NSRange(location: 0, length: text.length)
         guard EditorDiff.isReading(text: text, sentence: whole, corrected: corrected) else { return nil }
@@ -15,7 +16,10 @@ public enum EditorConfidence {
         guard !grammar.isEmpty else { return nil }
         let ordered = issues.sorted { $0.range.location < $1.range.location }
         for (a, b) in zip(ordered, ordered.dropFirst())
-        where NSMaxRange(a.range) > b.range.location { return nil }
+            where NSMaxRange(a.range) > b.range.location
+        {
+            return nil
+        }
         return (issues, grammar)
     }
 
@@ -24,13 +28,15 @@ public enum EditorConfidence {
     }
 
     public static func gated(sentence: String, corrected: String, issues: [EditorIssue], grammar: [Int],
-                             margins: [Double], threshold: Double) -> (answer: String, dropped: Int) {
+                             margins: [Double], threshold: Double) -> (answer: String, dropped: Int)
+    {
         guard margins.count == grammar.count else { return (corrected, 0) }
         let dropped = Set(zip(grammar, margins).filter { $0.1 < threshold }.map(\.0))
         guard !dropped.isEmpty else { return (corrected, 0) }
         var text = sentence as NSString
         for index in issues.indices.sorted(by: { issues[$0].range.location > issues[$1].range.location })
-        where !dropped.contains(index) {
+            where !dropped.contains(index)
+        {
             text = text.replacingCharacters(in: issues[index].range, with: issues[index].replacement) as NSString
         }
         return (text as String, dropped.count)

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class GalleryChooserWatchTests: XCTestCase {
     func testTheChoosersModelWatchesNoRealApp() throws {

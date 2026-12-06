@@ -32,8 +32,12 @@ public struct SelectCore {
             guard let scalar = Unicode.Scalar(ns.character(at: index)) else { return false }
             return edges.contains(scalar)
         }
-        while start < end, isEdge(start) { start += 1 }
-        while end > start, isEdge(end - 1) { end -= 1 }
+        while start < end, isEdge(start) {
+            start += 1
+        }
+        while end > start, isEdge(end - 1) {
+            end -= 1
+        }
         return start == end ? nil : NSRange(location: start, length: end - start)
     }
 
@@ -100,7 +104,9 @@ public struct SelectCore {
             return true
         }
 
-        public var exhausted: Bool { rest.isEmpty }
+        public var exhausted: Bool {
+            rest.isEmpty
+        }
 
         public mutating func consumePlannedPick() -> Bool {
             guard !exhausted else { return false }
@@ -115,10 +121,15 @@ public struct SelectCore {
     public private(set) var labels: [String] = []
     public private(set) var anchor: Match?
     public private(set) var totalMatches = 0
-    public var countCapped: Bool { totalMatches >= Self.countCap }
+    public var countCapped: Bool {
+        totalMatches >= Self.countCap
+    }
+
     private var continuation: Continuation?
     public private(set) var lastAutoContinuation: Continuation?
-    public var anchorContinuation: Continuation? { continuation }
+    public var anchorContinuation: Continuation? {
+        continuation
+    }
 
     let elements: [Element]
     let alphabet: String
@@ -164,7 +175,9 @@ public struct SelectCore {
     }
 
     static func character(for key: String, shift: Bool) -> String? {
-        if shift, key.count == 1, key.first?.isLetter == true { return nil }
+        if shift, key.count == 1, key.first?.isLetter == true {
+            return nil
+        }
         return Keys.character(for: key, shift: shift)
     }
 
@@ -186,7 +199,9 @@ public struct SelectCore {
         guard let character = Self.character(for: key, shift: shift) else { return .none }
         if continuation != nil {
             if continuation!.consume(character) {
-                if continuation!.exhausted { continuation = nil }
+                if continuation!.exhausted {
+                    continuation = nil
+                }
                 return .updated
             }
             continuation = nil
@@ -240,7 +255,7 @@ public struct SelectCore {
     private mutating func pick(letter: String) -> Effect {
         let candidate = typedLabel + letter.lowercased()
         switch HintLabels.match(typed: candidate, labels: labels) {
-        case .exact(let index):
+        case let .exact(index):
             let match = matches[index]
             typedLabel = ""
             if let anchor {
@@ -297,7 +312,9 @@ public struct SelectCore {
         let trailing: Set<unichar> = [44, 46, 59, 58, 33, 63]
         func count(_ unit: unichar, in range: NSRange) -> Int {
             var n = 0
-            for i in range.location..<NSMaxRange(range) where text.character(at: i) == unit { n += 1 }
+            for i in range.location ..< NSMaxRange(range) where text.character(at: i) == unit {
+                n += 1
+            }
             return n
         }
         var changed = true
@@ -315,7 +332,8 @@ public struct SelectCore {
                 token = NSRange(location: token.location + 1, length: token.length - 1); changed = true
             } else if openers.contains(first),
                       let closer = pairs.first(where: { $0.value == first })?.key,
-                      count(closer, in: token) < count(first, in: token) {
+                      count(closer, in: token) < count(first, in: token)
+            {
                 token = NSRange(location: token.location + 1, length: token.length - 1); changed = true
             }
         }
@@ -338,7 +356,8 @@ public struct SelectCore {
             let start = min(first.range.location, last.range.location)
             let end = max(NSMaxRange(first.range), NSMaxRange(last.range))
             let snapped = Self.wordSnapped(
-                NSRange(location: start, length: end - start), in: firstText)
+                NSRange(location: start, length: end - start), in: firstText,
+            )
             return [Match(element: elements[firstIndex].id, range: snapped)]
         }
 
@@ -348,7 +367,7 @@ public struct SelectCore {
         var pieces = [Match(element: elements[firstIndex].id,
                             range: NSRange(location: head,
                                            length: firstText.length - head))]
-        for element in elements[(firstIndex + 1)..<lastIndex] {
+        for element in elements[(firstIndex + 1) ..< lastIndex] {
             let length = (element.text as NSString).length
             guard length > 0, Self.inColumn(element.frame, column) else { continue }
             pieces.append(Match(element: element.id,
@@ -360,7 +379,9 @@ public struct SelectCore {
     }
 
     static func inColumn(_ frame: CGRect, _ column: CGRect) -> Bool {
-        if frame.isNull || column.isNull { return true }
+        if frame.isNull || column.isNull {
+            return true
+        }
         return SelectRuns.sharesColumn(frame, column)
     }
 
@@ -374,9 +395,13 @@ public struct SelectCore {
             return whitespace.contains(scalar)
         }
         var start = range.location
-        while !isBreak(start - 1) { start -= 1 }
+        while !isBreak(start - 1) {
+            start -= 1
+        }
         var end = range.location + range.length
-        while !isBreak(end) { end += 1 }
+        while !isBreak(end) {
+            end += 1
+        }
         return NSRange(location: start, length: end - start)
     }
 
@@ -407,7 +432,9 @@ public struct SelectCore {
                 guard next < haystack.length else { break }
                 cursor = NSRange(location: next, length: haystack.length - next)
             }
-            if totalMatches >= Self.countCap { break }
+            if totalMatches >= Self.countCap {
+                break
+            }
         }
         matches = capped(hits)
         labels = HintLabels.labels(count: matches.count, alphabet: alphabet)
@@ -418,12 +445,14 @@ public struct SelectCore {
         guard let anchor else { return Array(hits.prefix(Self.displayCap)) }
         let pivot = hits.firstIndex { !precedes($0, anchor) } ?? hits.count
         let start = min(max(0, pivot - Self.displayCap / 2), hits.count - Self.displayCap)
-        return Array(hits[start..<(start + Self.displayCap)])
+        return Array(hits[start ..< (start + Self.displayCap)])
     }
 
     private func precedes(_ a: Match, _ b: Match) -> Bool {
         guard let left = order[a.element], let right = order[b.element] else { return false }
-        if left != right { return left < right }
+        if left != right {
+            return left < right
+        }
         return a.range.location < b.range.location
     }
 }

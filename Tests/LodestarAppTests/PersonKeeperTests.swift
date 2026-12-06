@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class PersonKeeperTests: XCTestCase {
     private var directory: URL!
@@ -16,13 +16,17 @@ final class PersonKeeperTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private var ring: Vault.Ring { SealedFixture.vault(directory).ring(.health) }
+    private var ring: Vault.Ring {
+        SealedFixture.vault(directory).ring(.health)
+    }
 
     private func keeper() -> PersonKeeper {
         PersonKeeper(directory: directory, ring: ring, queue: queue)
     }
 
-    private var onDisk: PersonFile.Read { PersonFile(directory: directory, ring: ring).read() }
+    private var onDisk: PersonFile.Read {
+        PersonFile(directory: directory, ring: ring).read()
+    }
 
     private func settle(_ keeper: PersonKeeper) {
         keeper.drainForTesting()

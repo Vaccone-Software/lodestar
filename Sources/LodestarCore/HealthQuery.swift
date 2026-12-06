@@ -278,7 +278,8 @@ public enum HealthQuery {
     }
 
     public static func header(grain: Grain, days: Days, timeline: HealthMeasurement.Timeline,
-                              problems: [String], calendar: Calendar) -> Header {
+                              problems: [String], calendar: Calendar) -> Header
+    {
         Header(grain: grain.rawValue, since: days.since, until: days.until,
                timeZone: calendar.timeZone.identifier, problems: problems,
                measurements: timeline.periodStretches.map {
@@ -289,7 +290,8 @@ public enum HealthQuery {
     }
 
     public static func events(_ grain: Grain, events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
-                              days: Days, calendar: Calendar) -> [Event] {
+                              days: Days, calendar: Calendar) -> [Event]
+    {
         guard let kind = grain.eventKind else { return [] }
         return events.compactMap { event in
             guard event.kind == kind else { return nil }
@@ -300,7 +302,8 @@ public enum HealthQuery {
     }
 
     public static func bouts(events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
-                             days: Days, calendar: Calendar) -> [BoutRow] {
+                             days: Days, calendar: Calendar) -> [BoutRow]
+    {
         let (from, to) = days.bounds(calendar: calendar)
         let inside = events.filter { $0.kind == .pulse && $0.t >= from && $0.t < to }
         guard let first = inside.first?.t, let last = inside.last?.t else { return [] }
@@ -316,12 +319,14 @@ public enum HealthQuery {
     }
 
     public static func presses(_ rows: [(press: KeyPress, keyboard: String?)], day: String,
-                               timeline: HealthMeasurement.Timeline) -> [Press] {
+                               timeline: HealthMeasurement.Timeline) -> [Press]
+    {
         rows.map { Press($0.press, keyboard: $0.keyboard, day: day, measurement: timeline.at($0.press.down)) }
     }
 
     public static func periods(_ grain: Grain, events: [ObservationEvent], timeline: HealthMeasurement.Timeline,
-                               days: Days, calendar: Calendar, now: Date = Moment.now.date) -> [Period] {
+                               days: Days, calendar: Calendar, now: Date = Moment.now.date) -> [Period]
+    {
         let blind = events.filter { $0.kind == .blind }
         var touched = Set(events.map { DayFile.day(of: $0.t, calendar: calendar) })
         for span in blind.compactMap({ event in event.blind.map { (event.t, $0.end) } }) {
@@ -392,9 +397,10 @@ public enum HealthQuery {
 
     private static func period(_ row: String, slice: [ObservationEvent], blind: [ObservationEvent],
                                piece: (start: Date, end: Date, measurement: HealthMeasurement.Period, builds: [String]),
-                               split: Bool, timeline: HealthMeasurement.Timeline, calendar: Calendar) -> Period {
+                               split: Bool, timeline: HealthMeasurement.Timeline, calendar: Calendar) -> Period
+    {
         let now = piece.end
-        let span = Int(piece.end.timeIntervalSince(piece.start) / 86_400) + 2
+        let span = Int(piece.end.timeIntervalSince(piece.start) / 86400) + 2
         let measurement = piece.measurement
         let health = Health.summary(events: slice, days: span, now: now, calendar: calendar)
         var out = Period(row: row, firstDay: DayFile.day(of: piece.start, calendar: calendar),
@@ -470,7 +476,9 @@ public enum HealthQuery {
         return out
     }
 
-    private static func ms(_ seconds: Double?) -> Double? { seconds.map { $0 * 1000 } }
+    private static func ms(_ seconds: Double?) -> Double? {
+        seconds.map { $0 * 1000 }
+    }
 }
 
 @propertyWrapper
@@ -483,7 +491,11 @@ public struct Nullable<Value: Encodable>: Encodable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
-        if let wrappedValue { try container.encode(wrappedValue) } else { try container.encodeNil() }
+        if let wrappedValue {
+            try container.encode(wrappedValue)
+        } else {
+            try container.encodeNil()
+        }
     }
 }
 

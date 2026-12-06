@@ -1,8 +1,8 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import Testing
 import XCTest
-@testable import lodestar
 
 final class EditorModelDeadlineTests: XCTestCase {
     func testAnAnswerInsideTheDeadlineIsReturnedAndLeavesNoTimer() async {

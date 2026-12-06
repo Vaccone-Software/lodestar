@@ -2,9 +2,13 @@ import Foundation
 import StoicStore
 
 public enum RunMarker {
-    public static func alive(pid: Int32) -> String { "\(pid)" }
+    public static func alive(pid: Int32) -> String {
+        "\(pid)"
+    }
 
-    public static func quitting(pid: Int32) -> String { "quit \(pid)" }
+    public static func quitting(pid: Int32) -> String {
+        "quit \(pid)"
+    }
 
     public static func pid(in contents: String) -> Int32? {
         let trimmed = contents.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -22,25 +26,26 @@ public enum RunMarker {
     }
 }
 
-extension RunMarker {
-    public static let launchGuardFile = "launch-guard"
+public extension RunMarker {
+    static let launchGuardFile = "launch-guard"
 
-    public static let stableAfter: Duration = .seconds(30)
+    static let stableAfter: Duration = .seconds(30)
 
-    public enum Mode: Equatable {
+    enum Mode: Equatable {
         case normal
         case safe(uncleanLaunches: Int)
 
         public init(_ verdict: LaunchGuard.Verdict) {
             switch verdict {
             case .normal: self = .normal
-            case .safeMode(let unclean): self = .safe(uncleanLaunches: unclean)
+            case let .safeMode(unclean): self = .safe(uncleanLaunches: unclean)
             }
         }
     }
 
-    public static func launchGuard(in directory: URL, build: String,
-                                   bootSession: String? = LaunchGuard.currentBootSession) -> LaunchGuard {
+    static func launchGuard(in directory: URL, build: String,
+                            bootSession: String? = LaunchGuard.currentBootSession) -> LaunchGuard
+    {
         LaunchGuard(path: directory.appendingPathComponent(launchGuardFile).path,
                     build: build.replacingOccurrences(of: " ", with: "_"),
                     bootSession: bootSession)

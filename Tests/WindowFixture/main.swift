@@ -1,8 +1,13 @@
 import AppKit
 
 final class FixtureWindow: NSWindow {
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    override var canBecomeKey: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
+        frameRect
+    }
+
+    override var canBecomeKey: Bool {
+        false
+    }
 
     override func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         guard attribute == .size, let size = (value as? NSValue)?.sizeValue else {
@@ -61,4 +66,5 @@ Thread.detachNewThread {
     while readLine() != nil {}
     DispatchQueue.main.async { exit(0) }
 }
+
 app.run()

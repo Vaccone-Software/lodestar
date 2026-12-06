@@ -1,6 +1,6 @@
 import Foundation
 
-// make-icon.sh, make-pictures.sh and swift-with-mark.sh compile this file alone: Foundation only, no Lodestar types.
+/// make-icon.sh, make-pictures.sh and swift-with-mark.sh compile this file alone: Foundation only, no Lodestar types.
 public enum Mark {
     public struct Point: Equatable, Sendable {
         public let x: Double, y: Double
@@ -16,23 +16,28 @@ public enum Mark {
         public init(red: Double, green: Double, blue: Double) {
             self.red = red; self.green = green; self.blue = blue
         }
+
         public init(hex: UInt32) {
             self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
                       blue: Double(hex & 0xFF) / 255)
         }
+
         public init?(hex text: String) {
             let digits = text.hasPrefix("#") ? String(text.dropFirst()) : text
             guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
             self.init(hex: value)
         }
+
         public var hex: String {
             let byte = { (v: Double) in String(format: "%02X", Int((min(1, max(0, v)) * 255).rounded())) }
             return "#" + byte(red) + byte(green) + byte(blue)
         }
+
         public func mixed(with other: RGB, _ amount: Double) -> RGB {
             RGB(red: red + (other.red - red) * amount, green: green + (other.green - green) * amount,
                 blue: blue + (other.blue - blue) * amount)
         }
+
         public static let white = RGB(red: 1, green: 1, blue: 1)
         public static let black = RGB(red: 0, green: 0, blue: 0)
     }
@@ -56,7 +61,7 @@ public enum Mark {
         return t >= 0 ? accent.mixed(with: .white, t * 0.4) : accent.mixed(with: .black, -t * 0.44)
     }
 
-    public static func ground(accent: RGB) -> (top: RGB, bottom: RGB) {
+    public static func ground(accent _: RGB) -> (top: RGB, bottom: RGB) {
         (RGB(hex: 0x221D19), RGB(hex: 0x221D19))
     }
 
@@ -66,8 +71,15 @@ public enum Mark {
         let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).squareRoot()
         return v.map { $0 / l }
     }
-    private static func dot(_ a: [Double], _ b: [Double]) -> Double { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-    private static func minus(_ a: [Double], _ b: [Double]) -> [Double] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+
+    private static func dot(_ a: [Double], _ b: [Double]) -> Double {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+
+    private static func minus(_ a: [Double], _ b: [Double]) -> [Double] {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+
     private static func cross(_ a: [Double], _ b: [Double]) -> [Double] {
         [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
     }
@@ -75,7 +87,13 @@ public enum Mark {
     private static func triangles() -> [(corners: [[Double]], inside: [Double])] {
         let phi = (1 + 5.0.squareRoot()) / 2, ip = 1 / phi
         var corners: [[Double]] = []
-        for x in [-1.0, 1] { for y in [-1.0, 1] { for z in [-1.0, 1] { corners.append([x, y, z]) } } }
+        for x in [-1.0, 1] {
+            for y in [-1.0, 1] {
+                for z in [-1.0, 1] {
+                    corners.append([x, y, z])
+                }
+            }
+        }
         for a in [-1.0, 1] {
             for b in [-1.0, 1] {
                 corners.append([0, a * ip, b * phi]); corners.append([a * ip, b * phi, 0]); corners.append([a * phi, 0, b * ip])
@@ -83,19 +101,23 @@ public enum Mark {
         }
         var directions: [[Double]] = []
         for a in [-1.0, 1] {
-            for b in [-1.0, 1] { directions.append([0, a, b * phi]); directions.append([a, b * phi, 0]); directions.append([a * phi, 0, b]) }
+            for b in [-1.0, 1] {
+                directions.append([0, a, b * phi]); directions.append([a, b * phi, 0]); directions.append([a * phi, 0, b])
+            }
         }
         var tris: [(corners: [[Double]], inside: [Double])] = []
         for direction in directions {
             let n = normalized(direction)
-            var face = corners.sorted { dot($0, n) > dot($1, n) }.prefix(5).map { $0 }
+            var face = corners.sorted { dot($0, n) > dot($1, n) }.prefix(5).map(\.self)
             let c = face.reduce([0.0, 0, 0]) { s, v in [s[0] + v[0] / 5, s[1] + v[1] / 5, s[2] + v[2] / 5] }
             let u = normalized(minus(face[0], c)), w = cross(n, u)
             let angle = { (v: [Double]) in atan2(dot(minus(v, c), w), dot(minus(v, c), u)) }
             face.sort { angle($0) < angle($1) }
             let apex = n.map { $0 * spike }
-            let inside = (0..<3).map { c[$0] * 0.75 + apex[$0] * 0.25 }
-            for i in 0..<5 { tris.append(([face[i], face[(i + 1) % 5], apex], inside)) }
+            let inside = (0 ..< 3).map { c[$0] * 0.75 + apex[$0] * 0.25 }
+            for i in 0 ..< 5 {
+                tris.append(([face[i], face[(i + 1) % 5], apex], inside))
+            }
         }
         return tris
     }
@@ -123,26 +145,32 @@ public enum Mark {
         for tri in triangles() {
             let p = tri.corners.map(rotate)
             var n = normalized(cross(minus(p[1], p[0]), minus(p[2], p[0])))
-            let centroid = (0..<3).map { i in (p[0][i] + p[1][i] + p[2][i]) / 3 }
-            if dot(n, minus(centroid, rotate(tri.inside))) < 0 { n = n.map { -$0 } }
+            let centroid = (0 ..< 3).map { i in (p[0][i] + p[1][i] + p[2][i]) / 3 }
+            if dot(n, minus(centroid, rotate(tri.inside))) < 0 {
+                n = n.map { -$0 }
+            }
             guard n[2] > 0 else { continue }
             shown.append(Working(corners: tri.corners.map(key), p: p, depth: centroid[2], lambert: dot(n, light)))
         }
 
         let lo = shown.map(\.lambert).min() ?? 0, hi = shown.map(\.lambert).max() ?? 1
-        for face in shown { face.tone = -0.88 + (face.lambert - lo) / max(hi - lo, 1e-9) * 1.72 }
+        for face in shown {
+            face.tone = -0.88 + (face.lambert - lo) / max(hi - lo, 1e-9) * 1.72
+        }
 
         var order: [String] = []
         var sharing: [String: [Working]] = [:]
         for face in shown {
-            for k in 0..<3 {
+            for k in 0 ..< 3 {
                 let a = face.corners[k], b = face.corners[(k + 1) % 3]
                 let edge = a < b ? a + "|" + b : b + "|" + a
-                if sharing[edge] == nil { order.append(edge) }
+                if sharing[edge] == nil {
+                    order.append(edge)
+                }
                 sharing[edge, default: []].append(face)
             }
         }
-        for _ in 0..<40 {
+        for _ in 0 ..< 40 {
             for edge in order {
                 guard let pair = sharing[edge], pair.count == 2 else { continue }
                 let (a, b) = (pair[0], pair[1])

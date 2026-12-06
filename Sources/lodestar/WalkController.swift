@@ -23,7 +23,8 @@ final class WalkController: NSObject {
 
     private let door = KeyablePanel(
         contentRect: BarTheme.unplaced,
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+    )
     private let doorRoot = NSView()
 
     private let card = Ceramic.makePanel(level: .floating)
@@ -50,21 +51,27 @@ final class WalkController: NSObject {
     private var noteCopied = false
 
     #if DEBUG
-    private var forceUntrusted = false
-    private var forceStandardAccount = false
+        private var forceUntrusted = false
+        private var forceStandardAccount = false
     #endif
 
     private var trusted: Bool {
         #if DEBUG
-        if forceUntrusted { return false }
-        if ProcessInfo.processInfo.environment["LODESTAR_UNTRUSTED"] != nil { return false }
+            if forceUntrusted {
+                return false
+            }
+            if ProcessInfo.processInfo.environment["LODESTAR_UNTRUSTED"] != nil {
+                return false
+            }
         #endif
         return Permissions.isTrusted
     }
 
     private var administrator: Bool {
         #if DEBUG
-        if forceStandardAccount { return false }
+            if forceStandardAccount {
+                return false
+            }
         #endif
         return Permissions.isAdministrator
     }
@@ -80,7 +87,7 @@ final class WalkController: NSObject {
         _ = Ceramic.installPane(in: doorRoot, cornerRadius: BarTheme.surfaceRadius)
         door.onKeyDown = { [weak self] event in
             guard let self, let key = Keys.name(for: Int64(event.keyCode)) else { return false }
-            return self.doorKey(key)
+            return doorKey(key)
         }
         SoftShadow.host(cardRoot, in: card, cornerRadius: BarTheme.surfaceRadius)
         _ = Ceramic.installPane(in: cardRoot, cornerRadius: BarTheme.surfaceRadius)
@@ -88,22 +95,35 @@ final class WalkController: NSObject {
         Movable.enable(card)
     }
 
-    var doorVisible: Bool { door.isVisible }
-    var cardVisible: Bool { card.isVisible }
-    var isUp: Bool { doorVisible || cardVisible }
-    var showingLesson: Curriculum.Lesson? { cardVisible ? lesson : nil }
+    var doorVisible: Bool {
+        door.isVisible
+    }
+
+    var cardVisible: Bool {
+        card.isVisible
+    }
+
+    var isUp: Bool {
+        doorVisible || cardVisible
+    }
+
+    var showingLesson: Curriculum.Lesson? {
+        cardVisible ? lesson : nil
+    }
 
     func show(resumeAt: Int? = nil, door resumeDoor: Walk.Door? = nil) {
         guard !isUp else {
-            if awaitingGrant { stopWaiting(granted: false) }
+            if awaitingGrant {
+                stopWaiting(granted: false)
+            }
             return
         }
         #if DEBUG
-        if let jump = ProcessInfo.processInfo.environment["LODESTAR_WALK_STEP"], let step = Int(jump) {
-            let named = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"].flatMap(Walk.Door.init(rawValue:))
-            beginWalk(named ?? .switcher, at: step)
-            return
-        }
+            if let jump = ProcessInfo.processInfo.environment["LODESTAR_WALK_STEP"], let step = Int(jump) {
+                let named = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"].flatMap(Walk.Door.init(rawValue:))
+                beginWalk(named ?? .switcher, at: step)
+                return
+            }
         #endif
         if trusted, let resumeDoor, let step = resumeAt, step > 0 {
             chosen = resumeDoor
@@ -139,7 +159,9 @@ final class WalkController: NSObject {
         lessonDone = true
         lessonCompleted?(lesson)
         Log.info("walk", ["lesson": lesson.rawValue, "completed": true])
-        if lesson == .editor { enableEditor?() }
+        if lesson == .editor {
+            enableEditor?()
+        }
         renderCard()
         lessonHide = onMain(after: .milliseconds(3500)) { [weak self] in self?.hideLesson() }
     }
@@ -153,16 +175,16 @@ final class WalkController: NSObject {
 
     static func completion(of lesson: Curriculum.Lesson) -> Walk.Signal {
         switch lesson {
-        case .launcher: return .launcherPick
-        case .editor: return .assent
-        case .inside: return .hintsEnded
-        case .web: return .webBarOpened
-        case .clipboard: return .clipboardOpened
-        case .sheet: return .cheatOpened
-        case .draft: return .draftOpened
-        case .select: return .selectEnded
-        case .commands: return .commandsOpened
-        case .scroll: return .scrollEnded
+        case .launcher: .launcherPick
+        case .editor: .assent
+        case .inside: .hintsEnded
+        case .web: .webBarOpened
+        case .clipboard: .clipboardOpened
+        case .sheet: .cheatOpened
+        case .draft: .draftOpened
+        case .select: .selectEnded
+        case .commands: .commandsOpened
+        case .scroll: .scrollEnded
         }
     }
 
@@ -181,11 +203,11 @@ final class WalkController: NSObject {
     private func perform(_ effects: [Walk.Effect]) {
         for effect in effects {
             switch effect {
-            case .acceptProposals(let proposals):
+            case let .acceptProposals(proposals):
                 if let problem = acceptGraph(proposals) {
                     Log.error("walk", ["graph": problem])
                 }
-            case .chooseEngine(let engine):
+            case let .chooseEngine(engine):
                 chooseEngine?(engine)
             case .stepChanged:
                 persistStep?(walk!.stepIndex)
@@ -232,7 +254,9 @@ final class WalkController: NSObject {
 
     func pass() -> Bool {
         if let lesson, cardVisible {
-            if !lessonDone { lessonPassed?(lesson) }
+            if !lessonDone {
+                lessonPassed?(lesson)
+            }
             hideLesson()
             return true
         }
@@ -256,8 +280,7 @@ final class WalkController: NSObject {
     }
 
     private func doorKey(_ key: String) -> Bool {
-        guard doorVisible else { return false }
-        guard door.isKeyWindow else { return false }
+        guard doorVisible, door.isKeyWindow else { return false }
         switch (page, key) {
         case (.welcome, "1"), (.welcome, "2"), (.welcome, "3"), (.welcome, "4"):
             choose(Walk.Door.allCases[Int(key)! - 1])
@@ -304,7 +327,10 @@ final class WalkController: NSObject {
         }
     }
 
-    @objc private func skipPressed() { _ = pass() }
+    @objc private func skipPressed() {
+        _ = pass()
+    }
+
     @objc private func tilePressed(_ sender: NSButton) {
         let doors = Walk.Door.allCases
         guard doors.indices.contains(sender.tag) else { return }
@@ -331,18 +357,22 @@ final class WalkController: NSObject {
 
     private func grantAccess() {
         guard !trusted else {
-            if let chosen { beginWalk(chosen, at: 0) }
+            if let chosen {
+                beginWalk(chosen, at: 0)
+            }
             return
         }
         awaitingGrant = true
         page = .waiting
         settingsIsOurs = NSRunningApplication.runningApplications(
-            withBundleIdentifier: Self.settingsBundleID).isEmpty
+            withBundleIdentifier: Self.settingsBundleID,
+        ).isEmpty
         if !prompted {
             prompted = true
             _ = Permissions.requestIfNeeded()
         } else if let url = URL(string:
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        {
             SystemEvents.open(url)
         }
         renderDoor()
@@ -353,7 +383,8 @@ final class WalkController: NSObject {
         awaitingGrant = false
         if granted, settingsIsOurs {
             for app in NSRunningApplication.runningApplications(
-                withBundleIdentifier: Self.settingsBundleID) {
+                withBundleIdentifier: Self.settingsBundleID,
+            ) {
                 app.terminate()
             }
         }
@@ -379,20 +410,25 @@ final class WalkController: NSObject {
         waited = 0
         trustPoll = onMain(every: .milliseconds(800), label: "walk.trust") { [weak self] in
             guard let self else { return true }
-            if self.trusted {
-                self.trustPoll = nil
-                if self.awaitingGrant || self.page == .permission { self.stopWaiting(granted: true) }
+            if trusted {
+                trustPoll = nil
+                if awaitingGrant || page == .permission {
+                    stopWaiting(granted: true)
+                }
                 return true
             }
-            guard self.awaitingGrant else { return false }
-            self.waited += 0.8
+            guard awaitingGrant else { return false }
+            waited += 0.8
             let settingsRunning = !NSRunningApplication.runningApplications(
-                withBundleIdentifier: Self.settingsBundleID).isEmpty
+                withBundleIdentifier: Self.settingsBundleID,
+            ).isEmpty
             if settingsRunning {
-                self.sawSettings = true
+                sawSettings = true
                 return false
             }
-            if self.sawSettings || self.waited > 8 { self.stopWaiting(granted: false) }
+            if sawSettings || waited > 8 {
+                stopWaiting(granted: false)
+            }
             return false
         }
     }
@@ -400,16 +436,16 @@ final class WalkController: NSObject {
     static func permissionReason(_ door: Walk.Door) -> String {
         switch door {
         case .write:
-            return "To read the field you are writing in and draw a line under a word, "
+            "To read the field you are writing in and draw a line under a word, "
                 + "macOS asks you to allow Accessibility. The reading happens on this Mac, "
                 + "and nothing you write is kept."
         case .switcher:
-            return "To bring a window forward and arrange your windows, macOS asks you "
+            "To bring a window forward and arrange your windows, macOS asks you "
                 + "to allow Accessibility."
         case .keep:
-            return "To paste where you are typing, macOS asks you to allow Accessibility."
+            "To paste where you are typing, macOS asks you to allow Accessibility."
         case .speak:
-            return "To put your words where your cursor is, macOS asks you to allow "
+            "To put your words where your cursor is, macOS asks you to allow "
                 + "Accessibility. The microphone comes later, the first time you speak."
         }
     }
@@ -422,15 +458,17 @@ final class WalkController: NSObject {
 
     static func doorLine(_ door: Walk.Door) -> String {
         switch door {
-        case .write: return "Checks your spelling and grammar as you type"
-        case .switcher: return "Any app or window, with one key and a letter"
-        case .keep: return "Everything you copy, ready to paste again"
-        case .speak: return "Say it, shape it, and it lands where you were"
+        case .write: "Checks your spelling and grammar as you type"
+        case .switcher: "Any app or window, with one key and a letter"
+        case .keep: "Everything you copy, ready to paste again"
+        case .speak: "Say it, shape it, and it lands where you were"
         }
     }
 
     private func renderDoor() {
-        for view in doorRoot.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in doorRoot.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         let width = page == .welcome ? Self.welcomeWidth : Self.doorWidth
         let text = width - Self.inset * 2
         var inTrack: [NSTextField] = []
@@ -480,7 +518,8 @@ final class WalkController: NSObject {
             }
             stack.addArrangedSubview(wrapped(
                 "Nothing else is asked for now. Anything more is asked the first time you use the thing that needs it.",
-                role: .meta, color: BarTheme.secondaryColor, alignment: .left, width: text))
+                role: .meta, color: BarTheme.secondaryColor, alignment: .left, width: text,
+            ))
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
             stack.addArrangedSubview(Keycaps.line([
                 .init(["esc"], "Back", action: { [weak self] in
@@ -499,7 +538,8 @@ final class WalkController: NSObject {
             stack.addArrangedSubview(wrapped(
                 "In System Settings, switch Lodestar on in the Accessibility list. "
                     + "This card continues the moment you do.",
-                role: .body, color: BarTheme.ink, alignment: .left, width: text))
+                role: .body, color: BarTheme.ink, alignment: .left, width: text,
+            ))
             stack.addArrangedSubview(wrapped("No restart needed.", role: .meta,
                                              color: BarTheme.secondaryColor, alignment: .left, width: text))
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
@@ -516,7 +556,9 @@ final class WalkController: NSObject {
         ])
         doorRoot.setFrameSize(NSSize(width: width, height: doorRoot.frame.height))
         doorRoot.layoutSubtreeIfNeeded()
-        for field in inTrack { field.preferredMaxLayoutWidth = field.frame.width }
+        for field in inTrack {
+            field.preferredMaxLayoutWidth = field.frame.width
+        }
         doorRoot.layoutSubtreeIfNeeded()
         presentDoor(width: width, height: stack.fittingSize.height + Self.inset * 2)
     }
@@ -614,14 +656,15 @@ final class WalkController: NSObject {
     private func content(for step: Walk.Step, door chosenDoor: Walk.Door) -> CardContent {
         switch step {
         case .launcher:
-            return CardContent(
+            CardContent(
                 title: "Hold right ⌘ and press space",
                 body: "That key is lode, Lodestar's own. Type a few letters of any app, "
                     + "then press return. It opens filling the screen, and ⇧⏎ puts it "
                     + "beside what you have instead.",
-                illustration: keyboardRow())
-        case .graphOffer(let proposals):
-            return CardContent(
+                illustration: keyboardRow(),
+            )
+        case let .graphOffer(proposals):
+            CardContent(
                 title: "A letter for each app",
                 body: "Apps you open often can each have a letter of their own. These are "
                     + "suggestions, drafted from the apps you have open.",
@@ -629,26 +672,30 @@ final class WalkController: NSObject {
                 keys: [KeyRow(["lode"], double: true, "Tap lode twice to keep these",
                               action: { [weak self] in self?.assent() }),
                        KeyRow(["lode", "⌫"], "Not these",
-                              action: { [weak self] in _ = self?.pass() })])
-        case .graphGo(let options):
-            return CardContent(
+                              action: { [weak self] in _ = self?.pass() })],
+            )
+        case let .graphGo(options):
+            CardContent(
                 title: "Hold right ⌘ and press a letter",
                 body: "The app comes forward from anywhere, and opens if it is closed. "
                     + "Every app keeps its letter, so your hand learns it once.",
-                illustration: choiceList(options))
+                illustration: choiceList(options),
+            )
         case .typo:
-            return CardContent(
+            CardContent(
                 title: "Try it anywhere",
                 body: "Type a word wrong, in any app. A thin line appears under it.\n\n"
-                    + "Lodestar reads the field you are writing in, on this Mac, and keeps none of it.")
+                    + "Lodestar reads the field you are writing in, on this Mac, and keeps none of it.",
+            )
         case .fix:
-            return CardContent(
+            CardContent(
                 title: "Rest the pointer on the line",
                 body: "The fix appears, lit. Click it to put the word right, or click your own word to leave it. "
                     + "A word Lodestar does not know can be learned.",
-                keys: [KeyRow(["lode", "⇥"], "Or put a letter on each mark from the keys")])
-        case .grammar(let engine):
-            return CardContent(
+                keys: [KeyRow(["lode", "⇥"], "Or put a letter on each mark from the keys")],
+            )
+        case let .grammar(engine):
+            CardContent(
                 title: "Fixed where you wrote it",
                 body: "No line means nothing needs your attention.\n\n"
                     + "For grammar, Lodestar can read each sentence closely with a language "
@@ -656,41 +703,47 @@ final class WalkController: NSObject {
                 keys: [KeyRow(["lode"], double: true, describeEngine(engine),
                               action: { [weak self] in self?.assent() }),
                        KeyRow(["lode", "⌫"], "Spelling only for now",
-                              action: { [weak self] in _ = self?.pass() })])
+                              action: { [weak self] in _ = self?.pass() })],
+            )
         case .copy:
-            return CardContent(
+            CardContent(
                 title: "Copy anything",
-                body: "Select some text and press ⌘C, as always. Lodestar keeps it.")
+                body: "Select some text and press ⌘C, as always. Lodestar keeps it.",
+            )
         case .strip:
-            return CardContent(
+            CardContent(
                 title: "Press ⇧⌘V",
                 body: "Everything you copied, along the bottom of the screen. Then press a, "
                     + "and the newest pastes where you were typing.",
-                illustration: capsRow([("⇧⌘V", true), ("a", false)]))
+                illustration: capsRow([("⇧⌘V", true), ("a", false)]),
+            )
         case .draft:
-            return CardContent(
+            CardContent(
                 title: "Hold right ⌘ and press period",
                 body: "Click into any text field first. The draft opens where you can see it, "
                     + "and you will hear a soft note when it starts listening.\n\n"
                     + "The first time, macOS asks for the microphone. What you say is turned "
                     + "into text on this Mac, and no audio is kept.",
-                illustration: capsRow([("lode", false), (".", true)]))
+                illustration: capsRow([("lode", false), (".", true)]),
+            )
         case .land:
-            return CardContent(
+            CardContent(
                 title: "Talk, then press return",
                 body: "Words arrive grey while they are heard, then settle. Type into the same "
                     + "draft to fix anything. Return puts it where your cursor was, and a second "
                     + "note says it arrived.",
-                illustration: capsRow([("⏎", true)]))
+                illustration: capsRow([("⏎", true)]),
+            )
         case .done:
-            return CardContent(
+            CardContent(
                 title: "\(chosenDoor.name) is ready",
                 body: "Lodestar lives in the menu bar and starts with your Mac. Your right ⌘ is "
                     + "its key now: hold it whenever you want to see what it can reach.\n\n"
                     + "The other three stay out of the way. Lodestar brings up each one later, "
                     + "when it would help.",
                 keys: [KeyRow(["lode", "⌫"], "Close this card",
-                              action: { [weak self] in _ = self?.pass() })])
+                              action: { [weak self] in _ = self?.pass() })],
+            )
         }
     }
 
@@ -703,7 +756,9 @@ final class WalkController: NSObject {
             var double = false
             let label: String
 
-            var keys: [String] { groups.flatMap { $0 } }
+            var keys: [String] {
+                groups.flatMap(\.self)
+            }
         }
     }
 
@@ -735,12 +790,12 @@ final class WalkController: NSObject {
                               rows: [row(["lode", "⏎"], "Ask"), row(["⏎"], "Open")])
         case .draft:
             return LessonCard(sentence: style == .vim ? "Dictation and Vim editing in one draft"
-                                                      : "Dictation and editing in one draft",
-                              detail: "Speak or type, edit \(style == .vim ? "with Vim keys" : "like any Mac text field"), "
-                                  + "and it lands where the cursor was. \(count)",
-                              rows: [row(["lode", "."], "Draft with dictation"),
-                                     row(["lode", "⇧."], "Draft without dictation"),
-                                     row(["⏎"], "Place it")])
+                : "Dictation and editing in one draft",
+                detail: "Speak or type, edit \(style == .vim ? "with Vim keys" : "like any Mac text field"), "
+                    + "and it lands where the cursor was. \(count)",
+                rows: [row(["lode", "."], "Draft with dictation"),
+                       row(["lode", "⇧."], "Draft without dictation"),
+                       row(["⏎"], "Place it")])
         case .select:
             return LessonCard(sentence: "Text on screen can be highlighted",
                               detail: "Type what you see, then mark where the selection starts and ends. \(count)",
@@ -773,7 +828,8 @@ final class WalkController: NSObject {
     }
 
     static func lessonRows(_ card: LessonCard, answerable: Bool, answer: @escaping () -> Void,
-                           later: @escaping () -> Void) -> [GuideRow] {
+                           later: @escaping () -> Void) -> [GuideRow]
+    {
         var rows = card.rows.enumerated().map { index, row in
             answerable && index == 0
                 ? GuideRow(groups: row.groups, double: row.double, label: row.label, action: answer, lit: true)
@@ -788,7 +844,9 @@ final class WalkController: NSObject {
     }
 
     private func renderLesson(_ lesson: Curriculum.Lesson) {
-        for view in cardRoot.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in cardRoot.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         let stack: NSStackView
         if lessonDone {
             let note = Self.provenNote(for: lesson)
@@ -824,14 +882,16 @@ final class WalkController: NSObject {
             return
         }
         guard let walk else { return }
-        let content = self.content(for: walk.step, door: walk.door)
+        let content = content(for: walk.step, door: walk.door)
         let progress = walk.progress
         let header: String? = walk.step == .done ? nil
             : Self.heading(door: walk.door.name, position: progress.position, total: progress.total)
         let footer: (title: String, action: Selector) = walk.step == .done
             ? ("Done", #selector(donePressed))
             : ("Skip this step", #selector(skipPressed))
-        for view in cardRoot.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in cardRoot.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -894,13 +954,13 @@ final class WalkController: NSObject {
     }
 
     private func voice(_ text: String, width: CGFloat) -> NSTextField {
-        let field = wrapped(text, role: .voice, color: BarTheme.secondaryColor,
-                            alignment: .left, width: width)
-        return field
+        wrapped(text, role: .voice, color: BarTheme.secondaryColor,
+                alignment: .left, width: width)
     }
 
     private func label(_ text: String, role: BarTheme.Role,
-                       color: NSColor) -> NSTextField {
+                       color: NSColor) -> NSTextField
+    {
         let field = NSTextField(labelWithString: text)
         field.setRole(role)
         field.textColor = color
@@ -908,7 +968,8 @@ final class WalkController: NSObject {
     }
 
     private func wrapped(_ text: String, role: BarTheme.Role, color: NSColor,
-                         alignment: NSTextAlignment, width: CGFloat) -> NSTextField {
+                         alignment: NSTextAlignment, width: CGFloat) -> NSTextField
+    {
         let field = NSTextField(wrappingLabelWithString: text)
         field.setRole(role)
         field.textColor = color
@@ -932,7 +993,9 @@ final class WalkController: NSObject {
         row.orientation = .horizontal
         row.spacing = Grid.tight
         row.setContentHuggingPriority(.required, for: .horizontal)
-        for (text, lit) in caps { row.addArrangedSubview(Key(text, state: lit ? .lit : .resting)) }
+        for (text, lit) in caps {
+            row.addArrangedSubview(Key(text, state: lit ? .lit : .resting))
+        }
         return LegendRow(row)
     }
 
@@ -946,7 +1009,8 @@ final class WalkController: NSObject {
         row.orientation = .horizontal
         row.spacing = Grid.close
         for (legend, lit) in [("fn", false), ("⌃", false), ("⌥", false), ("⌘", false), ("space", true),
-                              ("⌘", true), ("⌥", false)] {
+                              ("⌘", true), ("⌥", false)]
+        {
             row.addArrangedSubview(Key(legend, state: lit ? .lit : .resting))
         }
         column.addArrangedSubview(LegendRow(row))
@@ -990,7 +1054,8 @@ final class WalkController: NSObject {
     }
 
     private func keyMeaningRow(keys: [String], double: Bool, meaning: String,
-                               action: (() -> Void)? = nil) -> NSView {
+                               action: (() -> Void)? = nil) -> NSView
+    {
         let row = NSStackView()
         row.orientation = .horizontal
         row.spacing = Grid.close
@@ -1006,52 +1071,54 @@ final class WalkController: NSObject {
     }
 
     #if DEBUG
-    static func preview(_ index: Int, empty: Bool = false, config given: Config? = nil) -> WalkController {
-        let controller = WalkController()
-        var config = given ?? Config.load().0
-        if empty { config.graph = GraphNode() }
-        controller.config = config
-        controller.describeEngine = { AppDelegate.walkEngineAnswer($0) }
-        let previewDoor = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"]
-            .flatMap(Walk.Door.init(rawValue:)) ?? .switcher
-        controller.grammarOffer = { "standard" }
-        DispatchQueue.main.async {
-            switch index {
-            case 0:
-                controller.renderDoor()
-                controller.door.makeKeyAndOrderFront(nil)
-            case 1:
-                controller.chosen = previewDoor
-                controller.renderDoor()
-                controller.door.makeKeyAndOrderFront(nil)
-            case 2, 3:
-                controller.forceUntrusted = true
-                controller.forceStandardAccount = index == 3
-                controller.chosen = previewDoor
-                controller.page = .permission
-                controller.renderDoor()
-                controller.door.makeKeyAndOrderFront(nil)
-            case 4:
-                controller.forceUntrusted = true
-                controller.chosen = previewDoor
-                controller.awaitingGrant = true
-                controller.page = .waiting
-                controller.renderDoor()
-            case 5...9:
-                controller.beginWalk(previewDoor, at: index - 5)
-            default:
-                let lessons = Curriculum.order.map(\.lesson)
-                if index - 10 < lessons.count {
-                    controller.showLesson(lessons[index - 10])
-                } else {
-                    controller.lesson = lessons[0]
-                    controller.lessonDone = true
-                    controller.renderCard()
+        static func preview(_ index: Int, empty: Bool = false, config given: Config? = nil) -> WalkController {
+            let controller = WalkController()
+            var config = given ?? Config.load().0
+            if empty {
+                config.graph = GraphNode()
+            }
+            controller.config = config
+            controller.describeEngine = { AppDelegate.walkEngineAnswer($0) }
+            let previewDoor = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"]
+                .flatMap(Walk.Door.init(rawValue:)) ?? .switcher
+            controller.grammarOffer = { "standard" }
+            DispatchQueue.main.async {
+                switch index {
+                case 0:
+                    controller.renderDoor()
+                    controller.door.makeKeyAndOrderFront(nil)
+                case 1:
+                    controller.chosen = previewDoor
+                    controller.renderDoor()
+                    controller.door.makeKeyAndOrderFront(nil)
+                case 2, 3:
+                    controller.forceUntrusted = true
+                    controller.forceStandardAccount = index == 3
+                    controller.chosen = previewDoor
+                    controller.page = .permission
+                    controller.renderDoor()
+                    controller.door.makeKeyAndOrderFront(nil)
+                case 4:
+                    controller.forceUntrusted = true
+                    controller.chosen = previewDoor
+                    controller.awaitingGrant = true
+                    controller.page = .waiting
+                    controller.renderDoor()
+                case 5 ... 9:
+                    controller.beginWalk(previewDoor, at: index - 5)
+                default:
+                    let lessons = Curriculum.order.map(\.lesson)
+                    if index - 10 < lessons.count {
+                        controller.showLesson(lessons[index - 10])
+                    } else {
+                        controller.lesson = lessons[0]
+                        controller.lessonDone = true
+                        controller.renderCard()
+                    }
                 }
             }
+            return controller
         }
-        return controller
-    }
     #endif
 }
 
@@ -1059,22 +1126,36 @@ private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
     private let standing = Standing(rest: Ceramic.Side.row)
     private let chosen: Bool
     private lazy var flip = Slab.Flip(self, active: chosen)
-    var radius = BarTheme.controlRadius { didSet { needsLayout = true } }
-    var isSlab: Bool { chosen }
+    var radius = BarTheme.controlRadius {
+        didSet { needsLayout = true }
+    }
+
+    var isSlab: Bool {
+        chosen
+    }
 
     init(chosen: Bool) {
         self.chosen = chosen
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
-        if let layer { standing.install(in: layer) }
+        if let layer {
+            standing.install(in: layer)
+        }
         paint()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    var depth: Ceramic.Depth { .standsUp(side: standing.side) }
-    var drawnSide: CGFloat { standing.visibleSide }
+    var depth: Ceramic.Depth {
+        .standsUp(side: standing.side)
+    }
+
+    var drawnSide: CGFloat {
+        standing.visibleSide
+    }
 
     func press(_ down: Bool) {
         guard down != standing.pressed else { return }

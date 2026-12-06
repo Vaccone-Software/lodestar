@@ -10,12 +10,15 @@ final class MainThreadWatchdog {
         case abort
         case logOnly
     }
+
     var response = Response.abort
     var onStall: ((TimeInterval) -> Void)?
     var onLogged: (() -> Void)?
 
     private func stalled(for seconds: TimeInterval) {
-        if let onStall { onStall(seconds); return }
+        if let onStall {
+            onStall(seconds); return
+        }
         switch response {
         case .abort:
             Log.error("main thread stalled", ["seconds": seconds, "stage": LaunchStages.shared.current ?? "run",
@@ -66,7 +69,8 @@ final class MainThreadWatchdog {
     init(interval: TimeInterval = 0.5, ceiling: TimeInterval = 8, launchCeiling: TimeInterval = 60,
          lateThreshold: TimeInterval = 1, clock: AnyClock = .suspending,
          pause: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
-         target: DispatchQueue = .main) {
+         target: DispatchQueue = .main)
+    {
         self.clock = clock
         self.pause = pause
         self.target = target
@@ -102,7 +106,8 @@ final class MainThreadWatchdog {
     }
 
     static func judge(asked: Instant, now: Instant, answered: Instant?,
-                      limit: Duration, lateThreshold: Duration) -> Verdict {
+                      limit: Duration, lateThreshold: Duration) -> Verdict
+    {
         if let answered {
             let took = asked.duration(to: answered)
             return .answered(late: took >= lateThreshold ? took : nil)
@@ -126,9 +131,9 @@ final class MainThreadWatchdog {
             let asked = clock.now
             target.async { [weak self] in
                 guard let self else { return }
-                self.lock.lock()
-                self.answeredAt = self.clock.now
-                self.lock.unlock()
+                lock.lock()
+                answeredAt = clock.now
+                lock.unlock()
             }
             var verdict = Verdict.waiting
             var samples: [Sample] = []
@@ -143,8 +148,11 @@ final class MainThreadWatchdog {
                                      limit: .seconds(limit), lateThreshold: .seconds(lateThreshold))
                 let waited = Self.seconds(asked.duration(to: now))
                 if verdict == .waiting, answer == nil, waited >= nextLook, samples.count < Self.samplesPerWait,
-                   let sampler {
-                    if let addresses = sampler() { samples.append(Sample(after: waited, addresses: addresses)) }
+                   let sampler
+                {
+                    if let addresses = sampler() {
+                        samples.append(Sample(after: waited, addresses: addresses))
+                    }
                     nextLook = waited + Self.sampleEvery
                 }
             }
@@ -152,7 +160,7 @@ final class MainThreadWatchdog {
             switch verdict {
             case .stalled:
                 stalled(for: limit)
-            case .answered(let late?):
+            case let .answered(late?):
                 onLate(Self.seconds(late), launching, samples)
             case .answered(nil), .waiting:
                 break

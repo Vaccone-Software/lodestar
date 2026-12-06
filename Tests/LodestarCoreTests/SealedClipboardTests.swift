@@ -1,12 +1,15 @@
+@testable import LodestarCore
 import StoicApple
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class SealedClipboardTests: XCTestCase {
     private var directory: URL!
-    private var root: URL { directory.appendingPathComponent("clipboard", isDirectory: true) }
+    private var root: URL {
+        directory.appendingPathComponent("clipboard", isDirectory: true)
+    }
+
     private var custody: InMemoryKeyCustody!
     private var vault: Vault!
 
@@ -22,8 +25,13 @@ final class SealedClipboardTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func lock(_ url: URL) { chflags(url.path, UInt32(UF_IMMUTABLE)) }
-    private func unlock(_ url: URL) { chflags(url.path, 0) }
+    private func lock(_ url: URL) {
+        chflags(url.path, UInt32(UF_IMMUTABLE))
+    }
+
+    private func unlock(_ url: URL) {
+        chflags(url.path, 0)
+    }
 
     private func clipboard(_ vault: Vault? = nil, fileSystem: any FileSystem = OwnerOnly.fileSystem) -> SealedClipboard {
         SealedClipboard(root: root, ring: (vault ?? self.vault).ring(.clipboard), fileSystem: fileSystem)
@@ -32,8 +40,8 @@ final class SealedClipboardTests: XCTestCase {
     @discardableResult
     private func ready(_ store: SealedClipboard, file: StaticString = #filePath, line: UInt = #line) -> SealedClipboard.Opened {
         switch store.open() {
-        case .ready(let opened): return opened
-        case .unavailable(let why):
+        case let .ready(opened): return opened
+        case let .unavailable(why):
             XCTFail("unavailable: \(why.words)", file: file, line: line)
             return SealedClipboard.Opened(entries: [], unreadable: 0, orphansRemoved: 0, seconds: 0)
         }
@@ -46,7 +54,8 @@ final class SealedClipboardTests: XCTestCase {
     }
 
     private func entry(_ store: SealedClipboard, _ clip: Clipboard.Clip, plain: String? = nil,
-                       natives: [(type: String, data: Data)] = []) throws -> ClipEntry {
+                       natives: [(type: String, data: Data)] = []) throws -> ClipEntry
+    {
         let key = SealingKey.generate()
         let storage = ClipboardSealed.newStorage()
         try store.files.writeBlob(storage: storage, key: key,
@@ -55,7 +64,7 @@ final class SealedClipboardTests: XCTestCase {
     }
 
     private func plain(_ store: SealedClipboard, _ entry: ClipEntry) -> String? {
-        guard let key = entry.key, case .items(let items) = store.files.readBlob(storage: entry.storage, key: key),
+        guard let key = entry.key, case let .items(items) = store.files.readBlob(storage: entry.storage, key: key),
               let data = items.first?.plain else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
@@ -86,7 +95,8 @@ final class SealedClipboardTests: XCTestCase {
         let made = ClipboardSynth.make(count: 8)
         let entry = ClipEntry(clip: made.clips[0], storage: ClipboardSealed.newStorage(), blobKey: Data(SealingKey.generate().exportedForWrapping()))
         for op in [ClipboardOp.front(entry), .tail(entry), .ordered(entry), .set(entry), .replace(old: "a", entry),
-                   .delete(["a", "b"]), .imported(digest: "abc")] {
+                   .delete(["a", "b"]), .imported(digest: "abc")]
+        {
             let bytes = try XCTUnwrap(ClipboardIndexState.encode(op))
             XCTAssertEqual(try JSONDecoder().decode(ClipboardOp.self, from: Data(bytes)), op)
         }
@@ -106,7 +116,7 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(modes["v2/items"], 0o700)
         XCTAssertEqual(modes["v2/thumbs"], 0o700)
         XCTAssertEqual(modes[""], nil)
-        XCTAssertEqual(((try FileManager.default.attributesOfItem(atPath: root.path))[.posixPermissions] as? Int), 0o700)
+        XCTAssertEqual(try ((FileManager.default.attributesOfItem(atPath: root.path))[.posixPermissions] as? Int), 0o700)
     }
 
     func testCopiesComeBackInOrderWithEverythingDoneToThem() throws {
@@ -140,7 +150,7 @@ final class SealedClipboardTests: XCTestCase {
         store.append([.front(a), .front(b), .front(c)])
         var edited = try entry(store, clip("b2", created: 200, pinned: 4), plain: "edited")
         edited.clip.keptName = "name"
-        store.append([.replace(old: "b", edited), .set(try entry(store, clip("ghost")))])
+        try store.append([.replace(old: "b", edited), .set(entry(store, clip("ghost")))])
         store.close()
         let back = ready(clipboard())
         XCTAssertEqual(back.entries.map(\.clip.id), ["c", "b2", "a"], "in place, not at the top")
@@ -188,7 +198,13 @@ final class SealedClipboardTests: XCTestCase {
                                                       options: ClipboardSealed.journalOptions)
         XCTAssertEqual(replay.records.count, 0)
         XCTAssertEqual(replay.failures.count, 2)
-        XCTAssertTrue(replay.failures.allSatisfy { if case .unknownKey = $0.error { true } else { false } })
+        XCTAssertTrue(replay.failures.allSatisfy {
+            if case .unknownKey = $0.error {
+                true
+            } else {
+                false
+            }
+        })
         XCTAssertNotNil(blobBefore.first)
         XCTAssertFalse(ClipboardSynth.everything(under: root).values.contains { $0.range(of: Data("the doomed words".utf8)) != nil })
         store.close()
@@ -201,11 +217,11 @@ final class SealedClipboardTests: XCTestCase {
         let store = clipboard()
         ready(store)
         let one = try entry(store, clip("one"), plain: "one words"), two = try entry(store, clip("two"), plain: "two words")
-        let bytes = [UInt8](try Data(contentsOf: store.files.itemURL(one.storage)))
-        XCTAssertNoThrow(try Sealing.open(bytes, context: ClipboardSealed.blobContext(one.storage), key: try XCTUnwrap(one.key)))
-        XCTAssertThrowsError(try Sealing.open(bytes, context: ClipboardSealed.blobContext(two.storage), key: try XCTUnwrap(one.key)),
+        let bytes = try [UInt8](Data(contentsOf: store.files.itemURL(one.storage)))
+        XCTAssertNoThrow(try Sealing.open(bytes, context: ClipboardSealed.blobContext(one.storage), key: XCTUnwrap(one.key)))
+        XCTAssertThrowsError(try Sealing.open(bytes, context: ClipboardSealed.blobContext(two.storage), key: XCTUnwrap(one.key)),
                              "moved to another clip's name, it does not open")
-        XCTAssertThrowsError(try Sealing.open(bytes, context: ClipboardSealed.blobContext(one.storage), key: try XCTUnwrap(two.key)),
+        XCTAssertThrowsError(try Sealing.open(bytes, context: ClipboardSealed.blobContext(one.storage), key: XCTUnwrap(two.key)),
                              "nor under another clip's key")
         let ring = try XCTUnwrap(vault.ring(.clipboard).held)
         XCTAssertThrowsError(try Sealing.open(bytes, context: ClipboardSealed.blobContext(one.storage), keyring: ring),
@@ -219,8 +235,8 @@ final class SealedClipboardTests: XCTestCase {
         let store = clipboard()
         ready(store)
         let e = try entry(store, clip("img"))
-        try store.files.writeThumb(storage: e.storage, key: try XCTUnwrap(e.key), png: Data("PNGBYTES".utf8))
-        XCTAssertEqual(store.files.readThumb(storage: e.storage, key: try XCTUnwrap(e.key)), Data("PNGBYTES".utf8))
+        try store.files.writeThumb(storage: e.storage, key: XCTUnwrap(e.key), png: Data("PNGBYTES".utf8))
+        XCTAssertEqual(try store.files.readThumb(storage: e.storage, key: XCTUnwrap(e.key)), Data("PNGBYTES".utf8))
         XCTAssertNil(store.files.readThumb(storage: e.storage, key: SealingKey.generate()))
         XCTAssertFalse(ClipboardSynth.plaintextHits(under: root, extra: ["PNGBYTES"]).contains { $0.contains("thumbs") })
     }
@@ -232,10 +248,10 @@ final class SealedClipboardTests: XCTestCase {
         let key = try XCTUnwrap(e.key)
         XCTAssertEqual(store.files.thumbURL(e.storage).lastPathComponent, e.storage, "the name an image's thumbnail has always had")
         XCTAssertEqual(store.files.thumbURL(e.storage, index: 2).lastPathComponent, e.storage + "-2")
-        for index in 0..<Clipboard.thumbnailedFiles {
+        for index in 0 ..< Clipboard.thumbnailedFiles {
             try store.files.writeThumb(storage: e.storage, key: key, png: Data("PNG\(index)".utf8), index: index)
         }
-        for index in 0..<Clipboard.thumbnailedFiles {
+        for index in 0 ..< Clipboard.thumbnailedFiles {
             XCTAssertEqual(store.files.readThumb(storage: e.storage, key: key, index: index), Data("PNG\(index)".utf8))
             XCTAssertTrue(store.files.hasThumb(storage: e.storage, index: index))
         }
@@ -262,27 +278,27 @@ final class SealedClipboardTests: XCTestCase {
         let kept = try entry(store, clip("kept"))
         store.append([.front(kept)])
         for e in [gone, kept] {
-            for index in 0..<Clipboard.thumbnailedFiles {
-                try store.files.writeThumb(storage: e.storage, key: try XCTUnwrap(e.key), png: Data("p".utf8), index: index)
+            for index in 0 ..< Clipboard.thumbnailedFiles {
+                try store.files.writeThumb(storage: e.storage, key: XCTUnwrap(e.key), png: Data("p".utf8), index: index)
             }
         }
         let torn = store.files.thumbURL(kept.storage, index: 3).appendingPathExtension("1a2b3c4d")
         try Data("half".utf8).write(to: torn)
         store.files.remove(storages: [gone.storage])
-        for index in 0..<Clipboard.thumbnailedFiles {
+        for index in 0 ..< Clipboard.thumbnailedFiles {
             XCTAssertFalse(store.files.hasThumb(storage: gone.storage, index: index), "picture \(index) of a deleted clip is gone")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.files.itemURL(gone.storage).path))
         let orphan = try entry(store, clip("orphan"))
-        for index in 0..<2 {
-            try store.files.writeThumb(storage: orphan.storage, key: try XCTUnwrap(orphan.key), png: Data("p".utf8), index: index)
+        for index in 0 ..< 2 {
+            try store.files.writeThumb(storage: orphan.storage, key: XCTUnwrap(orphan.key), png: Data("p".utf8), index: index)
         }
         store.close()
         let back = ready(clipboard())
         XCTAssertGreaterThanOrEqual(back.orphansRemoved, 4, "the orphan's blob and two pictures, and the torn write")
         XCTAssertFalse(store.files.hasThumb(storage: orphan.storage, index: 1))
         XCTAssertFalse(FileManager.default.fileExists(atPath: torn.path))
-        for index in 0..<Clipboard.thumbnailedFiles {
+        for index in 0 ..< Clipboard.thumbnailedFiles {
             XCTAssertTrue(store.files.hasThumb(storage: kept.storage, index: index), "a live clip keeps all of its pictures")
         }
     }
@@ -304,12 +320,14 @@ final class SealedClipboardTests: XCTestCase {
         let store = clipboard()
         ready(store)
         var ops: [ClipboardOp] = []
-        for n in 0..<30 { ops.append(.front(try entry(store, clip("c\(n)", created: Double(n))))) }
+        for n in 0 ..< 30 {
+            try ops.append(.front(entry(store, clip("c\(n)", created: Double(n)))))
+        }
         store.append(ops)
         store.append([.delete(["c3", "c4"])])
-        guard case .compacted(let records, _) = store.compact() else { return XCTFail() }
+        guard case let .compacted(records, _) = store.compact() else { return XCTFail() }
         XCTAssertEqual(records, 31)
-        store.append([.front(try entry(store, clip("late", created: 99)))])
+        try store.append([.front(entry(store, clip("late", created: 99)))])
         store.close()
         let back = ready(clipboard())
         XCTAssertEqual(back.entries.count, 29)
@@ -317,11 +335,11 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertFalse(back.entries.contains { $0.clip.id == "c3" })
     }
 
-    func testTheLogIsFoldedPastFiveHundredRecordsOrTwiceTheSnapshot() throws {
+    func testTheLogIsFoldedPastFiveHundredRecordsOrTwiceTheSnapshot() {
         let store = clipboard()
         ready(store)
         XCTAssertFalse(store.needsCompaction)
-        let entries = (0..<400).map { ClipEntry(clip: clip("c\($0)"), storage: ClipboardSealed.newStorage(), blobKey: Data(SealingKey.generate().exportedForWrapping())) }
+        let entries = (0 ..< 400).map { ClipEntry(clip: clip("c\($0)"), storage: ClipboardSealed.newStorage(), blobKey: Data(SealingKey.generate().exportedForWrapping())) }
         store.append(entries.map { .front($0) })
         XCTAssertFalse(store.needsCompaction, "400 small records are not yet")
         store.append(entries.prefix(101).map { .set($0) })
@@ -333,7 +351,7 @@ final class SealedClipboardTests: XCTestCase {
     func testACustodyThatCannotBeAskedPausesTheHistoryAndTouchesNothing() throws {
         let first = clipboard()
         ready(first)
-        first.append([.front(try entry(first, clip("a")))])
+        try first.append([.front(entry(first, clip("a")))])
         first.close()
         let before = ClipboardSynth.everything(under: root)
         let ringBefore = custody.contents(of: "lodestar.ring.clipboard")
@@ -344,11 +362,13 @@ final class SealedClipboardTests: XCTestCase {
         let locked = LockedCustody(copying: custody)
         let lockedVault = Vault(custody: locked, directory: directory)
         let store = clipboard(lockedVault)
-        guard case .unavailable(let why) = store.open() else { return XCTFail("opened with a locked keychain") }
+        guard case let .unavailable(why) = store.open() else { return XCTFail("opened with a locked keychain") }
         XCTAssertTrue(why.retryable)
         XCTAssertTrue(why.words.contains("locked"), why.words)
         XCTAssertEqual(ClipboardSynth.everything(under: root).filter { before[$0.key] == nil }, v1Before, "the old files are as they were")
-        for (name, bytes) in before { XCTAssertEqual(ClipboardSynth.everything(under: root)[name], bytes, name) }
+        for (name, bytes) in before {
+            XCTAssertEqual(ClipboardSynth.everything(under: root)[name], bytes, name)
+        }
         XCTAssertEqual(custody.contents(of: "lodestar.ring.clipboard"), ringBefore, "no key made, none touched")
         XCTAssertEqual(store.append([.delete(["a"])]), .closed, "nothing is written while paused")
         XCTAssertEqual(store.compact(), .closed)
@@ -365,12 +385,12 @@ final class SealedClipboardTests: XCTestCase {
     func testARefusedKeychainIsNotRetriedAndIsNotAMissingKey() throws {
         let first = clipboard()
         ready(first)
-        first.append([.front(try entry(first, clip("a")))])
+        try first.append([.front(entry(first, clip("a")))])
         first.close()
-        let refusing = InMemoryKeyCustody(["lodestar.ring.clipboard": try XCTUnwrap(custody.contents(of: "lodestar.ring.clipboard"))])
+        let refusing = try InMemoryKeyCustody(["lodestar.ring.clipboard": XCTUnwrap(custody.contents(of: "lodestar.ring.clipboard"))])
         refusing.failNext(with: .unavailable(.accessDenied), on: .load)
         let store = clipboard(Vault(custody: refusing, directory: directory))
-        guard case .unavailable(let why) = store.open() else { return XCTFail() }
+        guard case let .unavailable(why) = store.open() else { return XCTFail() }
         XCTAssertFalse(why.retryable)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("v2").path), "v2 is where it was")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("clipboard-unreadable") }, [])
@@ -393,7 +413,7 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(ClipboardSynth.everything(under: root.appendingPathComponent(folder)), sealedBefore, "kept whole, never deleted")
         XCTAssertNotNil(lost.ring(.clipboard).held, "and a new ring is made")
         store.close()
-        XCTAssertNil(self.ready(clipboard(lost)).movedAside)
+        XCTAssertNil(ready(clipboard(lost)).movedAside)
     }
 
     func testAMissingRingWithNothingSealedMakesOne() throws {
@@ -406,7 +426,7 @@ final class SealedClipboardTests: XCTestCase {
     func testAHistoryNoneOfWhichOpensUnderTheRingThereIsMovesAside() throws {
         let first = clipboard()
         ready(first)
-        first.append([.front(try entry(first, clip("a")))])
+        try first.append([.front(entry(first, clip("a")))])
         first.close()
         let other = Vault(custody: InMemoryKeyCustody(), directory: directory)
         _ = other.ring(.clipboard).keyring()
@@ -419,7 +439,7 @@ final class SealedClipboardTests: XCTestCase {
     func testClearingDestroysTheRingAndRemovesEverythingAnOlderBuildLeftToo() throws {
         let store = clipboard()
         ready(store)
-        store.append([.front(try entry(store, clip("a")))])
+        try store.append([.front(entry(store, clip("a")))])
         try ClipboardSynth.write(ClipboardSynth.make(count: 3), to: root)
         try Data("x".utf8).write(to: root.appendingPathComponent("index.json.corrupt-2026"))
         try FileManager.default.createDirectory(at: root.appendingPathComponent("clipboard-unreadable-2026-01-01"), withIntermediateDirectories: true)
@@ -442,7 +462,7 @@ final class SealedClipboardTests: XCTestCase {
         let kept = try entry(store, clip("kept"))
         store.append([.front(kept)])
         let orphan = try entry(store, clip("orphan"))
-        try store.files.writeThumb(storage: orphan.storage, key: try XCTUnwrap(orphan.key), png: Data("t".utf8))
+        try store.files.writeThumb(storage: orphan.storage, key: XCTUnwrap(orphan.key), png: Data("t".utf8))
         let torn = store.files.itemURL(ClipboardSealed.newStorage()).appendingPathExtension("1a2b3c4d")
         try Data("half".utf8).write(to: torn)
         let strange = store.files.items.appendingPathComponent("README")
@@ -466,7 +486,7 @@ final class SealedClipboardTests: XCTestCase {
         let ring = try XCTUnwrap(vault.ring(.clipboard).held)
         let oldKey = ring.keyIDs
         _ = try ring.rotate()
-        store.append([.front(try entry(store, clip("new")))])
+        try store.append([.front(entry(store, clip("new")))])
         _ = try ring.retire(ids: oldKey)
         store.close()
 
@@ -488,11 +508,12 @@ final class SealedClipboardTests: XCTestCase {
     }
 
     private func assertHolds(_ made: ClipboardSynth.Made, in store: SealedClipboard, _ opened: SealedClipboard.Opened,
-                             file: StaticString = #filePath, line: UInt = #line) throws {
+                             file: StaticString = #filePath, line: UInt = #line) throws
+    {
         XCTAssertEqual(opened.entries.map(\.clip), made.clips, "the same cards in the same order, pins and names with them", file: file, line: line)
         for entry in opened.entries {
             let key = try XCTUnwrap(entry.key, file: file, line: line)
-            guard case .items(let items) = store.files.readBlob(storage: entry.storage, key: key) else {
+            guard case let .items(items) = store.files.readBlob(storage: entry.storage, key: key) else {
                 return XCTFail("\(entry.clip.id): the blob does not open", file: file, line: line)
             }
             XCTAssertTrue(ClipboardContent.sameBytes(items, made.items[entry.clip.id] ?? []), entry.clip.id, file: file, line: line)
@@ -549,7 +570,7 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(opened.entries.map(\.clip.id), made.clips.map(\.id), "every card is still there")
         func items(_ clip: Clipboard.Clip) throws -> [ClipboardContent.Item] {
             let entry = try XCTUnwrap(opened.entries.first { $0.clip.id == clip.id })
-            guard case .items(let items) = store.files.readBlob(storage: entry.storage, key: try XCTUnwrap(entry.key)) else { return [] }
+            guard case let .items(items) = try store.files.readBlob(storage: entry.storage, key: XCTUnwrap(entry.key)) else { return [] }
             return items
         }
         XCTAssertEqual(try items(rich)[0].natives.map(\.type), ["public.rtf"], "what could be read")
@@ -585,7 +606,9 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertNil(opened.migration)
         XCTAssertEqual(opened.entries.count, 0, "a fresh history in the meantime")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: index.path)
-        for (name, bytes) in before { XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(name)), bytes, name) }
+        for (name, bytes) in before {
+            XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(name)), bytes, name)
+        }
     }
 
     func testAnIndexThatWillNotDecodeIsSetAsideAndEverythingBesideItKept() throws {
@@ -604,7 +627,7 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertNil(opened.migration)
         XCTAssertEqual(opened.entries.count, 0)
         store.close()
-        XCTAssertNil(self.ready(clipboard()).quarantined)
+        XCTAssertNil(ready(clipboard()).quarantined)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path))
     }
 
@@ -615,7 +638,7 @@ final class SealedClipboardTests: XCTestCase {
         lock(root)
         defer { unlock(root) }
         let store = clipboard()
-        guard case .unavailable(let why) = store.open() else { return XCTFail("opened") }
+        guard case let .unavailable(why) = store.open() else { return XCTFail("opened") }
         XCTAssertFalse(why.retryable)
         unlock(root)
         XCTAssertEqual(ClipboardSynth.everything(under: root), before, "every old file is where it was, and nothing new is left")
@@ -649,7 +672,11 @@ final class SealedClipboardTests: XCTestCase {
             let reopened = ready(next)
             try assertHolds(made, in: next, reopened)
             next.close()
-            if state.v1 { sawBothHalves.v1Kept = true } else { sawBothHalves.v1Gone = true }
+            if state.v1 {
+                sawBothHalves.v1Kept = true
+            } else {
+                sawBothHalves.v1Gone = true
+            }
             XCTAssertEqual(ClipboardV1.plaintextFiles(root), [], "after the launch that follows a crash at call \(limit)")
             XCTAssertEqual(ClipboardSynth.plaintextHits(under: root), [], "call \(limit)")
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("v2.migrating").path))
@@ -658,7 +685,9 @@ final class SealedClipboardTests: XCTestCase {
     }
 
     private func olderBuildCopies(_ clips: [Clipboard.Clip], items: [String: [ClipboardContent.Item]]) throws {
-        for clip in clips { try ClipboardV1.write(clip, items: items[clip.id] ?? [], to: root) }
+        for clip in clips {
+            try ClipboardV1.write(clip, items: items[clip.id] ?? [], to: root)
+        }
         try ClipboardV1.writeIndex(clips, to: root)
     }
 
@@ -679,11 +708,11 @@ final class SealedClipboardTests: XCTestCase {
                                 sourceAppName: "Older", preview: recopy.preview, bytes: recopy.bytes, nativeTypes: ["public.html"])
         let same = made.clips[9]
         let extra = Data("\(ClipboardSynth.marker) html".utf8)
-        let older: [String: [ClipboardContent.Item]] = [
+        let older: [String: [ClipboardContent.Item]] = try [
             "fresh-1": [.init(plain: Data(fresh1.preview.utf8), natives: [])],
             "fresh-2": [.init(plain: Data(fresh2.preview.utf8), natives: [])],
-            recopy.id: [.init(plain: made.items[recopy.id]![0].plain, natives: [("public.html", extra)])],
-            same.id: made.items[same.id]!,
+            recopy.id: [.init(plain: XCTUnwrap(made.items[recopy.id]?[0].plain), natives: [("public.html", extra)])],
+            same.id: XCTUnwrap(made.items[same.id]),
         ]
         let pinnedBefore = made.clips[5]
         try olderBuildCopies([fresh2, recopy, fresh1, same], items: older)
@@ -712,7 +741,7 @@ final class SealedClipboardTests: XCTestCase {
         XCTAssertEqual(byID[pinnedBefore.id]?.clip.pinnedSlot, 2)
         XCTAssertEqual(byID[recopy.id]?.clip.sourceAppName, "Older", "the newer copy won whole")
         XCTAssertEqual(byID[same.id]?.clip.sourceAppName, same.sourceAppName, "the same age: the sealed one won")
-        guard case .items(let items) = store2.files.readBlob(storage: byID[recopy.id]!.storage, key: try XCTUnwrap(byID[recopy.id]?.key)) else { return XCTFail() }
+        guard case let .items(items) = try store2.files.readBlob(storage: XCTUnwrap(byID[recopy.id]?.storage), key: XCTUnwrap(byID[recopy.id]?.key)) else { return XCTFail() }
         XCTAssertEqual(items[0].natives.map(\.data), [extra])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("v2/items").path).count,
                        vault2Blobs.count + 2, "two new, one replaced")
@@ -731,9 +760,9 @@ final class SealedClipboardTests: XCTestCase {
         let oldRecords = try Data(contentsOf: URL(fileURLWithPath: store.files.indexPath))
         store.close()
         var newer = made.clips[3]
-        newer = Clipboard.Clip(id: newer.id, kind: newer.kind, created: newer.created.addingTimeInterval(99_999), sourceBundleID: nil,
+        newer = Clipboard.Clip(id: newer.id, kind: newer.kind, created: newer.created.addingTimeInterval(99999), sourceBundleID: nil,
                                sourceAppName: nil, preview: newer.preview, bytes: newer.bytes)
-        try olderBuildCopies([newer], items: [newer.id: made.items[newer.id]!])
+        try olderBuildCopies([newer], items: [newer.id: XCTUnwrap(made.items[newer.id])])
         let store2 = clipboard()
         let merged = ready(store2)
         XCTAssertEqual(merged.migration?.replaced, 1)
@@ -768,7 +797,7 @@ final class SealedClipboardTests: XCTestCase {
 
     func testACrashAtAnyPointOfAMergeLosesNothing() throws {
         let made = ClipboardSynth.make(count: 8)
-        let fresh = (0..<3).map { clip("fresh-\($0)", text: "\(ClipboardSynth.marker) fresh \($0)", created: made.clips[0].created.timeIntervalSince1970 + Double($0 + 1) * 10) }
+        let fresh = (0 ..< 3).map { clip("fresh-\($0)", text: "\(ClipboardSynth.marker) fresh \($0)", created: made.clips[0].created.timeIntervalSince1970 + Double($0 + 1) * 10) }
         let freshItems = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, [ClipboardContent.Item(plain: Data($0.preview.utf8), natives: [])]) })
         func setUp() throws {
             try? FileManager.default.removeItem(at: root)
@@ -782,7 +811,7 @@ final class SealedClipboardTests: XCTestCase {
         let counter = DyingFileSystem()
         _ = ready(clipboard(fileSystem: counter))
         let total = counter.calls
-        for limit in 0...total {
+        for limit in 0 ... total {
             try setUp()
             let doomed = clipboard(fileSystem: DyingFileSystem(dyingAfter: limit))
             _ = doomed.open()
@@ -791,7 +820,7 @@ final class SealedClipboardTests: XCTestCase {
             let reopened = ready(next)
             XCTAssertEqual(Set(reopened.entries.map(\.clip.id)), Set(made.clips.map(\.id) + fresh.map(\.id)), "crash at call \(limit)")
             for entry in reopened.entries {
-                guard case .items = next.files.readBlob(storage: entry.storage, key: try XCTUnwrap(entry.key)) else {
+                guard case .items = try next.files.readBlob(storage: entry.storage, key: XCTUnwrap(entry.key)) else {
                     return XCTFail("\(entry.clip.id) does not open after a crash at call \(limit)")
                 }
             }

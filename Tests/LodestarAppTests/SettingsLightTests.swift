@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsLightTests: XCTestCase {
     private func settings(excluding apps: Set<String> = []) -> SettingsController {
@@ -14,7 +14,9 @@ final class SettingsLightTests: XCTestCase {
         return settings
     }
 
-    private var keep: Int { SettingsModel.placeIndex("Keep")! }
+    private var keep: Int {
+        SettingsModel.placeIndex("Keep")!
+    }
 
     func testAnExcludedAppIsShownByItsNameNotItsIdentifier() {
         let settings = settings(excluding: ["com.apple.TextEdit"])
@@ -44,7 +46,9 @@ final class SettingsLightTests: XCTestCase {
         for glyph in [Glyph.remove, .undo, .add] {
             let key = RoomButton(glyph: glyph, named: "", target: nil, action: nil)
             let bare = RoomButton(title: "", target: nil, action: nil)
-            for button in [key, bare] { button.frame = NSRect(origin: .zero, size: key.intrinsicContentSize) }
+            for button in [key, bare] {
+                button.frame = NSRect(origin: .zero, size: key.intrinsicContentSize)
+            }
             XCTAssertNotEqual(GalleryRender.bitmap(of: key).tiffRepresentation, GalleryRender.bitmap(of: bare).tiffRepresentation,
                               "\(glyph) is drawn on its key")
         }
@@ -67,7 +71,9 @@ final class SettingsLightTests: XCTestCase {
         let risen = rows.map { ($0 as? SlabRow)?.chosen }
         XCTAssertEqual(risen.first, true, "the picked result is the slab")
         XCTAssertEqual(risen.dropFirst().filter { $0 == true }.count, 0, "and only it")
-        func keys(in view: NSView) -> [Key] { ((view as? Key).map { [$0] } ?? []) + view.subviews.flatMap(keys) }
+        func keys(in view: NSView) -> [Key] {
+            ((view as? Key).map { [$0] } ?? []) + view.subviews.flatMap(keys)
+        }
         let picked = try XCTUnwrap(rows.first)
         let caps = keys(in: picked)
         XCTAssertFalse(caps.isEmpty)

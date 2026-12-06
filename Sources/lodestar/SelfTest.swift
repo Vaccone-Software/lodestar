@@ -2,8 +2,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 import LodestarCore
-import StoicSealed
 import Stoic
+import StoicSealed
 import StoicTime
 import Synchronization
 
@@ -79,8 +79,8 @@ enum SelfTest {
         monitor.setEnabled(false)
         let ok = finished && !stalled && mouseCalls > 100 && keyCalls > 100
         print(ok
-              ? "self-test ok: \(mouseCalls) mouse reports, \(keyCalls) key reports, main answered \(pings) times"
-              : "self-test FAILED: finished=\(finished) stalled=\(stalled) mouse=\(mouseCalls) keys=\(keyCalls)")
+            ? "self-test ok: \(mouseCalls) mouse reports, \(keyCalls) key reports, main answered \(pings) times"
+            : "self-test FAILED: finished=\(finished) stalled=\(stalled) mouse=\(mouseCalls) keys=\(keyCalls)")
         let reader = clipboardReader()
         return modelsService() && reader && ok
     }
@@ -100,7 +100,7 @@ enum SelfTest {
         let started = ContinuousClock.now
         let answer = Box<Result<ModelsCheck, Error>>()
         let task = Task(priority: .medium) {
-            do { answer.set(.success(try await client.check())) } catch { answer.set(.failure(error)) }
+            do { try await answer.set(.success(client.check())) } catch { answer.set(.failure(error)) }
         }
         while answer.value == nil, started.secondsElapsed < timeout {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
@@ -108,12 +108,12 @@ enum SelfTest {
         task.cancel()
         let ms = Int(started.secondsElapsed * 1000)
         switch answer.value {
-        case .success(let check) where check.pid != getpid():
+        case let .success(check) where check.pid != getpid():
             print("self-test ok: the models service (pid \(check.pid)) answered in \(ms) ms: \(check.answer)")
             return true
-        case .success(let check):
+        case let .success(check):
             print("self-test FAILED: the models check ran in this process (\(check.answer))")
-        case .failure(let error):
+        case let .failure(error):
             print("self-test FAILED: the models service did not evaluate: \(error) in \(ms) ms")
         case nil:
             print("self-test FAILED: the models service did not answer in \(Int(timeout)) s")
@@ -123,8 +123,13 @@ enum SelfTest {
 
     private final class Box<Value: Sendable>: Sendable {
         private let stored = Mutex<Value?>(nil)
-        func set(_ value: Value) { stored.withLock { $0 = value } }
-        var value: Value? { stored.withLock { $0 } }
+        func set(_ value: Value) {
+            stored.withLock { $0 = value }
+        }
+
+        var value: Value? {
+            stored.withLock { $0 }
+        }
     }
 
     static func clipboardReader(timeout: TimeInterval = 10) -> Bool {
@@ -151,26 +156,25 @@ enum SelfTest {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
         reader.stop()
-        let read = answer.flatMap { $0 }?.items.first?.plain
+        let read = answer.flatMap(\.self)?.items.first?.plain
         let ok = read == text
         let ms = Int(started.secondsElapsed * 1000)
         print(ok ? "self-test ok: the clipboard reader service answered in \(ms) ms"
-                 : "self-test FAILED: the clipboard reader service read \(read.map { "\"\($0)\"" } ?? "nothing") in \(ms) ms")
+            : "self-test FAILED: the clipboard reader service read \(read.map { "\"\($0)\"" } ?? "nothing") in \(ms) ms")
         return ok
     }
 
     private static func event(_ type: CGEventType, at point: CGPoint) -> CGEvent? {
         let source = CGEventSource(stateID: .hidSystemState)
-        let event: CGEvent?
-        switch type {
+        let event: CGEvent? = switch type {
         case .scrollWheel:
-            event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
-                            wheel1: -3, wheel2: 0, wheel3: 0)
+            CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
+                    wheel1: -3, wheel2: 0, wheel3: 0)
         case .mouseMoved, .leftMouseDown, .leftMouseUp:
-            event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
-                            mouseButton: .left)
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
+                    mouseButton: .left)
         default:
-            event = nil
+            nil
         }
         event?.setIntegerValueField(.eventSourceStateID, value: Coach.hidSystemStateID)
         event?.setIntegerValueField(.eventSourceUnixProcessID, value: 0)

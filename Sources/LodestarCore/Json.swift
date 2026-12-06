@@ -16,14 +16,18 @@ public enum Json {
         }
 
         public var description: String {
-            if let line, let column { return "\(file):\(line):\(column): \(message)" }
+            if let line, let column {
+                return "\(file):\(line):\(column): \(message)"
+            }
             return "\(file): \(message)"
         }
     }
 
     public static let fileName = "lodestar.json"
 
-    public static var parseOptions: JSONParseOptions { ConfigStore.handEdited.parseOptions }
+    public static var parseOptions: JSONParseOptions {
+        ConfigStore.handEdited.parseOptions
+    }
 
     public static func parse(_ text: String, file: String = Json.fileName) throws -> [String: ConfigValue] {
         var ignored: [String] = []
@@ -31,12 +35,14 @@ public enum Json {
     }
 
     public static func parse(_ text: String, file: String = Json.fileName,
-                             problems: inout [String]) throws -> [String: ConfigValue] {
+                             problems: inout [String]) throws -> [String: ConfigValue]
+    {
         try parse(Array(text.utf8), file: file, problems: &problems)
     }
 
     public static func parse(_ bytes: [UInt8], file: String = Json.fileName,
-                             problems: inout [String]) throws -> [String: ConfigValue] {
+                             problems: inout [String]) throws -> [String: ConfigValue]
+    {
         let document: JSONDocument
         do {
             document = try JSONDocument(parsing: bytes, options: parseOptions)
@@ -53,14 +59,15 @@ public enum Json {
     }
 
     public static func tree(of value: JSONValue, problems: inout [String]) -> [String: ConfigValue]? {
-        guard case .object(let object) = value else { return nil }
+        guard case let .object(object) = value else { return nil }
         return convertTable(object, at: [], problems: &problems)
     }
 
     public static func parseFragment(_ text: String) -> ConfigValue {
         var ignored: [String] = []
         if let document = try? JSONDocument(parsing: text, options: .strict),
-           let value = convert(document.value, at: [], problems: &ignored) {
+           let value = convert(document.value, at: [], problems: &ignored)
+        {
             return value
         }
         return .string(text)
@@ -72,7 +79,8 @@ public enum Json {
     }
 
     private static func convertTable(_ object: JSONObject, at path: [String],
-                                     problems: inout [String]) -> [String: ConfigValue] {
+                                     problems: inout [String]) -> [String: ConfigValue]
+    {
         var out: [String: ConfigValue] = [:]
         for member in object {
             if let converted = convert(member.value, at: path + [member.key], problems: &problems) {
@@ -83,21 +91,24 @@ public enum Json {
     }
 
     private static func convert(_ value: JSONValue, at path: [String],
-                                problems: inout [String]) -> ConfigValue? {
+                                problems: inout [String]) -> ConfigValue?
+    {
         let address = path.isEmpty ? "the value" : path.joined(separator: ".")
         switch value {
-        case .bool(let bool):
+        case let .bool(bool):
             return .bool(bool)
-        case .number(let number):
+        case let .number(number):
             guard let double = number.double, double.isFinite else {
                 problems.append("\(address) is not a finite number — ignored")
                 return nil
             }
-            if double.rounded() == double, abs(double) < 1e15 { return .int(Int(double)) }
+            if double.rounded() == double, abs(double) < 1e15 {
+                return .int(Int(double))
+            }
             return .double(double)
-        case .string(let string):
+        case let .string(string):
             return .string(string)
-        case .object(let object):
+        case let .object(object):
             return .table(convertTable(object, at: path, problems: &problems))
         case .array:
             problems.append("\(address) is a list — this config has no lists, so it was ignored")
@@ -110,7 +121,7 @@ public enum Json {
     private static let sectionOrder = ["$schema", "version"] + ConfigStore.sectionOrder
 
     public static func emit(_ root: [String: ConfigValue]) -> String {
-        var lines: [String] = ["{"]
+        var lines = ["{"]
         let known = sectionOrder.filter { root[$0] != nil }
         let unknown = root.keys.filter { !sectionOrder.contains($0) }.sorted()
         let keys = known + unknown
@@ -126,8 +137,10 @@ public enum Json {
         let pad = String(repeating: "  ", count: indent)
         let label = key.map { "\(escape($0)): " } ?? ""
         switch value {
-        case .table(let table):
-            if table.isEmpty { return ["\(pad)\(label){}\(comma)"] }
+        case let .table(table):
+            if table.isEmpty {
+                return ["\(pad)\(label){}\(comma)"]
+            }
             var lines = ["\(pad)\(label){"]
             let keys = table.keys.sorted()
             for (index, child) in keys.enumerated() {
@@ -136,13 +149,13 @@ public enum Json {
             }
             lines.append("\(pad)}\(comma)")
             return lines
-        case .string(let string):
+        case let .string(string):
             return ["\(pad)\(label)\(escape(string))\(comma)"]
-        case .bool(let bool):
+        case let .bool(bool):
             return ["\(pad)\(label)\(bool)\(comma)"]
-        case .int(let int):
+        case let .int(int):
             return ["\(pad)\(label)\(int)\(comma)"]
-        case .double(let double):
+        case let .double(double):
             guard double.isFinite else {
                 Log.error("json: refusing to emit a non-finite number", ["key": key ?? "?"])
                 return ["\(pad)\(label)null\(comma)"]
@@ -159,12 +172,14 @@ public enum Json {
         case .table:
             let lines = emitValue(value, key: nil, indent: 0, comma: "")
             return lines.joined(separator: "\n")
-        case .string(let string): return escape(string)
-        case .bool(let bool): return "\(bool)"
-        case .int(let int): return "\(int)"
-        case .double(let double):
+        case let .string(string): return escape(string)
+        case let .bool(bool): return "\(bool)"
+        case let .int(int): return "\(int)"
+        case let .double(double):
             guard double.isFinite else { return "null" }
-            if double.rounded() == double, abs(double) < 1e15 { return "\(Int(double))" }
+            if double.rounded() == double, abs(double) < 1e15 {
+                return "\(Int(double))"
+            }
             return "\(double)"
         }
     }
@@ -190,11 +205,13 @@ public enum Json {
     }
 
     public static func merged(defaults: [String: ConfigValue],
-                              overlay: [String: ConfigValue]) -> [String: ConfigValue] {
+                              overlay: [String: ConfigValue]) -> [String: ConfigValue]
+    {
         var out = defaults
         for (key, value) in overlay {
-            if case .table(let overlayTable) = value,
-               case .table(let defaultTable)? = defaults[key] {
+            if case let .table(overlayTable) = value,
+               case let .table(defaultTable)? = defaults[key]
+            {
                 out[key] = .table(merged(defaults: defaultTable, overlay: overlayTable))
             } else {
                 out[key] = value
@@ -204,7 +221,8 @@ public enum Json {
     }
 
     public static func setting(_ root: [String: ConfigValue], path: [String],
-                               to value: ConfigValue) -> [String: ConfigValue]? {
+                               to value: ConfigValue) -> [String: ConfigValue]?
+    {
         guard let head = path.first else { return nil }
         var out = root
         if path.count == 1 {
@@ -213,7 +231,7 @@ public enum Json {
         }
         let child: [String: ConfigValue]
         switch root[head] {
-        case .table(let table): child = table
+        case let .table(table): child = table
         case nil: child = [:]
         default: return nil
         }
@@ -233,36 +251,40 @@ public enum Json {
     }
 
     public static func removingEntry(_ root: [String: ConfigValue],
-                                     path: [String]) -> [String: ConfigValue] {
+                                     path: [String]) -> [String: ConfigValue]
+    {
         guard let last = path.last?.lowercased() else { return root }
         let parentPath = Array(path.dropLast())
         guard let parent = root.value(at: parentPath)?.table else { return root }
         let doomed = parent.keys.filter { $0.lowercased() == last }
         guard !doomed.isEmpty else { return root }
         var updated = parent
-        for key in doomed { updated.removeValue(forKey: key) }
+        for key in doomed {
+            updated.removeValue(forKey: key)
+        }
         return setting(root, path: parentPath, to: .table(updated)) ?? root
     }
 
     public static func settingEntry(_ root: [String: ConfigValue], path: [String],
-                                    to value: ConfigValue) -> [String: ConfigValue]? {
+                                    to value: ConfigValue) -> [String: ConfigValue]?
+    {
         setting(removingEntry(root, path: path), path: path, to: value)
     }
 
     private static func removing(_ root: [String: ConfigValue], path: [String],
-                                 walked: [String]) -> Removal {
-        guard let head = path.first else { return .absent }
-        guard let existing = root[head] else { return .absent }
+                                 walked: [String]) -> Removal
+    {
+        guard let head = path.first, let existing = root[head] else { return .absent }
         var out = root
         if path.count == 1 {
             out.removeValue(forKey: head)
             return .removed(out)
         }
-        guard case .table(let table) = existing else {
+        guard case let .table(table) = existing else {
             return .blocked((walked + [head]).joined(separator: "."))
         }
         switch removing(table, path: Array(path.dropFirst()), walked: walked + [head]) {
-        case .removed(let updated):
+        case let .removed(updated):
             if updated.isEmpty {
                 out.removeValue(forKey: head)
             } else {
@@ -270,7 +292,7 @@ public enum Json {
             }
             return .removed(out)
         case .absent: return .absent
-        case .blocked(let where_): return .blocked(where_)
+        case let .blocked(where_): return .blocked(where_)
         }
     }
 }

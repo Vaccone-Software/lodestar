@@ -16,49 +16,60 @@ public enum Models {
     }
 }
 
-extension Backend {
-    public static let models = Backend.compute("models")
+public extension Backend {
+    static let models = Backend.compute("models")
 
-    public static let modelsControl = Backend.system("models.control")
+    static let modelsControl = Backend.system("models.control")
 }
 
-// Handle-naming methods are .long: a non-repeatable .brief attempt is shielded from caller cancellation, so deadlines could not stop it.
+/// Handle-naming methods are .long: a non-repeatable .brief attempt is shielded from caller cancellation, so deadlines could not stop it.
 public enum ModelsAPI {
     public static let stuckAfter: Duration = .seconds(20)
     public static let earStuckAfter: Duration = .seconds(5)
 
     public static let loadLanguageModel = XPCMethod<LanguageModelSpec, String, ModelsFailure>(
-        Backend.models.idempotent("loadLanguageModel", length: .long), ifStuck: .endService(after: stuckAfter))
+        Backend.models.idempotent("loadLanguageModel", length: .long), ifStuck: .endService(after: stuckAfter),
+    )
 
     public static let respond = XPCMethod<ModelsGenerate, String, ModelsFailure>(
-        Backend.models.notRepeatable("respond", length: .long), ifStuck: .endService(after: stuckAfter))
+        Backend.models.notRepeatable("respond", length: .long), ifStuck: .endService(after: stuckAfter),
+    )
 
     public static let score = XPCMethod<ModelsScore, [Double], ModelsFailure>(
-        Backend.models.notRepeatable("score", length: .long), ifStuck: .endService(after: stuckAfter))
+        Backend.models.notRepeatable("score", length: .long), ifStuck: .endService(after: stuckAfter),
+    )
 
     public static let rewrite = XPCMethod<ModelsGenerate, String, ModelsFailure>(
-        Backend.models.notRepeatable("rewrite", length: .long), ifStuck: .endService(after: stuckAfter))
+        Backend.models.notRepeatable("rewrite", length: .long), ifStuck: .endService(after: stuckAfter),
+    )
 
     public static let warm = XPCMethod<ModelsGenerate, XPCEmpty, ModelsFailure>(
-        Backend.models.notRepeatable("warm", length: .long), ifStuck: .endService(after: stuckAfter))
+        Backend.models.notRepeatable("warm", length: .long), ifStuck: .endService(after: stuckAfter),
+    )
 
     public static let releaseLanguageModel = XPCMethod<String, XPCEmpty, Never>(
-        Backend.modelsControl.idempotent("releaseLanguageModel"))
+        Backend.modelsControl.idempotent("releaseLanguageModel"),
+    )
 
     public static let loadEar = XPCMethod<EarSpec, XPCEmpty, ModelsFailure>(
-        Backend.models.idempotent("loadEar", length: .long), ifStuck: .endService(after: earStuckAfter))
+        Backend.models.idempotent("loadEar", length: .long), ifStuck: .endService(after: earStuckAfter),
+    )
 
     public static let transcribe = XPCMethod<EarTranscribe, Heard, ModelsFailure>(
-        Backend.models.notRepeatable("transcribe", length: .long), ifStuck: .endService(after: earStuckAfter))
+        Backend.models.notRepeatable("transcribe", length: .long), ifStuck: .endService(after: earStuckAfter),
+    )
 
     public static let unloadEar = XPCMethod<XPCEmpty, XPCEmpty, Never>(
-        Backend.modelsControl.idempotent("unloadEar"))
+        Backend.modelsControl.idempotent("unloadEar"),
+    )
 
     public static let stats = XPCMethod<XPCEmpty, ModelsStats, Never>(
-        Backend.modelsControl.readOnly("stats"))
+        Backend.modelsControl.readOnly("stats"),
+    )
 
     public static let check = XPCMethod<XPCEmpty, ModelsCheck, ModelsFailure>(
-        Backend.models.readOnly("check", length: .long))
+        Backend.models.readOnly("check", length: .long),
+    )
 }
 
 public struct LanguageModelSpec: Codable, Sendable, Hashable {
@@ -124,9 +135,9 @@ public enum ModelsFailure: Error, Codable, Sendable, Equatable, CustomStringConv
 
     public var description: String {
         switch self {
-        case .notLoaded: return "the models service holds no such model"
-        case .cancelled: return "cancelled"
-        case .failed(let why): return why
+        case .notLoaded: "the models service holds no such model"
+        case .cancelled: "cancelled"
+        case let .failed(why): why
         }
     }
 }
@@ -165,8 +176,8 @@ public protocol ServedLanguageModel: Sendable {
     func logLikelihoods(of answers: [String], to text: String, prompt: IntentPass.Prompt) async throws -> [Double]
 }
 
-extension ServedLanguageModel {
-    public func logLikelihoods(of answers: [String], to text: String, prompt: IntentPass.Prompt) async throws -> [Double] {
+public extension ServedLanguageModel {
+    func logLikelihoods(of _: [String], to _: String, prompt _: IntentPass.Prompt) async throws -> [Double] {
         throw ModelsFailure.failed("this model does not score")
     }
 }

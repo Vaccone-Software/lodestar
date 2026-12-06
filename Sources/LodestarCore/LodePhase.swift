@@ -19,12 +19,14 @@ public enum LodePhase: Hashable, Sendable {
 
         public var id: Int {
             switch self {
-            case .opens(let id), .joins(let id): return id
+            case let .opens(id), let .joins(id): id
             }
         }
 
         public var joins: Bool {
-            if case .joins = self { return true }
+            if case .joins = self {
+                return true
+            }
             return false
         }
     }
@@ -41,37 +43,41 @@ public enum LodePhase: Hashable, Sendable {
     public static func transition(from state: LodePhase, on event: Event) -> Transition<LodePhase, Event> {
         switch (state, event) {
         case (.up, .held(true)):
-            return .to(.down)
+            .to(.down)
         case (.down, .held(true)), (.phrase, .held(true)):
-            return .stay
+            .stay
         case (.up, .held(false)):
-            return .stay
-        case (.unsure, .held(let held)):
-            return .to(held ? .down : .up)
+            .stay
+        case let (.unsure, .held(held)):
+            .to(held ? .down : .up)
         case (.down, .held(false)), (.phrase, .held(false)):
-            return .to(.up)
-        case (.down, .summon(let fresh)):
-            return .to(.phrase(fresh))
+            .to(.up)
+        case let (.down, .summon(fresh)):
+            .to(.phrase(fresh))
         case (.phrase, .summon), (.up, .summon), (.unsure, .summon):
-            return .stay
+            .stay
         case (.phrase, .grammarReset):
-            return .to(.down)
+            .to(.down)
         case (.down, .grammarReset), (.up, .grammarReset), (.unsure, .grammarReset):
-            return .stay
+            .stay
         case (.down, .lost), (.phrase, .lost), (.up, .lost):
-            return .to(.unsure)
+            .to(.unsure)
         case (.unsure, .lost):
-            return .stay
+            .stay
         }
     }
 
     public static func phrase(summoningIn state: LodePhase, fresh: Int) -> Phrase {
-        if case .phrase(let id) = state { return .joins(id) }
+        if case let .phrase(id) = state {
+            return .joins(id)
+        }
         return .opens(fresh)
     }
 
     public func after(_ event: Event) -> LodePhase {
-        if case .to(let next, _) = Self.transition(from: self, on: event) { return next }
+        if case let .to(next, _) = Self.transition(from: self, on: event) {
+            return next
+        }
         return self
     }
 }

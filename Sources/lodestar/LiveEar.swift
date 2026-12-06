@@ -58,7 +58,7 @@ actor LiveEar {
     func finish(_ id: Int) async -> Fed {
         guard id == current, isWarm else { return .notCurrent }
         do {
-            return .heard(pieces: try await stream.finish().map(Self.piece), chunks: 0)
+            return try await .heard(pieces: stream.finish().map(Self.piece), chunks: 0)
         } catch {
             return .failed("\(error)")
         }
@@ -70,14 +70,15 @@ actor LiveEar {
 
     nonisolated func hear(_ id: Int, from stream: AsyncStream<[Float]>,
                           onVolatile: @escaping (String) -> Void,
-                          onSettled: @escaping (Heard) -> Void) async {
+                          onSettled: @escaping (Heard) -> Void) async
+    {
         var phrases = LivePhrases()
         var tally = LiveTally()
         func deliver(_ events: [LivePhrases.Event]) async {
             for event in events {
                 switch event {
-                case .volatile(let text): await MainActor.run { onVolatile(text) }
-                case .settled(let heard):
+                case let .volatile(text): await MainActor.run { onVolatile(text) }
+                case let .settled(heard):
                     tally.settled()
                     await MainActor.run { onSettled(heard) }
                 }
@@ -87,19 +88,21 @@ actor LiveEar {
             tally.gave(samples)
             switch await feed(id, samples) {
             case .notCurrent: tally.notCurrent()
-            case .failed(let error): tally.failed(error)
-            case .heard(let pieces, let chunks):
+            case let .failed(error): tally.failed(error)
+            case let .heard(pieces, chunks):
                 tally.heard(chunks: chunks, pieces: pieces.count)
                 guard chunks > 0 else { continue }
                 await deliver(phrases.take(pieces))
-                for _ in 1..<chunks { await deliver(phrases.take([])) }
+                for _ in 1 ..< chunks {
+                    await deliver(phrases.take([]))
+                }
             }
         }
         var last: [LivePhrases.Piece] = []
         switch await finish(id) {
         case .notCurrent: tally.notCurrent()
-        case .failed(let error): tally.failed(error)
-        case .heard(let pieces, _):
+        case let .failed(error): tally.failed(error)
+        case let .heard(pieces, _):
             tally.heard(chunks: 0, pieces: pieces.count)
             last = pieces
         }

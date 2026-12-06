@@ -2,19 +2,26 @@ import AppKit
 import LodestarCore
 import Stoic
 #if DEBUG
-import StoicHTTP
+    import StoicHTTP
 #endif
 
 final class FeedbackController: NSObject, NSTextViewDelegate {
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+    )
     private let root = NSView()
 
     private let noteBox = NoteWell(height: FeedbackController.noteHeight)
-    private var textView: WellText { noteBox.text }
+    private var textView: WellText {
+        noteBox.text
+    }
+
     private let replyBox = RoomField(placeholder: "Your email, if you would like a reply")
-    private var reply: NSTextField { replyBox.field }
+    private var reply: NSTextField {
+        replyBox.field
+    }
+
     private let attach = AccentSwitch(frame: .zero)
 
     private enum Phase: Equatable {
@@ -23,6 +30,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         case sent(replying: Bool)
         case saved
     }
+
     private var phase: Phase = .writing
     private var status: String?
     private var lastNote: Feedback?
@@ -36,7 +44,9 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     private static let inset = Grid.section
     private static let noteHeight: CGFloat = 150
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     init(queue: FeedbackQueue) {
         self.queue = queue
@@ -72,7 +82,9 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         case .sent, .saved: reset()
         default: break
         }
-        if status != Self.refusal { status = nil }
+        if status != Self.refusal {
+            status = nil
+        }
         render()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(textView)
@@ -117,7 +129,9 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             render()
             return
         }
-        if attach.state == .on { feedback.diagnostics = report() }
+        if attach.state == .on {
+            feedback.diagnostics = report()
+        }
         phase = .sending
         status = nil
         lastNote = feedback
@@ -147,7 +161,9 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             status = Self.unsaved
         }
         render()
-        if phase == .writing, panel.isVisible { panel.makeFirstResponder(textView) }
+        if phase == .writing, panel.isVisible {
+            panel.makeFirstResponder(textView)
+        }
     }
 
     private func copyNote() {
@@ -188,7 +204,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         }
     }
 
-    func textDidChange(_ notification: Notification) {
+    func textDidChange(_: Notification) {
         if status != nil {
             status = nil
             render()
@@ -196,7 +212,9 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     private func render() {
-        for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in root.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         let text = Self.width - Self.inset * 2
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -209,7 +227,8 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             stack.addArrangedSubview(roomTitle("Send feedback"))
             stack.addArrangedSubview(voice(
                 "What works, what does not, or what you wish it did. It goes straight to the person who makes Lodestar.",
-                width: text))
+                width: text,
+            ))
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
             stack.addArrangedSubview(noteBox)
             stack.addArrangedSubview(replyBox)
@@ -225,7 +244,8 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             stack.setCustomSpacing(Grid.tight, after: attachRow)
             stack.addArrangedSubview(wrapped(
                 "Your displays, any settings problems and recent log lines. The log can name windows you had open.",
-                role: .meta, color: BarTheme.secondaryColor, width: text))
+                role: .meta, color: BarTheme.secondaryColor, width: text,
+            ))
             if let status {
                 stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
                 stack.addArrangedSubview(wrapped(status, role: .body, color: BarTheme.ink, width: text))
@@ -261,7 +281,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
                 .init(["⌘", "C"], "Copy note", action: { [weak self] in self?.copyNote() }, quiet: true),
                 .init(["⏎"], "Close", action: { [weak self] in self?.closePressed() }, lit: true),
             ]))
-        case .sent(let replying):
+        case let .sent(replying):
             stack.addArrangedSubview(roomTitle("Thank you"))
             stack.addArrangedSubview(voice(replying
                     ? "Your note arrived and will be read. Any reply goes to the address you gave."
@@ -289,7 +309,8 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     private func label(_ text: String, role: BarTheme.Role,
-                       color: NSColor) -> NSTextField {
+                       color: NSColor) -> NSTextField
+    {
         let field = NSTextField(labelWithString: text)
         field.setRole(role)
         field.textColor = color
@@ -304,8 +325,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     private func voice(_ text: String, width: CGFloat) -> NSTextField {
-        let field = wrapped(text, role: .voice, color: BarTheme.secondaryColor, width: width)
-        return field
+        wrapped(text, role: .voice, color: BarTheme.secondaryColor, width: width)
     }
 
     private func wrapped(_ text: String, role: BarTheme.Role, color: NSColor, width: CGFloat) -> NSTextField {
@@ -327,49 +347,77 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     }
 
     #if DEBUG
-    func fill(message: String, replyTo: String = "", attachReport: Bool = false) {
-        textView.textStorage?.setAttributedString(NSAttributedString(string: message,
-                                                                     attributes: textView.typingAttributes))
-        reply.stringValue = replyTo
-        attach.state = attachReport ? .on : .off
-    }
-
-    func writeReply(note: String, reply typed: String) {
-        fill(message: note, replyTo: typed)
-        panel.makeFirstResponder(reply)
-        reply.currentEditor()?.selectedRange = NSRange(location: (typed as NSString).length, length: 0)
-    }
-
-    func pressSend() { send() }
-    func settled() async { await sending?.value }
-    func pressCopy() { copyNote() }
-    var shownStatus: String? { status }
-    var isSent: Bool { if case .sent = phase { return true } else { return false } }
-    var isSaved: Bool { phase == .saved }
-    var isSending: Bool { phase == .sending }
-    var noteText: String { textView.string }
-
-    static func preview(_ index: Int) -> FeedbackController {
-        let transport = ScriptedTransport()
-        transport.on(.post(Feedback.path, body: [], contentType: "application/json"),
-                     respond: [index == 47 ? .json(#"{"ok":true}"#) : .status(503)])
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("lodestar-feedback-preview-\(UUID().uuidString)", isDirectory: true)
-        let controller = FeedbackController(queue: FeedbackQueue(
-            directory: directory, client: Feedback.client(transport: transport)))
-        DispatchQueue.main.async {
-            controller.show()
-            guard index > 45 else { return }
-            if index == 48 {
-                controller.writeReply(note: "The launcher opened on the wrong screen after I unplugged the display.",
-                                      reply: "someone@exam")
-                return
-            }
-            controller.fill(message: "The launcher opened on the wrong screen after I unplugged the display.",
-                            replyTo: index == 47 ? "someone@example.com" : "")
-            controller.send()
+        func fill(message: String, replyTo: String = "", attachReport: Bool = false) {
+            textView.textStorage?.setAttributedString(NSAttributedString(string: message,
+                                                                         attributes: textView.typingAttributes))
+            reply.stringValue = replyTo
+            attach.state = attachReport ? .on : .off
         }
-        return controller
-    }
+
+        func writeReply(note: String, reply typed: String) {
+            fill(message: note, replyTo: typed)
+            panel.makeFirstResponder(reply)
+            reply.currentEditor()?.selectedRange = NSRange(location: (typed as NSString).length, length: 0)
+        }
+
+        func pressSend() {
+            send()
+        }
+
+        func settled() async {
+            await sending?.value
+        }
+
+        func pressCopy() {
+            copyNote()
+        }
+
+        var shownStatus: String? {
+            status
+        }
+
+        var isSent: Bool {
+            if case .sent = phase {
+                true
+            } else {
+                false
+            }
+        }
+
+        var isSaved: Bool {
+            phase == .saved
+        }
+
+        var isSending: Bool {
+            phase == .sending
+        }
+
+        var noteText: String {
+            textView.string
+        }
+
+        static func preview(_ index: Int) -> FeedbackController {
+            let transport = ScriptedTransport()
+            transport.on(.post(Feedback.path, body: [], contentType: "application/json"),
+                         respond: [index == 47 ? .json(#"{"ok":true}"#) : .status(503)])
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("lodestar-feedback-preview-\(UUID().uuidString)", isDirectory: true)
+            let controller = FeedbackController(queue: FeedbackQueue(
+                directory: directory, client: Feedback.client(transport: transport),
+            ))
+            DispatchQueue.main.async {
+                controller.show()
+                guard index > 45 else { return }
+                if index == 48 {
+                    controller.writeReply(note: "The launcher opened on the wrong screen after I unplugged the display.",
+                                          reply: "someone@exam")
+                    return
+                }
+                controller.fill(message: "The launcher opened on the wrong screen after I unplugged the display.",
+                                replyTo: index == 47 ? "someone@example.com" : "")
+                controller.send()
+            }
+            return controller
+        }
     #endif
 }

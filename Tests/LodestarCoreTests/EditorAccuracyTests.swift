@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EditorAccuracyTests: XCTestCase {
     static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -15,14 +15,14 @@ final class EditorAccuracyTests: XCTestCase {
         for item in fixture.cases {
             let asked = Set(EditorBench.questions(item.text))
             for engine in ["standard", "minimal", "full"] {
-                XCTAssertEqual(Set(item.answers[engine]?.keys.map { $0 } ?? []), asked,
+                XCTAssertEqual(Set(item.answers[engine]?.keys.map(\.self) ?? []), asked,
                                "re-record \(engine): the questions for \"\(item.text)\" changed")
             }
         }
     }
 
     func testTheStandardEngineHoldsItsAccuracy() throws {
-        let score = EditorBench.score(try load().cases, engine: "standard")
+        let score = try EditorBench.score(load().cases, engine: "standard")
         print("editor accuracy · standard · \(score)")
         if ProcessInfo.processInfo.environment["SHOW_MISSES"] != nil {
             score.misses.forEach { print("  missed  \($0)") }
@@ -34,7 +34,7 @@ final class EditorAccuracyTests: XCTestCase {
     }
 
     func testTheMinimalEngineHoldsItsAccuracy() throws {
-        let score = EditorBench.score(try load().cases, engine: "minimal")
+        let score = try EditorBench.score(load().cases, engine: "minimal")
         print("editor accuracy · minimal · \(score)")
         XCTAssertGreaterThanOrEqual(score.precision, 0.89)
         XCTAssertGreaterThanOrEqual(score.recall, 0.77)
@@ -42,7 +42,7 @@ final class EditorAccuracyTests: XCTestCase {
     }
 
     func testTheFullEngineHoldsItsAccuracy() throws {
-        let score = EditorBench.score(try load().cases, engine: "full")
+        let score = try EditorBench.score(load().cases, engine: "full")
         print("editor accuracy · full · \(score)")
         XCTAssertGreaterThanOrEqual(score.precision, 0.94)
         XCTAssertGreaterThanOrEqual(score.recall, 0.88)
@@ -50,7 +50,7 @@ final class EditorAccuracyTests: XCTestCase {
     }
 
     func testSpellingAloneHoldsItsAccuracy() throws {
-        let score = EditorBench.score(try load().cases, engine: "spelling")
+        let score = try EditorBench.score(load().cases, engine: "spelling")
         print("editor accuracy · spelling · \(score)")
         XCTAssertGreaterThanOrEqual(score.precision, 0.90)
         XCTAssertGreaterThanOrEqual(score.recall, 0.50)

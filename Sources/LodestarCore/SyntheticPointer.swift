@@ -32,8 +32,8 @@ public enum SyntheticPointer {
     }
 }
 
-extension CGEventFlags {
-    public var withoutModifiers: CGEventFlags {
+public extension CGEventFlags {
+    var withoutModifiers: CGEventFlags {
         subtracting([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn])
     }
 }

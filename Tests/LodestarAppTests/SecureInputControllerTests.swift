@@ -1,8 +1,8 @@
-import XCTest
+@testable import lodestar
 import LodestarCore
 import Stoic
 import StoicTesting
-@testable import lodestar
+import XCTest
 
 final class SecureInputControllerTests: XCTestCase {
     let brave = SecureInputNotice.Holder(pid: 2154, name: "Brave Browser", bundleID: "com.brave.Browser")
@@ -23,7 +23,9 @@ final class SecureInputControllerTests: XCTestCase {
         sample = .init(on: true, holder: brave, frontPID: brave.pid, screenLocked: false)
         controller.tick()
         sample = .init(on: true, holder: ghostty, frontPID: ghostty.pid, screenLocked: false)
-        for _ in 1..<SecureInputNotice.samplesToShow { controller.tick() }
+        for _ in 1 ..< SecureInputNotice.samplesToShow {
+            controller.tick()
+        }
         XCTAssertFalse(notice.isUp, "not stuck long enough yet")
         controller.tick()
         XCTAssertTrue(notice.standing)
@@ -46,11 +48,15 @@ final class SecureInputControllerTests: XCTestCase {
         await clock.waitForSleepers(count: 1)
         let reading = Readability.flashSeconds(for: SecureInputNotice.keysBack)
         await clock.advance(by: .seconds(reading - 0.1))
-        for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(1)) }
+        for _ in 0 ..< 10 {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
         XCTAssertTrue(notice.isUp, "not before it has been read")
         await clock.advance(by: .seconds(0.2))
         let until = Date().addingTimeInterval(EditorRig.patience)
-        while notice.isUp, Date() < until { try? await Task.sleep(for: .milliseconds(2)) }
+        while notice.isUp, Date() < until {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         XCTAssertFalse(notice.isUp, "it leaves once read")
     }
 
@@ -65,7 +71,9 @@ final class SecureInputControllerTests: XCTestCase {
         sample = .init(on: true, holder: brave, frontPID: brave.pid, screenLocked: false)
         controller.tick()
         sample = .init(on: true, holder: ghostty, frontPID: ghostty.pid, screenLocked: false)
-        for _ in 0..<SecureInputNotice.samplesToShow { controller.tick() }
+        for _ in 0 ..< SecureInputNotice.samplesToShow {
+            controller.tick()
+        }
         XCTAssertTrue(notice.standing)
         sample = .init(on: true, holder: brave, frontPID: brave.pid, screenLocked: false)
         controller.tick()

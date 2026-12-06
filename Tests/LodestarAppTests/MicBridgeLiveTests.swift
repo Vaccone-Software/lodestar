@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MicBridgeLiveTests: XCTestCase {
     func testTheFirstWordsAreHeardWhileTheHeadsetWakes() throws {
@@ -11,7 +11,9 @@ final class MicBridgeLiveTests: XCTestCase {
         var lines: [String] = []
         let lock = NSLock()
         Log.listener = { line in
-            if line.contains("draft") { lock.withLock { lines.append(line.trimmingCharacters(in: .newlines)) } }
+            if line.contains("draft") {
+                lock.withLock { lines.append(line.trimmingCharacters(in: .newlines)) }
+            }
         }
         defer { Log.listener = nil }
         let session = AnalyzerSpeechSession()
@@ -22,16 +24,22 @@ final class MicBridgeLiveTests: XCTestCase {
         let started = Date()
         NSSound(named: "Tink")?.play()
         session.listen(input: nil, onState: { state in
-            if case .listening(let input) = state { listening.append((Date().timeIntervalSince(started), input ?? "?")) }
+            if case let .listening(input) = state {
+                listening.append((Date().timeIntervalSince(started), input ?? "?"))
+            }
         }, onLevel: { _, _ in }, onAlive: {
-            if aliveAt == nil { aliveAt = Date().timeIntervalSince(started) }
+            if aliveAt == nil {
+                aliveAt = Date().timeIntervalSince(started)
+            }
         }, onVolatile: { volatile = $0 }, onSettled: { settled.append($0.text) })
         RunLoop.main.run(until: Date().addingTimeInterval(8))
         let done = expectation(description: "stopped")
         session.stop { done.fulfill() }
         wait(for: [done], timeout: 5)
         print("LIVE lid closed=\(Lid.isClosed().map(String.init) ?? "?")")
-        for (at, input) in listening { print(String(format: "LIVE listening at %.0f ms on %@", at * 1000, input)) }
+        for (at, input) in listening {
+            print(String(format: "LIVE listening at %.0f ms on %@", at * 1000, input))
+        }
         print(String(format: "LIVE alive at %.0f ms", (aliveAt ?? -1) * 1000))
         for line in lock.withLock({ lines }) where line.contains("bridg") || line.contains("\"audio\"") || line.contains("engine") {
             print("LIVE log:", line.dropFirst(13))

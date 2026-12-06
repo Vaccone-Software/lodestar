@@ -4,7 +4,9 @@ final class MonthStream {
     private let logs: [EventLog]
     private var manifests: [EventLog.MonthManifest] = []
 
-    init(_ logs: [EventLog]) { self.logs = logs }
+    init(_ logs: [EventLog]) {
+        self.logs = logs
+    }
 
     func months() -> [String] {
         manifests = logs.map { $0.monthManifest() }
@@ -12,10 +14,11 @@ final class MonthStream {
     }
 
     func visit(_ month: String, kinds: Set<ObservationEvent.Kind>?,
-               _ body: (ObservationEvent) -> Void) throws {
+               _ body: (ObservationEvent) -> Void) throws
+    {
         var held: [EventLog.MonthLines] = []
         for (log, manifest) in zip(logs, manifests) {
-            held.append(try log.monthLines(month, manifest: manifest, kinds: kinds))
+            try held.append(log.monthLines(month, manifest: manifest, kinds: kinds))
         }
         struct Place {
             var t: Date
@@ -32,15 +35,23 @@ final class MonthStream {
             }
         }
         order.sort {
-            if $0.t != $1.t { return $0.t < $1.t }
-            if $0.log != $1.log { return $0.log < $1.log }
-            if $0.segment != $1.segment { return $0.segment < $1.segment }
+            if $0.t != $1.t {
+                return $0.t < $1.t
+            }
+            if $0.log != $1.log {
+                return $0.log < $1.log
+            }
+            if $0.segment != $1.segment {
+                return $0.segment < $1.segment
+            }
             return $0.position < $1.position
         }
         let decoder = EventLog.makeDecoder()
         for place in order {
             let lines = held[place.log]
-            if let event = lines.event(lines.entries[place.index], decoder: decoder) { body(event) }
+            if let event = lines.event(lines.entries[place.index], decoder: decoder) {
+                body(event)
+            }
         }
     }
 }

@@ -11,9 +11,9 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
 
     public var family: BrowserFamily {
         switch self {
-        case .brave, .chrome, .edge: return .chromium
-        case .safari: return .safari
-        case .firefox, .zen: return .firefox
+        case .brave, .chrome, .edge: .chromium
+        case .safari: .safari
+        case .firefox, .zen: .firefox
         }
     }
 
@@ -26,60 +26,60 @@ public enum Browser: String, CaseIterable, Equatable, Sendable {
 
     public var appName: String {
         switch self {
-        case .brave: return "Brave Browser"
-        case .chrome: return "Google Chrome"
-        case .edge: return "Microsoft Edge"
-        case .safari: return "Safari"
-        case .firefox: return "Firefox"
-        case .zen: return "Zen"
+        case .brave: "Brave Browser"
+        case .chrome: "Google Chrome"
+        case .edge: "Microsoft Edge"
+        case .safari: "Safari"
+        case .firefox: "Firefox"
+        case .zen: "Zen"
         }
     }
 
     public var bundleID: String {
         switch self {
-        case .brave: return "com.brave.Browser"
-        case .chrome: return "com.google.Chrome"
-        case .edge: return "com.microsoft.edgemac"
-        case .safari: return "com.apple.Safari"
-        case .firefox: return "org.mozilla.firefox"
-        case .zen: return "app.zen-browser.zen"
+        case .brave: "com.brave.Browser"
+        case .chrome: "com.google.Chrome"
+        case .edge: "com.microsoft.edgemac"
+        case .safari: "com.apple.Safari"
+        case .firefox: "org.mozilla.firefox"
+        case .zen: "app.zen-browser.zen"
         }
     }
 
     var titleName: String? {
         switch self {
-        case .brave: return "Brave"
-        case .chrome: return "Google Chrome"
-        case .edge: return "Microsoft Edge"
-        case .safari, .firefox, .zen: return nil
+        case .brave: "Brave"
+        case .chrome: "Google Chrome"
+        case .edge: "Microsoft Edge"
+        case .safari, .firefox, .zen: nil
         }
     }
 
     public var label: String {
         switch self {
-        case .brave: return "Brave"
-        case .chrome: return "Chrome"
-        case .edge: return "Edge"
-        case .safari: return "Safari"
-        case .firefox: return "Firefox"
-        case .zen: return "Zen"
+        case .brave: "Brave"
+        case .chrome: "Chrome"
+        case .edge: "Edge"
+        case .safari: "Safari"
+        case .firefox: "Firefox"
+        case .zen: "Zen"
         }
     }
 
     public var localStateSubpath: String? {
         switch self {
-        case .brave: return "BraveSoftware/Brave-Browser/Local State"
-        case .chrome: return "Google/Chrome/Local State"
-        case .edge: return "Microsoft Edge/Local State"
-        case .safari, .firefox, .zen: return nil
+        case .brave: "BraveSoftware/Brave-Browser/Local State"
+        case .chrome: "Google/Chrome/Local State"
+        case .edge: "Microsoft Edge/Local State"
+        case .safari, .firefox, .zen: nil
         }
     }
 
     public var geckoRoot: String? {
         switch self {
-        case .firefox: return "Firefox"
-        case .zen: return "zen"
-        case .brave, .chrome, .edge, .safari: return nil
+        case .firefox: "Firefox"
+        case .zen: "zen"
+        case .brave, .chrome, .edge, .safari: nil
         }
     }
 
@@ -128,14 +128,19 @@ public struct BrowserProfile: Equatable {
         self.display = display
     }
 
-    public var reference: String { "\(browser.rawValue):\(display)" }
+    public var reference: String {
+        "\(browser.rawValue):\(display)"
+    }
 
-    public var canonical: String { reference.lowercased() }
+    public var canonical: String {
+        reference.lowercased()
+    }
 
     public static func parse(reference raw: String) -> BrowserProfile? {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         for browser in Browser.allCases
-        where trimmed.lowercased().hasPrefix("\(browser.rawValue):") {
+            where trimmed.lowercased().hasPrefix("\(browser.rawValue):")
+        {
             let name = String(trimmed.dropFirst(browser.rawValue.count + 1))
                 .trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { return nil }
@@ -163,24 +168,26 @@ public enum ProfileListing: Equatable, Sendable {
     case unreadable(String)
 
     public var profiles: [ListedProfile] {
-        if case .profiles(let listed) = self { return listed }
+        if case let .profiles(listed) = self {
+            return listed
+        }
         return []
     }
 
     public var isTransient: Bool {
         switch self {
-        case .refused, .unreadable: return true
-        default: return false
+        case .refused, .unreadable: true
+        default: false
         }
     }
 
     public var state: String {
         switch self {
-        case .profiles(let listed): return "\(listed.count) profiles"
-        case .notInstalled: return "not installed"
-        case .refused: return "refused"
-        case .notSeen: return "not seen"
-        case .unreadable(let reason): return "unreadable: \(reason)"
+        case let .profiles(listed): "\(listed.count) profiles"
+        case .notInstalled: "not installed"
+        case .refused: "refused"
+        case .notSeen: "not seen"
+        case let .unreadable(reason): "unreadable: \(reason)"
         }
     }
 
@@ -189,7 +196,9 @@ public enum ProfileListing: Equatable, Sendable {
         if let posix = (ns.userInfo[NSUnderlyingErrorKey] as? NSError), posix.domain == NSPOSIXErrorDomain {
             return failure(errno: Int32(posix.code), describing: error)
         }
-        if ns.domain == NSPOSIXErrorDomain { return failure(errno: Int32(ns.code), describing: error) }
+        if ns.domain == NSPOSIXErrorDomain {
+            return failure(errno: Int32(ns.code), describing: error)
+        }
         if ns.domain == NSCocoaErrorDomain {
             switch CocoaError.Code(rawValue: ns.code) {
             case .fileReadNoPermission: return .refused
@@ -202,9 +211,9 @@ public enum ProfileListing: Equatable, Sendable {
 
     public static func failure(errno code: Int32, describing error: Error? = nil) -> ProfileListing {
         switch code {
-        case EPERM, EACCES: return .refused
-        case ENOENT, ENOTDIR: return .notInstalled
-        default: return .unreadable(error.map { "\($0)" } ?? "errno \(code)")
+        case EPERM, EACCES: .refused
+        case ENOENT, ENOTDIR: .notInstalled
+        default: .unreadable(error.map { "\($0)" } ?? "errno \(code)")
         }
     }
 
@@ -227,19 +236,23 @@ public enum DefaultBrowser: Equatable, Sendable {
 
     public var bundleID: String {
         switch self {
-        case .unset: return ""
-        case .browser(let browser, _): return browser.bundleID
-        case .app(let bundleID): return bundleID
+        case .unset: ""
+        case let .browser(browser, _): browser.bundleID
+        case let .app(bundleID): bundleID
         }
     }
 
     public var browser: Browser? {
-        if case .browser(let browser, _) = self { return browser }
+        if case let .browser(browser, _) = self {
+            return browser
+        }
         return nil
     }
 
     public var profileKey: String? {
-        if case .browser(_, let key) = self { return key }
+        if case let .browser(_, key) = self {
+            return key
+        }
         return nil
     }
 
@@ -247,10 +260,10 @@ public enum DefaultBrowser: Equatable, Sendable {
         switch self {
         case .unset: return ""
         case .browser(let browser, nil): return browser.rawValue
-        case .browser(let browser, let key?):
+        case let .browser(browser, key?):
             let name = display ?? BrowserProfile.parse(reference: key)?.display ?? ""
             return "\(browser.rawValue):\(name)"
-        case .app(let bundleID): return bundleID
+        case let .app(bundleID): return bundleID
         }
     }
 

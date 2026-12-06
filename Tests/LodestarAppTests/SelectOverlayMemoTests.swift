@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SelectOverlayMemoTests: XCTestCase {
     private let frame = CGRect(x: 120, y: 140, width: 420, height: 300)

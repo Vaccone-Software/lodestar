@@ -12,6 +12,7 @@ final class MouseScrollTap {
         var last: UInt64
         var told = false
     }
+
     private var posted: [Seen<Int64>] = []
     private var attributed: [Seen<String>] = []
     private static let noticedLimit = 16
@@ -33,7 +34,9 @@ final class MouseScrollTap {
 
     deinit { stop() }
 
-    var isRunning: Bool { lock.withLock { tap != nil } }
+    var isRunning: Bool {
+        lock.withLock { tap != nil }
+    }
 
     func hear(device: String, stamp: UInt64) {
         lock.withLock { reports.add(device: device, stamp: stamp) }
@@ -86,7 +89,9 @@ final class MouseScrollTap {
     func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             // Re-enabled on every event: macOS turns off a tap it judges slow.
-            if let port = lock.withLock({ self.tap }) { CGEvent.tapEnable(tap: port, enable: true) }
+            if let port = lock.withLock({ self.tap }) {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
             return Unmanaged.passUnretained(event)
         }
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
@@ -99,17 +104,21 @@ final class MouseScrollTap {
                                                  ownPID: ownPID, stamp: stamp, reports: reports)
             var fresh = false
             switch source {
-            case .posted(let pid):
+            case let .posted(pid):
                 fresh = Self.note(pid, at: stamp, in: &posted)
-            case .device(let id):
+            case let .device(id):
                 fresh = Self.note(id, at: stamp, in: &attributed)
             case .touch, .own, .ambiguous, .unknown:
                 break
             }
             return (MouseScroll.turns(source, devices: devices, pids: pids), fresh)
         }
-        if fresh { noticed() }
-        if turn { MouseScroll.reverseVertical(event) }
+        if fresh {
+            noticed()
+        }
+        if turn {
+            MouseScroll.reverseVertical(event)
+        }
         return Unmanaged.passUnretained(event)
     }
 
@@ -145,9 +154,9 @@ final class MouseScrollTap {
                 options: wanted == .turn ? .defaultTap : .listenOnly,
                 eventsOfInterest: CGEventMask(1 << CGEventType.scrollWheel.rawValue),
                 callback: callback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
+                userInfo: Unmanaged.passUnretained(self).toOpaque(),
             ) else {
-                self.lock.withLock {
+                lock.withLock {
                     if self.generation == mine {
                         self.thread = nil
                         self.mode = .off
@@ -158,7 +167,7 @@ final class MouseScrollTap {
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
             let loop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(loop, source, .commonModes)
-            let current = self.lock.withLock { () -> Bool in
+            let current = lock.withLock { () -> Bool in
                 guard self.generation == mine else { return false }
                 self.tap = tap
                 self.runLoop = loop
@@ -194,6 +203,8 @@ final class MouseScrollTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
         }
-        if let loop { CFRunLoopStop(loop) }
+        if let loop {
+            CFRunLoopStop(loop)
+        }
     }
 }

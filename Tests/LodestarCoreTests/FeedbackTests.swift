@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import XCTest
-@testable import LodestarCore
 
 final class FeedbackTests: XCTestCase {
     private func decoded(_ feedback: Feedback) -> [String: String] {

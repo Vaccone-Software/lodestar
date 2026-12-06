@@ -1,13 +1,13 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftSoundTests: XCTestCase {
     private var heard: [Sounds.Cue] = []
 
     override func setUp() {
         heard = []
-        setOverride(\Sounds.Type.play, to: { [unowned self] cue in self.heard.append(cue) })
+        setOverride(\Sounds.Type.play, to: { [unowned self] cue in heard.append(cue) })
     }
 
     func testAliveMicrophonePlaysOnceAndTheLandingAnswersIt() {

@@ -33,8 +33,9 @@ public enum Keyboard {
     }
 
     public static func digraph(_ from: String, _ to: String) -> (sameHand: Double,
-                                                                  sameFinger: Double,
-                                                                  rowDistance: Double) {
+                                                                 sameFinger: Double,
+                                                                 rowDistance: Double)
+    {
         guard let a = key(from), let b = key(to) else { return (0, 0, 0) }
         return (a.hand == b.hand ? 1 : 0,
                 a.hand == b.hand && a.finger == b.finger ? 1 : 0,

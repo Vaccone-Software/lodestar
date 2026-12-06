@@ -1,16 +1,16 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeyPressTests: XCTestCase {
-    func testTheHomeRowSplitsByHand() {
-        XCTAssertEqual(Keys.hand(for: Keys.codes["a"]!), .left)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["f"]!), .left)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["j"]!), .right)
-        XCTAssertEqual(Keys.hand(for: Keys.codes[";"]!), .right)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["space"]!), .thumb)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["return"]!), .other)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["6"]!), .right)
-        XCTAssertEqual(Keys.hand(for: Keys.codes["5"]!), .left)
+    func testTheHomeRowSplitsByHand() throws {
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["a"])), .left)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["f"])), .left)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["j"])), .right)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes[";"])), .right)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["space"])), .thumb)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["return"])), .other)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["6"])), .right)
+        XCTAssertEqual(try Keys.hand(for: XCTUnwrap(Keys.codes["5"])), .left)
     }
 
     func testFingersFollowTheTouchTypingColumns() {
@@ -48,7 +48,7 @@ final class KeyPressTests: XCTestCase {
         XCTAssertEqual(Keys.Modifiers.chording, [.command, .option, .control])
     }
 
-    func testEveryNamedKeyHasAKind() {
+    func testEveryNamedKeyHasAKind() throws {
         for (code, name) in Keys.ansi {
             let kind = Keys.kind(for: code)
             switch name {
@@ -59,9 +59,13 @@ final class KeyPressTests: XCTestCase {
             case "escape": XCTAssertEqual(kind, .escape)
             case "left", "right", "up", "down", "home", "end", "pageup", "pagedown": XCTAssertEqual(kind, .navigation)
             default:
-                if name.count == 1, name.first!.isLetter { XCTAssertEqual(kind, .letter, name) }
-                else if name.count == 1, name.first!.isNumber { XCTAssertEqual(kind, .digit, name) }
-                else { XCTAssertEqual(kind, .punctuation, name) }
+                if name.count == 1, try XCTUnwrap(name.first?.isLetter) {
+                    XCTAssertEqual(kind, .letter, name)
+                } else if name.count == 1, try XCTUnwrap(name.first?.isNumber) {
+                    XCTAssertEqual(kind, .digit, name)
+                } else {
+                    XCTAssertEqual(kind, .punctuation, name)
+                }
             }
         }
         XCTAssertEqual(Keys.kind(for: 122), .function)
@@ -79,7 +83,7 @@ final class KeyPressTests: XCTestCase {
         XCTAssertFalse(KeyPress(down: now, hold: 0.1, hand: .other, kind: .backspace).isTyping)
     }
 
-    func testTheInstallIdIsWrittenOnceAndKept() throws {
+    func testTheInstallIdIsWrittenOnceAndKept() {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("install-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }

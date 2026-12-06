@@ -54,7 +54,8 @@ public struct SecureInputNotice: Sendable {
         }
         wasOn = sample.on
         guard sample.on, !sample.screenLocked, let holder = enabler,
-              holder.pid != ownPID, holder.pid != sample.frontPID else {
+              holder.pid != ownPID, holder.pid != sample.frontPID
+        else {
             stuckPID = nil
             stuckRun = 0
             guard showing != nil else { return .none }

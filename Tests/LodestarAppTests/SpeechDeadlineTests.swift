@@ -1,8 +1,8 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import Testing
 import XCTest
-@testable import lodestar
 
 final class SpeechDeadlineTests: XCTestCase {
     private struct Boom: Error {}
@@ -97,15 +97,18 @@ final class SpeechDeadlineTests: XCTestCase {
                 lock.lock(); held.append(continuation); lock.unlock()
             }
         }
+
         func release() {
             lock.lock(); let all = held; held = []; lock.unlock()
-            for continuation in all { continuation.resume(returning: 0) }
+            for continuation in all {
+                continuation.resume(returning: 0)
+            }
         }
     }
 
     private func wedgeTheAudioStart(_ stuck: Stuck) async {
         addTeardownBlock { stuck.release() }
-        for _ in 0..<4 {
+        for _ in 0 ..< 4 {
             _ = try? await SpeechStart.startAudio(within: 0.05) { await stuck.wait() }
         }
     }
@@ -128,7 +131,9 @@ final class SpeechDeadlineTests: XCTestCase {
     func testAWedgedRecognizerDoesNotRefuseTheAudioStart() async throws {
         let stuck = Stuck()
         addTeardownBlock { stuck.release() }
-        for _ in 0..<4 { _ = try? await SpeechStart.withDeadline(0.05, label: SpeechStart.Label.prepare) { await stuck.wait() } }
+        for _ in 0 ..< 4 {
+            _ = try? await SpeechStart.withDeadline(0.05, label: SpeechStart.Label.prepare) { await stuck.wait() }
+        }
         do {
             _ = try await SpeechStart.prepare { 1 }
             XCTFail("the recognizer's slots are all held")
@@ -149,9 +154,11 @@ final class SpeechDeadlineTests: XCTestCase {
         await wedgeTheAudioStart(stuck)
         stuck.release()
         var answered: Int?
-        for _ in 0..<100 where answered == nil {
+        for _ in 0 ..< 100 where answered == nil {
             answered = try? await SpeechStart.startAudio(within: 0.5) { 5 }
-            if answered == nil { try await Task.sleep(for: .milliseconds(20)) }
+            if answered == nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
         }
         XCTAssertEqual(answered, 5, "a slot came free, and the next start proceeded")
     }

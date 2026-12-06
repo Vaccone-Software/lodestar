@@ -1,8 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ColorNamesTests: XCTestCase {
-    private func name(_ hex: String) -> String { ClipColor.parse(hex)!.name }
+    private func name(_ hex: String) -> String {
+        ClipColor.parse(hex)!.name
+    }
 
     func testTheNamesPeopleGiveThem() {
         XCTAssertEqual(name("#FF4F00"), "International Orange", "the accent Settings already calls so")
@@ -33,7 +35,7 @@ final class ColorNamesTests: XCTestCase {
         XCTAssertEqual(ColorNames.entries.count, 812, "every line of the table parses")
         for entry in ColorNames.entries {
             XCTAssertNil(entry.name.range(of: #"(?i)puke|poo|vomit|snot|booger|ugly|nasty|kermit|barbie|barney|tiffany"#,
-                                           options: .regularExpression), entry.name)
+                                          options: .regularExpression), entry.name)
         }
     }
 }

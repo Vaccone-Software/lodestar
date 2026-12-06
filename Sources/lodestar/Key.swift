@@ -5,10 +5,21 @@ enum KeySize: Equatable {
     case standard
     case large
 
-    var height: CGFloat { self == .standard ? Ceramic.Side.control + faceHeight : Ceramic.Side.large + faceHeight }
-    var side: CGFloat { self == .standard ? Ceramic.Side.control : Ceramic.Side.large }
-    var faceHeight: CGFloat { self == .standard ? 21 : 31 }
-    var role: BarTheme.Role { self == .standard ? .key : .largeFigure }
+    var height: CGFloat {
+        self == .standard ? Ceramic.Side.control + faceHeight : Ceramic.Side.large + faceHeight
+    }
+
+    var side: CGFloat {
+        self == .standard ? Ceramic.Side.control : Ceramic.Side.large
+    }
+
+    var faceHeight: CGFloat {
+        self == .standard ? 21 : 31
+    }
+
+    var role: BarTheme.Role {
+        self == .standard ? .key : .largeFigure
+    }
 }
 
 enum KeyState: Equatable {
@@ -32,7 +43,7 @@ enum KeyLegend {
     }
 
     static func band(of legend: String) -> Band {
-        !isPunctuation(legend) && !legend.isEmpty && legend.allSatisfy({ $0.isLetter && $0.isLowercase })
+        !isPunctuation(legend) && !legend.isEmpty && legend.allSatisfy { $0.isLetter && $0.isLowercase }
             ? .xHeight : .capHeight
     }
 
@@ -42,13 +53,15 @@ enum KeyLegend {
         ]))
     }
 
-    private static func ink(_ line: CTLine) -> CGRect { CTLineGetImageBounds(line, nil) }
+    private static func ink(_ line: CTLine) -> CGRect {
+        CTLineGetImageBounds(line, nil)
+    }
 
     static func font(for legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> NSFont {
         measure(legend, size: size, night: night, seriffedI: seriffedI).font
     }
 
-    // OpenType cv05 is SF Pro's seriffed capital I; the plain I reads as an L at a key's size.
+    /// OpenType cv05 is SF Pro's seriffed capital I; the plain I reads as an L at a key's size.
     private static func withSeriffedI(_ font: NSFont) -> NSFont {
         let settings: [[CFString: Any]] = [[
             kCTFontOpenTypeFeatureTag: "cv05" as CFString,
@@ -72,13 +85,17 @@ enum KeyLegend {
         let eye = seriffedI && legend.contains("I")
         let id = "\(legend)|\(size == .standard ? "s" : "l")|\(night ? "n" : "d")\(eye ? "|cv05" : "")"
         lock.lock()
-        if let hit = cache[id] { lock.unlock(); return hit }
+        if let hit = cache[id] {
+            lock.unlock(); return hit
+        }
         lock.unlock()
         var font = size.role.font(night: night)
         if isSpeck(legend), size == .standard {
             font = NSFont.systemFont(ofSize: BarTheme.Scale.title, weight: size.role.weight(night: night))
         }
-        if eye { font = withSeriffedI(font) }
+        if eye {
+            font = withSeriffedI(font)
+        }
         let made = Measure(font: font, ink: ink(line(legend, font: font)))
         lock.lock()
         cache[id] = made
@@ -100,16 +117,19 @@ enum KeyLegend {
     }
 
     static func place(_ legend: String, size: KeySize, night: Bool, in face: CGRect,
-                      scale: CGFloat = 2, seriffedI: Bool = false) -> Placement {
+                      scale: CGFloat = 2, seriffedI: Bool = false) -> Placement
+    {
         let font = measure(legend, size: size, night: night, seriffedI: seriffedI).font
         let line = line(legend, font: font)
         let ink = ink(line)
-        func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+        func snap(_ value: CGFloat) -> CGFloat {
+            (value * scale).rounded() / scale
+        }
         let x = snap(face.midX - ink.midX)
         let kind = band(of: legend)
         let height = kind == .xHeight ? font.xHeight : font.capHeight
         let y = snap(face.midY - height / 2)
-        let range = y...(y + height)
+        let range = y ... (y + height)
         return Placement(font: font, line: line, origin: CGPoint(x: x, y: y), band: range,
                          ink: ink.offsetBy(dx: x, dy: y))
     }
@@ -128,7 +148,9 @@ enum KeyLegend {
             out.append(name)
             rest = rest.dropFirst()
         }
-        if !rest.isEmpty { out.append(String(rest)) }
+        if !rest.isEmpty {
+            out.append(String(rest))
+        }
         return out.joined(separator: " ")
     }
 }
@@ -143,18 +165,31 @@ final class Key: NSView, CeramicDepth {
             invalidateIntrinsicContentSize()
         }
     }
+
     let overContent: Bool
     let seriffedI: Bool
-    var state: KeyState { didSet { if state != oldValue { refresh() } } }
+    var state: KeyState {
+        didSet {
+            if state != oldValue {
+                refresh()
+            }
+        }
+    }
+
     private var pointer = Keycaps.CapState.resting
     let standing: Standing
     private let legendView: KeyLegendView
     var quietPrefix = 0 {
-        didSet { if quietPrefix != oldValue { legendView.quietPrefix = quietPrefix } }
+        didSet {
+            if quietPrefix != oldValue {
+                legendView.quietPrefix = quietPrefix
+            }
+        }
     }
 
     init(_ legend: String, size: KeySize = .standard, state: KeyState = .resting, overContent: Bool = false,
-         seriffedI: Bool = false) {
+         seriffedI: Bool = false)
+    {
         self.size = size
         self.legend = legend
         self.state = state
@@ -166,7 +201,9 @@ final class Key: NSView, CeramicDepth {
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
         layer?.masksToBounds = false
-        if let layer { standing.install(in: layer) }
+        if let layer {
+            standing.install(in: layer)
+        }
         addSubview(legendView)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -177,22 +214,45 @@ final class Key: NSView, CeramicDepth {
         refresh()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     var lit: Bool {
         get { state == .lit }
-        set { if newValue { state = .lit } else if state == .lit { state = .resting } }
+        set {
+            if newValue {
+                state = .lit
+            } else if state == .lit {
+                state = .resting
+            }
+        }
     }
 
-    var restingInk: NSColor? { didSet { refresh() } }
+    var restingInk: NSColor? {
+        didSet { refresh() }
+    }
 
     var quiet: Bool {
         get { state == .quiet }
-        set { if newValue { if state != .lit { state = .quiet } } else if state == .quiet { state = .resting } }
+        set {
+            if newValue {
+                if state != .lit {
+                    state = .quiet
+                }
+            } else if state == .quiet {
+                state = .resting
+            }
+        }
     }
 
-    var depth: Ceramic.Depth { state == .quiet ? .outlined(side: standing.side) : .standsUp(side: standing.side) }
-    var drawnSide: CGFloat { standing.visibleSide }
+    var depth: Ceramic.Depth {
+        state == .quiet ? .outlined(side: standing.side) : .standsUp(side: standing.side)
+    }
+
+    var drawnSide: CGFloat {
+        standing.visibleSide
+    }
 
     static func width(of legend: String, size: KeySize = .standard) -> CGFloat {
         KeyLegend.width(of: legend, size: size, night: Tone.systemDark)
@@ -202,8 +262,13 @@ final class Key: NSView, CeramicDepth {
         KeyLegend.width(of: legend, size: size, night: BarTheme.isNight(effectiveAppearance), seriffedI: seriffedI)
     }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: width, height: size.height) }
-    var frameSize: NSSize { NSSize(width: width, height: size.height) }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: width, height: size.height)
+    }
+
+    var frameSize: NSSize {
+        NSSize(width: width, height: size.height)
+    }
 
     var placement: KeyLegend.Placement {
         let face = standing.faceFrame
@@ -216,13 +281,21 @@ final class Key: NSView, CeramicDepth {
                         scale: window?.backingScaleFactor ?? 2).origin.y
     }
 
-    var legendFont: NSFont { placement.font }
+    var legendFont: NSFont {
+        placement.font
+    }
 
-    var face: CGRect { standing.faceFrame }
+    var face: CGRect {
+        standing.faceFrame
+    }
 
-    var legendColor: NSColor { legendView.color }
+    var legendColor: NSColor {
+        legendView.color
+    }
 
-    func legendInk(at index: Int) -> NSColor { index < quietPrefix ? BarTheme.secondaryColor : legendView.color }
+    func legendInk(at index: Int) -> NSColor {
+        index < quietPrefix ? BarTheme.secondaryColor : legendView.color
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -278,11 +351,19 @@ final class Key: NSView, CeramicDepth {
 }
 
 private final class KeyLegendView: NSView {
-    var legend: String { didSet { needsDisplay = true } }
+    var legend: String {
+        didSet { needsDisplay = true }
+    }
+
     let size: KeySize
     let seriffedI: Bool
-    var color: NSColor = BarTheme.ink { didSet { needsDisplay = true } }
-    var quietPrefix = 0 { didSet { needsDisplay = true } }
+    var color: NSColor = BarTheme.ink {
+        didSet { needsDisplay = true }
+    }
+
+    var quietPrefix = 0 {
+        didSet { needsDisplay = true }
+    }
 
     init(legend: String, size: KeySize, seriffedI: Bool = false) {
         self.legend = legend
@@ -292,16 +373,20 @@ private final class KeyLegendView: NSView {
         wantsLayer = true
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext, !legend.isEmpty else { return }
         let placement = KeyLegend.place(legend, size: size, night: BarTheme.isNight(effectiveAppearance), in: bounds,
                                         scale: window?.backingScaleFactor ?? 2, seriffedI: seriffedI)
@@ -338,12 +423,14 @@ final class KeyStrokes: NSStackView {
     private let size: KeySize
 
     convenience init(_ legends: [String], double: Bool = false, lit: Bool = false, quiet: Bool = false,
-                     size: KeySize = .standard, overContent: Bool = false) {
+                     size: KeySize = .standard, overContent: Bool = false)
+    {
         self.init(groups: [legends], double: double, lit: lit, quiet: quiet, size: size, overContent: overContent)
     }
 
     init(groups: [[String]], double: Bool = false, lit: Bool = false, quiet: Bool = false,
-         size: KeySize = .standard, overContent: Bool = false) {
+         size: KeySize = .standard, overContent: Bool = false)
+    {
         self.size = size
         super.init(frame: .zero)
         orientation = .horizontal
@@ -359,9 +446,13 @@ final class KeyStrokes: NSStackView {
                 caps.append(key)
                 addArrangedSubview(key)
             }
-            if let last = arrangedSubviews.last { setCustomSpacing(Grid.close, after: last) }
+            if let last = arrangedSubviews.last {
+                setCustomSpacing(Grid.close, after: last)
+            }
         }
-        if let last = arrangedSubviews.last { setCustomSpacing(Grid.tight, after: last) }
+        if let last = arrangedSubviews.last {
+            setCustomSpacing(Grid.tight, after: last)
+        }
         if double, let last = groups.last?.last {
             addArrangedSubview(KeyTimes(after: last, size: size))
         }
@@ -369,11 +460,17 @@ final class KeyStrokes: NSStackView {
             .joined(separator: " or ") + (double ? " twice" : ""))
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func recede(ink: NSColor, quietInk: NSColor) {
-        for cap in caps { cap.restingInk = ink }
-        for case let times as KeyTimes in arrangedSubviews { times.ink = quietInk }
+        for cap in caps {
+            cap.restingInk = ink
+        }
+        for case let times as KeyTimes in arrangedSubviews {
+            times.ink = quietInk
+        }
     }
 
     override var intrinsicContentSize: NSSize {
@@ -396,12 +493,16 @@ final class KeyStrokes: NSStackView {
 
     var lit: Bool {
         get { caps.allSatisfy { $0.state == .lit } }
-        set { for cap in caps { cap.lit = newValue } }
+        set { for cap in caps {
+            cap.lit = newValue
+        } }
     }
 
     var quiet: Bool {
         get { caps.allSatisfy { $0.state == .quiet } }
-        set { for cap in caps { cap.quiet = newValue } }
+        set { for cap in caps {
+            cap.quiet = newValue
+        } }
     }
 }
 
@@ -409,7 +510,9 @@ final class KeyTimes: NSView {
     static let text = "×2"
     private let legend: String
     private let size: KeySize
-    var ink: NSColor? { didSet { needsDisplay = true } }
+    var ink: NSColor? {
+        didSet { needsDisplay = true }
+    }
 
     init(after legend: String, size: KeySize = .standard) {
         self.legend = legend
@@ -422,19 +525,31 @@ final class KeyTimes: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    private var night: Bool { BarTheme.isNight(effectiveAppearance) }
+    private var night: Bool {
+        BarTheme.isNight(effectiveAppearance)
+    }
 
-    var font: NSFont { BarTheme.Role.meta.font(night: night) }
+    var font: NSFont {
+        BarTheme.Role.meta.font(night: night)
+    }
 
     var width: CGFloat {
         ceil(CTLineGetImageBounds(CTLineCreateWithAttributedString(
-            NSAttributedString(string: Self.text, attributes: [.font: font])), nil).maxX)
+            NSAttributedString(string: Self.text, attributes: [.font: font]),
+        ), nil).maxX)
     }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: width, height: size.height) }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: width, height: size.height)
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -447,7 +562,7 @@ final class KeyTimes: NSView {
         return KeyLegend.place(legend, size: size, night: night, in: face, scale: window?.backingScaleFactor ?? 2).origin.y
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: Self.text, attributes: [
             .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
@@ -464,7 +579,10 @@ final class KeyTimes: NSView {
 enum KeyMark {
     static let height: CGFloat = KeySize.standard.height
     static let peekHeight: CGFloat = KeySize.large.height
-    static var connector: NSColor { BarTheme.inkAt(Tone.systemDark ? 0.38 : 0.35) }
+    static var connector: NSColor {
+        BarTheme.inkAt(Tone.systemDark ? 0.38 : 0.35)
+    }
+
     static let underline: CGFloat = 2.5
     static let heavyUnderline: CGFloat = 3.5
 

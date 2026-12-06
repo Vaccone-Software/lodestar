@@ -1,9 +1,9 @@
 import Foundation
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class PlayerAskDeadlineTests: XCTestCase {
     private let clock = TestClock()
@@ -18,7 +18,7 @@ final class PlayerAskDeadlineTests: XCTestCase {
         addTeardownBlock { [clock, silent] in
             silent.release()
             await clock.advance(by: .seconds(1_000_000))
-            for _ in 0..<2000 where AbandonedWork.current.contains(where: { $0.label == label }) {
+            for _ in 0 ..< 2000 where AbandonedWork.current.contains(where: { $0.label == label }) {
                 try? await Task.sleep(for: .milliseconds(5))
             }
         }
@@ -28,20 +28,33 @@ final class PlayerAskDeadlineTests: XCTestCase {
         private let lock = NSLock()
         private let gate = DispatchSemaphore(value: 0)
         private var _asked: [String] = []
-        var asked: [String] { lock.withLock { _asked } }
+        var asked: [String] {
+            lock.withLock { _asked }
+        }
+
         func hear(_ source: String) -> Players.Reply {
             lock.withLock { _asked.append(source) }
             gate.wait()
             return .answer("playing")
         }
-        func release() { for _ in 0..<8 { gate.signal() } }
+
+        func release() {
+            for _ in 0 ..< 8 {
+                gate.signal()
+            }
+        }
     }
 
     private final class Lines: @unchecked Sendable {
         private let lock = NSLock()
         private var _all: [String] = []
-        var all: [String] { lock.withLock { _all } }
-        func add(_ line: String) { lock.withLock { _all.append(line) } }
+        var all: [String] {
+            lock.withLock { _all }
+        }
+
+        func add(_ line: String) {
+            lock.withLock { _all.append(line) }
+        }
     }
 
     private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
@@ -51,8 +64,10 @@ final class PlayerAskDeadlineTests: XCTestCase {
     }
 
     private func eventually(_ condition: @Sendable () -> Bool) async -> Bool {
-        for _ in 0..<2000 {
-            if condition() { return true }
+        for _ in 0 ..< 2000 {
+            if condition() {
+                return true
+            }
             try? await Task.sleep(for: .milliseconds(5))
         }
         return false

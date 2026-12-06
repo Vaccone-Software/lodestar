@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WalkTests: XCTestCase {
     private let drafted = [StarterGraph.Proposal(letter: "b", app: "Brave"),
@@ -113,7 +113,9 @@ final class WalkTests: XCTestCase {
         for door in Walk.Door.allCases {
             var walk = Walk(door: door, proposals: drafted, existing: ownGraph, grammar: "standard")
             var effects: [Walk.Effect] = []
-            for _ in 0..<12 where !walk.isDone { effects = walk.handle(.pass) }
+            for _ in 0 ..< 12 where !walk.isDone {
+                effects = walk.handle(.pass)
+            }
             XCTAssertTrue(walk.isDone, "\(door): pass alone must reach the end, nobody is trapped")
             XCTAssertEqual(effects, [.stepChanged, .completed])
         }
@@ -123,7 +125,9 @@ final class WalkTests: XCTestCase {
         for door in Walk.Door.allCases {
             var walk = Walk(door: door, resumeAt: 9)
             XCTAssertTrue(walk.isDone)
-            for signal in everySignal { XCTAssertEqual(walk.handle(signal), [], "\(door) \(signal)") }
+            for signal in everySignal {
+                XCTAssertEqual(walk.handle(signal), [], "\(door) \(signal)")
+            }
         }
     }
 

@@ -1,7 +1,7 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
 import LodestarEars
+import XCTest
 
 final class FakeEar: SettlingEar, @unchecked Sendable {
     let name = "fake"
@@ -11,13 +11,17 @@ final class FakeEar: SettlingEar, @unchecked Sendable {
     private(set) var heard: [Int] = []
     private(set) var answered = 0
     init(answer: String, delay: Double = 0) {
-        self.answers = [answer]
+        answers = [answer]
         self.delay = delay
     }
+
     private let gate = NSLock()
     private var holding = false
     private var waiting: CheckedContinuation<Void, Never>?
-    func holdFirst() { gate.withLock { holding = true } }
+    func holdFirst() {
+        gate.withLock { holding = true }
+    }
+
     func release() {
         let waiter = gate.withLock { () -> CheckedContinuation<Void, Never>? in
             holding = false
@@ -26,24 +30,32 @@ final class FakeEar: SettlingEar, @unchecked Sendable {
         }
         waiter?.resume()
     }
+
     init(answers: [String]) {
         self.answers = answers
-        self.delay = 0
+        delay = 0
     }
+
     func load() async throws {}
     func unload() {}
-    func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
+    func transcribe(_ samples: [Float], context _: [String]) async throws -> Heard {
         heard.append(samples.count)
         if heard.count == 1 {
             await withCheckedContinuation { continuation in
                 let held = gate.withLock { () -> Bool in
-                    if holding { waiting = continuation }
+                    if holding {
+                        waiting = continuation
+                    }
                     return holding
                 }
-                if !held { continuation.resume() }
+                if !held {
+                    continuation.resume()
+                }
             }
         }
-        if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay * 1e9)) }
+        if delay > 0 {
+            try await Task.sleep(nanoseconds: UInt64(delay * 1e9))
+        }
         defer { answered += 1 }
         return Heard(answers[min(heard.count, answers.count) - 1])
     }
@@ -57,7 +69,7 @@ final class SettlingEarScenarioTests: XCTestCase {
     private func stageWithAudio(_ ear: FakeEar) -> Stage {
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 6), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 6), rate: 16000)
         return stage
     }
 
@@ -97,7 +109,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.speech.settle(timed("Ask clone code to fix the panel.", 0, 2.5))
         stage.pump(until: { stage.draft.buffer.text.contains("Claude") })
         XCTAssertEqual(stage.draft.buffer.text, "Ask Claude Code to fix the panel.")
-        XCTAssertEqual(ear.heard.first.map { $0 >= 16_000 * 2 }, true, "the phrase's audio, with a margin")
+        XCTAssertEqual(ear.heard.first.map { $0 >= 16000 * 2 }, true, "the phrase's audio, with a margin")
         stage.press("escape")
         stage.press("u")
         XCTAssertEqual(stage.draft.buffer.text, "Ask clone code to fix the panel.", "u brings the live words back")
@@ -137,7 +149,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         ear.release()
         stage.pump(until: { stage.draft.buffer.text.contains("closes") })
         XCTAssertEqual(stage.draft.buffer.text, "Open the file and look at the function that closes it.")
-        XCTAssertEqual(ear.heard.last.map { $0 >= 16_000 * 5 }, true, "the second hearing spans the whole run")
+        XCTAssertEqual(ear.heard.last.map { $0 >= 16000 * 5 }, true, "the second hearing spans the whole run")
     }
 
     func testTheHandEndsTheRun() {
@@ -150,7 +162,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.speech.settle(timed("Second bart.", 3, 4.5))
         stage.pump(until: { stage.draft.buffer.text.contains("Second part") })
         XCTAssertEqual(stage.draft.buffer.text, "First part. Second part.")
-        XCTAssertEqual(ear.heard.last, Int((16_000 * (4.8 - 2.0)).rounded()), "only what came after the hand: from half a second past the first phrase")
+        XCTAssertEqual(ear.heard.last, Int((16000 * (4.8 - 2.0)).rounded()), "only what came after the hand: from half a second past the first phrase")
     }
 
     func testReturnWaitsForTheLastPhrase() {
@@ -167,13 +179,13 @@ final class SettlingEarScenarioTests: XCTestCase {
         let ear = FakeEar(answers: ["First part.", "Second part."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 20), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 20), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("First part.", 0, 1.5))
         stage.pump(until: { ear.answered == 1 })
         stage.speech.settle(timed("Second bart.", 16, 17.5))
         stage.pump(until: { stage.draft.buffer.text.contains("Second part") })
-        XCTAssertEqual(ear.heard.last, Int((16_000 * (17.8 - 13.0)).rounded()), "only the new run: three seconds before it, long after the first ended")
+        XCTAssertEqual(ear.heard.last, Int((16000 * (17.8 - 13.0)).rounded()), "only the new run: three seconds before it, long after the first ended")
     }
 
     func testTheEarBehindHearsWhatTheQuickOneLeft() {
@@ -233,7 +245,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.draft.earLoaded()
         stage.pump(until: { stage.draft.buffer.text.contains("closes") })
         XCTAssertEqual(ear.heard.count, 1, "the whole run at once, not a hearing per phrase")
-        XCTAssertEqual(ear.heard.last.map { $0 >= 16_000 * 5 }, true, "from the first word to the last")
+        XCTAssertEqual(ear.heard.last.map { $0 >= 16000 * 5 }, true, "from the first word to the last")
         XCTAssertEqual(stage.draft.state["revised"] as? [String], ["closes"])
     }
 
@@ -290,7 +302,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         ear.release()
         stage.pump(until: { stage.draft.buffer.text.contains("Third part") })
         XCTAssertEqual(ear.heard.count, 2, "the run, then the newest; the one between never ran")
-        XCTAssertEqual(ear.heard.last.map { $0 >= 16_000 * 5 }, true, "and the newest spans the whole run")
+        XCTAssertEqual(ear.heard.last.map { $0 >= 16000 * 5 }, true, "and the newest spans the whole run")
         stage.settle(turns: 20)
         XCTAssertEqual(ear.heard.count, 2)
     }
@@ -330,7 +342,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         let ear = FakeEar(answers: ["Check it with a keyboard", "Hi Maria, the receipt is attached."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 32), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 32), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("Check it with a keyboard", 0, 10))
         stage.pump(until: { ear.answered == 1 })
@@ -355,21 +367,21 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.lode(".")
         stage.speech.settle(timed("Open the draft controller", 4, 5.5))
         stage.pump(until: { ear.answered == 1 })
-        XCTAssertEqual(ear.heard.first, Int(16_000 * (5.8 - 1.0)), "from 1.0 s to 5.8 s")
+        XCTAssertEqual(ear.heard.first, Int(16000 * (5.8 - 1.0)), "from 1.0 s to 5.8 s")
     }
 
     func testARunIsNotHeardFromInsideThePhraseBefore() {
         let ear = FakeEar(answers: ["First part.", "Second part."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 22), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 22), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("First part", 0, 16.6))
         stage.pump(until: { ear.answered == 1 })
         stage.press("space")
         stage.speech.settle(timed("Second part", 17.0, 19))
         stage.pump(until: { ear.answered == 2 })
-        XCTAssertEqual(ear.heard.last, Int((16_000 * (19.3 - 16.8)).rounded()), "from 16.8 s: past the first's tail, 0.2 s before the second")
+        XCTAssertEqual(ear.heard.last, Int((16000 * (19.3 - 16.8)).rounded()), "from 16.8 s: past the first's tail, 0.2 s before the second")
     }
 
     func testReturnLandsATakeTheVoiceEndedWithAPeriod() {
@@ -387,7 +399,9 @@ final class SettlingEarScenarioTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         stage.speech.settle(timed("Rename it to", 0, 1.5))
-        for key in ["space", "g", "o"] { stage.press(key) }
+        for key in ["space", "g", "o"] {
+            stage.press(key)
+        }
         stage.press("return")
         stage.pump(until: { !stage.pasteboard.isEmpty })
         XCTAssertEqual(stage.pasteboard.last, "Rename it to go")
@@ -397,7 +411,7 @@ final class SettlingEarScenarioTests: XCTestCase {
         let ear = FakeEar(answers: ["We want a variance in the radii.", "in the radii, it holds the shape."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 30), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 30), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("we want a variance in the radii", 0, 10))
         stage.pump(until: { stage.draft.buffer.text.hasSuffix(".") })
@@ -405,14 +419,14 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.pump(until: { ear.answered == 2 })
         stage.settle(turns: 20)
         XCTAssertEqual(stage.draft.buffer.text, "We want a variance in the radii, it holds the shape.")
-        XCTAssertEqual(ear.heard.last, Int(16_000 * (21.3 - 4.0)), "from six seconds before the phrase before ended")
+        XCTAssertEqual(ear.heard.last, Int(16000 * (21.3 - 4.0)), "from six seconds before the phrase before ended")
     }
 
     func testASentenceEndHeardAcrossASeamStands() {
         let ear = FakeEar(answers: ["We want a variance in the radii", "in the radii. It holds the shape."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 30), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 30), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("we want a variance in the radii", 0, 10))
         stage.pump(until: { stage.draft.buffer.text.hasPrefix("We") })
@@ -426,27 +440,27 @@ final class SettlingEarScenarioTests: XCTestCase {
         let ear = FakeEar(answers: ["We want a variance in the radii.", "It holds the shape."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 30), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 30), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("we want a variance in the radii", 0, 10))
         stage.pump(until: { stage.draft.buffer.text.hasSuffix(".") })
         stage.speech.settle(timed("it holds the shape", 18, 21))
         stage.pump(until: { stage.draft.buffer.text.hasSuffix("shape.") })
         XCTAssertEqual(stage.draft.buffer.text, "We want a variance in the radii. It holds the shape.")
-        XCTAssertEqual(ear.heard.last, Int(16_000 * (21.3 - 15.0)), "from three seconds before its first word")
+        XCTAssertEqual(ear.heard.last, Int(16000 * (21.3 - 15.0)), "from three seconds before its first word")
     }
 
     func testARunIsNotHeardFromThePhraseBeforesLastWord() {
         let ear = FakeEar(answers: ["We want both.", "Inner force holds it."])
         let stage = Stage()
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 30), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 30), rate: 16000)
         stage.lode(".")
         stage.speech.settle(timed("we want both", 0, 10))
         stage.pump(until: { stage.draft.buffer.text.hasSuffix(".") })
         stage.press("space")
         stage.speech.settle(timed("inner force holds it", 11.5, 14))
         stage.pump(until: { ear.answered == 2 })
-        XCTAssertEqual(ear.heard.last, Int((16_000 * (14.3 - 10.5)).rounded()), "from 10.5 s, not 10 s")
+        XCTAssertEqual(ear.heard.last, Int((16000 * (14.3 - 10.5)).rounded()), "from 10.5 s, not 10 s")
     }
 }

@@ -11,7 +11,10 @@ struct Clock {
         now: { Moment.now.date },
         after: { delay, work in
             onMain(after: .seconds(delay)) {
-                if !work.isCancelled { work.perform() }
+                if !work.isCancelled {
+                    work.perform()
+                }
             }
-        })
+        },
+    )
 }

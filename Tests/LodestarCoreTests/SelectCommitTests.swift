@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SelectCommitTests: XCTestCase {
     private func auto(_ texts: [String]) -> SelectCore {
@@ -10,7 +10,9 @@ final class SelectCommitTests: XCTestCase {
 
     private func type(_ core: inout SelectCore, _ text: String) -> SelectCore.Effect {
         var last = SelectCore.Effect.none
-        for ch in text { last = core.key(String(ch), shift: false) }
+        for ch in text {
+            last = core.key(String(ch), shift: false)
+        }
         return last
     }
 
@@ -75,7 +77,7 @@ final class SelectCommitTests: XCTestCase {
         var c = auto(["alpha configuration done", "bravo words zebra"])
         _ = type(&c, "co")
         let effect = type(&c, "ze")
-        guard case .selected(let pieces) = effect else {
+        guard case let .selected(pieces) = effect else {
             return XCTFail("a unique far end completes the span, got \(effect)")
         }
         XCTAssertEqual(pieces.count, 2, "the span crosses to the second element")

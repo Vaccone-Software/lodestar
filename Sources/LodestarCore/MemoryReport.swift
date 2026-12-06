@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-// Read from sysctl because the kernel signals only a few processes per pressure warning, so a dispatch source can miss one.
+/// Read from sysctl because the kernel signals only a few processes per pressure warning, so a dispatch source can miss one.
 public enum MemoryLevel: Int, Sendable {
     case normal = 1
     case warning = 2
@@ -9,9 +9,9 @@ public enum MemoryLevel: Int, Sendable {
 
     public var name: String {
         switch self {
-        case .normal: return "normal"
-        case .warning: return "warning"
-        case .critical: return "critical"
+        case .normal: "normal"
+        case .warning: "warning"
+        case .critical: "critical"
         }
     }
 
@@ -40,7 +40,8 @@ public struct MemoryReading: Equatable, Sendable {
     public var top: [MemoryApp]
 
     public init(footprintMB: Int, peakMB: Int, level: MemoryLevel, freePercent: Int,
-                compressorMB: Int, swapMB: Int, top: [MemoryApp]) {
+                compressorMB: Int, swapMB: Int, top: [MemoryApp])
+    {
         self.footprintMB = footprintMB
         self.peakMB = peakMB
         self.level = level
@@ -78,16 +79,20 @@ public enum MemoryReport {
 
     public static func appName(path: String) -> String {
         let parts = path.split(separator: "/")
-        if let bundle = parts.first(where: { $0.hasSuffix(".app") }) { return String(bundle.dropLast(4)) }
+        if let bundle = parts.first(where: { $0.hasSuffix(".app") }) {
+            return String(bundle.dropLast(4))
+        }
         return parts.last.map(String.init) ?? path
     }
 
     public static func largest(_ processes: [(path: String, bytes: UInt64)], count: Int) -> [MemoryApp] {
         var bytes: [String: UInt64] = [:]
-        for process in processes { bytes[appName(path: process.path), default: 0] += process.bytes }
+        for process in processes {
+            bytes[appName(path: process.path), default: 0] += process.bytes
+        }
         return bytes.map { MemoryApp(name: $0.key, mb: Int($0.value >> 20)) }
             .sorted { $0.mb != $1.mb ? $0.mb > $1.mb : $0.name < $1.name }
-            .prefix(count).map { $0 }
+            .prefix(count).map(\.self)
     }
 
     static func runningProcesses() -> [(path: String, bytes: UInt64)] {
@@ -108,8 +113,7 @@ public enum MemoryReport {
                     proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
                 }
             }
-            guard read == 0 else { continue }
-            guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
+            guard read == 0, proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
             let path = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
             out.append((String(decoding: path, as: UTF8.self), usage.ri_phys_footprint))
         }
@@ -152,17 +156,18 @@ public struct MemoryLogPlan: Sendable {
 
     public mutating func why(at now: Date, level: MemoryLevel) -> String? {
         defer { lastLevel = level }
-        let why: String?
-        if lastLine == nil {
-            why = "start"
+        let why: String? = if lastLine == nil {
+            "start"
         } else if level != lastLevel {
-            why = "level"
+            "level"
         } else if let lastLine, now.timeIntervalSince(lastLine) >= Self.heartbeat {
-            why = "beat"
+            "beat"
         } else {
-            why = nil
+            nil
         }
-        if why != nil { lastLine = now }
+        if why != nil {
+            lastLine = now
+        }
         return why
     }
 }

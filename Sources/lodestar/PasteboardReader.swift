@@ -3,7 +3,7 @@ import LodestarCore
 import Stoic
 import StoicXPC
 
-// NSPasteboard crashes when read off its queue, and a read can block on a lazy provider, so a service reads.
+/// NSPasteboard crashes when read off its queue, and a read can block on a lazy provider, so a service reads.
 protocol PasteboardReading: AnyObject {
     func read(sourceBundleID: String?, excludedApps: Set<String>,
               done: @escaping (PasteboardSnapshot?) -> Void)
@@ -13,12 +13,20 @@ protocol PasteboardReading: AnyObject {
 
 final class InProcessPasteboardReader: PasteboardReading {
     private let board: () -> NSPasteboard
-    init(board: @escaping () -> NSPasteboard = { SystemEvents.pasteboard }) { self.board = board }
-    var busy: Bool { false }
+    init(board: @escaping () -> NSPasteboard = { SystemEvents.pasteboard }) {
+        self.board = board
+    }
+
+    var busy: Bool {
+        false
+    }
+
     func read(sourceBundleID: String?, excludedApps: Set<String>,
-              done: @escaping (PasteboardSnapshot?) -> Void) {
+              done: @escaping (PasteboardSnapshot?) -> Void)
+    {
         done(PasteboardRead.snapshot(of: board(), sourceBundleID: sourceBundleID, excludedApps: excludedApps))
     }
+
     func stop() {}
 }
 
@@ -35,24 +43,30 @@ final class XPCPasteboardReader: PasteboardReading {
     static let failuresBeforeFallingBack = 3
 
     init(boardName: String, peer: XPCPeer = XPCPasteboardReader.peer,
-         fallback: InProcessPasteboardReader = InProcessPasteboardReader()) {
+         fallback: InProcessPasteboardReader = InProcessPasteboardReader())
+    {
         self.boardName = boardName
         self.peer = peer
         self.fallback = fallback
     }
 
-    var busy: Bool { pending != nil }
+    var busy: Bool {
+        pending != nil
+    }
 
     func read(sourceBundleID: String?, excludedApps: Set<String>,
-              done: @escaping (PasteboardSnapshot?) -> Void) {
+              done: @escaping (PasteboardSnapshot?) -> Void)
+    {
         dispatchPrecondition(condition: .onQueue(.main))
-        if fellBack { return fallback.read(sourceBundleID: sourceBundleID, excludedApps: excludedApps, done: done) }
+        if fellBack {
+            return fallback.read(sourceBundleID: sourceBundleID, excludedApps: excludedApps, done: done)
+        }
         guard pending == nil else { return done(nil) }
         let request = PasteboardReadRequest(boardName: boardName, sourceBundleID: sourceBundleID,
                                             excludedApps: excludedApps.sorted())
         nextID += 1
         let id = nextID
-        let peer = self.peer
+        let peer = peer
         let task = Task { [weak self] in
             let snapshot: PasteboardSnapshot?
             var why: String?
@@ -69,7 +83,11 @@ final class XPCPasteboardReader: PasteboardReading {
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let snapshot { self.finish(id, snapshot) } else { self.failed(id, why ?? "cancelled") }
+                if let snapshot {
+                    self.finish(id, snapshot)
+                } else {
+                    self.failed(id, why ?? "cancelled")
+                }
             }
         }
         pending = (id, done, task)
@@ -78,7 +96,9 @@ final class XPCPasteboardReader: PasteboardReading {
     private func finish(_ id: Int, _ snapshot: PasteboardSnapshot?) {
         guard let pending, pending.id == id else { return }
         self.pending = nil
-        if snapshot != nil { failures = 0 }
+        if snapshot != nil {
+            failures = 0
+        }
         pending.done(snapshot)
     }
 

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class GesturesTests: XCTestCase {
     func testNamesAreUnique() {
@@ -23,7 +23,9 @@ final class GesturesTests: XCTestCase {
             var core = EngineCore()
             let effects = core.keyDown(key: key, held: true, shift: false,
                                        world: WorldStub())
-            if effects != [.passThrough] { claimed.insert(key) }
+            if effects != [.passThrough] {
+                claimed.insert(key)
+            }
         }
         var owned = Set<String>()
         for verb in Gestures.roster {

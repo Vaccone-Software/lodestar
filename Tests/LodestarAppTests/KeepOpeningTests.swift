@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class KeepOpeningTests: XCTestCase {
     private func copy(_ text: String) {
@@ -12,7 +12,9 @@ final class KeepOpeningTests: XCTestCase {
 
     func testACopyMadeJustBeforeOpeningIsOnTheCardsFromTheFirstFrame() {
         let stage = Stage()
-        for text in ["one", "two"] { stage.seedClip(text) }
+        for text in ["one", "two"] {
+            stage.seedClip(text)
+        }
         copy("fresh from the board")
         XCTAssertEqual(stage.clipboard.history.clips.count, 2)
         stage.openStrip()
@@ -34,7 +36,9 @@ final class KeepOpeningTests: XCTestCase {
 
     func testNothingNewOnTheBoardLeavesTheCardsAsTheyWere() {
         let stage = Stage()
-        for text in ["one", "two"] { stage.seedClip(text) }
+        for text in ["one", "two"] {
+            stage.seedClip(text)
+        }
         stage.clipboard.capture()
         stage.openStrip()
         XCTAssertEqual(stage.engine.strip.shownRecents.map(\.preview), ["two", "one"])
@@ -42,10 +46,14 @@ final class KeepOpeningTests: XCTestCase {
     }
 
     func testOpeningAfterItsOwnPasteTakesNothingIn() {
-        for _ in 0..<7 { SystemEvents.pasteboard.clearContents() }
+        for _ in 0 ..< 7 {
+            SystemEvents.pasteboard.clearContents()
+        }
         copy("left behind by an earlier test")
         let stage = Stage()
-        for text in ["one", "two"] { stage.seedClip(text) }
+        for text in ["one", "two"] {
+            stage.seedClip(text)
+        }
         stage.openStrip()
         stage.press("j")
         XCTAssertEqual(SystemEvents.pasteboard.string(forType: .string), "two", "pasted onto the board copies come from")

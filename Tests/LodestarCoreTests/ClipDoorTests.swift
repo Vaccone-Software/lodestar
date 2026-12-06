@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipDoorGrammarTests: XCTestCase {
     private var core = EngineCore()
@@ -11,7 +11,8 @@ final class ClipDoorGrammarTests: XCTestCase {
     }
 
     private func press(_ key: String, held: Bool = false, shift: Bool = false,
-                       command: Bool = false, option: Bool = false) -> [EngineEffect] {
+                       command: Bool = false, option: Bool = false) -> [EngineEffect]
+    {
         core.keyDown(key: key, held: held, shift: shift, command: command,
                      option: option, world: world)
     }
@@ -170,7 +171,8 @@ final class ClipDoorEndingTests: XCTestCase {
 final class ClipboardLengthAndEditTests: XCTestCase {
     private func clip(_ id: String, kind: Clipboard.Kind = .text, preview: String = "x",
                       natives: [String] = [], others: [[String]] = [], pinned: Int? = nil,
-                      lines: Int? = nil, characters: Int? = nil) -> Clipboard.Clip {
+                      lines: Int? = nil, characters: Int? = nil) -> Clipboard.Clip
+    {
         Clipboard.Clip(id: id, kind: kind, created: Date(timeIntervalSince1970: 1_000_000),
                        sourceBundleID: "com.example", sourceAppName: "Example",
                        preview: preview, bytes: 10, nativeTypes: natives, otherItemTypes: others,
@@ -196,14 +198,14 @@ final class ClipboardLengthAndEditTests: XCTestCase {
     func testProseAndCodeSayLines() {
         XCTAssertEqual(Clipboard.lengthBadge(lines: 6, characters: 30), "6 lines")
         XCTAssertEqual(Clipboard.lengthBadge(lines: 3, characters: 400), "3 lines")
-        XCTAssertEqual(Clipboard.lengthBadge(lines: 1200, characters: 50_000), "1200 lines")
+        XCTAssertEqual(Clipboard.lengthBadge(lines: 1200, characters: 50000), "1200 lines")
     }
 
     func testOneLongLineSaysCharacters() {
         XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 221), "221 chars")
         XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 1234), "1.2k chars")
         XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 2000), "2k chars")
-        XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 99_949), "99.9k chars")
+        XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 99949), "99.9k chars")
         XCTAssertEqual(Clipboard.lengthBadge(lines: 1, characters: 417_443), "417k chars")
     }
 

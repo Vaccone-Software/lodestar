@@ -33,9 +33,13 @@ public struct FocusRoads: Equatable {
         clickAt = now
     }
 
-    public func road(at now: Date) -> String { freshest(at: now).road }
+    public func road(at now: Date) -> String {
+        freshest(at: now).road
+    }
 
-    public func pulled(at now: Date) -> Bool { freshest(at: now).pulled }
+    public func pulled(at now: Date) -> Bool {
+        freshest(at: now).pulled
+    }
 
     private func freshest(at now: Date) -> (road: String, pulled: Bool) {
         func fresh(_ at: Date) -> Bool {
@@ -46,8 +50,11 @@ public struct FocusRoads: Equatable {
         var best: (at: Date, road: String, pulled: Bool)?
         for (at, road, pulled) in [(summonAt, summonRoute, summonPulled),
                                    (cmdTabAt, Self.cmdTab, false), (clickAt, Self.click, false)]
-            where fresh(at) && !road.isEmpty {
-            if best == nil || at > best!.at { best = (at, road, pulled) }
+            where fresh(at) && !road.isEmpty
+        {
+            if best == nil || at > best!.at {
+                best = (at, road, pulled)
+            }
         }
         return (best?.road ?? Self.other, best?.pulled ?? false)
     }

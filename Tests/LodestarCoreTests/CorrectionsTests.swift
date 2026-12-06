@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CorrectionsTests: XCTestCase {
     private static let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

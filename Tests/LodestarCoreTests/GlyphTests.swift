@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class GlyphTests: XCTestCase {
     func testEveryGlyphIsPlanesInsideItsSquare() {
@@ -8,9 +8,9 @@ final class GlyphTests: XCTestCase {
             XCTAssertGreaterThan(solid.count, 0, "\(glyph) has something to draw")
             for plane in glyph.planes {
                 XCTAssertGreaterThanOrEqual(plane.points.count, 3, "\(glyph): a plane is a shape")
-                XCTAssertTrue((0...1).contains(plane.value), "\(glyph): a value from the light")
+                XCTAssertTrue((0 ... 1).contains(plane.value), "\(glyph): a value from the light")
                 for p in plane.points {
-                    let reach = -Glyph.margin...(100 + Glyph.margin)
+                    let reach = -Glyph.margin ... (100 + Glyph.margin)
                     XCTAssertTrue(reach.contains(p.x) && reach.contains(p.y), "\(glyph) stays in its square: \(p)")
                 }
             }

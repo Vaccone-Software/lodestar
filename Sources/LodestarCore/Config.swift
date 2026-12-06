@@ -31,7 +31,10 @@ public struct Config {
     public var showMenuBar = true
     public var units = ""
     public var scrollSpeed: CGFloat = 1800
-    public var selectCommitOnUnique: Bool { true }
+    public var selectCommitOnUnique: Bool {
+        true
+    }
+
     public var disabledGestures: Set<String> = []
     public var browserProfiles: [String: BrowserProfile] = [:]
 
@@ -65,9 +68,12 @@ public struct Config {
     public var reversedWheels: [String: String] = [:]
     public var coachEnabled = true
     public var standEnabled = false
-    public var guideFade: Bool { true }
+    public var guideFade: Bool {
+        true
+    }
+
     public var keyOverrides: [Int64: String] = [:]
-    public var graph: GraphNode = GraphNode()
+    public var graph: GraphNode = .init()
 
     public init() {}
 
@@ -97,12 +103,12 @@ public struct Config {
 
         public var description: String {
             switch self {
-            case .unreadable(let name): return "could not read \(name)"
-            case .unparsed(let detail): return "the config does not parse — \(detail)"
-            case .invalid(let detail): return "that would make the config invalid — \(detail)"
-            case .busy(let detail): return "the config is being written by another process — \(detail)"
-            case .newer(let file): return "\(file) was written by a newer Lodestar"
-            case .storage(let detail): return "could not write the config — \(detail)"
+            case let .unreadable(name): "could not read \(name)"
+            case let .unparsed(detail): "the config does not parse — \(detail)"
+            case let .invalid(detail): "that would make the config invalid — \(detail)"
+            case let .busy(detail): "the config is being written by another process — \(detail)"
+            case let .newer(file): "\(file) was written by a newer Lodestar"
+            case let .storage(detail): "could not write the config — \(detail)"
             }
         }
     }
@@ -112,7 +118,7 @@ public struct Config {
         in target: URL = Config.file,
         lockTimeout: TimeInterval = 2,
         source: String? = nil,
-        _ transform: ([String: ConfigValue]) throws -> [String: ConfigValue]
+        _ transform: ([String: ConfigValue]) throws -> [String: ConfigValue],
     ) throws -> [String: ConfigValue] {
         let name = target.lastPathComponent
         let store: ConfigStore.Store
@@ -129,7 +135,7 @@ public struct Config {
                 result = updated
             }
         } catch let error as ConfigStore.Store.UpdateError {
-            if case .durabilityUnknown(let failure) = error {
+            if case let .durabilityUnknown(failure) = error {
                 Log.error("config: written, but not known to be durable", ["error": "\(failure)"])
                 return result
             }
@@ -153,7 +159,8 @@ public struct Config {
     }
 
     public static func loadSnapshot(from source: URL = Config.file, reload: Bool = true)
-        -> (config: Config, problems: [String], snapshot: ConfigStore.Snapshot?) {
+        -> (config: Config, problems: [String], snapshot: ConfigStore.Snapshot?)
+    {
         var problems: [String] = []
         let name = source.lastPathComponent
         let store: ConfigStore.Store
@@ -165,12 +172,16 @@ public struct Config {
         }
         if reload, !FileManager.default.fileExists(atPath: source.path) {
             do {
-                if try ConfigStore.materialize(at: source) { Log.info("config: wrote default \(source.path)") }
+                if try ConfigStore.materialize(at: source) {
+                    Log.info("config: wrote default \(source.path)")
+                }
             } catch {
                 Log.error("config: could not write the default file", ["error": "\(error)"])
             }
         }
-        if reload { Log.attempt("config: could not read the file") { try store.reload() } }
+        if reload {
+            Log.attempt("config: could not read the file") { try store.reload() }
+        }
         let problem = store.fileProblem
         let value = store.value
         let issues = store.issues
@@ -210,7 +221,9 @@ public struct Config {
         config.clipboardMaxBytes = file.clipboard.maxSizeMB * 1_000_000
         config.clipboardExcludedApps = Set(file.clipboard.excludeApps.filter(\.value).keys.map { $0.lowercased() })
         let folder = file.clipboard.saveTo.trimmingCharacters(in: .whitespaces)
-        if !folder.isEmpty { config.clipboardSaveFolder = folder }
+        if !folder.isEmpty {
+            config.clipboardSaveFolder = folder
+        }
         config.clipboardExcludePatterns = file.clipboard.exclude.filter(\.value).keys.sorted()
         config.draftEditingStyle = file.draft.editingStyle
         config.draftWords = file.draft.words.filter(\.value).keys.sorted()
@@ -275,7 +288,9 @@ public struct Config {
         config.observationsHealth = file.observations.health
         config.coachEnabled = file.coach.enabled
         config.standEnabled = file.coach.stand
-        if let born = file.health.born { config.healthBorn = Person.year(born) }
+        if let born = file.health.born {
+            config.healthBorn = Person.year(born)
+        }
         config.healthHand = file.health.hand ?? ""
         for (id, keys) in file.health.keyboards {
             for (name, placed) in keys {
@@ -313,8 +328,9 @@ public struct Config {
                 config.graph.children.removeValue(forKey: key)
             }
             for (_, target) in config.graph.leaves() {
-                if case .browserProfile(let profile) = target,
-                   config.browserProfiles[profile.canonical] == nil {
+                if case let .browserProfile(profile) = target,
+                   config.browserProfiles[profile.canonical] == nil
+                {
                     config.browserProfiles[profile.canonical] = profile
                 }
             }

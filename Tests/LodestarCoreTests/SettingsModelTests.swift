@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SettingsModelTests: XCTestCase {
     private var sections: [SettingsModel.Section] {
@@ -7,7 +7,8 @@ final class SettingsModelTests: XCTestCase {
     }
 
     private func place(_ name: String, _ config: Config = Config(),
-                       _ machine: SettingsModel.MachineState = .init()) -> SettingsModel.Section {
+                       _ machine: SettingsModel.MachineState = .init()) -> SettingsModel.Section
+    {
         SettingsModel.catalog(config: config, machine: machine).first { $0.name == name }!
     }
 
@@ -44,10 +45,11 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(before, after, "a row dimming never moves a letter")
     }
 
-    func testTheMasterSwitchIsA() {
+    func testTheMasterSwitchIsA() throws {
         for (name, path) in [("Write", "editor.enabled"), ("Keep", "clipboard.enabled"),
-                             ("Speak", "gestures.draft"), ("Routing", "gestures.web-bar")] {
-            let first = place(name).rows.first!
+                             ("Speak", "gestures.draft"), ("Routing", "gestures.web-bar")]
+        {
+            let first = try XCTUnwrap(place(name).rows.first)
             XCTAssertEqual(first.letter, "a")
             XCTAssertEqual(first.path, path, name)
         }
@@ -55,7 +57,9 @@ final class SettingsModelTests: XCTestCase {
 
     func testEveryRowHasAGroup() {
         for section in sections {
-            for row in section.rows { XCTAssertNotNil(row.group, "\(section.name) · \(row.title)") }
+            for row in section.rows {
+                XCTAssertNotNil(row.group, "\(section.name) · \(row.title)")
+            }
         }
     }
 
@@ -76,7 +80,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(rows[microphone + 1], "Editing style")
 
         let row = try XCTUnwrap(place("Speak").rows.first { $0.path == "draft.editing-style" })
-        guard case .choice(let options, let labels, let current) = row.control else {
+        guard case let .choice(options, labels, current) = row.control else {
             return XCTFail("the style is a choice")
         }
         XCTAssertEqual(options, ["standard", "vim"])
@@ -88,7 +92,7 @@ final class SettingsModelTests: XCTestCase {
         var vim = Config()
         vim.draftEditingStyle = .vim
         let chosen = try XCTUnwrap(place("Speak", vim).rows.first { $0.path == "draft.editing-style" })
-        guard case .choice(_, _, let now) = chosen.control else { return XCTFail("the style is a choice") }
+        guard case let .choice(_, _, now) = chosen.control else { return XCTFail("the style is a choice") }
         XCTAssertEqual(now, "vim")
         XCTAssertFalse(chosen.isDefault)
         XCTAssertEqual(chosen.detail, "Vim's modes and motions. Esc goes to normal mode first")
@@ -101,15 +105,15 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(SettingsModel.search("keys", in: sections).contains { $0.sectionName == "Speak" })
     }
 
-    func testWordsIsOnePageBehindWriteAndSpeak() {
+    func testWordsIsOnePageBehindWriteAndSpeak() throws {
         for name in ["Write", "Speak"] {
-            let row = place(name).rows.first { $0.path == "draft.words" }!
-            guard case .page(let page) = row.control else { return XCTFail("\(name)'s Words is a door") }
+            let row = try XCTUnwrap(place(name).rows.first { $0.path == "draft.words" })
+            guard case let .page(page) = row.control else { return XCTFail("\(name)'s Words is a door") }
             XCTAssertEqual(page, SettingsModel.wordsPage)
         }
         let pages = SettingsModel.pages(config: Config(), machine: .init())
-        let words = pages.first { $0.name == SettingsModel.wordsPage }!
-        guard case .table(let kind, _) = words.rows.first!.control else { return XCTFail("the page holds the list") }
+        let words = try XCTUnwrap(pages.first { $0.name == SettingsModel.wordsPage })
+        guard case let .table(kind, _) = try XCTUnwrap(words.rows.first?.control) else { return XCTFail("the page holds the list") }
         XCTAssertEqual(kind, .draftWords)
     }
 
@@ -121,7 +125,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(rows.map(\.path), Person.paths)
         XCTAssertTrue(rows.allSatisfy(\.isDefault), "unset by default")
         XCTAssertFalse(rows.contains { $0.dimmed })
-        guard case .text(let year, let placeholder) = rows[0].control else { return XCTFail("born is typed") }
+        guard case let .text(year, placeholder) = rows[0].control else { return XCTFail("born is typed") }
         XCTAssertEqual(year, "")
         XCTAssertEqual(placeholder, "Year")
         machine.person = Person(born: 1990, sex: "female", typing: "touch")
@@ -129,7 +133,7 @@ final class SettingsModelTests: XCTestCase {
         config.healthHand = "left"
         let filled = place("Wellbeing", config, machine).rows.filter { $0.group == "About you" }
         XCTAssertEqual(filled.map(\.isDefault), [false, false, true, false], "an old config line is not a fact")
-        guard case .choice(_, _, let sex) = filled[1].control else { return XCTFail("sex is chosen") }
+        guard case let .choice(_, _, sex) = filled[1].control else { return XCTFail("sex is chosen") }
         XCTAssertEqual(sex, "female")
     }
 
@@ -152,8 +156,8 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.detail == "Opens with the health record" })
     }
 
-    func testTheHealthRowSaysTheFingersAssumeTouchTyping() {
-        let row = place("Wellbeing").rows.first { $0.path == "observations.health" }!
+    func testTheHealthRowSaysTheFingersAssumeTouchTyping() throws {
+        let row = try XCTUnwrap(place("Wellbeing").rows.first { $0.path == "observations.health" })
         XCTAssertTrue(row.detail?.contains("touch typist") == true)
     }
 
@@ -166,18 +170,18 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    func testUnitsAreAutomaticUntilChosen() {
+    func testUnitsAreAutomaticUntilChosen() throws {
         var machine = SettingsModel.MachineState()
         machine.unitsInferred = "metric"
-        let row = place("Keep", Config(), machine).rows.first { $0.path == "app.units" }!
-        guard case .choice(let options, let labels, let current) = row.control else { return XCTFail("a dropdown") }
+        let row = try XCTUnwrap(place("Keep", Config(), machine).rows.first { $0.path == "app.units" })
+        guard case let .choice(options, labels, current) = row.control else { return XCTFail("a dropdown") }
         XCTAssertEqual(options, ["", "imperial", "metric"])
         XCTAssertEqual(labels, ["Automatic · Metric", "Imperial", "Metric"])
         XCTAssertEqual(current, "")
         XCTAssertTrue(row.isDefault)
         var chosen = Config()
         chosen.units = "imperial"
-        let set = place("Keep", chosen, machine).rows.first { $0.path == "app.units" }!
+        let set = try XCTUnwrap(place("Keep", chosen, machine).rows.first { $0.path == "app.units" })
         XCTAssertFalse(set.isDefault)
     }
 
@@ -190,39 +194,41 @@ final class SettingsModelTests: XCTestCase {
 
     func testSwitchListsTheLetters() throws {
         var problems: [String] = []
-        let config = Config.build(from: try Json.parse(#"{"graph": {"g": "Ghostty", "b": {"x": "Mail"}, "eo": "Outlook"}}"#),
-                                  problems: &problems)
+        let config = try Config.build(from: Json.parse(#"{"graph": {"g": "Ghostty", "b": {"x": "Mail"}, "eo": "Outlook"}}"#),
+                                      problems: &problems)
         XCTAssertEqual(problems, [])
         let row = try XCTUnwrap(place("Switch", config).rows.first { $0.path == "graph" })
-        guard case .table(let kind, let entries) = row.control else { return XCTFail("the letters are a list") }
+        guard case let .table(kind, entries) = row.control else { return XCTFail("the letters are a list") }
         XCTAssertEqual(kind, .letters)
         XCTAssertEqual(entries.map(\.key), ["b x", "e o", "g"])
         XCTAssertEqual(entries.map(\.display), ["b x", "e o", "g"], "keystrokes as typed, lowercase")
         XCTAssertEqual(entries.map(\.sub), ["→  Mail", "→  Outlook", "→  Ghostty"])
         XCTAssertFalse(row.isDefault)
-        XCTAssertTrue(place("Switch").rows.first { $0.path == "graph" }!.isDefault, "no letters, nothing changed")
+        XCTAssertTrue(try XCTUnwrap(place("Switch").rows.first { $0.path == "graph" }?.isDefault), "no letters, nothing changed")
     }
 
     func testEveryConfigRowWearsItsPath() {
         for section in sections {
             for row in section.rows {
-                if case .readout = row.control { continue }
+                if case .readout = row.control {
+                    continue
+                }
                 XCTAssertFalse(row.path.isEmpty, "\(section.name) · \(row.title) hides its config path")
             }
         }
     }
 
-    func testPermissionsReadTheMachineAndOfferTheirPane() {
+    func testPermissionsReadTheMachineAndOfferTheirPane() throws {
         var machine = SettingsModel.MachineState()
         machine.screenRecording = "Not asked yet"
-        let row = place("Operate", Config(), machine).rows.first { $0.title == "Screen recording" }!
+        let row = try XCTUnwrap(place("Operate", Config(), machine).rows.first { $0.title == "Screen recording" })
         XCTAssertTrue(row.path.isEmpty)
-        guard case .readout(let state, _) = row.control else { return XCTFail("a readout") }
+        guard case let .readout(state, _) = row.control else { return XCTFail("a readout") }
         XCTAssertEqual(state, "Not granted")
         XCTAssertEqual(row.action?.id, "open-screen-recording")
         XCTAssertTrue(place("Operate", Config(), machine).attention, "the overview marks it")
         machine.screenRecording = "Granted"
-        let granted = place("Operate", Config(), machine).rows.first { $0.title == "Screen recording" }!
+        let granted = try XCTUnwrap(place("Operate", Config(), machine).rows.first { $0.title == "Screen recording" })
         XCTAssertNil(granted.action)
     }
 
@@ -242,7 +248,7 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    func testEachRecordGatesWhatReadsIt() {
+    func testEachRecordGatesWhatReadsIt() throws {
         var config = Config()
         config.observationsHealth = false
         let rows = place("Wellbeing", config).rows
@@ -250,9 +256,9 @@ final class SettingsModelTests: XCTestCase {
                                                     "observations.logbook", "observations.logbook-mb",
                                                     "observations.health", "observations.health-mb"])
         for path in ["observations.health-mb"] + Person.paths {
-            XCTAssertTrue(rows.first { $0.path == path }!.dimmed, "\(path) needs health")
+            XCTAssertTrue(try XCTUnwrap(rows.first { $0.path == path }?.dimmed), "\(path) needs health")
         }
-        XCTAssertFalse(rows.first { $0.path == "coach.enabled" }!.dimmed, "the coach reads the logbook, not health")
+        XCTAssertFalse(try XCTUnwrap(rows.first { $0.path == "coach.enabled" }?.dimmed), "the coach reads the logbook, not health")
     }
 
     func testTheLogbookSitsUnderTheCoach() {
@@ -261,13 +267,15 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(place("Wellbeing").rows.contains { $0.group == "Logbook" })
     }
 
-    func testCoachRowDimsWithoutTheLogbook() {
+    func testCoachRowDimsWithoutTheLogbook() throws {
         var config = Config()
         config.logbookEnabled = false
-        let row = place("Wellbeing", config).rows.first { $0.path == "coach.enabled" }!
+        let row = try XCTUnwrap(place("Wellbeing", config).rows.first { $0.path == "coach.enabled" })
         XCTAssertTrue(row.dimmed)
         XCTAssertTrue(row.isDefault, "the dot and the switch agree")
-        if case .toggle(let value) = row.control { XCTAssertFalse(value, "a dimmed coach never shows as on") }
+        if case let .toggle(value) = row.control {
+            XCTAssertFalse(value, "a dimmed coach never shows as on")
+        }
     }
 
     func testLabelsAreUniqueAndNeverDigits() {
@@ -300,12 +308,12 @@ final class SettingsModelTests: XCTestCase {
         }
     }
 
-    func testChangedValueLosesItsDefaultMark() {
+    func testChangedValueLosesItsDefaultMark() throws {
         var config = Config()
         config.scrollSpeed = 2400
         config.meetingsEnabled = true
-        XCTAssertFalse(place("Operate", config).rows.first { $0.path == "scroll.speed" }!.isDefault)
-        XCTAssertFalse(place("Routing", config).rows.first { $0.path == "meetings.enabled" }!.isDefault)
+        XCTAssertFalse(try XCTUnwrap(place("Operate", config).rows.first { $0.path == "scroll.speed" }?.isDefault))
+        XCTAssertFalse(try XCTUnwrap(place("Routing", config).rows.first { $0.path == "meetings.enabled" }?.isDefault))
     }
 
     func testBrowsersGroupSaysWhatToTurnOn() {
@@ -346,8 +354,9 @@ final class SettingsModelTests: XCTestCase {
         let rows = place("Routing", config, machine).rows.filter { $0.group == "Default" }
         XCTAssertEqual(rows.map(\.title), ["Default browser", "Default profile"])
         XCTAssertEqual(rows.map(\.path), ["web.default", "web.default"])
-        guard case .choice(let browsers, let browserLabels, let browser) = rows[0].control,
-              case .choice(let profiles, let profileLabels, let profile) = rows[1].control else {
+        guard case let .choice(browsers, browserLabels, browser) = rows[0].control,
+              case let .choice(profiles, profileLabels, profile) = rows[1].control
+        else {
             return XCTFail("both rows are choices")
         }
         XCTAssertEqual(browsers, ["brave", "safari"])
@@ -359,7 +368,7 @@ final class SettingsModelTests: XCTestCase {
 
         config.webDefault = .browser(.brave, profileKey: "brave:xonar")
         let chosen = place("Routing", config, machine).rows.filter { $0.group == "Default" }
-        guard case .choice(_, _, let current) = chosen[1].control else { return XCTFail() }
+        guard case let .choice(_, _, current) = chosen[1].control else { return XCTFail() }
         XCTAssertEqual(current, "brave:Xonar")
         XCTAssertTrue(chosen[1].isDefault, "no Reset: it would clear the browser the row shares web.default with")
         XCTAssertFalse(chosen[0].isDefault)
@@ -369,7 +378,7 @@ final class SettingsModelTests: XCTestCase {
         var machine = SettingsModel.MachineState()
         machine.browserAccess = [.init(browser: .brave, listing: .profiles([]))]
         let unset = place("Routing", Config(), machine).rows.filter { $0.group == "Default" }
-        guard case .choice(let options, let labels, let current) = unset[0].control else { return XCTFail() }
+        guard case let .choice(options, labels, current) = unset[0].control else { return XCTFail() }
         XCTAssertEqual(options, ["", "brave"])
         XCTAssertEqual(labels.first, "Not chosen")
         XCTAssertEqual(current, "")
@@ -379,12 +388,12 @@ final class SettingsModelTests: XCTestCase {
         config.webDefault = .app(bundleID: "company.thebrowser.Browser")
         machine.defaultAppName = "Arc"
         let other = place("Routing", config, machine).rows.filter { $0.group == "Default" }
-        guard case .choice(let appOptions, let appLabels, let app) = other[0].control else { return XCTFail() }
+        guard case let .choice(appOptions, appLabels, app) = other[0].control else { return XCTFail() }
         XCTAssertEqual(appOptions.last, "company.thebrowser.Browser")
         XCTAssertEqual(appLabels.last, "Arc", "installed, though not among the browsers found")
         machine.defaultAppName = nil
         let gone = place("Routing", config, machine).rows.filter { $0.group == "Default" }
-        guard case .choice(_, let goneLabels, _) = gone[0].control else { return XCTFail() }
+        guard case let .choice(_, goneLabels, _) = gone[0].control else { return XCTFail() }
         XCTAssertEqual(goneLabels.last, "company.thebrowser.Browser (not installed)")
         machine.defaultAppName = "Arc"
         XCTAssertEqual(app, "company.thebrowser.Browser")
@@ -394,7 +403,7 @@ final class SettingsModelTests: XCTestCase {
                                  InstalledBrowser(bundleID: "net.mullvad.mullvadbrowser", name: "Mullvad Browser"),
                                  InstalledBrowser(bundleID: "company.thebrowser.Browser", name: "Arc")]
         let found = place("Routing", config, machine).rows.filter { $0.group == "Default" }
-        guard case .choice(let foundOptions, let foundLabels, _) = found[0].control else { return XCTFail() }
+        guard case let .choice(foundOptions, foundLabels, _) = found[0].control else { return XCTFail() }
         XCTAssertEqual(foundOptions, ["brave", "company.thebrowser.Browser", "net.mullvad.mullvadbrowser"])
         XCTAssertEqual(foundLabels, ["Brave", "Arc", "Mullvad Browser"])
     }
@@ -431,7 +440,7 @@ final class SettingsCoverageTests: XCTestCase {
 
     func testThereIsNoAppearanceRow() {
         let sections = SettingsModel.catalog(config: Config(), machine: .init())
-        let rows = sections.flatMap { $0.rows }
+        let rows = sections.flatMap(\.rows)
         XCTAssertEqual(rows.filter { $0.path.hasPrefix("appearance.") }.map(\.path), [])
         XCTAssertFalse(rows.contains { $0.title == "Accent" || $0.title == "Eye comfort" })
     }
@@ -441,7 +450,7 @@ final class SettingsCoverageTests: XCTestCase {
         let titles = wellbeing.rows.filter { $0.group == "Care" }.map(\.title)
         XCTAssertEqual(titles, ["Reduce loud audio", "Walk"])
         let row = try XCTUnwrap(wellbeing.rows.first { $0.path == "app.reduce-loud-audio" })
-        guard case .choice(let options, let labels, let current) = row.control else { return XCTFail("one menu, no slider") }
+        guard case let .choice(options, labels, current) = row.control else { return XCTFail("one menu, no slider") }
         XCTAssertEqual(options, ["off", "standard", "strong"], "Light retired: nothing below safe is offered")
         XCTAssertEqual(labels, ["Off", "Standard", "Strong"])
         XCTAssertEqual(current, "off", "off by default")
@@ -452,7 +461,11 @@ final class SettingsCoverageTests: XCTestCase {
         on.reduceLoudAudio = .standard
         let held = try XCTUnwrap(SettingsModel.catalog(config: on, machine: .init())
             .flatMap(\.rows).first { $0.path == "app.reduce-loud-audio" })
-        if case .choice(_, _, let value) = held.control { XCTAssertEqual(value, "standard") } else { XCTFail("one menu") }
+        if case let .choice(_, _, value) = held.control {
+            XCTAssertEqual(value, "standard")
+        } else {
+            XCTFail("one menu")
+        }
         XCTAssertEqual(held.isDefault, false)
 
         for word in ["headphones", "volume", "hearing", "loud"] {
@@ -462,7 +475,7 @@ final class SettingsCoverageTests: XCTestCase {
 
     func testTheRetiredInteractionSwitchesAreGone() {
         let sections = SettingsModel.catalog(config: Config(), machine: .init())
-        let paths = sections.flatMap { $0.rows }.compactMap { $0.path }
+        let paths = sections.flatMap(\.rows).compactMap(\.path)
         XCTAssertFalse(paths.contains("select.commit-on-unique"))
         XCTAssertFalse(paths.contains("guide.fade"))
     }

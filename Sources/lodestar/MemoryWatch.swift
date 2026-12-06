@@ -16,7 +16,8 @@ final class MemoryWatch {
 
     init(level: @escaping () -> MemoryLevel = { .current },
          read: @escaping () -> MemoryReading = { MemoryReport.read() },
-         models: @escaping () -> ModelsStats? = { ModelsClient.shared.memoryReading() }) {
+         models: @escaping () -> ModelsStats? = { ModelsClient.shared.memoryReading() })
+    {
         self.level = level
         self.read = read
         self.models = models
@@ -32,7 +33,7 @@ final class MemoryWatch {
         let signal = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: queue)
         signal.setEventHandler { [weak self, weak signal] in
             guard let self, let event = signal?.data else { return }
-            self.write(why: event.contains(.critical) ? "signal critical"
+            write(why: event.contains(.critical) ? "signal critical"
                 : event.contains(.warning) ? "signal warning" : "signal normal")
         }
         signal.resume()
@@ -40,12 +41,14 @@ final class MemoryWatch {
     }
 
     func beat(at now: Date) {
-        if let why = plan.why(at: now, level: level()) { write(why: why) }
+        if let why = plan.why(at: now, level: level()) {
+            write(why: why)
+        }
     }
 
     private func write(why: String) {
         let reading = read()
-        let models = self.models()
+        let models = models()
         Log.info("memory", ["why": why,
                             "footprint-mb": reading.footprintMB,
                             "peak-mb": reading.peakMB,

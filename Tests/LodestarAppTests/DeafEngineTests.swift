@@ -1,16 +1,17 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class DeafEngineTests: XCTestCase {
-    private let reading: (rate: Double, channels: UInt32) = (16_000, 1)
+    private let reading: (rate: Double, channels: UInt32) = (16000, 1)
     private let device: AudioDeviceID = 42
 
     private func stale(deaf: Bool = false, attempt: Int = 0,
                        builtFor: AudioDeviceID? = 42, target: AudioDeviceID? = 42,
-                       now: (rate: Double, channels: UInt32)? = (16_000, 1),
-                       built: (rate: Double, channels: UInt32)? = (16_000, 1),
-                       hasEngine: Bool = true) -> Bool {
+                       now: (rate: Double, channels: UInt32)? = (16000, 1),
+                       built: (rate: Double, channels: UInt32)? = (16000, 1),
+                       hasEngine: Bool = true) -> Bool
+    {
         AudioInput.engineIsStale(hasEngine: hasEngine, builtFor: builtFor, target: target,
                                  attempt: attempt, deaf: deaf, nowReading: now, builtReading: built)
     }
@@ -29,8 +30,8 @@ final class DeafEngineTests: XCTestCase {
         XCTAssertTrue(stale(hasEngine: false), "there is none")
         XCTAssertTrue(stale(attempt: 1), "the last start failed")
         XCTAssertTrue(stale(builtFor: 42, target: 7), "a different device")
-        XCTAssertTrue(stale(now: (48_000, 1)), "the same device at a new sample rate")
-        XCTAssertTrue(stale(now: (16_000, 2)), "or a new channel count")
+        XCTAssertTrue(stale(now: (48000, 1)), "the same device at a new sample rate")
+        XCTAssertTrue(stale(now: (16000, 2)), "or a new channel count")
     }
 
     func testAnUnreadableFormatIsStale() {
@@ -119,13 +120,15 @@ final class DeafEngineTests: XCTestCase {
     }
 
     func testSilenceIsExactZerosAndARoomIsNot() throws {
-        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
         let zeros = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
         zeros.frameLength = 1024
         XCTAssertFalse(AudioInput.hasSignal(zeros), "a lid-closed microphone")
         let room = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
         room.frameLength = 1024
-        for i in 0..<1024 { room.floatChannelData![0][i] = (i % 2 == 0 ? 1 : -1) * 0.0001 }
+        for i in 0 ..< 1024 {
+            room.floatChannelData?[0][i] = (i % 2 == 0 ? 1 : -1) * 0.0001
+        }
         XCTAssertTrue(AudioInput.hasSignal(room), "the quietest live room")
         let empty = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
         XCTAssertFalse(AudioInput.hasSignal(empty), "no frames is no signal")

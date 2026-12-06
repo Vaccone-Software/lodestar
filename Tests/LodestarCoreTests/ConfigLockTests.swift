@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ConfigLockTests: XCTestCase {
     private var directory: URL!
@@ -12,16 +12,18 @@ final class ConfigLockTests: XCTestCase {
         file = directory.appendingPathComponent("lodestar.json")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     func testConcurrentEditsAllLand() throws {
         try Config.edit(in: file) { $0 }
         let group = DispatchGroup()
         let failures = NSLock()
         var errors: [Error] = []
-        for writer in 0..<4 {
+        for writer in 0 ..< 4 {
             DispatchQueue.global().async(group: group) {
-                for n in 0..<3 {
+                for n in 0 ..< 3 {
                     do {
                         try Config.edit(in: self.file, lockTimeout: 30) { tree in
                             Json.setting(tree, path: ["graph", "k\(writer)\(n)"], to: .string("v"))!
@@ -35,9 +37,11 @@ final class ConfigLockTests: XCTestCase {
         group.wait()
         XCTAssertTrue(errors.isEmpty, "\(errors)")
         let tree = try Json.parse(String(contentsOf: file, encoding: .utf8))
-        for writer in 0..<4 { for n in 0..<3 {
-            XCTAssertNotNil(tree.value(at: ["graph", "k\(writer)\(n)"]), "k\(writer)\(n) was lost to another writer")
-        } }
+        for writer in 0 ..< 4 {
+            for n in 0 ..< 3 {
+                XCTAssertNotNil(tree.value(at: ["graph", "k\(writer)\(n)"]), "k\(writer)\(n) was lost to another writer")
+            }
+        }
     }
 
     func testAHeldLockIsReportedAfterTheBoundedWaitAndTheFileIsUntouched() throws {
@@ -67,7 +71,9 @@ final class ConfigLockTests: XCTestCase {
 
     func testANewConfigIsTheOwnersAloneAndAnOldOneKeepsItsMode() throws {
         try Config.write(tree: ["graph": .table(["s": .string("Slack")])], to: file)
-        func mode() throws -> Int { (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) ?? -1 }
+        func mode() throws -> Int {
+            try (FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) ?? -1
+        }
         XCTAssertEqual(try mode(), 0o600)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
         try Config.write(tree: ["graph": .table(["s": .string("Mail")])], to: file)
@@ -77,7 +83,7 @@ final class ConfigLockTests: XCTestCase {
     func testTheWriteIsTheSameBytesAsBeforeAndLeavesNoTemporary() throws {
         try Config.write(tree: ["graph": .table(["s": .string("Slack")])], to: file)
         let text = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertEqual(text, Json.emit(try Json.parse(text)), "canonical, plain text: no envelope")
+        XCTAssertEqual(text, try Json.emit(Json.parse(text)), "canonical, plain text: no envelope")
         XCTAssertTrue(text.contains("\"$schema\""))
         XCTAssertTrue(text.contains("\"s\": \"Slack\""))
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)

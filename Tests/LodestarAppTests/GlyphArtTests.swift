@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class GlyphArtTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     private func pixels(_ glyph: Glyph, dark: Bool) -> [(r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat)] {
         let image = NSImage.glyph(glyph, size: BarTheme.glyph)
@@ -20,10 +22,12 @@ final class GlyphArtTests: XCTestCase {
             NSGraphicsContext.restoreGraphicsState()
         }
         var out: [(CGFloat, CGFloat, CGFloat, CGFloat)] = []
-        for y in 0..<side { for x in 0..<side {
-            let c = rep.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
-            out.append((c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent))
-        } }
+        for y in 0 ..< side {
+            for x in 0 ..< side {
+                let c = rep.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                out.append((c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent))
+            }
+        }
         return out
     }
 

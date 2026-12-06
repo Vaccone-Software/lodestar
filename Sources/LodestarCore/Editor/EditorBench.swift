@@ -21,9 +21,17 @@ public enum EditorBench {
         public var misses: [String] = []
         public var falseMarks: [String] = []
 
-        public var precision: Double { Double(right) / Double(max(1, right + wrong)) }
-        public var recall: Double { Double(caught) / Double(max(1, slips)) }
-        public var falsePerClean: Double { Double(cleanMarks) / Double(max(1, cleanCases)) }
+        public var precision: Double {
+            Double(right) / Double(max(1, right + wrong))
+        }
+
+        public var recall: Double {
+            Double(caught) / Double(max(1, slips))
+        }
+
+        public var falsePerClean: Double {
+            Double(cleanMarks) / Double(max(1, cleanCases))
+        }
 
         public var description: String {
             String(format: "marks right %d/%d (%.0f%%) · slips caught %d/%d (%.0f%%) · false marks per clean sentence %.2f",
@@ -72,7 +80,11 @@ public enum EditorBench {
                     score.falseMarks.append("\(issue.original) → \(issue.shown) · \(item.text)")
                 }
             }
-            if fixed { score.caught += 1 } else { score.misses.append("\(item.kind): \(item.text)") }
+            if fixed {
+                score.caught += 1
+            } else {
+                score.misses.append("\(item.kind): \(item.text)")
+            }
         }
         return score
     }

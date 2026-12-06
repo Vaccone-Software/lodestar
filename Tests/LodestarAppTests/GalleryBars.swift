@@ -1,26 +1,45 @@
 import AppKit
 import ApplicationServices
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class GalleryReader: WindowAXReader, @unchecked Sendable {
     var titles: [pid_t: String] = [:]
-    static func element(_ n: Int32) -> AXUIElement { AXUIElementCreateApplication(900_000 + n) }
+    static func element(_ n: Int32) -> AXUIElement {
+        AXUIElementCreateApplication(900_000 + n)
+    }
+
     private func number(_ element: AXUIElement) -> pid_t {
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
         return pid - 900_000
     }
-    func windowID(of element: AXUIElement) -> CGWindowID? { CGWindowID(number(element)) }
+
+    func windowID(of element: AXUIElement) -> CGWindowID? {
+        CGWindowID(number(element))
+    }
+
     func reading(of element: AXUIElement) -> WindowModel.Reading? {
         .init(title: titles[number(element)] ?? "", frame: CGRect(x: 0, y: 0, width: 800, height: 600),
               isMinimized: false, subrole: "AXStandardWindow")
     }
-    func title(of element: AXUIElement) -> String? { titles[number(element)] }
-    func frame(of element: AXUIElement) -> CGRect? { CGRect(x: 0, y: 0, width: 800, height: 600) }
-    func windows(of pid: pid_t) -> [AXUIElement]? { [] }
-    func focusedWindow(of pid: pid_t) -> AXUIElement? { nil }
+
+    func title(of element: AXUIElement) -> String? {
+        titles[number(element)]
+    }
+
+    func frame(of _: AXUIElement) -> CGRect? {
+        CGRect(x: 0, y: 0, width: 800, height: 600)
+    }
+
+    func windows(of _: pid_t) -> [AXUIElement]? {
+        []
+    }
+
+    func focusedWindow(of _: pid_t) -> AXUIElement? {
+        nil
+    }
 }
 
 enum GalleryBars {
@@ -28,21 +47,25 @@ enum GalleryBars {
         try withPresentationFrame(Stage.screen) { try chooserSurface(look: look) }
     }
 
-    private static func chooserSurface(look: GalleryLook) throws -> (NSView, [AnyObject]) {
+    private static func chooserSurface(look _: GalleryLook) throws -> (NSView, [AnyObject]) {
         let reader = GalleryReader()
         let titles = ["Pull requests · vaccone-software/lodestar", "Lodestar — Design languages",
                       "Inbox (3) — personal", "Settings"]
-        for (index, title) in titles.enumerated() { reader.titles[Int32(index + 1)] = title }
+        for (index, title) in titles.enumerated() {
+            reader.titles[Int32(index + 1)] = title
+        }
         let finder = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }
         let pid = finder?.processIdentifier ?? 1
         let model = WindowModel(reader: reader, appLookup: { _ in .init(pid: pid, name: "Brave Browser", bundleID: "com.brave.Browser") },
                                 watchesApps: false)
         model.frontmostApp = { nil }
-        for index in 1...titles.count {
+        for index in 1 ... titles.count {
             model.receiveForTesting(kAXWindowCreatedNotification, element: GalleryReader.element(Int32(index)), pid: pid)
         }
         let deadline = Date().addingTimeInterval(3)
-        while model.windows.count < titles.count, Date() < deadline { GalleryHost.drain() }
+        while model.windows.count < titles.count, Date() < deadline {
+            GalleryHost.drain()
+        }
         let world = GalleryWorld(model: model)
         var made: SearcherController?
         let (view, keep) = try GalleryHost.surface(made: {
@@ -95,7 +118,8 @@ enum GalleryBars {
 
     static var shots: [GalleryShot] {
         func bar(_ surface: String, _ state: String,
-                 _ make: @escaping (GalleryLook) throws -> (NSView, [AnyObject])) -> GalleryShot {
+                 _ make: @escaping (GalleryLook) throws -> (NSView, [AnyObject])) -> GalleryShot
+        {
             GalleryShot(surface: surface, state: state, looks: GalleryLook.all, build: make)
         }
         return [

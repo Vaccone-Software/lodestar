@@ -41,7 +41,8 @@ public final class SingleInstance: Sendable {
 
     public init(files: Files, selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
                 processes: any InstanceProcesses = SystemProcesses(), clock: InstanceClock = .system,
-                fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+                fileSystem: any FileSystem = OwnerOnly.fileSystem)
+    {
         self.files = files
         self.selfPid = selfPid
         self.processes = processes
@@ -50,9 +51,11 @@ public final class SingleInstance: Sendable {
         lock = FileLock(path: files.lock.path, fileSystem: fileSystem)
     }
 
-    public var holdsLock: Bool { lock.isHeld }
+    public var holdsLock: Bool {
+        lock.isHeld
+    }
 
-    // A FileLock releases when dropped, so every holding instance is kept for the life of the process.
+    /// A FileLock releases when dropped, so every holding instance is kept for the life of the process.
     private static let holders = Mutex<[SingleInstance]>([])
 
     public func release() {
@@ -70,7 +73,8 @@ public final class SingleInstance: Sendable {
         Log.attempt("instance lock: could not make its folder") {
             try FileManager.default.createDirectory(
                 at: files.lock.deletingLastPathComponent(), withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700])
+                attributes: [.posixPermissions: 0o700],
+            )
         }
 
         let taken = acquire(wait: wait, poll: poll)
@@ -80,13 +84,21 @@ public final class SingleInstance: Sendable {
             writeRecord()
             outcome.replaced = taken.asked
             if let older = replaceCopyWithoutLock(wait: wait, poll: poll) {
-                if older.gone { outcome.replaced = older.pid } else { outcome.standing = older.pid }
+                if older.gone {
+                    outcome.replaced = older.pid
+                } else {
+                    outcome.standing = older.pid
+                }
             }
         } else if let why = taken.failure {
             Log.error("instance lock unavailable (\(why)) — running without it")
             outcome.unlockedBecause = why
             if let older = replaceCopyWithoutLock(wait: wait, poll: poll) {
-                if older.gone { outcome.replaced = older.pid } else { outcome.standing = older.pid }
+                if older.gone {
+                    outcome.replaced = older.pid
+                } else {
+                    outcome.standing = older.pid
+                }
             }
         } else if let holder = taken.asked {
             Log.error("previous lodestar (pid \(holder)) did not exit in \(Int(wait))s — continuing anyway")
@@ -113,7 +125,9 @@ public final class SingleInstance: Sendable {
         var asked: Int32?
         while true {
             do {
-                if try lock.tryAcquire() { return Taken(held: true, asked: asked) }
+                if try lock.tryAcquire() {
+                    return Taken(held: true, asked: asked)
+                }
             } catch {
                 return Taken(held: false, asked: asked, failure: "\(error)")
             }
@@ -122,7 +136,9 @@ public final class SingleInstance: Sendable {
                 processes.terminate(holder)
                 asked = holder
             }
-            if clock.now() >= deadline { return Taken(held: false, asked: asked) }
+            if clock.now() >= deadline {
+                return Taken(held: false, asked: asked)
+            }
             clock.pause(poll)
         }
     }
@@ -132,7 +148,9 @@ public final class SingleInstance: Sendable {
         Log.info("replacing running lodestar (pid \(pid)), which holds no lock")
         processes.terminate(pid)
         let deadline = clock.now().addingTimeInterval(wait)
-        while processes.isAlive(pid), clock.now() < deadline { clock.pause(poll) }
+        while processes.isAlive(pid), clock.now() < deadline {
+            clock.pause(poll)
+        }
         if processes.isAlive(pid) {
             Log.error("previous lodestar (pid \(pid)) did not exit in \(Int(wait))s — continuing anyway")
             return (pid, false)
@@ -141,7 +159,7 @@ public final class SingleInstance: Sendable {
         return (pid, true)
     }
 
-    // Written in place, never replaced: a new inode under this name would be a different flock.
+    /// Written in place, never replaced: a new inode under this name would be a different flock.
     private func writeRecord() {
         guard let me = processes.identity(of: selfPid) else {
             Log.error("instance lock: this process could not be identified, so a later launch cannot ask it to quit")
@@ -186,12 +204,16 @@ public final class SingleInstance: Sendable {
 
     public static func runningCopy(files: Files, selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
                                    processes: any InstanceProcesses = SystemProcesses(),
-                                   fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Int32? {
+                                   fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Int32?
+    {
         if FileManager.default.fileExists(atPath: files.lock.path) {
             let looking = FileLock(path: files.lock.path, fileSystem: fileSystem)
             if let free = try? looking.tryAcquire() {
-                if free { Log.attempt("instance lock: could not release the lock taken to look") { try looking.release() } }
-                else if let holder = holder(of: files, excluding: selfPid, processes: processes) { return holder }
+                if free {
+                    Log.attempt("instance lock: could not release the lock taken to look") { try looking.release() }
+                } else if let holder = holder(of: files, excluding: selfPid, processes: processes) {
+                    return holder
+                }
             }
         }
         return copyWithoutLock(in: files, excluding: selfPid, processes: processes)
@@ -199,7 +221,8 @@ public final class SingleInstance: Sendable {
 
     @discardableResult
     public static func stopRunningCopy(files: Files, selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
-                                       processes: any InstanceProcesses = SystemProcesses()) -> Bool {
+                                       processes: any InstanceProcesses = SystemProcesses()) -> Bool
+    {
         guard let pid = runningCopy(files: files, selfPid: selfPid, processes: processes) else { return false }
         processes.terminate(pid)
         return true
@@ -208,7 +231,8 @@ public final class SingleInstance: Sendable {
     public static func awaitNoRunningCopy(files: Files, timeout: TimeInterval = 10, poll: TimeInterval = 0.05,
                                           selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
                                           processes: any InstanceProcesses = SystemProcesses(),
-                                          clock: InstanceClock = .system) -> Bool {
+                                          clock: InstanceClock = .system) -> Bool
+    {
         let deadline = clock.now().addingTimeInterval(timeout)
         while runningCopy(files: files, selfPid: selfPid, processes: processes) != nil, clock.now() < deadline {
             clock.pause(poll)

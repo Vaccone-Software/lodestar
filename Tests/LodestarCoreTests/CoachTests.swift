@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CoachTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -9,7 +9,8 @@ final class CoachTests: XCTestCase {
 
     private func bindRec(_ app: String = "facetime", slot: String = "f",
                          seconds: Double = 45, probability: Double = 0.95)
-        -> Recommendation {
+        -> Recommendation
+    {
         Recommendation(kind: .bind, target: app,
                        detail: "\(app) is searched often", secondsPerWeek: seconds,
                        probability: probability, evidence: [],
@@ -24,13 +25,14 @@ final class CoachTests: XCTestCase {
     }
 
     private func coachEvent(action: String, rec: Recommendation, at date: Date)
-        -> ObservationEvent {
+        -> ObservationEvent
+    {
         var event = ObservationEvent(t: date, kind: .coach)
         event.action = action
         event.rec = rec.kind.rawValue
         event.app = rec.target
         event.seconds = rec.secondsPerWeek
-        if case .bindTarget(let chain, _)? = rec.edit {
+        if case let .bindTarget(chain, _)? = rec.edit {
             event.address = Observations.key(chain)
         }
         return event
@@ -78,7 +80,7 @@ final class CoachTests: XCTestCase {
         XCTAssertNil(Coach.standingOffer(observations: o, recommendations: [next],
                                          now: later(1)),
                      "one habit at a time — interference is real")
-        for _ in 0..<Coach.bentCompletions {
+        for _ in 0 ..< Coach.bentCompletions {
             var chain = ObservationEvent(t: later(1), kind: .chain)
             chain.chain = ["f"]
             chain.gaps = [0.2]
@@ -120,31 +122,31 @@ final class CoachTests: XCTestCase {
     func testTheMomentGatePacesShowingsNotTheSlot() {
         XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 3600)), .offerQuiet,
                        "two chips never share a day")
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90_000,
-                                               sinceThisOffered: 90_000,
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90000,
+                                               sinceThisOffered: 90000,
                                                channelOffers: 2, thisOffers: 1)),
                        .retryCooldown,
                        "the same suggestion waits out its own cooldown")
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 3 * 86_400,
-                                               sinceThisOffered: 3 * 86_400,
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 3 * 86400,
+                                               sinceThisOffered: 3 * 86400,
                                                channelOffers: 2, thisOffers: 1)),
                        .speak)
     }
 
     func testAnAnswerBuysDaysOfQuietEitherWayItWent() {
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceAnswered: 86_400)), .answerQuiet,
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceAnswered: 86400)), .answerQuiet,
                        "an accept is consolidating and a no deserves its silence")
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceAnswered: 4 * 86_400)), .speak)
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceAnswered: 4 * 86400)), .speak)
     }
 
     func testTheDebutAloneRetriesADaySooner() {
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90_000,
-                                               sinceThisOffered: 90_000,
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90000,
+                                               sinceThisOffered: 90000,
                                                channelOffers: 1, thisOffers: 1)),
                        .speak,
                        "the first chip ever is the likeliest missed outright")
-        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90_000,
-                                               sinceThisOffered: 90_000,
+        XCTAssertEqual(Coach.hold(Coach.Moment(sinceOffered: 90000,
+                                               sinceThisOffered: 90000,
                                                channelOffers: 2, thisOffers: 1)),
                        .retryCooldown,
                        "past the debut the ordinary cooldown holds")
@@ -153,11 +155,11 @@ final class CoachTests: XCTestCase {
     func testTheSameSuggestionRetriesThenParksThenReturns() {
         var o = Observations()
         let rec = bindRec()
-        for offer in 0..<Coach.maxOffers {
+        for offer in 0 ..< Coach.maxOffers {
             o.apply(coachEvent(action: "offered", rec: rec,
-                               at: later(0, Double(offer) * 4 * 86_400)))
+                               at: later(0, Double(offer) * 4 * 86400)))
         }
-        let afterThird = later(0, 3 * 4 * 86_400 + 4 * 86_400)
+        let afterThird = later(0, 3 * 4 * 86400 + 4 * 86400)
         XCTAssertNil(Coach.standingOffer(observations: o, recommendations: [rec],
                                          now: afterThird),
                      "three unanswered offers park the suggestion")
@@ -213,7 +215,9 @@ final class CoachTests: XCTestCase {
         reach.app = "facetime"
         reach.route = "searcher"
         reach.typed = 3
-        for _ in 0..<31 { o.apply(reach) }
+        for _ in 0 ..< 31 {
+            o.apply(reach)
+        }
         let chip = Coach.chip(for: bindRec(seconds: 40), observations: o)
         XCTAssertEqual(chip.headline, "lode f → facetime")
         XCTAssertEqual(chip.sentence, "facetime could be one key away", "what the offer means, said plainly")
@@ -329,18 +333,20 @@ final class ClosedRoadTests: XCTestCase {
     }
 
     private func closedRoad(app: String = "slack", chain: String = "s",
-                            acceptedWeek: Int) -> Observations {
+                            acceptedWeek: Int) -> Observations
+    {
         var o = Observations()
         o.ledger = [Observations.LedgerEntry(
             id: "nudge:\(app)", kind: "nudge", target: app, chain: chain,
             predictedSecondsPerWeek: 60, firstOfferedWeek: acceptedWeek,
             lastOfferedWeek: acceptedWeek, offers: 1, status: .accepted,
-            acceptedWeek: acceptedWeek)]
+            acceptedWeek: acceptedWeek,
+        )]
         return o
     }
 
     private func complete(_ o: inout Observations, _ chain: [String], times: Int, from: Date) {
-        for i in 0..<times {
+        for i in 0 ..< times {
             var event = ObservationEvent(t: from.addingTimeInterval(Double(i) * 60), kind: .chain)
             event.chain = chain
             event.gaps = [0.3]

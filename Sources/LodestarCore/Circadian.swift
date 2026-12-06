@@ -34,13 +34,16 @@ public enum Circadian {
         var firstOffset: Double?
         var lastOffset: Double?
         var weekend = false
-        var total: Double { hours.reduce(0, +) }
+        var total: Double {
+            hours.reduce(0, +)
+        }
     }
 
     public static func profile(events: [ObservationEvent], days: Int,
                                now: Date = Moment.now.date,
-                               calendar: Calendar = .current) -> Profile? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                               calendar: Calendar = .current) -> Profile?
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let pulses = events.filter { $0.kind == .pulse && $0.t >= cutoff }
             .sorted { $0.t < $1.t }
         guard !pulses.isEmpty else { return nil }
@@ -71,11 +74,11 @@ public enum Circadian {
 
         var out = Profile()
         out.days = sorted.count
-        for hour in 0..<24 {
+        for hour in 0 ..< 24 {
             out.averageDay[hour] = sorted.map { $0.hours[hour] }.reduce(0, +) / Double(sorted.count)
         }
 
-        let series = sorted.flatMap { $0.hours }
+        let series = sorted.flatMap(\.hours)
         out.interdailyStability = stability(series: series, averageDay: out.averageDay)
         out.intradailyVariability = variability(series: series)
 
@@ -91,8 +94,8 @@ public enum Circadian {
             out.relativeAmplitude = (m10 - l5) / (m10 + l5)
         }
 
-        let onsets = sorted.compactMap { $0.firstOffset }
-        let offsets = sorted.compactMap { $0.lastOffset }
+        let onsets = sorted.compactMap(\.firstOffset)
+        let offsets = sorted.compactMap(\.lastOffset)
         if !onsets.isEmpty {
             out.onsetHour = Double(dayStartHour) + onsets.reduce(0, +) / Double(onsets.count) / 60
         }
@@ -101,9 +104,13 @@ public enum Circadian {
         }
         out.midpointHour = midpoint(of: sorted)
         let work = sorted.filter { !$0.weekend }
-        let free = sorted.filter { $0.weekend }
-        if work.count >= 2 { out.workMidpointHour = midpoint(of: work) }
-        if free.count >= 2 { out.freeMidpointHour = midpoint(of: free) }
+        let free = sorted.filter(\.weekend)
+        if work.count >= 2 {
+            out.workMidpointHour = midpoint(of: work)
+        }
+        if free.count >= 2 {
+            out.freeMidpointHour = midpoint(of: free)
+        }
         return out
     }
 
@@ -111,9 +118,11 @@ public enum Circadian {
         var weight = 0.0
         var sum = 0.0
         for day in days {
-            for hour in 0..<24 where day.hours[hour] > 0 {
+            for hour in 0 ..< 24 where day.hours[hour] > 0 {
                 var position = Double(hour) - Double(dayStartHour)
-                if position < 0 { position += 24 }
+                if position < 0 {
+                    position += 24
+                }
                 sum += (position + 0.5) * day.hours[hour]
                 weight += day.hours[hour]
             }
@@ -139,7 +148,7 @@ public enum Circadian {
         let total = series.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }
         guard total > 0 else { return nil }
         var steps = 0.0
-        for i in 1..<n {
+        for i in 1 ..< n {
             let delta = series[i] - series[i - 1]
             steps += delta * delta
         }
@@ -147,12 +156,15 @@ public enum Circadian {
     }
 
     static func extreme(_ averageDay: [Double], width: Int,
-                        highest: Bool) -> (start: Int, mean: Double)? {
+                        highest: Bool) -> (start: Int, mean: Double)?
+    {
         guard averageDay.count == 24, width > 0, width <= 24 else { return nil }
         var best: (start: Int, mean: Double)?
-        for start in 0..<24 {
+        for start in 0 ..< 24 {
             var sum = 0.0
-            for offset in 0..<width { sum += averageDay[(start + offset) % 24] }
+            for offset in 0 ..< width {
+                sum += averageDay[(start + offset) % 24]
+            }
             let mean = sum / Double(width)
             if let current = best {
                 if highest ? mean > current.mean : mean < current.mean {
@@ -166,7 +178,8 @@ public enum Circadian {
     }
 
     static func hourShares(from start: Date, span: Double,
-                           calendar: Calendar) -> [(Date, Double)] {
+                           calendar: Calendar) -> [(Date, Double)]
+    {
         guard span > 0 else { return [(start, 1)] }
         var out: [(Date, Double)] = []
         var cursor = start
@@ -178,7 +191,9 @@ public enum Circadian {
                 ?? cursor.addingTimeInterval(3600)
             let slice = min(end, nextHour)
             let seconds = slice.timeIntervalSince(cursor)
-            if seconds > 0 { out.append((cursor, seconds / span)) }
+            if seconds > 0 {
+                out.append((cursor, seconds / span))
+            }
             guard slice > cursor else { break }
             cursor = slice
         }
@@ -190,14 +205,16 @@ public enum Circadian {
         var components = calendar.dateComponents([.year, .month, .day], from: shifted)
         components.timeZone = calendar.timeZone
         let day = calendar.date(from: components) ?? shifted
-        return Int(day.timeIntervalSince1970 / 86_400)
+        return Int(day.timeIntervalSince1970 / 86400)
     }
 
     static func minutesSinceDayStart(_ date: Date, calendar: Calendar) -> Double {
         let hour = calendar.component(.hour, from: date)
         let minute = calendar.component(.minute, from: date)
         var position = Double(hour * 60 + minute) - Double(dayStartHour * 60)
-        if position < 0 { position += 24 * 60 }
+        if position < 0 {
+            position += 24 * 60
+        }
         return position
     }
 

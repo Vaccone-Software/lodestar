@@ -8,19 +8,23 @@ import MLXNN
 // A 400-point FFT as Whisper's extractor takes, not a padded 512: the model was trained on these features.
 
 enum QwenMel {
-    static let sampleRate = 16_000
+    static let sampleRate = 16000
     static let fftSize = 400
     static let hop = 160
     static let bins = 128
 
-    static func frames(samples count: Int) -> Int { count / hop }
+    static func frames(samples count: Int) -> Int {
+        count / hop
+    }
 
     static func features(_ samples: [Float]) -> MLXArray {
         let frames = frames(samples: samples.count)
         precondition(samples.count > fftSize / 2, "the ear pads short audio before the front end")
         let pad = fftSize / 2
         var signal = [Float](repeating: 0, count: samples.count + 2 * pad)
-        for i in 0 ..< samples.count { signal[pad + i] = samples[i] }
+        for i in 0 ..< samples.count {
+            signal[pad + i] = samples[i]
+        }
         for i in 0 ..< pad {
             signal[i] = samples[pad - i]
             signal[pad + samples.count + i] = samples[samples.count - 2 - i]
@@ -31,7 +35,9 @@ enum QwenMel {
             framed.withUnsafeMutableBufferPointer { f in
                 for t in 0 ..< frames {
                     let start = t * hop, out = t * fftSize
-                    for i in 0 ..< fftSize { f[out + i] = s[start + i] * window[i] }
+                    for i in 0 ..< fftSize {
+                        f[out + i] = s[start + i] * window[i]
+                    }
                 }
             }
         }
@@ -47,7 +53,7 @@ enum QwenMel {
         Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(fftSize)))
     }
 
-    static let filters: MLXArray = MLXArray(filterValues, [fftSize / 2 + 1, bins])
+    static let filters: MLXArray = .init(filterValues, [fftSize / 2 + 1, bins])
 
     static let filterValues: [Float] = {
         let count = fftSize / 2 + 1
@@ -94,9 +100,9 @@ struct QwenAudioConfig: Equatable {
             guard let v = json[key] as? Int else { throw QwenEarError.badConfig(key) }
             return v
         }
-        self.init(width: try int("d_model"), layers: try int("encoder_layers"),
-                  heads: try int("encoder_attention_heads"), ffn: try int("encoder_ffn_dim"),
-                  outputWidth: try int("output_dim"))
+        try self.init(width: int("d_model"), layers: int("encoder_layers"),
+                      heads: int("encoder_attention_heads"), ffn: int("encoder_ffn_dim"),
+                      outputWidth: int("output_dim"))
         melBins = (json["num_mel_bins"] as? Int) ?? melBins
         downsampleWidth = (json["downsample_hidden_size"] as? Int) ?? downsampleWidth
         window = (json["n_window"] as? Int) ?? window
@@ -135,9 +141,12 @@ final class QwenAudioAttention: Module {
 
     func callAsFunction(_ x: MLXArray, mask: MLXFast.ScaledDotProductAttentionMaskMode) -> MLXArray {
         let (b, n, width) = (x.dim(0), x.dim(1), x.dim(2))
-        func split(_ t: MLXArray) -> MLXArray { t.reshaped(b, n, heads, -1).transposed(0, 2, 1, 3) }
+        func split(_ t: MLXArray) -> MLXArray {
+            t.reshaped(b, n, heads, -1).transposed(0, 2, 1, 3)
+        }
         let attended = MLXFast.scaledDotProductAttention(
-            queries: split(q(x) * scaling), keys: split(k(x)), values: split(v(x)), scale: 1, mask: mask)
+            queries: split(q(x) * scaling), keys: split(k(x)), values: split(v(x)), scale: 1, mask: mask,
+        )
         return out(attended.transposed(0, 2, 1, 3).reshaped(b, n, width))
     }
 }
@@ -190,7 +199,7 @@ final class QwenAudioEncoder: Module {
 
     static func positions(_ count: Int, width: Int) -> MLXArray {
         let half = width / 2
-        let step = log(10_000.0) / Double(half - 1)
+        let step = log(10000.0) / Double(half - 1)
         let inverse = exp(MLXArray(0 ..< half).asType(.float32) * Float(-step))
         let time = MLXArray(0 ..< count).asType(.float32).expandedDimensions(axis: 1) * inverse.expandedDimensions(axis: 0)
         return concatenated([sin(time), cos(time)], axis: 1)
@@ -206,7 +215,9 @@ final class QwenAudioEncoder: Module {
         var at = 0
         for length in lengths {
             var piece = mel[0..., at ..< at + length]
-            if length < longest { piece = padded(piece, widths: [0, .init((0, longest - length))]) }
+            if length < longest {
+                piece = padded(piece, widths: [0, .init((0, longest - length))])
+            }
             pieces.append(piece)
             at += length
         }
@@ -224,19 +235,27 @@ final class QwenAudioEncoder: Module {
         let total = qwenAudioTokens(frames: frames, chunk: chunk)
         let span = (valid.max() ?? 13) * (config.windowInfer / chunk)
         var bounds = [0]
-        while bounds.last! < total { bounds.append(min(bounds.last! + span, total)) }
+        while bounds.last! < total {
+            bounds.append(min(bounds.last! + span, total))
+        }
         let mask: MLXFast.ScaledDotProductAttentionMaskMode
         if bounds.count <= 2 {
             mask = .none
         } else {
             var block = [Int32](repeating: 0, count: total)
-            for w in 0 ..< bounds.count - 1 { for i in bounds[w] ..< bounds[w + 1] { block[i] = Int32(w) } }
+            for w in 0 ..< bounds.count - 1 {
+                for i in bounds[w] ..< bounds[w + 1] {
+                    block[i] = Int32(w)
+                }
+            }
             let ids = MLXArray(block)
             let same = ids.expandedDimensions(axis: 1) .== ids.expandedDimensions(axis: 0)
             mask = .array(MLX.where(same, MLXArray(Float(0)), MLXArray(Float(-1e9))).asType(h.dtype))
         }
         h = h.expandedDimensions(axis: 0)
-        for layer in layers { h = layer(h, mask: mask) }
+        for layer in layers {
+            h = layer(h, mask: mask)
+        }
         h = lnPost(h.squeezed(axis: 0))
         return proj2(gelu(proj1(h)))
     }

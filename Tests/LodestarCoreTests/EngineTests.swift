@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WorldStub: EngineWorld {
     var graph: [String: GraphResolution] = [:]
@@ -42,7 +42,10 @@ final class WorldStub: EngineWorld {
     }
 
     var selectEscapeCopiesNow = false
-    var selectEscapeCopies: Bool { selectEscapeCopiesNow }
+    var selectEscapeCopies: Bool {
+        selectEscapeCopiesNow
+    }
+
     func selectEscapeCopy() {
         calls.append("selectEscapeCopy")
     }
@@ -58,9 +61,18 @@ final class WorldStub: EngineWorld {
         return outcomes[key] ?? .continuing(hint: nil)
     }
 
-    func breathGo(_ letters: [String]) -> ChainStep { step("breathGo", letters) }
-    func breathBind(_ letters: [String]) -> ChainStep { step("breathBind", letters) }
-    func breathDelete(_ letters: [String]) -> ChainStep { step("breathDelete", letters) }
+    func breathGo(_ letters: [String]) -> ChainStep {
+        step("breathGo", letters)
+    }
+
+    func breathBind(_ letters: [String]) -> ChainStep {
+        step("breathBind", letters)
+    }
+
+    func breathDelete(_ letters: [String]) -> ChainStep {
+        step("breathDelete", letters)
+    }
+
     func breathUpdateLatest() -> ChainStep {
         calls.append("breathUpdateLatest")
         return outcomes["breathUpdateLatest"] ?? .done(flash: "updated")
@@ -98,15 +110,24 @@ final class WorldStub: EngineWorld {
     }
 
     var bringCards: Set<String>?
-    func bringCardExists(_ label: String) -> Bool { bringCards?.contains(label) ?? true }
+    func bringCardExists(_ label: String) -> Bool {
+        bringCards?.contains(label) ?? true
+    }
+
     var readings: Set<String>?
-    func pasteReadingExists(address: String?) -> Bool { readings?.contains(address ?? "best") ?? true }
+    func pasteReadingExists(address: String?) -> Bool {
+        readings?.contains(address ?? "best") ?? true
+    }
 
     var bestMatch = true
-    func pasteBestMatchExists() -> Bool { bestMatch }
+    func pasteBestMatchExists() -> Bool {
+        bestMatch
+    }
 
     var queryEmpty = true
-    func pasteQueryIsEmpty() -> Bool { queryEmpty }
+    func pasteQueryIsEmpty() -> Bool {
+        queryEmpty
+    }
 
     var bringSucceeds = true
     func enterBring(carryingQuery: Bool) -> Bool {
@@ -116,12 +137,23 @@ final class WorldStub: EngineWorld {
 
     var panelIsFiles = false
     var panelMovesHere = false
-    func pastePanelIsFiles() -> Bool { panelIsFiles }
+    func pastePanelIsFiles() -> Bool {
+        panelIsFiles
+    }
+
     var panelOpens = false
-    func pastePanelOpens() -> Bool { panelOpens }
+    func pastePanelOpens() -> Bool {
+        panelOpens
+    }
+
     var doorIsFile = false
-    func pasteDoorIsFile() -> Bool { doorIsFile }
-    func pastePanelMovesHere() -> Bool { panelMovesHere }
+    func pasteDoorIsFile() -> Bool {
+        doorIsFile
+    }
+
+    func pastePanelMovesHere() -> Bool {
+        panelMovesHere
+    }
 
     var panelIsKept = false
     func pastePanelIsKept() -> Bool {
@@ -186,7 +218,8 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(shift)
         let (rightAsLeft, _) = EngineCore.classify(
             CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue
-                | EngineCore.rightCommandBit), trigger: .leftCommand)
+                | EngineCore.rightCommandBit), trigger: .leftCommand,
+        )
         XCTAssertFalse(rightAsLeft, "the other command key stays the system's")
         let (meh, _) = EngineCore.classify(EngineCore.meh, trigger: .leftCommand)
         XCTAssertTrue(meh, "a hyper shim works under either trigger")

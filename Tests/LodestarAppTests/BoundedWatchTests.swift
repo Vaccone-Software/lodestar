@@ -1,6 +1,6 @@
+@testable import lodestar
 import Stoic
 import XCTest
-@testable import lodestar
 
 final class BoundedWatchTests: XCTestCase {
     func testTheAppsCopyIsWatchedForFourHundredMilliseconds() {

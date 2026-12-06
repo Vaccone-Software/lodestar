@@ -1,7 +1,7 @@
-import MLX
-@testable import LodestarMLX
-import XCTest
 @testable import lodestar
+@testable import LodestarMLX
+import MLX
+import XCTest
 
 final class EditorRandomStateTests: XCTestCase {
     private func inUse() -> Int {
@@ -14,7 +14,9 @@ final class EditorRandomStateTests: XCTestCase {
         try TimingLane.requireGPU()
         MLXLanguageModels.settleRandomState()
         let before = inUse()
-        for _ in 0..<5_000 { _ = MLXRandom.globalState.next() }
+        for _ in 0 ..< 5000 {
+            _ = MLXRandom.globalState.next()
+        }
         let grown = inUse() - before
         XCTAssertGreaterThan(grown, 5 * 1024 * 1024, "the chain is held while nothing evaluates it")
         MLXLanguageModels.settleRandomState()

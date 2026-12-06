@@ -1,7 +1,7 @@
 import AppKit
 import LodestarCore
 
-// Above .normal: activating an app raises all its windows over anything at the normal level.
+/// Above .normal: activating an app raises all its windows over anything at the normal level.
 final class FocusOutlineSurface {
     private let model: WindowModel
     private let layout: LayoutController
@@ -12,7 +12,9 @@ final class FocusOutlineSurface {
     private var shownFrame: CGRect?
     private var tokens: [any NSObjectProtocol] = []
 
-    var outlined: CGRect? { shownFrame }
+    var outlined: CGRect? {
+        shownFrame
+    }
 
     init(model: WindowModel, layout: LayoutController) {
         self.model = model
@@ -21,7 +23,8 @@ final class FocusOutlineSurface {
         for name in [NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didHideApplicationNotification,
                      NSWorkspace.didUnhideApplicationNotification,
-                     NSWorkspace.didActivateApplicationNotification] {
+                     NSWorkspace.didActivateApplicationNotification]
+        {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.refresh()
             })
@@ -33,14 +36,13 @@ final class FocusOutlineSurface {
               let display = layout.display(of: focused.id),
               let placed = layout.placedFrame(of: focused.id) else { return hide() }
         let members = layout.members(on: display)
-        guard members.count >= 2, FocusOutline.stands(focused.frame, at: placed) else { return hide() }
-        guard let frame = FocusOutline.frame(focused: focused, members: members,
-                                             placed: placed, stack: stack()) else { return hide() }
+        guard members.count >= 2, FocusOutline.stands(focused.frame, at: placed), let frame = FocusOutline.frame(focused: focused, members: members,
+                                                                                                                 placed: placed, stack: stack()) else { return hide() }
         show(frame)
     }
 
     private func show(_ frame: CGRect) {
-        let panel = self.panel ?? makeWindow()
+        let panel = panel ?? makeWindow()
         let cocoa = NSRect(x: frame.minX, y: Screens.primaryHeight - frame.maxY,
                            width: frame.width, height: frame.height).integral
         if shownFrame != frame || !panel.isVisible {
@@ -56,7 +58,9 @@ final class FocusOutlineSurface {
         }
         shape.strokeColor = Ceramic.resolved(BarTheme.accent, in: panel.contentView)
         shownFrame = frame
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
     }
 
     private func hide() {

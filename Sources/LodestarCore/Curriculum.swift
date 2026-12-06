@@ -47,20 +47,32 @@ public enum Curriculum {
 
     public static func next(now: Date, since: Date, verbsLastUsed: [String: Date],
                             records: [Lesson: Record], walkDone: Bool,
-                            settled: Set<Lesson> = [], lastCoachOffer: Date? = nil) -> Lesson? {
+                            settled: Set<Lesson> = [], lastCoachOffer: Date? = nil) -> Lesson?
+    {
         guard walkDone, since != .distantPast else { return nil }
-        let lastOffer = (records.values.compactMap(\.lastOfferedAt) + [lastCoachOffer].compactMap { $0 }).max()
-        if let lastOffer, now.timeIntervalSince(lastOffer) < Double(spacingDays) * 86_400 {
+        let lastOffer = (records.values.compactMap(\.lastOfferedAt) + [lastCoachOffer].compactMap(\.self)).max()
+        if let lastOffer, now.timeIntervalSince(lastOffer) < Double(spacingDays) * 86400 {
             return nil
         }
         for entry in order {
             let record = records[entry.lesson] ?? Record()
-            if record.completedAt != nil || settled.contains(entry.lesson) { continue }
-            if let verb = entry.verb, verbsLastUsed[verb] != nil { continue }
-            if record.offers >= maxOffers { continue }
-            if now.timeIntervalSince(since) < Double(entry.day) * 86_400 { continue }
+            if record.completedAt != nil || settled.contains(entry.lesson) {
+                continue
+            }
+            if let verb = entry.verb, verbsLastUsed[verb] != nil {
+                continue
+            }
+            if record.offers >= maxOffers {
+                continue
+            }
+            if now.timeIntervalSince(since) < Double(entry.day) * 86400 {
+                continue
+            }
             if let offered = record.lastOfferedAt,
-               now.timeIntervalSince(offered) < Double(retryDays) * 86_400 { continue }
+               now.timeIntervalSince(offered) < Double(retryDays) * 86400
+            {
+                continue
+            }
             return entry.lesson
         }
         return nil

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipTimeTests: XCTestCase {
     private let newYork = TimeZone(identifier: "America/New_York")!
@@ -35,7 +35,9 @@ final class ClipTimeTests: XCTestCase {
         XCTAssertEqual(ClipTime.parse("2026-09-25")?.kind, .day)
     }
 
-    private func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: " ") }
+    private func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{202F}", with: " ")
+    }
 
     func testTheNoteIsTheFeltTimeYourClockAndUTC() throws {
         let time = try XCTUnwrap(ClipTime.parse("1790342057"))
@@ -47,7 +49,7 @@ final class ClipTimeTests: XCTestCase {
 
     func testAFarMomentKeepsItsDate() throws {
         let time = try XCTUnwrap(ClipTime.parse("1790342057"))
-        let note = time.note(local: newYork, now: moment.addingTimeInterval(20 * 86_400), locale: english)
+        let note = time.note(local: newYork, now: moment.addingTimeInterval(20 * 86400), locale: english)
         XCTAssertEqual(note.voice, "2 weeks ago")
         XCTAssertTrue(note.local.contains("Sep 25"), "the voice no longer names the day: \(note.local)")
     }
@@ -67,7 +69,7 @@ final class ClipTimeTests: XCTestCase {
         XCTAssertEqual(utc.writtenOffset, 0)
         XCTAssertEqual(utc.note(local: newYork, now: moment, locale: english).zones, [], "the value already says UTC")
         let unix = try XCTUnwrap(ClipTime.parse("1790342057"))
-        XCTAssertEqual(unix.note(local: TimeZone(identifier: "UTC")!, now: moment, locale: english).zones, [],
+        XCTAssertEqual(try unix.note(local: XCTUnwrap(TimeZone(identifier: "UTC")), now: moment, locale: english).zones, [],
                        "your clock is UTC")
     }
 
@@ -84,7 +86,7 @@ final class ClipTimeTests: XCTestCase {
             ClipTime(date: moment.addingTimeInterval(seconds), kind: .unix(.seconds))
                 .felt(now: moment, zone: newYork, locale: english)
         }
-        let minute = 60.0, hour = 3600.0, day = 86_400.0
+        let minute = 60.0, hour = 3600.0, day = 86400.0
         XCTAssertEqual(felt(-30), "Just now")
         XCTAssertEqual(felt(30), "In a moment")
         XCTAssertEqual(felt(-minute), "A minute ago")
@@ -117,9 +119,9 @@ final class ClipTimeTests: XCTestCase {
         XCTAssertEqual(felt(7), "A week from today")
     }
 
-    func testTheCompactLineLeavesTheWeekdayOut() {
-        let time = ClipTime.parse("1000000000")!
-        let utc = TimeZone(identifier: "UTC")!
+    func testTheCompactLineLeavesTheWeekdayOut() throws {
+        let time = try XCTUnwrap(ClipTime.parse("1000000000"))
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let en = Locale(identifier: "en_US")
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let full = time.note(local: utc, now: now, locale: en).local

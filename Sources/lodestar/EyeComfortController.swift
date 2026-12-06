@@ -17,10 +17,16 @@ final class EyeComfortState: Sendable {
         var clay = Palette.clay
         var night = Palette.night
     }
+
     private let inForce = Mutex(InForce())
 
-    var enabled: Bool { inForce.withLock { $0.isEnabled } }
-    var level: Double { inForce.withLock { $0.current } }
+    var enabled: Bool {
+        inForce.withLock { $0.isEnabled }
+    }
+
+    var level: Double {
+        inForce.withLock { $0.current }
+    }
 
     @discardableResult
     func set(enabled: Bool, level: Double) -> Bool {
@@ -36,7 +42,9 @@ final class EyeComfortState: Sendable {
         }
     }
 
-    func steps(dark: Bool) -> Palette.Steps { inForce.withLock { dark ? $0.night : $0.clay } }
+    func steps(dark: Bool) -> Palette.Steps {
+        inForce.withLock { dark ? $0.night : $0.clay }
+    }
 
     func recededInks(dark: Bool) -> (ink: Readability.RGB, quietInk: Readability.RGB) {
         Receding.inks(of: steps(dark: dark))
@@ -66,7 +74,11 @@ final class EyeComfortController {
 
     func configure(enabled: Bool) {
         self.enabled = enabled
-        if enabled { startWatching() } else { stopWatching() }
+        if enabled {
+            startWatching()
+        } else {
+            stopWatching()
+        }
         reevaluate()
     }
 
@@ -77,7 +89,9 @@ final class EyeComfortController {
     }
 
     func refreshSurfaces() {
-        for window in NSApplication.shared.windows { SurfacePaint.again(window.contentView) }
+        for window in NSApplication.shared.windows {
+            SurfacePaint.again(window.contentView)
+        }
         NotificationCenter.default.post(name: .eyeComfortDidChange, object: nil)
     }
 
@@ -104,14 +118,18 @@ final class EyeComfortController {
         stopTimer?()
         stopTimer = nil
         watchingEvery = nil
-        for (center, token) in observers { center.removeObserver(token) }
+        for (center, token) in observers {
+            center.removeObserver(token)
+        }
         observers = []
     }
 
     private static var placeCache: (identifier: String, place: Coordinate)?
 
     static func estimatedPlace(for zone: TimeZone) -> Coordinate {
-        if let cached = placeCache, cached.identifier == zone.identifier { return cached.place }
+        if let cached = placeCache, cached.identifier == zone.identifier {
+            return cached.place
+        }
         let tables = ["/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"]
             .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }
         let now = Moment.now.date
@@ -134,6 +152,8 @@ enum SurfacePaint {
         guard let view else { return }
         view.viewDidChangeEffectiveAppearance()
         view.needsDisplay = true
-        for sub in view.subviews { again(sub) }
+        for sub in view.subviews {
+            again(sub)
+        }
     }
 }

@@ -1,9 +1,9 @@
+@testable import lodestar
+import LodestarCore
+@testable import LodestarEars
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarEars
-import LodestarCore
 
 final class SlowEar: SettlingEar, @unchecked Sendable {
     let name = "slow"
@@ -14,11 +14,26 @@ final class SlowEar: SettlingEar, @unchecked Sendable {
     private var opened = false
     private var _fails = false
     private var _whenLoading: (@Sendable () -> Void)?
-    init(loaded: Bool = false) { _loaded = loaded }
-    func whenLoading(_ body: @escaping @Sendable () -> Void) { lock.withLock { _whenLoading = body } }
-    var isLoaded: Bool { lock.withLock { _loaded } }
-    var unloads: Int { lock.withLock { _unloads } }
-    func failTheLoad() { lock.withLock { _fails = true } }
+    init(loaded: Bool = false) {
+        _loaded = loaded
+    }
+
+    func whenLoading(_ body: @escaping @Sendable () -> Void) {
+        lock.withLock { _whenLoading = body }
+    }
+
+    var isLoaded: Bool {
+        lock.withLock { _loaded }
+    }
+
+    var unloads: Int {
+        lock.withLock { _unloads }
+    }
+
+    func failTheLoad() {
+        lock.withLock { _fails = true }
+    }
+
     func finishLoading() {
         let waiter = lock.withLock { () -> CheckedContinuation<Void, Never>? in
             opened = true
@@ -27,20 +42,33 @@ final class SlowEar: SettlingEar, @unchecked Sendable {
         }
         waiter?.resume()
     }
+
     func load() async throws {
         lock.withLock { _whenLoading }?()
         await withCheckedContinuation { continuation in
             let through = lock.withLock { () -> Bool in
-                if !opened { waiting = continuation }
+                if !opened {
+                    waiting = continuation
+                }
                 return opened
             }
-            if through { continuation.resume() }
+            if through {
+                continuation.resume()
+            }
         }
-        if lock.withLock({ _fails }) { throw NSError(domain: "SlowEar", code: 1) }
+        if lock.withLock({ _fails }) {
+            throw NSError(domain: "SlowEar", code: 1)
+        }
         lock.withLock { _loaded = true }
     }
-    func unload() { lock.withLock { _loaded = false; _unloads += 1 } }
-    func transcribe(_ samples: [Float], context: [String]) async throws -> Heard { Heard("") }
+
+    func unload() {
+        lock.withLock { _loaded = false; _unloads += 1 }
+    }
+
+    func transcribe(_: [Float], context _: [String]) async throws -> Heard {
+        Heard("")
+    }
 }
 
 final class WordsEar: SettlingEar, @unchecked Sendable {
@@ -53,12 +81,28 @@ final class WordsEar: SettlingEar, @unchecked Sendable {
     init(_ name: String, hears words: String, loaded: Bool = true) {
         self.name = name; self.words = words; _loaded = loaded
     }
-    var isLoaded: Bool { lock.withLock { _loaded } }
-    var loads: Int { lock.withLock { _loads } }
-    var context: [String] { lock.withLock { _context } }
-    func load() async throws { lock.withLock { _loaded = true; _loads += 1 } }
-    func unload() { lock.withLock { _loaded = false } }
-    func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
+
+    var isLoaded: Bool {
+        lock.withLock { _loaded }
+    }
+
+    var loads: Int {
+        lock.withLock { _loads }
+    }
+
+    var context: [String] {
+        lock.withLock { _context }
+    }
+
+    func load() async throws {
+        lock.withLock { _loaded = true; _loads += 1 }
+    }
+
+    func unload() {
+        lock.withLock { _loaded = false }
+    }
+
+    func transcribe(_: [Float], context: [String]) async throws -> Heard {
         lock.withLock { _context = context }
         return Heard(words)
     }
@@ -67,25 +111,41 @@ final class WordsEar: SettlingEar, @unchecked Sendable {
 private final class Loads: @unchecked Sendable {
     private let lock = NSLock()
     private var _count = 0
-    var count: Int { lock.withLock { _count } }
-    func note() { lock.withLock { _count += 1 } }
+    var count: Int {
+        lock.withLock { _count }
+    }
+
+    func note() {
+        lock.withLock { _count += 1 }
+    }
 }
 
 private final class Door: @unchecked Sendable {
     private let lock = NSLock()
     private var opened: Bool
     private var waiting: [CheckedContinuation<Void, Never>] = []
-    init(opened: Bool = false) { self.opened = opened }
-    var held: Int { lock.withLock { waiting.count } }
+    init(opened: Bool = false) {
+        self.opened = opened
+    }
+
+    var held: Int {
+        lock.withLock { waiting.count }
+    }
+
     func wait() async {
         await withCheckedContinuation { continuation in
             let through = lock.withLock { () -> Bool in
-                if !opened { waiting.append(continuation) }
+                if !opened {
+                    waiting.append(continuation)
+                }
                 return opened
             }
-            if through { continuation.resume() }
+            if through {
+                continuation.resume()
+            }
         }
     }
+
     func open() {
         let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
             opened = true
@@ -101,25 +161,51 @@ private final class Ledger: @unchecked Sendable {
     private var _order: [Int] = []
     private var inside = 0
     private var _mostInside = 0
-    var order: [Int] { lock.withLock { _order } }
-    var mostInside: Int { lock.withLock { _mostInside } }
-    func enter() { lock.withLock { inside += 1; _mostInside = max(_mostInside, inside) } }
-    func leave(_ piece: Int) { lock.withLock { inside -= 1; _order.append(piece) } }
+    var order: [Int] {
+        lock.withLock { _order }
+    }
+
+    var mostInside: Int {
+        lock.withLock { _mostInside }
+    }
+
+    func enter() {
+        lock.withLock { inside += 1; _mostInside = max(_mostInside, inside) }
+    }
+
+    func leave(_ piece: Int) {
+        lock.withLock { inside -= 1; _order.append(piece) }
+    }
 }
 
 private final class Weights: @unchecked Sendable {
     private final class Loaded: EditorBackend, @unchecked Sendable {
         private let ledger: Weights
-        init(_ ledger: Weights) { self.ledger = ledger }
+        init(_ ledger: Weights) {
+            self.ledger = ledger
+        }
+
         deinit { ledger.lock.withLock { ledger._alive -= 1 } }
-        func respond(to sentence: String, instructions: String) async throws -> String { sentence }
-        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String { text }
+        func respond(to sentence: String, instructions _: String) async throws -> String {
+            sentence
+        }
+
+        func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
+            text
+        }
     }
+
     private let lock = NSLock()
     private var _made = 0
     private var _alive = 0
-    var made: Int { lock.withLock { _made } }
-    var alive: Int { lock.withLock { _alive } }
+    var made: Int {
+        lock.withLock { _made }
+    }
+
+    var alive: Int {
+        lock.withLock { _alive }
+    }
+
     func make() -> any EditorBackend {
         lock.withLock { _made += 1; _alive += 1 }
         return Loaded(self)
@@ -127,8 +213,13 @@ private final class Weights: @unchecked Sendable {
 }
 
 private struct Quiet: EditorBackend {
-    func respond(to sentence: String, instructions: String) async throws -> String { sentence }
-    func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String { text }
+    func respond(to sentence: String, instructions _: String) async throws -> String {
+        sentence
+    }
+
+    func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
+        text
+    }
 }
 
 @MainActor final class EarHostTests: XCTestCase {
@@ -138,20 +229,34 @@ private struct Quiet: EditorBackend {
         private let lock = NSLock()
         private var now = Date(timeIntervalSince1970: 1_767_225_600)
         private let step: TimeInterval
-        init(step: TimeInterval = 0) { self.step = step }
-        func read() -> Date { lock.withLock { now += step; return now } }
-        func pass(_ seconds: TimeInterval) { lock.withLock { now += seconds } }
+        init(step: TimeInterval = 0) {
+            self.step = step
+        }
+
+        func read() -> Date {
+            lock.withLock { now += step; return now }
+        }
+
+        func pass(_ seconds: TimeInterval) {
+            lock.withLock { now += seconds }
+        }
     }
 
     private final class Level: @unchecked Sendable {
         private let lock = NSLock()
         private var level = MemoryLevel.normal
-        func read() -> MemoryLevel { lock.withLock { level } }
-        func set(_ new: MemoryLevel) { lock.withLock { level = new } }
+        func read() -> MemoryLevel {
+            lock.withLock { level }
+        }
+
+        func set(_ new: MemoryLevel) {
+            lock.withLock { level = new }
+        }
     }
 
     private func host(ear: SlowEar, loads: Loads, wall: Wall = Wall(step: 600),
-                      level: Level = Level()) -> (EarHost, DraftModel) {
+                      level: Level = Level()) -> (EarHost, DraftModel)
+    {
         let host = EarHost(clock: clock.erased)
         let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in loads.note(); return Quiet() }, clearCache: {},
                                holdClock: wall.read, memoryLevel: level.read)
@@ -162,20 +267,27 @@ private struct Quiet: EditorBackend {
 
     private func pump(until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(5)
-        while !condition(), Date() < deadline { Stage.pump() }
+        while !condition(), Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertTrue(condition(), "still waiting after 5 s")
     }
 
     private func eventually(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                            _ condition: () -> Bool) async {
+                            _ condition: () -> Bool) async
+    {
         let until = Date().addingTimeInterval(EditorRig.patience)
-        while !condition(), Date() < until { try? await Task.sleep(for: .milliseconds(2)) }
+        while !condition(), Date() < until {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
     private func pass(_ time: Duration) async {
         await clock.advance(by: time)
-        for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(1)) }
+        for _ in 0 ..< 10 {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     private func passHoldingMain(_ time: Duration) {
@@ -228,7 +340,7 @@ private struct Quiet: EditorBackend {
 
     func testAnOpenDraftLeavesNoTimerBehind() async {
         let (host, _) = host(ear: SlowEar(loaded: true), loads: Loads())
-        for _ in 0..<5 {
+        for _ in 0 ..< 5 {
             host.warm()
             host.rest()
         }
@@ -243,7 +355,7 @@ private struct Quiet: EditorBackend {
         let (host, model) = host(ear: ear, loads: Loads())
         host.warm()
         await settleLoaded(model)
-        for draft in 1...30 {
+        for draft in 1 ... 30 {
             host.rest()
             await eventually("both count") { clock.sleeperCount == 2 }
             passHoldingMain(.seconds(30 * 60))
@@ -343,7 +455,9 @@ private struct Quiet: EditorBackend {
         ear.finishLoading()
         pump(until: { ear.unloads == 1 })
         XCTAssertFalse(ear.isLoaded)
-        for _ in 0..<50 { Stage.pump() }
+        for _ in 0 ..< 50 {
+            Stage.pump()
+        }
         XCTAssertEqual(loads.count, 0, "no draft wants the language model")
     }
 
@@ -529,7 +643,9 @@ private struct Quiet: EditorBackend {
         host.loaded = { announced += 1 }
         host.warm()
         host.warm()
-        for _ in 0..<50 { Stage.pump() }
+        for _ in 0 ..< 50 {
+            Stage.pump()
+        }
         XCTAssertEqual(loads.count, 0, "the 1.7B ear has the disk to itself")
         ear.finishLoading()
         pump(until: { loads.count == 1 })
@@ -606,7 +722,7 @@ private struct Quiet: EditorBackend {
     func testTheNextDraftsLoadFollowsTheReleaseBeforeIt() async {
         let weights = Weights()
         let host = doored(Door(opened: true), weights: weights)
-        for draft in 1...50 {
+        for draft in 1 ... 50 {
             host.warm()
             await host.settled()
             host.rest()
@@ -639,7 +755,7 @@ private struct Quiet: EditorBackend {
     func testALanesPiecesRunOneAtATimeInTheOrderAsked() async {
         let lane = ResidencyLane()
         let ran = Ledger()
-        for piece in 0..<200 {
+        for piece in 0 ..< 200 {
             lane.run(priority: piece.isMultiple(of: 2) ? .utility : .high) {
                 ran.enter()
                 await Task.yield()
@@ -647,7 +763,7 @@ private struct Quiet: EditorBackend {
             }
         }
         await lane.settled()
-        XCTAssertEqual(ran.order, Array(0..<200))
+        XCTAssertEqual(ran.order, Array(0 ..< 200))
         XCTAssertEqual(ran.mostInside, 1)
     }
 
@@ -685,8 +801,10 @@ private struct Quiet: EditorBackend {
     private func heard(_ host: EarHost, context: [String] = []) async -> (text: String, ear: String)? {
         var answer: (text: String, ear: String)?
         var finished = false
-        host.hear([Float](repeating: 0, count: 16_000), context: context) { result in
-            if case .success(let heard) = result { answer = (heard.heard.text, heard.ear) }
+        host.hear([Float](repeating: 0, count: 16000), context: context) { result in
+            if case let .success(heard) = result {
+                answer = (heard.heard.text, heard.ear)
+            }
             finished = true
         }
         await eventually("heard") { finished }
@@ -754,7 +872,7 @@ private struct Quiet: EditorBackend {
         let host = EarHost(clock: clock.erased)
         host.install(ear: ear, tier: .small)
         var heard: [String] = []
-        for _ in 0..<2 {
+        for _ in 0 ..< 2 {
             host.hear([0], context: []) { result in heard.append((try? result.get().heard.text) ?? "failed") }
         }
         await eventually("both are heard") { heard.count == 2 }
@@ -770,7 +888,9 @@ private struct Quiet: EditorBackend {
         host.install(ear: ear, tier: .small)
         var failure: NSError?
         host.hear([0], context: []) { result in
-            if case .failure(let error) = result { failure = error as NSError }
+            if case let .failure(error) = result {
+                failure = error as NSError
+            }
         }
         await eventually("it says so") { failure != nil }
         XCTAssertEqual(failure?.domain, "SlowEar")
@@ -784,7 +904,9 @@ private struct Quiet: EditorBackend {
         host.install(ear: nil, tier: .apple)
         var problem: String?
         host.hear([0], context: []) { result in
-            if case .failure(let error) = result { problem = "\(error)" }
+            if case let .failure(error) = result {
+                problem = "\(error)"
+            }
         }
         XCTAssertEqual(problem, "dictation has no ear on this Mac yet (Settings › Dictation)")
     }

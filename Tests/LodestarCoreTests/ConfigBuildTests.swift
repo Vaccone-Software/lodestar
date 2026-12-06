@@ -1,7 +1,7 @@
 import CoreGraphics
+@testable import LodestarCore
 import StoicJSON
 import XCTest
-@testable import LodestarCore
 
 final class ConfigBuildTests: XCTestCase {
     private func build(_ json: String) throws -> (Config, [String]) {
@@ -186,7 +186,7 @@ final class ConfigBuildTests: XCTestCase {
 
     func testAConfigNamingLodestarAsTheBrowserIsDroppedAndReported() throws {
         let (config, problems) = try build(
-            #"{"web": {"clicks": {"enabled": true, "browser": "\#(Lodestar.bundleID)"}}}"#
+            #"{"web": {"clicks": {"enabled": true, "browser": "\#(Lodestar.bundleID)"}}}"#,
         )
         XCTAssertEqual(config.webDefault, .unset)
         XCTAssertTrue(config.webHandleClicks, "the switch is untouched; only the target is refused")
@@ -195,7 +195,7 @@ final class ConfigBuildTests: XCTestCase {
 
     func testTheSelfReferenceIsReportedEvenWithClicksOff() throws {
         let (config, problems) = try build(
-            #"{"web": {"default": "\#(Lodestar.bundleID)"}}"#
+            #"{"web": {"default": "\#(Lodestar.bundleID)"}}"#,
         )
         XCTAssertEqual(config.webDefault, .unset)
         XCTAssertTrue(problems.contains { $0.contains("names Lodestar itself") }, "\(problems)")
@@ -210,7 +210,7 @@ final class ConfigBuildTests: XCTestCase {
 
     func testARealBrowserSurvivesUntouched() throws {
         let (config, problems) = try build(
-            #"{"web": {"clicks": {"enabled": true}, "default": "com.brave.Browser"}}"#
+            #"{"web": {"clicks": {"enabled": true}, "default": "com.brave.Browser"}}"#,
         )
         XCTAssertEqual(config.webDefault.bundleID, "com.brave.Browser")
         XCTAssertEqual(problems, [])
@@ -226,9 +226,9 @@ final class ConfigBuildTests: XCTestCase {
 
     func testTheReversedWheelsTableReadsMiceAndApps() throws {
         let (config, problems) = try build("""
-            {"mice": {"reversed-wheels": {"9639:64160:ab12cd34": "ProtoArc EM11 NL",
-                                          "app:com.logi.cp-dev-mgr": "Logi Options+"}}}
-            """)
+        {"mice": {"reversed-wheels": {"9639:64160:ab12cd34": "ProtoArc EM11 NL",
+                                      "app:com.logi.cp-dev-mgr": "Logi Options+"}}}
+        """)
         XCTAssertEqual(problems, [])
         XCTAssertEqual(config.reversedWheels, ["9639:64160:ab12cd34": "ProtoArc EM11 NL",
                                                "app:com.logi.cp-dev-mgr": "Logi Options+"])
@@ -266,7 +266,8 @@ final class ConfigBuildTests: XCTestCase {
 
     func testAFileThatTurnedEyeComfortOffLoadsClean() throws {
         for json in [#"{"appearance": {"eye-comfort": false}}"#,
-                     #"{"appearance": {"accent": "orange", "eye-comfort": false}, "scroll": {"speed": 2500}}"#] {
+                     #"{"appearance": {"accent": "orange", "eye-comfort": false}, "scroll": {"speed": 2500}}"#]
+        {
             let (_, problems) = try build(json)
             XCTAssertEqual(problems, [], json)
         }

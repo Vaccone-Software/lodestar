@@ -1,7 +1,7 @@
-import Testing
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import Testing
+import XCTest
 
 @MainActor
 final class FeedbackWindowTests: XCTestCase {

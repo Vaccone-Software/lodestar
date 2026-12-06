@@ -4,19 +4,26 @@ public enum WebRouting {
     public static func isDomainLike(_ input: String) -> Bool {
         let trimmed = input.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !trimmed.contains(" ") else { return false }
-        if hasScheme(trimmed) { return true }
-        guard let host = trimmed.split(separator: "/").first else { return false }
-        if let port = host.split(separator: ":").dropFirst().first,
-           !port.isEmpty, port.allSatisfy(\.isNumber) {
+        if hasScheme(trimmed) {
             return true
         }
-        if isLocal(host: String(host)) { return true }
+        guard let host = trimmed.split(separator: "/").first else { return false }
+        if let port = host.split(separator: ":").dropFirst().first,
+           !port.isEmpty, port.allSatisfy(\.isNumber)
+        {
+            return true
+        }
+        if isLocal(host: String(host)) {
+            return true
+        }
         return host.contains(".") && !host.hasPrefix(".") && !host.hasSuffix(".")
     }
 
     public static func normalize(_ input: String) -> String {
         let trimmed = input.trimmingCharacters(in: .whitespaces)
-        if hasScheme(trimmed) { return trimmed }
+        if hasScheme(trimmed) {
+            return trimmed
+        }
         let host = bareHost(of: trimmed)
         let local = isLocal(host: host) || !host.contains(".")
         return (local ? "http://" : "https://") + trimmed
@@ -47,7 +54,9 @@ public enum WebRouting {
 
     static func isLocal(host: String) -> Bool {
         let bare = bareHost(of: host)
-        if ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"].contains(bare) { return true }
+        if ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"].contains(bare) {
+            return true
+        }
         for suffix in [".local", ".localhost", ".test"] where bare.hasSuffix(suffix) {
             return true
         }
@@ -60,7 +69,7 @@ public enum WebRouting {
               let first = Int(parts[0]), let second = Int(parts[1]) else { return false }
         switch first {
         case 10: return true
-        case 172: return (16...31).contains(second)
+        case 172: return (16 ... 31).contains(second)
         case 192: return second == 168
         default: return false
         }
@@ -76,7 +85,8 @@ public enum WebRouting {
         for pattern in routes.keys {
             guard lowered.contains(pattern.lowercased()) else { continue }
             if let current = best,
-               pattern.count < current.count || (pattern.count == current.count && pattern >= current) {
+               pattern.count < current.count || (pattern.count == current.count && pattern >= current)
+            {
                 continue
             }
             best = pattern

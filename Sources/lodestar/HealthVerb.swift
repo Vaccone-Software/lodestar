@@ -45,7 +45,11 @@ private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Ne
             guard index + 1 < flags.count, HealthQuery.Days.isDay(flags[index + 1], calendar: .current) else {
                 fail("✕ \(flag) takes a day: YYYY-MM-DD", 64)
             }
-            if flag == "--since" { days.since = flags[index + 1] } else { days.until = flags[index + 1] }
+            if flag == "--since" {
+                days.since = flags[index + 1]
+            } else {
+                days.until = flags[index + 1]
+            }
             index += 2
         case "--include-presses":
             includePresses = true
@@ -68,7 +72,7 @@ private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Ne
     let calendar = Calendar.device
     let ring = vault.ring(.health)
     let record = HealthRecord.read(in: Paths.data, ring: ring)
-    if case .paused(let why) = ring.availability {
+    if case let .paused(why) = ring.availability {
         fail("✕ the health record is sealed and its key is unavailable (\(why.words)); nothing was read", 69)
     }
     let timeline = HealthMeasurement.Timeline(events: record.events)
@@ -88,7 +92,9 @@ private func runHealthQuery(_ grain: HealthQuery.Grain, _ flags: [String]) -> Ne
     case .press:
         for day in HealthRecord.pressDays(in: Paths.data) where days.contains(day: day) {
             let read = HealthRecord.presses(day: day, in: Paths.data, ring: ring)
-            if let problem = read.problem { problems.append(problem) }
+            if let problem = read.problem {
+                problems.append(problem)
+            }
             HealthQuery.presses(read.presses, day: day, timeline: timeline).forEach(emit)
         }
     case .bout:
@@ -116,10 +122,14 @@ private func runHealthExport(_ rest: [String]) -> Never {
     let logbook = rest.contains("--logbook")
     do {
         let report = try RecordExport.export(logbook: logbook, from: Paths.data, to: destination, vault: vault)
-        for file in report.written { print("wrote \(file.path) (\(file.bytes) bytes)") }
+        for file in report.written {
+            print("wrote \(file.path) (\(file.bytes) bytes)")
+        }
         let total = report.written.reduce(0) { $0 + $1.bytes }
         print("\(report.written.count) files, \(total) bytes, in \(destination.path) — plaintext: keep it where you keep the record's trust, and delete it when you are done")
-        for problem in report.problems { print("✕ \(problem)") }
+        for problem in report.problems {
+            print("✕ \(problem)")
+        }
         exit(report.ok ? 0 : 1)
     } catch {
         print("✕ \(error)")

@@ -39,7 +39,8 @@ final class DailyCountController {
     private var wakeObserver: NSObjectProtocol?
 
     init(eligible: Bool = DailyCount.thisProcessIsEligible(), clock: Clock = .live,
-         client: HTTPClient = DailyCount.client(), random: RandomSource = .system) {
+         client: HTTPClient = DailyCount.client(), random: RandomSource = .system)
+    {
         self.eligible = eligible
         self.clock = clock
         self.client = client
@@ -47,13 +48,15 @@ final class DailyCountController {
     }
 
     deinit {
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
     }
 
     func start() {
         guard eligible, wakeObserver == nil else { return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main,
         ) { [weak self] _ in
             self?.resume()
         }
@@ -68,7 +71,9 @@ final class DailyCountController {
     func used(byHand: Bool? = nil) {
         guard eligible, enabled else { return }
         let now = clock.now()
-        if let handledUntil, now < handledUntil { return }
+        if let handledUntil, now < handledUntil {
+            return
+        }
         let human = byHand ?? (now.timeIntervalSince(lastHumanKeyAt()) <= DailyCount.handWindow)
         guard human, stateKnown() else { return }
         var record = read()
@@ -76,11 +81,11 @@ final class DailyCountController {
             record.installedAt = DailyCount.installedAt(evidence: evidence(), now: now)
             write(record)
         }
-        let delay = Double.random(in: 0...DailyCount.maximumDelay, using: &generator)
+        let delay = Double.random(in: 0 ... DailyCount.maximumDelay, using: &generator)
         switch DailyCount.use(record, now: now, enabled: enabled, delay: delay) {
         case .nothing:
             handledUntil = Self.nextUTCMidnight(after: now)
-        case .schedule(let pending):
+        case let .schedule(pending):
             record.pending = pending
             write(record)
             handledUntil = Self.nextUTCMidnight(after: now)
@@ -140,7 +145,7 @@ final class DailyCountController {
         inFlight = Task { @MainActor [weak self] in
             let outcome: DailyCount.Outcome
             do {
-                outcome = DailyCount.classify(try await client.send(payload.httpRequest))
+                outcome = try await DailyCount.classify(client.send(payload.httpRequest))
             } catch {
                 outcome = DailyCount.classify(error)
             }
@@ -156,8 +161,12 @@ final class DailyCountController {
         switch outcome {
         case .counted, .refused:
             retries = nil
-            if outcome == .counted { record.lastSentDay = max(record.lastSentDay ?? "", day) }
-            if record.pending?.day == day { record.pending = nil }
+            if outcome == .counted {
+                record.lastSentDay = max(record.lastSentDay ?? "", day)
+            }
+            if record.pending?.day == day {
+                record.pending = nil
+            }
             write(record)
         case .later:
             var walk = retries ?? DailyCount.retrySchedule.makeStepper(random: random.generator())
@@ -174,6 +183,6 @@ final class DailyCountController {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let start = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: start) ?? date.addingTimeInterval(86_400)
+        return calendar.date(byAdding: .day, value: 1, to: start) ?? date.addingTimeInterval(86400)
     }
 }

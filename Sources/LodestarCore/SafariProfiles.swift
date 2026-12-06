@@ -22,7 +22,7 @@ public enum SafariProfiles {
     public static func menuProfile(fromIdentifier identifier: String) -> MenuProfile? {
         let marker = "Window?isDefaultProfile="
         guard identifier.hasPrefix("New"), let range = identifier.range(of: marker) else { return nil }
-        let raw = String(identifier[identifier.index(identifier.startIndex, offsetBy: 3)..<range.lowerBound])
+        let raw = String(identifier[identifier.index(identifier.startIndex, offsetBy: 3) ..< range.lowerBound])
         let name = raw.removingPercentEncoding ?? raw
         guard !name.isEmpty else { return nil }
         let flag = identifier[range.upperBound...].prefix { $0 != "&" }

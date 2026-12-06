@@ -8,13 +8,16 @@ public enum HealthRecord {
     }
 
     public static func read(in data: URL, ring: Vault.Ring,
-                            fileSystem: any FileSystem = PosixFileSystem()) -> Contents {
+                            fileSystem: any FileSystem = PosixFileSystem()) -> Contents
+    {
         var out = Contents()
         var logged: [Data] = []
         for stem in RecordFiles.lineStems(base: ObservationStore.healthLogBase, in: data, fileSystem: fileSystem) {
             let contents = LineStore.read(plaintext: data.appendingPathComponent(stem + ".jsonl"), ring: ring,
                                           fileSystem: fileSystem)
-            if !contents.whole { out.problems.append(problem(stem, unavailable: contents.unavailable, failures: contents.failures)) }
+            if !contents.whole {
+                out.problems.append(problem(stem, unavailable: contents.unavailable, failures: contents.failures))
+            }
             logged += LineStore.lines(contents.bytes)
         }
         let inLog = Set(logged)
@@ -24,10 +27,10 @@ public enum HealthRecord {
                                          ring: ring, fileSystem: fileSystem)
             var packed: [UInt8]?
             switch sealed.read() {
-            case .value(let bytes, _): packed = bytes
+            case let .value(bytes, _): packed = bytes
             case .absent: packed = try? fileSystem.readAll(data.appendingPathComponent(name).path)
             case .unavailable: out.problems.append("\(name): the key is unavailable")
-            case .unreadable(let why): out.problems.append("\(name): did not open (\(why))")
+            case let .unreadable(why): out.problems.append("\(name): did not open (\(why))")
             }
             guard let packed else { continue }
             guard let lines = try? (Data(packed) as NSData).decompressed(using: .zlib) as Data else {
@@ -45,7 +48,8 @@ public enum HealthRecord {
 
     public static func presses(day: String, in data: URL, ring: Vault.Ring,
                                fileSystem: any FileSystem = PosixFileSystem())
-        -> (presses: [(press: KeyPress, keyboard: String?)], problem: String?) {
+        -> (presses: [(press: KeyPress, keyboard: String?)], problem: String?)
+    {
         let directory = data.appendingPathComponent(KeyStore.subdirectory, isDirectory: true)
         let read = KeyStore.read(day: day, in: directory, ring: ring, fileSystem: fileSystem)
         let rows = read.segments.flatMap { segment in

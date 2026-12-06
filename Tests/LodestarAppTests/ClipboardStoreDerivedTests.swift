@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreDerivedTests: XCTestCase {
     private var directory: URL!
@@ -37,7 +37,9 @@ final class ClipboardStoreDerivedTests: XCTestCase {
         copy("one")
         copy("two", app: "Notes")
         let derived = store.derivations
-        for _ in 0..<5 { _ = store.recents; _ = store.pins; _ = store.sourceCounts }
+        for _ in 0 ..< 5 {
+            _ = store.recents; _ = store.pins; _ = store.sourceCounts
+        }
         XCTAssertEqual(store.derivations, derived + 1, "fifteen questions, one pass over the clips")
         copy("three")
         _ = store.recents

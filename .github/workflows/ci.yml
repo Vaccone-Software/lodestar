@@ -115,6 +115,14 @@ jobs:
       - name: Build
         run: swift build
 
+      # lint.sh checks the format first. Homebrew's is the latest
+      # SwiftFormat, and .swiftformat's --minversion refuses an older one.
+      - name: SwiftFormat
+        run: |
+          source scripts/retry.sh
+          RELEASE_TRIES=3 RELEASE_RETRY_DELAY=15 retry brew install swiftformat
+          swiftformat --version
+
       # Stoic's linter, built from the pinned Stoic in .build/stoic-lint
       # (cached with the build): a finding the baseline has not recorded
       # fails the run before the suite is waited for.

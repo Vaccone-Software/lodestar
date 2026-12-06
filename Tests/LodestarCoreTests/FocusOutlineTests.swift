@@ -1,12 +1,13 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class FocusOutlineTests: XCTestCase {
     private let left = CGRect(x: 0, y: 30, width: 800, height: 870)
     private let right = CGRect(x: 800, y: 30, width: 800, height: 870)
 
     private func window(_ id: CGWindowID, _ frame: CGRect, pid: pid_t = 1,
-                        minimized: Bool = false, alive: Bool = true) -> WindowModel.Window {
+                        minimized: Bool = false, alive: Bool = true) -> WindowModel.Window
+    {
         WindowModel.Window(id: id, element: AXUIElementCreateApplication(pid), pid: pid,
                            appName: "App\(id)", bundleID: "app.\(id)", title: "W\(id)",
                            frame: frame, isMinimized: minimized, isAlive: alive,
@@ -17,7 +18,9 @@ final class FocusOutlineTests: XCTestCase {
         CGWindowRecord(id: id, pid: pid, ownerName: "App\(id)", bounds: bounds, layer: layer)
     }
 
-    private var stack: [CGWindowRecord] { [record(10, left, pid: 1), record(20, right, pid: 2)] }
+    private var stack: [CGWindowRecord] {
+        [record(10, left, pid: 1), record(20, right, pid: 2)]
+    }
 
     func testAPlacedMemberOfALayoutOfTwoIsOutlined() {
         let frame = FocusOutline.frame(focused: window(10, left), members: [10, 20], placed: left, stack: stack)

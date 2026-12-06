@@ -1,14 +1,17 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class BrowsersTests: XCTestCase {
     func testTitleSuffixMatchesPerBrowser() {
         XCTAssertTrue(Browser.brave.windowMatches(
-            title: "Inbox - Brave - Personal", profile: "Personal"))
+            title: "Inbox - Brave - Personal", profile: "Personal",
+        ))
         XCTAssertTrue(Browser.chrome.windowMatches(
-            title: "Docs - Google Chrome - Work", profile: "Work"))
+            title: "Docs - Google Chrome - Work", profile: "Work",
+        ))
         XCTAssertTrue(Browser.edge.windowMatches(
-            title: "Portal - Microsoft Edge - School", profile: "School"))
+            title: "Portal - Microsoft Edge - School", profile: "School",
+        ))
     }
 
     func testBareWindowTitleMatches() {
@@ -18,22 +21,27 @@ final class BrowsersTests: XCTestCase {
 
     func testMatchingIsCaseInsensitive() {
         XCTAssertTrue(Browser.brave.windowMatches(
-            title: "inbox - brave - PERSONAL", profile: "personal"))
+            title: "inbox - brave - PERSONAL", profile: "personal",
+        ))
     }
 
     func testBrowsersDoNotMatchEachOthersTitles() {
         XCTAssertFalse(Browser.brave.windowMatches(
-            title: "Docs - Google Chrome - Work", profile: "Work"))
+            title: "Docs - Google Chrome - Work", profile: "Work",
+        ))
         XCTAssertFalse(Browser.chrome.windowMatches(
-            title: "Inbox - Brave - Work", profile: "Work"))
+            title: "Inbox - Brave - Work", profile: "Work",
+        ))
     }
 
     func testWrongProfileDoesNotMatch() {
         XCTAssertFalse(Browser.brave.windowMatches(
-            title: "Inbox - Brave - Personal", profile: "Work"))
+            title: "Inbox - Brave - Personal", profile: "Work",
+        ))
         XCTAssertFalse(Browser.brave.windowMatches(
-            title: "A title mentioning Brave - Personal somewhere", profile: "Personal"),
-            "the profile suffix must end the title")
+            title: "A title mentioning Brave - Personal somewhere", profile: "Personal",
+        ),
+        "the profile suffix must end the title")
     }
 
     private let localState = """
@@ -54,7 +62,8 @@ final class BrowsersTests: XCTestCase {
         XCTAssertEqual(Browser.profileDirectories(fromLocalState: Data("junk".utf8)), [:])
         XCTAssertEqual(Browser.profileDirectories(fromLocalState: Data("{}".utf8)), [:])
         XCTAssertEqual(Browser.profileDirectories(
-            fromLocalState: Data(#"{"profile": {}}"#.utf8)), [:])
+            fromLocalState: Data(#"{"profile": {}}"#.utf8),
+        ), [:])
     }
 
     func testConfigKeysAndLabelsAreDistinct() {
@@ -123,6 +132,8 @@ final class BrowsersTests: XCTestCase {
         XCTAssertEqual(ProfileListing.failure(errno: EPERM), .refused)
         XCTAssertEqual(ProfileListing.failure(errno: EACCES), .refused)
         XCTAssertEqual(ProfileListing.failure(errno: ENOENT), .notInstalled)
-        if case .unreadable = ProfileListing.failure(errno: EIO) {} else { XCTFail("EIO is unreadable") }
+        if case .unreadable = ProfileListing.failure(errno: EIO) {} else {
+            XCTFail("EIO is unreadable")
+        }
     }
 }

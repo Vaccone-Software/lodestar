@@ -6,7 +6,8 @@ enum BootUpkeep {
 
     static func schedule(after seconds: TimeInterval = settleSeconds,
                          isResident: @escaping () -> Bool,
-                         tend: @escaping () -> Void) {
+                         tend: @escaping () -> Void)
+    {
         onMain(after: .seconds(seconds)) {
             guard isResident() else { return }
             tend()

@@ -1,9 +1,10 @@
 import Foundation
 
-extension Draft {
-    public enum Standard {
+public extension Draft {
+    enum Standard {
         public static func move(_ key: String, shift: Bool, option: Bool, command: Bool,
-                                lines: Lines? = nil, in buffer: inout Buffer) -> Bool {
+                                lines: Lines? = nil, in buffer: inout Buffer) -> Bool
+        {
             guard shift || (command && (key == "up" || key == "down")) else { return false }
             let move: (inout Buffer) -> Void
             switch key {
@@ -13,7 +14,11 @@ extension Draft {
             case "down": move = command ? { $0.moveEnd() } : { $0.moveVisualDown(lines) }
             default: return false
             }
-            if shift { buffer.select(move) } else { move(&buffer) }
+            if shift {
+                buffer.select(move)
+            } else {
+                move(&buffer)
+            }
             return true
         }
     }

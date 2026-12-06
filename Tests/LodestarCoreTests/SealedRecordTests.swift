@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class SealedRecordTests: XCTestCase {
     private var directory: URL!
@@ -19,7 +19,9 @@ final class SealedRecordTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private var keys: URL { directory.appendingPathComponent("keys", isDirectory: true) }
+    private var keys: URL {
+        directory.appendingPathComponent("keys", isDirectory: true)
+    }
 
     private func press(_ seconds: Double) -> KeyPress {
         KeyPress(down: Date(timeIntervalSince1970: 1_700_000_000 + seconds), hold: 0.09, hand: .left, kind: .letter,
@@ -148,7 +150,7 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertFalse(LineStore.read(plaintext: june, ring: vault.ring(.logbook), fileSystem: fs).whole)
     }
 
-    func testAReaderSeesAWriterAppendingAndChangesNothing() throws {
+    func testAReaderSeesAWriterAppendingAndChangesNothing() {
         let custody = InMemoryKeyCustody()
         let writerVault = SealedFixture.vault(directory, custody: custody)
         let file = directory.appendingPathComponent("events.jsonl")
@@ -158,7 +160,7 @@ final class SealedRecordTests: XCTestCase {
         let readerRing = Vault(custody: custody, directory: directory).ring(.logbook)
         let done = Flag()
         DispatchQueue.global().async {
-            for i in 2...60 {
+            for i in 2 ... 60 {
                 log.append(self.event(Double(i)))
                 log.flush()
             }
@@ -202,7 +204,7 @@ final class SealedRecordTests: XCTestCase {
         store.flushSync()
         store.append(press(1), roster: ["a", "b"])
         store.flushSync()
-        store.append(press(86_400 * 2))
+        store.append(press(86400 * 2))
         store.flushSync()
         store.close()
         let health = SealedFixture.eventLog(directory.appendingPathComponent("health-events.jsonl"), ring: .health)
@@ -295,12 +297,13 @@ final class SealedRecordTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let rollups = observations.rollupFile
-        XCTAssertEqual(SealedValueFile(url: rollups, ring: vault.ring(.logbook)).write(Array(try encoder.encode(archiveOfMonths))), .written)
+        XCTAssertEqual(try SealedValueFile(url: rollups, ring: vault.ring(.logbook)).write(Array(encoder.encode(archiveOfMonths))), .written)
 
         observations.clearHealth()
 
         for name in ["keys", "pointer", "era.json", "blind.json", "install-id", ".health-split", "health-events.sj",
-                     "health-2026-06.jsonl.z.sealed", "health-unreadable-2026-01-01"] {
+                     "health-2026-06.jsonl.z.sealed", "health-unreadable-2026-01-01"]
+        {
             XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path), name)
         }
         XCTAssertNil(custody.contents(of: "lodestar.ring.health"), "the health key is destroyed")
@@ -325,10 +328,12 @@ final class SealedRecordTests: XCTestCase {
         let store = store(vault)
         store.append(press(0))
         store.flushSync()
-        store.append(press(86_400 * 2))
+        store.append(press(86400 * 2))
         store.flushSync()
         store.close()
-        func mode(_ url: URL) -> Int? { try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+        func mode(_ url: URL) -> Int? {
+            try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        }
         XCTAssertEqual(mode(keys), 0o700)
         for name in try FileManager.default.contentsOfDirectory(atPath: keys.path) {
             XCTAssertEqual(mode(keys.appendingPathComponent(name)), 0o600, name)
@@ -339,9 +344,11 @@ final class SealedRecordTests: XCTestCase {
     func testTheSizeAccountingCountsTheSealedFiles() throws {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         let store = store(vault)
-        for i in 0..<50 { store.append(press(Double(i))) }
+        for i in 0 ..< 50 {
+            store.append(press(Double(i)))
+        }
         store.flushSync()
-        store.append(press(86_400 * 2))
+        store.append(press(86400 * 2))
         store.flushSync()
         store.close()
         let log = SealedFixture.eventLog(directory.appendingPathComponent("health-events.jsonl"), ring: .health)
@@ -349,16 +356,16 @@ final class SealedRecordTests: XCTestCase {
         log.flush()
         var expected: Int64 = 0
         for name in try FileManager.default.contentsOfDirectory(atPath: keys.path) {
-            expected += Int64(try Data(contentsOf: keys.appendingPathComponent(name)).count)
+            try expected += Int64(Data(contentsOf: keys.appendingPathComponent(name)).count)
         }
-        expected += Int64(try Data(contentsOf: directory.appendingPathComponent("health-events.sj")).count)
+        try expected += Int64(Data(contentsOf: directory.appendingPathComponent("health-events.sj")).count)
         XCTAssertEqual(Retention.healthUsage(in: directory).bytes, expected)
         let ring = SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl"))
         ring.append(event(2))
         ring.flush()
         XCTAssertGreaterThan(Retention.behavioralUsage(in: directory).bytes, 0)
         XCTAssertEqual(Retention.behavioralUsage(in: directory).bytes,
-                       Int64(try Data(contentsOf: directory.appendingPathComponent("events.sj")).count))
+                       try Int64(Data(contentsOf: directory.appendingPathComponent("events.sj")).count))
     }
 
     func testTheStatusSaysWhatIsSealedAndWhatIsMigrating() throws {
@@ -368,7 +375,8 @@ final class SealedRecordTests: XCTestCase {
         store.flushSync()
         store.close()
         try Data(DayFile.encode(store.header(for: "2023-11-01", roster: []))).write(
-            to: DayFile.url(prefix: "keys", day: "2023-11-01", in: keys))
+            to: DayFile.url(prefix: "keys", day: "2023-11-01", in: keys),
+        )
         let report = RecordStatus.health(vault: vault, directory: directory)
         XCTAssertEqual(report.key, .ready)
         XCTAssertEqual(report.days, 1)
@@ -381,6 +389,11 @@ final class SealedRecordTests: XCTestCase {
 private final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
-    func raise() { lock.lock(); value = true; lock.unlock() }
-    var raised: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func raise() {
+        lock.lock(); value = true; lock.unlock()
+    }
+
+    var raised: Bool {
+        lock.lock(); defer { lock.unlock() }; return value
+    }
 }

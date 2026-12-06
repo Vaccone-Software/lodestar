@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class ImageDoorTests: XCTestCase {
     func testASmallImageStandsAtOnePointPerPixel() {

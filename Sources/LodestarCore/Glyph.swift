@@ -16,9 +16,13 @@ public enum Glyph: String, CaseIterable, Sendable {
         public let cut: Bool
     }
 
-    public var planes: [Plane] { Self.carved[self] ?? [] }
+    public var planes: [Plane] {
+        Self.carved[self] ?? []
+    }
 
-    public var hasAccent: Bool { planes.contains { $0.accent && !$0.cut } }
+    public var hasAccent: Bool {
+        planes.contains { $0.accent && !$0.cut }
+    }
 
     public static let margin: CGFloat = 4
 
@@ -39,15 +43,26 @@ private struct Detail {
     var accent = false
 }
 
-private func slab(_ face: CGPath, accent: Bool = false, _ marks: [Detail] = []) -> Slab { Slab(face: face, accent: accent, marks: marks) }
-private func raised(_ face: CGPath, accent: Bool = false, _ marks: [Detail] = []) -> Slab { Slab(face: face, accent: accent, marks: marks, lift: 0.4) }
-private func loose(_ marks: [Detail]) -> Slab { Slab(face: CGMutablePath(), marks: marks) }
-private func mark(_ path: CGPath, accent: Bool = false) -> Detail { Detail(path: path, accent: accent) }
+private func slab(_ face: CGPath, accent: Bool = false, _ marks: [Detail] = []) -> Slab {
+    Slab(face: face, accent: accent, marks: marks)
+}
+
+private func raised(_ face: CGPath, accent: Bool = false, _ marks: [Detail] = []) -> Slab {
+    Slab(face: face, accent: accent, marks: marks, lift: 0.4)
+}
+
+private func loose(_ marks: [Detail]) -> Slab {
+    Slab(face: CGMutablePath(), marks: marks)
+}
+
+private func mark(_ path: CGPath, accent: Bool = false) -> Detail {
+    Detail(path: path, accent: accent)
+}
 
 private let body: CGFloat = 8.4, part: CGFloat = 3.2
 
-extension Glyph {
-    fileprivate var slabs: [Slab] {
+private extension Glyph {
+    var slabs: [Slab] {
         switch self {
         case .open:
             return [slab(star(P(50, 48), 44, 12))]
@@ -143,28 +158,40 @@ extension Glyph {
     }
 }
 
-private var pointer: CGPath { roundedPoly([P(40, 10), P(40, 62), P(52, 50), P(62, 70), P(70, 66), P(60, 46), P(76, 46)], [0, part, 1, part, part, 1, part]) }
+private var pointer: CGPath {
+    roundedPoly([P(40, 10), P(40, 62), P(52, 50), P(62, 70), P(70, 66), P(60, 46), P(76, 46)], [0, part, 1, part, part, 1, part])
+}
+
 private func globe(_ c: CGPoint, _ r: CGFloat) -> CGPath {
     let w: CGFloat = 9
     let meridian = CGPath(ellipseIn: CGRect(x: c.x - r * 0.42, y: c.y - r + w / 2, width: r * 0.84, height: r * 2 - w), transform: nil)
         .copy(strokingWithWidth: w, lineCap: .round, lineJoin: .round, miterLimit: 1)
     return union([ring(c, r, w), meridian, stroke([P(c.x - r + 2, c.y), P(c.x + r - 2, c.y)], w, cap: .butt)])
 }
+
 private var chain: CGPath {
     let a = chainLink(P(26, 74)), b = chainLink(P(52, 48))
     let upperLeft = poly([P(-20, -20), P(120, -20), P(-20, 120)]), lowerRight = poly([P(120, -20), P(120, 120), P(-20, 120)])
     return union([cut(a, [grow(b, 2.5).intersection(upperLeft, using: .winding)]),
                   cut(b, [grow(a, 2.5).intersection(lowerRight, using: .winding)])])
 }
+
 private func chainLink(_ c: CGPoint) -> CGPath {
     turn(rect(c.x - 24, c.y - 14, 48, 28, 14), c, -45).copy(strokingWithWidth: 8, lineCap: .round, lineJoin: .round, miterLimit: 1)
 }
+
 private var pushpin: CGPath {
     turn(union([rect(30, 4, 40, 13, 6.5), roundedPoly([P(39, 16), P(61, 16), P(60, 44), P(40, 44)], [2, 2, 2, 2]), rect(22, 42, 56, 12, 6),
                 roundedPoly([P(45, 52), P(55, 52), P(50, 98)], [1, 1, 0])]), P(50, 50), 35)
 }
-private var personHead: CGPath { circle(P(44, 30), 18) }
-private var personBody: CGPath { roundedPoly([P(14, 92), P(16, 64), P(34, 54), P(58, 54), P(76, 64), P(78, 92)], [4, 14, 10, 10, 14, 4]) }
+
+private var personHead: CGPath {
+    circle(P(44, 30), 18)
+}
+
+private var personBody: CGPath {
+    roundedPoly([P(14, 92), P(16, 64), P(34, 54), P(58, 54), P(76, 64), P(78, 92)], [4, 14, 10, 10, 14, 4])
+}
 
 private enum Carving {
     static let depth = CGPoint(x: 1.8, y: 6)
@@ -181,16 +208,20 @@ private enum Carving {
         for (k, s) in slabs.enumerated() {
             let face = s.face.normalized(using: .winding)
             guard !face.isEmpty else {
-                for m in s.marks { add(m.path, accent: m.accent) }
+                for m in s.marks {
+                    add(m.path, accent: m.accent)
+                }
                 continue
             }
             let d = CGPoint(x: depth.x * s.lift, y: depth.y * s.lift)
             let body = sweep(face, d), side = body.subtracting(face, using: .winding)
-            if k > 0 { add(grow(body, clearance), cut: true, holes: false) }
+            if k > 0 {
+                add(grow(body, clearance), cut: true, holes: false)
+            }
             add(side, value: sideValue, accent: s.accent, holes: false)
             add(face, accent: s.accent)
             for m in s.marks {
-                if m.accent && !s.accent {
+                if m.accent, !s.accent {
                     add(grow(m.path, clearance), cut: true, holes: false)
                     add(m.path, accent: true)
                 } else {
@@ -212,7 +243,7 @@ private enum Carving {
     }
 
     static func sweep(_ face: CGPath, _ d: CGPoint) -> CGPath {
-        union((0...10).map { k -> CGPath in
+        union((0 ... 10).map { k -> CGPath in
             var t = CGAffineTransform(translationX: d.x * CGFloat(k) / 10, y: d.y * CGFloat(k) / 10)
             return face.copy(using: &t)!
         })
@@ -226,21 +257,25 @@ private enum Carving {
 
     static func polygons(_ path: CGPath) -> [[CGPoint]] {
         var out: [[CGPoint]] = [], current: [CGPoint] = [], last = CGPoint.zero
-        func close() { if current.count > 2 { out.append(current) }; current = [] }
+        func close() {
+            if current.count > 2 {
+                out.append(current)
+            }; current = []
+        }
         path.applyWithBlock { element in
             let p = element.pointee.points
             switch element.pointee.type {
             case .moveToPoint: close(); current = [p[0]]; last = p[0]
             case .addLineToPoint: current.append(p[0]); last = p[0]
             case .addQuadCurveToPoint:
-                for i in 1...6 {
+                for i in 1 ... 6 {
                     let t = CGFloat(i) / 6, u = 1 - t
                     current.append(CGPoint(x: u * u * last.x + 2 * u * t * p[0].x + t * t * p[1].x,
                                            y: u * u * last.y + 2 * u * t * p[0].y + t * t * p[1].y))
                 }
                 last = p[1]
             case .addCurveToPoint:
-                for i in 1...8 {
+                for i in 1 ... 8 {
                     let t = CGFloat(i) / 8, u = 1 - t
                     let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t
                     current.append(CGPoint(x: a * last.x + b * p[0].x + c * p[1].x + e * p[2].x,
@@ -259,7 +294,9 @@ private enum Carving {
         var result = false, j = loop.count - 1
         for i in loop.indices {
             let a = loop[i], b = loop[j]
-            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { result.toggle() }
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                result.toggle()
+            }
             j = i
         }
         return result
@@ -273,20 +310,25 @@ public struct Engraving: Sendable {
         public let paint: Paint
         public var path: CGPath {
             let path = CGMutablePath()
-            for outline in outlines { path.addLines(between: outline); path.closeSubpath() }
+            for outline in outlines {
+                path.addLines(between: outline); path.closeSubpath()
+            }
             return path
         }
     }
+
     public let layers: [Layer]
     public let hatched: Bool
 }
 
-extension Glyph {
-    public static let hatchedFrom: CGFloat = 40
+public extension Glyph {
+    static let hatchedFrom: CGFloat = 40
 
-    public func engraving(side: CGFloat, night: Bool) -> Engraving {
+    func engraving(side: CGFloat, night: Bool) -> Engraving {
         let key = "\(rawValue) \(Int(side.rounded())) \(night)"
-        if let made = Self.engravings.withLock({ $0[key] }) { return made }
+        if let made = Self.engravings.withLock({ $0[key] }) {
+            return made
+        }
         let made = Engraver.engrave(slabs, side: side, night: night)
         Self.engravings.withLock { $0[key] = made }
         return made
@@ -303,18 +345,26 @@ private enum Engraver {
         let k = (100 + Glyph.margin * 2) / max(side, 1)
         let hatched = side >= Glyph.hatchedFrom
         var out: [(path: CGPath, paint: Engraving.Paint)] = []
-        func add(_ path: CGPath, _ paint: Engraving.Paint) { if !path.isEmpty { out.append((path, paint)) } }
+        func add(_ path: CGPath, _ paint: Engraving.Paint) {
+            if !path.isEmpty {
+                out.append((path, paint))
+            }
+        }
         var bodies: [CGPath] = []
         for (n, s) in slabs.enumerated() {
             let d = CGPoint(x: depth.x * s.lift, y: depth.y * s.lift)
             let face = s.face.normalized(using: .winding)
             guard !face.isEmpty else {
-                for m in s.marks { add(m.path, m.accent ? .accent : .ink) }
+                for m in s.marks {
+                    add(m.path, m.accent ? .accent : .ink)
+                }
                 continue
             }
             let body = sweep(face, d), sideShape = body.subtracting(face, using: .winding)
             bodies.append(body)
-            if n > 0 { add(grow(body, max(s.lift < 1 ? 1.2 : 1.7, 0.9 * k)), .clear) }
+            if n > 0 {
+                add(grow(body, max(s.lift < 1 ? 1.2 : 1.7, 0.9 * k)), .clear)
+            }
             add(sideShape, s.accent ? .accentSide : .side)
             add(face, s.accent ? .accentFace : .face)
             var lines: [CGPath] = [body.copy(strokingWithWidth: max(1.35, 1.0 * k), lineCap: .round, lineJoin: .round, miterLimit: 1),
@@ -347,7 +397,7 @@ private enum Engraver {
     }
 
     static func sweep(_ face: CGPath, _ d: CGPoint) -> CGPath {
-        union((0...10).map { n -> CGPath in
+        union((0 ... 10).map { n -> CGPath in
             var t = CGAffineTransform(translationX: d.x * CGFloat(n) / 10, y: d.y * CGFloat(n) / 10)
             return face.copy(using: &t)!
         })
@@ -355,18 +405,22 @@ private enum Engraver {
 
     static func outward(_ shape: CGPath, _ q: CGPoint) -> CGPoint {
         var n = CGPoint.zero
-        for i in 0..<16 {
+        for i in 0 ..< 16 {
             let a = CGFloat(i) / 16 * 2 * .pi, d = CGPoint(x: cos(a), y: sin(a))
-            if !shape.contains(CGPoint(x: q.x + d.x * 2, y: q.y + d.y * 2), using: .winding) { n.x += d.x; n.y += d.y }
+            if !shape.contains(CGPoint(x: q.x + d.x * 2, y: q.y + d.y * 2), using: .winding) {
+                n.x += d.x; n.y += d.y
+            }
         }
         let l = hypot(n.x, n.y); return l > 0 ? CGPoint(x: n.x / l, y: n.y / l) : CGPoint(x: 0, y: 1)
     }
 
     static func sideWeight(_ face: CGPath, _ p: CGPoint, _ d: CGPoint, night: Bool) -> CGFloat {
         var q = p
-        for n in 0...14 {
+        for n in 0 ... 14 {
             let c = CGPoint(x: p.x - d.x * CGFloat(n) / 14, y: p.y - d.y * CGFloat(n) / 14)
-            if face.contains(c, using: .winding) { break }
+            if face.contains(c, using: .winding) {
+                break
+            }
             q = c
         }
         let n = outward(face, q), away = max(0, -(n.x * towardLight.x + n.y * towardLight.y))
@@ -397,57 +451,104 @@ private enum Engraver {
             while s <= R {
                 let b = bow * (1 - min(1, (s / R) * (s / R))) * R
                 let p = CGPoint(x: c.x + n.x * (k + b) + d.x * s, y: c.y + n.y * (k + b) + d.y * s)
-                if shape.contains(p, using: .winding) && !keepOut.contains(p, using: .winding) { run.append(p) } else if !run.isEmpty { flush() }
+                if shape.contains(p, using: .winding), !keepOut.contains(p, using: .winding) {
+                    run.append(p)
+                } else if !run.isEmpty {
+                    flush()
+                }
                 s += step
             }
-            if !run.isEmpty { flush() }
+            if !run.isEmpty {
+                flush()
+            }
             k += spacing
         }
         return out
     }
 }
 
-private func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-private func circle(_ c: CGPoint, _ r: CGFloat) -> CGPath { CGPath(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), transform: nil) }
+private func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+    CGPoint(x: x, y: y)
+}
+
+private func circle(_ c: CGPoint, _ r: CGFloat) -> CGPath {
+    CGPath(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), transform: nil)
+}
+
 private func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) -> CGPath {
     let k = min(r, w / 2 - 0.01, h / 2 - 0.01)
     return CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: k, cornerHeight: k, transform: nil)
 }
-private func poly(_ pts: [CGPoint]) -> CGPath { let p = CGMutablePath(); p.addLines(between: pts); p.closeSubpath(); return p }
+
+private func poly(_ pts: [CGPoint]) -> CGPath {
+    let p = CGMutablePath(); p.addLines(between: pts); p.closeSubpath(); return p
+}
+
 private func roundedPoly(_ pts: [CGPoint], _ radii: [CGFloat]) -> CGPath {
     let p = CGMutablePath(), n = pts.count
     p.move(to: P((pts[n - 1].x + pts[0].x) / 2, (pts[n - 1].y + pts[0].y) / 2))
-    for i in 0..<n { p.addArc(tangent1End: pts[i], tangent2End: pts[(i + 1) % n], radius: radii[i]) }
+    for i in 0 ..< n {
+        p.addArc(tangent1End: pts[i], tangent2End: pts[(i + 1) % n], radius: radii[i])
+    }
     p.closeSubpath(); return p
 }
+
 private func stroke(_ pts: [CGPoint], _ w: CGFloat, cap: CGLineCap = .round) -> CGPath {
     let p = CGMutablePath(); p.addLines(between: pts)
     return p.copy(strokingWithWidth: w, lineCap: cap, lineJoin: .round, miterLimit: 4)
 }
+
 private func strokeP(_ w: CGFloat, _ build: (CGMutablePath) -> Void) -> CGPath {
     let p = CGMutablePath(); build(p); return p.copy(strokingWithWidth: w, lineCap: .round, lineJoin: .round, miterLimit: 4)
 }
-private func pt(_ c: CGPoint, _ r: CGFloat, _ a: CGFloat) -> CGPoint { P(c.x + r * cos(a * .pi / 180), c.y + r * sin(a * .pi / 180)) }
+
+private func pt(_ c: CGPoint, _ r: CGFloat, _ a: CGFloat) -> CGPoint {
+    P(c.x + r * cos(a * .pi / 180), c.y + r * sin(a * .pi / 180))
+}
+
 private func head(_ b: CGPoint, _ deg: CGFloat, _ len: CGFloat, _ w: CGFloat) -> CGPath {
     let d = P(cos(deg * .pi / 180), sin(deg * .pi / 180)), n = P(-d.y, d.x)
     return roundedPoly([P(b.x + d.x * len, b.y + d.y * len), P(b.x + n.x * w / 2, b.y + n.y * w / 2), P(b.x - n.x * w / 2, b.y - n.y * w / 2)], [0.6, 2, 2])
 }
+
 private func star(_ c: CGPoint, _ R: CGFloat, _ r: CGFloat) -> CGPath {
-    poly((0..<8).map { i in pt(c, i % 2 == 0 ? R : r, -90 + CGFloat(i) * 45) })
+    poly((0 ..< 8).map { i in pt(c, i % 2 == 0 ? R : r, -90 + CGFloat(i) * 45) })
 }
-private func ring(_ c: CGPoint, _ r: CGFloat, _ w: CGFloat) -> CGPath { circle(c, r).subtracting(circle(c, r - w), using: .winding) }
-private func plus(_ c: CGPoint, _ s: CGFloat, _ w: CGFloat) -> CGPath { union([rect(c.x - s, c.y - w / 2, s * 2, w, w / 2), rect(c.x - w / 2, c.y - s, w, s * 2, w / 2)]) }
-private func thick(_ x: CGFloat, _ ys: [CGFloat], _ ws: [CGFloat], _ w: CGFloat = 7) -> CGPath { union(zip(ys, ws).map { y, l in stroke([P(x, y), P(x + l, y)], w) }) }
+
+private func ring(_ c: CGPoint, _ r: CGFloat, _ w: CGFloat) -> CGPath {
+    circle(c, r).subtracting(circle(c, r - w), using: .winding)
+}
+
+private func plus(_ c: CGPoint, _ s: CGFloat, _ w: CGFloat) -> CGPath {
+    union([rect(c.x - s, c.y - w / 2, s * 2, w, w / 2), rect(c.x - w / 2, c.y - s, w, s * 2, w / 2)])
+}
+
+private func thick(_ x: CGFloat, _ ys: [CGFloat], _ ws: [CGFloat], _ w: CGFloat = 7) -> CGPath {
+    union(zip(ys, ws).map { y, l in stroke([P(x, y), P(x + l, y)], w) })
+}
+
 private func turn(_ p: CGPath, _ c: CGPoint, _ deg: CGFloat) -> CGPath {
     var t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: deg * .pi / 180).translatedBy(x: -c.x, y: -c.y); return p.copy(using: &t)!
 }
+
 private func scaled(_ p: CGPath, _ s: CGFloat, _ dx: CGFloat, _ dy: CGFloat) -> CGPath {
     var t = CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: dx, ty: dy); return p.copy(using: &t)!
 }
-private func grow(_ p: CGPath, _ w: CGFloat) -> CGPath { p.copy(strokingWithWidth: w * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).union(p, using: .winding) }
-private func union(_ ps: [CGPath]) -> CGPath { ps.dropFirst().reduce(ps[0]) { $0.union($1, using: .winding) } }
-private func cut(_ a: CGPath, _ bs: [CGPath]) -> CGPath { bs.reduce(a) { $0.subtracting($1, using: .winding) } }
+
+private func grow(_ p: CGPath, _ w: CGFloat) -> CGPath {
+    p.copy(strokingWithWidth: w * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).union(p, using: .winding)
+}
+
+private func union(_ ps: [CGPath]) -> CGPath {
+    ps.dropFirst().reduce(ps[0]) { $0.union($1, using: .winding) }
+}
+
+private func cut(_ a: CGPath, _ bs: [CGPath]) -> CGPath {
+    bs.reduce(a) { $0.subtracting($1, using: .winding) }
+}
 
 extension CGPoint {
-    var normalised: CGPoint { let l = max(hypot(x, y), 1e-6); return CGPoint(x: x / l, y: y / l) }
+    var normalised: CGPoint {
+        let l = max(hypot(x, y), 1e-6); return CGPoint(x: x / l, y: y / l)
+    }
 }

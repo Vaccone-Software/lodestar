@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardFileCardTests: XCTestCase {
     private let body = NSRect(x: 12, y: 26, width: 126, height: 86)
@@ -11,14 +11,14 @@ final class ClipboardFileCardTests: XCTestCase {
         XCTAssertEqual(sheets.count, 4)
         XCTAssertTrue(sheets.allSatisfy { $0.size == NSSize(width: 50, height: 64) }, "50 by 64")
         XCTAssertEqual(sheets[0].origin, NSPoint(x: 16, y: 28), "the first file at the lower left")
-        for index in 1..<4 {
+        for index in 1 ..< 4 {
             XCTAssertEqual(sheets[index].minX - sheets[index - 1].minX, Grid.group, "each next a group to the right")
             XCTAssertEqual(sheets[index].minY - sheets[index - 1].minY, Grid.close, "and a step higher (y is up)")
         }
     }
 
     func testTheSheetsKeepToWholePointsAndTheCardsBody() {
-        for count in 0...Clipboard.thumbnailedFiles {
+        for count in 0 ... Clipboard.thumbnailedFiles {
             let sheets = ClipboardStrip.cascadeSheets(count: count, in: body)
             XCTAssertEqual(sheets.count, count)
             for sheet in sheets {
@@ -53,7 +53,8 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
     private let narrow = NSSize(width: 152, height: 150)
 
     private func fact(_ name: String, kind: String = "PDF document", bytes: Int? = 3_000_000,
-                      detail: String? = nil, pictured: Bool? = nil) -> Clipboard.FileFact {
+                      detail: String? = nil, pictured: Bool? = nil) -> Clipboard.FileFact
+    {
         Clipboard.FileFact(name: name, folder: "Documents", kind: kind, type: "com.adobe.pdf",
                            bytes: bytes, detail: detail, pictured: pictured)
     }
@@ -77,7 +78,8 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
     }
 
     private func build(_ clip: Clipboard.Clip, size: NSSize, pictures: [NSImage?]? = nil,
-                       present: [Bool]? = nil) -> (strip: ClipboardStrip, card: NSView) {
+                       present: [Bool]? = nil) -> (strip: ClipboardStrip, card: NSView)
+    {
         let strip = ClipboardStrip()
         let sheets = min(Clipboard.thumbnailedFiles, clip.itemCount)
         let card = strip.makeCard(clip: clip, key: "J", lit: true, size: size, face: .body,
@@ -90,11 +92,18 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
     private func content(of card: NSView) -> NSView? {
         card.subviews.first { !($0 is SheetView) && !($0 is NSTextField) && !($0 is Key) && $0.subviews.contains { $0 is SheetView } }
     }
-    private func sheets(in card: NSView) -> [NSView] { content(of: card)?.subviews.filter { $0 is SheetView } ?? [] }
+
+    private func sheets(in card: NSView) -> [NSView] {
+        content(of: card)?.subviews.filter { $0 is SheetView } ?? []
+    }
+
     private func texts(in card: NSView) -> [NSTextField] {
         (content(of: card)?.subviews ?? []).compactMap { $0 as? NSTextField } + card.subviews.compactMap { $0 as? NSTextField }
     }
-    private func labels(in card: NSView) -> [String] { texts(in: card).map(\.stringValue) }
+
+    private func labels(in card: NSView) -> [String] {
+        texts(in: card).map(\.stringValue)
+    }
 
     func testSeveralFilesStandAsACascadeWithTheirNamesBeside() {
         let made = clip([fact("Report.pdf"), fact("Beach.jpg"), fact("Demo.mov")])
@@ -158,7 +167,7 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
     }
 
     func testTheMoreLineIsNeverCutAndBecomesTheNumberWhereItDoesNotFit() {
-        let names = (1...130).map { "File \($0).pdf" }
+        let names = (1 ... 130).map { "File \($0).pdf" }
         let made = clip(names.map { fact($0) })
         let (strip, _) = build(made, size: NSSize(width: 218, height: 150))
         XCTAssertEqual(strip.shownFiles[made.id]?.last, "+128", "no room for \"and 128 more\" whole")
@@ -223,8 +232,8 @@ final class ClipboardFileCardLayoutTests: XCTestCase {
         func gravity(_ sheet: NSView) -> CALayerContentsGravity? {
             sheet.subviews.first?.layer?.sublayers?.first?.contentsGravity
         }
-        XCTAssertEqual(gravity(try XCTUnwrap(stood.last)), .resizeAspectFill, "the first file, its own face, cropped to the sheet")
-        XCTAssertEqual(gravity(try XCTUnwrap(stood.first)), .resizeAspect, "the second, an icon, whole")
+        XCTAssertEqual(try gravity(XCTUnwrap(stood.last)), .resizeAspectFill, "the first file, its own face, cropped to the sheet")
+        XCTAssertEqual(try gravity(XCTUnwrap(stood.first)), .resizeAspect, "the second, an icon, whole")
     }
 
     func testASheetWithNoPictureYetShowsAnIconAndAnImageCardIsUntouched() throws {

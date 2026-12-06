@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class TapRecoveryScenarioTests: XCTestCase {
     private func chainInFlight(_ stage: Stage) {
@@ -62,7 +62,11 @@ final class TapRecoveryScenarioTests: XCTestCase {
     func testPressesInFlightAreStrandedNotTimed() {
         let stage = Stage()
         var stranded: [KeyPress] = []
-        stage.engine.onHumanPress = { press in if press.hold == nil { stranded.append(press) } }
+        stage.engine.onHumanPress = {
+            press in if press.hold == nil {
+                stranded.append(press)
+            }
+        }
         var resets = 0
         stage.engine.onTapReset = { resets += 1 }
         XCTAssertFalse(stage.keyDown("j"))

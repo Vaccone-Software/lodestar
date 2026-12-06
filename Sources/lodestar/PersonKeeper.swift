@@ -16,7 +16,8 @@ final class PersonKeeper {
     var stripConfig: () -> String? = { nil }
 
     init(directory: URL = Paths.data, ring: Vault.Ring,
-         queue: DispatchQueue = DispatchQueue(label: "lodestar.person", qos: .utility)) {
+         queue: DispatchQueue = DispatchQueue(label: "lodestar.person", qos: .utility))
+    {
         file = PersonFile(directory: directory, ring: ring)
         self.ring = ring
         self.queue = queue
@@ -24,9 +25,9 @@ final class PersonKeeper {
 
     func read(_ read: PersonFile.Read) {
         switch read {
-        case .person(let read):
+        case let .person(read):
             person = read
-        case .unavailable(let why):
+        case let .unavailable(why):
             person = nil
             Log.error("health: person.json could not be read (\(why)); the facts about you wait for the next launch")
         }
@@ -38,8 +39,8 @@ final class PersonKeeper {
         guard let current = person else { return "the health record has not opened yet" }
         let text: String
         switch value {
-        case .string(let string): text = string
-        case .int(let number): text = String(number)
+        case let .string(string): text = string
+        case let .int(number): text = String(number)
         default: return "\(path) takes a word or a year"
         }
         let next: Person
@@ -62,10 +63,10 @@ final class PersonKeeper {
         person = merged
         let strip = { [weak self] in
             guard let self else { return }
-            if let problem = self.stripConfig() {
+            if let problem = stripConfig() {
                 Log.error("health: the facts about you are sealed but the config still holds them", ["problem": problem])
             }
-            self.moving = false
+            moving = false
         }
         guard merged != current else { return strip() }
         changed()
@@ -106,8 +107,12 @@ final class PersonKeeper {
                 guard let self, counter.value == mine else { return }
                 guard written != .written else { return done(true) }
                 Log.error("health: person.json was not written", ["why": "\(written)"])
-                if self.person == next { self.person = previous }
-                if announce { self.flash("✕ Not saved. The health record could not be written") }
+                if self.person == next {
+                    self.person = previous
+                }
+                if announce {
+                    self.flash("✕ Not saved. The health record could not be written")
+                }
                 self.changed()
                 done(false)
             }
@@ -117,6 +122,11 @@ final class PersonKeeper {
 
 final class PersonGeneration: Sendable {
     private let current = Mutex(0)
-    var value: Int { current.withLock { $0 } }
-    func bump() { current.withLock { $0 += 1 } }
+    var value: Int {
+        current.withLock { $0 }
+    }
+
+    func bump() {
+        current.withLock { $0 += 1 }
+    }
 }

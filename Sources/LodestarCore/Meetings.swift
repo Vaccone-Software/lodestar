@@ -7,15 +7,15 @@ public enum Meetings {
         var patterns: [String] {
             switch self {
             case .zoom:
-                return [#"https://(?:[\w-]+\.)?(?:zoom\.us|zoomgov\.com)/(?:j|s|w|my)/[\w?=&.\-]+"#]
+                [#"https://(?:[\w-]+\.)?(?:zoom\.us|zoomgov\.com)/(?:j|s|w|my)/[\w?=&.\-]+"#]
             case .meet:
-                return [#"https://meet\.google\.com/(?:lookup/[\w\-]+|[a-z]{3}-[a-z]{4}-[a-z]{3})[\w?=&.\-]*"#]
+                [#"https://meet\.google\.com/(?:lookup/[\w\-]+|[a-z]{3}-[a-z]{4}-[a-z]{3})[\w?=&.\-]*"#]
             case .teams:
-                return [#"https://teams\.(?:microsoft|live)\.com/l/meetup-join/[\w?=&.%\-/]+"#]
+                [#"https://teams\.(?:microsoft|live)\.com/l/meetup-join/[\w?=&.%\-/]+"#]
             case .webex:
-                return [#"https://(?:[\w-]+\.)?webex\.com/(?:meet|join|wbxmjs)/[\w?=&.\-/]+"#]
+                [#"https://(?:[\w-]+\.)?webex\.com/(?:meet|join|wbxmjs)/[\w?=&.\-/]+"#]
             case .facetime:
-                return [#"https://facetime\.apple\.com/join[\w?=&.#\-/]*"#]
+                [#"https://facetime\.apple\.com/join[\w?=&.#\-/]*"#]
             }
         }
     }
@@ -58,7 +58,9 @@ public enum Meetings {
                     }
                 }
             }
-            if let earliest { return earliest.link }
+            if let earliest {
+                return earliest.link
+            }
         }
         return nil
     }
@@ -72,13 +74,14 @@ public enum Meetings {
         switch link.provider {
         case .zoom:
             guard let components = URLComponents(string: link.url),
-                  let host = components.host else { return nil }
-            guard host == "zoom.us" || host.hasSuffix(".zoom.us") else { return nil }
+                  let host = components.host,
+                  host == "zoom.us" || host.hasSuffix(".zoom.us") else { return nil }
             let parts = components.path.split(separator: "/").map(String.init)
             guard parts.count >= 2, ["j", "w", "s"].contains(parts[0]) else { return nil }
             var query = "confno=\(parts[1])"
             if let pwd = components.percentEncodedQueryItems?
-                .first(where: { $0.name == "pwd" })?.value {
+                .first(where: { $0.name == "pwd" })?.value
+            {
                 query += "&pwd=\(pwd)"
             }
             return NativeJoin(url: "zoommtg://\(host)/join?\(query)",
@@ -99,7 +102,8 @@ public enum Meetings {
     }
 
     public static func mappedProfile(calendar: String?, account: String?,
-                                     mappings: [String: String]) -> (profile: String, decider: Decider)? {
+                                     mappings: [String: String]) -> (profile: String, decider: Decider)?
+    {
         let lowered = Dictionary(mappings.map { ($0.key.lowercased(), $0.value) },
                                  uniquingKeysWith: { first, _ in first })
         for name in [calendar, account] {
@@ -120,8 +124,9 @@ public enum Meetings {
         public let people: Int?
 
         public init(eventID: String, title: String, start: Date, end: Date,
-                    link: Link, calendar: String?, account: String?, people: Int? = nil) {
-            self.key = "\(eventID)@\(Int(start.timeIntervalSinceReferenceDate))"
+                    link: Link, calendar: String?, account: String?, people: Int? = nil)
+        {
+            key = "\(eventID)@\(Int(start.timeIntervalSinceReferenceDate))"
             self.title = title
             self.start = start
             self.end = end
@@ -151,7 +156,8 @@ public enum Meetings {
     public static let leadMinutes = 5
 
     public static func candidate(occurrences: [Occurrence], now: Date,
-                                 leadMinutes: Int, spent: Set<String>) -> Candidate? {
+                                 leadMinutes: Int, spent: Set<String>) -> Candidate?
+    {
         let lead = TimeInterval(leadMinutes * 60)
         let live = occurrences.filter { occurrence in
             !spent.contains(occurrence.key)
@@ -165,13 +171,13 @@ public enum Meetings {
 
     public static func phase(untilStart: TimeInterval) -> Phase {
         if untilStart > 60 {
-            return .upcoming(minutes: Int(untilStart / 60))
+            .upcoming(minutes: Int(untilStart / 60))
         } else if untilStart > 0 {
-            return .soon(seconds: max(1, Int(untilStart.rounded(.up))))
+            .soon(seconds: max(1, Int(untilStart.rounded(.up))))
         } else if untilStart > -90 {
-            return .now
+            .now
         } else {
-            return .inProgress(minutes: max(1, Int(-untilStart / 60)))
+            .inProgress(minutes: max(1, Int(-untilStart / 60)))
         }
     }
 

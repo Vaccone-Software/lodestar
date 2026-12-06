@@ -1,10 +1,10 @@
 import AVFoundation
 import Foundation
 import LodestarCore
-import Speech
-import Synchronization
 import LodestarEars
 import LodestarMLX
+import Speech
+import Synchronization
 
 func runDictation(_ args: inout [String]) {
     guard let sub = args.first else { dictationUsage(); exit(64) }
@@ -85,7 +85,9 @@ private func dictationSettle(_ options: [String: String], raw: Bool) {
         let names = CodeNames.gather(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
         return CodeNames.Index(names: names, pronouncer: pronouncer)
     }
-    if let codeNames { print("settle: \(codeNames.count) code names") }
+    if let codeNames {
+        print("settle: \(codeNames.count) code names")
+    }
     guard let text = try? String(contentsOfFile: runs, encoding: .utf8) else { print("settle: cannot read \(runs)"); exit(66) }
     var hyps: [String: String] = [:]
     var totals = [String: Int]()
@@ -106,20 +108,27 @@ private func dictationSettle(_ options: [String: String], raw: Bool) {
         for final in finals where !final.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let landing = settler.land(final, after: buffer)
             for (key, value) in [("names", landing.names), ("code", landing.codeNames), ("ellipses", landing.ellipses), ("joins", landing.joins),
-                                 ("fillers", landing.fillers), ("corrections", landing.corrections)] {
+                                 ("fillers", landing.fillers), ("corrections", landing.corrections)]
+            {
                 totals[key, default: 0] += value
             }
             if landing.replacesLast, let range = lastRange {
                 buffer.replaceSubrange(range, with: landing.text)
-                lastRange = buffer.index(range.lowerBound, offsetBy: 0)..<buffer.endIndex
+                lastRange = buffer.index(range.lowerBound, offsetBy: 0) ..< buffer.endIndex
                 continue
             }
             switch landing.before {
             case .dropPeriod:
-                while buffer.last?.isWhitespace == true { buffer.removeLast() }
-                if buffer.last == "." { buffer.removeLast() }
-            case .add(let mark):
-                while buffer.last?.isWhitespace == true { buffer.removeLast() }
+                while buffer.last?.isWhitespace == true {
+                    buffer.removeLast()
+                }
+                if buffer.last == "." {
+                    buffer.removeLast()
+                }
+            case let .add(mark):
+                while buffer.last?.isWhitespace == true {
+                    buffer.removeLast()
+                }
                 buffer += String(mark)
             case .unchanged: break
             }
@@ -127,7 +136,7 @@ private func dictationSettle(_ options: [String: String], raw: Bool) {
             buffer += separator
             let start = buffer.endIndex
             buffer += landing.text
-            lastRange = start..<buffer.endIndex
+            lastRange = start ..< buffer.endIndex
         }
         hyps[id] = buffer
     }
@@ -160,7 +169,9 @@ private func heard(_ event: [String: Any]) -> Heard {
 
 private final class Box<T>: Sendable {
     let value: Mutex<T>
-    init(_ value: T) { self.value = Mutex(value) }
+    init(_ value: T) {
+        self.value = Mutex(value)
+    }
 }
 
 private func dictationTranscribe(_ options: [String: String]) {
@@ -172,7 +183,9 @@ private func dictationTranscribe(_ options: [String: String]) {
     let wanted = options["ids"].map { Set($0.split(separator: ",").map(String.init)) }
     let chosen = items.compactMap { item -> (String, URL)? in
         guard let id = item["id"] as? String, let file = item["file"] as? String else { return nil }
-        if let wanted, !wanted.contains(id) { return nil }
+        if let wanted, !wanted.contains(id) {
+            return nil
+        }
         return (id, root.appendingPathComponent(file))
     }
     let done = DispatchSemaphore(value: 0)
@@ -210,7 +223,8 @@ private func transcribe(_ url: URL) async throws -> [[String: Any]] {
                                         reportingOptions: [.volatileResults, .fastResults],
                                         attributeOptions: [.audioTimeRange, .transcriptionConfidence])
     if await AssetInventory.status(forModules: [transcriber]) != .installed,
-       let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+       let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber])
+    {
         try await request.downloadAndInstall()
     }
     let analyzer = SpeechAnalyzer(modules: [transcriber],
@@ -222,10 +236,16 @@ private func transcribe(_ url: URL) async throws -> [[String: Any]] {
             for run in result.text.runs {
                 var d: [String: Any] = ["t": String(result.text[run.range].characters)]
                 if let range = run.audioTimeRange {
-                    if range.start.isNumeric { d["s"] = range.start.seconds }
-                    if range.end.isNumeric { d["e"] = range.end.seconds }
+                    if range.start.isNumeric {
+                        d["s"] = range.start.seconds
+                    }
+                    if range.end.isNumeric {
+                        d["e"] = range.end.seconds
+                    }
                 }
-                if let c = run.transcriptionConfidence { d["c"] = c }
+                if let c = run.transcriptionConfidence {
+                    d["c"] = c
+                }
                 runs.append(d)
             }
             events.value.withLock { $0.append(["text": String(result.text.characters), "fin": result.isFinal, "runs": runs]) }
@@ -239,22 +259,24 @@ private func transcribe(_ url: URL) async throws -> [[String: Any]] {
 
 func samples16k(_ url: URL) throws -> [Float] {
     let file = try AVAudioFile(forReading: url)
-    let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     let source = file.processingFormat
     let frames = AVAudioFrameCount(file.length)
     guard let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: frames) else { return [] }
     try file.read(into: input)
-    if source.sampleRate == 16_000, source.channelCount == 1, source.commonFormat == .pcmFormatFloat32 {
+    if source.sampleRate == 16000, source.channelCount == 1, source.commonFormat == .pcmFormatFloat32 {
         return Array(UnsafeBufferPointer(start: input.floatChannelData![0], count: Int(input.frameLength)))
     }
     guard let converter = AVAudioConverter(from: source, to: target),
           let output = AVAudioPCMBuffer(pcmFormat: target,
-                                        frameCapacity: AVAudioFrameCount(Double(frames) * 16_000 / source.sampleRate) + 1024)
+                                        frameCapacity: AVAudioFrameCount(Double(frames) * 16000 / source.sampleRate) + 1024)
     else { return [] }
     var given = false
     var error: NSError?
     converter.convert(to: output, error: &error) { _, status in
-        if given { status.pointee = .endOfStream; return nil }
+        if given {
+            status.pointee = .endOfStream; return nil
+        }
         given = true
         status.pointee = .haveData
         return input
@@ -262,13 +284,16 @@ func samples16k(_ url: URL) throws -> [Float] {
     return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
 }
 
-private func footprintMB() -> (now: Int, peak: Int) { MemoryReport.ownFootprintMB() }
+private func footprintMB() -> (now: Int, peak: Int) {
+    MemoryReport.ownFootprintMB()
+}
 
 private func dictationEar(_ options: [String: String]) {
     guard let engine = options["engine"], let model = options["model"], let manifestPath = options["manifest"],
           let out = options["out"] else { dictationUsage(); exit(64) }
     guard let ear = EarFactory.make(engine, folder: URL(fileURLWithPath: (model as NSString).expandingTildeInPath),
-                                    qwen: { QwenEar(name: $0, folder: $1) }) else {
+                                    qwen: { QwenEar(name: $0, folder: $1) })
+    else {
         print("ear: no engine \(engine)"); exit(64)
     }
     let root = options["root"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
@@ -299,14 +324,20 @@ private func dictationEar(_ options: [String: String]) {
                 let seconds = start.secondsElapsed
                 let runs: [[String: Any]] = heard.words.map { word in
                     var d: [String: Any] = ["t": word.text]
-                    if let s = word.start { d["s"] = s }
-                    if let e = word.end { d["e"] = e }
-                    if let c = word.confidence { d["c"] = c }
+                    if let s = word.start {
+                        d["s"] = s
+                    }
+                    if let e = word.end {
+                        d["e"] = e
+                    }
+                    if let c = word.confidence {
+                        d["c"] = c
+                    }
                     return d
                 }
-                let line: [String: Any] = ["id": id, "seconds": seconds, "audio": Double(audio.count) / 16_000,
+                let line: [String: Any] = ["id": id, "seconds": seconds, "audio": Double(audio.count) / 16000,
                                            "events": [["text": heard.text, "fin": true, "runs": runs]]]
-                handle.write(try JSONSerialization.data(withJSONObject: line))
+                try handle.write(JSONSerialization.data(withJSONObject: line))
                 handle.write("\n".data(using: .utf8)!)
                 FileHandle.standardError.write("[\(n + 1)/\(items.count)] \(id) \(String(format: "%.3f", seconds)) s, \(footprintMB().now) MB\n".data(using: .utf8)!)
             }
@@ -356,10 +387,12 @@ private func dictationStream(_ options: [String: String]) {
                     let j = min(audio.count, i + feed)
                     let before = await stream.chunks
                     let start = ContinuousClock.now
-                    tokens += try await stream.feed(Array(audio[i..<j]))
+                    tokens += try await stream.feed(Array(audio[i ..< j]))
                     let ms = start.secondsElapsed * 1000
-                    if await stream.chunks > before { chunkMs.append(ms) }
-                    steps.append(["at": Double(j) / 16_000, "ms": ms, "text": NemotronStream.text(tokens)])
+                    if await stream.chunks > before {
+                        chunkMs.append(ms)
+                    }
+                    steps.append(["at": Double(j) / 16000, "ms": ms, "text": NemotronStream.text(tokens)])
                     i = j
                 }
                 let start = ContinuousClock.now
@@ -368,14 +401,18 @@ private func dictationStream(_ options: [String: String]) {
                 let heard = NemotronStream.heard(tokens)
                 let runs: [[String: Any]] = heard.words.map { word in
                     var d: [String: Any] = ["t": word.text]
-                    if let s = word.start { d["s"] = s }
-                    if let e = word.end { d["e"] = e }
+                    if let s = word.start {
+                        d["s"] = s
+                    }
+                    if let e = word.end {
+                        d["e"] = e
+                    }
                     return d
                 }
-                let line: [String: Any] = ["id": id, "audio": Double(audio.count) / 16_000, "steps": steps,
+                let line: [String: Any] = ["id": id, "audio": Double(audio.count) / 16000, "steps": steps,
                                            "finish_ms": finishMs,
                                            "events": [["text": heard.text, "fin": true, "runs": runs]]]
-                handle.write(try JSONSerialization.data(withJSONObject: line))
+                try handle.write(JSONSerialization.data(withJSONObject: line))
                 handle.write("\n".data(using: .utf8)!)
                 FileHandle.standardError.write("[\(n + 1)/\(items.count)] \(id) \(heard.words.count) words\n".data(using: .utf8)!)
             }
@@ -400,7 +437,8 @@ private func dictationDraft(_ options: [String: String]) {
     guard let runs = options["runs"], let manifestPath = options["manifest"], let out = options["out"],
           let engine = options["engine"], let model = options["model"] else { dictationUsage(); exit(64) }
     guard let ear = EarFactory.make(engine, folder: URL(fileURLWithPath: (model as NSString).expandingTildeInPath),
-                                    qwen: { QwenEar(name: $0, folder: $1) }) else {
+                                    qwen: { QwenEar(name: $0, folder: $1) })
+    else {
         print("draft: no engine \(engine)"); exit(64)
     }
     let terms = loadTerms(options["words"])
@@ -436,7 +474,7 @@ private func dictationDraft(_ options: [String: String]) {
                   let id = item["id"] as? String, let events = item["events"] as? [[String: Any]],
                   let file = files[id], let audio = try? samples16k(root.appendingPathComponent(file)) else { continue }
             let held = HeldAudio()
-            held.append(audio, rate: 16_000)
+            held.append(audio, rate: 16000)
             var settler = Draft.Settler(matcher: matcher, isOrdinary: { CommonWords.isCommon($0) })
             settler.codeNames = codeNames
             var buffer = ""
@@ -445,24 +483,35 @@ private func dictationDraft(_ options: [String: String]) {
             var runTime: Double?
             let wholeRun = options["run"] != nil
             for final in events.filter({ $0["fin"] as? Bool == true }).map(heard)
-            where !final.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                where !final.text.trimmingCharacters(in: .whitespaces).isEmpty
+            {
                 let landing = settler.land(final, after: buffer)
                 switch landing.before {
                 case .dropPeriod:
-                    while buffer.last?.isWhitespace == true { buffer.removeLast() }
-                    if buffer.last == "." { buffer.removeLast() }
-                case .add(let mark):
-                    while buffer.last?.isWhitespace == true { buffer.removeLast() }
+                    while buffer.last?.isWhitespace == true {
+                        buffer.removeLast()
+                    }
+                    if buffer.last == "." {
+                        buffer.removeLast()
+                    }
+                case let .add(mark):
+                    while buffer.last?.isWhitespace == true {
+                        buffer.removeLast()
+                    }
                     buffer += String(mark)
                 case .unchanged: break
                 }
-                if landing.replacesLast { buffer = String(buffer.prefix(lastStart)) }
+                if landing.replacesLast {
+                    buffer = String(buffer.prefix(lastStart))
+                }
                 let separator = buffer.isEmpty ? "" : Draft.separator(after: Array(buffer), before: landing.text)
                 let before = buffer + separator
                 lastStart = before.count
                 var landed = landing.text
                 if wholeRun, let start = final.start, let end = final.end, end > start {
-                    if runOffset == nil { runOffset = before.count; runTime = start }
+                    if runOffset == nil {
+                        runOffset = before.count; runTime = start
+                    }
                     let runBefore = String(before.prefix(runOffset!))
                     let runLanded = String(before.dropFirst(runOffset!)) + landed
                     let samples = held.slice(from: max(0, runTime! - 0.2), to: end + 0.3)
@@ -471,24 +520,30 @@ private func dictationDraft(_ options: [String: String]) {
                     let again = try? await ear.transcribe(samples, context: context)
                     times.append(began.secondsElapsed)
                     if let again, let text = settler.resettled(again, landed: runLanded, after: runBefore, context: context) {
-                        if text != runLanded { changed += 1 }
+                        if text != runLanded {
+                            changed += 1
+                        }
                         buffer = runBefore + text
                     } else {
-                        if again != nil { refused += 1 }
+                        if again != nil {
+                            refused += 1
+                        }
                         buffer = before + landed
                     }
                     continue
                 }
                 if let start = final.start, let end = final.end, end > start {
                     let samples = held.slice(from: max(0, start - 0.2), to: end + 0.3)
-                    if samples.count >= 8_000 {
+                    if samples.count >= 8000 {
                         phrases += 1
                         let began = ContinuousClock.now
                         let again = try? await ear.transcribe(samples, context: context)
                         times.append(began.secondsElapsed)
                         if let again {
                             if let text = settler.resettled(again, landed: landed, after: before, context: context) {
-                                if text != landed { landed = text; changed += 1 }
+                                if text != landed {
+                                    landed = text; changed += 1
+                                }
                             } else {
                                 refused += 1
                             }
@@ -507,7 +562,7 @@ private func dictationDraft(_ options: [String: String]) {
     let p50 = sorted.isEmpty ? 0 : sorted[sorted.count / 2]
     let p90 = sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, sorted.count * 9 / 10)]
     print("draft: \(hyps.count) items, \(phrases) phrases heard again, \(changed) changed, \(refused) refused, "
-          + "ear p50 \(Int(p50 * 1000)) ms p90 \(Int(p90 * 1000)) ms -> \(out)")
+        + "ear p50 \(Int(p50 * 1000)) ms p90 \(Int(p90 * 1000)) ms -> \(out)")
 }
 
 private func dictationRecord(_ options: [String: String]) {
@@ -515,7 +570,8 @@ private func dictationRecord(_ options: [String: String]) {
     let corpusPath = options["corpus"]
         ?? repoRoot.appendingPathComponent("scripts/dictation-eval/corpus/utterances.json").path
     guard let data = try? Data(contentsOf: URL(fileURLWithPath: corpusPath)),
-          let utterances = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+          let utterances = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else {
         print("record: cannot read \(corpusPath)"); exit(66)
     }
     let out = URL(fileURLWithPath: (outDir as NSString).expandingTildeInPath, isDirectory: true)
@@ -528,7 +584,10 @@ private func dictationRecord(_ options: [String: String]) {
     var items: [[String: Any]] = []
     if let old = try? Data(contentsOf: manifestURL),
        let parsed = try? JSONSerialization.jsonObject(with: old) as? [String: Any],
-       let kept = parsed["items"] as? [[String: Any]] { items = kept }
+       let kept = parsed["items"] as? [[String: Any]]
+    {
+        items = kept
+    }
     var started = options["from"] == nil
     let granted = DispatchSemaphore(value: 0)
     AVCaptureDevice.requestAccess(for: .audio) { _ in granted.signal() }
@@ -545,18 +604,26 @@ private func dictationRecord(_ options: [String: String]) {
     """)
     for (n, utterance) in utterances.enumerated() {
         guard let uid = utterance["utterance_id"] as? String else { continue }
-        if !started { started = uid == options["from"]; if !started { continue } }
+        if !started {
+            started = uid == options["from"]; if !started {
+                continue
+            }
+        }
         let source = (utterance["source_text"] as? String) ?? (utterance["reference_verbatim"] as? String ?? "")
         let shown = source.replacingOccurrences(of: #"\{p\d+\}"#, with: "[pause]", options: .regularExpression)
             .replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
         print("\n[\(n + 1)/\(utterances.count)] \(uid) (\(utterance["category"] as? String ?? ""))\n  \(shown)")
         print("  ⏎ to start, s to skip, q to quit: ", terminator: "")
         let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() ?? "q"
-        if answer == "q" { break }
-        if answer == "s" { continue }
+        if answer == "q" {
+            break
+        }
+        if answer == "s" {
+            continue
+        }
         let id = "\(uid)__you"
         let file = "audio/\(id).wav"
-        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000,
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000,
                                        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
                                        AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
         guard let recorder = try? AVAudioRecorder(url: out.appendingPathComponent(file), settings: settings) else {
@@ -580,14 +647,16 @@ private func dictationRecord(_ options: [String: String]) {
             let ms = Int(ns.substring(with: match.range(at: 1))) ?? 0
             pauses.append(["kind": "mid", "after_token": words - 1, "ms": ms])
         }
-        if !pauses.isEmpty { item["pauses"] = pauses }
+        if !pauses.isEmpty {
+            item["pauses"] = pauses
+        }
         item["id"] = id
         item["file"] = file
         item["voice"] = "you"
         item["source"] = "recorded"
         items.removeAll { $0["id"] as? String == id }
         items.append(item)
-        let manifest: [String: Any] = ["sample_rate": 16_000, "format": "WAV PCM 16-bit mono", "items": items]
+        let manifest: [String: Any] = ["sample_rate": 16000, "format": "WAV PCM 16-bit mono", "items": items]
         do {
             try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted]).write(to: manifestURL)
         } catch {

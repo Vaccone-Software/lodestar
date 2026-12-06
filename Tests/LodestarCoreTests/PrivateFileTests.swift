@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PrivateFileTests: XCTestCase {
     private var directory: URL!
@@ -47,7 +47,7 @@ final class PrivateFileTests: XCTestCase {
     }
 
     func testBigAndEmptyBytesRoundTrip() throws {
-        let big = Data((0..<5_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let big = Data((0 ..< 5_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
         let url = directory.appendingPathComponent("big")
         try PrivateFile.write(big, to: url)
         XCTAssertEqual(try Data(contentsOf: url), big)

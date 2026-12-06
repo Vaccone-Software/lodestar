@@ -4,14 +4,14 @@ import PackageDescription
 let package = Package(
     name: "lodestar",
     platforms: [
-        .macOS("27.0")
+        .macOS("27.0"),
     ],
     dependencies: [
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.31.3")),
         .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.31.6")),
         .package(url: "https://github.com/huggingface/swift-huggingface", from: "0.9.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", from: "1.3.0"),
-        .package(url: "https://github.com/apple/swift-collections", "1.3.0"..<"1.4.0"),
+        .package(url: "https://github.com/apple/swift-collections", "1.3.0" ..< "1.4.0"),
         .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.9.1"), traits: ["Crypto"]),
     ],
     targets: [
@@ -80,22 +80,22 @@ let package = Package(
         ]),
         .executableTarget(name: "WindowFixture", path: "Tests/WindowFixture"),
         .testTarget(name: "LodestarCoreTests", dependencies: [
-                        "LodestarCore",
-                        .product(name: "StoicTesting", package: "stoic"),
-                        .product(name: "StoicHTTP", package: "stoic"),
-                        .product(name: "StoicDownloads", package: "stoic"),
-                        .product(name: "StoicJSON", package: "stoic"),
-                        .product(name: "StoicSettings", package: "stoic"),
-                        .product(name: "StoicSealed", package: "stoic"),
-                        .product(name: "StoicSealedKeychain", package: "stoic"),
-                        .product(name: "StoicStore", package: "stoic"),
-                        .product(name: "StoicApple", package: "stoic"),
-                        .product(name: "StoicTime", package: "stoic"),
-                        .product(name: "StoicSchemaTesting", package: "stoic"),
-                        .product(name: "StoicProcess", package: "stoic"),
-                    ],
-                    exclude: ["Fixtures", "Compatibility"],
-                    swiftSettings: [.enableExperimentalFeature("SymbolLinkageMarkers")]),
+            "LodestarCore",
+            .product(name: "StoicTesting", package: "stoic"),
+            .product(name: "StoicHTTP", package: "stoic"),
+            .product(name: "StoicDownloads", package: "stoic"),
+            .product(name: "StoicJSON", package: "stoic"),
+            .product(name: "StoicSettings", package: "stoic"),
+            .product(name: "StoicSealed", package: "stoic"),
+            .product(name: "StoicSealedKeychain", package: "stoic"),
+            .product(name: "StoicStore", package: "stoic"),
+            .product(name: "StoicApple", package: "stoic"),
+            .product(name: "StoicTime", package: "stoic"),
+            .product(name: "StoicSchemaTesting", package: "stoic"),
+            .product(name: "StoicProcess", package: "stoic"),
+        ],
+        exclude: ["Fixtures", "Compatibility"],
+        swiftSettings: [.enableExperimentalFeature("SymbolLinkageMarkers")]),
         .testTarget(name: "LodestarAppTests", dependencies: [
             "lodestar", "LodestarCore",
             "LodestarMLX",
@@ -111,5 +111,5 @@ let package = Package(
             .product(name: "StoicProcess", package: "stoic"),
         ], swiftSettings: [.enableExperimentalFeature("SymbolLinkageMarkers")]),
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v5],
 )

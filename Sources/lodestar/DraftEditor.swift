@@ -39,7 +39,9 @@ final class DraftEditor: EditorLens {
         self.modelReady = engine.usesModel && modelReady
         session.language = language
         session.guards = EditorGuards(vocabulary: Set(vocabulary))
-        if !enabled { issues = [] }
+        if !enabled {
+            issues = []
+        }
         refresh()
     }
 
@@ -81,16 +83,18 @@ final class DraftEditor: EditorLens {
             return
         }
         working = true
-        let proofreader = self.proofreader
+        let proofreader = proofreader
         Task { @MainActor [weak self] in
             let corrected = await proofreader.correct(next)
             guard let self else { return }
-            self.working = false
-            self.inFlight.remove(next)
-            if corrected == nil, self.modelHeld { return }
-            self.session.record(sentence: next, corrected: corrected)
-            self.refresh()
-            self.drain()
+            working = false
+            inFlight.remove(next)
+            if corrected == nil, modelHeld {
+                return
+            }
+            session.record(sentence: next, corrected: corrected)
+            refresh()
+            drain()
         }
     }
 
@@ -101,7 +105,9 @@ final class DraftEditor: EditorLens {
         return EditorController.nearestFirst(marks, caret: caret)
     }
 
-    var lensCanvas: CGRect? { draft?.editorCanvas }
+    var lensCanvas: CGRect? {
+        draft?.editorCanvas
+    }
 
     func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
         let issue = mark.issue
@@ -124,8 +130,13 @@ final class DraftEditor: EditorLens {
         completion(landed.count)
     }
 
-    func ignore(_ mark: EditorController.Mark) { settle(mark, learning: false) }
-    func learn(_ mark: EditorController.Mark) { settle(mark, learning: true) }
+    func ignore(_ mark: EditorController.Mark) {
+        settle(mark, learning: false)
+    }
+
+    func learn(_ mark: EditorController.Mark) {
+        settle(mark, learning: true)
+    }
 
     private func settle(_ mark: EditorController.Mark, learning: Bool) {
         let issue = mark.issue
@@ -144,6 +155,10 @@ final class DraftEditor: EditorLens {
     func spellKey(on range: NSRange, keep: Bool) {
         guard let issue = issues.first(where: { $0.range == range }) else { return }
         let mark = EditorController.Mark(issue: issue, rect: .zero)
-        if keep { learn(mark) } else { fix(mark) { _ in } }
+        if keep {
+            learn(mark)
+        } else {
+            fix(mark) { _ in }
+        }
     }
 }

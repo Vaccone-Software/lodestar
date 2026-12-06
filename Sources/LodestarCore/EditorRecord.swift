@@ -15,11 +15,17 @@ public struct EditorRecord: Equatable {
         public var away = 0
         public var withdrawn = 0
 
-        public var standing: Int { left + replaced + away }
+        public var standing: Int {
+            left + replaced + away
+        }
 
-        public var fixed: Int { max(0, applied - takenBack) }
+        public var fixed: Int {
+            max(0, applied - takenBack)
+        }
 
-        public var useful: Int { fixed + byHand }
+        public var useful: Int {
+            fixed + byHand
+        }
 
         public func share(_ count: Int) -> Double? {
             shown > 0 ? Double(count) / Double(shown) : nil
@@ -44,18 +50,25 @@ public struct EditorRecord: Equatable {
                 && a.learned == b.learned && a.inSentence == b.inSentence
                 && a.byMouse == b.byMouse && a.byKeys == b.byKeys
                 && a.apps.mapValues { [$0.shown, $0.applied, $0.kept] }
-                    == b.apps.mapValues { [$0.shown, $0.applied, $0.kept] }
+                == b.apps.mapValues { [$0.shown, $0.applied, $0.kept] }
         }
 
-        public var isEmpty: Bool { shown == 0 && applied == 0 && kept == 0 && undone == 0 }
+        public var isEmpty: Bool {
+            shown == 0 && applied == 0 && kept == 0 && undone == 0
+        }
     }
 
     public struct Draft: Equatable {
         public var applied = 0
         public var undone = 0
         public var kept = 0
-        public var fixed: Int { max(0, applied - undone) }
-        public var isEmpty: Bool { applied == 0 && undone == 0 && kept == 0 }
+        public var fixed: Int {
+            max(0, applied - undone)
+        }
+
+        public var isEmpty: Bool {
+            applied == 0 && undone == 0 && kept == 0
+        }
     }
 
     public let since: Date?
@@ -85,7 +98,9 @@ public struct EditorRecord: Equatable {
             change(&kinds[kind, default: Tally()])
             change(&apps[event.app ?? "?", default: Tally()])
             change(&appKinds[event.app ?? "?", default: [:]][kind, default: Tally()])
-            if kind == "grammar", let sort = event.change { change(&sorts[sort, default: Tally()]) }
+            if kind == "grammar", let sort = event.change {
+                change(&sorts[sort, default: Tally()])
+            }
         }
 
         for event in edits {
@@ -122,19 +137,39 @@ public struct EditorRecord: Equatable {
                 case "shown":
                     legacy.shown += 1
                     legacy.apps[app, default: (0, 0, 0)].shown += 1
-                    if event.rec == "spelling" { legacy.spellingShown += 1 }
-                    if event.rec == "grammar" { legacy.grammarShown += 1 }
+                    if event.rec == "spelling" {
+                        legacy.spellingShown += 1
+                    }
+                    if event.rec == "grammar" {
+                        legacy.grammarShown += 1
+                    }
                 case "applied":
                     legacy.applied += 1
                     legacy.apps[app, default: (0, 0, 0)].applied += 1
-                    if event.rec == "spelling" { legacy.spellingApplied += 1 }
-                    if event.rec == "grammar" { legacy.grammarApplied += 1 }
-                    if event.row == "mouse" { legacy.byMouse += 1 } else { legacy.byKeys += 1 }
+                    if event.rec == "spelling" {
+                        legacy.spellingApplied += 1
+                    }
+                    if event.rec == "grammar" {
+                        legacy.grammarApplied += 1
+                    }
+                    if event.row == "mouse" {
+                        legacy.byMouse += 1
+                    } else {
+                        legacy.byKeys += 1
+                    }
                 case "dismissed":
                     legacy.kept += 1
                     legacy.apps[app, default: (0, 0, 0)].kept += 1
-                    if event.rec == "name" { legacy.learned += 1 } else { legacy.inSentence += 1 }
-                    if event.row == "mouse" { legacy.byMouse += 1 } else { legacy.byKeys += 1 }
+                    if event.rec == "name" {
+                        legacy.learned += 1
+                    } else {
+                        legacy.inSentence += 1
+                    }
+                    if event.row == "mouse" {
+                        legacy.byMouse += 1
+                    } else {
+                        legacy.byKeys += 1
+                    }
                 case "undone": legacy.undone += 1
                 default: break
                 }
@@ -151,8 +186,8 @@ public struct EditorRecord: Equatable {
     }
 }
 
-extension EditorRecord {
-    public func report() -> [String] {
+public extension EditorRecord {
+    func report() -> [String] {
         func pad(_ text: String, _ width: Int) -> String {
             text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
         }
@@ -176,11 +211,11 @@ extension EditorRecord {
             let t = total
             lines.append("  since \(day(since)), a mark counts once it has stood a second or been answered")
             lines.append("  \(t.shown) marks shown · \(percent(t.useful, of: t)) useful"
-                         + " (\(percent(t.fixed, of: t)) fixed by Lodestar + \(percent(t.byHand, of: t)) fixed by hand)")
+                + " (\(percent(t.fixed, of: t)) fixed by Lodestar + \(percent(t.byHand, of: t)) fixed by hand)")
             lines.append("  edited into something else \(percent(t.edited, of: t))"
-                         + " · left standing \(percent(t.standing, of: t))"
-                         + " · kept \(percent(t.kept, of: t))"
-                         + " · \(t.takenBack) fixes taken back · \(t.withdrawn) withdrawn by the editor, not counted")
+                + " · left standing \(percent(t.standing, of: t))"
+                + " · kept \(percent(t.kept, of: t))"
+                + " · \(t.takenBack) fixes taken back · \(t.withdrawn) withdrawn by the editor, not counted")
             if t.replaced + t.away > 0 {
                 let how = [("text replaced", t.replaced), ("went elsewhere", t.away), ("not recorded", t.left)]
                     .filter { $0.1 > 0 }.map { "\($0.0) \(percent($0.1, of: t))" }
@@ -189,29 +224,33 @@ extension EditorRecord {
             for kind in ["spelling", "grammar"] {
                 guard let k = byKind[kind], k.shown > 0 else { continue }
                 lines.append("  \(pad(kind, 10))\(pad("\(k.shown) shown", 11))\(pad("\(percent(k.useful, of: k)) useful", 12))"
-                             + "fixed \(percent(k.fixed, of: k)) · by hand \(percent(k.byHand, of: k))"
-                             + " · edited \(percent(k.edited, of: k)) · left \(percent(k.standing, of: k))"
-                             + " · kept \(percent(k.kept, of: k))")
+                    + "fixed \(percent(k.fixed, of: k)) · by hand \(percent(k.byHand, of: k))"
+                    + " · edited \(percent(k.edited, of: k)) · left \(percent(k.standing, of: k))"
+                    + " · kept \(percent(k.kept, of: k))")
             }
             let sorted = byGrammarSort.filter { $0.value.shown > 0 }
                 .sorted { ($0.value.shown, $1.key) > ($1.value.shown, $0.key) }
-            if !sorted.isEmpty { lines.append("  grammar by sort, where recorded:") }
+            if !sorted.isEmpty {
+                lines.append("  grammar by sort, where recorded:")
+            }
             for (sort, k) in sorted {
                 lines.append("    \(pad(sort, 12))\(pad("\(k.shown) shown", 11))\(pad("\(percent(k.useful, of: k)) useful", 12))"
-                             + "fixed \(percent(k.fixed, of: k)) · by hand \(percent(k.byHand, of: k))"
-                             + " · edited \(percent(k.edited, of: k)) · left \(percent(k.standing, of: k))"
-                             + " · kept \(percent(k.kept, of: k))")
+                    + "fixed \(percent(k.fixed, of: k)) · by hand \(percent(k.byHand, of: k))"
+                    + " · edited \(percent(k.edited, of: k)) · left \(percent(k.standing, of: k))"
+                    + " · kept \(percent(k.kept, of: k))")
             }
             if handStood.reduce(0, +) > 0 {
                 let spans = zip(Self.handBuckets, handStood).map { "\($1) \($0)" }.joined(separator: " · ")
                 lines.append("  the hand's own edits came after the mark had stood: \(spans)")
             }
             let busiest = byApp.filter { $0.value.shown > 0 }.sorted { ($0.value.shown, $1.key) > ($1.value.shown, $0.key) }
-            if !busiest.isEmpty { lines.append("  by app, spelling and grammar together:") }
+            if !busiest.isEmpty {
+                lines.append("  by app, spelling and grammar together:")
+            }
             for (app, a) in busiest.prefix(6) {
                 lines.append("  \(pad(app, 22))\(pad("\(a.shown) marks", 11))\(pad("\(percent(a.useful, of: a)) useful", 12))"
-                             + "\(a.fixed) fixed · \(a.byHand) by hand · \(a.edited) edited"
-                             + " · \(a.standing) left\(kindsLeft(in: app)) · \(a.kept) kept")
+                    + "\(a.fixed) fixed · \(a.byHand) by hand · \(a.edited) edited"
+                    + " · \(a.standing) left\(kindsLeft(in: app)) · \(a.kept) kept")
             }
         }
         if !legacy.isEmpty {
@@ -220,13 +259,14 @@ extension EditorRecord {
             let until = since.map { " before " + day($0) } ?? ""
             lines.append("  counted when placed, not comparable with the above\(until):")
             lines.append("    \(old.shown) marks · \(old.applied) fixed · \(old.kept) kept as written"
-                         + " · \(old.undone) fixes taken back\(share)")
+                + " · \(old.undone) fixes taken back\(share)")
             lines.append("    spelling \(old.spellingShown) shown, \(old.spellingApplied) fixed"
-                         + " · grammar \(old.grammarShown) shown, \(old.grammarApplied) fixed"
-                         + " · kept: \(old.learned) words learned, \(old.inSentence) in their sentence")
+                + " · grammar \(old.grammarShown) shown, \(old.grammarApplied) fixed"
+                + " · kept: \(old.learned) words learned, \(old.inSentence) in their sentence")
             lines.append("    answered by the keys \(old.byKeys) · by the mouse \(old.byMouse)")
             for (app, a) in old.apps.sorted(by: { ($0.value.shown, $1.key) > ($1.value.shown, $0.key) }).prefix(6)
-            where a.shown > 0 {
+                where a.shown > 0
+            {
                 lines.append("    \(pad(app, 22))\(pad("\(a.shown) marks", 11))\(pad("\(a.applied) fixed", 10))\(a.kept) kept")
             }
         }

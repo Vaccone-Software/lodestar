@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EventLogReadTests: XCTestCase {
     private var directory: URL!
@@ -30,7 +30,7 @@ final class EventLogReadTests: XCTestCase {
         for event in events {
             (ObservationEvent.healthKinds.contains(event.kind) ? store.healthLog : store.log).append(event)
         }
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         store.log.append(ObservationEvent(t: cutoff, kind: .verb))
         store.log.flush()
         store.healthLog.flush()
@@ -54,7 +54,7 @@ final class EventLogReadTests: XCTestCase {
 
     func testAllEventsIsBothLogsOldestFirstALogbookEventFirstAtATie() {
         let store = makeStore()
-        let instant = now.addingTimeInterval(-86_400)
+        let instant = now.addingTimeInterval(-86400)
         for (index, app) in ["Second", "First"].enumerated() {
             var event = ObservationEvent(t: instant, kind: .focus)
             event.app = app

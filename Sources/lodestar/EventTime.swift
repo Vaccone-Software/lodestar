@@ -21,9 +21,13 @@ enum EventTime {
         guard stamp != 0 else { return nil }
         let nowNanos = Double(now) * timebase.numer / timebase.denom
         let asNanos = Double(stamp)
-        if abs(nowNanos - asNanos) <= 60e9 { return asNanos }
+        if abs(nowNanos - asNanos) <= 60e9 {
+            return asNanos
+        }
         let fromTicks = Double(stamp) * timebase.numer / timebase.denom
-        if abs(nowNanos - fromTicks) <= 60e9 { return fromTicks }
+        if abs(nowNanos - fromTicks) <= 60e9 {
+            return fromTicks
+        }
         return nil
     }
 
@@ -39,7 +43,9 @@ enum EventTime {
     }
 
     static func interval(from start: (date: Date, stamp: Double?), to end: (date: Date, stamp: Double?)) -> TimeInterval {
-        if let a = start.stamp, let b = end.stamp { return (b - a) / 1e9 }
+        if let a = start.stamp, let b = end.stamp {
+            return (b - a) / 1e9
+        }
         return end.date.timeIntervalSince(start.date)
     }
 }

@@ -3,13 +3,16 @@ import Carbon.HIToolbox
 import LodestarCore
 import Synchronization
 
-// macOS has no pasteboard-change notification, so changeCount is polled.
+/// macOS has no pasteboard-change notification, so changeCount is polled.
 final class ClipboardController {
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
 
     private let store: ClipboardStore
 
-    var bootWarning: String? { store.bootWarning }
+    var bootWarning: String? {
+        store.bootWarning
+    }
+
     private var poll: Timer?
     private var lastChangeCount = SystemEvents.pasteboard.changeCount
     private var clearPollTick = 0
@@ -27,11 +30,12 @@ final class ClipboardController {
         let app = NSWorkspace.shared.frontmostApplication
         return (app?.bundleIdentifier, app?.localizedName)
     }
+
     var maxBytes = 500_000_000
     var saveFolder = "~/Downloads"
     var home = Paths.userHome.path
     private(set) var lastSavedPath: String?
-    private let maxItems = 10_000
+    private let maxItems = 10000
     private let maxItemBytes = 20_000_000
     static let countedInlineLimit = 256_000
     var handover = HandoverFolder()
@@ -46,7 +50,9 @@ final class ClipboardController {
         }
     }
 
-    var history: ClipboardStore { store }
+    var history: ClipboardStore {
+        store
+    }
 
     func clearHistory() {
         guard store.clearAll() else {
@@ -110,9 +116,10 @@ final class ClipboardController {
         let count = board.changeCount
         let rereading = unfilled.map { $0.count == count && $0.rereads < Self.unfilledRereads } ?? false
         guard count != lastChangeCount || rereading else { return }
-        if rereading { unfilled?.rereads += 1 }
-        guard !reader.busy else { return }
-        guard !store.isPaused else { return }
+        if rereading {
+            unfilled?.rereads += 1
+        }
+        guard !reader.busy, !store.isPaused else { return }
         lastChangeCount = count
         guard count != selfWrittenChangeCount else { return }
         let captureStarted = ContinuousClock.now
@@ -124,7 +131,7 @@ final class ClipboardController {
                 Log.info("clipboard", ["slow-capture-ms": ms, "items": snapshot.items.count,
                                        "types": snapshot.items.reduce(0) { $0 + $1.types.count }])
             }
-            self.file(snapshot, source: source)
+            file(snapshot, source: source)
         }
     }
 
@@ -133,7 +140,9 @@ final class ClipboardController {
 
     static func typeList(_ items: [PasteboardSnapshot.Item]) -> String {
         var seen: [String] = []
-        for type in items.flatMap(\.types) where !seen.contains(type) { seen.append(type) }
+        for type in items.flatMap(\.types) where !seen.contains(type) {
+            seen.append(type)
+        }
         let shown = seen.prefix(12).joined(separator: ",")
         return seen.count > 12 ? shown + ",+\(seen.count - 12)" : shown
     }
@@ -141,13 +150,16 @@ final class ClipboardController {
     lazy var reader: PasteboardReading = InProcessPasteboardReader()
 
     private func file(_ snapshot: PasteboardSnapshot, source: (bundleID: String?, name: String?)) {
-        if snapshot.changeCount != lastChangeCount { lastChangeCount = max(lastChangeCount, snapshot.changeCount) }
-        guard snapshot.changeCount != selfWrittenChangeCount else { return }
-        guard !store.isPaused else { return }
+        if snapshot.changeCount != lastChangeCount {
+            lastChangeCount = max(lastChangeCount, snapshot.changeCount)
+        }
+        guard snapshot.changeCount != selfWrittenChangeCount, !store.isPaused else { return }
         let boardItems = snapshot.items
         let hasData = boardItems.contains { $0.plain != nil || $0.fileURL != nil || !$0.natives.isEmpty }
         guard snapshot.refusal != nil || hasData else {
-            if unfilled?.count != snapshot.changeCount { unfilled = (snapshot.changeCount, 0) }
+            if unfilled?.count != snapshot.changeCount {
+                unfilled = (snapshot.changeCount, 0)
+            }
             if unfilled!.rereads >= Self.unfilledRereads {
                 Log.info("clipboard", ["unread": boardItems.isEmpty ? "empty board" : "no data",
                                        "types": Self.typeList(boardItems), "source": source.bundleID ?? "none"])
@@ -170,8 +182,10 @@ final class ClipboardController {
         }
 
         if boardItems.count == 1, Clipboard.isOwnHandoverPath(
-            plainTexts[0], temporaryDirectory: FileManager.default.temporaryDirectory.path
-        ) { return }
+            plainTexts[0], temporaryDirectory: FileManager.default.temporaryDirectory.path,
+        ) {
+            return
+        }
 
         var bytes = 0
         var items: [ClipboardStore.Item] = []
@@ -183,12 +197,12 @@ final class ClipboardController {
             items.append(.init(plain: plain, natives: natives))
         }
 
-        let readable = readableTexts.compactMap { $0 }.joined(separator: "\n")
+        let readable = readableTexts.compactMap(\.self).joined(separator: "\n")
         if let refusal = Clipboard.refusal(
             types: types, sourceBundleID: source.bundleID,
             text: readableTexts.contains(where: { $0 != nil }) ? readable : nil, bytes: bytes,
             excludedApps: excludedApps, excludedPatterns: excludedPatterns,
-            maxItemBytes: maxItemBytes
+            maxItemBytes: maxItemBytes,
         ) {
             Log.info("clipboard", ["refused": "\(refusal)", "types": Self.typeList(boardItems),
                                    "source": source.bundleID ?? "none"])
@@ -227,7 +241,9 @@ final class ClipboardController {
                      lines: counted?.lines, characters: counted?.characters)
         Log.info("clipboard", ["kept": "\(kind)", "items": boardItems.count, "types": Self.typeList(boardItems),
                                "source": source.bundleID ?? "none"])
-        if long { store.count(id: id, text: readable) }
+        if long {
+            store.count(id: id, text: readable)
+        }
         store.trim(maxBytes: maxBytes, maxItems: maxItems)
         store.pruneGoneFilesSoon()
         onCapture?()
@@ -243,6 +259,7 @@ final class ClipboardController {
         get { presenceDeadlineSeconds.withLock { $0 } }
         set { presenceDeadlineSeconds.withLock { $0 = newValue } }
     }
+
     private static let presenceDeadlineSeconds = Mutex<TimeInterval>(0.3)
 
     func paste(_ clip: Clipboard.Clip, action: PasteAction, moving: Bool = false) {
@@ -252,11 +269,21 @@ final class ClipboardController {
         var places: [Clipboard.FilePlace]?
         if files {
             places = self.places(of: clip, items: stored)
-            func count(_ kind: (Clipboard.FilePlace) -> Bool) -> Int { places.map { $0.filter(kind).count } ?? -1 }
+            func count(_ kind: (Clipboard.FilePlace) -> Bool) -> Int {
+                places.map { $0.filter(kind).count } ?? -1
+            }
             Log.info("clipboard", ["paste": moving ? "move" : "files", "files": stored.count,
-                                   "bookmarked": (clip.fileBookmarks ?? []).compactMap { $0 }.count,
-                                   "here": count { if case .here = $0 { return true }; return false },
-                                   "trashed": count { if case .trashed = $0 { return true }; return false },
+                                   "bookmarked": (clip.fileBookmarks ?? []).compactMap(\.self).count,
+                                   "here": count {
+                                       if case .here = $0 {
+                                           return true
+                                       }; return false
+                                   },
+                                   "trashed": count {
+                                       if case .trashed = $0 {
+                                           return true
+                                       }; return false
+                                   },
                                    "gone": count { $0 == .gone }, "away": count { $0 == .away }])
             if let places, !places.isEmpty, places.allSatisfy({ $0.url == nil }) {
                 flash(Self.unreachable(places, count: clip.itemCount))
@@ -288,7 +315,8 @@ final class ClipboardController {
                     item.setString(text, forType: .string)
                     wrote = true
                 } else if action != .native,
-                          let native = Clipboard.picture(among: content.natives) ?? content.natives.first {
+                          let native = Clipboard.picture(among: content.natives) ?? content.natives.first
+                {
                     item.setData(native.data, forType: NSPasteboard.PasteboardType(native.type))
                     wrote = true
                 }
@@ -305,7 +333,7 @@ final class ClipboardController {
         var handedOverAsFile = false
         if items.count == 1, let content = stored.first, Clipboard.pastesAsFilePath(
             kind: clip.kind,
-            frontmostBundleID: frontmost().bundleID
+            frontmostBundleID: frontmost().bundleID,
         ), let file = imageFileForPasting(clip, natives: content.natives) {
             items[0].setString(file.path, forType: .string)
             items[0].setString(file.absoluteString, forType: .fileURL)
@@ -330,17 +358,21 @@ final class ClipboardController {
 
         if secureInput() {
             flash(moving ? "⌂ This window only takes a move you press\n[⌥][⌘][V] moves it"
-                         : "⌂ This field only takes a paste you press\n[⌘][V] pastes it")
+                : "⌂ This field only takes a paste you press\n[⌘][V] pastes it")
             return
         }
         if Clipboard.pastesAsFilePath(
             kind: clip.kind,
-            frontmostBundleID: frontmost().bundleID
+            frontmostBundleID: frontmost().bundleID,
         ), !handedOverAsFile {
             flash("⌂ That image could not be saved as a file\n[⌃][V] pastes it as an image")
             return
         }
-        if moving { postMove() } else { postPaste() }
+        if moving {
+            postMove()
+        } else {
+            postPaste()
+        }
     }
 
     func places(of clip: Clipboard.Clip, items stored: [ClipboardContent.Item]? = nil) -> [Clipboard.FilePlace]? {
@@ -358,9 +390,13 @@ final class ClipboardController {
         let one = count == 1
         if places.allSatisfy({ $0 == .away }) {
             return one ? "✕ That file is on a disk that is not connected"
-                       : "✕ Those files are on a disk that is not connected"
+                : "✕ Those files are on a disk that is not connected"
         }
-        if places.allSatisfy({ if case .trashed = $0 { return true }; return false }) {
+        if places.allSatisfy({
+            if case .trashed = $0 {
+                return true
+            }; return false })
+        {
             return one ? "✕ That file is in the Trash" : "✕ Those files are in the Trash"
         }
         return one ? "✕ That file is no longer there" : "✕ Those files are no longer there"
@@ -372,8 +408,8 @@ final class ClipboardController {
         guard let places = places(of: clip) else { return flash("✕ That disk did not answer in time") }
         let shown = places.compactMap { place -> URL? in
             switch place {
-            case .here(let url), .trashed(let url): return url
-            case .gone, .away: return nil
+            case let .here(url), let .trashed(url): url
+            case .gone, .away: nil
             }
         }
         guard !shown.isEmpty else { return flash(Self.unreachable(places, count: clip.itemCount)) }
@@ -413,10 +449,12 @@ final class ClipboardController {
     }
 
     func imageFileForPasting(_ clip: Clipboard.Clip,
-                             natives: [(type: String, data: Data)]) -> URL? {
+                             natives: [(type: String, data: Data)]) -> URL?
+    {
         guard let first = Clipboard.picture(among: natives) ?? natives.first, let folder = handover.prepared() else { return nil }
         let url = folder.appendingPathComponent(
-            "\(Clipboard.handoverPrefix)\(clip.id).\(Clipboard.pasteableImageExtension)")
+            "\(Clipboard.handoverPrefix)\(clip.id).\(Clipboard.pasteableImageExtension)",
+        )
         if FileManager.default.fileExists(atPath: url.path) {
             handedOverFiles.removeAll { $0 == url }
             handedOverFiles.append(url)
@@ -424,11 +462,10 @@ final class ClipboardController {
         }
 
         // Write a real PNG: the reading tool checks both the extension and the bytes.
-        let png: Data?
-        if first.type == NSPasteboard.PasteboardType.png.rawValue {
-            png = first.data
+        let png: Data? = if first.type == NSPasteboard.PasteboardType.png.rawValue {
+            first.data
         } else {
-            png = NSImage(data: first.data)?.pngData()
+            NSImage(data: first.data)?.pngData()
         }
         guard let png else { return nil }
         do {
@@ -447,7 +484,7 @@ final class ClipboardController {
         return url
     }
 
-    // Set flags explicitly: a still-held Shift would post Shift-Cmd-V and reopen the strip.
+    /// Set flags explicitly: a still-held Shift would post Shift-Cmd-V and reopen the strip.
     private func synthesizePaste(flags: CGEventFlags = .maskCommand) {
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let vCode = Keys.codes["v"] else { return }
@@ -483,18 +520,18 @@ final class ClipboardController {
                                              offered: offeredImageName(for: clip),
                                              folder: saveFolder, home: home)
         let format = Clipboard.saveFormat(of: path)
-        let bytes: Data?
-        if format == .png, Self.looksLikePNG(data) {
-            bytes = data
+        let bytes: Data? = if format == .png, Self.looksLikePNG(data) {
+            data
         } else if let image = NSImage(data: data), let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff) {
+                  let rep = NSBitmapImageRep(data: tiff)
+        {
             switch format {
-            case .png: bytes = rep.representation(using: .png, properties: [:])
-            case .jpeg: bytes = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
-            case .tiff: bytes = rep.representation(using: .tiff, properties: [:])
+            case .png: rep.representation(using: .png, properties: [:])
+            case .jpeg: rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
+            case .tiff: rep.representation(using: .tiff, properties: [:])
             }
         } else {
-            bytes = nil
+            nil
         }
         guard let bytes else {
             flash("✕ The image could not be saved")

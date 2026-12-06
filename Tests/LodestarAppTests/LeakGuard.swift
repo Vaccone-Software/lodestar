@@ -1,7 +1,7 @@
 import AppKit
+@testable import LodestarCore
 import ObjectiveC
 import XCTest
-@testable import LodestarCore
 
 struct Watched {
     let name: String
@@ -12,14 +12,15 @@ struct Watched {
         let restore: () -> Void
     }
 
-    static func describe<Value>(_ value: Value) -> String {
+    static func describe(_ value: some Any) -> String {
         let mirror = Mirror(reflecting: value)
         guard mirror.displayStyle == .optional else { return String(describing: value) }
         return mirror.children.first.map { describe($0.value) } ?? "nil"
     }
 
     init<Value>(_ name: String, read: @escaping () -> Value, write: @escaping (Value) -> Void,
-                same: @escaping (Value, Value) -> Bool, shown: @escaping (Value) -> String = Watched.describe) {
+                same: @escaping (Value, Value) -> Bool, shown: @escaping (Value) -> String = Watched.describe)
+    {
         self.name = name
         take = {
             let before = read()
@@ -28,19 +29,20 @@ struct Watched {
         }
     }
 
-    static func value<Owner, Value: Equatable>(_ name: String, _ keyPath: ReferenceWritableKeyPath<Owner.Type, Value>) -> Watched {
+    static func value<Owner>(_ name: String, _ keyPath: ReferenceWritableKeyPath<Owner.Type, some Equatable>) -> Watched {
         let owner = Owner.self
         return Watched(name, read: { owner[keyPath: keyPath] }, write: { owner[keyPath: keyPath] = $0 }, same: ==)
     }
 
     static func closure<Owner, Function>(_ name: String, _ keyPath: ReferenceWritableKeyPath<Owner.Type, Function>,
-                                         answer: @escaping (Function) -> String) -> Watched {
+                                         answer: @escaping (Function) -> String) -> Watched
+    {
         let owner = Owner.self
         return Watched(name, read: { owner[keyPath: keyPath] }, write: { owner[keyPath: keyPath] = $0 },
                        same: { answer($0) == answer($1) }, shown: answer)
     }
 
-    static func object<Owner, Value: AnyObject>(_ name: String, _ keyPath: ReferenceWritableKeyPath<Owner.Type, Value?>) -> Watched {
+    static func object<Owner>(_ name: String, _ keyPath: ReferenceWritableKeyPath<Owner.Type, (some AnyObject)?>) -> Watched {
         let owner = Owner.self
         return Watched(name, read: { owner[keyPath: keyPath] }, write: { owner[keyPath: keyPath] = $0 },
                        same: { $0 === $1 }, shown: { $0.map { "\(type(of: $0))" } ?? "none" })
@@ -68,7 +70,7 @@ enum LeakGuard {
         }
     }
 
-    nonisolated(unsafe) private(set) static var installed = false
+    private(set) nonisolated(unsafe) static var installed = false
 
     fileprivate static func install() {
         setlinebuf(stdout)
@@ -85,7 +87,8 @@ enum LeakGuard {
             for leak in leaks + OffScreenGuard.violations() {
                 test.record(XCTIssue(type: .assertionFailure, compactDescription: leak,
                                      sourceCodeContext: XCTSourceCodeContext(location: XCTSourceCodeLocation(
-                                        filePath: #filePath, lineNumber: #line))))
+                                         filePath: #filePath, lineNumber: #line,
+                                     ))))
             }
         }
         method_setImplementation(method, imp_implementationWithBlock(block))

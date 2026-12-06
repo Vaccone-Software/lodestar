@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WindowCaptureTests: XCTestCase {
     func testTheCaptureFunctionIsFoundAtRunTime() {
@@ -10,6 +10,8 @@ final class WindowCaptureTests: XCTestCase {
     func testACaptureCallsThroughWithTheOriginalArguments() {
         let image = WindowCapture.image(CGRect(x: 0, y: 0, width: 16, height: 16),
                                         .optionOnScreenOnly, kCGNullWindowID, [])
-        if CGPreflightScreenCaptureAccess() { XCTAssertNotNil(image) }
+        if CGPreflightScreenCaptureAccess() {
+            XCTAssertNotNil(image)
+        }
     }
 }

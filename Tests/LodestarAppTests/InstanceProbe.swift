@@ -32,7 +32,7 @@ final class InstanceProbe {
                 handle.readabilityHandler = nil
                 return
             }
-            self.append(String(decoding: data, as: UTF8.self))
+            append(String(decoding: data, as: UTF8.self))
         }
         process.terminationHandler = { [exited] _ in exited.signal() }
         try process.run()
@@ -50,7 +50,9 @@ final class InstanceProbe {
         }
     }
 
-    var pid: Int32 { process.processIdentifier }
+    var pid: Int32 {
+        process.processIdentifier
+    }
 
     var lines: [String] {
         lock.lock()
@@ -71,8 +73,10 @@ final class InstanceProbe {
             lock.lock()
             let found = stored.first { $0.line.hasPrefix(prefix) }?.line
             lock.unlock()
-            if let found { return found }
-            usleep(10_000)
+            if let found {
+                return found
+            }
+            usleep(10000)
         }
         return nil
     }
@@ -83,7 +87,9 @@ final class InstanceProbe {
         return process.terminationReason == .exit ? process.terminationStatus : 128 + process.terminationStatus
     }
 
-    var isRunning: Bool { process.isRunning }
+    var isRunning: Bool {
+        process.isRunning
+    }
 
     var hasExited: Bool {
         var info = proc_bsdinfo()
@@ -99,7 +105,9 @@ final class InstanceProbe {
     }
 
     func end() {
-        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
     }
 }
 

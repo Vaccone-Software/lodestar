@@ -1,7 +1,7 @@
 import CoreGraphics
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class HealthMonitorStressTests: XCTestCase {
     private var directory: URL!
@@ -20,20 +20,19 @@ final class HealthMonitorStressTests: XCTestCase {
 
     private func mouse(_ type: CGEventType, at point: CGPoint) -> CGEvent {
         let source = CGEventSource(stateID: .hidSystemState)
-        let event: CGEvent
-        if type == .scrollWheel {
-            event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
-                            wheel1: -3, wheel2: 0, wheel3: 0)!
+        let event = if type == .scrollWheel {
+            CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
+                    wheel1: -3, wheel2: 0, wheel3: 0)!
         } else {
-            event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
-                            mouseButton: .left)!
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
+                    mouseButton: .left)!
         }
         event.setIntegerValueField(.eventSourceStateID, value: Coach.hidSystemStateID)
         event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
         return event
     }
 
-    func testBothTapsAtOnceNeverBlockAndTheStoresFill() throws {
+    func testBothTapsAtOnceNeverBlockAndTheStoresFill() {
         let monitor = HealthMonitor(directory: directory, vault: SealedFixture.vault(directory))
         monitor.listensToTheMouse = false
         monitor.setEnabled(true)
@@ -44,7 +43,7 @@ final class HealthMonitorStressTests: XCTestCase {
 
         Thread {
             let point = CGPoint(x: 40, y: 40)
-            for i in 0..<iterations {
+            for i in 0 ..< iterations {
                 let type: CGEventType = [.mouseMoved, .mouseMoved, .leftMouseDown, .leftMouseUp, .scrollWheel][i % 5]
                 monitor.sawMouse(type: type, event: self.mouse(type, at: point))
             }
@@ -52,7 +51,7 @@ final class HealthMonitorStressTests: XCTestCase {
         }.start()
 
         Thread {
-            for i in 0..<iterations {
+            for i in 0 ..< iterations {
                 let now = base.addingTimeInterval(Double(i) * 0.15)
                 monitor.noteKey(backspace: i % 9 == 0, at: now)
                 monitor.notePress(KeyPress(down: now, hold: 0.09, hand: i % 2 == 0 ? .left : .right,
@@ -75,7 +74,13 @@ final class HealthMonitorStressTests: XCTestCase {
         XCTAssertEqual(presses.count, iterations)
         let pointerDir = directory.appendingPathComponent(PointerStore.subdirectory)
         let records = PointerStore.days(in: pointerDir).flatMap { PointerStore.records(day: $0, in: pointerDir, ring: SealedFixture.vault(directory).ring(.health)) }
-        let clicks = records.filter { if case .click = $0 { return true } else { return false } }
+        let clicks = records.filter {
+            if case .click = $0 {
+                true
+            } else {
+                false
+            }
+        }
         XCTAssertEqual(clicks.count, iterations / 5)
     }
 }

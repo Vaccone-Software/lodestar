@@ -1,6 +1,6 @@
 import Foundation
-import StoicStore
 import Stoic
+import StoicStore
 import StoicTime
 
 public final class ObservationStore {
@@ -12,6 +12,7 @@ public final class ObservationStore {
     private var viewFile: SealedValueFile {
         SealedValueFile(url: file, ring: vault.ring(.logbook), fileSystem: fileSystem)
     }
+
     private let viewBlocked = Locked(false)
     private var heldForView: [ObservationEvent] = []
     public let log: EventLog
@@ -24,7 +25,8 @@ public final class ObservationStore {
     var rollupWillRun: (@Sendable () -> Void)?
 
     public init(file: URL = ObservationStore.defaultFile, vault: Vault, log: EventLog? = nil,
-                healthLog: EventLog? = nil, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+                healthLog: EventLog? = nil, fileSystem: any FileSystem = OwnerOnly.fileSystem)
+    {
         self.file = file
         self.vault = vault
         self.fileSystem = fileSystem
@@ -44,7 +46,9 @@ public final class ObservationStore {
     public func setLogbookBound(_ bytes: Int64) {
         let shrank = bytes < log.behavioralBound
         log.behavioralBound = bytes
-        if shrank, enabled { log.compactSoon() }
+        if shrank, enabled {
+            log.compactSoon()
+        }
     }
 
     public func allEvents() -> [ObservationEvent] {
@@ -61,11 +65,12 @@ public final class ObservationStore {
 
     public func moveHealthOutOfTheRing() {
         let marker = file.deletingLastPathComponent().appendingPathComponent(".health-split")
-        guard !FileManager.default.fileExists(atPath: marker.path) else { return }
-        guard log.ring.keyring() != nil, healthLog.ring.keyring() != nil else { return }
+        guard !FileManager.default.fileExists(atPath: marker.path), log.ring.keyring() != nil, healthLog.ring.keyring() != nil else { return }
         let seen = Set(healthLog.readAll().map { HealthKey($0) })
         let legacy = log.readAll().filter { ObservationEvent.healthKinds.contains($0.kind) }
-        for event in legacy where !seen.contains(HealthKey(event)) { healthLog.append(event) }
+        for event in legacy where !seen.contains(HealthKey(event)) {
+            healthLog.append(event)
+        }
         healthLog.flush()
         let kept = Set(healthLog.readAll().map { HealthKey($0) })
         guard legacy.allSatisfy({ kept.contains(HealthKey($0)) }) else {
@@ -77,13 +82,17 @@ public final class ObservationStore {
         Log.attempt("observations: could not write the marker that the health events were moved") {
             try Data().write(to: marker)
         }
-        if !taken.isEmpty { Log.info("observations: moved \(taken.count) health events out of the ring") }
+        if !taken.isEmpty {
+            Log.info("observations: moved \(taken.count) health events out of the ring")
+        }
     }
 
     private struct HealthKey: Hashable {
         let t: TimeInterval
         let kind: ObservationEvent.Kind
-        init(_ event: ObservationEvent) { t = event.t.timeIntervalSince1970; kind = event.kind }
+        init(_ event: ObservationEvent) {
+            t = event.t.timeIntervalSince1970; kind = event.kind
+        }
     }
 
     public func setEnabled(_ on: Bool) {
@@ -100,11 +109,15 @@ public final class ObservationStore {
             rollupSoon()
             log.compactSoon()
         }
-        if healthEnabled { healthLog.compactSoon() }
+        if healthEnabled {
+            healthLog.compactSoon()
+        }
     }
 
     public func load(compacting: Bool = true) {
-        if compacting { tendSoon() }
+        if compacting {
+            tendSoon()
+        }
         loadView()
     }
 
@@ -117,12 +130,13 @@ public final class ObservationStore {
         var data: [UInt8]?
         var reason: String?
         switch stored {
-        case .value(let bytes, _): data = bytes
-        case .unreadable(let why): reason = why
+        case let .value(bytes, _): data = bytes
+        case let .unreadable(why): reason = why
         case .absent, .unavailable: break
         }
         if let data, let decoded = try? JSONDecoder().decode(Observations.self, from: Data(data)),
-           decoded.version == Observations.currentVersion {
+           decoded.version == Observations.currentVersion
+        {
             observations = decoded
             settleView()
             return
@@ -157,12 +171,17 @@ public final class ObservationStore {
         viewBlocked.withLock { $0 = false }
         let held = heldForView
         heldForView = []
-        for event in held { observations.apply(event) }
-        if !held.isEmpty { saveSoon() }
+        for event in held {
+            observations.apply(event)
+        }
+        if !held.isEmpty {
+            saveSoon()
+        }
     }
 
     public func chainCompleted(_ letters: [String], gaps: [TimeInterval], peeked: Bool,
-                               at now: Date = Moment.now.date) {
+                               at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .chain)
         event.chain = letters.map { $0.lowercased() }
         event.gaps = gaps
@@ -171,7 +190,8 @@ public final class ObservationStore {
     }
 
     public func chainAbandoned(_ letters: [String], hover: TimeInterval,
-                               at now: Date = Moment.now.date) {
+                               at now: Date = Moment.now.date)
+    {
         guard !letters.isEmpty else { return }
         var event = ObservationEvent(t: now, kind: .abandon)
         event.chain = letters.map { $0.lowercased() }
@@ -187,7 +207,8 @@ public final class ObservationStore {
     }
 
     public func reached(_ app: String, via route: Observations.Route,
-                        cost: Observations.LauncherCost? = nil, at now: Date = Moment.now.date) {
+                        cost: Observations.LauncherCost? = nil, at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .reach)
         event.app = app.lowercased()
         event.route = route.rawValue
@@ -223,7 +244,8 @@ public final class ObservationStore {
 
     public func edited(action: String, kind: String?, app: String, via: String? = nil,
                        mark: String? = nil, stood: TimeInterval? = nil, sort: String? = nil,
-                       at now: Date = Moment.now.date) {
+                       at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .editor)
         event.change = sort
         event.action = action
@@ -245,7 +267,8 @@ public final class ObservationStore {
                          outcome: String?, typed: Int, seconds: TimeInterval,
                          matches: Int? = nil, firstKey: TimeInterval? = nil,
                          entryChips: Int? = nil, pointerOn: Bool? = nil,
-                         at now: Date = Moment.now.date) {
+                         at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .select)
         event.pointerOn = pointerOn
         event.app = app.lowercased()
@@ -262,7 +285,8 @@ public final class ObservationStore {
 
     public func scrolled(app: String, seconds: TimeInterval, keys: Int, pages: Int,
                          ends: Int, aims: Int, aimsLanded: Int, aimsAway: Int,
-                         exit: String, at now: Date = Moment.now.date) {
+                         exit: String, at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .scroll)
         event.app = app.lowercased()
         event.seconds = seconds
@@ -280,7 +304,8 @@ public final class ObservationStore {
                         seconds: TimeInterval, typed: Int, words: Int, backspaces: Int,
                         switches: Int, pointerActs: Int = 0, firstKey: TimeInterval?, firstWord: TimeInterval?,
                         warm: Bool, peakDb: Double? = nil, editing: Draft.EditingStyle,
-                        at now: Date = Moment.now.date) {
+                        at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .draft)
         event.app = app.lowercased()
         event.source = door
@@ -311,7 +336,8 @@ public final class ObservationStore {
                        rank: Int?, typed: Int, seconds: TimeInterval,
                        firstKey: TimeInterval?, matches: Int? = nil, visible: Int? = nil,
                        recents: Int? = nil, depth: Int? = nil,
-                       closed: String? = nil, after: String? = nil, at now: Date = Moment.now.date) {
+                       closed: String? = nil, after: String? = nil, at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .paste)
         event.app = app.lowercased()
         event.action = action
@@ -331,7 +357,8 @@ public final class ObservationStore {
     }
 
     public func webOpened(host: String?, profile: String?, source: String, row: String? = nil,
-                          at now: Date = Moment.now.date) {
+                          at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .web)
         event.host = host?.lowercased()
         event.profile = profile
@@ -341,7 +368,8 @@ public final class ObservationStore {
     }
 
     public func focused(app: String, road: String? = nil, pulled: Bool? = nil,
-                        at now: Date = Moment.now.date) {
+                        at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .focus)
         event.app = app.lowercased()
         event.route = road
@@ -350,7 +378,8 @@ public final class ObservationStore {
     }
 
     public func meetingChip(action: String, provider: String, decider: String?,
-                            lead: Double? = nil, at now: Date = Moment.now.date) {
+                            lead: Double? = nil, at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .meeting)
         event.action = action
         event.app = provider
@@ -360,11 +389,14 @@ public final class ObservationStore {
     }
 
     public func epochBumped(address letters: [String], change: String,
-                            to: [String]? = nil, at now: Date = Moment.now.date) {
+                            to: [String]? = nil, at now: Date = Moment.now.date)
+    {
         var event = ObservationEvent(t: now, kind: .epoch)
         event.address = Observations.key(letters)
         event.change = change
-        if let to { event.chain = to.map { $0.lowercased() } }
+        if let to {
+            event.chain = to.map { $0.lowercased() }
+        }
         event.epoch = observations.epoch + 1
         record(event)
     }
@@ -376,13 +408,13 @@ public final class ObservationStore {
         event.app = rec.target
         event.seconds = rec.secondsPerWeek
         switch rec.edit {
-        case .bindTarget(let chain, _), .removeChain(let chain):
+        case let .bindTarget(chain, _), let .removeChain(chain):
             event.address = Observations.key(chain)
-        case .supersede(_, let new, _):
+        case let .supersede(_, new, _):
             event.address = Observations.key(new)
-        case .composeBreath(_, let path):
+        case let .composeBreath(_, path):
             event.address = Observations.key(path.map(String.init))
-        case .closeRoad(_, let chain):
+        case let .closeRoad(_, chain):
             event.address = Observations.key(chain)
         case .addRoute, .enableMeetings, nil:
             break
@@ -401,7 +433,9 @@ public final class ObservationStore {
     }
 
     public func voice(_ stats: VoiceStats, app: String?, at start: Date) {
-        if let cleared = healthClearedAt, start < cleared { return }
+        if let cleared = healthClearedAt, start < cleared {
+            return
+        }
         var event = ObservationEvent(t: start, kind: .voice)
         event.voice = stats
         event.app = app
@@ -447,7 +481,9 @@ public final class ObservationStore {
         guard enabled else { return }
         log.append(event)
         observations.apply(event)
-        if viewBlocked.withLock({ $0 }) { heldForView.append(event) }
+        if viewBlocked.withLock({ $0 }) {
+            heldForView.append(event)
+        }
         saveSoon()
     }
 
@@ -476,7 +512,8 @@ public final class ObservationStore {
     }
 
     private static func roll(log: EventLog, healthLog: EventLog, file: URL, ring: Vault.Ring,
-                             fileSystem: any FileSystem, now: Date) -> Rollup.Outcome {
+                             fileSystem: any FileSystem, now: Date) -> Rollup.Outcome
+    {
         do {
             return try Rollup.roll(stream: MonthStream([log, healthLog]), file: file, ring: ring,
                                    fileSystem: fileSystem, now: now)
@@ -508,7 +545,8 @@ public final class ObservationStore {
             }
         }
         for name in [KeyStore.subdirectory, PointerStore.subdirectory, "era.json", "blind.json", Person.file, Install.file,
-                     ".health-split"] {
+                     ".health-split"]
+        {
             Log.attemptUnlessAbsent("observations: could not remove a health file", ["name": name]) {
                 try fileSystem.removeTree(root + "/" + name)
             }
@@ -592,8 +630,7 @@ public final class ObservationStore {
             guard let self = store.value.object else { return }
             self.pendingSave = nil
             self.log.flushSoon()
-            guard self.enabled else { return }
-            guard !self.viewBlocked.withLock({ $0 }) else { return }
+            guard self.enabled, !self.viewBlocked.withLock({ $0 }) else { return }
             let snapshot = self.observations
             let (view, blocked, file) = (self.viewFile, self.viewBlocked, self.file)
             self.saveQueue.async { Self.write(snapshot, to: view, at: file, blocked: blocked) }
@@ -605,7 +642,8 @@ public final class ObservationStore {
     }
 
     private static func write(_ snapshot: Observations, to viewFile: SealedValueFile, at file: URL,
-                              blocked viewBlocked: Locked<Bool>) {
+                              blocked viewBlocked: Locked<Bool>)
+    {
         guard !viewBlocked.withLock({ $0 }) else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -615,7 +653,7 @@ public final class ObservationStore {
             Paths.excludeFromBackup(file)
         case .paused:
             break
-        case .failed(let why):
+        case let .failed(why):
             Log.error("observations: could not write \(file.lastPathComponent) (\(why))")
         }
     }
@@ -623,20 +661,20 @@ public final class ObservationStore {
     @discardableResult
     public func migrateLegacy() -> RecordMigration {
         var total = log.migrateLegacy() + healthLog.migrateLegacy() + healthLog.migrateArchives()
-        let (fileSystem, vault) = (self.fileSystem, self.vault)
+        let (fileSystem, vault) = (self.fileSystem, vault)
         func seal(_ url: URL, ring: Vault.Ring) -> RecordMigration {
             var outcome = RecordMigration()
             do {
                 let name = url.lastPathComponent
                 switch SealedValueFile(url: url, ring: ring, fileSystem: fileSystem).migrate() {
                 case .nothing: break
-                case .sealed(let bytes):
+                case let .sealed(bytes):
                     outcome.files += 1
                     outcome.bytes += Int64(bytes)
                 case .paused:
                     outcome.paused = true
                     outcome.remaining += 1
-                case .failed(let why):
+                case let .failed(why):
                     outcome.remaining += 1
                     outcome.failed.append(name)
                     Log.error("observations: could not seal \(name) (\(why)) — the plaintext was kept")

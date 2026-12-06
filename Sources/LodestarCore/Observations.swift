@@ -28,12 +28,19 @@ public struct Observations: Codable, Equatable, Sendable {
             sumSq += x * x
         }
 
-        public var mean: Double? { n > 0 ? sum / Double(n) : nil }
+        public var mean: Double? {
+            n > 0 ? sum / Double(n) : nil
+        }
+
         public var variance: Double? {
             guard n > 1, let mean else { return nil }
             return max(0, (sumSq - Double(n) * mean * mean) / Double(n - 1))
         }
-        public var sd: Double? { variance.map(sqrt) }
+
+        public var sd: Double? {
+            variance.map(sqrt)
+        }
+
         public var se: Double? {
             guard let sd, n > 0 else { return nil }
             return sd / sqrt(Double(n))
@@ -41,7 +48,7 @@ public struct Observations: Codable, Equatable, Sendable {
     }
 
     public struct MultiScale: Codable, Equatable, Sendable {
-        public static let halfLives: [TimeInterval] = [86_400, 604_800, 6 * 604_800]
+        public static let halfLives: [TimeInterval] = [86400, 604_800, 6 * 604_800]
         public var values: [Double] = [0, 0, 0]
         public var at = Date.distantPast
 
@@ -49,7 +56,9 @@ public struct Observations: Codable, Equatable, Sendable {
 
         public mutating func bump(at now: Date) {
             decay(to: now)
-            for i in values.indices { values[i] += 1 }
+            for i in values.indices {
+                values[i] += 1
+            }
         }
 
         public mutating func decay(to now: Date) {
@@ -119,7 +128,8 @@ public struct Observations: Codable, Equatable, Sendable {
         public var openToCommit: Double?
 
         public init(typed: Int, prefix: String, rank: Int, listLength: Int,
-                    openToFirstKey: Double? = nil, openToCommit: Double? = nil) {
+                    openToFirstKey: Double? = nil, openToCommit: Double? = nil)
+        {
             self.typed = typed
             self.prefix = prefix
             self.rank = rank
@@ -149,7 +159,9 @@ public struct Observations: Codable, Equatable, Sendable {
 
         public init() {}
 
-        public var reaches: Int { graph + searcher + breath + chooser + other }
+        public var reaches: Int {
+            graph + searcher + breath + chooser + other
+        }
     }
 
     public struct SelectRecord: Codable, Equatable, Sendable {
@@ -209,7 +221,8 @@ public struct Observations: Codable, Equatable, Sendable {
                     lastOfferedWeek: Int, offers: Int, status: Status,
                     acceptedWeek: Int? = nil, adoptedWeek: Int? = nil,
                     neverWeek: Int? = nil, lastAnsweredAt: Date? = nil,
-                    lastShowingStood: Bool? = nil, ignores: Int? = nil) {
+                    lastShowingStood: Bool? = nil, ignores: Int? = nil)
+        {
             self.id = id
             self.kind = kind
             self.target = target
@@ -239,15 +252,15 @@ public struct Observations: Codable, Equatable, Sendable {
 
             public var word: String {
                 switch self {
-                case .offered: return "offered"
-                case .accepted: return "accepted"
-                case .never: return "never"
-                case .other(let word): return word
+                case .offered: "offered"
+                case .accepted: "accepted"
+                case .never: "never"
+                case let .other(word): word
                 }
             }
 
             public init(from decoder: any Decoder) throws {
-                self.init(word: try decoder.singleValueContainer().decode(String.self))
+                try self.init(word: decoder.singleValueContainer().decode(String.self))
             }
 
             public func encode(to encoder: any Encoder) throws {
@@ -264,12 +277,13 @@ public struct Observations: Codable, Equatable, Sendable {
         }
 
         public static func transition(from status: Status?, on answer: Answer)
-            -> Transition<Status?, Answer> {
+            -> Transition<Status?, Answer>
+        {
             switch answer {
-            case .offered: return status == .offered ? .stay : .to(.offered)
-            case .ignored: return status == nil ? .ignore : .stay
-            case .accepted: return status == .accepted ? .stay : .to(.accepted)
-            case .never: return status == .never ? .stay : .to(.never)
+            case .offered: status == .offered ? .stay : .to(.offered)
+            case .ignored: status == nil ? .ignore : .stay
+            case .accepted: status == .accepted ? .stay : .to(.accepted)
+            case .never: status == .never ? .stay : .to(.never)
             }
         }
     }
@@ -338,17 +352,28 @@ public struct Observations: Codable, Equatable, Sendable {
             Self.prune(&record.weeks)
             record.usage.bump(at: now)
             let peeked = event.peeked ?? false
-            if peeked { record.peeked += 1 }
+            if peeked {
+                record.peeked += 1
+            }
             for (pos, gap) in (event.gaps ?? []).enumerated()
-                where gap > 0 && gap <= Self.recallCeiling {
+                where gap > 0 && gap <= Self.recallCeiling
+            {
                 let sample = GapSample(log: Foundation.log(gap), pos: pos,
                                        peeked: peeked && pos == 0,
                                        week: Self.week(now), epoch: record.epoch,
                                        ordinal: record.completions)
-                if pos == 0 { record.trigger.add(sample.log) } else { record.inner.add(sample.log) }
-                if record.first.count < Self.firstCap { record.first.append(sample) }
+                if pos == 0 {
+                    record.trigger.add(sample.log)
+                } else {
+                    record.inner.add(sample.log)
+                }
+                if record.first.count < Self.firstCap {
+                    record.first.append(sample)
+                }
                 record.recent.append(sample)
-                if record.recent.count > Self.recentCap { record.recent.removeFirst() }
+                if record.recent.count > Self.recentCap {
+                    record.recent.removeFirst()
+                }
             }
             addresses[key] = record
 
@@ -370,10 +395,8 @@ public struct Observations: Codable, Equatable, Sendable {
             var record = addresses[key] ?? AddressRecord()
             record.firstWeek = record.firstWeek ?? Self.week(now)
             record.wrongKeys += 1
-            if let pressed = event.pressed, !pressed.isEmpty {
-                if record.confusion[pressed] != nil || record.confusion.count < Self.confusionCap {
-                    record.confusion[pressed, default: 0] += 1
-                }
+            if let pressed = event.pressed, !pressed.isEmpty, record.confusion[pressed] != nil || record.confusion.count < Self.confusionCap {
+                record.confusion[pressed, default: 0] += 1
             }
             addresses[key] = record
 
@@ -383,7 +406,9 @@ public struct Observations: Codable, Equatable, Sendable {
                 if route == .breath, let apps = event.apps, !apps.isEmpty {
                     return apps.map { $0.lowercased() }.filter { !$0.isEmpty }
                 }
-                if let name = event.app?.lowercased(), !name.isEmpty { return [name] }
+                if let name = event.app?.lowercased(), !name.isEmpty {
+                    return [name]
+                }
                 return []
             }()
             guard let name = names.first else { return }
@@ -423,8 +448,12 @@ public struct Observations: Codable, Equatable, Sendable {
             record.dayparts[Self.daypart(now)] += 1
             record.usage.bump(at: now)
             if route == .searcher {
-                if let typed = event.typed, typed >= 0 { record.typed.add(Double(typed)) }
-                if let rank = event.rank, rank >= 0 { record.rank.add(Double(rank)) }
+                if let typed = event.typed, typed >= 0 {
+                    record.typed.add(Double(typed))
+                }
+                if let rank = event.rank, rank >= 0 {
+                    record.rank.add(Double(rank))
+                }
                 if let length = event.listLength, length >= 0 {
                     record.listLength.add(Double(length))
                 }
@@ -434,10 +463,8 @@ public struct Observations: Codable, Equatable, Sendable {
                 if let seconds = event.openToFirstKey, seconds > 0 {
                     record.firstKey.add(Foundation.log(seconds))
                 }
-                if let prefix = event.queryPrefix, !prefix.isEmpty {
-                    if record.prefixes[prefix] != nil || record.prefixes.count < Self.prefixCap {
-                        record.prefixes[prefix, default: 0] += 1
-                    }
+                if let prefix = event.queryPrefix, !prefix.isEmpty, record.prefixes[prefix] != nil || record.prefixes.count < Self.prefixCap {
+                    record.prefixes[prefix, default: 0] += 1
                 }
             }
             apps[name] = record
@@ -445,7 +472,9 @@ public struct Observations: Codable, Equatable, Sendable {
         case .launcherAbandon:
             touch(now)
             launcherAbandons += 1
-            if let typed = event.typed, typed >= 0 { launcherAbandonTyped.add(Double(typed)) }
+            if let typed = event.typed, typed >= 0 {
+                launcherAbandonTyped.add(Double(typed))
+            }
 
         case .verb:
             guard let verb = event.verb, !verb.isEmpty else { return }
@@ -461,7 +490,8 @@ public struct Observations: Codable, Equatable, Sendable {
             var record = hosts[host] ?? HostRecord()
             if hosts[host] == nil && hosts.count >= Self.hostCap {
                 if let coldest = hosts.min(by: { $0.value.count < $1.value.count }),
-                   coldest.value.count <= 1 {
+                   coldest.value.count <= 1
+                {
                     hosts.removeValue(forKey: coldest.key)
                 } else {
                     return
@@ -495,7 +525,9 @@ public struct Observations: Codable, Equatable, Sendable {
                 let known = Set(transitions.keys).union(transitions.values.flatMap(\.keys))
                 let need = (known.contains(app) ? 0 : 1)
                     + (known.contains(previous) ? 0 : 1)
-                if need > 0, known.count + need > Self.transitionAppCap { return }
+                if need > 0, known.count + need > Self.transitionAppCap {
+                    return
+                }
             }
             transitions[previous, default: [:]][app, default: 0] += 1
             if event.pulled == true {
@@ -533,17 +565,31 @@ public struct Observations: Codable, Equatable, Sendable {
                   let action = event.action else { return }
             touch(now)
             var record = selects[name] ?? SelectRecord()
-            if action == "completed" { record.completed += 1 } else { record.abandoned += 1 }
-            if event.source == "ocr" { record.ocr += 1 } else { record.ax += 1 }
-            if event.row == "native" || event.row == "grounded" { record.native += 1 }
-            if event.row == "held" { record.held += 1 }
+            if action == "completed" {
+                record.completed += 1
+            } else {
+                record.abandoned += 1
+            }
+            if event.source == "ocr" {
+                record.ocr += 1
+            } else {
+                record.ax += 1
+            }
+            if event.row == "native" || event.row == "grounded" {
+                record.native += 1
+            }
+            if event.row == "held" {
+                record.held += 1
+            }
             if event.pointerOn == false {
                 record.pointerOff = (record.pointerOff ?? 0) + 1
                 if action != "completed" {
                     record.pointerOffAbandoned = (record.pointerOffAbandoned ?? 0) + 1
                 }
             }
-            if let typed = event.typed, typed >= 0 { record.typed.add(Double(typed)) }
+            if let typed = event.typed, typed >= 0 {
+                record.typed.add(Double(typed))
+            }
             if let seconds = event.seconds, seconds > 0, seconds < 120 {
                 record.seconds.add(seconds)
             }
@@ -567,7 +613,9 @@ public struct Observations: Codable, Equatable, Sendable {
                 if table[a]?[b] == nil {
                     let known = Set(table.keys).union(table.values.flatMap(\.keys))
                     let need = (known.contains(a) ? 0 : 1) + (known.contains(b) ? 0 : 1)
-                    if need > 0, known.count + need > Self.transitionAppCap { continue }
+                    if need > 0, known.count + need > Self.transitionAppCap {
+                        continue
+                    }
                 }
                 table[a, default: [:]][b, default: 0] += 1
             }
@@ -588,7 +636,7 @@ public struct Observations: Codable, Equatable, Sendable {
             let existing = ledger.firstIndex { $0.id == id }
             let status: LedgerEntry.Status
             switch LedgerEntry.transition(from: existing.map { ledger[$0].status }, on: action) {
-            case .to(.some(let next), _): status = next
+            case let .to(.some(next), _): status = next
             case .stay: guard let existing else { return }; status = ledger[existing].status
             case .to(.none, _), .ignore, .invalid: return
             }
@@ -596,7 +644,8 @@ public struct Observations: Codable, Equatable, Sendable {
                 id: id, kind: kind, target: target, chain: event.address,
                 predictedSecondsPerWeek: event.seconds ?? 0,
                 firstOfferedWeek: week, lastOfferedWeek: week, offers: 0,
-                status: status)
+                status: status,
+            )
             entry.status = status
             switch action {
             case .offered:
@@ -604,8 +653,12 @@ public struct Observations: Codable, Equatable, Sendable {
                 entry.lastOfferedWeek = week
                 entry.lastOfferedAt = now
                 entry.lastShowingStood = false
-                if let seconds = event.seconds { entry.predictedSecondsPerWeek = seconds }
-                if let chain = event.address { entry.chain = chain }
+                if let seconds = event.seconds {
+                    entry.predictedSecondsPerWeek = seconds
+                }
+                if let chain = event.address {
+                    entry.chain = chain
+                }
             case .ignored:
                 entry.lastShowingStood = true
                 entry.ignores = (entry.ignores ?? 0) + 1
@@ -616,28 +669,36 @@ public struct Observations: Codable, Equatable, Sendable {
                 entry.neverWeek = week
                 entry.lastAnsweredAt = now
             }
-            if let existing { ledger.remove(at: existing) }
+            if let existing {
+                ledger.remove(at: existing)
+            }
             ledger.append(entry)
-            if ledger.count > Self.ledgerCap { ledger.removeFirst(ledger.count - Self.ledgerCap) }
+            if ledger.count > Self.ledgerCap {
+                ledger.removeFirst(ledger.count - Self.ledgerCap)
+            }
         }
     }
 
     public static func rebuild(from events: [ObservationEvent]) -> Observations {
         var observations = Observations()
-        for event in events { observations.apply(event) }
+        for event in events {
+            observations.apply(event)
+        }
         return observations
     }
 
     private mutating func markAdopted(address: String, at now: Date) {
         for index in ledger.indices
             where ledger[index].adoptedWeek == nil && ledger[index].status == .offered
-            && (ledger[index].chain == address || ledger[index].target == address) {
+            && (ledger[index].chain == address || ledger[index].target == address)
+        {
             ledger[index].adoptedWeek = Self.week(now)
         }
     }
 
     public func fluency(_ letters: [String], pos: Int? = nil, minimumSamples: Int = 5)
-        -> (median: TimeInterval, samples: Int)? {
+        -> (median: TimeInterval, samples: Int)?
+    {
         guard let record = addresses[Self.key(letters)] else { return nil }
         let samples = record.recent.filter { pos == nil || $0.pos == pos }
         guard samples.count >= minimumSamples,
@@ -656,7 +717,8 @@ public struct Observations: Codable, Equatable, Sendable {
         var completions = 0
         var abandons = 0
         for (address, record) in addresses
-            where address == key || address.hasPrefix(key.isEmpty ? "" : key + " ") {
+            where address == key || address.hasPrefix(key.isEmpty ? "" : key + " ")
+        {
             completions += record.completions
             abandons += record.abandons
         }
@@ -713,7 +775,9 @@ public struct Observations: Codable, Equatable, Sendable {
     }
 
     static func observedWeeks(firstWeek: Int?, weeks: [Int: Int], now: Date) -> Int {
-        if let firstWeek { return max(1, week(now) - firstWeek + 1) }
+        if let firstWeek {
+            return max(1, week(now) - firstWeek + 1)
+        }
         return max(1, weeks.values.filter { $0 > 0 }.count)
     }
 
@@ -753,7 +817,9 @@ public struct Observations: Codable, Equatable, Sendable {
     }
 
     private mutating func touch(_ now: Date) {
-        if since == .distantPast { since = now }
+        if since == .distantPast {
+            since = now
+        }
         updated = now
     }
 
@@ -766,7 +832,9 @@ public struct Observations: Codable, Equatable, Sendable {
         for (from, row) in transitions {
             var decayed = row.mapValues { $0 * factor }
             decayed = decayed.filter { $0.value > 0.01 }
-            if decayed.isEmpty { transitions.removeValue(forKey: from) } else {
+            if decayed.isEmpty {
+                transitions.removeValue(forKey: from)
+            } else {
                 transitions[from] = decayed
             }
         }
@@ -774,7 +842,9 @@ public struct Observations: Codable, Equatable, Sendable {
             var kept: [String: [String: Double]] = [:]
             for (from, row) in pulls {
                 let decayed = row.mapValues { $0 * factor }.filter { $0.value > 0.01 }
-                if !decayed.isEmpty { kept[from] = decayed }
+                if !decayed.isEmpty {
+                    kept[from] = decayed
+                }
             }
             transitionPulls = kept
         }
@@ -782,7 +852,9 @@ public struct Observations: Codable, Equatable, Sendable {
             var kept: [String: [String: Double]] = [:]
             for (from, row) in table {
                 let decayed = row.mapValues { $0 * factor }.filter { $0.value > 0.01 }
-                if !decayed.isEmpty { kept[from] = decayed }
+                if !decayed.isEmpty {
+                    kept[from] = decayed
+                }
             }
             compositions = kept
         }

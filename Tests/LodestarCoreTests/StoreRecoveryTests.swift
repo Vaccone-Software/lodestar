@@ -1,10 +1,12 @@
 import Foundation
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ObservationRecoveryTests: XCTestCase {
     private var directory: URL!
-    private var file: URL { directory.appendingPathComponent("observations.json") }
+    private var file: URL {
+        directory.appendingPathComponent("observations.json")
+    }
 
     override func setUp() {
         directory = FileManager.default.temporaryDirectory
@@ -12,7 +14,9 @@ final class ObservationRecoveryTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func store() -> ObservationStore {
         ObservationStore(file: file, vault: SealedFixture.vault(file.deletingLastPathComponent()), log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))

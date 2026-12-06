@@ -1,8 +1,8 @@
+@testable import lodestar
 import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class EditorModelRecoveryTests: XCTestCase {
     private final class Probe: @unchecked Sendable {
@@ -12,8 +12,14 @@ final class EditorModelRecoveryTests: XCTestCase {
         private var _inside = 0
         private(set) var mostInside = 0
         private var parked: [CheckedContinuation<Void, Never>] = []
-        var started: Int { lock.withLock { _started } }
-        var cancelled: Int { lock.withLock { _cancelled } }
+        var started: Int {
+            lock.withLock { _started }
+        }
+
+        var cancelled: Int {
+            lock.withLock { _cancelled }
+        }
+
         func begin() {
             lock.withLock {
                 _started += 1
@@ -21,17 +27,27 @@ final class EditorModelRecoveryTests: XCTestCase {
                 mostInside = max(mostInside, _inside)
             }
         }
-        func end() { lock.withLock { _inside -= 1 } }
-        func sawCancel() { lock.withLock { _cancelled += 1 } }
+
+        func end() {
+            lock.withLock { _inside -= 1 }
+        }
+
+        func sawCancel() {
+            lock.withLock { _cancelled += 1 }
+        }
+
         func park() async {
             await withCheckedContinuation { continuation in lock.withLock { parked.append(continuation) } }
         }
+
         func unpark() {
             let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
                 defer { parked = [] }
                 return parked
             }
-            for continuation in all { continuation.resume() }
+            for continuation in all {
+                continuation.resume()
+            }
         }
     }
 
@@ -40,7 +56,7 @@ final class EditorModelRecoveryTests: XCTestCase {
     private struct Fake: EditorBackend {
         let probe: Probe
         let mood: Mood
-        func respond(to sentence: String, instructions: String) async throws -> String {
+        func respond(to sentence: String, instructions _: String) async throws -> String {
             probe.begin()
             defer { probe.end() }
             switch mood {
@@ -56,7 +72,8 @@ final class EditorModelRecoveryTests: XCTestCase {
             }
             return sentence.replacingOccurrences(of: "Their", with: "They're")
         }
-        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String {
+
+        func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
             probe.begin()
             defer { probe.end() }
             try await Task.sleep(for: .milliseconds(30))
@@ -65,7 +82,8 @@ final class EditorModelRecoveryTests: XCTestCase {
     }
 
     private func model(gate: MLXGate, probe: Probe, moods: [Mood] = [.prompt], loads: LoadCount? = nil,
-                       loader: EditorModel.Loader? = nil) -> EditorModel {
+                       loader: EditorModel.Loader? = nil) -> EditorModel
+    {
         EditorModel(engine: .standard, idleRelease: 3600, answerDeadline: 8, gateWait: 3, loadDeadline: 60,
                     stuckAfter: 20, gate: gate,
                     loader: loader ?? { _ in
@@ -78,13 +96,20 @@ final class EditorModelRecoveryTests: XCTestCase {
     private final class LoadCount: @unchecked Sendable {
         private let lock = NSLock()
         private var count = 0
-        func next() -> Int { lock.withLock { defer { count += 1 }; return count } }
-        var total: Int { lock.withLock { count } }
+        func next() -> Int {
+            lock.withLock { defer { count += 1 }; return count }
+        }
+
+        var total: Int {
+            lock.withLock { count }
+        }
     }
 
     private func eventually(_ what: String, _ condition: @Sendable () -> Bool) async {
-        for _ in 0..<500 {
-            if condition() { return }
+        for _ in 0 ..< 500 {
+            if condition() {
+                return
+            }
             try? await Task.sleep(for: .milliseconds(2))
         }
         XCTFail("never: \(what)")
@@ -92,7 +117,7 @@ final class EditorModelRecoveryTests: XCTestCase {
 
     private func oneSleeper(_ clock: TestClock, besideAnIdleRelease: Bool = true) async {
         let expected = besideAnIdleRelease ? 2 : 1
-        await eventually("the deadline's timer sleeps", { clock.sleeperCount == expected })
+        await eventually("the deadline's timer sleeps") { clock.sleeperCount == expected }
     }
 
     func testAQuestionStuckInTheQueueIsNilWithinTheBoundAndNeverAbandoned() async {
@@ -104,7 +129,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             await model.prepare()
             let lane = await gate.acquire()!
             let asking = Task { await model.correct("Their going.") }
-            await eventually("the question queues", { gate.waiting == 1 })
+            await eventually("the question queues") { gate.waiting == 1 }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(3.5))
             let answer = await asking.value
@@ -119,14 +144,15 @@ final class EditorModelRecoveryTests: XCTestCase {
         }
     }
 
-    func testAQuestionWaitsForAnotherUserOfTheLaneAndThenRuns() async {
+    func testAQuestionWaitsForAnotherUserOfTheLaneAndThenRuns() async throws {
         let gate = MLXGate()
         let probe = Probe()
         let model = model(gate: gate, probe: probe)
         await model.prepare()
-        let lane = await gate.acquire()!
+        let awaitedLane = await gate.acquire()
+        let lane = try XCTUnwrap(awaitedLane)
         let asking = Task { await model.correct("Their going.") }
-        await eventually("the question queues", { gate.waiting == 1 })
+        await eventually("the question queues") { gate.waiting == 1 }
         XCTAssertEqual(probe.started, 0, "the model does not evaluate while another holds the lane")
         gate.release(lane)
         let answer = await asking.value
@@ -157,13 +183,13 @@ final class EditorModelRecoveryTests: XCTestCase {
             let loads = LoadCount()
             let model = model(gate: gate, probe: probe, moods: [.cooperative], loads: loads)
             let asking = Task { await model.correct("Their going.") }
-            await eventually("the generation begins", { probe.started == 1 })
+            await eventually("the generation begins") { probe.started == 1 }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(9))
             let answer = await asking.value
             XCTAssertNil(answer, "eight seconds on the model's own clock")
-            await eventually("the generation sees its cancellation", { probe.cancelled == 1 })
-            await eventually("the lane is free", { !gate.isHeld })
+            await eventually("the generation sees its cancellation") { probe.cancelled == 1 }
+            await eventually("the lane is free") { !gate.isHeld }
             XCTAssertEqual(model.ability, .unable, "a generation that never came back is said")
             XCTAssertTrue(AbandonedWork.current.filter { $0.label.hasPrefix("editor.model") }.isEmpty,
                           "nothing is left outstanding")
@@ -180,7 +206,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             await model.prepare()
             let lane = await gate.acquire()!
             let asking = Task { await model.correct("Their going.") }
-            await eventually("the question queues", { gate.waiting == 1 })
+            await eventually("the question queues") { gate.waiting == 1 }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(2))
             gate.release(lane)
@@ -200,7 +226,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             let loads = LoadCount()
             let model = model(gate: gate, probe: probe, moods: [.stubborn, .prompt], loads: loads)
             let first = Task { await model.correct("Their stuck.") }
-            await eventually("the generation begins", { probe.started == 1 })
+            await eventually("the generation begins") { probe.started == 1 }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(9))
             let a = await first.value
@@ -208,7 +234,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             XCTAssertTrue(gate.isHeld, "the stuck generation still holds the lane: it cannot be cancelled")
 
             let second = Task { await model.correct("Their busy.") }
-            await eventually("it queues", { gate.waiting == 1 })
+            await eventually("it queues") { gate.waiting == 1 }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(4))
             let b = await second.value
@@ -231,8 +257,13 @@ final class EditorModelRecoveryTests: XCTestCase {
     private final class LogLines: @unchecked Sendable {
         private let lock = NSLock()
         private var lines: [String] = []
-        func add(_ line: String) { lock.withLock { lines.append(line) } }
-        var all: [String] { lock.withLock { lines } }
+        func add(_ line: String) {
+            lock.withLock { lines.append(line) }
+        }
+
+        var all: [String] {
+            lock.withLock { lines }
+        }
     }
 
     func testARecoveredLabelIsNotRefusedForWhatTheLastBackendLeftOutstanding() async {
@@ -273,7 +304,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             })
             let early = Task { await model.prepare() }
             let asking = Task { await model.correct("Their going.") }
-            await eventually("the load begins", { gate.isHeld })
+            await eventually("the load begins") { gate.isHeld }
             await oneSleeper(clock)
             await clock.advance(by: .seconds(61))
             let answer = await asking.value
@@ -296,14 +327,15 @@ final class EditorModelRecoveryTests: XCTestCase {
         XCTAssertFalse(gate.isHeld, "a failed load gives the lane back")
     }
 
-    func testALoadWaitsForTheLaneLikeAnyOtherEvaluation() async {
+    func testALoadWaitsForTheLaneLikeAnyOtherEvaluation() async throws {
         let gate = MLXGate()
         let probe = Probe()
         let loads = LoadCount()
         let model = model(gate: gate, probe: probe, loads: loads)
-        let lane = await gate.acquire()!
+        let awaitedLane = await gate.acquire()
+        let lane = try XCTUnwrap(awaitedLane)
         let preparing = Task { await model.prepare() }
-        await eventually("the load queues", { gate.waiting == 1 })
+        await eventually("the load queues") { gate.waiting == 1 }
         XCTAssertEqual(loads.total, 0, "the weights do not load while the ear works")
         gate.release(lane)
         await preparing.value
@@ -321,7 +353,7 @@ final class EditorModelRecoveryTests: XCTestCase {
             let lane = await gate.acquire()!
             let prompt = IntentPass.Prompt(instructions: "x", examples: [])
             let asking = Task { await draft.rewrite("hello", prompt: prompt) }
-            await eventually("it queues", { gate.waiting == 1 })
+            await eventually("it queues") { gate.waiting == 1 }
             await oneSleeper(clock, besideAnIdleRelease: false)
             await clock.advance(by: .seconds(4))
             let answer = await asking.value
@@ -337,18 +369,29 @@ final class EditorModelRecoveryTests: XCTestCase {
         private let lock = NSLock()
         private var _count = 0
         private var parked: [CheckedContinuation<Void, Never>] = []
-        var count: Int { lock.withLock { _count } }
-        var waiting: Int { lock.withLock { parked.count } }
+        var count: Int {
+            lock.withLock { _count }
+        }
+
+        var waiting: Int {
+            lock.withLock { parked.count }
+        }
+
         func warm() async {
             await withCheckedContinuation { continuation in
                 let first = lock.withLock { () -> Bool in
                     _count += 1
-                    if _count == 1 { parked.append(continuation) }
+                    if _count == 1 {
+                        parked.append(continuation)
+                    }
                     return _count == 1
                 }
-                if !first { continuation.resume() }
+                if !first {
+                    continuation.resume()
+                }
             }
         }
+
         func letThrough() {
             let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
                 defer { parked = [] }
@@ -360,9 +403,17 @@ final class EditorModelRecoveryTests: XCTestCase {
 
     private struct Warming: EditorBackend {
         let warms: Warms
-        func respond(to sentence: String, instructions: String) async throws -> String { sentence }
-        func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String { text }
-        func warm(_ prompt: IntentPass.Prompt) async throws { await warms.warm() }
+        func respond(to sentence: String, instructions _: String) async throws -> String {
+            sentence
+        }
+
+        func rewrite(_ text: String, prompt _: IntentPass.Prompt) async throws -> String {
+            text
+        }
+
+        func warm(_: IntentPass.Prompt) async throws {
+            await warms.warm()
+        }
     }
 
     func testTheDraftsModelLetGoMidReadingHasTheNextWeightsReadThePrompt() async {
@@ -371,7 +422,7 @@ final class EditorModelRecoveryTests: XCTestCase {
         let prompt = IntentPass.Prompt(instructions: "x", examples: [])
         await draft.load()
         let first = Task { await draft.rewrite("hello", prompt: prompt) }
-        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await eventually("the prompt is being read") { warms.waiting == 1 }
         await draft.release()
         warms.letThrough()
         let answer = await first.value
@@ -389,7 +440,7 @@ final class EditorModelRecoveryTests: XCTestCase {
         let prompt = IntentPass.Prompt(instructions: "x", examples: [])
         await model.prepare()
         let first = Task { await model.rewrite("hello", prompt: prompt) }
-        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await eventually("the prompt is being read") { warms.waiting == 1 }
         await model.release(reason: "test")
         warms.letThrough()
         let answer = await first.value
@@ -407,7 +458,7 @@ final class EditorModelRecoveryTests: XCTestCase {
         let prompt = IntentPass.Prompt(instructions: "x", examples: [])
         await model.prepare()
         let first = Task { await model.rewrite("hello", prompt: prompt) }
-        await eventually("the prompt is being read", { warms.waiting == 1 })
+        await eventually("the prompt is being read") { warms.waiting == 1 }
         await model.setEngine(.minimal)
         await model.prepare()
         let state = await model.state
@@ -420,8 +471,13 @@ final class EditorModelRecoveryTests: XCTestCase {
     private final class Events: @unchecked Sendable {
         private let lock = NSLock()
         private var lines: [String] = []
-        func add(_ line: String) { lock.withLock { lines.append(line) } }
-        var all: [String] { lock.withLock { lines } }
+        func add(_ line: String) {
+            lock.withLock { lines.append(line) }
+        }
+
+        var all: [String] {
+            lock.withLock { lines }
+        }
     }
 
     func testLettingGoOfTheModelClearsMLXsCacheHoldingTheLane() async {
@@ -433,12 +489,12 @@ final class EditorModelRecoveryTests: XCTestCase {
                                 clearCache: { events.add(gate.isHeld ? "clear held" : "clear free") })
         await model.prepare()
         await model.release(reason: "test")
-        await eventually("the cache is cleared", { events.all.count == 1 })
+        await eventually("the cache is cleared") { events.all.count == 1 }
         XCTAssertEqual(events.all, ["clear held"], "the clear waited its turn on the lane like any evaluation")
-        await eventually("the lane is let go after the clear", { !gate.isHeld })
+        await eventually("the lane is let go after the clear") { !gate.isHeld }
     }
 
-    func testTheClearWaitsForTheLaneAndNeverFollowsTheNextLoad() async {
+    func testTheClearWaitsForTheLaneAndNeverFollowsTheNextLoad() async throws {
         let gate = MLXGate()
         let probe = Probe()
         let events = Events()
@@ -446,14 +502,15 @@ final class EditorModelRecoveryTests: XCTestCase {
                                 loader: { _ in events.add("load"); return Fake(probe: probe, mood: .prompt) },
                                 clearCache: { events.add("clear") })
         await model.prepare()
-        let lane = await gate.acquire()!
+        let awaitedLane = await gate.acquire()
+        let lane = try XCTUnwrap(awaitedLane)
         await model.release(reason: "test")
         let loading = Task { await model.prepare() }
-        await eventually("the load queues", { gate.waiting >= 1 })
+        await eventually("the load queues") { gate.waiting >= 1 }
         XCTAssertEqual(events.all, ["load"], "neither the clear nor the second load ran under the ear")
         gate.release(lane)
         await loading.value
-        await eventually("the lane is idle", { !gate.isHeld && gate.waiting == 0 })
+        await eventually("the lane is idle") { !gate.isHeld && gate.waiting == 0 }
         XCTAssertEqual(events.all, ["load", "clear", "load"], "cleared once, before the next backend loaded")
     }
 
@@ -465,7 +522,7 @@ final class EditorModelRecoveryTests: XCTestCase {
                                clearCache: { events.add(gate.isHeld ? "clear held" : "clear free") })
         await draft.load()
         await draft.release()
-        await eventually("the cache is cleared", { events.all.count == 1 })
+        await eventually("the cache is cleared") { events.all.count == 1 }
         XCTAssertEqual(events.all, ["clear held"])
     }
 }

@@ -20,7 +20,9 @@ public enum FirefoxProfiles {
         for rawLine in text.split(whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("[") {
-                if let current { entries.append(current) }
+                if let current {
+                    entries.append(current)
+                }
                 current = line.lowercased().hasPrefix("[profile") ? INIEntry() : nil
                 continue
             }
@@ -35,7 +37,9 @@ public enum FirefoxProfiles {
             default: break
             }
         }
-        if let current { entries.append(current) }
+        if let current {
+            entries.append(current)
+        }
         return entries
     }
 
@@ -70,7 +74,9 @@ public enum FirefoxProfiles {
         var rows: [(String, String)] = []
         while true {
             let step = sqlite3_step(statement)
-            if step == SQLITE_DONE { break }
+            if step == SQLITE_DONE {
+                break
+            }
             guard step == SQLITE_ROW else {
                 throw GroupError(code: step, message: String(cString: sqlite3_errmsg(db)))
             }
@@ -85,7 +91,9 @@ public enum FirefoxProfiles {
     public struct GroupError: Error, CustomStringConvertible {
         public let code: Int32
         public let message: String
-        public var description: String { "sqlite \(code): \(message)" }
+        public var description: String {
+            "sqlite \(code): \(message)"
+        }
     }
 
     public static func listing(root: URL) -> ProfileListing {
@@ -102,7 +110,11 @@ public enum FirefoxProfiles {
             guard seen.insert(directory).inserted else { return }
             listed.append(ListedProfile(name: name, locator: directory))
         }
-        let stores = entries.compactMap(\.storeID).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let stores = entries.compactMap(\.storeID).reduce(into: [String]()) {
+            if !$0.contains($1) {
+                $0.append($1)
+            }
+        }
         if stores.isEmpty {
             for entry in entries {
                 guard let name = entry.name, let path = entry.path else { continue }
@@ -129,7 +141,9 @@ public enum FirefoxProfiles {
     public static func profileDirectory(lockPaths: [String], known: Set<String>) -> String? {
         for path in lockPaths where path.hasSuffix("/.parentlock") {
             let directory = ((path as NSString).deletingLastPathComponent as NSString).standardizingPath
-            if known.contains(directory) { return directory }
+            if known.contains(directory) {
+                return directory
+            }
             let resolved = (directory as NSString).resolvingSymlinksInPath
             if let match = known.first(where: { ($0 as NSString).resolvingSymlinksInPath == resolved }) {
                 return match
@@ -149,7 +163,8 @@ public enum FirefoxProfiles {
         guard filled > 0 else { return [] }
         var paths: [String] = []
         for descriptor in descriptors.prefix(Int(filled) / stride)
-        where descriptor.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+            where descriptor.proc_fdtype == UInt32(PROX_FDTYPE_VNODE)
+        {
             var info = vnode_fdinfowithpath()
             let read = proc_pidfdinfo(pid, descriptor.proc_fd, PROC_PIDFDVNODEPATHINFO,
                                       &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size))
@@ -157,7 +172,9 @@ public enum FirefoxProfiles {
             let path = withUnsafeBytes(of: info.pvip.vip_path) { bytes in
                 String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
             }
-            if path.hasSuffix("/.parentlock") { paths.append(path) }
+            if path.hasSuffix("/.parentlock") {
+                paths.append(path)
+            }
         }
         return paths
     }

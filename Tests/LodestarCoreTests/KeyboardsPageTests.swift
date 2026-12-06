@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeyboardsPageTests: XCTestCase {
     private let kinesis = SettingsModel.Keyboard(id: "7504:24926:782ec294", name: "Kinesis Advantage360",
@@ -14,7 +14,8 @@ final class KeyboardsPageTests: XCTestCase {
     }
 
     private func page(config: Config = Config(), keyboards: [SettingsModel.Keyboard],
-                      selected: String? = nil) -> SettingsModel.Section {
+                      selected: String? = nil) -> SettingsModel.Section
+    {
         SettingsModel.pages(config: config, machine: machine(keyboards),
                             view: SettingsModel.ViewState(selectedKeyboard: selected))
             .first { $0.name == SettingsModel.keyboardsPage }!
@@ -29,7 +30,7 @@ final class KeyboardsPageTests: XCTestCase {
 
     func testTheFirstRowChoosesTheBoardAndOpensToTheExternalOne() {
         let page = page(keyboards: [apple, kinesis])
-        guard case .selector(let options, let labels, let current) = page.rows[0].control else {
+        guard case let .selector(options, labels, current) = page.rows[0].control else {
             return XCTFail("the first row chooses the keyboard")
         }
         XCTAssertEqual(options, [apple.id, kinesis.id])
@@ -46,12 +47,12 @@ final class KeyboardsPageTests: XCTestCase {
         let bag = SettingsModel.Keyboard(id: "13364:2064:cf3d8489", name: "Keychron Q1 Max",
                                          builtIn: false, attached: false)
         let page = page(keyboards: [apple, kinesis, bag], selected: bag.id)
-        guard case .selector(_, let labels, let current) = page.rows[0].control else { return XCTFail() }
+        guard case let .selector(_, labels, current) = page.rows[0].control else { return XCTFail() }
         XCTAssertEqual(current, bag.id)
         XCTAssertEqual(labels.last, "Keychron Q1 Max · not attached")
     }
 
-    func testEveryKeyIsARowAtItsOwnPathWithStandardLabelled() {
+    func testEveryKeyIsARowAtItsOwnPathWithStandardLabelled() throws {
         let page = page(keyboards: [apple, kinesis])
         let keys = page.rows.dropFirst()
         XCTAssertEqual(keys.count, Keys.SpecialKey.allCases.count)
@@ -60,64 +61,66 @@ final class KeyboardsPageTests: XCTestCase {
         XCTAssertTrue(keys.allSatisfy(\.isDefault))
         XCTAssertEqual(keys.first?.group, "Keys")
         XCTAssertTrue(keys.dropFirst().allSatisfy { $0.group == nil }, "one heading, not fourteen")
-        let enter = keys.first { $0.title == "Enter" }!
-        guard case .choice(let options, let labels, let current) = enter.control else { return XCTFail() }
+        let enter = try XCTUnwrap(keys.first { $0.title == "Enter" })
+        guard case let .choice(options, labels, current) = enter.control else { return XCTFail() }
         XCTAssertEqual(options.count, 16, "standard, then three sides by five fingers")
         XCTAssertEqual(options[0], "")
         XCTAssertEqual(labels[0], "Right pinky · standard")
-        XCTAssertEqual(options[1...].map { $0 }, FingerMap.Placement.all.map(\.text))
+        XCTAssertEqual(options[1...].map(\.self), FingerMap.Placement.all.map(\.text))
         XCTAssertEqual(labels[1], "Left thumb")
         XCTAssertEqual(current, "")
-        let space = keys.first { $0.title == "Space" }!
-        if case .choice(_, let labels, _) = space.control {
+        let space = try XCTUnwrap(keys.first { $0.title == "Space" })
+        if case let .choice(_, labels, _) = space.control {
             XCTAssertEqual(labels[0], "Either thumb · standard")
         }
     }
 
-    func testADeclaredPlacementShowsAsTheRowsValueAndMarksItChanged() {
+    func testADeclaredPlacementShowsAsTheRowsValueAndMarksItChanged() throws {
         var config = Config()
         config.fingerMap = FingerMap([kinesis.id: [.enter: FingerMap.Placement(.right, .thumb)]])
         let page = page(config: config, keyboards: [apple, kinesis])
-        let enter = page.rows.first { $0.title == "Enter" }!
+        let enter = try XCTUnwrap(page.rows.first { $0.title == "Enter" })
         XCTAssertFalse(enter.isDefault)
-        if case .choice(_, _, let current) = enter.control { XCTAssertEqual(current, "right thumb") }
-        let tab = page.rows.first { $0.title == "Tab" }!
+        if case let .choice(_, _, current) = enter.control {
+            XCTAssertEqual(current, "right thumb")
+        }
+        let tab = try XCTUnwrap(page.rows.first { $0.title == "Tab" })
         XCTAssertTrue(tab.isDefault)
         let applePage = self.page(config: config, keyboards: [apple, kinesis], selected: apple.id)
         XCTAssertTrue(applePage.rows.dropFirst().allSatisfy(\.isDefault))
     }
 
-    func testTheHealthRowSummarizesTheExternalBoards() {
+    func testTheHealthRowSummarizesTheExternalBoards() throws {
         var config = Config()
         config.fingerMap = FingerMap([kinesis.id: [.enter: FingerMap.Placement(.right, .thumb),
                                                    .space: FingerMap.Placement(.right, .thumb)]])
-        let coach = SettingsModel.catalog(config: config, machine: machine([apple, kinesis]))
-            .first { $0.name == "Input" }!
-        let row = coach.rows.first { $0.path == "health.keyboards" }!
+        let coach = try XCTUnwrap(SettingsModel.catalog(config: config, machine: machine([apple, kinesis]))
+            .first { $0.name == "Input" })
+        let row = try XCTUnwrap(coach.rows.first { $0.path == "health.keyboards" })
         XCTAssertEqual(row.detail, "Kinesis Advantage360 · 2 keys differ")
         XCTAssertFalse(row.isDefault)
-        let bare = SettingsModel.catalog(config: Config(), machine: machine([apple, kinesis]))
-            .first { $0.name == "Input" }!.rows.first { $0.path == "health.keyboards" }!
+        let bare = try XCTUnwrap(SettingsModel.catalog(config: Config(), machine: machine([apple, kinesis]))
+            .first { $0.name == "Input" }?.rows.first { $0.path == "health.keyboards" })
         XCTAssertEqual(bare.detail, "Kinesis Advantage360 · standard")
         XCTAssertTrue(bare.isDefault)
-        let none = SettingsModel.catalog(config: Config(), machine: machine([apple]))
-            .first { $0.name == "Input" }!.rows.first { $0.path == "health.keyboards" }!
+        let none = try XCTUnwrap(SettingsModel.catalog(config: Config(), machine: machine([apple]))
+            .first { $0.name == "Input" }?.rows.first { $0.path == "health.keyboards" })
         XCTAssertTrue(none.detail?.contains("split or custom keyboard") ?? false)
     }
 
-    func testABoardNeitherAttachedNorDeclaredIsAbsent() {
+    func testABoardNeitherAttachedNorDeclaredIsAbsent() throws {
         let gone = SettingsModel.Keyboard(id: "13364:2064:cf3d8489", name: "Keychron Q1 Max",
                                           builtIn: false, attached: true)
         var config = Config()
         config.fingerMap = FingerMap([gone.id: [.enter: FingerMap.Placement(.right, .thumb)]])
         let declared = page(config: config, keyboards: [apple, kinesis], selected: nil)
-        guard case .selector(let options, let labels, _) = declared.rows[0].control else { return XCTFail() }
+        guard case let .selector(options, labels, _) = declared.rows[0].control else { return XCTFail() }
         XCTAssertFalse(options.contains(gone.id), "the machine did not offer it, so the page cannot")
         XCTAssertFalse(labels.contains { $0.contains("Keychron") })
-        let coach = SettingsModel.catalog(config: Config(), machine: machine([apple, kinesis]))
-            .first { $0.name == "Input" }!
-        XCTAssertFalse(coach.rows.first { $0.path == "health.keyboards" }!
-            .detail!.contains("Keychron"))
+        let coach = try XCTUnwrap(SettingsModel.catalog(config: Config(), machine: machine([apple, kinesis]))
+            .first { $0.name == "Input" })
+        XCTAssertFalse(try XCTUnwrap(coach.rows.first { $0.path == "health.keyboards" }?
+                .detail?.contains("Keychron")))
     }
 
     func testWithNoKeyboardThePageSaysSoInsteadOfGuessing() {

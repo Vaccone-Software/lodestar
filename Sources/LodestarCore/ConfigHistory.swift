@@ -12,8 +12,9 @@ public enum ConfigHistory {
         public let source: String
 
         public init(group: Int, index: Int, at: Date, path: [String],
-                    old: ConfigValue?, new: ConfigValue?, source: String) {
-            self.id = "\(group)-\(index)"
+                    old: ConfigValue?, new: ConfigValue?, source: String)
+        {
+            id = "\(group)-\(index)"
             self.group = group
             self.at = at
             self.path = path
@@ -27,16 +28,16 @@ public enum ConfigHistory {
     public static let keep = 500
 
     public static func changes(from old: [String: ConfigValue], to new: [String: ConfigValue])
-        -> [(path: [String], old: ConfigValue?, new: ConfigValue?)] {
+        -> [(path: [String], old: ConfigValue?, new: ConfigValue?)]
+    {
         JSONChange.between(ConfigStore.json(old), ConfigStore.json(new)).compactMap { change in
             let path = change.path.components.compactMap { component -> String? in
-                if case .key(let key) = component { return key }
+                if case let .key(key) = component {
+                    return key
+                }
                 return nil
             }
-            guard !path.isEmpty, !(path.count == 1 && (path[0] == "$schema" || path[0] == "version")) else {
-                return nil
-            }
-            guard !isPersonal(path) else { return nil }
+            guard !path.isEmpty, !(path.count == 1 && (path[0] == "$schema" || path[0] == "version")), !isPersonal(path) else { return nil }
             let old = change.old.flatMap(Json.value).flatMap { withoutPersonal($0, at: path) }
             let new = change.new.flatMap(Json.value).flatMap { withoutPersonal($0, at: path) }
             guard old != nil || new != nil, old != new else { return nil }
@@ -49,7 +50,7 @@ public enum ConfigHistory {
     }
 
     static func withoutPersonal(_ value: ConfigValue, at path: [String]) -> ConfigValue? {
-        guard case .table(var table) = value else { return value }
+        guard case var .table(table) = value else { return value }
         for personal in Person.configPaths where personal.count > path.count && personal.starts(with: path) {
             let rest = Array(personal.dropFirst(path.count))
             if rest.count == 1 {
@@ -69,7 +70,8 @@ public enum ConfigHistory {
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             if let data = line.data(using: .utf8),
                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let path = object["p"] as? [String], isPersonal(path) || touchesPersonal(object, at: path) {
+               let path = object["p"] as? [String], isPersonal(path) || touchesPersonal(object, at: path)
+            {
                 removed += 1
             } else {
                 kept.append(line)
@@ -87,22 +89,25 @@ public enum ConfigHistory {
         for side in ["o", "n"] {
             guard let fragment = object[side] as? String else { continue }
             let value = Json.parseFragment(fragment)
-            if withoutPersonal(value, at: path) != value { return true }
+            if withoutPersonal(value, at: path) != value {
+                return true
+            }
         }
         return false
     }
 
     public static func applying(_ value: ConfigValue?, at path: [String],
-                                to tree: [String: ConfigValue]) -> [String: ConfigValue] {
+                                to tree: [String: ConfigValue]) -> [String: ConfigValue]
+    {
         guard !path.isEmpty else { return tree }
         var json = ConfigStore.json(tree)
         let change = JSONChange(path: JSONPath(path.map { .key($0) }), old: nil,
                                 new: value.flatMap { ConfigStore.json($0) })
-        for _ in 0...path.count {
+        for _ in 0 ... path.count {
             do {
                 json = try json.applying(change, overwriting: true)
                 break
-            } catch JSONChange.ApplyError.blocked(let step) {
+            } catch let JSONChange.ApplyError.blocked(step) {
                 let blocking = JSONPath(Array(step.components.dropLast()))
                 guard let cleared = try? json.setting(.object(JSONObject()), at: blocking) else { break }
                 json = cleared
@@ -117,7 +122,8 @@ public enum ConfigHistory {
     public enum Side { case old, new }
 
     public static func restoring(_ entries: [Entry], to side: Side, in tree: [String: ConfigValue])
-        -> [String: ConfigValue] {
+        -> [String: ConfigValue]
+    {
         let ordered = side == .old ? Array(entries.reversed()) : entries
         return ordered.reduce(tree) { applying(side == .old ? $1.old : $1.new, at: $1.path, to: $0) }
     }
@@ -130,8 +136,12 @@ public enum ConfigHistory {
                 "t": entry.at.timeIntervalSince1970, "g": entry.group,
                 "p": entry.path, "s": entry.source,
             ]
-            if let old = entry.old { object["o"] = Json.emitFragment(old) }
-            if let new = entry.new { object["n"] = Json.emitFragment(new) }
+            if let old = entry.old {
+                object["o"] = Json.emitFragment(old)
+            }
+            if let new = entry.new {
+                object["n"] = Json.emitFragment(new)
+            }
             guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
                   let line = String(data: data, encoding: .utf8) else { continue }
             lines += line + "\n"

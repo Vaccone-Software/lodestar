@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class FakeIntent: @unchecked Sendable {
     private let lock = NSLock()
@@ -12,11 +12,20 @@ final class FakeIntent: @unchecked Sendable {
         self.answer = answer
         self.delay = delay
     }
-    var asked: [String] { lock.lock(); defer { lock.unlock() }; return _asked }
-    var answered: Int { lock.lock(); defer { lock.unlock() }; return _answered }
+
+    var asked: [String] {
+        lock.lock(); defer { lock.unlock() }; return _asked
+    }
+
+    var answered: Int {
+        lock.lock(); defer { lock.unlock() }; return _answered
+    }
+
     func rewrite(_ text: String) async -> String? {
         lock.lock(); _asked.append(text); lock.unlock()
-        if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1e9)) }
+        if delay > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1e9))
+        }
         let result = answer(text)
         lock.lock(); _answered += 1; lock.unlock()
         return result
@@ -93,7 +102,9 @@ final class IntentPassScenarioTests: XCTestCase {
         let intent = FakeIntent { $0 }
         let stage = stage(intent)
         stage.lode(".")
-        for key in ["h", "i", ".", "space"] { stage.press(key) }
+        for key in ["h", "i", ".", "space"] {
+            stage.press(key)
+        }
         stage.speech.settle("Open the, the settings pane.")
         stage.pump(until: { !intent.asked.isEmpty })
         XCTAssertEqual(intent.asked, ["Open the, the settings pane."])
@@ -118,7 +129,7 @@ final class IntentPassScenarioTests: XCTestCase {
         let intent = FakeIntent { _ in "Rename it to DraftController.swift." }
         let stage = stage(intent)
         stage.draft.ear = ear
-        stage.speech.held.append([Float](repeating: 0.01, count: 16_000 * 4), rate: 16_000)
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 4), rate: 16000)
         stage.lode(".")
         stage.speech.settle(Heard("Rename it to draft control or dot swift.",
                                   words: [Heard.Word("Rename it to draft control or dot swift.", start: 0, end: 2.5)]))

@@ -1,13 +1,13 @@
 import Foundation
 
-extension NemotronStream {
-    public static let variant = "nemotron_coreml_560ms"
+public extension NemotronStream {
+    static let variant = "nemotron_coreml_560ms"
 
-    public static func folder(inDownload folder: URL) -> URL {
+    static func folder(inDownload folder: URL) -> URL {
         folder.appendingPathComponent(variant, isDirectory: true)
     }
 
-    public static let manifest = EarManifest(
+    static let manifest = EarManifest(
         repo: "FluidInference/nemotron-speech-streaming-en-0.6b-coreml",
         revision: "e673531caa6d25ab7baf5a8c14c9b99ba1551838",
         license: "NVIDIA Open Model License (nemotron-speech-streaming-en-0.6b by NVIDIA; Core ML conversion by FluidInference)",
@@ -32,5 +32,6 @@ extension NemotronStream {
                   sha256: "e8d93e5afa1e5c87257f6e31a5c336058eeba7d6cacd36ba80fbf9758c3916dc"),
             .init(path: "nemotron_coreml_560ms/tokenizer.json", size: 18374,
                   sha256: "a87b5b8a0e0a989fa7db3121f279ce6af70e337feb55ab553b8d0658db70b9d3"),
-        ])
+        ],
+    )
 }

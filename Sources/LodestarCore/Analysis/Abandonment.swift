@@ -10,7 +10,10 @@ public struct Abandonment: Equatable {
         public let secondsWasted: Double
         public let timed: Bool
 
-        public var opened: Int { finished + abandoned }
+        public var opened: Int {
+            finished + abandoned
+        }
+
         public var rate: Double? {
             opened > 0 ? Double(abandoned) / Double(opened) : nil
         }
@@ -24,8 +27,9 @@ public struct Abandonment: Equatable {
     }
 
     public static func compute(events: [ObservationEvent], days: Int = 28,
-                               now: Date = Moment.now.date, calendar: Calendar = .current) -> Abandonment {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                               now: Date = Moment.now.date, calendar: Calendar = .current) -> Abandonment
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let window = events.filter { $0.t >= cutoff }
         var stamps: Set<String> = []
 
@@ -52,13 +56,19 @@ public struct Abandonment: Equatable {
                 stamps.insert(day(event.t, calendar))
             case .select:
                 guard let s = event.seconds, s >= 0, s < Overhead.selectCeiling else { continue }
-                if event.action == "completed" { selectDone += 1 }
-                else { selectGaveUp += 1; selectSeconds += s }
+                if event.action == "completed" {
+                    selectDone += 1
+                } else {
+                    selectGaveUp += 1; selectSeconds += s
+                }
                 stamps.insert(day(event.t, calendar))
             case .paste:
                 guard let s = event.seconds, s >= 0, s < Overhead.pasteCeiling else { continue }
-                if event.action == "abandoned" { pasteGaveUp += 1; pasteSeconds += s }
-                else { pasteDone += 1 }
+                if event.action == "abandoned" {
+                    pasteGaveUp += 1; pasteSeconds += s
+                } else {
+                    pasteDone += 1
+                }
                 stamps.insert(day(event.t, calendar))
             case .draft where event.source == "speak":
                 guard let s = event.seconds, s >= 0, s < Overhead.draftCeiling else { continue }
@@ -92,8 +102,11 @@ public struct Abandonment: Equatable {
                     || ($0.secondsWasted == $1.secondsWasted && $0.abandoned == $1.abandoned
                         && $0.name < $1.name)
             },
-            days: max(1, stamps.count))
+            days: max(1, stamps.count),
+        )
     }
 
-    private static func day(_ date: Date, _ calendar: Calendar) -> String { DayFile.day(of: date, calendar: calendar) }
+    private static func day(_ date: Date, _ calendar: Calendar) -> String {
+        DayFile.day(of: date, calendar: calendar)
+    }
 }

@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class RecordSplitTests: XCTestCase {
     private var directory: URL!

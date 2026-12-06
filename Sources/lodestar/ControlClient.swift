@@ -11,7 +11,8 @@ enum ControlClient {
         let timeout = verb.first == "transcribe" ? 90 : 15
         guard let reply = ControlSocket.ask(verb, timeout: timeout) else {
             FileHandle.standardError.write(Data(
-                "✕ lodestar is not running — start it and try again\n".utf8))
+                "✕ lodestar is not running — start it and try again\n".utf8,
+            ))
             exit(69)
         }
         let ok = reply["ok"] as? Bool ?? false
@@ -20,8 +21,10 @@ enum ControlClient {
             let handle = ok ? FileHandle.standardOutput : FileHandle.standardError
             handle.write(Data((line + "\n").utf8))
         } else if let data = try? JSONSerialization.data(
-            withJSONObject: reply, options: [.prettyPrinted, .sortedKeys]),
-            let text = String(data: data, encoding: .utf8) {
+                      withJSONObject: reply, options: [.prettyPrinted, .sortedKeys],
+                  ),
+                  let text = String(data: data, encoding: .utf8)
+        {
             print(text)
         }
         exit(ok ? 0 : 1)

@@ -8,7 +8,8 @@ struct Voice {
 
 enum SurfaceWiring {
     static func wire(engine: HotkeyEngine, hud: HUD, coach: CoachController,
-                     voices: [Voice], clock: Clock = .live) {
+                     voices: [Voice], clock: Clock = .live)
+    {
         coach.engineQuiet = { [weak engine] in engine?.isQuiet ?? false }
         coach.showChip = { [weak hud, weak coach] chip in
             let keymap = Coach.Keymap.parse(chip.headline)
@@ -21,7 +22,8 @@ enum SurfaceWiring {
                     address: keymap.keys,
                     record: CoachCard.record(from: chip.evidence),
                     accept: { [weak coach] in coach?.lodeDoubleTapped() },
-                    decline: { [weak coach] in _ = coach?.lodeDelete() }))
+                    decline: { [weak coach] in _ = coach?.lodeDelete() },
+                ))
                 return
             }
             hud?.showVoice(
@@ -34,7 +36,8 @@ enum SurfaceWiring {
                     GuideRow(keys: ["lode", "⌫"], label: "Decline",
                              action: { [weak coach] in _ = coach?.lodeDelete() }),
                 ],
-                owner: .coach)
+                owner: .coach,
+            )
         }
         coach.note = { [weak hud] sentence in
             hud?.showVoice(sentence: sentence, detail: nil, rows: [], owner: .flash,
@@ -51,18 +54,23 @@ enum SurfaceWiring {
         hud.onTakeover = { [weak coach] in coach?.surfaceClaimed() }
         engine.onSurfaceClaimed = { [weak coach] in coach?.surfaceClaimed() }
         engine.onLodeDoubleTap = { [weak coach] in
-            for voice in voices where voice.assent() { return }
+            for voice in voices where voice.assent() {
+                return
+            }
             coach?.lodeDoubleTapped()
         }
         engine.coachDelete = { [weak coach] in
-            for voice in voices where voice.dismiss() { return true }
+            for voice in voices where voice.dismiss() {
+                return true
+            }
             return coach?.lodeDelete() ?? false
         }
     }
 
-    // Write on the next main-loop turn: a write inside the engine keystroke trips Swift exclusivity enforcement.
+    /// Write on the next main-loop turn: a write inside the engine keystroke trips Swift exclusivity enforcement.
     static func wireEditors(engine: HotkeyEngine, draft: DraftController, app: EditorController,
-                            inDraft: DraftEditor, learn: @escaping (String) -> Void) {
+                            inDraft: DraftEditor, learn: @escaping (String) -> Void)
+    {
         let learnAfterTheKey: (String) -> Void = { word in DispatchQueue.main.async { learn(word) } }
         app.learnName = learnAfterTheKey
         inDraft.learnName = learnAfterTheKey

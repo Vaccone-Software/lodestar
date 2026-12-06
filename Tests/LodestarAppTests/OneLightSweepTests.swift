@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class OneLightSweepTests: XCTestCase {
     private var savedAccent: (() -> NSColor)!
@@ -19,7 +19,8 @@ final class OneLightSweepTests: XCTestCase {
     func testTheMeetingStubReadsOnTheScale() {
         let scale: Set<CGFloat> = [BarTheme.Scale.meta, BarTheme.Scale.body, BarTheme.Scale.title]
         for (name, role) in [("count", BarTheme.Role.figure), ("word", .emphasis),
-                             ("unit", .key), ("name", .quietVoice), ("line", .meta)] {
+                             ("unit", .key), ("name", .quietVoice), ("line", .meta)]
+        {
             XCTAssertTrue(scale.contains(role.size), "the stub's \(name) is \(role.size) point")
         }
         XCTAssertEqual(BarTheme.Role.figure.size, BarTheme.Scale.title)
@@ -39,7 +40,7 @@ final class OneLightSweepTests: XCTestCase {
         }
     }
 
-    func testTheEditorsConsentLightsAccept() throws {
+    func testTheEditorsConsentLightsAccept() {
         let consent = EditorConsent()
         var rows: [GuideRow] = []
         consent.present = { _, _, shown in rows = shown }
@@ -93,8 +94,12 @@ final class OneLightSweepTests: XCTestCase {
         XCTAssertEqual(Array(pieces.suffix(3)), [.offer(offer), .appWord("Mail"), .appIcon])
         XCTAssertEqual(pieces.firstIndex(of: .caret).map { $0 + 1 }, pieces.firstIndex(of: .offer(offer)))
         let plain = ModePill.State(mode: .editor, app: "Mail", icon: icon, listening: true, text: nil)
-        XCTAssertFalse(ModePill.layout(for: plain).contains { if case .offer = $0 { return true }; return false },
-                       "no offer, no key on the pill")
+        XCTAssertFalse(ModePill.layout(for: plain).contains {
+            if case .offer = $0 {
+                return true
+            }; return false
+        },
+        "no offer, no key on the pill")
         XCTAssertNotEqual(state, plain, "a changed offer redraws the pill")
     }
 }

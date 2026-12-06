@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EraTests: XCTestCase {
     private func era() -> EraInfo {
@@ -61,7 +61,7 @@ final class EraTests: XCTestCase {
     func testTheHealthKindsAreThePulseTheWindowTheEraTheClicksTheBlindSpansAndTheVoice() {
         XCTAssertEqual(ObservationEvent.healthKinds, [.pulse, .window, .era, .clicks, .blind, .voice],
                        "the click pulse is gated by the health switch, so it is kept with health, "
-                       + "and so is the record of when the instrument could not see, and the voice")
+                           + "and so is the record of when the instrument could not see, and the voice")
     }
 
     func testAReportIntervalIsTheRegistrysOrUnknown() throws {
@@ -70,7 +70,7 @@ final class EraTests: XCTestCase {
         XCTAssertEqual(ReportInterval(registry: 0), .unknown, "zero states nothing")
         var info = era()
         info.reportIntervals = ["kb": .microseconds(8000), "bt": .unknown]
-        let json = String(decoding: try JSONEncoder().encode(info), as: UTF8.self)
+        let json = try String(decoding: JSONEncoder().encode(info), as: UTF8.self)
         XCTAssertTrue(json.contains("\"kb\":8000"), json)
         XCTAssertTrue(json.contains("\"bt\":\"unknown\""), json)
         XCTAssertEqual(try JSONDecoder().decode(EraInfo.self, from: Data(json.utf8)), info)
@@ -78,7 +78,7 @@ final class EraTests: XCTestCase {
     }
 
     func testAnEraFromBeforeIntervalsStillReads() throws {
-        var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(era())) as! [String: Any]
+        var old = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(era())) as? [String: Any])
         old.removeValue(forKey: "reportIntervals")
         let back = try JSONDecoder().decode(EraInfo.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(back.reportIntervals)

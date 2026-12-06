@@ -1,11 +1,19 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class StateBackupTests: XCTestCase {
     private var directory: URL!
-    private var file: URL { directory.appendingPathComponent("state.json") }
-    private var sealed: URL { SealedFixture.sealedState(file) }
-    private var backup: URL { sealed.appendingPathExtension("bak") }
+    private var file: URL {
+        directory.appendingPathComponent("state.json")
+    }
+
+    private var sealed: URL {
+        SealedFixture.sealedState(file)
+    }
+
+    private var backup: URL {
+        sealed.appendingPathExtension("bak")
+    }
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
@@ -13,7 +21,9 @@ final class StateBackupTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     func testALoadLeavesABackupThatOpensToTheStateAndNothingElse() throws {
         let first = SealedFixture.stateStore(file)
@@ -21,7 +31,7 @@ final class StateBackupTests: XCTestCase {
         let second = SealedFixture.stateStore(file)
         second.load()
         XCTAssertEqual(try XCTUnwrap(SealedFixture.openedState(backup)), try XCTUnwrap(SealedFixture.openedState(sealed)))
-        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)),
+        XCTAssertEqual(try Set(FileManager.default.contentsOfDirectory(atPath: directory.path)),
                        ["state.sealed", "state.sealed.bak"], "no temporary left behind, and no plaintext")
     }
 
@@ -38,7 +48,7 @@ final class StateBackupTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(SealedFixture.openedState(backup)), try XCTUnwrap(SealedFixture.openedState(sealed)))
     }
 
-    func testThereIsNeverAMomentWithoutABackupWhileItIsRefreshed() throws {
+    func testThereIsNeverAMomentWithoutABackupWhileItIsRefreshed() {
         let seed = SealedFixture.stateStore(file)
         seed.save()
         seed.load()
@@ -50,12 +60,18 @@ final class StateBackupTests: XCTestCase {
         watcher.async {
             while true {
                 stop.lock(); let over = done; stop.unlock()
-                if over { break }
-                if !FileManager.default.fileExists(atPath: self.backup.path) { missing += 1 }
+                if over {
+                    break
+                }
+                if !FileManager.default.fileExists(atPath: self.backup.path) {
+                    missing += 1
+                }
             }
             finished.fulfill()
         }
-        for _ in 0..<60 { _ = SealedFixture.stateStore(file) }
+        for _ in 0 ..< 60 {
+            _ = SealedFixture.stateStore(file)
+        }
         stop.lock(); done = true; stop.unlock()
         wait(for: [finished], timeout: 5)
         XCTAssertEqual(missing, 0, "removeItem-then-copyItem left a window with no backup")

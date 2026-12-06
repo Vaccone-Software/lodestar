@@ -4,7 +4,8 @@ import LodestarCore
 final class UninstallRoom: NSObject {
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+    )
     private let root = NSView()
     private let everything = AccentSwitch(frame: .zero)
 
@@ -14,8 +15,13 @@ final class UninstallRoom: NSObject {
     private static let width: CGFloat = 480
     private static let inset = Grid.section
 
-    var isVisible: Bool { panel.isVisible }
-    var removesEverything: Bool { everything.state == .on }
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
+    var removesEverything: Bool {
+        everything.state == .on
+    }
 
     override init() {
         super.init()
@@ -43,9 +49,13 @@ final class UninstallRoom: NSObject {
         panel.makeKeyAndOrderFront(nil)
     }
 
-    func close() { panel.close() }
+    func close() {
+        panel.close()
+    }
 
-    @objc private func switchFlipped() { render() }
+    @objc private func switchFlipped() {
+        render()
+    }
 
     private func toggle() {
         everything.set(everything.state == .on ? .off : .on, animated: true)
@@ -76,7 +86,9 @@ final class UninstallRoom: NSObject {
     }
 
     private func render() {
-        for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in root.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         let text = Self.width - Self.inset * 2
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -110,7 +122,8 @@ final class UninstallRoom: NSObject {
             removesEverything
                 ? "Settings, breaths, the clipboard, observations, the health record, downloaded models and the keys that open them go too"
                 : "Settings, breaths, the clipboard, observations, the health record and downloaded models stay, with their keys, so a reinstall finds them",
-            color: BarTheme.secondaryColor, width: text, role: .meta))
+            color: BarTheme.secondaryColor, width: text, role: .meta,
+        ))
         stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(wrapped(UninstallPlan.closing.trimmingCharacters(in: CharacterSet(charactersIn: ".")),
                                          color: BarTheme.secondaryColor, width: text, role: .meta))
@@ -145,7 +158,8 @@ final class UninstallRoom: NSObject {
     }
 
     private func wrapped(_ text: String, color: NSColor, width: CGFloat,
-                         role: BarTheme.Role = .body) -> NSTextField {
+                         role: BarTheme.Role = .body) -> NSTextField
+    {
         let field = NSTextField(wrappingLabelWithString: text)
         field.setRole(role)
         field.textColor = color
@@ -156,11 +170,17 @@ final class UninstallRoom: NSObject {
     }
 
     #if DEBUG
-    func pressToggle() { toggle() }
-    func pressUninstall() { confirm() }
-    var shownLines: [String] {
-        (root.subviews.first { $0 is NSStackView } as? NSStackView)?.arrangedSubviews
-            .compactMap { ($0 as? NSTextField)?.stringValue } ?? []
-    }
+        func pressToggle() {
+            toggle()
+        }
+
+        func pressUninstall() {
+            confirm()
+        }
+
+        var shownLines: [String] {
+            (root.subviews.first { $0 is NSStackView } as? NSStackView)?.arrangedSubviews
+                .compactMap { ($0 as? NSTextField)?.stringValue } ?? []
+        }
     #endif
 }

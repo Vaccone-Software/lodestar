@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import SQLite3
 import XCTest
-@testable import LodestarCore
 
 final class FirefoxProfilesTests: XCTestCase {
     private func scratch() throws -> URL {
@@ -41,7 +41,9 @@ final class FirefoxProfilesTests: XCTestCase {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
         var statements = ["CREATE TABLE Profiles (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, avatar TEXT, themeId TEXT)"]
-        if wal { statements.insert("PRAGMA journal_mode=WAL", at: 0) }
+        if wal {
+            statements.insert("PRAGMA journal_mode=WAL", at: 0)
+        }
         for (index, row) in rows.enumerated() {
             statements.append("INSERT INTO Profiles (id, path, name) VALUES (\(index + 1), '\(row.1)', '\(row.0)')")
         }
@@ -124,7 +126,7 @@ final class FirefoxProfilesTests: XCTestCase {
     }
 
     func testNoFirefoxIsNotInstalled() throws {
-        XCTAssertEqual(FirefoxProfiles.listing(root: try scratch().appendingPathComponent("nope")), .notInstalled)
+        XCTAssertEqual(try FirefoxProfiles.listing(root: scratch().appendingPathComponent("nope")), .notInstalled)
     }
 
     func testRefusedINIIsRefused() throws {
@@ -149,11 +151,13 @@ final class FirefoxProfilesTests: XCTestCase {
     func testOnlyAListedProfilesLockCounts() {
         let known: Set = ["/Users/a/Library/Application Support/Firefox/Profiles/x.Work"]
         XCTAssertNil(FirefoxProfiles.profileDirectory(
-            lockPaths: ["/private/var/folders/1b/T/firefox/.parentlock"], known: known))
+            lockPaths: ["/private/var/folders/1b/T/firefox/.parentlock"], known: known,
+        ))
         XCTAssertEqual(FirefoxProfiles.profileDirectory(
             lockPaths: ["/private/var/folders/1b/T/firefox/.parentlock",
-                        "/Users/a/Library/Application Support/Firefox/Profiles/x.Work/.parentlock"], known: known),
-            "/Users/a/Library/Application Support/Firefox/Profiles/x.Work")
+                        "/Users/a/Library/Application Support/Firefox/Profiles/x.Work/.parentlock"], known: known,
+        ),
+        "/Users/a/Library/Application Support/Firefox/Profiles/x.Work")
     }
 
     func testLockPathsReadsThisProcess() throws {

@@ -1,19 +1,24 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 private final class FakeWindows: WindowQuerying {
     var windows: [CGWindowID: WindowModel.Window] = [:]
     var focusedWindow: WindowModel.Window?
 
-    func window(_ id: CGWindowID) -> WindowModel.Window? { windows[id] }
-    func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void) { completion() }
+    func window(_ id: CGWindowID) -> WindowModel.Window? {
+        windows[id]
+    }
+
+    func refreshFrames(_: [CGWindowID], completion: @escaping () -> Void) {
+        completion()
+    }
 
     func addWindow(_ id: CGWindowID, frame: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600)) {
         windows[id] = WindowModel.Window(
             id: id, element: AXUIElementCreateApplication(1), pid: 1,
             appName: "App\(id)", bundleID: "app.\(id)", title: "W\(id)",
             frame: frame, isMinimized: false, isAlive: true,
-            lastFocused: nil, deadAt: nil
+            lastFocused: nil, deadAt: nil,
         )
     }
 
@@ -30,7 +35,9 @@ private final class FakeMover: WindowMoving, @unchecked Sendable {
     var maxSizes: [CGWindowID: CGSize] = [:]
     var minSizes: [CGWindowID: CGSize] = [:]
 
-    init(model: FakeWindows) { self.model = model }
+    init(model: FakeWindows) {
+        self.model = model
+    }
 
     func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool {
         frameSets.append((window.id, frame))
@@ -53,7 +60,9 @@ private final class FakeMover: WindowMoving, @unchecked Sendable {
         return true
     }
 
-    func raise(_ window: WindowModel.Window) { raised.append(window.id) }
+    func raise(_ window: WindowModel.Window) {
+        raised.append(window.id)
+    }
 }
 
 private final class FakeDisplays {
@@ -73,7 +82,7 @@ private final class FakeDisplays {
                     ?? self.infos.first?.bounds ?? .zero
             },
             displayContaining: { rect in self.infos.first { $0.bounds.intersects(rect) } },
-            uuid: { self.uuids[$0] }
+            uuid: { self.uuids[$0] },
         )
     }
 }
@@ -98,7 +107,7 @@ final class LayoutControllerTests: XCTestCase {
         layout.reconcileDisplays()
     }
 
-    func testReplaceParksPreviousMembers() {
+    func testReplaceParksPreviousMembers() throws {
         model.addWindow(10)
         model.addWindow(20)
         layout.replace(with: 10, on: 1)
@@ -106,8 +115,8 @@ final class LayoutControllerTests: XCTestCase {
 
         XCTAssertEqual(layout.members(on: 1), [20])
         XCTAssertTrue(parking.isParked(10), "the displaced member parks")
-        XCTAssertEqual(model.windows[10]!.frame.origin.x, main.maxX - 1, "slivered at the corner")
-        XCTAssertEqual(model.windows[20]!.frame, main, "the summon owns the display")
+        XCTAssertEqual(try XCTUnwrap(model.windows[10]?.frame.origin.x), main.maxX - 1, "slivered at the corner")
+        XCTAssertEqual(try XCTUnwrap(model.windows[20]?.frame), main, "the summon owns the display")
     }
 
     func testAddTilesEqually() {
@@ -117,8 +126,8 @@ final class LayoutControllerTests: XCTestCase {
         layout.add(20, on: 1)
 
         XCTAssertEqual(layout.members(on: 1), [10, 20])
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 0, y: 0, width: 800, height: 900))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 800, y: 0, width: 800, height: 900))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 0, y: 0, width: 800, height: 900))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 800, y: 0, width: 800, height: 900))
         XCTAssertFalse(parking.isParked(10), "beside means both stay")
     }
 
@@ -130,9 +139,11 @@ final class LayoutControllerTests: XCTestCase {
     }
 
     func testAddAtCapRefuses() {
-        for id in 1...10 { model.addWindow(CGWindowID(id * 10)) }
+        for id in 1 ... 10 {
+            model.addWindow(CGWindowID(id * 10))
+        }
         layout.replace(with: 10, on: 1)
-        for id in 2...9 {
+        for id in 2 ... 9 {
             XCTAssertTrue(layout.add(CGWindowID(id * 10), on: 1))
         }
         XCTAssertEqual(layout.members(on: 1).count, 9)
@@ -143,14 +154,14 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.windowID(atDigit: 9, on: 1), before.last)
     }
 
-    func testRemoveHealsSurvivors() {
+    func testRemoveHealsSurvivors() throws {
         model.addWindow(10)
         model.addWindow(20)
         layout.replace(with: 10, on: 1)
         layout.add(20, on: 1)
         layout.remove(10)
         XCTAssertEqual(layout.members(on: 1), [20])
-        XCTAssertEqual(model.windows[20]!.frame, main, "the survivor takes the display")
+        XCTAssertEqual(try XCTUnwrap(model.windows[20]?.frame), main, "the survivor takes the display")
     }
 
     func testMemberBelongsToOneDisplay() {
@@ -168,8 +179,8 @@ final class LayoutControllerTests: XCTestCase {
         layout.add(20, on: 1)
         layout.flipOrientation(on: 1)
         XCTAssertEqual(layout.orientation(on: 1), .vertical)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 0, y: 0, width: 1600, height: 450))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 0, y: 450, width: 1600, height: 450))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 0, y: 0, width: 1600, height: 450))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 0, y: 450, width: 1600, height: 450))
     }
 
     func testDeadMembersDroppedOnRetile() {
@@ -232,28 +243,28 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertNil(layout.windowID(atDigit: 3, on: 1))
     }
 
-    func testMoveToDigitReorders() {
+    func testMoveToDigitReorders() throws {
         model.addWindow(10)
         model.addWindow(20)
         layout.replace(with: 10, on: 1)
         layout.add(20, on: 1)
         XCTAssertTrue(layout.move(20, toDigit: 1, on: 1))
-        XCTAssertEqual(model.windows[20]!.frame.minX, 0, "moved to the left slot")
-        XCTAssertEqual(model.windows[10]!.frame.minX, 800)
+        XCTAssertEqual(try XCTUnwrap(model.windows[20]?.frame.minX), 0, "moved to the left slot")
+        XCTAssertEqual(model.windows[10]?.frame.minX, 800)
     }
 
     func testASummonThatCannotFillTheDisplayIsCentered() {
         model.addWindow(10)
         mover.maxSizes[10] = CGSize(width: 700, height: 500)
         layout.replace(with: 10, on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 450, y: 200, width: 700, height: 500))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 450, y: 200, width: 700, height: 500))
     }
 
     func testOneShortAxisCentersOnThatAxisOnly() {
         model.addWindow(10)
-        mover.maxSizes[10] = CGSize(width: 700, height: 10_000)
+        mover.maxSizes[10] = CGSize(width: 700, height: 10000)
         layout.replace(with: 10, on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 450, y: 0, width: 700, height: 900))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 450, y: 0, width: 700, height: 900))
     }
 
     func testAWindowThatFillsItsSliceIsNeverRepositioned() {
@@ -271,8 +282,8 @@ final class LayoutControllerTests: XCTestCase {
         mover.maxSizes[20] = CGSize(width: 400, height: 300)
         layout.replace(with: 10, on: 1)
         layout.add(20, on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 0, y: 0, width: 800, height: 900))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 1000, y: 300, width: 400, height: 300))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 0, y: 0, width: 800, height: 900))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 1000, y: 300, width: 400, height: 300))
     }
 
     func testAWindowLargerThanItsSliceIsLeftForTheCorrectivePass() {
@@ -281,21 +292,21 @@ final class LayoutControllerTests: XCTestCase {
         mover.minSizes[20] = CGSize(width: 1000, height: 0)
         layout.replace(with: 10, on: 1)
         layout.add(20, on: 1)
-        XCTAssertEqual(model.windows[20]!.frame.origin, CGPoint(x: 800, y: 0))
+        XCTAssertEqual(model.windows[20]?.frame.origin, CGPoint(x: 800, y: 0))
         layout.runCorrectivePass(on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 0, y: 0, width: 600, height: 900))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 600, y: 0, width: 1000, height: 900))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 0, y: 0, width: 600, height: 900))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 600, y: 0, width: 1000, height: 900))
     }
 
     func testDigitsFollowTheStackNotTheLeftEdge() {
         model.addWindow(10)
         model.addWindow(20)
-        mover.maxSizes[10] = CGSize(width: 600, height: 10_000)
+        mover.maxSizes[10] = CGSize(width: 600, height: 10000)
         layout.replace(with: 10, on: 1)
         layout.add(20, on: 1)
         layout.flipOrientation(on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 500, y: 0, width: 600, height: 450))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 0, y: 450, width: 1600, height: 450))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 500, y: 0, width: 600, height: 450))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 0, y: 450, width: 1600, height: 450))
         XCTAssertEqual(layout.orderedByPosition(on: 1), [10, 20])
         XCTAssertEqual(layout.windowID(atDigit: 1, on: 1), 10)
         XCTAssertEqual(layout.windowID(atDigit: 9, on: 1), 20)
@@ -304,20 +315,20 @@ final class LayoutControllerTests: XCTestCase {
     func testTheCorrectivePassCentersAWindowThatSettledLate() {
         model.addWindow(10)
         layout.replace(with: 10, on: 1)
-        model.windows[10]!.frame.size = CGSize(width: 700, height: 500)
+        model.windows[10]?.frame.size = CGSize(width: 700, height: 500)
         layout.runCorrectivePass(on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 450, y: 200, width: 700, height: 500))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 450, y: 200, width: 700, height: 500))
     }
 
     func testTheCorrectivePassReturnsAWindowThatGrewLate() {
         model.addWindow(10)
         mover.maxSizes[10] = CGSize(width: 700, height: 500)
         layout.replace(with: 10, on: 1)
-        XCTAssertEqual(model.windows[10]!.frame.origin, CGPoint(x: 450, y: 200))
+        XCTAssertEqual(model.windows[10]?.frame.origin, CGPoint(x: 450, y: 200))
         mover.maxSizes[10] = nil
-        model.windows[10]!.frame.size = main.size
+        model.windows[10]?.frame.size = main.size
         layout.runCorrectivePass(on: 1)
-        XCTAssertEqual(model.windows[10]!.frame, main)
+        XCTAssertEqual(model.windows[10]?.frame, main)
     }
 
     func testAdoptGroupsSpansDisplays() {
@@ -329,7 +340,7 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 2), [30])
         XCTAssertEqual(layout.orientation(on: 1), .vertical)
         XCTAssertEqual(layout.orientation(on: 2), .horizontal, "each display its own direction")
-        XCTAssertEqual(model.windows[30]!.frame, external)
+        XCTAssertEqual(model.windows[30]?.frame, external)
     }
 
     private func member(frame: CGRect, display: String?) -> BreathMember {
@@ -500,8 +511,8 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.orientation(on: 3), .vertical, "asked before anything stands there")
         layout.replace(with: 10, on: 3)
         layout.add(20, on: 3)
-        XCTAssertEqual(model.windows[10]!.frame, CGRect(x: 3520, y: 0, width: 1080, height: 960))
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 3520, y: 960, width: 1080, height: 960))
+        XCTAssertEqual(model.windows[10]?.frame, CGRect(x: 3520, y: 0, width: 1080, height: 960))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 3520, y: 960, width: 1080, height: 960))
         XCTAssertEqual(layout.orientation(on: 1), .horizontal, "a wide display still cuts columns")
     }
 
@@ -522,7 +533,7 @@ final class LayoutControllerTests: XCTestCase {
                           Displays.DisplayInfo(id: 2, bounds: CGRect(x: 1600, y: 0, width: 1080, height: 1920))]
         layout.reconcileDisplays()
         XCTAssertEqual(layout.orientation(on: 2), .vertical)
-        XCTAssertEqual(model.windows[20]!.frame, CGRect(x: 1600, y: 960, width: 1080, height: 960))
+        XCTAssertEqual(model.windows[20]?.frame, CGRect(x: 1600, y: 960, width: 1080, height: 960))
     }
 
     func testAChosenDirectionSurvivesTheTurn() {
@@ -540,7 +551,9 @@ final class LayoutControllerTests: XCTestCase {
     private var phrase = 0
 
     private func placement(joining: Bool = false, _ verb: () -> Void) {
-        if !joining { phrase += 1 }
+        if !joining {
+            phrase += 1
+        }
         layout.beginPlacement(phrase: joining ? .joins(phrase) : .opens(phrase))
         defer { layout.endPlacement() }
         verb()
@@ -620,7 +633,7 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertNil(layout.placedFrame(of: 10), "parked by a replace, so in no layout")
     }
 
-    func testADraggedWindowKeepsItsPlaceSoTheDragShows() {
+    func testADraggedWindowKeepsItsPlaceSoTheDragShows() throws {
         model.addWindow(10)
         model.addWindow(20)
         layout.replace(with: 10, on: 1)
@@ -629,6 +642,6 @@ final class LayoutControllerTests: XCTestCase {
         model.windows[20]?.frame.origin.x += 40
         let placed = layout.placedFrame(of: 20)
         XCTAssertNotNil(placed, "a drag is not a retile: the record stands")
-        XCTAssertFalse(FocusOutline.stands(model.windows[20]!.frame, at: placed!))
+        XCTAssertFalse(try FocusOutline.stands(XCTUnwrap(model.windows[20]?.frame), at: XCTUnwrap(placed)))
     }
 }

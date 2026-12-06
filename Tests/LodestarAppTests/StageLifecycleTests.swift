@@ -1,12 +1,14 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class StageLifecycleTests: XCTestCase {
     private func pumpCost() -> Double {
         let start = Date()
-        for _ in 0..<200 { Stage.pump() }
+        for _ in 0 ..< 200 {
+            Stage.pump()
+        }
         return Date().timeIntervalSince(start)
     }
 
@@ -20,7 +22,7 @@ final class StageLifecycleTests: XCTestCase {
         weak var hud: HUD?
         weak var health: HealthMonitor?
         weak var observations: ObservationStore?
-        for _ in 0..<30 {
+        for _ in 0 ..< 30 {
             autoreleasepool {
                 let stage = Stage()
                 stage.pressHeld("a", for: 0.05)

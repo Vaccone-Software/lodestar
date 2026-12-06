@@ -4,7 +4,7 @@ import Foundation
 // Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 
 final class NemotronMel {
-    static let sampleRate = 16_000
+    static let sampleRate = 16000
     static let nFFT = 512
     static let hop = 160
     static let window = 400
@@ -26,9 +26,9 @@ final class NemotronMel {
 
     init(mels: Int = 128) {
         self.mels = mels
-        self.hann = Self.hannWindow(length: Self.window)
-        self.filterbank = Self.slaneyFilterbank(mels: mels)
-        self.fft = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(Self.nFFT), .FORWARD)
+        hann = Self.hannWindow(length: Self.window)
+        filterbank = Self.slaneyFilterbank(mels: mels)
+        fft = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(Self.nFFT), .FORWARD)
         let bins = Self.nFFT / 2 + 1
         realIn = [Float](repeating: 0, count: Self.nFFT)
         imagIn = [Float](repeating: 0, count: Self.nFFT)
@@ -40,7 +40,9 @@ final class NemotronMel {
     }
 
     deinit {
-        if let fft { vDSP_DFT_DestroySetup(fft) }
+        if let fft {
+            vDSP_DFT_DestroySetup(fft)
+        }
     }
 
     static func frames(for count: Int) -> Int {
@@ -51,9 +53,11 @@ final class NemotronMel {
         let flat = timeMajor(samples)
         var values = [Float](repeating: 0, count: flat.values.count)
         let frames = flat.frames
-        for t in 0..<frames {
+        for t in 0 ..< frames {
             let base = t * mels
-            for m in 0..<mels { values[m * frames + t] = flat.values[base + m] }
+            for m in 0 ..< mels {
+                values[m * frames + t] = flat.values[base + m]
+            }
         }
         return (values, frames)
     }
@@ -81,7 +85,7 @@ final class NemotronMel {
         let bins = Self.nFFT / 2 + 1
         let offset = (Self.nFFT - Self.window) / 2
         var melFrame = [Float](repeating: 0, count: mels)
-        for index in 0..<frames {
+        for index in 0 ..< frames {
             vDSP_vclr(&frame, 1, vDSP_Length(Self.nFFT))
             let start = index * Self.hop + offset
             let available = min(Self.window, paddedCount - start)
@@ -104,7 +108,9 @@ final class NemotronMel {
                     }
                 }
             }
-            for m in 0..<mels { out[index * mels + m] = log(melFrame[m] + Self.logGuard) }
+            for m in 0 ..< mels {
+                out[index * mels + m] = log(melFrame[m] + Self.logGuard)
+            }
         }
         return (out, frames)
     }
@@ -126,7 +132,7 @@ final class NemotronMel {
 
     static func hannWindow(length: Int) -> [Float] {
         let divisor = Float(length - 1)
-        return (0..<length).map { i in 0.5 * (1.0 - cos(2.0 * Float.pi * Float(i) / divisor)) }
+        return (0 ..< length).map { i in 0.5 * (1.0 - cos(2.0 * Float.pi * Float(i) / divisor)) }
     }
 
     static func slaneyFilterbank(mels: Int) -> [Float] {
@@ -135,20 +141,24 @@ final class NemotronMel {
         let logHz: Float = 1000.0
         let logMel: Float = logHz / linear
         let logStep: Float = log(6.4) / 27.0
-        func hzToMel(_ hz: Float) -> Float { hz >= logHz ? logMel + log(hz / logHz) / logStep : hz / linear }
-        func melToHz(_ mel: Float) -> Float { mel >= logMel ? logHz * exp(logStep * (mel - logMel)) : linear * mel }
+        func hzToMel(_ hz: Float) -> Float {
+            hz >= logHz ? logMel + log(hz / logHz) / logStep : hz / linear
+        }
+        func melToHz(_ mel: Float) -> Float {
+            mel >= logMel ? logHz * exp(logStep * (mel - logMel)) : linear * mel
+        }
 
         let low = hzToMel(0), high = hzToMel(Float(sampleRate) / 2.0)
-        let points = (0..<(mels + 2)).map { i in melToHz(low + Float(i) * (high - low) / Float(mels + 1)) }
-        let frequencies = (0..<bins).map { Float($0) * Float(sampleRate) / Float(nFFT) }
+        let points = (0 ..< (mels + 2)).map { i in melToHz(low + Float(i) * (high - low) / Float(mels + 1)) }
+        let frequencies = (0 ..< bins).map { Float($0) * Float(sampleRate) / Float(nFFT) }
         var bank = [Float](repeating: 0, count: mels * bins)
-        for m in 0..<mels {
+        for m in 0 ..< mels {
             let left = points[m], center = points[m + 1], right = points[m + 2]
             let norm = 2.0 / (right - left)
             for (f, frequency) in frequencies.enumerated() {
-                if frequency >= left && frequency < center {
+                if frequency >= left, frequency < center {
                     bank[m * bins + f] = norm * (frequency - left) / (center - left)
-                } else if frequency >= center && frequency <= right {
+                } else if frequency >= center, frequency <= right {
                     bank[m * bins + f] = norm * (right - frequency) / (right - center)
                 }
             }

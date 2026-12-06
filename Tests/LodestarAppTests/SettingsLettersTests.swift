@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsLettersTests: XCTestCase {
     private let switchPlace = 2
@@ -10,7 +10,9 @@ final class SettingsLettersTests: XCTestCase {
         let settings = SettingsController()
         var removed: [[String]] = []
         settings.editLetters = { remove, _ in
-            if let remove { removed.append(remove) }
+            if let remove {
+                removed.append(remove)
+            }
             return nil
         }
         settings.renderForTesting(place: switchPlace)
@@ -24,7 +26,9 @@ final class SettingsLettersTests: XCTestCase {
         settings.appChoices = { [("Ghostty", "com.mitchellh.ghostty"), ("Mail", "com.apple.mail")] }
         var added: [(letters: [String], app: String)] = []
         settings.editLetters = { _, add in
-            if let add { added.append(add) }
+            if let add {
+                added.append(add)
+            }
             return nil
         }
         settings.renderForTesting(place: switchPlace)

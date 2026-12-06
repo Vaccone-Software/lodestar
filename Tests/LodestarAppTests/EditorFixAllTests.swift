@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorFixAllTests: XCTestCase {
     private static let written = "We need to to recieve them. Then we sheduled more."
@@ -63,7 +63,7 @@ final class EditorFixAllTests: XCTestCase {
         let text = "We " + words + "."
         let rig = EditorRig()
         rig.type(text, caret: 0)
-        let marks = (0..<24).map { index in
+        let marks = (0 ..< 24).map { index in
             EditorController.Mark(issue: EditorIssue(range: NSRange(location: 3 + index * 8, length: 7),
                                                      original: "recieve", replacement: "receive", kind: .spelling),
                                   rect: .zero)

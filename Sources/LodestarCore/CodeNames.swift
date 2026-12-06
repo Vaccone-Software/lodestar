@@ -6,11 +6,21 @@ public enum CodeNames {
     }
 
     public static func style(of text: String) -> Style {
-        if text.contains(" ") { return .words }
-        if text.contains("_") { return text.contains(where: \.isLowercase) ? .snake : .upperSnake }
-        if text.contains("-") { return .kebab }
-        if let first = text.first, first.isUppercase, text.dropFirst().contains(where: \.isUppercase) { return .pascal }
-        if text.dropFirst().contains(where: \.isUppercase) { return .camel }
+        if text.contains(" ") {
+            return .words
+        }
+        if text.contains("_") {
+            return text.contains(where: \.isLowercase) ? .snake : .upperSnake
+        }
+        if text.contains("-") {
+            return .kebab
+        }
+        if let first = text.first, first.isUppercase, text.dropFirst().contains(where: \.isUppercase) {
+            return .pascal
+        }
+        if text.dropFirst().contains(where: \.isUppercase) {
+            return .camel
+        }
         return .words
     }
 
@@ -45,7 +55,8 @@ public enum CodeNames {
             body = spoken[0]
             ext = "." + spoken[1].lowercased()
         } else if let dot = body.lastIndex(of: "."), !body[body.index(after: dot)...].contains(where: { !$0.isLetter && !$0.isNumber }),
-                  dot != body.startIndex {
+                  dot != body.startIndex
+        {
             ext = String(body[dot...]).lowercased()
             body = String(body[..<dot])
         }
@@ -54,7 +65,8 @@ public enum CodeNames {
             words += camelWords(String(chunk))
         }
         if words.count == 1, let only = words.first, only == only.lowercased(),
-           let split = segment(only, isWord: isWord), split.count > 1 {
+           let split = segment(only, isWord: isWord), split.count > 1
+        {
             words = split
         }
         return (words.map { $0.lowercased() }, ext)
@@ -69,14 +81,17 @@ public enum CodeNames {
                 let prev = current.last!
                 let next = i + 1 < chars.count ? chars[i + 1] : nil
                 if (c.isUppercase && prev.isLowercase) || (c.isUppercase && prev.isUppercase && (next?.isLowercase ?? false))
-                    || (c.isNumber != prev.isNumber) {
+                    || (c.isNumber != prev.isNumber)
+                {
                     out.append(current)
                     current = ""
                 }
             }
             current.append(c)
         }
-        if !current.isEmpty { out.append(current) }
+        if !current.isEmpty {
+            out.append(current)
+        }
         return out
     }
 
@@ -86,13 +101,15 @@ public enum CodeNames {
         guard n >= 4, n <= 40 else { return nil }
         var best: [[String]?] = Array(repeating: nil, count: n + 1)
         best[0] = []
-        for end in 1...n {
+        for end in 1 ... n {
             for start in stride(from: end - 1, through: 0, by: -1) {
                 guard let head = best[start], end - start >= 2 || (end - start == 1 && "ai".contains(chars[start])) else { continue }
-                let piece = String(chars[start..<end])
+                let piece = String(chars[start ..< end])
                 guard isWord(piece) else { continue }
                 let candidate = head + [piece]
-                if best[end] == nil || candidate.count < best[end]!.count { best[end] = candidate }
+                if best[end] == nil || candidate.count < best[end]!.count {
+                    best[end] = candidate
+                }
             }
         }
         return best[n]
@@ -112,12 +129,13 @@ public enum CodeNames {
                 || name.word.contains("_")
             guard codeShaped, !name.word.contains(".") else { i += 1; continue }
             if name.trail == ".", let ext = extensionWord(tokens[i + 1]) {
-                tokens.replaceSubrange(i...(i + 1), with: [name.lead + name.word + "." + ext.word + ext.trail])
+                tokens.replaceSubrange(i ... (i + 1), with: [name.lead + name.word + "." + ext.word + ext.trail])
                 continue
             }
             if name.trail.isEmpty, i + 2 < tokens.count, tokens[i + 1].lowercased() == "dot",
-               let ext = extensionWord(tokens[i + 2]) {
-                tokens.replaceSubrange(i...(i + 2), with: [name.lead + name.word + "." + ext.word + ext.trail])
+               let ext = extensionWord(tokens[i + 2])
+            {
+                tokens.replaceSubrange(i ... (i + 2), with: [name.lead + name.word + "." + ext.word + ext.trail])
                 continue
             }
             i += 1
@@ -162,7 +180,9 @@ public enum CodeNames {
             self.pronouncer = pronouncer
         }
 
-        public var count: Int { byKey.count }
+        public var count: Int {
+            byKey.count
+        }
 
         static func isCodeShaped(_ name: String) -> Bool {
             guard name.count >= 4, name.count <= 80, !name.contains(" "),
@@ -188,7 +208,7 @@ public enum CodeNames {
             var i = 0
             while i < tokens.count {
                 if let hit = exact(at: i, tokens, isCommon: isCommon) ?? soundAlike(at: i, tokens, isCommon: isCommon) {
-                    tokens.replaceSubrange(i..<(i + hit.count), with: [hit.text])
+                    tokens.replaceSubrange(i ..< (i + hit.count), with: [hit.text])
                     edits += 1
                 }
                 i += 1
@@ -206,36 +226,56 @@ public enum CodeNames {
         }
 
         private func span(_ tokens: [String], _ i: Int, _ n: Int) -> Span? {
-            let parts = tokens[i..<(i + n)].map { NameMatcher.split($0) }
-            if (0..<(n - 1)).contains(where: { !parts[$0].trail.isEmpty }) { return nil }
-            if (1..<n).contains(where: { !parts[$0].lead.isEmpty }) { return nil }
+            let parts = tokens[i ..< (i + n)].map { NameMatcher.split($0) }
+            if (0 ..< (n - 1)).contains(where: { !parts[$0].trail.isEmpty }) {
+                return nil
+            }
+            if (1 ..< n).contains(where: { !parts[$0].lead.isEmpty }) {
+                return nil
+            }
             let lowered = parts.map { $0.word.lowercased() }
             guard !lowered.contains(where: \.isEmpty) else { return nil }
-            if Self.separators.contains(lowered.first!) || Self.separators.contains(lowered.last!) { return nil }
+            if Self.separators.contains(lowered.first!) || Self.separators.contains(lowered.last!) {
+                return nil
+            }
             let spoken = lowered.filter { !Self.separators.contains($0) }
             return Span(words: parts.map(\.word), lowered: lowered, spoken: spoken, lead: parts[0].lead,
                         trail: parts[n - 1].trail, separated: spoken.count < lowered.count)
         }
 
         static func everyday(_ word: String, _ isCommon: (String) -> Bool) -> Bool {
-            if isCommon(word) { return true }
+            if isCommon(word) {
+                return true
+            }
             for ending in ["s", "es", "ed", "ing", "'s"] where word.hasSuffix(ending) && word.count > ending.count + 2 {
                 let stem = String(word.dropLast(ending.count))
-                if isCommon(stem) || (ending != "s" && isCommon(stem + "e")) { return true }
+                if isCommon(stem) || (ending != "s" && isCommon(stem + "e")) {
+                    return true
+                }
             }
             return false
         }
 
         private func allowed(_ found: String, _ span: Span, isCommon base: (String) -> Bool) -> Bool {
-            func isCommon(_ word: String) -> Bool { Self.everyday(word, base) }
+            func isCommon(_ word: String) -> Bool {
+                Self.everyday(word, base)
+            }
             if span.words.count == 1 {
                 let word = span.words[0]
-                if word == found { return false }
-                if word.contains(where: { "._/-".contains($0) }) { return true }
+                if word == found {
+                    return false
+                }
+                if word.contains(where: { "._/-".contains($0) }) {
+                    return true
+                }
                 return word == word.lowercased() && word.count >= 8 && !isCommon(word)
             }
-            if span.separated || found.contains(".") || found.contains("/") { return true }
-            if span.spoken.contains(where: { !isCommon($0) }) { return true }
+            if span.separated || found.contains(".") || found.contains("/") {
+                return true
+            }
+            if span.spoken.contains(where: { !isCommon($0) }) {
+                return true
+            }
             return span.spoken.count >= 3
         }
 
@@ -251,7 +291,7 @@ public enum CodeNames {
         private func soundAlike(at i: Int, _ tokens: [String], isCommon: (String) -> Bool) -> (text: String, count: Int)? {
             guard let pronouncer else { return nil }
             var best: (d: Double, text: String, count: Int)?
-            for n in 3...min(6, max(3, tokens.count - i)) where i + n <= tokens.count {
+            for n in 3 ... min(6, max(3, tokens.count - i)) where i + n <= tokens.count {
                 guard let span = span(tokens, i, n), span.spoken.count >= 3,
                       !NameMatcher.stop.contains(span.spoken.last!) else { continue }
                 let key = Self.key(span.spoken.joined())

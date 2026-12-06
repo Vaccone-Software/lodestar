@@ -1,12 +1,12 @@
 import AppKit
 import CryptoKit
 import ImageIO
-import UniformTypeIdentifiers
 import LodestarCore
-import StoicSealed
 import Stoic
+import StoicSealed
 import StoicTime
 import Synchronization
+import UniformTypeIdentifiers
 
 final class ClipboardStore {
     enum Phase: Equatable {
@@ -20,15 +20,18 @@ final class ClipboardStore {
         get { delays.withLock { $0.deletion } }
         set { delays.withLock { $0.deletion = newValue } }
     }
+
     static var foldDelay: TimeInterval {
         get { delays.withLock { $0.fold } }
         set { delays.withLock { $0.fold = newValue } }
     }
+
     private struct Delays {
         var deletion: TimeInterval = 2
         var fold: TimeInterval = 5
         var prune: TimeInterval = 300
     }
+
     private static let delays = Mutex(Delays())
     static let queuedByteLimit = 512_000_000
 
@@ -36,13 +39,19 @@ final class ClipboardStore {
     private let ring: Vault.Ring
     private let disk: SealedClipboard
     private(set) var generation = 0
-    private var index = [Clipboard.Clip]() { didSet { generation &+= 1 } }
+    private var index = [Clipboard.Clip]() {
+        didSet { generation &+= 1 }
+    }
+
     private(set) var phase = Phase.opening
     private struct Ref {
         var storage: String
         var blobKey: Data
-        var key: SealingKey? { SealingKey(importing: [UInt8](blobKey)) }
+        var key: SealingKey? {
+            SealingKey(importing: [UInt8](blobKey))
+        }
     }
+
     private var refs: [String: Ref] = [:]
     private var pendingOps: [ClipboardOp] = []
     private var pendingSave: Task<Void, Never>?
@@ -69,6 +78,7 @@ final class ClipboardStore {
         var created: Date
         var bytes: Int
     }
+
     private var queued: [Queued] = []
     private var queuedBytes = 0
     private var inFlight: [String: Int] = [:]
@@ -92,10 +102,15 @@ final class ClipboardStore {
     private var thumbnailless: Set<String> = []
     private var refreshPending = false
     private(set) var decodes = 0
-    var cachedThumbnails: Int { thumbnails.count }
+    var cachedThumbnails: Int {
+        thumbnails.count
+    }
+
     var onThumbnail: (() -> Void)?
 
-    var clips: [Clipboard.Clip] { index }
+    var clips: [Clipboard.Clip] {
+        index
+    }
 
     private struct Derived {
         let generation: Int
@@ -103,11 +118,14 @@ final class ClipboardStore {
         let pins: [Clipboard.Clip]
         let sources: [String: Int]
     }
+
     private var derived: Derived?
     private(set) var derivations = 0
 
     private func settled() -> Derived {
-        if let derived, derived.generation == generation { return derived }
+        if let derived, derived.generation == generation {
+            return derived
+        }
         derivations += 1
         let now = Derived(generation: generation, recents: Clipboard.recents(index),
                           pins: Clipboard.pins(index), sources: Clipboard.sourceCounts(index))
@@ -115,19 +133,41 @@ final class ClipboardStore {
         return now
     }
 
-    var recents: [Clipboard.Clip] { settled().recents }
-    var pins: [Clipboard.Clip] { settled().pins }
-    var sourceCounts: [String: Int] { settled().sources }
+    var recents: [Clipboard.Clip] {
+        settled().recents
+    }
+
+    var pins: [Clipboard.Clip] {
+        settled().pins
+    }
+
+    var sourceCounts: [String: Int] {
+        settled().sources
+    }
 
     func contains(_ id: String) -> Bool {
         index.contains { $0.id == id }
     }
 
-    func blobURL(for id: String) -> URL? { refs[id].map { disk.files.itemURL($0.storage) } }
-    func thumbURL(for id: String) -> URL? { refs[id].map { disk.files.thumbURL($0.storage) } }
-    func sealedKey(for id: String) -> SealingKey? { refs[id]?.key }
-    func storageName(of id: String) -> String? { refs[id]?.storage }
-    var files: ClipboardFiles { disk.files }
+    func blobURL(for id: String) -> URL? {
+        refs[id].map { disk.files.itemURL($0.storage) }
+    }
+
+    func thumbURL(for id: String) -> URL? {
+        refs[id].map { disk.files.thumbURL($0.storage) }
+    }
+
+    func sealedKey(for id: String) -> SealingKey? {
+        refs[id]?.key
+    }
+
+    func storageName(of id: String) -> String? {
+        refs[id]?.storage
+    }
+
+    var files: ClipboardFiles {
+        disk.files
+    }
 
     init(root: URL = Paths.clipboard, vault: Vault) {
         self.root = root
@@ -141,15 +181,17 @@ final class ClipboardStore {
         io.async { disk.close() }
     }
 
-    var clearRequestFile: URL { root.appendingPathComponent("clear-requested") }
+    var clearRequestFile: URL {
+        root.appendingPathComponent("clear-requested")
+    }
 
     private func beginOpening() {
         phase = .opening
         let opening = epoch
         io.async { [weak self] in
             guard let self else { return }
-            let result = self.disk.open()
-            let owed = Owed(removals: self.disk.removalsOwed, fold: self.disk.needsCompaction)
+            let result = disk.open()
+            let owed = Owed(removals: disk.removalsOwed, fold: disk.needsCompaction)
             DispatchQueue.main.async { self.finishOpening(result, owed: owed, epoch: opening) }
         }
     }
@@ -163,7 +205,7 @@ final class ClipboardStore {
         dispatchPrecondition(condition: .onQueue(.main))
         guard opening == epoch, phase == .opening else { return }
         switch result {
-        case .unavailable(let why):
+        case let .unavailable(why):
             phase = .unavailable(why)
             sealing.withLock { $0 = false }
             if !queued.isEmpty {
@@ -174,7 +216,7 @@ final class ClipboardStore {
             queuedBytes = 0
             Log.error("clipboard: the history is unavailable for this launch — \(why.words)")
             onThumbnail?()
-        case .ready(let opened):
+        case let .ready(opened):
             index = opened.entries.map(\.clip)
             refs = Dictionary(opened.entries.map { ($0.clip.id, Ref(storage: $0.storage, blobKey: $0.blobKey)) },
                               uniquingKeysWith: { first, _ in first })
@@ -204,8 +246,12 @@ final class ClipboardStore {
             let waiting = queued
             queued.removeAll()
             queuedBytes = 0
-            for pending in waiting { apply(pending) }
-            if !waiting.isEmpty { Log.info("clipboard: applied \(waiting.count) copies made while it opened") }
+            for pending in waiting {
+                apply(pending)
+            }
+            if !waiting.isEmpty {
+                Log.info("clipboard: applied \(waiting.count) copies made while it opened")
+            }
             if owed.removals {
                 deletionOwed = true
                 scheduleCompaction(after: Self.deletionDelay)
@@ -219,7 +265,9 @@ final class ClipboardStore {
     @discardableResult
     func waitUntilOpen(timeout: TimeInterval = 30) -> Phase {
         let deadline = ContinuousClock.now + .seconds(timeout)
-        while phase == .opening, ContinuousClock.now < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
+        while phase == .opening, ContinuousClock.now < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002))
+        }
         return phase
     }
 
@@ -227,7 +275,7 @@ final class ClipboardStore {
         switch phase {
         case .opening:
             return "⌂ clipboard history is opening — a moment"
-        case .unavailable(let why):
+        case let .unavailable(why):
             if why.keychain {
                 return "⌂ clipboard history is unavailable — the keychain didn't open\n"
                     + (why.retryable ? "try again after unlocking, or at the next launch" : "it is tried again at the next launch")
@@ -239,12 +287,14 @@ final class ClipboardStore {
     }
 
     var isPaused: Bool {
-        if case .unavailable = phase { return true }
+        if case .unavailable = phase {
+            return true
+        }
         return false
     }
 
     func retryAfterUnlock() {
-        guard case .unavailable(let why) = phase, why.retryable, ring.retry() else { return }
+        guard case let .unavailable(why) = phase, why.retryable, ring.retry() else { return }
         Log.info("clipboard: the keychain may have unlocked — opening the history again")
         beginOpening()
     }
@@ -253,8 +303,8 @@ final class ClipboardStore {
         guard pendingSave == nil else { return }
         pendingSave = onMain(after: .milliseconds(500)) { [weak self] in
             guard let self else { return }
-            self.pendingSave = nil
-            self.saveNow()
+            pendingSave = nil
+            saveNow()
         }
     }
 
@@ -280,14 +330,16 @@ final class ClipboardStore {
         pendingOps = []
         io.async { [weak self] in
             guard let self else { return }
-            let failed = self.unwritten.withLock { $0 }
+            let failed = unwritten.withLock { $0 }
             let todo = failed.isEmpty ? ops : ops.filter { $0.storages.allSatisfy { !failed.contains($0) } }
-            switch self.disk.append(todo) {
+            switch disk.append(todo) {
             case .appended:
-                if self.disk.needsCompaction { DispatchQueue.main.async { self.scheduleCompaction(after: Self.foldDelay) } }
+                if disk.needsCompaction {
+                    DispatchQueue.main.async { self.scheduleCompaction(after: Self.foldDelay) }
+                }
             case .closed:
                 Log.error("clipboard: \(todo.count) changes were not written — the history is not open")
-            case .failed(let why):
+            case let .failed(why):
                 Log.error("clipboard: \(todo.count) changes could not be written (\(why)) — tried again shortly")
                 DispatchQueue.main.async { [weak self] in
                     guard let store = self else { return }
@@ -310,8 +362,8 @@ final class ClipboardStore {
         io.async { [weak self] in
             guard let self else { return }
             let started = ContinuousClock.now
-            switch self.disk.compact(rotatingKey: true) {
-            case .compacted(let records, let bytes):
+            switch disk.compact(rotatingKey: true) {
+            case let .compacted(records, bytes):
                 Log.info("clipboard: folded \(records) records into a snapshot of \(bytes / 1024) KB",
                          ["ms": Int(started.secondsElapsed * 1000)])
                 DispatchQueue.main.async {
@@ -319,12 +371,12 @@ final class ClipboardStore {
                     self.compactions += 1
                     self.onCompacted?()
                 }
-            case .notShredded(let why):
+            case let .notShredded(why):
                 Log.error("clipboard: folded, but the old keys could not be retired (\(why)) — tried again in a minute")
                 DispatchQueue.main.async { self.scheduleCompaction(after: 60); self.onCompacted?() }
-            case .refused(let unreadable):
+            case let .refused(unreadable):
                 Log.error("clipboard: not folded — \(unreadable) sealed values do not open and would be lost")
-            case .failed(let why):
+            case let .failed(why):
                 Log.error("clipboard: could not fold the log (\(why)) — tried again in a minute")
                 DispatchQueue.main.async { self.scheduleCompaction(after: 60) }
             case .closed:
@@ -334,23 +386,31 @@ final class ClipboardStore {
     }
 
     func finishForQuit() {
-        if phase == .opening { waitUntilOpen(timeout: 5) }
+        if phase == .opening {
+            waitUntilOpen(timeout: 5)
+        }
         saveNow()
         flushIO()
-        if (deletionOwed || compactionWork.isRunning) && phase == .ready {
+        if deletionOwed || compactionWork.isRunning, phase == .ready {
             compactionWork.cancel()
             let done = io.sync { () -> Bool in
-                if case .compacted = self.disk.compact(rotatingKey: true) { return true }
+                if case .compacted = self.disk.compact(rotatingKey: true) {
+                    return true
+                }
                 return false
             }
-            if done { deletionOwed = false }
+            if done {
+                deletionOwed = false
+            }
         }
     }
 
     func compactAndWait() -> Bool {
         saveNow()
         return io.sync {
-            if case .compacted = self.disk.compact(rotatingKey: true) { return true }
+            if case .compacted = self.disk.compact(rotatingKey: true) {
+                return true
+            }
             return false
         }
     }
@@ -369,12 +429,15 @@ final class ClipboardStore {
     func record(id: String, kind: Clipboard.Kind, items: [Item],
                 imageData: Data?, preview: String,
                 sourceBundleID: String?, sourceAppName: String?,
-                sourceHost: String? = nil, lines: Int? = nil, characters: Int? = nil) {
+                sourceHost: String? = nil, lines: Int? = nil, characters: Int? = nil)
+    {
         guard !items.isEmpty else { return }
         var bytes = 0
         for item in items {
             bytes += item.plain?.count ?? 0
-            for native in item.natives { bytes += native.data.count }
+            for native in item.natives {
+                bytes += native.data.count
+            }
         }
         let arrival = Queued(id: id, kind: kind, items: items, imageData: imageData, preview: preview,
                              sourceBundleID: sourceBundleID, sourceAppName: sourceAppName, sourceHost: sourceHost,
@@ -389,7 +452,9 @@ final class ClipboardStore {
             }
             queued.append(arrival)
             queuedBytes += bytes
-            if phase == .closed { beginOpening() }
+            if phase == .closed {
+                beginOpening()
+            }
         case .unavailable:
             return
         }
@@ -411,15 +476,18 @@ final class ClipboardStore {
             defer { DispatchQueue.main.async { self.finishedWriting(ref.storage) } }
             guard let key = ref.key else { return }
             var needsWrite = true
-            if known, case .items(let stored) = files.readBlob(storage: ref.storage, key: key),
-               ClipboardContent.sameBytes(stored, items) { needsWrite = false }
+            if known, case let .items(stored) = files.readBlob(storage: ref.storage, key: key),
+               ClipboardContent.sameBytes(stored, items)
+            {
+                needsWrite = false
+            }
             if needsWrite {
                 do {
                     try files.writeBlob(storage: ref.storage, key: key, items: items)
                 } catch {
                     Log.error("clipboard: could not write a clip (\(error))")
                     if !known {
-                        self.unwritten.withLock { _ = $0.insert(ref.storage) }
+                        unwritten.withLock { _ = $0.insert(ref.storage) }
                         DispatchQueue.main.async { self.dropUnwritten(id) }
                     }
                     return
@@ -427,18 +495,26 @@ final class ClipboardStore {
             }
             if arrival.kind == .file {
                 let urls = Clipboard.fileURLs(in: items)
-                if !urls.isEmpty { self.filing.async { self.readFiles(id, urls: urls, items: items, ref: ref) } }
+                if !urls.isEmpty {
+                    filing.async { self.readFiles(id, urls: urls, items: items, ref: ref) }
+                }
             }
-            if imageData != nil, !known { self.ocr.async { self.caption(id, types: imageTypes, ref: ref) } }
+            if imageData != nil, !known {
+                ocr.async { self.caption(id, types: imageTypes, ref: ref) }
+            }
             guard let imageData else { return }
-            if known, files.hasThumb(storage: ref.storage) { return }
+            if known, files.hasThumb(storage: ref.storage) {
+                return
+            }
             guard let thumbnail = Self.thumbnail(from: imageData) else { return }
             Log.attempt("clipboard: could not write a thumbnail") {
                 try files.writeThumb(storage: ref.storage, key: key, png: thumbnail)
             }
             let image = Self.decodedImage(from: thumbnail)
             DispatchQueue.main.async {
-                if let image { self.cache(image, for: id) }
+                if let image {
+                    self.cache(image, for: id)
+                }
                 self.onThumbnail?()
             }
         }
@@ -449,10 +525,12 @@ final class ClipboardStore {
             preview: arrival.preview, bytes: arrival.bytes,
             nativeTypes: imageTypes,
             otherItemTypes: items.dropFirst().map { $0.natives.map(\.type) },
-            sourceHost: arrival.sourceHost, lines: arrival.lines, characters: arrival.characters
+            sourceHost: arrival.sourceHost, lines: arrival.lines, characters: arrival.characters,
         )
         index = Clipboard.merging(index, with: clip)
-        if let merged = entry(for: index[0]) { commit(.front(merged)) }
+        if let merged = entry(for: index[0]) {
+            commit(.front(merged))
+        }
     }
 
     private func finishedWriting(_ storage: String) {
@@ -494,7 +572,9 @@ final class ClipboardStore {
             pictures += 1
             let image = Self.decodedImage(from: picture.png)
             DispatchQueue.main.async {
-                if let image, self.refs[id]?.storage == ref.storage { self.cache(image, for: Self.thumbKey(id, position)) }
+                if let image, self.refs[id]?.storage == ref.storage {
+                    self.cache(image, for: Self.thumbKey(id, position))
+                }
                 self.refreshSoon()
             }
         }
@@ -506,7 +586,8 @@ final class ClipboardStore {
     private func filesRead(_ id: String, facts: [Clipboard.FileFact], storage: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard refs[id]?.storage == storage, let position = index.firstIndex(where: { $0.id == id }),
-              index[position].kind == .file else {
+              index[position].kind == .file
+        else {
             if refs.values.allSatisfy({ $0.storage != storage }) {
                 let files = disk.files
                 io.async { files.remove(storages: [storage]) }
@@ -526,7 +607,9 @@ final class ClipboardStore {
 
     func filesPresent(_ id: String) -> [Bool]? {
         dispatchPrecondition(condition: .onQueue(.main))
-        if let known = presence[id] { return known }
+        if let known = presence[id] {
+            return known
+        }
         guard !presenceAsked.contains(id), phase == .ready, let ref = refs[id] else { return nil }
         presenceAsked.insert(id)
         let files = disk.files
@@ -535,11 +618,13 @@ final class ClipboardStore {
         checking.async { [weak self] in
             var answer: [URL?]?
             var refreshed: [Int: Data] = [:]
-            if let key = ref.key, case .items(let items) = files.readBlob(storage: ref.storage, key: key) {
+            if let key = ref.key, case let .items(items) = files.readBlob(storage: ref.storage, key: key) {
                 answer = items.enumerated().map { item, content in
                     let found = Clipboard.place(bookmark: bookmarks.indices.contains(item) ? bookmarks[item] : nil,
                                                 address: Clipboard.fileAddress(in: content))
-                    if let fresh = found.bookmark, item < Clipboard.fileBookmarksKept { refreshed[item] = fresh }
+                    if let fresh = found.bookmark, item < Clipboard.fileBookmarksKept {
+                        refreshed[item] = fresh
+                    }
                     return found.place.url
                 }
             }
@@ -552,15 +637,18 @@ final class ClipboardStore {
         guard filesPresent(id) != nil else { return nil }
         return paths[id]
     }
+
     private var paths: [String: [URL]] = [:]
 
     private func presenceKnown(_ id: String, _ answer: [URL?]?, refreshed: [Int: Data], epoch: Int) {
         dispatchPrecondition(condition: .onQueue(.main))
-        if !refreshed.isEmpty, let ref = refs[id] { keepBookmarks(id, refreshed, storage: ref.storage) }
+        if !refreshed.isEmpty, let ref = refs[id] {
+            keepBookmarks(id, refreshed, storage: ref.storage)
+        }
         guard epoch == presenceEpoch else { return }
         guard let answer else { presenceAsked.remove(id); return }
         presence[id] = answer.map { $0 != nil }
-        paths[id] = answer.compactMap { $0 }
+        paths[id] = answer.compactMap(\.self)
         refreshSoon()
     }
 
@@ -578,8 +666,12 @@ final class ClipboardStore {
               index[position].pastesAsFiles else { return }
         var bookmarks = index[position].fileBookmarks ?? []
         let count = min(index[position].itemCount, Clipboard.fileBookmarksKept)
-        if bookmarks.count < count { bookmarks += Array(repeating: nil, count: count - bookmarks.count) }
-        for (item, data) in fresh where bookmarks.indices.contains(item) { bookmarks[item] = data }
+        if bookmarks.count < count {
+            bookmarks += Array(repeating: nil, count: count - bookmarks.count)
+        }
+        for (item, data) in fresh where bookmarks.indices.contains(item) {
+            bookmarks[item] = data
+        }
         guard bookmarks != index[position].fileBookmarks else { return }
         index[position].fileBookmarks = bookmarks
         commitChange(at: position)
@@ -591,6 +683,7 @@ final class ClipboardStore {
         get { delays.withLock { $0.prune } }
         set { delays.withLock { $0.prune = newValue } }
     }
+
     private var pruneScheduled = false
     private var pruning = false
     private var lookAgain: [() -> Void]?
@@ -602,10 +695,10 @@ final class ClipboardStore {
         pruneScheduled = true
         pruneDue = due
         onMain(after: .seconds(delay)) { [weak self] in
-            guard let self, let planned = self.pruneDue, planned <= Ambient.current.clock.now.advanced(by: .seconds(0.05)) else { return }
-            self.pruneScheduled = false
-            self.pruneDue = nil
-            self.pruneGoneFiles()
+            guard let self, let planned = pruneDue, planned <= Ambient.current.clock.now.advanced(by: .seconds(0.05)) else { return }
+            pruneScheduled = false
+            pruneDue = nil
+            pruneGoneFiles()
         }
     }
 
@@ -630,7 +723,7 @@ final class ClipboardStore {
             var refreshed: [String: [Int: Data]] = [:]
             for candidate in candidates {
                 guard let key = candidate.ref.key,
-                      case .items(let items) = files.readBlob(storage: candidate.ref.storage, key: key),
+                      case let .items(items) = files.readBlob(storage: candidate.ref.storage, key: key),
                       !items.isEmpty else { continue }
                 let found = FileSense.withDeadline(FileSense.deadline, label: FileSense.Read.place) {
                     items.enumerated().map { item, content in
@@ -640,12 +733,14 @@ final class ClipboardStore {
                 }
                 guard let found else { continue }
                 for (item, answer) in found.enumerated() {
-                    if let fresh = answer.bookmark, item < Clipboard.fileBookmarksKept { refreshed[candidate.id, default: [:]][item] = fresh }
+                    if let fresh = answer.bookmark, item < Clipboard.fileBookmarksKept {
+                        refreshed[candidate.id, default: [:]][item] = fresh
+                    }
                 }
                 let kept = found.indices.filter { item in
                     switch found[item].place {
-                    case .trashed, .gone: return false
-                    case .here, .away: return true
+                    case .trashed, .gone: false
+                    case .here, .away: true
                     }
                 }
                 if kept.isEmpty {
@@ -668,15 +763,22 @@ final class ClipboardStore {
     }
 
     private func pruned(_ dead: [(id: String, storage: String)], shrunk: [Shrinking],
-                        refreshed: [String: [Int: Data]], completion: (() -> Void)?) {
+                        refreshed: [String: [Int: Data]], completion: (() -> Void)?)
+    {
         dispatchPrecondition(condition: .onQueue(.main))
         pruning = false
-        for (id, fresh) in refreshed { if let ref = refs[id] { keepBookmarks(id, fresh, storage: ref.storage) } }
+        for (id, fresh) in refreshed {
+            if let ref = refs[id] {
+                keepBookmarks(id, fresh, storage: ref.storage)
+            }
+        }
         let asked = lookAgain
         lookAgain = nil
         defer {
             completion?()
-            if let asked { pruneGoneFiles { asked.forEach { $0() } } }
+            if let asked {
+                pruneGoneFiles { asked.forEach { $0() } }
+            }
         }
         guard !removalsHeld() else { return }
         func unchanged(_ id: String, _ storage: String) -> Bool {
@@ -684,10 +786,14 @@ final class ClipboardStore {
         }
         var made = 0
         for group in shrunk where unchanged(group.id, group.storage) {
-            if shrink(group.id, keeping: group.kept, of: group.items) != nil { made += 1 }
+            if shrink(group.id, keeping: group.kept, of: group.items) != nil {
+                made += 1
+            }
         }
         let ids = dead.filter { unchanged($0.id, $0.storage) }.map(\.id)
-        if !ids.isEmpty { delete(ids) }
+        if !ids.isEmpty {
+            delete(ids)
+        }
         if made > 0 || !ids.isEmpty {
             Log.info("clipboard", ["removed cards of gone files": ids.count, "groups made smaller": made])
         }
@@ -726,14 +832,19 @@ final class ClipboardStore {
             sourceBundleID: live.sourceBundleID, sourceAppName: live.sourceAppName,
             preview: Clipboard.preview(of: text), bytes: data.count,
             pinnedSlot: live.pinnedSlot, sourceHost: live.sourceHost,
-            lines: counted.lines, characters: counted.characters, keptName: live.keptName)
+            lines: counted.lines, characters: counted.characters, keptName: live.keptName,
+        )
         let storages = [live.id, newID].compactMap { refs[$0]?.storage }
         index = Clipboard.replacing(index, id: live.id, with: replacement)
-        if let other = index.indices.first(where: { $0 != position && index[$0].id == newID }) { index.remove(at: other) }
+        if let other = index.indices.first(where: { $0 != position && index[$0].id == newID }) {
+            index.remove(at: other)
+        }
         refs[live.id] = nil
         refs[newID] = fresh
         let now = index.first { $0.id == newID }
-        if let now, let entry = entry(for: now) { commit(.replace(old: live.id, entry)) }
+        if let now, let entry = entry(for: now) {
+            commit(.replace(old: live.id, entry))
+        }
         removeFiles(of: [live.id], storages: storages)
         deletionOwed = true
         scheduleCompaction(after: Self.deletionDelay)
@@ -779,19 +890,26 @@ final class ClipboardStore {
             nativeTypes: remaining[0].natives.map(\.type),
             otherItemTypes: remaining.dropFirst().map { $0.natives.map(\.type) },
             pinnedSlot: live.pinnedSlot, sourceHost: live.sourceHost, keptName: live.keptName,
-            fileFacts: facts, fileBookmarks: bookmarks)
+            fileFacts: facts, fileBookmarks: bookmarks,
+        )
         let storages = [live.id, newID].compactMap { refs[$0]?.storage }
         index = Clipboard.replacing(index, id: live.id, with: replacement)
-        if let other = index.indices.first(where: { $0 != position && index[$0].id == newID }) { index.remove(at: other) }
+        if let other = index.indices.first(where: { $0 != position && index[$0].id == newID }) {
+            index.remove(at: other)
+        }
         refs[live.id] = nil
         refs[newID] = fresh
         let now = index.first { $0.id == newID }
-        if let now, let entry = entry(for: now) { commit(.replace(old: live.id, entry)) }
+        if let now, let entry = entry(for: now) {
+            commit(.replace(old: live.id, entry))
+        }
         removeFiles(of: [live.id], storages: storages)
         deletionOwed = true
         scheduleCompaction(after: Self.deletionDelay)
         let urls = Clipboard.fileURLs(in: remaining)
-        if !urls.isEmpty { filing.async { self.readFiles(newID, urls: urls, items: remaining, ref: fresh) } }
+        if !urls.isEmpty {
+            filing.async { self.readFiles(newID, urls: urls, items: remaining, ref: fresh) }
+        }
         return now
     }
 
@@ -822,9 +940,12 @@ final class ClipboardStore {
             sourceBundleID: source?.sourceBundleID, sourceAppName: source?.sourceAppName,
             preview: Clipboard.preview(of: text), bytes: data.count,
             sourceHost: source?.sourceHost,
-            lines: counted.lines, characters: counted.characters)
+            lines: counted.lines, characters: counted.characters,
+        )
         index = Clipboard.merging(index, with: kept)
-        if let merged = entry(for: index[0]) { commit(.front(merged)) }
+        if let merged = entry(for: index[0]) {
+            commit(.front(merged))
+        }
         return kept
     }
 
@@ -848,7 +969,9 @@ final class ClipboardStore {
                     self.index[position].characters = counts.characters
                     self.commitChange(at: position)
                 }
-                if !counted.isEmpty { Log.info("clipboard: counted \(counted.count) cards") }
+                if !counted.isEmpty {
+                    Log.info("clipboard: counted \(counted.count) cards")
+                }
                 completion?()
             }
         }
@@ -883,15 +1006,16 @@ final class ClipboardStore {
     }
 
     private func captionBacklog(_ jobs: ArraySlice<(id: String, types: [String], ref: Ref)>,
-                                captioned: Int, of total: Int) {
+                                captioned: Int, of total: Int)
+    {
         ocr.async { [weak self] in
             guard let self else { return }
             guard let job = jobs.first else {
                 Log.info("clipboard: captioned \(captioned) of \(total) images already in the history")
                 return
             }
-            let read = self.caption(job.id, types: job.types, ref: job.ref)
-            self.captionBacklog(jobs.dropFirst(), captioned: captioned + (read ? 1 : 0), of: total)
+            let read = caption(job.id, types: job.types, ref: job.ref)
+            captionBacklog(jobs.dropFirst(), captioned: captioned + (read ? 1 : 0), of: total)
         }
     }
 
@@ -901,7 +1025,7 @@ final class ClipboardStore {
             $0 == NSPasteboard.PasteboardType.png.rawValue
                 || $0 == NSPasteboard.PasteboardType.tiff.rawValue
         } ?? 0
-        guard let key = ref.key, case .items(let items) = disk.files.readBlob(storage: ref.storage, key: key),
+        guard let key = ref.key, case let .items(items) = disk.files.readBlob(storage: ref.storage, key: key),
               let natives = items.first?.natives, natives.indices.contains(offset),
               let text = readText(natives[offset].data) else { return false }
         DispatchQueue.main.async { [weak self] in self?.caption(id, with: text) }
@@ -919,14 +1043,14 @@ final class ClipboardStore {
     static func pixelSize(of data: Data) -> CGSize? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-                as? [CFString: Any],
+              as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
               let height = properties[kCGImagePropertyPixelHeight] as? CGFloat
         else { return nil }
         return CGSize(width: width, height: height)
     }
 
-    // ImageIO, not NSImage: it is safe off the main thread and downsamples without a full decode.
+    /// ImageIO, not NSImage: it is safe off the main thread and downsamples without a full decode.
     static func thumbnail(from data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -937,7 +1061,8 @@ final class ClipboardStore {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               let out = CFDataCreateMutable(nil, 0),
               let destination = CGImageDestinationCreateWithData(
-                out, "public.png" as CFString, 1, nil)
+                  out, "public.png" as CFString, 1, nil,
+              )
         else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
@@ -947,12 +1072,15 @@ final class ClipboardStore {
     static func decodedImage(from data: Data) -> NSImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(
-                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+                  source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary,
+              )
         else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
-    static func thumbKey(_ id: String, _ index: Int) -> String { index == 0 ? id : "\(id)#\(index)" }
+    static func thumbKey(_ id: String, _ index: Int) -> String {
+        index == 0 ? id : "\(id)#\(index)"
+    }
 
     func thumbnail(for id: String, index picture: Int = 0) -> NSImage? {
         let key = Self.thumbKey(id, picture)
@@ -977,7 +1105,9 @@ final class ClipboardStore {
         decoding.remove(key)
         guard contains(id) else { return }
         guard let image else {
-            if thumbnails[key] == nil { thumbnailless.insert(key) }
+            if thumbnails[key] == nil {
+                thumbnailless.insert(key)
+            }
             return
         }
         cache(image, for: key)
@@ -1005,20 +1135,22 @@ final class ClipboardStore {
 
     private func openBlob(_ id: String) -> [Item]? {
         guard phase == .ready, let ref = refs[id], let key = ref.key else { return nil }
-        if inFlight[ref.storage] != nil { io.sync {} }
+        if inFlight[ref.storage] != nil {
+            io.sync {}
+        }
         switch disk.files.readBlob(storage: ref.storage, key: key) {
-        case .items(let items):
+        case let .items(items):
             return items
         case .missing:
             return nil
-        case .unreadable(let why):
+        case let .unreadable(why):
             Log.error("clipboard: a clip would not open (\(why))")
             return nil
         }
     }
 
     private static func readPlain(_ ref: Ref, _ files: ClipboardFiles) -> Data? {
-        guard let key = ref.key, case .items(let items) = files.readBlob(storage: ref.storage, key: key) else { return nil }
+        guard let key = ref.key, case let .items(items) = files.readBlob(storage: ref.storage, key: key) else { return nil }
         return items.first?.plain
     }
 
@@ -1063,7 +1195,7 @@ final class ClipboardStore {
 
     @discardableResult
     func place(_ id: String, at slot: Int) -> (id: String, name: String?)? {
-        guard (1...Clipboard.pinSlots).contains(slot),
+        guard (1 ... Clipboard.pinSlots).contains(slot),
               let position = index.firstIndex(where: { $0.id == id }) else { return nil }
         var displaced: (id: String, name: String?)?
         if let other = index.firstIndex(where: { $0.pinnedSlot == slot }), other != position {
@@ -1079,7 +1211,11 @@ final class ClipboardStore {
 
     func keepsakes() -> [String: (slot: Int, name: String?)] {
         var out: [String: (slot: Int, name: String?)] = [:]
-        for clip in index { if let slot = clip.pinnedSlot { out[clip.id] = (slot, clip.keptName) } }
+        for clip in index {
+            if let slot = clip.pinnedSlot {
+                out[clip.id] = (slot, clip.keptName)
+            }
+        }
         return out
     }
 
@@ -1099,7 +1235,7 @@ final class ClipboardStore {
     }
 
     func move(_ id: String, to slot: Int) {
-        guard (1...Clipboard.pinSlots).contains(slot),
+        guard (1 ... Clipboard.pinSlots).contains(slot),
               let position = index.firstIndex(where: { $0.id == id }),
               let from = index[position].pinnedSlot, from != slot else { return }
         if let other = index.firstIndex(where: { $0.pinnedSlot == slot }) {
@@ -1120,7 +1256,9 @@ final class ClipboardStore {
         let gone = Set(ids)
         let storages = ids.compactMap { refs[$0]?.storage }
         index.removeAll { gone.contains($0.id) }
-        for id in ids { refs[id] = nil }
+        for id in ids {
+            refs[id] = nil
+        }
         pendingOps.removeAll { $0.storages.contains { storages.contains($0) } }
         commit(.delete(ids))
         removeFiles(of: ids, storages: storages)
@@ -1128,7 +1266,9 @@ final class ClipboardStore {
         scheduleCompaction(after: Self.deletionDelay)
     }
 
-    func flushIO() { io.sync {} }
+    func flushIO() {
+        io.sync {}
+    }
 
     func flushBackground() {
         filing.sync(flags: .barrier) {}
@@ -1141,7 +1281,7 @@ final class ClipboardStore {
 
     private func removeFiles(of ids: [String], storages: [String]) {
         dispatchPrecondition(condition: .onQueue(.main))
-        let keys = Set(ids.flatMap { id in (0..<Clipboard.thumbnailedFiles).map { Self.thumbKey(id, $0) } })
+        let keys = Set(ids.flatMap { id in (0 ..< Clipboard.thumbnailedFiles).map { Self.thumbKey(id, $0) } })
         for key in keys {
             thumbnails[key] = nil
             thumbnailless.remove(key)
@@ -1180,7 +1320,9 @@ final class ClipboardStore {
 
     @discardableResult
     func clearAll() -> Bool {
-        if isPaused { return false }
+        if isPaused {
+            return false
+        }
         epoch += 1
         index = []
         refs = [:]
@@ -1220,7 +1362,9 @@ final class ClipboardStore {
 
     static func clearOnDisk(root: URL = Paths.clipboard, vault: Vault) -> ClearedOnDisk {
         let ring = vault.ring(.clipboard)
-        if ring.existing() == nil, case .paused(let why) = ring.availability { return .refused(why.words) }
+        if ring.existing() == nil, case let .paused(why) = ring.availability {
+            return .refused(why.words)
+        }
         return SealedClipboard(root: root, ring: ring).clear() ? .cleared : .clearedKeyKept
     }
 

@@ -22,7 +22,7 @@ public enum Permissions {
         IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
     }
 
-    // gid 80 is macOS's admin group.
+    /// gid 80 is macOS's admin group.
     public static var isAdministrator: Bool {
         isAdministrator(groups: currentGroups())
     }

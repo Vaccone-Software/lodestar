@@ -1,8 +1,8 @@
 import AppKit
-import ObjectiveC
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import ObjectiveC
+import XCTest
 
 struct GalleryShot {
     let surface: String
@@ -14,7 +14,9 @@ struct GalleryShot {
     var receded = false
     let build: (GalleryLook) throws -> (view: NSView, keep: [AnyObject])
 
-    func name(in look: GalleryLook) -> String { "\(surface)-\(state)-\(look.name)" }
+    func name(in look: GalleryLook) -> String {
+        "\(surface)-\(state)-\(look.name)"
+    }
 }
 
 enum GalleryBuilds {
@@ -31,10 +33,13 @@ enum GalleryBuilds {
     }
 
     static func built(_ shot: GalleryShot, in look: GalleryLook,
-                      drawing: Bool = false) throws -> (view: NSView, keep: [AnyObject]) {
+                      drawing: Bool = false) throws -> (view: NSView, keep: [AnyObject])
+    {
         guard NSApplication.shared.appearance?.name == look.appearance else { return try shot.build(look) }
         let key = key(shot, look)
-        if let entry = kept[key], entry.made.view.window != nil, entry.quiet || !drawing { return entry.made }
+        if let entry = kept[key], entry.made.view.window != nil, entry.quiet || !drawing {
+            return entry.made
+        }
         let before = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
         let made = try shot.build(look)
         let quiet = isQuiet(made)
@@ -52,7 +57,9 @@ enum GalleryBuilds {
         return !windows.contains { $0?.firstResponder is NSText }
     }
 
-    static func discard() { kept = [:] }
+    static func discard() {
+        kept = [:]
+    }
 }
 
 extension GalleryShot {
@@ -61,7 +68,7 @@ extension GalleryShot {
     }
 }
 
-// A window nobody sees reports the main display's backingScaleFactor; pinned so a 1x runner draws like a 2x desk.
+/// A window nobody sees reports the main display's backingScaleFactor; pinned so a 1x runner draws like a 2x desk.
 enum DisplayScale {
     private nonisolated(unsafe) static var pinned = false
     private nonisolated(unsafe) static var nativeKey = 0
@@ -99,7 +106,8 @@ enum GalleryHost {
     }
 
     static func pane(size: NSSize, fill pane: CeramicPane.Fill = .pane, look: GalleryLook,
-                     _ fill: (NSView) -> Void) -> NSWindow {
+                     _ fill: (NSView) -> Void) -> NSWindow
+    {
         let root = NSView(frame: NSRect(origin: .zero, size: size))
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius, fill: pane)
         fill(root)
@@ -134,7 +142,9 @@ enum GalleryHost {
         var hasher = Hasher()
         hasher.combine(windows.count)
         func visit(_ view: NSView) {
-            if isSystemCaret(view) { return }
+            if isSystemCaret(view) {
+                return
+            }
             hasher.combine(ObjectIdentifier(type(of: view)))
             hasher.combine(view.frame.origin.x)
             hasher.combine(view.frame.origin.y)
@@ -163,7 +173,8 @@ enum GalleryHost {
 
     @discardableResult
     static func settle(_ windows: () -> [NSWindow], landed: () -> Bool = { true }, rounds: Int = 3,
-                       limit: TimeInterval = 10, now: () -> Date = { Date() }) -> Bool {
+                       limit: TimeInterval = 10, now: () -> Date = { Date() }) -> Bool
+    {
         let deadline = now().addingTimeInterval(limit)
         var last = appearance(of: windows())
         var quiet = 0
@@ -188,33 +199,40 @@ enum GalleryHost {
 
     @discardableResult
     static func settle(_ views: NSView...) -> Bool {
-        settle({ views.compactMap(\.window) })
+        settle { views.compactMap(\.window) }
     }
 
     @discardableResult
     static func settle(_ windows: NSWindow...) -> Bool {
-        settle({ windows })
+        settle { windows }
     }
 
     static func surface(made body: () -> [AnyObject],
                         where match: (NSWindow) -> Bool = { _ in true },
-                        frame: NSRect? = nil) throws -> (NSView, [AnyObject]) {
+                        frame: NSRect? = nil) throws -> (NSView, [AnyObject])
+    {
         DisplayScale.pin()
         let before = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
-        func made() -> [NSWindow] { NSApplication.shared.windows.filter { !before.contains(ObjectIdentifier($0)) } }
+        func made() -> [NSWindow] {
+            NSApplication.shared.windows.filter { !before.contains(ObjectIdentifier($0)) }
+        }
         func drawn(_ window: NSWindow) -> Bool {
             match(window) && window.frame.width > 0 && window.frame.height > 0 && window.contentView != nil
         }
         let kept = body()
         let deadline = Date().addingTimeInterval(10)
-        while !made().contains(where: drawn), Date() < deadline { drain(limit: 10) }
+        while !made().contains(where: drawn), Date() < deadline {
+            drain(limit: 10)
+        }
         settle(made, landed: { landed(kept) })
         let windows = made()
         windows.forEach { $0.orderOut(nil) }
         let panel = try XCTUnwrap(windows.filter(match).max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height },
                                   "the surface made a window")
-        if let frame { panel.setPaneFrame(frame, display: false) }
-        return (try XCTUnwrap(panel.contentView), kept + [panel])
+        if let frame {
+            panel.setPaneFrame(frame, display: false)
+        }
+        return try (XCTUnwrap(panel.contentView), kept + [panel])
     }
 }
 
@@ -366,12 +384,18 @@ enum GalleryLauncher {
 
     static func find<T: NSView>(_ type: T.Type, in view: NSView?, where match: (T) -> Bool = { _ in true }) -> T? {
         guard let view else { return nil }
-        if let hit = view as? T, match(hit) { return hit }
-        for sub in view.subviews { if let hit = find(type, in: sub, where: match) { return hit } }
+        if let hit = view as? T, match(hit) {
+            return hit
+        }
+        for sub in view.subviews {
+            if let hit = find(type, in: sub, where: match) {
+                return hit
+            }
+        }
         return nil
     }
 
-    static func bar(query: String, chosen: Int, look: GalleryLook) throws -> (NSView, [AnyObject]) {
+    static func bar(query: String, chosen: Int, look _: GalleryLook) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) { try barSurface(query: query, chosen: chosen) }
     }
 
@@ -391,13 +415,13 @@ enum GalleryLauncher {
             field.currentEditor()?.selectedRange = NSRange(location: (query as NSString).length, length: 0)
             searcher.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
         }
-        for _ in 0..<chosen {
+        for _ in 0 ..< chosen {
             let field = find(NSTextField.self, in: panel.contentView, where: { $0.isEditable })
-            _ = searcher.control(try XCTUnwrap(field), textView: NSTextView(),
-                                 doCommandBy: #selector(NSResponder.moveDown(_:)))
+            _ = try searcher.control(XCTUnwrap(field), textView: NSTextView(),
+                                     doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
         GalleryHost.settle(panel)
-        return (try XCTUnwrap(panel.contentView), [searcher, world, panel])
+        return try (XCTUnwrap(panel.contentView), [searcher, world, panel])
     }
 
     static var shots: [GalleryShot] {

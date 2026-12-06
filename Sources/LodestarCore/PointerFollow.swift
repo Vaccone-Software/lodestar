@@ -8,7 +8,9 @@ public enum PointerFollow {
             let overlap = bounds.intersection(window)
             guard !overlap.isNull else { continue }
             let area = overlap.width * overlap.height
-            if area > largest { (home, largest) = ((bounds, overlap), area) }
+            if area > largest {
+                (home, largest) = ((bounds, overlap), area)
+            }
         }
         guard let home, !home.bounds.contains(pointer) else { return nil }
         return CGPoint(x: home.overlap.midX, y: home.overlap.midY)

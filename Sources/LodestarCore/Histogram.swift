@@ -7,10 +7,12 @@ public struct Histogram: Equatable, Sendable {
 
     public private(set) var bins: [Int]
 
-    public init() { bins = [Int](repeating: 0, count: Self.count) }
+    public init() {
+        bins = [Int](repeating: 0, count: Self.count)
+    }
 
     public init(bins: [Int]) {
-        var padded = bins.prefix(Self.count).map { $0 }
+        var padded = bins.prefix(Self.count).map(\.self)
         padded.append(contentsOf: [Int](repeating: 0, count: Self.count - padded.count))
         self.bins = padded
     }
@@ -34,25 +36,36 @@ public struct Histogram: Equatable, Sendable {
     }
 
     public mutating func merge(_ other: Histogram) {
-        for i in 0..<Self.count { bins[i] += other.bins[i] }
+        for i in 0 ..< Self.count {
+            bins[i] += other.bins[i]
+        }
     }
 
-    public var total: Int { bins.reduce(0, +) }
-    public var isEmpty: Bool { total == 0 }
+    public var total: Int {
+        bins.reduce(0, +)
+    }
+
+    public var isEmpty: Bool {
+        total == 0
+    }
 
     public func quantile(_ p: Double) -> Double? {
         let n = total
         guard n > 0, p >= 0, p <= 1 else { return nil }
         let target = max(1, Int((Double(n) * p).rounded(.up)))
         var seen = 0
-        for i in 0..<Self.count {
+        for i in 0 ..< Self.count {
             seen += bins[i]
-            if seen >= target { return Self.midpoint(i) }
+            if seen >= target {
+                return Self.midpoint(i)
+            }
         }
         return Self.midpoint(Self.count - 1)
     }
 
-    public var median: Double? { quantile(0.5) }
+    public var median: Double? {
+        quantile(0.5)
+    }
 
     public func mass(atOrAbove seconds: Double) -> Double? {
         let n = total
@@ -66,7 +79,7 @@ public struct Histogram: Equatable, Sendable {
         let n = total
         guard n > 0 else { return nil }
         var sum = 0.0
-        for i in 0..<Self.count where bins[i] > 0 {
+        for i in 0 ..< Self.count where bins[i] > 0 {
             sum += Self.midpoint(i) * Double(bins[i])
         }
         return sum / Double(n)
@@ -76,7 +89,7 @@ public struct Histogram: Equatable, Sendable {
 extension Histogram: Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        self.init(bins: try container.decode([Int].self))
+        try self.init(bins: container.decode([Int].self))
     }
 
     public func encode(to encoder: Encoder) throws {

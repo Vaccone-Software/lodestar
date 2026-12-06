@@ -5,7 +5,9 @@ public enum RecordExport {
     public struct Report: Equatable {
         public var written: [(path: String, bytes: Int)] = []
         public var problems: [String] = []
-        public var ok: Bool { problems.isEmpty }
+        public var ok: Bool {
+            problems.isEmpty
+        }
 
         public static func == (lhs: Report, rhs: Report) -> Bool {
             lhs.problems == rhs.problems && lhs.written.map(\.path) == rhs.written.map(\.path)
@@ -19,14 +21,15 @@ public enum RecordExport {
 
         public var description: String {
             switch self {
-            case .notEmpty(let path): "\(path) is not empty: export writes into a new or empty folder"
-            case .cannotCreate(let path): "could not create \(path)"
+            case let .notEmpty(path): "\(path) is not empty: export writes into a new or empty folder"
+            case let .cannotCreate(path): "could not create \(path)"
             }
         }
     }
 
     public static func export(logbook: Bool, from data: URL, to destination: URL, vault: Vault,
-                              fileSystem: any FileSystem = PosixFileSystem()) throws -> Report {
+                              fileSystem: any FileSystem = PosixFileSystem()) throws -> Report
+    {
         let fm = FileManager.default
         if fm.fileExists(atPath: destination.path) {
             guard ((try? fm.contentsOfDirectory(atPath: destination.path)) ?? ["?"]).isEmpty else {
@@ -77,7 +80,8 @@ public enum RecordExport {
     private typealias Problem = (String) -> Void
 
     private static func days(prefix: String, sub: String, in data: URL, ring: Vault.Ring, fileSystem: any FileSystem,
-                             put: Put, problem: Problem) {
+                             put: Put, problem: Problem)
+    {
         let directory = data.appendingPathComponent(sub, isDirectory: true)
         for day in DayStore.days(prefix: prefix, in: directory, fileSystem: fileSystem) {
             let contents = DayStore.read(prefix: prefix, purpose: DayStore.purpose, day: day, in: directory,
@@ -98,7 +102,8 @@ public enum RecordExport {
     }
 
     private static func lines(base: String, in data: URL, ring: Vault.Ring, fileSystem: any FileSystem,
-                              put: Put, problem: Problem) {
+                              put: Put, problem: Problem)
+    {
         for stem in RecordFiles.lineStems(base: base, in: data, fileSystem: fileSystem) {
             let contents = LineStore.read(plaintext: data.appendingPathComponent(stem + ".jsonl"), ring: ring,
                                           fileSystem: fileSystem)
@@ -112,24 +117,26 @@ public enum RecordExport {
 
     private static func archives(in data: URL, ring: Vault.Ring, fileSystem: any FileSystem, put: Put, problem: Problem) {
         for name in RecordFiles.names(in: data.path, fileSystem: fileSystem).sorted()
-        where name.hasPrefix("health-") && name.hasSuffix(".jsonl.z" + RecordFiles.archiveSealedSuffix) {
+            where name.hasPrefix("health-") && name.hasSuffix(".jsonl.z" + RecordFiles.archiveSealedSuffix)
+        {
             let plain = String(name.dropLast(RecordFiles.archiveSealedSuffix.count))
             switch SealedValueFile(url: data.appendingPathComponent(name), ring: ring, fileSystem: fileSystem).read() {
-            case .value(let packed, _): put(packed, plain)
+            case let .value(packed, _): put(packed, plain)
             case .absent: break
             case .unavailable: problem("\(name): the key is unavailable — not exported")
-            case .unreadable(let why): problem("\(name): did not open (\(why)) — not exported")
+            case let .unreadable(why): problem("\(name): did not open (\(why)) — not exported")
             }
         }
     }
 
     private static func whole(_ name: String, in data: URL, ring: Vault.Ring, fileSystem: any FileSystem,
-                              put: Put, problem: Problem) {
+                              put: Put, problem: Problem)
+    {
         switch SealedValueFile(url: data.appendingPathComponent(name), ring: ring, fileSystem: fileSystem).read() {
-        case .value(let bytes, _): put(bytes, name)
+        case let .value(bytes, _): put(bytes, name)
         case .absent: break
         case .unavailable: problem("\(name): the key is unavailable — not exported")
-        case .unreadable(let why): problem("\(name): did not open (\(why)) — not exported")
+        case let .unreadable(why): problem("\(name): did not open (\(why)) — not exported")
         }
     }
 }

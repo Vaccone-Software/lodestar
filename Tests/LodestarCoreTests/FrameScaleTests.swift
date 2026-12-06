@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class FrameScaleTests: XCTestCase {
     func testAFrameOffAnyScreensScaleIsRefused() {

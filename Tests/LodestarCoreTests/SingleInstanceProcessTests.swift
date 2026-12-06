@@ -1,12 +1,20 @@
-import XCTest
-import StoicStore
 @testable import LodestarCore
+import StoicStore
+import XCTest
 
 final class SingleInstanceProcessTests: XCTestCase {
     private var folder: URL!
-    private var lock: URL { folder.appendingPathComponent("data/lodestar.lock") }
-    private var pid: URL { folder.appendingPathComponent("config/lodestar.pid") }
-    private var files: SingleInstance.Files { .init(lock: lock, pid: pid) }
+    private var lock: URL {
+        folder.appendingPathComponent("data/lodestar.lock")
+    }
+
+    private var pid: URL {
+        folder.appendingPathComponent("config/lodestar.pid")
+    }
+
+    private var files: SingleInstance.Files {
+        .init(lock: lock, pid: pid)
+    }
 
     override func setUpWithError() throws {
         folder = try instanceFolder()
@@ -17,12 +25,18 @@ final class SingleInstanceProcessTests: XCTestCase {
 
     private func startCopy(locked: Bool = true, quitSeconds: Double = 0, wait: Double? = nil, extra: [String] = []) throws -> InstanceProbe {
         var arguments = ["copy", "--pid-file", pid.path, "--quit-seconds", "\(quitSeconds)"]
-        if locked { arguments += ["--lock", lock.path] }
-        if let wait { arguments += ["--wait", "\(wait)"] }
+        if locked {
+            arguments += ["--lock", lock.path]
+        }
+        if let wait {
+            arguments += ["--wait", "\(wait)"]
+        }
         return try InstanceProbe(arguments + extra, from: Self.self)
     }
 
-    private func pidFile() -> String? { try? String(contentsOf: pid, encoding: .utf8) }
+    private func pidFile() -> String? {
+        try? String(contentsOf: pid, encoding: .utf8)
+    }
 
     private func lockIsHeld() throws -> Bool {
         let other = FileLock(path: lock.path, fileSystem: OwnerOnly.fileSystem)
@@ -33,7 +47,9 @@ final class SingleInstanceProcessTests: XCTestCase {
         ((try? String(contentsOf: lock, encoding: .utf8)) ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
     }
 
-    private func signalsReceived(_ log: URL) -> String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
+    private func signalsReceived(_ log: URL) -> String {
+        (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    }
 
     private func shellStranger(log: URL) throws -> Process {
         let process = Process()
@@ -41,7 +57,11 @@ final class SingleInstanceProcessTests: XCTestCase {
         let traps = ["TERM", "HUP", "INT", "USR1", "USR2", "QUIT"].map { "trap 'echo \($0) >> \"\(log.path)\"' \($0);" }.joined(separator: " ")
         process.arguments = ["-c", traps + " while :; do sleep 0.1; done"]
         try process.run()
-        addTeardownBlock { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        addTeardownBlock {
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
         usleep(300_000)
         return process
     }

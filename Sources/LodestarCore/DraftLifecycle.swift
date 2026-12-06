@@ -1,8 +1,8 @@
 import Foundation
 import Stoic
 
-extension Draft {
-    public enum Lifecycle {
+public extension Draft {
+    enum Lifecycle {
         public enum State: Hashable, Sendable {
             case closed
             case open(Door, draft: Int, mic: Mic)
@@ -17,7 +17,8 @@ extension Draft {
             public var silent: Bool
 
             public init(session: Int, heard: Bool = false, owes: Bool = false, listened: Bool = false,
-                        silent: Bool = false) {
+                        silent: Bool = false)
+            {
                 self.session = session
                 self.heard = heard
                 self.owes = owes
@@ -38,18 +39,18 @@ extension Draft {
 
             public var take: Take? {
                 switch self {
-                case .off(let last, _): last
-                case .asking(let take, _), .stalled(let take, _), .listening(let take), .failed(let take, _),
-                     .wedged(let take, _), .resting(let take, _), .restarting(let take, _, _): take
+                case let .off(last, _): last
+                case let .asking(take, _), let .stalled(take, _), let .listening(take), let .failed(take, _),
+                     let .wedged(take, _), let .resting(take, _), let .restarting(take, _, _): take
                 }
             }
 
             public var attempt: Int {
                 switch self {
                 case .listening: 0
-                case .off(_, let attempt), .asking(_, let attempt), .stalled(_, let attempt),
-                     .failed(_, let attempt), .wedged(_, let attempt), .resting(_, let attempt),
-                     .restarting(_, _, let attempt): attempt
+                case let .off(_, attempt), let .asking(_, attempt), let .stalled(_, attempt),
+                     let .failed(_, attempt), let .wedged(_, attempt), let .resting(_, attempt),
+                     let .restarting(_, _, attempt): attempt
                 }
             }
 
@@ -62,14 +63,14 @@ extension Draft {
 
             func with(_ take: Take) -> Mic {
                 switch self {
-                case .off(_, let attempt): .off(last: take, attempt: attempt)
-                case .asking(_, let attempt): .asking(take, attempt: attempt)
-                case .stalled(_, let attempt): .stalled(take, attempt: attempt)
+                case let .off(_, attempt): .off(last: take, attempt: attempt)
+                case let .asking(_, attempt): .asking(take, attempt: attempt)
+                case let .stalled(_, attempt): .stalled(take, attempt: attempt)
                 case .listening: .listening(take)
-                case .failed(_, let attempt): .failed(take, attempt: attempt)
-                case .wedged(_, let attempt): .wedged(take, attempt: attempt)
-                case .resting(_, let attempt): .resting(take, attempt: attempt)
-                case .restarting(_, let evenMuted, let attempt): .restarting(take, evenMuted: evenMuted, attempt: attempt)
+                case let .failed(_, attempt): .failed(take, attempt: attempt)
+                case let .wedged(_, attempt): .wedged(take, attempt: attempt)
+                case let .resting(_, attempt): .resting(take, attempt: attempt)
+                case let .restarting(_, evenMuted, attempt): .restarting(take, evenMuted: evenMuted, attempt: attempt)
                 }
             }
         }
@@ -124,17 +125,19 @@ extension Draft {
             retrySeconds[min(max(attempt - 1, 0), retrySeconds.count - 1)]
         }
 
-        static func next(_ attempt: Int) -> Int { min(attempt + 1, retrySeconds.count) }
+        static func next(_ attempt: Int) -> Int {
+            min(attempt + 1, retrySeconds.count)
+        }
 
         public static func wait(of mic: Mic) -> StateTimeout<Event>? {
             switch mic {
-            case .asking(let take, _):
+            case let .asking(take, _):
                 StateTimeout(after: duration(listenSeconds), send: .unanswered(session: take.session))
-            case .failed(let take, let attempt), .resting(let take, let attempt):
+            case let .failed(take, attempt), let .resting(take, attempt):
                 StateTimeout(after: duration(retryWait(attempt: attempt)), send: .retryDue(session: take.session))
-            case .restarting(let take, _, _):
+            case let .restarting(take, _, _):
                 StateTimeout(after: duration(stopSeconds), send: .restarted(session: take.session))
-            case .listening(let take) where !take.heard && !take.silent:
+            case let .listening(take) where !take.heard && !take.silent:
                 StateTimeout(after: duration(silenceSeconds), send: .unheard(session: take.session))
             case .off, .stalled, .listening, .wedged:
                 nil
@@ -156,12 +159,14 @@ extension Draft {
             case .alive, .delivered: break
             default: return false
             }
-            guard case .open(_, let before, let was) = from, case .open(_, let after, let now) = to, before == after,
+            guard case let .open(_, before, was) = from, case let .open(_, after, now) = to, before == after,
                   let running = wait(of: was), let next = wait(of: now) else { return false }
             return running.event == next.event && running.after == next.after
         }
 
-        static func duration(_ seconds: TimeInterval) -> Duration { .milliseconds(Int((seconds * 1000).rounded())) }
+        static func duration(_ seconds: TimeInterval) -> Duration {
+            .milliseconds(Int((seconds * 1000).rounded()))
+        }
 
         static func enter(_ stage: Stage, draft: Int, mic: Mic) -> Transition<State, Event> {
             let timeout = seconds(of: stage).map {
@@ -172,40 +177,40 @@ extension Draft {
 
         public static func transition(from state: State, on event: Event) -> Transition<State, Event> {
             switch (state, event) {
-            case (.closed, .opened(let door, let draft)):
+            case let (.closed, .opened(door, draft)):
                 return .to(.open(door, draft: draft, mic: .off(last: nil, attempt: 0)))
             case (.closed, _):
                 return .ignore
             case (.open, .opened):
                 return .ignore
-            case (.open(_, let mine, let mic), .commit(let draft)) where draft == mine:
+            case let (.open(_, mine, mic), .commit(draft)) where draft == mine:
                 return enter(.stopping, draft: mine, mic: mic)
-            case (.open(_, let mine, let mic), .end(let draft)) where draft == mine:
+            case let (.open(_, mine, mic), .end(draft)) where draft == mine:
                 return enter(.closing, draft: mine, mic: mic)
             case (.open, .closed), (.landing, .closed):
                 return .to(.closed)
-            case (.open(let door, let mine, let mic), _):
+            case let (.open(door, mine, mic), _):
                 guard let next = step(mic, on: event) else { return .ignore }
                 return .to(.open(door, draft: mine, mic: next), timeout: wait(of: next))
-            case (.landing(let stage, let mine, let mic), _):
+            case let (.landing(stage, mine, mic), _):
                 return landing(stage, mine, mic, on: event)
             }
         }
 
         static func step(_ mic: Mic, on event: Event) -> Mic? {
             switch (mic, event) {
-            case (.off(_, let attempt), .asked(let session)), (.resting(_, let attempt), .asked(let session)):
+            case let (.off(_, attempt), .asked(session)), let (.resting(_, attempt), .asked(session)):
                 return .asking(Take(session: session), attempt: attempt)
-            case (.resting(let take, let attempt), .retryDue(let session)) where session == take.session:
+            case let (.resting(take, attempt), .retryDue(session)) where session == take.session:
                 return .off(last: take, attempt: attempt)
-            case (.restarting(let take, _, let attempt), .restarted(let session)) where session == take.session:
+            case let (.restarting(take, _, attempt), .restarted(session)) where session == take.session:
                 return .off(last: take, attempt: attempt)
-            case (.asking(let take, let attempt), .unanswered(let session)) where session == take.session:
+            case let (.asking(take, attempt), .unanswered(session)) where session == take.session:
                 return .resting(take, attempt: next(attempt))
-            case (.listening(var take), .unheard(let session)) where session == take.session && !take.heard:
+            case (.listening(var take), let .unheard(session)) where session == take.session && !take.heard:
                 take.silent = true
                 return .listening(take)
-            case (.failed(let take, let attempt), .retryDue(let session)) where session == take.session:
+            case let (.failed(take, attempt), .retryDue(session)) where session == take.session:
                 return .stalled(take, attempt: attempt)
             default:
                 break
@@ -216,7 +221,7 @@ extension Draft {
             let attempt = mic.attempt
             var now = take
             switch event {
-            case .restart(_, let evenMuted):
+            case let .restart(_, evenMuted):
                 return .restarting(take, evenMuted: evenMuted, attempt: attempt)
             case .alive:
                 now.heard = true
@@ -226,7 +231,7 @@ extension Draft {
             case .delivered:
                 now.owes = true
                 return now == take ? nil : mic.with(now)
-            case .said(let said, _):
+            case let .said(said, _):
                 switch (said, mic) {
                 case (.listening, .listening):
                     return Self.wait(of: mic) == nil ? nil : mic
@@ -254,9 +259,9 @@ extension Draft {
 
         static func sessionOf(_ event: Event) -> Int? {
             switch event {
-            case .restart(let session, _), .restarted(let session), .asked(let session), .said(_, let session),
-                 .alive(let session), .delivered(let session), .unanswered(let session), .unheard(let session),
-                 .retryDue(let session):
+            case let .restart(session, _), let .restarted(session), let .asked(session), let .said(_, session),
+                 let .alive(session), let .delivered(session), let .unanswered(session), let .unheard(session),
+                 let .retryDue(session):
                 session
             case .opened, .commit, .end, .stopped, .earsHeard, .intentAnswered, .probed, .landNow, .timedOut, .closed:
                 nil
@@ -267,20 +272,20 @@ extension Draft {
             switch event {
             case .stopped(mine) where stage == .stopping,
                  .timedOut(.stopping, mine) where stage == .stopping:
-                return enter(.ears, draft: mine, mic: mic)
+                enter(.ears, draft: mine, mic: mic)
             case .earsHeard(mine) where stage == .ears,
                  .timedOut(.ears, mine) where stage == .ears:
-                return enter(.intent, draft: mine, mic: mic)
+                enter(.intent, draft: mine, mic: mic)
             case .intentAnswered(mine) where stage == .intent,
                  .timedOut(.intent, mine) where stage == .intent:
-                return enter(.probing, draft: mine, mic: mic)
+                enter(.probing, draft: mine, mic: mic)
             case .probed(_, mine) where stage == .probing,
                  .timedOut(.probing, mine) where stage == .probing:
-                return enter(.closing, draft: mine, mic: mic)
+                enter(.closing, draft: mine, mic: mic)
             case .landNow(mine) where stage == .stopping || stage == .ears || stage == .intent:
-                return enter(.probing, draft: mine, mic: mic)
+                enter(.probing, draft: mine, mic: mic)
             default:
-                return .ignore
+                .ignore
             }
         }
     }

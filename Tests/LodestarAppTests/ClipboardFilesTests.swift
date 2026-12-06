@@ -1,9 +1,9 @@
 import AppKit
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class FileGate: @unchecked Sendable {
     private let lock = NSLock()
@@ -13,10 +13,14 @@ final class FileGate: @unchecked Sendable {
     func wait() async {
         await withCheckedContinuation { continuation in
             let through = lock.withLock { () -> Bool in
-                if !isOpen { waiting.append(continuation) }
+                if !isOpen {
+                    waiting.append(continuation)
+                }
                 return isOpen
             }
-            if through { continuation.resume() }
+            if through {
+                continuation.resume()
+            }
         }
     }
 
@@ -83,7 +87,9 @@ final class ClipboardFilesTests: XCTestCase {
 
     private func waitUntilWaiting(_ count: Int, file: StaticString = #filePath, line: UInt = #line) {
         let guardUntil = Date(timeIntervalSinceNow: 60)
-        while deadlines.sleeperCount < count, Date() < guardUntil { Thread.sleep(forTimeInterval: 0.002) }
+        while deadlines.sleeperCount < count, Date() < guardUntil {
+            Thread.sleep(forTimeInterval: 0.002)
+        }
         XCTAssertGreaterThanOrEqual(deadlines.sleeperCount, count, "no read came to wait on its deadline", file: file, line: line)
     }
 
@@ -102,12 +108,14 @@ final class ClipboardFilesTests: XCTestCase {
 
     private func wait(_ what: String, until condition: () -> Bool) {
         let hang = Date().addingTimeInterval(60)
-        while !condition(), Date() < hang { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < hang {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
     private func quiesce() {
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             store.flushBackground()
             Stage.pump()
         }
@@ -119,7 +127,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testACopyOfFilesIsAFileClipAndNotMeasuredAsText() throws {
-        let urls = [try make("a.txt"), try make("b.txt"), try make("c.txt")]
+        let urls = try [make("a.txt"), make("b.txt"), make("c.txt")]
         copy(urls)
         let clip = try XCTUnwrap(store.clips.first)
         XCTAssertEqual(clip.kind, .file)
@@ -134,7 +142,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testOneFileIsAFileClipToo() throws {
-        copy([try make("only.txt")])
+        try copy([make("only.txt")])
         XCTAssertEqual(store.clips.first?.kind, .file)
         XCTAssertNil(store.clips.first?.itemsLabel, "one thing says nothing")
     }
@@ -152,7 +160,7 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertNil(store.clips.first?.fileFacts)
     }
 
-    func testAPictureCopyStaysAPicture() throws {
+    func testAPictureCopyStaysAPicture() {
         let png = Stage.pngData(width: 30, height: 20)
         board.clearContents()
         board.setData(png, forType: .png)
@@ -169,10 +177,10 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testCopyingTheSameFilesAgainLandsOnTheSameCard() throws {
-        let urls = [try make("a.txt"), try make("b.txt")]
+        let urls = try [make("a.txt"), make("b.txt")]
         copy(urls)
         let id = try XCTUnwrap(store.clips.first).id
-        copy([try make("other.txt")])
+        try copy([make("other.txt")])
         copy(urls)
         XCTAssertEqual(store.clips.count, 2, "no second card for the same two files")
         XCTAssertEqual(store.clips.first?.id, id, "and it rose to the top")
@@ -211,12 +219,16 @@ final class ClipboardFilesTests: XCTestCase {
         try Stage.pngData(width: 40, height: 20).write(to: png)
         let pdf = files.appendingPathComponent("two pages.pdf")
         var box = CGRect(x: 0, y: 0, width: 200, height: 300)
-        let page = CGContext(pdf as CFURL, mediaBox: &box, nil)!
-        for _ in 0..<2 { page.beginPDFPage(nil); page.endPDFPage() }
+        let page = try XCTUnwrap(CGContext(pdf as CFURL, mediaBox: &box, nil))
+        for _ in 0 ..< 2 {
+            page.beginPDFPage(nil); page.endPDFPage()
+        }
         page.closePDF()
         let folder = files.appendingPathComponent("Album", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for name in ["1", "2", "3"] { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+        for name in ["1", "2", "3"] {
+            try Data(name.utf8).write(to: folder.appendingPathComponent(name))
+        }
         try Data("hidden".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
 
         copy([text, png, pdf, folder])
@@ -236,7 +248,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testOnlyTheFirstDozenFilesAreKeptButTheCopyKnowsItsCount() throws {
-        let urls = try (0..<14).map { try make("f\($0).txt") }
+        let urls = try (0 ..< 14).map { try make("f\($0).txt") }
         copy(urls)
         let id = try XCTUnwrap(store.clips.first).id
         let facts = read(id, facts: Clipboard.fileFactsKept)
@@ -257,19 +269,19 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testTheFirstFourFilesGetAPictureEachAndNoMore() throws {
-        let urls = try (0..<6).map { try make("p\($0).txt") }
+        let urls = try (0 ..< 6).map { try make("p\($0).txt") }
         copy(urls)
         let id = try XCTUnwrap(store.clips.first).id
         let storage = try XCTUnwrap(store.storageName(of: id))
         wait("four pictures are kept") {
-            (0..<Clipboard.thumbnailedFiles).allSatisfy { self.store.files.hasThumb(storage: storage, index: $0) }
+            (0 ..< Clipboard.thumbnailedFiles).allSatisfy { self.store.files.hasThumb(storage: storage, index: $0) }
         }
         XCTAssertFalse(store.files.hasThumb(storage: storage, index: Clipboard.thumbnailedFiles), "a fifth is not made")
         wait("and their facts say whose face they are") {
             self.store.clips.first?.fileFacts?.prefix(4).allSatisfy { $0.pictured == true } == true
         }
         XCTAssertNil(store.clips.first?.fileFacts?[4].pictured, "a file with no picture of its own says nothing")
-        for index in 0..<4 {
+        for index in 0 ..< 4 {
             wait("picture \(index) is decoded for the strip") { self.store.thumbnail(for: id, index: index) != nil }
             let image = try XCTUnwrap(store.thumbnail(for: id, index: index))
             XCTAssertLessThanOrEqual(max(image.size.width, image.size.height), CGFloat(FileSense.side))
@@ -279,7 +291,7 @@ final class ClipboardFilesTests: XCTestCase {
 
     func testAFileWithNoThumbnailIsDrawnAsItsIcon() throws {
         setOverride(\FileSense.Type.thumbnailer, to: { _ in nil })
-        copy([try make("plain.txt")])
+        try copy([make("plain.txt")])
         let id = try XCTUnwrap(store.clips.first).id
         wait("the icon is kept as its picture") { self.store.thumbnail(for: id) != nil }
         let image = try XCTUnwrap(store.thumbnail(for: id))
@@ -329,37 +341,41 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testTheFactsAndPicturesOutliveTheFileAndTheSession() throws {
-        let urls = [try make("keep-a.txt"), try make("keep-b.txt")]
+        let urls = try [make("keep-a.txt"), make("keep-b.txt")]
         copy(urls)
         let id = try XCTUnwrap(store.clips.first).id
         wait("the facts are read and the pictures made") {
             self.store.clips.first?.fileFacts?.count == 2 && self.store.clips.first?.fileFacts?.allSatisfy { $0.pictured != nil } == true
         }
         let before = try XCTUnwrap(store.clips.first?.fileFacts)
-        wait("pictures are kept") { (0..<2).allSatisfy { self.store.thumbnail(for: id, index: $0) != nil } }
+        wait("pictures are kept") { (0 ..< 2).allSatisfy { self.store.thumbnail(for: id, index: $0) != nil } }
         store.flushIO()
-        for url in urls { try FileManager.default.removeItem(at: url) }
+        for url in urls {
+            try FileManager.default.removeItem(at: url)
+        }
         store.close()
 
         let reopened = SealedFixture.clipboardStore(directory.appendingPathComponent("history", isDirectory: true))
         reopened.waitUntilOpen()
         XCTAssertEqual(reopened.clips.first?.fileFacts, before, "the card keeps what it knew of files that are gone")
-        for index in 0..<2 {
+        for index in 0 ..< 2 {
             wait("picture \(index) is read back") { reopened.thumbnail(for: id, index: index) != nil }
         }
         reopened.close()
     }
 
     func testDeletingAFileCardRemovesEveryPictureOfIt() throws {
-        copy(try (0..<4).map { try make("d\($0).txt") })
+        try copy((0 ..< 4).map { try make("d\($0).txt") })
         let id = try XCTUnwrap(store.clips.first).id
         let storage = try XCTUnwrap(store.storageName(of: id))
-        wait("four pictures") { (0..<4).allSatisfy { self.store.files.hasThumb(storage: storage, index: $0) } }
-        wait("all decoded") { (0..<4).allSatisfy { self.store.thumbnail(for: id, index: $0) != nil } }
+        wait("four pictures") { (0 ..< 4).allSatisfy { self.store.files.hasThumb(storage: storage, index: $0) } }
+        wait("all decoded") { (0 ..< 4).allSatisfy { self.store.thumbnail(for: id, index: $0) != nil } }
         XCTAssertEqual(store.cachedThumbnails, 4)
         store.delete(id)
         store.flushIO()
-        for index in 0..<4 { XCTAssertFalse(store.files.hasThumb(storage: storage, index: index), "picture \(index)") }
+        for index in 0 ..< 4 {
+            XCTAssertFalse(store.files.hasThumb(storage: storage, index: index), "picture \(index)")
+        }
         XCTAssertEqual(store.cachedThumbnails, 0, "and none is held in memory")
     }
 
@@ -372,7 +388,7 @@ final class ClipboardFilesTests: XCTestCase {
             return Self.swatch()
         })
         addTeardownBlock { late.open() }
-        copy([try make("late.txt")])
+        try copy([make("late.txt")])
         let id = try XCTUnwrap(store.clips.first).id
         let storage = try XCTUnwrap(store.storageName(of: id))
         XCTAssertEqual(began.wait(timeout: .now() + 60), .success, "the picture is being made")
@@ -386,13 +402,17 @@ final class ClipboardFilesTests: XCTestCase {
     func testPicturesOfManyFileCardsStayWithinTheBoundedCache() throws {
         let cards = ClipboardStore.thumbnailLimit / 4 + 3
         var ids: [String] = []
-        for card in 0..<cards {
-            copy(try (0..<4).map { try make("c\(card)-\($0).txt", text: "\(card)\($0)") })
-            ids.append(try XCTUnwrap(store.clips.first).id)
+        for card in 0 ..< cards {
+            try copy((0 ..< 4).map { try make("c\(card)-\($0).txt", text: "\(card)\($0)") })
+            try ids.append(XCTUnwrap(store.clips.first).id)
             wait("card \(card) is pictured") { self.store.files.hasThumb(storage: self.store.storageName(of: ids[card]) ?? "", index: 3) }
         }
         quiesce()
-        for id in ids { for index in 0..<4 { _ = store.thumbnail(for: id, index: index) } }
+        for id in ids {
+            for index in 0 ..< 4 {
+                _ = store.thumbnail(for: id, index: index)
+            }
+        }
         quiesce()
         XCTAssertEqual(store.cachedThumbnails, ClipboardStore.thumbnailLimit, "bounded, and full")
     }
@@ -410,7 +430,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testAPlainPasteOfFilesPutsTheFilesOnTheBoardAndNotTheirNames() throws {
-        let urls = [try make("a.txt"), try make("b.txt")]
+        let urls = try [make("a.txt"), make("b.txt")]
         finderCopy(urls)
         let clip = try XCTUnwrap(store.clips.first)
         XCTAssertEqual(clip.kind, .file)
@@ -422,16 +442,18 @@ final class ClipboardFilesTests: XCTestCase {
         controller.paste(clip, action: .plain)
 
         let back = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        XCTAssertEqual(back?.map { $0.standardizedFileURL.path }, urls.map { $0.standardizedFileURL.path },
+        XCTAssertEqual(back?.map(\.standardizedFileURL.path), urls.map(\.standardizedFileURL.path),
                        "the Finder pastes files only when the board holds their addresses")
         XCTAssertEqual(posted, 1)
     }
 
     func testFilesThatAreGonePasteAsNothingAndSayWhy() throws {
-        let urls = [try make("a.txt"), try make("b.txt")]
+        let urls = try [make("a.txt"), make("b.txt")]
         finderCopy(urls)
         let clip = try XCTUnwrap(store.clips.first)
-        for url in urls { try FileManager.default.removeItem(at: url) }
+        for url in urls {
+            try FileManager.default.removeItem(at: url)
+        }
         XCTAssertNil(store.filesPresent(clip.id), "the strip has not been told yet")
         board.clearContents()
         board.setString("kept", forType: .string)
@@ -463,7 +485,7 @@ final class ClipboardFilesTests: XCTestCase {
         board.writeObjects(items)
         controller.capture()
         wait("a bookmark per file is made at the copy") {
-            self.store.clips.first?.fileBookmarks?.compactMap { $0 }.count == urls.count
+            self.store.clips.first?.fileBookmarks?.compactMap(\.self).count == urls.count
         }
         return try XCTUnwrap(store.clips.first)
     }
@@ -485,7 +507,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testACopyOfFilesKeepsABookmarkForEachFile() throws {
-        let clip = try finderReferenceCopy([try make("a.txt"), try make("b.txt")])
+        let clip = try finderReferenceCopy([make("a.txt"), make("b.txt")])
         XCTAssertEqual(clip.fileBookmarks?.count, 2)
     }
 
@@ -568,7 +590,7 @@ final class ClipboardFilesTests: XCTestCase {
         let one = try make("report.pdf")
         copy([one])
         let single = try XCTUnwrap(store.clips.first)
-        copy([try make("a.txt"), try make("b.txt")])
+        try copy([make("a.txt"), make("b.txt")])
         let group = try XCTUnwrap(store.clips.first)
         var opened: [String] = []
         controller.openFile = { opened.append($0.resolvingSymlinksInPath().path) }
@@ -599,13 +621,14 @@ final class ClipboardFilesTests: XCTestCase {
         let url = try make("archive.zip")
         let froms = try PropertyListSerialization.data(
             fromPropertyList: ["https://www.github.com/x/y/archive.zip?token=SECRET", "https://github.com/x/y"],
-            format: .binary, options: 0)
+            format: .binary, options: 0,
+        )
         let written = froms.withUnsafeBytes {
             setxattr(url.path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, froms.count, 0, 0)
         }
         XCTAssertEqual(written, 0)
         XCTAssertEqual(FileSense.site(of: url), "github.com", "the host alone, never the token")
-        XCTAssertNil(FileSense.site(of: try make("plain.txt")), "a file made here came from nowhere")
+        XCTAssertNil(try FileSense.site(of: make("plain.txt")), "a file made here came from nowhere")
     }
 
     func testControlPastesThePathsWhereTheFilesAreNowAsText() throws {
@@ -647,7 +670,9 @@ final class ClipboardFilesTests: XCTestCase {
         wait("the cards have been looked over") { done }
     }
 
-    private func ids() -> Set<String> { Set(store.clips.map(\.id)) }
+    private func ids() -> Set<String> {
+        Set(store.clips.map(\.id))
+    }
 
     func testTheSoonestLookAskedForIsTheOnePlanned() throws {
         let time = TestClock()
@@ -728,7 +753,7 @@ final class ClipboardFilesTests: XCTestCase {
         let one = try make("one.txt"), two = try make("two.txt"), three = try make("three.txt")
         copy([one, two, three])
         let group = try XCTUnwrap(store.clips.first)
-        copy([try make("newer.txt")])
+        try copy([make("newer.txt")])
         let newer = try XCTUnwrap(store.clips.first?.id)
         try FileManager.default.removeItem(at: one)
 
@@ -801,7 +826,7 @@ final class ClipboardFilesTests: XCTestCase {
     }
 
     func testWhetherFilesAreThereIsAskedOffTheMainThreadAndKeptForTheShowing() throws {
-        let urls = [try make("here.txt"), try make("going.txt")]
+        let urls = try [make("here.txt"), make("going.txt")]
         copy(urls)
         let id = try XCTUnwrap(store.clips.first).id
         store.flushIO()

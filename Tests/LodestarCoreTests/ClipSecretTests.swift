@@ -1,10 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipSecretTests: XCTestCase {
     private let b = ClipSecret.blocks
 
-    private func mask(_ text: String) -> String? { ClipSecret.masked(text)?.text }
+    private func mask(_ text: String) -> String? {
+        ClipSecret.masked(text)?.text
+    }
 
     func testKnownFormatsKeepPrefixAndTail() {
         XCTAssertEqual(mask("sk-proj-" + "AbCdEf1234567890GhIjKlMnOpQr"), "sk-proj-\(b)OpQr")

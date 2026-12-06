@@ -8,13 +8,14 @@ final class WheelListener {
     private var manager: IOHIDManager?
     private var thread: Thread?
     private var runLoop: CFRunLoop?
-    // The device is retained so its address, the dictionary key, is never reused.
+    /// The device is retained so its address, the dictionary key, is never reused.
     private struct Identity {
         let device: IOHIDDevice
         let id: String
         let name: String
         let virtual: Bool
     }
+
     private var identities: [UnsafeMutableRawPointer: Identity] = [:]
     private let identityLock = NSLock()
 
@@ -25,7 +26,9 @@ final class WheelListener {
         self.described = described
     }
 
-    var isListening: Bool { manager != nil }
+    var isListening: Bool {
+        manager != nil
+    }
 
     func start() -> Bool {
         guard manager == nil else { return true }
@@ -55,7 +58,7 @@ final class WheelListener {
         let ready = DispatchSemaphore(value: 0)
         let thread = Thread { [weak self] in
             guard let self, let manager = self.manager else { ready.signal(); return }
-            self.runLoop = CFRunLoopGetCurrent()
+            runLoop = CFRunLoopGetCurrent()
             IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
             ready.signal()
             CFRunLoopRun()
@@ -97,11 +100,15 @@ final class WheelListener {
 
     private func identity(of device: IOHIDDevice) -> Identity {
         let key = Unmanaged.passUnretained(device).toOpaque()
-        if let known = identityLock.withLock({ identities[key] }) { return known }
+        if let known = identityLock.withLock({ identities[key] }) {
+            return known
+        }
         let named = DeviceRoster.describe(device)
         let made = Identity(device: device, id: named.id, name: named.name, virtual: DeviceRoster.isVirtual(device))
         identityLock.withLock { identities[key] = made }
-        if !made.virtual { described(made.id, made.name) }
+        if !made.virtual {
+            described(made.id, made.name)
+        }
         return made
     }
 }

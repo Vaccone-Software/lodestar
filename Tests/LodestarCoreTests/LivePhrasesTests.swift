@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LivePhrasesTests: XCTestCase {
     private typealias Piece = LivePhrases.Piece
@@ -21,7 +21,7 @@ final class LivePhrasesTests: XCTestCase {
         XCTAssertEqual(phrases.take([Piece("▁it", start: 0.4, end: 0.5), Piece(".", start: 0.5, end: 0.6)]),
                        [.volatile("Ship it.")])
         let events = phrases.take([])
-        guard case .settled(let heard)? = events.first else { return XCTFail("\(events)") }
+        guard case let .settled(heard)? = events.first else { return XCTFail("\(events)") }
         XCTAssertEqual(heard.text, "Ship it.")
         XCTAssertEqual(phrases.take([]), [], "nothing open, nothing to settle")
     }
@@ -31,7 +31,7 @@ final class LivePhrasesTests: XCTestCase {
         _ = phrases.take([Piece("▁look", start: 0, end: 0.3), Piece("▁at", start: 0.3, end: 0.4)])
         XCTAssertEqual(phrases.take([]), [], "one quiet chunk is a breath")
         let events = phrases.take([])
-        guard case .settled(let heard)? = events.first else { return XCTFail("\(events)") }
+        guard case let .settled(heard)? = events.first else { return XCTFail("\(events)") }
         XCTAssertEqual(heard.text, "look at")
     }
 
@@ -47,7 +47,7 @@ final class LivePhrasesTests: XCTestCase {
         var phrases = LivePhrases()
         _ = phrases.take([Piece("▁last", start: 0, end: 0.3)])
         let events = phrases.finish([Piece("▁words", start: 0.3, end: 0.6)])
-        guard case .settled(let heard)? = events.first else { return XCTFail("\(events)") }
+        guard case let .settled(heard)? = events.first else { return XCTFail("\(events)") }
         XCTAssertEqual(heard.text, "last words")
         XCTAssertEqual(phrases.finish(), [])
     }

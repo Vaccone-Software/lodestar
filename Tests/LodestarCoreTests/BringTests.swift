@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class BringTests: XCTestCase {
     private var core = EngineCore()
@@ -11,7 +11,8 @@ final class BringTests: XCTestCase {
     }
 
     private func press(_ key: String, held: Bool = false, shift: Bool = false, command: Bool = false,
-                       option: Bool = false) -> [EngineEffect] {
+                       option: Bool = false) -> [EngineEffect]
+    {
         core.keyDown(key: key, held: held, shift: shift, command: command, option: option, world: world)
     }
 
@@ -124,7 +125,10 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(core.state, .paste(searching: true))
     }
 
-    private func lines(_ texts: [(Int, String)]) -> [Bring.Line] { texts.map { Bring.Line(source: $0.0, text: $0.1) } }
+    private func lines(_ texts: [(Int, String)]) -> [Bring.Line] {
+        texts.map { Bring.Line(source: $0.0, text: $0.1) }
+    }
+
     private let sources = [Bring.Source(app: "Brave", window: "Runbook", rank: 0),
                            Bring.Source(app: "Slack", window: "#release", rank: 1)]
 
@@ -135,8 +139,8 @@ final class BringTests: XCTestCase {
                                         (1, "Connect to the build host first: build-02.internal")]),
                                  sources: sources, query: "build")
         XCTAssertEqual(found.matches.map(\.line), ["Connect to the build host first: build-02.internal",
-                                                    "rebuild the cache",
-                                                    "deploy is on build-03 today"])
+                                                   "rebuild the cache",
+                                                   "deploy is on build-03 today"])
         XCTAssertEqual(found.total, 3)
         XCTAssertEqual(found.matches.first?.source, 0, "the duplicate answers from the more recent app")
     }

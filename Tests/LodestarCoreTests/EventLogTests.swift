@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EventLogTests: XCTestCase {
     private var directory: URL!
@@ -32,7 +32,9 @@ final class EventLogTests: XCTestCase {
     func testFlushDoesNotTruncateAnExistingRingItCannotOpen() throws {
         let log = makeLog()
         let old = Date(timeIntervalSince1970: 1_700_000_000)
-        for offset in 0..<5 { log.append(chainEvent(at: old.addingTimeInterval(Double(offset)))) }
+        for offset in 0 ..< 5 {
+            log.append(chainEvent(at: old.addingTimeInterval(Double(offset))))
+        }
         log.flush()
         XCTAssertEqual(SealedFixture.eventLog(log.file).readAll().count, 5)
         log.close()
@@ -106,7 +108,7 @@ final class EventLogTests: XCTestCase {
     func testCompactionKeepsOldMonthsUnderTheBound() {
         let log = makeLog()
         let now = Date()
-        log.append(chainEvent(at: now.addingTimeInterval(-450 * 86_400)))
+        log.append(chainEvent(at: now.addingTimeInterval(-450 * 86400)))
         log.append(chainEvent(at: now.addingTimeInterval(-3600)))
         log.flush()
         log.compact(now: now)
@@ -127,7 +129,7 @@ final class EventLogTests: XCTestCase {
 
     func testStoreViewEqualsReplayOfItsOwnLog() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: makeLog())
+                                     log: makeLog())
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         store.chainCompleted(["b", "g"], gaps: [0.3, 0.4], peeked: true, at: date)
         store.chainAbandoned(["b"], hover: 2.5, at: date)
@@ -149,7 +151,7 @@ final class EventLogTests: XCTestCase {
 
     func testABreathRestoreReachesEveryAppInItsLayout() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: makeLog())
+                                     log: makeLog())
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         store.breathRestored(path: "X", apps: ["Brave Browser", "Ghostty"], at: date)
         let event = store.log.readAll().last
@@ -178,7 +180,7 @@ final class EventLogTests: XCTestCase {
 
     func testDisabledStoreRecordsNothing() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: makeLog())
+                                     log: makeLog())
         store.setEnabled(false)
         store.chainCompleted(["g"], gaps: [0.2], peeked: false)
         store.flush()

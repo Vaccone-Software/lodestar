@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsPlacesTests: XCTestCase {
     private func controller() -> SettingsController {
@@ -22,11 +22,11 @@ final class SettingsPlacesTests: XCTestCase {
         settings.close()
     }
 
-    func testEscapeStepsBackOneLevel() {
+    func testEscapeStepsBackOneLevel() throws {
         let settings = controller()
         settings.pressForTesting("1")
         let write = SettingsModel.catalog(config: Config(), machine: .init())[1]
-        settings.pressForTesting(SettingsModel.labelAlphabet[write.rows.firstIndex { $0.path == "draft.words" }!])
+        try settings.pressForTesting(SettingsModel.labelAlphabet[XCTUnwrap(write.rows.firstIndex { $0.path == "draft.words" })])
         XCTAssertEqual(settings.pageForTesting, SettingsModel.wordsPage)
         settings.pressForTesting("escape")
         XCTAssertNil(settings.pageForTesting)
@@ -36,10 +36,10 @@ final class SettingsPlacesTests: XCTestCase {
         settings.close()
     }
 
-    func testWordsReturnsToWhicheverPlaceOpenedIt() {
+    func testWordsReturnsToWhicheverPlaceOpenedIt() throws {
         let settings = controller()
         let speak = SettingsModel.catalog(config: Config(), machine: .init())[4]
-        let words = SettingsModel.labelAlphabet[speak.rows.firstIndex { $0.path == "draft.words" }!]
+        let words = try SettingsModel.labelAlphabet[XCTUnwrap(speak.rows.firstIndex { $0.path == "draft.words" })]
         settings.pressForTesting("4")
         settings.pressForTesting(words)
         XCTAssertEqual(settings.pageForTesting, SettingsModel.wordsPage)
@@ -48,12 +48,12 @@ final class SettingsPlacesTests: XCTestCase {
         settings.close()
     }
 
-    func testADeleteAsksForItsLetterTwice() {
+    func testADeleteAsksForItsLetterTwice() throws {
         let settings = controller()
         var performed: [String] = []
         settings.perform = { performed.append($0) }
         let wellbeing = SettingsModel.catalog(config: Config(), machine: .init())[8]
-        let delete = SettingsModel.labelAlphabet[wellbeing.rows.firstIndex { $0.title == "Delete the logbook" }!]
+        let delete = try SettingsModel.labelAlphabet[XCTUnwrap(wellbeing.rows.firstIndex { $0.title == "Delete the logbook" })]
         settings.pressForTesting("8")
         settings.pressForTesting(delete)
         XCTAssertEqual(performed, [], "the first press only asks")

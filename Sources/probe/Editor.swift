@@ -1,10 +1,11 @@
 import AppKit
-import Vision
 import LodestarCore
-import StoicProcess
+import NaturalLanguage
 import Stoic
+import StoicProcess
 import StoicTime
 import Synchronization
+import Vision
 
 func runEditor(_ args: inout [String]) {
     requireTrust()
@@ -25,6 +26,7 @@ var showsContents: Bool {
     get { showsContentsSlot.withLock { $0 } }
     set { showsContentsSlot.withLock { $0 = newValue } }
 }
+
 private let showsContentsSlot = Mutex(false)
 func shown(_ text: String) -> String {
     showsContents || (text.hasPrefix("Lodestar probe") && (text as NSString).length < 200)
@@ -53,7 +55,7 @@ private func parameterized(_ element: AXUIElement, _ attribute: String, _ locati
 private func bounds(_ element: AXUIElement, _ range: NSRange) -> CGRect? {
     guard let raw = parameterized(element, kAXBoundsForRangeParameterizedAttribute as String,
                                   range.location, range.length),
-          CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
     var rect = CGRect.zero
     guard AXValueGetValue(raw as! AXValue, .cgRect, &rect) else { return nil }
     return rect
@@ -89,7 +91,8 @@ private func fontRuns(_ element: AXUIElement, length: Int) -> [(NSRange, String)
     let attributed = raw as! NSAttributedString
     var runs: [(NSRange, String)] = []
     attributed.enumerateAttribute(NSAttributedString.Key("AXFont"),
-                                  in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
+                                  in: NSRange(location: 0, length: attributed.length))
+    { value, range, _ in
         let name = (value as? [String: Any])?["AXFontName"] as? String ?? "–"
         runs.append((range, name))
     }
@@ -126,7 +129,9 @@ private func markerWords(_ element: AXUIElement, limit: Int = 200) -> [(String, 
         var rect: CGRect?
         if let raw = parameterized(element, "AXBoundsForTextMarkerRange", span), CFGetTypeID(raw) == AXValueGetTypeID() {
             var r = CGRect.zero
-            if AXValueGetValue(raw as! AXValue, .cgRect, &r) { rect = r }
+            if AXValueGetValue(raw as! AXValue, .cgRect, &r) {
+                rect = r
+            }
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
@@ -136,7 +141,9 @@ private func markerWords(_ element: AXUIElement, limit: Int = 200) -> [(String, 
             words.append((text, rect))
         }
         cursor = wordEnd
-        if CFEqual(wordEnd, end) { break }
+        if CFEqual(wordEnd, end) {
+            break
+        }
     }
     return words
 }
@@ -153,8 +160,10 @@ private func hitTestWords(_ element: AXUIElement, line: CGRect, text: NSString) 
         if let value = AXValueCreate(.cgPoint, &point),
            let marker = parameterized(element, "AXTextMarkerForPosition", value),
            let span = parameterized(element, "AXTextMarkerRangeForUnorderedTextMarkers", [start, marker] as CFArray),
-           let length = parameterized(element, "AXLengthForTextMarkerRange", span) as? Int {
-            if edges[length] == nil { edges[length] = x }
+           let length = parameterized(element, "AXLengthForTextMarkerRange", span) as? Int,
+           edges[length] == nil
+        {
+            edges[length] = x
         }
         x += 2
     }
@@ -225,13 +234,18 @@ private func app(named name: String) -> (NSRunningApplication, AXUIElement) {
 }
 
 private func walk(_ element: AXUIElement, depth: Int = 0, budget: inout Int,
-                  visit: (AXUIElement, String) -> Bool) {
+                  visit: (AXUIElement, String) -> Bool)
+{
     guard depth <= 40, budget > 0 else { return }
     budget -= 1
     let role = AX.string(element, kAXRoleAttribute as String) ?? "?"
-    if !visit(element, role) { budget = 0; return }
+    if !visit(element, role) {
+        budget = 0; return
+    }
     guard let children = AX.elements(element, kAXChildrenAttribute as String) else { return }
-    for child in children.prefix(80) { walk(child, depth: depth + 1, budget: &budget, visit: visit) }
+    for child in children.prefix(80) {
+        walk(child, depth: depth + 1, budget: &budget, visit: visit)
+    }
 }
 
 private func editorSurvey(_ args: inout [String]) {
@@ -242,7 +256,9 @@ private func editorSurvey(_ args: inout [String]) {
                  "rect" as NSString, "attr" as NSString, "vis" as NSString))
     for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
         let name = running.localizedName ?? "?"
-        if let only, !name.localizedCaseInsensitiveContains(only) { continue }
+        if let only, !name.localizedCaseInsensitiveContains(only) {
+            continue
+        }
         let application = AXUIElementCreateApplication(running.processIdentifier)
         AXUIElementSetMessagingTimeout(application, 1.0)
         AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -259,7 +275,8 @@ private func editorSurvey(_ args: inout [String]) {
                 let readable = text.map { ($0 as NSString).length == chars || chars < 0 } ?? false
                 let rect = chars > 0 ? bounds(element, NSRange(location: 0, length: min(3, chars))) : nil
                 let attributed = chars > 0 && parameterized(
-                    element, kAXAttributedStringForRangeParameterizedAttribute as String, 0, min(3, chars)) != nil
+                    element, kAXAttributedStringForRangeParameterizedAttribute as String, 0, min(3, chars),
+                ) != nil
                 print(String(format: "%-18@ %-12@ %-8@ %6d %5@ %5@ %5@ %5@ %5@ %5@ %4@",
                              String(name.prefix(18)) as NSString, role as NSString,
                              String(subrole.replacingOccurrences(of: "AX", with: "").prefix(8)) as NSString, chars,
@@ -331,7 +348,8 @@ private func editorField(_ args: inout [String]) {
     } else if first {
         var budget = 8000
         if let window = AX.element(application, kAXFocusedWindowAttribute as String)
-            ?? AX.elements(application, kAXWindowsAttribute as String)?.first {
+            ?? AX.elements(application, kAXWindowsAttribute as String)?.first
+        {
             walk(window, budget: &budget) { element, role in
                 guard role == "AXTextArea", settable(element, kAXValueAttribute as String) else { return true }
                 if let placeholderMust {
@@ -359,12 +377,13 @@ private func editorField(_ args: inout [String]) {
         print("actions: \(((plain as? [String]) ?? []).joined(separator: " "))")
         let length = AX.int(field, kAXNumberOfCharactersAttribute as String) ?? 0
         if length > 0, let raw = parameterized(field, kAXAttributedStringForRangeParameterizedAttribute as String, 0, length),
-           CFGetTypeID(raw) == CFAttributedStringGetTypeID() {
+           CFGetTypeID(raw) == CFAttributedStringGetTypeID()
+        {
             let attributed = raw as! NSAttributedString
             attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attrs, range, _ in
                 let text = (attributed.string as NSString).substring(with: range)
                 print("  run \(showsContents || text.contains("Lodestar") ? text.prefix(24).debugDescription : "\((text as NSString).length) chars"): \(attrs.keys.map(\.rawValue).sorted().joined(separator: ","))"
-                      + (attrs[NSAttributedString.Key("AXFont")].map { " font=\($0)" }?.replacingOccurrences(of: "\n", with: " ") ?? ""))
+                    + (attrs[NSAttributedString.Key("AXFont")].map { " font=\($0)" }?.replacingOccurrences(of: "\n", with: " ") ?? ""))
             }
         }
         if let children = AX.elements(field, kAXChildrenAttribute as String) {
@@ -384,7 +403,11 @@ private func editorField(_ args: inout [String]) {
         usleep(250_000)
         print("focus: \(holdsFocus(field, pid: running.processIdentifier, explain: true) ? "the probe field holds it" : "NOT held — typing will be skipped")")
     }
-    defer { if typeFix { bringForward(startedFront) } }
+    defer {
+        if typeFix {
+            bringForward(startedFront)
+        }
+    }
 
     var original = ""
     var readMs = milliseconds { original = AX.string(field, kAXValueAttribute as String) ?? "" }
@@ -408,19 +431,25 @@ private func editorField(_ args: inout [String]) {
             how = "⌘A + typed"
             postKey(0, flags: .maskCommand, to: running.processIdentifier)
             usleep(150_000)
-            if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { postKey(51, flags: [], to: running.processIdentifier) }
-            else if perKey { typeKeys(value, to: running.processIdentifier) }
-            else { typeText(value, to: running.processIdentifier) }
+            if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                postKey(51, flags: [], to: running.processIdentifier)
+            } else if perKey {
+                typeKeys(value, to: running.processIdentifier)
+            } else {
+                typeText(value, to: running.processIdentifier)
+            }
             usleep(400_000)
             now = AX.string(field, kAXValueAttribute as String) ?? ""
-            if now.trimmingCharacters(in: .whitespacesAndNewlines) == value { return how }
+            if now.trimmingCharacters(in: .whitespacesAndNewlines) == value {
+                return how
+            }
         }
         return now == value ? how : "FAILED (\(how), AXError \(error.rawValue), now \(shown(now)))"
     }
 
     var current = original
     if write {
-        let body = long ? (1...80).map { "Line \($0) of the long probe, recieve here." }.joined(separator: "\n") : text
+        let body = long ? (1 ... 80).map { "Line \($0) of the long probe, recieve here." }.joined(separator: "\n") : text
         print("write probe text: \(setText(body))")
         usleep(typeWrite ? 1_500_000 : 300_000)
         current = AX.string(field, kAXValueAttribute as String) ?? ""
@@ -433,9 +462,13 @@ private func editorField(_ args: inout [String]) {
 
     var words: [(String, NSRange)] = []
     ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byWords) { word, range, _, _ in
-        if let word { words.append((word, range)) }
+        if let word {
+            words.append((word, range))
+        }
     }
-    if long { words = Array(words.suffix(12)) }
+    if long {
+        words = Array(words.suffix(12))
+    }
     var rects: [CGRect?] = []
     var boundsMs: [Double] = []
     for (_, range) in words {
@@ -498,7 +531,7 @@ private func editorField(_ args: inout [String]) {
     if long, let last = rects.last ?? nil, let windowFrame {
         let vis = visibleRange(field)
         print("long text: last word rect \(Int(last.minX)),\(Int(last.minY)) \(windowFrame.intersects(last) ? "INSIDE" : "outside") the window"
-              + " · visible range \(vis.map { "\($0.location)..<\($0.location + $0.length)" } ?? "unsupported")")
+            + " · visible range \(vis.map { "\($0.location)..<\($0.location + $0.length)" } ?? "unsupported")")
     }
 
     let fieldFrame: CGRect? = {
@@ -507,23 +540,26 @@ private func editorField(_ args: inout [String]) {
         return CGRect(origin: p, size: z)
     }()
     if let fieldFrame {
-        let inside = rects.compactMap { $0 }.filter { fieldFrame.insetBy(dx: -2, dy: -2).contains($0) }.count
+        let inside = rects.compactMap(\.self).filter { fieldFrame.insetBy(dx: -2, dy: -2).contains($0) }.count
         let vis = visibleRange(field)
-        print("field frame \(Int(fieldFrame.width))×\(Int(fieldFrame.height)): \(inside)/\(rects.compactMap { $0 }.count) word rects inside it"
-              + " · visible character range \(vis.map { "\($0.location)..<\($0.location + $0.length)" } ?? "unsupported")")
+        print("field frame \(Int(fieldFrame.width))×\(Int(fieldFrame.height)): \(inside)/\(rects.compactMap(\.self).count) word rects inside it"
+            + " · visible character range \(vis.map { "\($0.location)..<\($0.location + $0.length)" } ?? "unsupported")")
     }
     if let window, let windowFrame, let id = windowID(of: window) {
         if !CGPreflightScreenCaptureAccess() {
             print("geometry check skipped: no Screen Recording permission for this shell")
         } else if let image = WindowCapture.image(.null, .optionIncludingWindow, id,
-                                                      [.boundsIgnoreFraming, .bestResolution]) {
+                                                  [.boundsIgnoreFraming, .bestResolution])
+        {
             let scale = CGFloat(image.width) / windowFrame.width
             var matched = 0
             var checked = 0
             var misses: [String] = []
             for ((word, _), rect) in zip(words, rects) {
                 guard let rect, rect.width > 0, word.count >= 2 else { continue }
-                if let fieldFrame, !fieldFrame.insetBy(dx: -2, dy: -2).contains(rect) { continue }
+                if let fieldFrame, !fieldFrame.insetBy(dx: -2, dy: -2).contains(rect) {
+                    continue
+                }
                 checked += 1
                 let local = rect.offsetBy(dx: -windowFrame.minX, dy: -windowFrame.minY)
                 let padded = CGRect(x: local.minX * scale - 4, y: local.minY * scale - 3,
@@ -535,12 +571,15 @@ private func editorField(_ args: inout [String]) {
                 }
                 let read = ocrWord(crop)
                 let clean = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
-                if clean(read) == clean(word) || clean(read).contains(clean(word)) { matched += 1 }
-                else { misses.append("\(word)→\(read.isEmpty ? "∅" : read)") }
+                if clean(read) == clean(word) || clean(read).contains(clean(word)) {
+                    matched += 1
+                } else {
+                    misses.append("\(word)→\(read.isEmpty ? "∅" : read)")
+                }
             }
             print("geometry check: \(matched)/\(checked) word rects read back as their word"
-                  + (misses.isEmpty ? "" : showsContents || current.contains("Lodestar probe")
-                     ? " · misses: \(misses.prefix(6).joined(separator: ", "))" : " · \(misses.count) misses"))
+                + (misses.isEmpty ? "" : showsContents || current.contains("Lodestar probe")
+                    ? " · misses: \(misses.prefix(6).joined(separator: ", "))" : " · \(misses.count) misses"))
             if let imagePath, ["Brave Browser", "TextEdit"].contains(name) {
                 annotate(image, rects: rects, windowFrame: windowFrame, scale: scale, path: imagePath)
             }
@@ -624,7 +663,7 @@ private func editorField(_ args: inout [String]) {
             let names = (before: fontName(at: ns.range(of: "Ghostty").location, in: runsBefore),
                          after: fontName(at: (after as NSString).range(of: "Ghostty").location, in: runsAfter))
             print("formatting: 'Ghostty' font \(names.before) → \(names.after)"
-                  + " · runs \(runsBefore.count) → \(runsAfter.count)")
+                + " · runs \(runsBefore.count) → \(runsAfter.count)")
         }
         if let caret = selectedRange(field) {
             print("caret after fix: \(caret.location)+\(caret.length) (was \(beforeSelection.map { "\($0.location)+\($0.length)" } ?? "?"))")
@@ -645,14 +684,16 @@ private func editorField(_ args: inout [String]) {
             usleep(500_000)
             let undone = AX.string(field, kAXValueAttribute as String) ?? ""
             print("⌘Z in the app: " + (undone == current ? "REVERTS the fix exactly"
-                                       : undone == after ? "no change"
-                                       : "changed to \(shown(undone))"))
+                    : undone == after ? "no change"
+                    : "changed to \(shown(undone))"))
             bringForward(previous)
             usleep(300_000)
         }
     }
 
-    if notify { listen(field: field, pid: running.processIdentifier) }
+    if notify {
+        listen(field: field, pid: running.processIdentifier)
+    }
 
     if inPlace, !write, parts.count == 2 {
         let now = (AX.string(field, kAXValueAttribute as String) ?? "") as NSString
@@ -670,7 +711,9 @@ private func editorField(_ args: inout [String]) {
             usleep(150_000)
             select(field, fixed)
             usleep(100_000)
-            if holdsFocus(field, pid: running.processIdentifier) { typeText(parts[0], to: running.processIdentifier) }
+            if holdsFocus(field, pid: running.processIdentifier) {
+                typeText(parts[0], to: running.processIdentifier)
+            }
             usleep(300_000)
             back = AX.string(field, kAXValueAttribute as String) ?? ""
             bringForward(previous)
@@ -699,8 +742,12 @@ private func editorUndo(_ args: inout [String]) {
     print("\(name) · \(role) \(subrole)")
     guard subrole != "AXSecureTextField" else { fail("\(name): a secure field — never written") }
 
-    func read() -> String { AX.string(field, kAXValueAttribute as String) ?? "" }
-    func plain(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    func read() -> String {
+        AX.string(field, kAXValueAttribute as String) ?? ""
+    }
+    func plain(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     let existing = plain(read())
     guard existing.isEmpty || existing.hasPrefix("Lodestar probe") else {
         fail("\(name): the focused field is not empty (\(shown(existing))) — open a blank one")
@@ -717,7 +764,9 @@ private func editorUndo(_ args: inout [String]) {
     usleep(300_000)
     AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     let focusBy = ContinuousClock.now + .seconds(2)
-    while !holdsFocus(field, pid: pid), ContinuousClock.now < focusBy { usleep(100_000) }
+    while !holdsFocus(field, pid: pid), ContinuousClock.now < focusBy {
+        usleep(100_000)
+    }
     guard holdsFocus(field, pid: pid, explain: true) else {
         bringForward(previous)
         fail("\(name): the field did not take focus")
@@ -730,7 +779,9 @@ private func editorUndo(_ args: inout [String]) {
         usleep(300_000)
     }
     defer {
-        if holdsFocus(field, pid: pid) { clear() }
+        if holdsFocus(field, pid: pid) {
+            clear()
+        }
         print("field emptied: \(plain(read()).isEmpty ? "yes" : "NO — \(shown(read()))")")
         bringForward(previous)
     }
@@ -738,8 +789,10 @@ private func editorUndo(_ args: inout [String]) {
     func settles(to target: String, within seconds: Double) -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
         repeat {
-            if plain(read()) == plain(target) { return true }
-            usleep(20_000)
+            if plain(read()) == plain(target) {
+                return true
+            }
+            usleep(20000)
         } while ContinuousClock.now < deadline
         return false
     }
@@ -749,9 +802,13 @@ private func editorUndo(_ args: inout [String]) {
     func typeProbe() -> Bool {
         clear()
         typeText(head, to: pid)
-        if bold { postKey(11, flags: .maskCommand, to: pid) }
+        if bold {
+            postKey(11, flags: .maskCommand, to: pid)
+        }
         typeText("Ghostty", to: pid)
-        if bold { postKey(11, flags: .maskCommand, to: pid) }
+        if bold {
+            postKey(11, flags: .maskCommand, to: pid)
+        }
         typeText(tail, to: pid)
         usleep(pause)
         return plain(read()) == editorProbeText
@@ -774,7 +831,9 @@ private func editorUndo(_ args: inout [String]) {
         _ = select(field, range)
         if !typed {
             AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString)
-            if settles(to: target, within: 0.3) { return "written" }
+            if settles(to: target, within: 0.3) {
+                return "written"
+            }
             guard read() == before else { return "FAILED: the write changed the text to \(shown(read()))" }
             _ = select(field, range)
         }
@@ -785,28 +844,36 @@ private func editorUndo(_ args: inout [String]) {
 
     func caretToEnd() {
         _ = select(field, NSRange(location: (read() as NSString).length, length: 0))
-        usleep(50_000)
+        usleep(50000)
     }
 
     func undoPresses(_ known: [String]) {
         guard holdsFocus(field, pid: pid, explain: true) else { print("  ⌘Z skipped: focus moved"); return }
         var still = 0
         var last = plain(read())
-        for press in 1...6 {
+        for press in 1 ... 6 {
             postKey(6, flags: .maskCommand, to: pid)
             usleep(450_000)
             let now = plain(read())
-            let said: String
-            if now == editorProbeText { said = "ALL FIXES BACK (the typing as it was)" }
-            else if now.isEmpty { said = "FIELD EMPTY — went past the fixes into the typing" }
-            else if now == last { said = "no change" }
-            else if let index = known.firstIndex(of: now) {
-                said = "\(index) of \(known.count - 1) fixes taken back"
-            } else { said = "OTHER: \(shown(now))" }
+            let said = if now == editorProbeText {
+                "ALL FIXES BACK (the typing as it was)"
+            } else if now.isEmpty {
+                "FIELD EMPTY — went past the fixes into the typing"
+            } else if now == last {
+                "no change"
+            } else if let index = known.firstIndex(of: now) {
+                "\(index) of \(known.count - 1) fixes taken back"
+            } else {
+                "OTHER: \(shown(now))"
+            }
             print("  ⌘Z \(press): \(said)")
-            if now == editorProbeText || now.isEmpty { return }
+            if now == editorProbeText || now.isEmpty {
+                return
+            }
             still = now == last ? still + 1 : 0
-            if still >= 2 { return }
+            if still >= 2 {
+                return
+            }
             last = now
         }
     }
@@ -851,17 +918,23 @@ private func editorUndo(_ args: inout [String]) {
 }
 
 private func typesFixes(_ running: NSRunningApplication) -> Bool {
-    if running.bundleIdentifier?.lowercased() == "com.microsoft.outlook" { return true }
+    if running.bundleIdentifier?.lowercased() == "com.microsoft.outlook" {
+        return true
+    }
     guard let bundle = running.bundleURL else { return false }
     let frameworks = bundle.appendingPathComponent("Contents/Frameworks")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: frameworks.path)) ?? []
-    if names.contains("Electron Framework.framework") { return true }
+    if names.contains("Electron Framework.framework") {
+        return true
+    }
     for name in names where name.hasSuffix(" Framework.framework") {
         let versions = frameworks.appendingPathComponent(name).appendingPathComponent("Versions")
         for version in (try? FileManager.default.contentsOfDirectory(atPath: versions.path)) ?? [] {
             let helpers = versions.appendingPathComponent(version).appendingPathComponent("Helpers")
             let apps = (try? FileManager.default.contentsOfDirectory(atPath: helpers.path)) ?? []
-            if apps.contains(where: { $0.hasSuffix("Helper (Renderer).app") }) { return true }
+            if apps.contains(where: { $0.hasSuffix("Helper (Renderer).app") }) {
+                return true
+            }
         }
     }
     return false
@@ -883,11 +956,17 @@ private func listen(field: AXUIElement, pid: pid_t) {
     let application = AXUIElementCreateApplication(pid)
     var registered: [String] = []
     for name in [kAXValueChangedNotification, kAXSelectedTextChangedNotification] {
-        if AXObserverAddNotification(observer, field, name as CFString, refcon) == .success { registered.append("field:\(name)") }
-        if AXObserverAddNotification(observer, application, name as CFString, refcon) == .success { registered.append("app:\(name)") }
+        if AXObserverAddNotification(observer, field, name as CFString, refcon) == .success {
+            registered.append("field:\(name)")
+        }
+        if AXObserverAddNotification(observer, application, name as CFString, refcon) == .success {
+            registered.append("app:\(name)")
+        }
     }
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
-    func pump(_ seconds: Double) { CFRunLoopRunInMode(.defaultMode, seconds, false) }
+    func pump(_ seconds: Double) {
+        CFRunLoopRunInMode(.defaultMode, seconds, false)
+    }
 
     let length = AX.int(field, kAXNumberOfCharactersAttribute as String) ?? 0
     select(field, NSRange(location: length, length: 0))
@@ -916,29 +995,35 @@ private func listen(field: AXUIElement, pid: pid_t) {
     print("notifications registered: \(registered.isEmpty ? "none" : registered.joined(separator: ", "))")
     print("  on a programmatic edit: \(programmatic.isEmpty ? "NONE" : programmatic.joined(separator: ", "))")
     print("  on a keystroke:         \(typed.isEmpty ? "NONE" : typed.joined(separator: ", "))"
-          + (value.hasSuffix("x") ? " (the keystroke landed; delete did not)" : ""))
+        + (value.hasSuffix("x") ? " (the keystroke landed; delete did not)" : ""))
 }
 
 private func holdsFocus(_ field: AXUIElement, pid: pid_t, explain: Bool = false) -> Bool {
     let application = AXUIElementCreateApplication(pid)
     let front = NSWorkspace.shared.frontmostApplication
     guard front?.processIdentifier == pid else {
-        if explain { print("  focus check: frontmost is \(front?.localizedName ?? "nothing"), not the probe's app") }
+        if explain {
+            print("  focus check: frontmost is \(front?.localizedName ?? "nothing"), not the probe's app")
+        }
         return false
     }
     guard let focused = AX.element(application, kAXFocusedUIElementAttribute as String) else {
-        if explain { print("  focus check: the app reports no focused element") }
+        if explain {
+            print("  focus check: the app reports no focused element")
+        }
         return false
     }
     var node: AXUIElement? = focused
-    for _ in 0..<8 {
+    for _ in 0 ..< 8 {
         guard let current = node else { break }
-        if CFEqual(current, field) { return true }
+        if CFEqual(current, field) {
+            return true
+        }
         node = AX.element(current, kAXParentAttribute as String)
     }
     if explain {
         print("  focus check: focused is \(AX.string(focused, kAXRoleAttribute as String) ?? "?") "
-              + "\((AX.string(focused, "AXPlaceholderValue") ?? AX.string(focused, kAXDescriptionAttribute as String) ?? "").prefix(40).debugDescription), outside the probe field")
+            + "\((AX.string(focused, "AXPlaceholderValue") ?? AX.string(focused, kAXDescriptionAttribute as String) ?? "").prefix(40).debugDescription), outside the probe field")
     }
     return false
 }
@@ -947,9 +1032,13 @@ private func typeKeys(_ text: String, to pid: pid_t) {
     guard !text.contains(where: \.isNewline) else { return }
     let words = text.components(separatedBy: " ")
     for (index, word) in words.enumerated() {
-        if !word.isEmpty { typeText(word, to: pid) }
-        if index < words.count - 1 { postKey(49, flags: [], to: pid) }
-        usleep(60_000)
+        if !word.isEmpty {
+            typeText(word, to: pid)
+        }
+        if index < words.count - 1 {
+            postKey(49, flags: [], to: pid)
+        }
+        usleep(60000)
     }
 }
 
@@ -963,7 +1052,7 @@ private func typeText(_ text: String, to pid: pid_t) {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
         event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
         event.postToPid(pid)
-        usleep(20_000)
+        usleep(20000)
     }
 }
 
@@ -972,9 +1061,9 @@ private func bringForward(_ app: NSRunningApplication?) {
     let command = Command("/usr/bin/osascript", ["-e", "tell application id \"\(id)\" to activate"],
                           environment: Programs.environment, output: .discard, errors: .inherit)
     switch Programs.runBlocking(command, timeout: .seconds(10)) {
-    case .failure(let error):
+    case let .failure(error):
         FileHandle.standardError.write(Data("probe: could not bring \(id) forward: \(error)\n".utf8))
-    case .success(let result) where result.timedOut:
+    case let .success(result) where result.timedOut:
         FileHandle.standardError.write(Data("probe: bringing \(id) forward did not finish in 10 s\n".utf8))
     case .success:
         break
@@ -986,7 +1075,7 @@ private func postKey(_ code: CGKeyCode, flags: CGEventFlags, to pid: pid_t) {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
         event.flags = flags
         event.postToPid(pid)
-        usleep(20_000)
+        usleep(20000)
     }
 }
 
@@ -1016,7 +1105,7 @@ private func annotate(_ image: CGImage, rects: [CGRect?], windowFrame: CGRect, s
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     context.setStrokeColor(CGColor(red: 1, green: 0.31, blue: 0, alpha: 1))
     context.setLineWidth(2 * scale / 2)
-    for rect in rects.compactMap({ $0 }) where rect.width > 0 {
+    for rect in rects.compactMap(\.self) where rect.width > 0 {
         let local = rect.offsetBy(dx: -windowFrame.minX, dy: -windowFrame.minY)
         let y = CGFloat(image.height) - local.maxY * scale
         context.stroke(CGRect(x: local.minX * scale, y: y, width: local.width * scale, height: local.height * scale))
@@ -1031,8 +1120,8 @@ private func annotate(_ image: CGImage, rects: [CGRect?], windowFrame: CGRect, s
 
 private func editorResidency(_ args: inout [String]) {
     let idles = (value(of: "--idle", in: &args) ?? "1,2,5,10").split(separator: ",").compactMap { Double($0) }
-    let prose: Set<String> = ["slack", "messages", "microsoft outlook", "proton mail", "telegram", "claude",
-                              "brave browser", "asana", "notes", "mail", "textedit", "signal", "discord"]
+    let prose: Set = ["slack", "messages", "microsoft outlook", "proton mail", "telegram", "claude",
+                      "brave browser", "asana", "notes", "mail", "textedit", "signal", "discord"]
     let writing: Set<Keys.Kind> = [.letter, .digit, .space, .punctuation, .backspace]
     guard let vault = try? Vault.system() else { fail("the keychain is not available to this process") }
     let focus = EventLog(ring: vault.ring(.logbook)).readAll().filter { $0.kind == .focus && $0.app != nil }.sorted { $0.t < $1.t }
@@ -1041,7 +1130,13 @@ private func editorResidency(_ args: inout [String]) {
     func app(at t: Double) -> String? {
         var lo = 0, hi = times.count - 1
         guard t >= times[0] else { return nil }
-        while lo < hi { let mid = (lo + hi + 1) / 2; if times[mid] <= t { lo = mid } else { hi = mid - 1 } }
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2; if times[mid] <= t {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
+        }
         return focus[lo].app
     }
     let directory = Paths.data.appendingPathComponent("keys", isDirectory: true)
@@ -1059,13 +1154,19 @@ private func editorResidency(_ args: inout [String]) {
         for (index, idle) in idles.enumerated() {
             var loaded = 0.0, loads = 0, start: Double?, previous = 0.0
             for t in proseTimes {
-                if let s = start, t - previous <= idle * 60 { _ = s } else {
-                    if let s = start { loaded += previous + idle * 60 - s }
+                if let s = start, t - previous <= idle * 60 {
+                    _ = s
+                } else {
+                    if let s = start {
+                        loaded += previous + idle * 60 - s
+                    }
                     start = t; loads += 1
                 }
                 previous = t
             }
-            if let s = start { loaded += previous + idle * 60 - s }
+            if let s = start {
+                loaded += previous + idle * 60 - s
+            }
             let hours = loaded / 3600
             totals[index].hours += hours; totals[index].loads += loads
             line += String(format: "%10.1f (%3.0f%%) %5d      ", hours, span > 0 ? 100 * hours / span : 0, loads)
@@ -1084,7 +1185,8 @@ private func editorResidency(_ args: inout [String]) {
 
 private func editorBench(_ args: inout [String]) {
     guard let path = args.first, let data = FileManager.default.contents(atPath: path),
-          let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+          let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else {
         fail("usage: probe editor bench <model-output.json>")
     }
     func norm(_ s: String) -> String {
@@ -1101,11 +1203,14 @@ private func editorBench(_ args: inout [String]) {
         var issues = session.issues(text: text, caret: nil)
         if ProcessInfo.processInfo.environment["FORM_ONLY"] != nil {
             let kept = issues.filter { $0.kind == .spelling || $0.note != nil
-                || isFormCorrection($0.original, $0.replacement, language: "en_US") }
+                || isFormCorrection($0.original, $0.replacement, language: "en_US")
+            }
             if ProcessInfo.processInfo.environment["SHOW_DROPPED"] != nil, text != want {
                 for issue in issues where !kept.contains(issue) {
                     let alone = (text as NSString).replacingCharacters(in: issue.range, with: issue.replacement)
-                    if norm(alone) == norm(want) { print("  dropped a right fix: \(issue.original) → \(issue.replacement)") }
+                    if norm(alone) == norm(want) {
+                        print("  dropped a right fix: \(issue.original) → \(issue.replacement)")
+                    }
                 }
             }
             issues = kept
@@ -1126,10 +1231,16 @@ private func editorBench(_ args: inout [String]) {
         var applied = text as NSString
         for issue in issues.sorted(by: { $0.range.location > $1.range.location }) {
             let alone = (text as NSString).replacingCharacters(in: issue.range, with: issue.replacement)
-            if norm(alone) == norm(want) { right += 1 } else { wrong += 1 }
+            if norm(alone) == norm(want) {
+                right += 1
+            } else {
+                wrong += 1
+            }
             applied = applied.replacingCharacters(in: issue.range, with: issue.replacement) as NSString
         }
-        if norm(applied as String) == norm(want) { fixedWhole += 1 }
+        if norm(applied as String) == norm(want) {
+            fixedWhole += 1
+        }
     }
     let marks = right + wrong
     print(String(format: "%@: marks right %d/%d (%.0f%%) · errors caught %d/%d (%.0f%%) · false marks per clean sentence %.2f · whole sentence fixed %d",
@@ -1138,19 +1249,25 @@ private func editorBench(_ args: inout [String]) {
                  Double(cleanMarks) / Double(max(1, cleanRows)), fixedWhole))
 }
 
-import NaturalLanguage
-
 func isFormCorrection(_ original: String, _ replacement: String, language: String) -> Bool {
     let a = original.split(whereSeparator: \.isWhitespace).map { EditorTextNormalize($0) }
     let b = replacement.split(whereSeparator: \.isWhitespace).map { EditorTextNormalize($0) }
     let setA = Set(a), setB = Set(b)
     let added = setB.subtracting(setA), removed = setA.subtracting(setB)
-    let little: Set<String> = ["a", "an", "the", "to", "of", "in", "on", "at", "for", "and", "is", "was", "it", "that"]
-    if added.isEmpty && removed.isEmpty { return true }
-    if removed.isEmpty, added.isSubset(of: little) { return true }
-    if added.isEmpty, removed.isSubset(of: little) { return true }
+    let little: Set = ["a", "an", "the", "to", "of", "in", "on", "at", "for", "and", "is", "was", "it", "that"]
+    if added.isEmpty, removed.isEmpty {
+        return true
+    }
+    if removed.isEmpty, added.isSubset(of: little) {
+        return true
+    }
+    if added.isEmpty, removed.isSubset(of: little) {
+        return true
+    }
     guard removed.count == 1, added.count == 1, let from = removed.first, let to = added.first else { return true }
-    if EditorSpelling.isMisspelled(from, language: language) { return true }
+    if EditorSpelling.isMisspelled(from, language: language) {
+        return true
+    }
     let confusables: [Set<String>] = [
         ["their", "there", "they're"], ["its", "it's"], ["your", "you're"], ["then", "than"],
         ["affect", "effect"], ["lose", "loose"], ["whose", "who's"], ["to", "too", "two"],
@@ -1161,21 +1278,33 @@ func isFormCorrection(_ original: String, _ replacement: String, language: Strin
         ["does", "do", "did", "done"], ["doesn't", "don't", "didn't"], ["isn't", "aren't", "wasn't", "weren't"],
         ["this", "these"], ["that", "those"],
     ]
-    if confusables.contains(where: { $0.contains(from) && $0.contains(to) }) { return true }
-    if ProcessInfo.processInfo.environment["FORM_TYPO"] != nil, typoDistance(from, to) <= 2 { return true }
+    if confusables.contains(where: { $0.contains(from) && $0.contains(to) }) {
+        return true
+    }
+    if ProcessInfo.processInfo.environment["FORM_TYPO"] != nil, typoDistance(from, to) <= 2 {
+        return true
+    }
     return lemma(from) == lemma(to)
 }
 
 private func typoDistance(_ a: String, _ b: String) -> Int {
     let x = Array(a), y = Array(b)
     var d = Array(repeating: Array(repeating: 0, count: y.count + 1), count: x.count + 1)
-    for i in 0...x.count { d[i][0] = i }
-    for j in 0...y.count { d[0][j] = j }
-    if x.isEmpty || y.isEmpty { return max(x.count, y.count) }
-    for i in 1...x.count {
-        for j in 1...y.count {
+    for i in 0 ... x.count {
+        d[i][0] = i
+    }
+    for j in 0 ... y.count {
+        d[0][j] = j
+    }
+    if x.isEmpty || y.isEmpty {
+        return max(x.count, y.count)
+    }
+    for i in 1 ... x.count {
+        for j in 1 ... y.count {
             d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] == y[j - 1] ? 0 : 1))
-            if i > 1, j > 1, x[i - 1] == y[j - 2], x[i - 2] == y[j - 1] { d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1) }
+            if i > 1, j > 1, x[i - 1] == y[j - 2], x[i - 2] == y[j - 1] {
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+            }
         }
     }
     return d[x.count][y.count]
@@ -1207,12 +1336,14 @@ func editorCost(_ args: inout [String]) {
     for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         guard var element = copy(appElement, kAXFocusedUIElementAttribute).map({ $0 as! AXUIElement }) else { continue }
-        if let ancestor = copy(element, "AXEditableAncestor") { element = ancestor as! AXUIElement }
+        if let ancestor = copy(element, "AXEditableAncestor") {
+            element = ancestor as! AXUIElement
+        }
         guard let role = copy(element, kAXRoleAttribute) as? String, editableRoles.contains(role),
               let text = copy(element, kAXValueAttribute) as? String else { continue }
         var perCall: [String: [Double]] = [:]
         var perRead: [Double] = []
-        for _ in 0..<rounds {
+        for _ in 0 ..< rounds {
             var total = 0.0
             func step(_ name: String, _ body: () -> Void) {
                 let (_, ms) = timed(body)
@@ -1221,7 +1352,11 @@ func editorCost(_ args: inout [String]) {
             }
             var focused = element
             step("focused element") { _ = copy(appElement, kAXFocusedUIElementAttribute) }
-            step("editable ancestor") { if let a = copy(element, "AXEditableAncestor") { focused = a as! AXUIElement } }
+            step("editable ancestor") {
+                if let a = copy(element, "AXEditableAncestor") {
+                    focused = a as! AXUIElement
+                }
+            }
             step("role") { _ = copy(focused, kAXRoleAttribute) }
             step("subrole") { _ = copy(focused, kAXSubroleAttribute) }
             step("value settable") { _ = settable(focused, kAXValueAttribute) }
@@ -1233,7 +1368,9 @@ func editorCost(_ args: inout [String]) {
             var window: AXUIElement?
             step("window") { window = copy(focused, kAXWindowAttribute).map { $0 as! AXUIElement } }
             step("window frame") {
-                if let window { _ = copy(window, kAXPositionAttribute); _ = copy(window, kAXSizeAttribute) }
+                if let window {
+                    _ = copy(window, kAXPositionAttribute); _ = copy(window, kAXSizeAttribute)
+                }
             }
             perRead.append(total)
         }

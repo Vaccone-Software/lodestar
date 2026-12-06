@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorConformanceTests: XCTestCase {
     static let sentence = "Lodestar probe: We need to recieve the files tomorrow."
@@ -19,7 +19,9 @@ final class EditorConformanceTests: XCTestCase {
     }
 
     override func tearDown() {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        if let directory {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     func testTextEdit() throws {
@@ -44,7 +46,8 @@ final class EditorConformanceTests: XCTestCase {
             throw XCTSkip("LODESTAR_EDITOR_SLACK=1 with your own DM open")
         }
         let slack = try XCTUnwrap(NSRunningApplication.runningApplications(
-            withBundleIdentifier: "com.tinyspeck.slackmacgap").first, "Slack is not running")
+            withBundleIdentifier: "com.tinyspeck.slackmacgap",
+        ).first, "Slack is not running")
         slack.activate()
         let composer = try XCTUnwrap(waitForField(containing: nil), "no composer focused in Slack")
         XCTAssertEqual(composer.pid, slack.processIdentifier)
@@ -59,7 +62,7 @@ final class EditorConformanceTests: XCTestCase {
                                                    expected: now.text, with: draft, in: now) }
             }
         }
-        try exercise(try XCTUnwrap(waitForField()))
+        try exercise(XCTUnwrap(waitForField()))
     }
 
     private func exercise(_ field: EditorField, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -70,8 +73,10 @@ final class EditorConformanceTests: XCTestCase {
 
         let rect = try XCTUnwrap(onAX { EditorAX.rects(for: [typo], in: field) }.first ?? nil,
                                  "no rectangle for the word", file: file, line: line)
-        XCTAssertTrue((20...200).contains(rect.width), "a word's width, not a line's: \(rect)", file: file, line: line)
-        if let frame = field.frame { XCTAssertTrue(frame.insetBy(dx: -2, dy: -2).contains(rect), file: file, line: line) }
+        XCTAssertTrue((20 ... 200).contains(rect.width), "a word's width, not a line's: \(rect)", file: file, line: line)
+        if let frame = field.frame {
+            XCTAssertTrue(frame.insetBy(dx: -2, dy: -2).contains(rect), file: file, line: line)
+        }
 
         XCTAssertFalse(onAX { AXFieldSource().replace(typo, expected: "zzzzzzz", with: "receive", in: field) },
                        "a stale fix went through", file: file, line: line)
@@ -105,7 +110,9 @@ final class EditorConformanceTests: XCTestCase {
         XCTAssertEqual(now.text, original, "the field is as it was", file: file, line: line)
     }
 
-    private func onAX<T>(_ work: () -> T) -> T { EditorAX.queue.sync(execute: work) }
+    private func onAX<T>(_ work: () -> T) -> T {
+        EditorAX.queue.sync(execute: work)
+    }
 
     private func waitForField(containing text: String? = "Lodestar probe", within seconds: TimeInterval = 5) -> EditorField? {
         let deadline = Date().addingTimeInterval(seconds)
@@ -126,7 +133,9 @@ final class EditorConformanceTests: XCTestCase {
         var opened = false
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration) { _, _ in opened = true }
         let deadline = Date().addingTimeInterval(10)
-        while !opened, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        while !opened, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         task.arguments = ["-e", "tell application id \"\(bundleID)\" to activate"]
@@ -155,7 +164,9 @@ final class EditorConformanceTests: XCTestCase {
             EditorAX.wake(brave.processIdentifier)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         }
-        if waitForField(within: 1.5) == nil { focusProbeField(in: "com.brave.Browser") }
+        if waitForField(within: 1.5) == nil {
+            focusProbeField(in: "com.brave.Browser")
+        }
         let field = try XCTUnwrap(waitForField(), "the page's field never took focus")
         try exercise(field)
     }
@@ -170,9 +181,14 @@ final class EditorConformanceTests: XCTestCase {
             budget -= 1
             let role = AX.string(element, kAXRoleAttribute as String) ?? ""
             if ["AXTextArea", "AXTextField"].contains(role),
-               AX.string(element, kAXValueAttribute as String)?.contains("Lodestar probe") == true { return element }
+               AX.string(element, kAXValueAttribute as String)?.contains("Lodestar probe") == true
+            {
+                return element
+            }
             for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
-                if let found = find(child) { return found }
+                if let found = find(child) {
+                    return found
+                }
             }
             return nil
         }

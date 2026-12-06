@@ -1,21 +1,25 @@
+@testable import lodestar
 import LodestarCore
 import XCTest
-@testable import lodestar
 
 final class EditorModelGateTests: XCTestCase {
     private final class Weigher: EditorBackend, @unchecked Sendable {
         let scores: Bool
         private let lock = NSLock()
         private var _weighed: [[String]] = []
-        var weighed: [[String]] { lock.withLock { _weighed } }
+        var weighed: [[String]] {
+            lock.withLock { _weighed }
+        }
 
-        init(scores: Bool = true) { self.scores = scores }
+        init(scores: Bool = true) {
+            self.scores = scores
+        }
 
-        func respond(to sentence: String, instructions: String) async throws -> String {
+        func respond(to sentence: String, instructions _: String) async throws -> String {
             sentence.replacingOccurrences(of: "Their", with: "They're").replacingOccurrences(of: " its ", with: " it's ")
         }
 
-        func likelihoods(of answers: [String], to text: String, instructions: String) async throws -> [Double] {
+        func likelihoods(of answers: [String], to text: String, instructions _: String) async throws -> [Double] {
             lock.withLock { _weighed.append(answers) }
             return answers.map { answer in
                 answer == text ? -20 : answer.contains("They're") ? -8 : -18.5

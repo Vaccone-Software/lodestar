@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class WelcomeTests: XCTestCase {
     func testEveryDoorSaysWhatItNeedsAccessibilityFor() {
@@ -34,7 +34,9 @@ final class WelcomeTests: XCTestCase {
         defer { withExtendedLifetime(kept) {} }
         var fields: [NSTextField] = []
         func read(_ view: NSView) {
-            if let field = view as? NSTextField { fields.append(field) }
+            if let field = view as? NSTextField {
+                fields.append(field)
+            }
             view.subviews.forEach(read)
         }
         read(view)

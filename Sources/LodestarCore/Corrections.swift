@@ -6,7 +6,8 @@ public enum Corrections {
 
     public static func learned(before: String, after: String, known: Set<String>, pronouncer: Pronouncer,
                                isCommon: @escaping @Sendable (String) -> Bool,
-                               isFrequent: (@Sendable (String) -> Bool)? = nil) -> [String] {
+                               isFrequent: (@Sendable (String) -> Bool)? = nil) -> [String]
+    {
         let known = Set(known.map { $0.lowercased() })
         var out: [String] = []
         for hunk in replacements(from: tokens(before), to: tokens(after)) {
@@ -14,11 +15,12 @@ public enum Corrections {
             let term = trim(hunk.new.joined(separator: " "))
             let said = trim(hunk.old.joined(separator: " "))
             guard !term.isEmpty, !said.isEmpty, term.contains(where: \.isLetter) else { continue }
-            func folded(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace } }
+            func folded(_ s: String) -> String {
+                s.lowercased().filter { !$0.isWhitespace }
+            }
             guard folded(term) != folded(said) else { continue }
             let words = term.split(separator: " ").map { $0.lowercased() }
-            guard !words.allSatisfy({ isCommon($0) }) else { continue }
-            guard !known.contains(term.lowercased()), !out.contains(term) else { continue }
+            guard !words.allSatisfy({ isCommon($0) }), !known.contains(term.lowercased()), !out.contains(term) else { continue }
             let matcher = NameMatcher(terms: [NameMatcher.Term(term)], pronouncer: pronouncer,
                                       isCommon: isCommon, isFrequent: isFrequent)
             let repaired = matcher.apply(said)
@@ -39,10 +41,14 @@ public enum Corrections {
     static func replacements(from old: [String], to new: [String]) -> [(old: [String], new: [String])] {
         let a = old.map { trim($0).lowercased() }, b = new.map { trim($0).lowercased() }
         var start = 0
-        while start < a.count, start < b.count, a[start] == b[start] { start += 1 }
+        while start < a.count, start < b.count, a[start] == b[start] {
+            start += 1
+        }
         var endA = a.count, endB = b.count
-        while endA > start, endB > start, a[endA - 1] == b[endB - 1] { endA -= 1; endB -= 1 }
-        let midA = Array(a[start..<endA]), midB = Array(b[start..<endB])
+        while endA > start, endB > start, a[endA - 1] == b[endB - 1] {
+            endA -= 1; endB -= 1
+        }
+        let midA = Array(a[start ..< endA]), midB = Array(b[start ..< endB])
         guard midA.count * midB.count <= 250_000 else { return [] }
         var table = Array(repeating: Array(repeating: 0, count: midB.count + 1), count: midA.count + 1)
         for i in stride(from: midA.count - 1, through: 0, by: -1) {
@@ -54,7 +60,9 @@ public enum Corrections {
         var i = 0, j = 0
         var pendingOld: [String] = [], pendingNew: [String] = []
         func flush() {
-            if !pendingOld.isEmpty, !pendingNew.isEmpty { hunks.append((pendingOld, pendingNew)) }
+            if !pendingOld.isEmpty, !pendingNew.isEmpty {
+                hunks.append((pendingOld, pendingNew))
+            }
             pendingOld = []; pendingNew = []
         }
         while i < midA.count || j < midB.count {

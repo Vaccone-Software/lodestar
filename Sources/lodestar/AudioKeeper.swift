@@ -14,7 +14,9 @@ struct AudioKeeper {
         let writtenOff: Bool
     }
 
-    mutating func sessionBegan() { rebuilds = 0 }
+    mutating func sessionBegan() {
+        rebuilds = 0
+    }
 
     mutating func started(running: Bool, at now: Date) {
         deaf = false
@@ -37,7 +39,8 @@ struct AudioKeeper {
     }
 
     mutating func windowClosed(watching: Bool, signalled: Bool, device: AudioDeviceID?,
-                               roster: () -> Set<AudioDeviceID>) -> Verdict {
+                               roster: () -> Set<AudioDeviceID>) -> Verdict
+    {
         guard watching, !signalled else { return .keep }
         deaf = true
         runningSince = nil
@@ -46,7 +49,8 @@ struct AudioKeeper {
 
     mutating func stopped(at now: Date, inFlight: Bool, hasEngine: Bool, signalled: () -> Bool,
                           window: () -> TimeInterval, device: AudioDeviceID?,
-                          roster: () -> Set<AudioDeviceID>) -> Charge? {
+                          roster: () -> Set<AudioDeviceID>) -> Charge?
+    {
         let ran = runningSince.map { now.timeIntervalSince($0) }
         runningSince = nil
         guard inFlight, hasEngine,
@@ -81,7 +85,8 @@ struct AudioKeeper {
     }
 
     mutating func choose(wanted: AudioDeviceID?, on machine: Machine)
-        -> (choice: AudioInput.Choice, forgotten: Int?) {
+        -> (choice: AudioInput.Choice, forgotten: Int?)
+    {
         let (writtenOff, forgotten) = self.writtenOff(roster: Set(machine.devices))
         let headset = machine.devices.first { !writtenOff.contains($0) && machine.isBluetooth($0) }
         let choice = AudioInput.choose(wanted: wanted, systemDefault: machine.systemDefault,

@@ -4,7 +4,7 @@ public enum MouseScroll {
     public static let reportReach: UInt64 = 50_000_000
     public static let reportLead: UInt64 = 5_000_000
 
-    // HID Generic Desktop (0x01) Wheel (0x38) only; a sideways pan (Consumer 0x0C, AC Pan 0x238) is never turned.
+    /// HID Generic Desktop (0x01) Wheel (0x38) only; a sideways pan (Consumer 0x0C, AC Pan 0x238) is never turned.
     public static func isVerticalWheel(page: UInt32, usage: UInt32) -> Bool {
         page == 0x01 && usage == 0x38
     }
@@ -25,10 +25,12 @@ public enum MouseScroll {
 
         func heard(near stamp: UInt64) -> (device: String?, several: Bool) {
             var first: String?
-            for index in 0..<Self.capacity where !devices[index].isEmpty {
+            for index in 0 ..< Self.capacity where !devices[index].isEmpty {
                 let at = stamps[index]
                 guard at + MouseScroll.reportReach >= stamp, at <= stamp + MouseScroll.reportLead else { continue }
-                if let first, first != devices[index] { return (first, true) }
+                if let first, first != devices[index] {
+                    return (first, true)
+                }
                 first = devices[index]
             }
             return (first, false)
@@ -45,21 +47,32 @@ public enum MouseScroll {
     }
 
     public static func attribution(scrollPhase: Int64, momentumPhase: Int64, postingPID: Int64,
-                                   ownPID: Int64, stamp: UInt64, reports: Reports) -> Attribution {
-        if scrollPhase != 0 || momentumPhase != 0 { return .touch }
-        if postingPID == ownPID { return .own }
-        if postingPID != 0 { return .posted(pid: postingPID) }
+                                   ownPID: Int64, stamp: UInt64, reports: Reports) -> Attribution
+    {
+        if scrollPhase != 0 || momentumPhase != 0 {
+            return .touch
+        }
+        if postingPID == ownPID {
+            return .own
+        }
+        if postingPID != 0 {
+            return .posted(pid: postingPID)
+        }
         let heard = reports.heard(near: stamp)
-        if heard.several { return .ambiguous }
-        if let device = heard.device { return .device(device) }
+        if heard.several {
+            return .ambiguous
+        }
+        if let device = heard.device {
+            return .device(device)
+        }
         return .unknown
     }
 
     public static func turns(_ attribution: Attribution, devices: Set<String>, pids: Set<Int64>) -> Bool {
         switch attribution {
-        case .device(let id): return devices.contains(id)
-        case .posted(let pid): return pids.contains(pid)
-        case .touch, .own, .ambiguous, .unknown: return false
+        case let .device(id): devices.contains(id)
+        case let .posted(pid): pids.contains(pid)
+        case .touch, .own, .ambiguous, .unknown: false
         }
     }
 
@@ -102,17 +115,21 @@ public struct WheelBurst: Equatable {
 public enum WheelSource {
     private static let appPrefix = "app:"
 
-    public static func app(bundleID: String) -> String { appPrefix + bundleID }
+    public static func app(bundleID: String) -> String {
+        appPrefix + bundleID
+    }
 
     public static func bundleID(of id: String) -> String? {
         id.hasPrefix(appPrefix) ? String(id.dropFirst(appPrefix.count)) : nil
     }
 
     public static func isValid(_ id: String) -> Bool {
-        if let bundle = bundleID(of: id) { return !bundle.isEmpty }
+        if let bundle = bundleID(of: id) {
+            return !bundle.isEmpty
+        }
         let parts = id.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[2].count == 8 else { return false }
-        return parts[0...1].allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+        return parts[0 ... 1].allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
             && parts[2].allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 }

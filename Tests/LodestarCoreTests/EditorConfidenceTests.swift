@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EditorConfidenceTests: XCTestCase {
     private func marks(_ sentence: String, _ answer: String) -> [String] {
@@ -86,7 +86,9 @@ final class EditorConfidenceTests: XCTestCase {
     }
 
     func testAGrammarMarkIsSortedByWhatItChanges() {
-        func sort(_ a: String, _ b: String) -> String? { EditorIssue.sort(kind: .grammar, original: a, replacement: b) }
+        func sort(_ a: String, _ b: String) -> String? {
+            EditorIssue.sort(kind: .grammar, original: a, replacement: b)
+        }
         XCTAssertEqual(sort("metrics,", "metrics"), "punctuation")
         XCTAssertEqual(sort("We", "we"), "capital")
         XCTAssertEqual(sort("user?", "the user?"), "added")

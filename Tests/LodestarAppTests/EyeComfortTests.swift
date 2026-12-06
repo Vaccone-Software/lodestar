@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EyeComfortTests: XCTestCase {
     typealias RGB = Readability.RGB
@@ -36,14 +36,16 @@ final class EyeComfortTests: XCTestCase {
     }
 
     private func drive(_ controller: EyeComfortController) {
-        let clock = self.clock
+        let clock = clock
         controller.every = { seconds, work in
             var next: DispatchWorkItem?
             var stopped = false
             func schedule() {
                 let item = DispatchWorkItem {
                     work()
-                    if !stopped { schedule() }
+                    if !stopped {
+                        schedule()
+                    }
                 }
                 next = item
                 clock.clock.after(seconds, item)
@@ -54,7 +56,7 @@ final class EyeComfortTests: XCTestCase {
     }
 
     private func drive(_ recess: Recess) {
-        let clock = self.clock
+        let clock = clock
         recess.now = { clock.now }
         recess.after = { seconds, work in
             let item = DispatchWorkItem(block: work)
@@ -64,12 +66,18 @@ final class EyeComfortTests: XCTestCase {
     }
 
     private func turn(until done: @autoclosure () -> Bool) {
-        for _ in 0..<1000 where !done() { Stage.pump() }
+        for _ in 0 ..< 1000 where !done() {
+            Stage.pump()
+        }
     }
 
-    private func off() { EyeComfortState.shared.set(enabled: false, level: 1) }
+    private func off() {
+        EyeComfortState.shared.set(enabled: false, level: 1)
+    }
 
-    private func on(_ level: Double) { EyeComfortState.shared.set(enabled: true, level: level) }
+    private func on(_ level: Double) {
+        EyeComfortState.shared.set(enabled: true, level: level)
+    }
 
     private func rgb(_ color: NSColor, in name: NSAppearance.Name) -> RGB {
         var out = RGB(red: 0, green: 0, blue: 0)
@@ -86,13 +94,15 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(a.blue, b.blue, accuracy: 0.0005, message, file: file, line: line)
     }
 
-    private func contrast(_ a: RGB, _ b: RGB) -> Double { Readability.contrast(a.luminance, b.luminance) }
+    private func contrast(_ a: RGB, _ b: RGB) -> Double {
+        Readability.contrast(a.luminance, b.luminance)
+    }
 
-    func testTheThemeReadsTheLevelFromOnePlace() {
+    func testTheThemeReadsTheLevelFromOnePlace() throws {
         on(0.8)
         for (name, full) in [(NSAppearance.Name.aqua, Palette.clay), (.darkAqua, Palette.night)] {
             let steps = EyeComfort.steps(full, level: 0.8)
-            XCTAssertEqual(BarTheme.steps(for: NSAppearance(named: name)!), steps, "\(name.rawValue)")
+            XCTAssertEqual(try BarTheme.steps(for: XCTUnwrap(NSAppearance(named: name))), steps, "\(name.rawValue)")
             same(rgb(BarTheme.ink, in: name), steps.ink, "ink")
             same(rgb(BarTheme.secondaryColor, in: name), steps.quietInk, "quiet ink")
             same(rgb(BarTheme.paneFill, in: name), steps.pane, "pane")
@@ -107,11 +117,11 @@ final class EyeComfortTests: XCTestCase {
     }
 
     func testNoSurfaceReadsAPaletteOrTheCurveItself() throws {
-        let homes: Set<String> = ["Ceramic.swift", "EyeComfortController.swift", "Recess.swift"]
+        let homes: Set = ["Ceramic.swift", "EyeComfortController.swift", "Recess.swift"]
         var found: [String] = []
         let patterns = [#"Palette\.(clay|night)\b"#, #"EyeComfort\.(steps|level)\("#, #"Receding\.inks"#, #"EyeComfortState"#]
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) where !homes.contains(file.lastPathComponent) {
-            let text = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+            let text = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
             for pattern in patterns {
                 let regex = try NSRegularExpression(pattern: pattern)
                 for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
@@ -122,12 +132,12 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertEqual(found, [], "a surface takes its colours from BarTheme, and the level lives where the palette is resolved")
     }
 
-    func testOffIsExactlyOff() {
+    func testOffIsExactlyOff() throws {
         on(0.8)
         EyeComfortState.shared.set(enabled: false, level: 0.8)
         XCTAssertEqual(EyeComfortState.shared.level, 1, "off is full level")
         for (name, full) in [(NSAppearance.Name.aqua, Palette.clay), (.darkAqua, Palette.night)] {
-            XCTAssertEqual(BarTheme.steps(for: NSAppearance(named: name)!), full, "\(name.rawValue) is the palette as it is")
+            XCTAssertEqual(try BarTheme.steps(for: XCTUnwrap(NSAppearance(named: name))), full, "\(name.rawValue) is the palette as it is")
         }
         let controller = EyeComfortController.shared
         controller.zone = { self.eastern }
@@ -160,7 +170,7 @@ final class EyeComfortTests: XCTestCase {
         return calendar.date(from: DateComponents(year: 2026, month: 10, day: 22, hour: 12))!
     }
 
-    func testLodestarNeverLeavesTheMacsLook() {
+    func testLodestarNeverLeavesTheMacsLook() throws {
         let controller = EyeComfortController.shared
         controller.zone = { self.eastern }
         controller.place = { _ in self.newYork }
@@ -171,8 +181,8 @@ final class EyeComfortTests: XCTestCase {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: [.borderless],
                                   backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
-            for hour in 0..<24 {
-                let instant = calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: hour, minute: 30))!
+            for hour in 0 ..< 24 {
+                let instant = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: hour, minute: 30)))
                 controller.now = { instant }
                 controller.configure(enabled: true)
                 controller.reevaluate()
@@ -187,7 +197,7 @@ final class EyeComfortTests: XCTestCase {
         }
         for name in ["EyeComfortController.swift", "Recess.swift"] {
             let text = DesignDriftTests.code((try? String(contentsOf: DesignDriftTests.appSources.appendingPathComponent(name),
-                                                             encoding: .utf8)) ?? "")
+                                                          encoding: .utf8)) ?? "")
             XCTAssertFalse(text.contains(".appearance ="), "\(name) never sets the look")
             XCTAssertFalse(text.contains("NSAppearance(named"), "\(name) never names one")
         }
@@ -205,7 +215,7 @@ final class EyeComfortTests: XCTestCase {
         XCTAssertLessThan(BarTheme.palette.pane.luminance, Palette.clay.pane.luminance)
     }
 
-    func testTheLevelIsWorkedOutEveryFiveMinutesAndOnWakeClockAndZoneChanges() {
+    func testTheLevelIsWorkedOutEveryFiveMinutesAndOnWakeClockAndZoneChanges() throws {
         let controller = EyeComfortController.shared
         var instant = noon(), tz = eastern, place = newYork
         controller.now = { instant }
@@ -238,7 +248,7 @@ final class EyeComfortTests: XCTestCase {
         NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil)
         turn(until: EyeComfortState.shared.level != 1)
         XCTAssertEqual(EyeComfortState.shared.level, 0.8, accuracy: 0.001, "night in New York again")
-        tz = TimeZone(identifier: "Asia/Tokyo")!
+        tz = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         place = Coordinate(latitude: 35.68, longitude: 139.65)
         NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
         turn(until: EyeComfortState.shared.level == 1)
@@ -290,8 +300,14 @@ final class EyeComfortTests: XCTestCase {
 
     private func label(_ text: String, in root: NSView) -> NSTextField {
         func find(_ view: NSView) -> NSTextField? {
-            if let field = view as? NSTextField, field.stringValue == text { return field }
-            for sub in view.subviews { if let hit = find(sub) { return hit } }
+            if let field = view as? NSTextField, field.stringValue == text {
+                return field
+            }
+            for sub in view.subviews {
+                if let hit = find(sub) {
+                    return hit
+                }
+            }
             return nil
         }
         return find(root)!
@@ -299,8 +315,14 @@ final class EyeComfortTests: XCTestCase {
 
     private func symbolTint(in root: NSView) -> NSColor {
         func find(_ view: NSView) -> NSColor? {
-            if let image = view as? NSImageView, let tint = image.contentTintColor { return tint }
-            for sub in view.subviews { if let hit = find(sub) { return hit } }
+            if let image = view as? NSImageView, let tint = image.contentTintColor {
+                return tint
+            }
+            for sub in view.subviews {
+                if let hit = find(sub) {
+                    return hit
+                }
+            }
             return nil
         }
         return find(root)!
@@ -308,7 +330,7 @@ final class EyeComfortTests: XCTestCase {
 
     private let scroll = ModePill.State(mode: .scroll, app: "Notes", icon: nil, listening: false, text: nil)
 
-    func testThePillRecedesToItsFloorsAndComesBackAtOnce() {
+    func testThePillRecedesToItsFloorsAndComesBackAtOnce() throws {
         XCTAssertEqual(Receding.idleSeconds, 20)
         for level in [1.0, 0.96, 0.88, 0.80] {
             for look in GalleryLook.all {
@@ -318,7 +340,7 @@ final class EyeComfortTests: XCTestCase {
                 drive(pill.recess)
                 pill.recess.idle = 0
                 pill.show(scroll)
-                let full = BarTheme.steps(for: NSAppearance(named: look.appearance)!)
+                let full = try BarTheme.steps(for: XCTUnwrap(NSAppearance(named: look.appearance)))
                 let mode = label("Scroll", in: pill.drawnRoot), app = label("Notes", in: pill.drawnRoot)
                 func inks() -> (ink: RGB, quiet: RGB, symbol: RGB) {
                     (rgb(mode.textColor ?? .clear, in: look.appearance), rgb(app.textColor ?? .clear, in: look.appearance),
@@ -352,7 +374,7 @@ final class EyeComfortTests: XCTestCase {
         }
     }
 
-    func testAKeyBringsTheRecededPillBackAndAHoverDoesToo() {
+    func testAKeyBringsTheRecededPillBackAndAHoverDoesToo() throws {
         on(0.88)
         let pill = ModePill()
         drive(pill.recess)
@@ -371,8 +393,8 @@ final class EyeComfortTests: XCTestCase {
         pill.recess.idle = 60
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
         let hover = RecessHover(view, recess: pill.recess)
-        let event = NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                                           windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+        let event = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                                                         windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
         hover.mouseEntered(with: event)
         XCTAssertFalse(pill.recess.receded, "the pointer coming onto it")
         pill.hide()

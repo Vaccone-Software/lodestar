@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreAudio
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class AudioKeeperTests: XCTestCase {
     private static let builtIn: AudioDeviceID = 1
@@ -10,10 +10,14 @@ final class AudioKeeperTests: XCTestCase {
     private static let usb: AudioDeviceID = 4
 
     static func buffer(live: Bool) -> AVAudioPCMBuffer {
-        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
         buffer.frameLength = 1024
-        if live { for i in 0..<1024 { buffer.floatChannelData![0][i] = (i % 2 == 0 ? 1 : -1) * 0.0001 } }
+        if live {
+            for i in 0 ..< 1024 {
+                buffer.floatChannelData![0][i] = (i % 2 == 0 ? 1 : -1) * 0.0001
+            }
+        }
         return buffer
     }
 
@@ -32,7 +36,9 @@ final class AudioKeeperTests: XCTestCase {
         private var inFlight: AudioDeviceID??
         private var running = false
 
-        var window: TimeInterval { AudioInput.deafnessWindow(bluetooth: reading.map(machine.isBluetooth) ?? false) }
+        var window: TimeInterval {
+            AudioInput.deafnessWindow(bluetooth: reading.map(machine.isBluetooth) ?? false)
+        }
 
         @discardableResult
         func start(named: AudioDeviceID? = nil) -> AudioInput.Choice {
@@ -46,7 +52,7 @@ final class AudioKeeperTests: XCTestCase {
             inFlight = .some(named)
             signalled = false
             let choice = keeper.choose(wanted: named, on: machine).choice
-            guard case .device(let device) = choice else { return choice }
+            guard case let .device(device) = choice else { return choice }
             reading = device
             running = true
             generation += 1
@@ -56,15 +62,18 @@ final class AudioKeeperTests: XCTestCase {
         }
 
         private func watch(generation: Int) {
-            let window = self.window
+            let window = window
             clock.clock.after(window, DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                let watching = self.generation == generation && self.inFlight != nil && self.running
-                guard case .rebuild(let charge) = self.keeper.windowClosed(
-                    watching: watching, signalled: watching && self.signalled, device: self.reading,
-                    roster: { Set(self.machine.devices) }) else { return }
-                if let charge { self.charges.append(charge) }
-                self.rebuild()
+                let watching = self.generation == generation && inFlight != nil && running
+                guard case let .rebuild(charge) = keeper.windowClosed(
+                    watching: watching, signalled: watching && signalled, device: reading,
+                    roster: { Set(self.machine.devices) },
+                ) else { return }
+                if let charge {
+                    charges.append(charge)
+                }
+                rebuild()
             })
         }
 
@@ -77,7 +86,9 @@ final class AudioKeeperTests: XCTestCase {
 
         func deliver(live: Bool) {
             guard running, let reading else { return }
-            if !signalled, AudioInput.hasSignal(AudioKeeperTests.buffer(live: live)) { signalled = true }
+            if !signalled, AudioInput.hasSignal(AudioKeeperTests.buffer(live: live)) {
+                signalled = true
+            }
             heard.append(reading)
         }
 
@@ -91,12 +102,15 @@ final class AudioKeeperTests: XCTestCase {
             }
         }
 
-        func wait(_ seconds: TimeInterval) { clock.advance(by: seconds) }
+        func wait(_ seconds: TimeInterval) {
+            clock.advance(by: seconds)
+        }
 
         func stop() {
             if let charge = keeper.stopped(at: clock.now, inFlight: inFlight != nil, hasEngine: reading != nil,
                                            signalled: { self.signalled }, window: { self.window },
-                                           device: reading, roster: { Set(self.machine.devices) }) {
+                                           device: reading, roster: { Set(self.machine.devices) })
+            {
                 charges.append(charge)
             }
             inFlight = nil
@@ -243,12 +257,13 @@ final class AudioKeeperTests: XCTestCase {
         keeper.started(running: true, at: start)
         let charge = try XCTUnwrap(keeper.stopped(
             at: start.addingTimeInterval(1.6), inFlight: true, hasEngine: true, signalled: { false },
-            window: { AudioInput.deafnessSeconds }, device: Self.dock, roster: { [Self.dock] }))
+            window: { AudioInput.deafnessSeconds }, device: Self.dock, roster: { [Self.dock] },
+        ))
         XCTAssertEqual(charge.windows, 1)
         XCTAssertTrue(keeper.deaf)
         XCTAssertTrue(AudioInput.engineIsStale(hasEngine: true, builtFor: Self.dock, target: Self.dock,
-                                               attempt: 0, deaf: keeper.deaf, nowReading: (16_000, 1),
-                                               builtReading: (16_000, 1)),
+                                               attempt: 0, deaf: keeper.deaf, nowReading: (16000, 1),
+                                               builtReading: (16000, 1)),
                       "the next start builds a new engine")
         keeper.started(running: true, at: start.addingTimeInterval(2))
         XCTAssertFalse(keeper.deaf, "which, started clean, is believed")

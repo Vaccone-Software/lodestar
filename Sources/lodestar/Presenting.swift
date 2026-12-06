@@ -20,7 +20,7 @@ final class Presenting {
         timer?.cancel()
         timer = onMain(every: .seconds(Self.interval), label: "presenting.sample") { [weak self] in
             guard let self else { return true }
-            self.sample()
+            sample()
             return false
         }
     }
@@ -71,7 +71,8 @@ enum Microphone {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         let status = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running)
         guard status == noErr else { return false }
         return running != 0
@@ -83,7 +84,8 @@ enum Microphone {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
+            mElement: kAudioObjectPropertyElementMain,
+        )
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),
                                                 &address, 0, nil, &size, &device)
         guard status == noErr, device != kAudioObjectUnknown else { return nil }

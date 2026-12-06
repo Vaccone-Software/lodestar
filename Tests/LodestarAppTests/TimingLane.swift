@@ -11,5 +11,7 @@ enum TimingLane {
                       "needs a GPU, which a hosted runner does not have")
     }
 
-    private static var onCI: Bool { ProcessInfo.processInfo.environment["CI"] != nil }
+    private static var onCI: Bool {
+        ProcessInfo.processInfo.environment["CI"] != nil
+    }
 }

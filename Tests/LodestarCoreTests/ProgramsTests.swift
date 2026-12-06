@@ -16,7 +16,7 @@ final class ProgramsTests: XCTestCase {
 
     func testAProgramThatIsNotThereIsAFailureNotAResult() {
         let result = Programs.runBlocking(Programs.quiet("/nonexistent/tool", []), timeout: .seconds(10))
-        guard case .failure(let error) = result else { return XCTFail("ran: \(result)") }
+        guard case let .failure(error) = result else { return XCTFail("ran: \(result)") }
         XCTAssertTrue(error is ProcessError, "\(error)")
     }
 

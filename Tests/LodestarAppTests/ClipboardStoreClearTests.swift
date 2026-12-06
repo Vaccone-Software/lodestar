@@ -1,8 +1,8 @@
+@testable import lodestar
+@testable import LodestarCore
 import StoicApple
 import StoicSealed
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class ClipboardStoreClearTests: XCTestCase {
     private var directory: URL!
@@ -21,8 +21,8 @@ final class ClipboardStoreClearTests: XCTestCase {
     }
 
     private func fill(_ store: ClipboardStore, count: Int = 40) {
-        for n in 0..<count {
-            let data = Data(repeating: UInt8(n), count: 20_000)
+        for n in 0 ..< count {
+            let data = Data(repeating: UInt8(n), count: 20000)
             store.record(id: ClipboardStore.identity(for: data), kind: .text,
                          items: [.init(plain: data, natives: [("public.html", data)])],
                          imageData: nil, preview: "clip \(n)", sourceBundleID: nil, sourceAppName: nil)
@@ -52,7 +52,7 @@ final class ClipboardStoreClearTests: XCTestCase {
         again.close()
     }
 
-    func testACopyAfterAClearOpensANewHistoryAndIsKept() throws {
+    func testACopyAfterAClearOpensANewHistoryAndIsKept() {
         let store = SealedFixture.clipboardStore(directory)
         fill(store, count: 3)
         store.clearAllAndWait()
@@ -82,7 +82,7 @@ final class ClipboardStoreClearTests: XCTestCase {
         let before = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         let locked = LockedCustody(copying: custody)
         let lockedVault = SealedFixture.vault(directory, custody: locked)
-        guard case .refused(let why) = ClipboardStore.clearOnDisk(root: directory, vault: lockedVault) else { return XCTFail() }
+        guard case let .refused(why) = ClipboardStore.clearOnDisk(root: directory, vault: lockedVault) else { return XCTFail() }
         XCTAssertTrue(why.contains("locked"), why)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), before)
 

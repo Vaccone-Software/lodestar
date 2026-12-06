@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import StoicSealed
 import XCTest
-@testable import LodestarCore
 
 final class ObservationQuitTests: XCTestCase {
     private var directory: URL!
@@ -11,7 +11,9 @@ final class ObservationQuitTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func store() -> ObservationStore {
         ObservationStore(file: directory.appendingPathComponent("observations.json"),

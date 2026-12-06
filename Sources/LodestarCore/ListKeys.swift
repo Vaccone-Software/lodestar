@@ -9,7 +9,7 @@ public enum ListKeys {
             return -1
         case #selector(NSResponder.deleteToEndOfParagraph(_:)):
             return -1
-        case Self.noop:
+        case noop:
             guard control, letter?.lowercased() == "j" else { return nil }
             return 1
         default:

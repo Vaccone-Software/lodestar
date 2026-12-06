@@ -8,7 +8,7 @@ enum Tone {
 }
 
 extension Ceramic {
-    // NSColor.cgColor resolves in the current appearance, not the view's; a colour with alpha applied is not dynamic.
+    /// NSColor.cgColor resolves in the current appearance, not the view's; a colour with alpha applied is not dynamic.
     static func resolved(_ color: @autoclosure () -> NSColor, in view: NSView? = nil) -> CGColor {
         var resolved = NSColor.clear.cgColor
         (view?.effectiveAppearance ?? NSApp.effectiveAppearance).performAsCurrentDrawingAppearance {
@@ -51,11 +51,17 @@ final class AppearanceRoot: NSView {
 final class PictureView: NSImageView {}
 
 final class ToneView: NSView {
-    var fill: (() -> NSColor)? { didSet { repaint() } }
-    var edge: (() -> NSColor)? { didSet { repaint() } }
+    var fill: (() -> NSColor)? {
+        didSet { repaint() }
+    }
+
+    var edge: (() -> NSColor)? {
+        didSet { repaint() }
+    }
 
     init(fill: @autoclosure @escaping () -> NSColor? = nil, edge: @autoclosure @escaping () -> NSColor? = nil,
-         edgeWidth: CGFloat = 0, radius: CGFloat = 0) {
+         edgeWidth: CGFloat = 0, radius: CGFloat = 0)
+    {
         self.fill = fill() == nil ? nil : { fill()! }
         self.edge = edge() == nil ? nil : { edge()! }
         super.init(frame: .zero)
@@ -65,10 +71,14 @@ final class ToneView: NSView {
         repaint()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    // Only the layer pass runs under the view's own appearance; painting from the change callback alone goes stale.
-    override var wantsUpdateLayer: Bool { true }
+    /// Only the layer pass runs under the view's own appearance; painting from the change callback alone goes stale.
+    override var wantsUpdateLayer: Bool {
+        true
+    }
 
     override func updateLayer() {
         paint()
@@ -145,13 +155,19 @@ enum Ceramic {
 }
 
 final class ShowingPanel: CeramicPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        false
+    }
+
+    override var canBecomeMain: Bool {
+        false
+    }
 }
 
 class CeramicPanel: NSPanel {
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask,
-                  backing: NSWindow.BackingStoreType, defer flag: Bool) {
+                  backing: NSWindow.BackingStoreType, defer flag: Bool)
+    {
         super.init(contentRect: contentRect, styleMask: style, backing: backing, defer: flag)
         MainActor.assumeIsolated { TestKeys.watch() }
     }
@@ -184,8 +200,8 @@ class CeramicPanel: NSPanel {
         MainActor.assumeIsolated { TestKeys.release(self) }
     }
 
-    // AppKit slides a titled window below the menu bar and keeps the height; these panels place themselves.
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    /// AppKit slides a titled window below the menu bar and keeps the height; these panels place themselves.
+    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
         frameRect
     }
 }
@@ -203,6 +219,7 @@ enum BarTheme {
     static func placeholder(_ text: String, role: Role) -> NSAttributedString {
         NSAttributedString(string: text, attributes: attributes(role, color: secondaryColor))
     }
+
     static let inputGlyph: CGFloat = 19
     static let glyph: CGFloat = Scale.meta
     static let glyphBand: CGFloat = 15
@@ -220,7 +237,9 @@ enum BarTheme {
     }
 
     static let washShare: CGFloat = 0.3
-    static var wash: NSColor { inkAt(washShare) }
+    static var wash: NSColor {
+        inkAt(washShare)
+    }
 
     static func inkAt(_ alpha: CGFloat) -> NSColor {
         NSColor(name: nil) { appearance in steps(for: appearance).ink.color.withAlphaComponent(alpha) }
@@ -232,11 +251,14 @@ enum BarTheme {
     }
 
     static func label(_ text: String, role: Role = .meta, tabular: Bool = false, color: NSColor = ink,
-                      truncates: Bool = false) -> NSTextField {
+                      truncates: Bool = false) -> NSTextField
+    {
         let field = NSTextField(labelWithString: text)
         field.setRole(role, tabular: tabular)
         field.textColor = color
-        if truncates { field.lineBreakMode = .byTruncatingTail }
+        if truncates {
+            field.lineBreakMode = .byTruncatingTail
+        }
         return field
     }
 
@@ -248,29 +270,62 @@ enum BarTheme {
         NSColor(name: nil) { appearance in steps(for: appearance).pane.color.withAlphaComponent(alpha) }
     }
 
-    static var ground: NSColor { palette.pane.color }
+    static var ground: NSColor {
+        palette.pane.color
+    }
 
-    static var sheet: NSColor { palette.key.color }
+    static var sheet: NSColor {
+        palette.key.color
+    }
 
-    static var keyFill: NSColor { palette.key.color }
-    static var markFill: NSColor { palette.key.color }
-    static var markLetter: NSColor { palette.ink.color }
-    static var keyLetter: NSColor { palette.ink.color }
-    static var well: NSColor { wellFill }
+    static var keyFill: NSColor {
+        palette.key.color
+    }
+
+    static var markFill: NSColor {
+        palette.key.color
+    }
+
+    static var markLetter: NSColor {
+        palette.ink.color
+    }
+
+    static var keyLetter: NSColor {
+        palette.ink.color
+    }
+
+    static var well: NSColor {
+        wellFill
+    }
+
     static var hairline: NSColor {
         NSColor(name: nil) { appearance in
             let look = steps(for: appearance)
             return look.ink.color.withAlphaComponent(look.hairlineAlpha)
         }
     }
-    private static var clayInForce: Palette.Steps { EyeComfortState.shared.steps(dark: false) }
-    static var knob: NSColor { lightest }
-    static var lightest: NSColor { (palette.isDark ? Palette.clay : palette).key.color }
-    static var darkest: NSColor { Palette.clay.slabSide.color }
+
+    private static var clayInForce: Palette.Steps {
+        EyeComfortState.shared.steps(dark: false)
+    }
+
+    static var knob: NSColor {
+        lightest
+    }
+
+    static var lightest: NSColor {
+        (palette.isDark ? Palette.clay : palette).key.color
+    }
+
+    static var darkest: NSColor {
+        Palette.clay.slabSide.color
+    }
 
     static var accentColor: () -> NSColor = { internationalOrange }
 
-    static var accent: NSColor { accentColor() }
+    static var accent: NSColor {
+        accentColor()
+    }
 
     static var onAccent: NSColor {
         NSColor(name: "LodestarOnAccent") { appearance in
@@ -283,7 +338,9 @@ enum BarTheme {
         }
     }
 
-    static var brandOrange: NSColor { (Tone.systemDark ? Palette.night : Palette.clay).orange.color }
+    static var brandOrange: NSColor {
+        (Tone.systemDark ? Palette.night : Palette.clay).orange.color
+    }
 
     static var internationalOrange: NSColor {
         NSColor(name: "LodestarOrange") { appearance in steps(for: appearance).orange.color }
@@ -303,7 +360,8 @@ enum BarTheme {
         guard let a = accent.usingColorSpace(.sRGB), let g = ground.usingColorSpace(.sRGB) else { return accent }
         let ratio = Readability.contrast(
             Readability.luminance(red: a.redComponent, green: a.greenComponent, blue: a.blueComponent),
-            Readability.luminance(red: g.redComponent, green: g.greenComponent, blue: g.blueComponent))
+            Readability.luminance(red: g.redComponent, green: g.greenComponent, blue: g.blueComponent),
+        )
         return ratio >= Readability.markFloor ? accent : ink
     }
 }
@@ -312,7 +370,9 @@ enum Movable {
     static func enable(_ panel: NSPanel) {
         panel.isMovable = true
         panel.isMovableByWindowBackground = true
-        if !(panel.contentView is ShadowHostView) { panel.ignoresMouseEvents = false }
+        if !(panel.contentView is ShadowHostView) {
+            panel.ignoresMouseEvents = false
+        }
         panel.acceptsMouseMovedEvents = true
     }
 
@@ -328,23 +388,29 @@ enum Movable {
     }
 }
 
-// A tracking area, not resetCursorRects: cursor rects need a key window, and these panels never become key.
+/// A tracking area, not resetCursorRects: cursor rects need a key window, and these panels never become key.
 class HandButton: NSButton {
     override var intrinsicContentSize: NSSize {
         var size = super.intrinsicContentSize
-        if size.height > 0 { size.height = max(size.height, BarTheme.minTarget) }
+        if size.height > 0 {
+            size.height = max(size.height, BarTheme.minTarget)
+        }
         return size
     }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
         addTrackingArea(NSTrackingArea(rect: bounds,
                                        options: [.cursorUpdate, .activeAlways],
                                        owner: self))
     }
 
-    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
 }
 
 enum Keycaps {
@@ -357,7 +423,8 @@ enum Keycaps {
         var quiet = false
 
         init(_ keys: [String], _ verb: String, double: Bool = false, action: (() -> Void)? = nil,
-             lit: Bool = false, quiet: Bool = false) {
+             lit: Bool = false, quiet: Bool = false)
+        {
             self.keys = keys
             self.double = double
             self.verb = verb
@@ -372,9 +439,9 @@ enum Keycaps {
 
         var fill: CGFloat {
             switch self {
-            case .resting: return 0.09
-            case .hovered: return 0.18
-            case .pressed: return 0.26
+            case .resting: 0.09
+            case .hovered: 0.18
+            case .pressed: 0.26
             }
         }
     }
@@ -383,11 +450,17 @@ enum Keycaps {
         private let content: NSView
         private let paint: (CapState) -> Void
         private let action: () -> Void
-        private var hovering = false { didSet { restyle() } }
-        private var pressing = false { didSet { restyle() } }
+        private var hovering = false {
+            didSet { restyle() }
+        }
+
+        private var pressing = false {
+            didSet { restyle() }
+        }
 
         init(content: NSView, paint: @escaping (CapState) -> Void,
-             action: @escaping () -> Void) {
+             action: @escaping () -> Void)
+        {
             self.content = content
             self.paint = paint
             self.action = action
@@ -407,12 +480,16 @@ enum Keycaps {
         convenience init(strokes: KeyStrokes, action: @escaping () -> Void) {
             let caps = strokes.caps
             self.init(content: strokes,
-                      paint: { state in for cap in caps { cap.fill(state) } },
+                      paint: { state in for cap in caps {
+                          cap.fill(state)
+                      } },
                       action: action)
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("not from a nib") }
+        required init?(coder _: NSCoder) {
+            fatalError("not from a nib")
+        }
 
         override var intrinsicContentSize: NSSize {
             NSSize(width: content.intrinsicContentSize.width, height: NSView.noIntrinsicMetric)
@@ -424,28 +501,39 @@ enum Keycaps {
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            for area in trackingAreas { removeTrackingArea(area) }
+            for area in trackingAreas {
+                removeTrackingArea(area)
+            }
             addTrackingArea(NSTrackingArea(
                 rect: bounds,
                 options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways],
-                owner: self))
+                owner: self,
+            ))
         }
 
-        override func mouseEntered(with event: NSEvent) { hovering = true }
+        override func mouseEntered(with _: NSEvent) {
+            hovering = true
+        }
 
-        override func mouseExited(with event: NSEvent) {
+        override func mouseExited(with _: NSEvent) {
             hovering = false
             pressing = false
         }
 
-        override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+        override func cursorUpdate(with _: NSEvent) {
+            NSCursor.pointingHand.set()
+        }
 
-        override func mouseDown(with event: NSEvent) { pressing = true }
+        override func mouseDown(with _: NSEvent) {
+            pressing = true
+        }
 
         override func mouseUp(with event: NSEvent) {
             let inside = bounds.contains(convert(event.locationInWindow, from: nil))
             pressing = false
-            if inside { action() }
+            if inside {
+                action()
+            }
         }
     }
 
@@ -458,9 +546,9 @@ enum Keycaps {
         let parts = FlashLine.parts(line)
         for part in parts {
             switch part {
-            case .words(let text):
+            case let .words(text):
                 row.addArrangedSubview(KeyWords(text))
-            case .keys(let keys):
+            case let .keys(keys):
                 row.addArrangedSubview(strokes(keys))
             }
         }
@@ -473,8 +561,10 @@ enum Keycaps {
         if written.count == 1 || written.contains("…") || written.first.map({ modifiers.contains($0) }) == true {
             return [written]
         }
-        let named: Set<String> = ["esc", "tab", "space", "lode", "fn", "return", "delete"]
-        if named.contains(written) { return [written] }
+        let named: Set = ["esc", "tab", "space", "lode", "fn", "return", "delete"]
+        if named.contains(written) {
+            return [written]
+        }
         return written.map(String.init)
     }
 
@@ -483,7 +573,8 @@ enum Keycaps {
     }
 
     static func strokes(_ legends: [String], double: Bool = false, lit: Bool = false,
-                        quiet: Bool = false) -> KeyStrokes {
+                        quiet: Bool = false) -> KeyStrokes
+    {
         KeyStrokes(legends, double: double, lit: lit, quiet: quiet)
     }
 
@@ -496,7 +587,9 @@ enum Keycaps {
         var previous: NSView?
 
         func add(_ view: NSView, spacingBefore: CGFloat? = nil) {
-            if let spacingBefore, let previous { row.setCustomSpacing(spacingBefore, after: previous) }
+            if let spacingBefore, let previous {
+                row.setCustomSpacing(spacingBefore, after: previous)
+            }
             row.addArrangedSubview(view)
             previous = view
         }
@@ -543,15 +636,32 @@ final class RoomField: WellView {
         ])
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 }
 
 final class RoomButton: NSButton, CeramicDepth {
-    var destructive = false { didSet { restyle() } }
-    var primary = false { didSet { restyle() } }
-    var answer = false { didSet { restyle() } }
-    private var hovering = false { didSet { restyle() } }
-    private var pressing = false { didSet { restyle() } }
+    var destructive = false {
+        didSet { restyle() }
+    }
+
+    var primary = false {
+        didSet { restyle() }
+    }
+
+    var answer = false {
+        didSet { restyle() }
+    }
+
+    private var hovering = false {
+        didSet { restyle() }
+    }
+
+    private var pressing = false {
+        didSet { restyle() }
+    }
+
     private let standing = Standing(rest: Ceramic.Side.control, drawsBody: true)
 
     override init(frame frameRect: NSRect) {
@@ -559,7 +669,9 @@ final class RoomButton: NSButton, CeramicDepth {
         isBordered = false
         wantsLayer = true
         layer?.masksToBounds = false
-        if let layer { standing.install(in: layer) }
+        if let layer {
+            standing.install(in: layer)
+        }
         restyle()
     }
 
@@ -577,21 +689,32 @@ final class RoomButton: NSButton, CeramicDepth {
         setAccessibilityLabel(name)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     private(set) var glyph: Glyph?
 
-    private var ink: NSColor { primary ? BarTheme.onAccent : (isEnabled ? BarTheme.ink : BarTheme.secondaryColor) }
+    private var ink: NSColor {
+        primary ? BarTheme.onAccent : (isEnabled ? BarTheme.ink : BarTheme.secondaryColor)
+    }
 
     override var title: String {
         didSet { restyle() }
     }
 
-    var depth: Ceramic.Depth { .standsUp(side: standing.side) }
-    var drawnSide: CGFloat { standing.visibleSide }
+    var depth: Ceramic.Depth {
+        .standsUp(side: standing.side)
+    }
+
+    var drawnSide: CGFloat {
+        standing.visibleSide
+    }
 
     override var intrinsicContentSize: NSSize {
-        if glyph != nil { return NSSize(width: BarTheme.minTarget, height: BarTheme.minTarget) }
+        if glyph != nil {
+            return NSSize(width: BarTheme.minTarget, height: BarTheme.minTarget)
+        }
         let text = attributedTitle.size()
         return answer
             ? NSSize(width: (text.width + BarTheme.wordPadding * 2).rounded(.up), height: BarTheme.fieldHeight)
@@ -606,9 +729,17 @@ final class RoomButton: NSButton, CeramicDepth {
                                        owner: self))
     }
 
-    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        hovering = true
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        hovering = false
+    }
 
     override func highlight(_ flag: Bool) {
         super.highlight(flag)
@@ -633,7 +764,8 @@ final class RoomButton: NSButton, CeramicDepth {
         if glyph == nil {
             super.attributedTitle = NSAttributedString(
                 string: super.title,
-                attributes: BarTheme.attributes(.control, color: ink, in: effectiveAppearance))
+                attributes: BarTheme.attributes(.control, color: ink, in: effectiveAppearance),
+            )
         }
         standing.pressed = pressing
         let state: Keycaps.CapState = pressing ? .pressed : (hovering ? .hovered : .resting)
@@ -652,7 +784,9 @@ final class ChoiceMenuItemView: NSView {
     private weak var popup: NSPopUpButton?
     private let hasIcon: Bool
     static let height = BarTheme.lineHeight
-    var highlighted: Bool? { didSet { sync() } }
+    var highlighted: Bool? {
+        didSet { sync() }
+    }
 
     static func width(forLabel widest: CGFloat, withIcon icon: Bool) -> CGFloat {
         (BarTheme.lineInset * 2 + Grid.part + BarTheme.dotColumnWidth + Grid.part
@@ -689,13 +823,21 @@ final class ChoiceMenuItemView: NSView {
         setAccessibilitySelected(current)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    var isChosen: Bool { step.chosen }
+    var isChosen: Bool {
+        step.chosen
+    }
 
-    var slab: SlabRow { step }
+    var slab: SlabRow {
+        step
+    }
 
-    var label: NSTextField { step.label }
+    var label: NSTextField {
+        step.label
+    }
 
     override func layout() {
         super.layout()
@@ -719,22 +861,24 @@ final class ChoiceMenuItemView: NSView {
         super.hitTest(point) == nil ? nil : self
     }
 
-    override func mouseDown(with event: NSEvent) {
+    override func mouseDown(with _: NSEvent) {
         choose(true)
         step.press(true)
     }
 
-    override func mouseUp(with event: NSEvent) {
+    override func mouseUp(with _: NSEvent) {
         step.press(false)
         guard let item = enclosingMenuItem, item.isEnabled, let menu = item.menu else { return }
         menu.cancelTracking()
         let index = menu.index(of: item)
         popup?.selectItem(at: index)
-        if let action = popup?.action { NSApp.sendAction(action, to: popup?.target, from: popup) }
+        if let action = popup?.action {
+            NSApp.sendAction(action, to: popup?.target, from: popup)
+        }
     }
 }
 
-// NSSwitch takes the system accent and cannot be re-tinted, so this switch is drawn by hand.
+/// NSSwitch takes the system accent and cannot be re-tinted, so this switch is drawn by hand.
 final class AccentSwitch: NSControl, CeramicDepth {
     private let track = CALayer()
     private let knob = CALayer()
@@ -745,6 +889,7 @@ final class AccentSwitch: NSControl, CeramicDepth {
     var state: NSControl.StateValue = .off {
         didSet { paint() }
     }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: NSRect(origin: frameRect.origin, size: Self.size))
         wantsLayer = true
@@ -761,15 +906,34 @@ final class AccentSwitch: NSControl, CeramicDepth {
         paint()
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
 
-    var depth: Ceramic.Depth { .standsUp(side: knobStanding.side) }
-    var drawnSide: CGFloat { knobStanding.visibleSide }
+    var depth: Ceramic.Depth {
+        .standsUp(side: knobStanding.side)
+    }
 
-    override var intrinsicContentSize: NSSize { Self.size }
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    var drawnSide: CGFloat {
+        knobStanding.visibleSide
+    }
+
+    override var intrinsicContentSize: NSSize {
+        Self.size
+    }
+
+    override var acceptsFirstResponder: Bool {
+        isEnabled
+    }
+
+    override var canBecomeKeyView: Bool {
+        isEnabled
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
 
     override func layout() {
         super.layout()
@@ -810,7 +974,9 @@ final class AccentSwitch: NSControl, CeramicDepth {
         setAccessibilityValue(on ? 1 : 0)
     }
 
-    override var isEnabled: Bool { didSet { paint() } }
+    override var isEnabled: Bool {
+        didSet { paint() }
+    }
 
     private func flip() {
         guard isEnabled else { return }
@@ -821,13 +987,21 @@ final class AccentSwitch: NSControl, CeramicDepth {
     func set(_ next: NSControl.StateValue, animated: Bool) {
         guard next != state else { return }
         state = next
-        if animated { paint(animated: true) }
+        if animated {
+            paint(animated: true)
+        }
     }
 
-    override func mouseDown(with event: NSEvent) { flip() }
+    override func mouseDown(with _: NSEvent) {
+        flip()
+    }
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == " " { flip() } else { super.keyDown(with: event) }
+        if event.charactersIgnoringModifiers == " " {
+            flip()
+        } else {
+            super.keyDown(with: event)
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -835,8 +1009,13 @@ final class AccentSwitch: NSControl, CeramicDepth {
         return true
     }
 
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill() }
-    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+    }
+
+    override var focusRingMaskBounds: NSRect {
+        bounds
+    }
 }
 
 enum FlashMark {
@@ -868,12 +1047,19 @@ extension NSTextField {
 }
 
 extension Readability.RGB {
-    var color: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+    var color: NSColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
+    }
 }
 
 final class FlatChip: NSView, CeramicDepth {
-    var depth: Ceramic.Depth { .flat }
-    var drawnSide: CGFloat { 0 }
+    var depth: Ceramic.Depth {
+        .flat
+    }
+
+    var drawnSide: CGFloat {
+        0
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -887,7 +1073,9 @@ final class FlatChip: NSView, CeramicDepth {
         tint()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -900,16 +1088,22 @@ final class FlatChip: NSView, CeramicDepth {
     }
 }
 
-// The system window shadow cannot follow a custom outline, so the panel casts its own in a margin.
+/// The system window shadow cannot follow a custom outline, so the panel casts its own in a margin.
 enum SoftShadow {
     static let margin = Grid.column + Grid.group
 
-    static func outset(_ visible: NSRect) -> NSRect { visible.insetBy(dx: -margin, dy: -margin) }
-    static func inset(_ window: NSRect) -> NSRect { window.insetBy(dx: margin, dy: margin) }
+    static func outset(_ visible: NSRect) -> NSRect {
+        visible.insetBy(dx: -margin, dy: -margin)
+    }
+
+    static func inset(_ window: NSRect) -> NSRect {
+        window.insetBy(dx: margin, dy: margin)
+    }
 
     @discardableResult
     static func host(_ content: NSView, in panel: NSPanel, cornerRadius: CGFloat,
-                     takesPointer: Bool = true) -> PointerGate {
+                     takesPointer: Bool = true) -> PointerGate
+    {
         panel.hasShadow = false
         let host = ShadowHostView(content: content, cornerRadius: cornerRadius)
         panel.contentView = host
@@ -934,11 +1128,17 @@ final class ObjectSurface: NSView, SlabSurface {
         didSet {
             guard chosen != oldValue else { return }
             flip.active = chosen
-            if !chosen { press(false) }
+            if !chosen {
+                press(false)
+            }
             paintShadow()
         }
     }
-    var isSlab: Bool { chosen }
+
+    var isSlab: Bool {
+        chosen
+    }
+
     private(set) var pressed = false
 
     init(radius: CGFloat) {
@@ -950,7 +1150,9 @@ final class ObjectSurface: NSView, SlabSurface {
         paintShadow()
     }
 
-    var pane: CeramicPane? { subviews.compactMap { $0 as? CeramicPane }.first }
+    var pane: CeramicPane? {
+        subviews.compactMap { $0 as? CeramicPane }.first
+    }
 
     func press(_ down: Bool) {
         guard down != pressed, let pane, pane.rest > 0 else { return }
@@ -974,10 +1176,14 @@ final class ObjectSurface: NSView, SlabSurface {
         super.viewDidMoveToSuperview()
         flip.settle()
         paintShadow()
-        if chosen { remeasureWords(padding: Grid.group) }
+        if chosen {
+            remeasureWords(padding: Grid.group)
+        }
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -994,7 +1200,9 @@ final class ObjectSurface: NSView, SlabSurface {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         paintShadow()
-        if chosen { remeasureWords(padding: Grid.group) }
+        if chosen {
+            remeasureWords(padding: Grid.group)
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -1023,22 +1231,32 @@ final class PointerGate {
         self.panel = panel
         panel.ignoresMouseEvents = true
         visibility = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
+            forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main,
         ) { [weak self] _ in self?.followVisibility() }
     }
 
     deinit {
         monitors.forEach(NSEvent.removeMonitor)
-        if let visibility { NotificationCenter.default.removeObserver(visibility) }
+        if let visibility {
+            NotificationCenter.default.removeObserver(visibility)
+        }
     }
 
     private func followVisibility() {
         guard let panel else { return }
-        if panel.isVisible { start() } else { stop() }
+        if panel.isVisible {
+            start()
+        } else {
+            stop()
+        }
     }
 
     var held = false {
-        didSet { if held != oldValue { update() } }
+        didSet {
+            if held != oldValue {
+                update()
+            }
+        }
     }
 
     func start() {
@@ -1047,17 +1265,23 @@ final class PointerGate {
             let watched: NSEvent.EventTypeMask = [moves, .leftMouseUp]
             if let global = NSEvent.addGlobalMonitorForEvents(matching: watched, handler: { [weak self] event in
                 self?.watched(event)
-            }) { monitors.append(global) }
+            }) {
+                monitors.append(global)
+            }
             if let local = NSEvent.addLocalMonitorForEvents(matching: watched, handler: { [weak self] event in
                 self?.watched(event)
                 return event
-            }) { monitors.append(local) }
+            }) {
+                monitors.append(local)
+            }
         }
         update()
     }
 
     private func watched(_ event: NSEvent) {
-        if event.type == .leftMouseUp { held = false }
+        if event.type == .leftMouseUp {
+            held = false
+        }
         update()
     }
 
@@ -1068,16 +1292,24 @@ final class PointerGate {
         panel?.ignoresMouseEvents = true
     }
 
-    var open: Bool { panel.map { !$0.ignoresMouseEvents } ?? false }
+    var open: Bool {
+        panel.map { !$0.ignoresMouseEvents } ?? false
+    }
 
     var enabled = true {
-        didSet { if enabled != oldValue { update() } }
+        didSet {
+            if enabled != oldValue {
+                update()
+            }
+        }
     }
 
     func update(pointer: NSPoint = NSEvent.mouseLocation) {
         guard let panel else { return }
         let over = held || (enabled && panel.isVisible && SoftShadow.inset(panel.frame).contains(pointer))
-        if panel.ignoresMouseEvents == over { panel.ignoresMouseEvents = !over }
+        if panel.ignoresMouseEvents == over {
+            panel.ignoresMouseEvents = !over
+        }
     }
 }
 
@@ -1089,7 +1321,7 @@ final class ShadowHostView: NSView {
 
     init(content: NSView, cornerRadius: CGFloat) {
         self.content = content
-        self.radius = cornerRadius
+        radius = cornerRadius
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
@@ -1101,9 +1333,11 @@ final class ShadowHostView: NSView {
         casting.paint(in: self)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    // A frame change on a view without constraints does not always trigger layout.
+    /// A frame change on a view without constraints does not always trigger layout.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         place()
@@ -1117,7 +1351,9 @@ final class ShadowHostView: NSView {
     private func place() {
         let surface = bounds.insetBy(dx: SoftShadow.margin, dy: SoftShadow.margin)
         guard !surface.isNull, surface.width > 0, surface.height > 0 else { return }
-        if content.frame != surface { content.frame = surface }
+        if content.frame != surface {
+            content.frame = surface
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         casting.cast(outline: surface, radius: radius)
@@ -1144,7 +1380,7 @@ final class ShadowHostView: NSView {
 extension BarTheme {
     enum Outline {
         static let width: CGFloat = 1.5
-        // The corner radius macOS draws on a standard window.
+        /// The corner radius macOS draws on a standard window.
         static let corner: CGFloat = 14
     }
 }

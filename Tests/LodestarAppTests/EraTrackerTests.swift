@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EraTrackerTests: XCTestCase {
     private var file: URL!
@@ -9,7 +9,9 @@ final class EraTrackerTests: XCTestCase {
         file = FileManager.default.temporaryDirectory.appendingPathComponent("era-\(UUID().uuidString).json")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: file) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: file)
+    }
 
     private func info(_ intervals: [String: ReportInterval]?, version: String = "0.46.0") -> EraInfo {
         EraInfo(appVersion: version, keySchema: 3, pointerSchema: 2, keyboards: Array((intervals ?? [:]).keys),
@@ -53,7 +55,7 @@ final class EraTrackerTests: XCTestCase {
         _ = tracker.check(info(nil))
         let ring = SealedFixture.vault(file.deletingLastPathComponent()).ring(.health)
         let bytes = try XCTUnwrap(SealedValueFile(url: file, ring: ring).read().bytes)
-        var stored = try JSONSerialization.jsonObject(with: Data(bytes)) as! [String: Any]
+        var stored = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any])
         stored.removeValue(forKey: "intervals")
         try JSONSerialization.data(withJSONObject: stored).write(to: file)
         XCTAssertEqual(tracker.check(info(["builtin": .microseconds(8000)]))?.era?.reason, "keyboard")

@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import StoicJSON
 import StoicSchema
 import XCTest
-@testable import LodestarCore
 
 final class ConfigFileTests: XCTestCase {
     private var directory: URL!
@@ -15,10 +15,18 @@ final class ConfigFileTests: XCTestCase {
         file = directory.appendingPathComponent("lodestar.json")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
-    private func write(_ text: String) throws { try text.write(to: file, atomically: true, encoding: .utf8) }
-    private var onDisk: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+    private func write(_ text: String) throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private var onDisk: String {
+        (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }
+
     private func written(_ body: String = "") -> String {
         "{\n  \"$schema\": \"lodestar-schema.json\",\n  \"version\": \"\(Lodestar.version)\"" + (body.isEmpty ? "\n" : ",\n" + body) + "}\n"
     }
@@ -27,7 +35,9 @@ final class ConfigFileTests: XCTestCase {
         var tree: [String: ConfigValue] = [:]
         for probe in ConfigCoverageTests.probes {
             var node = probe.value
-            for key in probe.path.dropFirst().reversed() { node = .table([key: node]) }
+            for key in probe.path.dropFirst().reversed() {
+                node = .table([key: node])
+            }
             tree = Json.merged(defaults: Json.merged(defaults: tree, overlay: probe.context),
                                overlay: [probe.path[0]: node])
         }
@@ -139,7 +149,7 @@ final class ConfigFileTests: XCTestCase {
         try write(#"{"scroll": {"speed": 2200}}"#)
         let before = onDisk
         XCTAssertThrowsError(try Config.edit(in: file) { Json.setting($0, path: ["lode", "trigger"], to: .string("nonsense"))! }) {
-            guard case Config.EditError.invalid(let detail) = $0 else { return XCTFail("\($0)") }
+            guard case let Config.EditError.invalid(detail) = $0 else { return XCTFail("\($0)") }
             XCTAssertTrue(detail.hasPrefix("lode.trigger: "), detail)
         }
         XCTAssertThrowsError(try Config.edit(in: file) { Json.setting($0, path: ["lode", "tap"], to: .int(3))! })
@@ -147,7 +157,7 @@ final class ConfigFileTests: XCTestCase {
     }
 
     func testAnOutOfRangeEditIsClamped() throws {
-        try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .int(99_999))! }
+        try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .int(99999))! }
         XCTAssertEqual(try Json.parse(onDisk).value(at: ["scroll", "speed"]), .int(4000))
     }
 
@@ -168,6 +178,7 @@ final class ConfigFileTests: XCTestCase {
         XCTAssertTrue(problems[1].hasPrefix("coach.stnad: "), "\(problems)")
         XCTAssertTrue(problems[2].hasPrefix("app.channel: "), "\(problems)")
     }
+
     func testABadEntryCostsThatEntryAlone() throws {
         let tree = try Json.parse(#"{"clipboard": {"exclude-apps": {"com.a": true, "com.b": "yes", "com.c": true}}}"#)
         var problems: [String] = []

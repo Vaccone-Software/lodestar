@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class RetentionTests: XCTestCase {
     private var directory: URL!

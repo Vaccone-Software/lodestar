@@ -12,6 +12,7 @@ public final class AppObserver: @unchecked Sendable {
         get { lock.withLock { _observer } }
         set { lock.withLock { _observer = newValue } }
     }
+
     private let handler: Handler
 
     public init?(pid: pid_t, handler: @escaping Handler) {

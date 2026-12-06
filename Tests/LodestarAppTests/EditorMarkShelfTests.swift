@@ -1,11 +1,14 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorMarkShelfTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+    private func at(_ seconds: TimeInterval) -> Date {
+        start.addingTimeInterval(seconds)
+    }
+
     private let text = "We need to recieve them."
     private let typo = EditorIssue(range: NSRange(location: 11, length: 7), original: "recieve",
                                    replacement: "receive", kind: .spelling)
@@ -18,7 +21,8 @@ final class EditorMarkShelfTests: XCTestCase {
     }
 
     private func field(_ words: String? = nil, pid: pid_t = 100, bundle: String? = "com.example.app",
-                       element: AXUIElement? = nil) -> EditorField {
+                       element: AXUIElement? = nil) -> EditorField
+    {
         let words = words ?? text
         return EditorField(element: element ?? AXUIElementCreateApplication(pid), pid: pid, appName: "Example",
                            bundleID: bundle, text: words, caret: words.utf16.count, frame: nil, windowFrame: nil)
@@ -55,7 +59,8 @@ final class EditorMarkShelfTests: XCTestCase {
         let elsewhere = AXUIElementCreateSystemWide()
         for read in [field(pid: 200, element: elsewhere),
                      field(bundle: "com.example.other", element: elsewhere),
-                     field("Lunch is at noon, and nobody has a typo to mention.", element: elsewhere)] {
+                     field("Lunch is at noon, and nobody has a typo to mention.", element: elsewhere)]
+        {
             let back = shelf.resume(for: read, at: at(60))
             XCTAssertNil(back.parked)
             XCTAssertTrue(back.ended.isEmpty)
@@ -104,7 +109,7 @@ final class EditorMarkShelfTests: XCTestCase {
     func testTheShelfHoldsAtMostItsCapacityAndTheOldestGoFirst() {
         var shelf = EditorMarkShelf()
         var ended: [EditorMarkShelf.Ended] = []
-        for pid in 0..<100 {
+        for pid in 0 ..< 100 {
             ended += shelf.park(ledger(stood: 2), of: field(pid: pid_t(1000 + pid)), issues: [typo],
                                 hiddenAt: at(2), at: at(2 + Double(pid)))
             XCTAssertLessThanOrEqual(shelf.count, EditorMarkShelf.capacity)
@@ -112,7 +117,7 @@ final class EditorMarkShelfTests: XCTestCase {
         XCTAssertEqual(shelf.count, EditorMarkShelf.capacity)
         XCTAssertEqual(ended.count, 100 - EditorMarkShelf.capacity, "each one over was ended, none dropped")
         XCTAssertEqual(stood(ended), Array(repeating: 2, count: 100 - EditorMarkShelf.capacity))
-        XCTAssertEqual(shelf.parked.map(\.field.pid), (92..<100).map { pid_t(1000 + $0) }, "the newest are kept")
+        XCTAssertEqual(shelf.parked.map(\.field.pid), (92 ..< 100).map { pid_t(1000 + $0) }, "the newest are kept")
     }
 
     func testSwitchingTheEditorOffEndsEverythingOnTheShelf() {

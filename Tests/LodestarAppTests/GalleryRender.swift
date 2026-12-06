@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 struct GalleryLook: Equatable {
     let name: String
@@ -24,21 +24,24 @@ struct GalleryLook: Equatable {
         settleMain()
     }
 
-    // Only an event loop takes queued .appKitDefined events (a run-loop run does not); left, they stall the next XCTest wait.
+    /// Only an event loop takes queued .appKitDefined events (a run-loop run does not); left, they stall the next XCTest wait.
     static func settleMain(limit: TimeInterval = 30) {
         let deadline = Date().addingTimeInterval(limit)
         var quiet = 0
         while quiet < 3, Date() < deadline {
             var events = 0
             while Date() < deadline,
-                  let event = NSApplication.shared.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+                  let event = NSApplication.shared.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true)
+            {
                 NSApplication.shared.sendEvent(event)
                 events += 1
             }
             var answered = false
             let asked = Date()
             DispatchQueue.main.async { answered = true }
-            while !answered, Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+            while !answered, Date() < deadline {
+                RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            }
             quiet = events == 0 && Date().timeIntervalSince(asked) < 0.02 ? quiet + 1 : 0
         }
     }
@@ -54,7 +57,9 @@ enum GalleryRender {
     struct Keyed {
         let window: NSWindow
 
-        func release() { MainActor.assumeIsolated { TestKeys.release(window) } }
+        func release() {
+            MainActor.assumeIsolated { TestKeys.release(window) }
+        }
     }
 
     static let away = NSPoint(x: -30000, y: -30000)
@@ -65,6 +70,7 @@ enum GalleryRender {
         MainActor.assumeIsolated { TestKeys.give(window) }
         return Keyed(window: window)
     }
+
     static let desktop = NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)
 
     static func bitmap(of view: NSView, scale: CGFloat = GalleryRender.scale, keys: Bool = true) -> NSBitmapImageRep {
@@ -89,7 +95,8 @@ enum GalleryRender {
     }
 
     static func bitmap(of view: NSView, region: NSRect, scale: CGFloat = GalleryRender.scale,
-                       keys: Bool = true) -> NSBitmapImageRep {
+                       keys: Bool = true) -> NSBitmapImageRep
+    {
         let keyed = keys ? holdingKeys(view) : nil
         defer { keyed?.release() }
         prepare(view)
@@ -102,9 +109,10 @@ enum GalleryRender {
         return rep
     }
 
-    // cacheDisplay draws a view whose children each stand on their own glass with only its last child, so draw each singly.
+    /// cacheDisplay draws a view whose children each stand on their own glass with only its last child, so draw each singly.
     static func bitmapBySiblings(of view: NSView, scale: CGFloat = GalleryRender.scale,
-                                 room: CGFloat = 40) -> NSBitmapImageRep {
+                                 room: CGFloat = 40) -> NSBitmapImageRep
+    {
         let keyed = holdingKeys(view)
         defer { keyed?.release() }
         Ceramic.frontEdges(in: view)
@@ -156,8 +164,8 @@ enum GalleryRender {
         guard let data = rep.bitmapData else { return rep }
         let scale = CGFloat(rep.pixelsWide) / rep.size.width
         var minX = rep.pixelsWide, minY = rep.pixelsHigh, maxX = -1, maxY = -1
-        for y in 0..<rep.pixelsHigh {
-            for x in 0..<rep.pixelsWide where data[y * rep.bytesPerRow + x * 4 + 3] > 6 {
+        for y in 0 ..< rep.pixelsHigh {
+            for x in 0 ..< rep.pixelsWide where data[y * rep.bytesPerRow + x * 4 + 3] > 6 {
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
             }
         }
@@ -171,7 +179,7 @@ enum GalleryRender {
                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         out.size = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
         guard let target = out.bitmapData else { return rep }
-        for row in 0..<height {
+        for row in 0 ..< height {
             memcpy(target + row * out.bytesPerRow, data + (y0 + row) * rep.bytesPerRow + x0 * 4, width * 4)
         }
         return out

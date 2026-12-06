@@ -1,9 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClickArrivalTests: XCTestCase {
     private func decide(home: CGDirectDisplayID?, active: CGDirectDisplayID = 1,
-                        members: Int) -> ClickArrival {
+                        members: Int) -> ClickArrival
+    {
         ClickArrivalRule.decide(browserHome: home, activeDisplay: active,
                                 membersOnActiveDisplay: members)
     }
@@ -38,7 +39,7 @@ final class ClickArrivalTests: XCTestCase {
     }
 
     func testNoArrangementIsEverFlattenedByALink() {
-        for members in 2...6 {
+        for members in 2 ... 6 {
             XCTAssertNotEqual(decide(home: nil, members: members), .place)
             XCTAssertEqual(decide(home: 1, active: 1, members: members), .nothing)
         }

@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreAudio
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class BridgeMicTests: XCTestCase {
     private static let builtIn: AudioDeviceID = 1
@@ -9,7 +9,8 @@ final class BridgeMicTests: XCTestCase {
     private static let usb: AudioDeviceID = 4
 
     private func plan(disabled: Bool = false, builtIn: AudioDeviceID? = builtIn, lidClosed: Bool? = false,
-                      target: AudioDeviceID? = headset) -> (bridge: AudioDeviceID, target: AudioDeviceID)? {
+                      target: AudioDeviceID? = headset) -> (bridge: AudioDeviceID, target: AudioDeviceID)?
+    {
         BridgeMic.plan(disabled: disabled, builtIn: { builtIn }, lidClosed: { lidClosed },
                        target: { target }, isBluetooth: { $0 == Self.headset })
     }
@@ -45,13 +46,20 @@ final class BridgeMicTests: XCTestCase {
         private var _log: [String] = []
         private var opens = 0
         var refuses = false
-        var log: [String] { lock.withLock { _log } }
-        private func note(_ line: String) { lock.withLock { _log.append(line) } }
+        var log: [String] {
+            lock.withLock { _log }
+        }
+
+        private func note(_ line: String) {
+            lock.withLock { _log.append(line) }
+        }
 
         lazy var opener: BridgeMic.Opener = { [unowned self] device, _, _ in
-            if self.refuses { self.note("refused \(device)"); return nil }
-            let n = self.lock.withLock { () -> Int in self.opens += 1; return self.opens }
-            self.note("open \(n)")
+            if refuses {
+                note("refused \(device)"); return nil
+            }
+            let n = lock.withLock { () -> Int in self.opens += 1; return self.opens }
+            note("open \(n)")
             return BridgeMic.Opened(pause: { self.note("pause \(n)") }, resume: { self.note("resume \(n)") },
                                     stop: { self.note("stop \(n)") })
         }
@@ -134,10 +142,12 @@ final class BridgeMicTests: XCTestCase {
         let start = Date()
         keeper.started(running: true, at: start)
         var headsetSignalled = false
-        for _ in 0..<70 {
+        for _ in 0 ..< 70 {
             gate.fromBridge(AudioKeeperTests.buffer(live: true))
             let zeros = AudioKeeperTests.buffer(live: false)
-            if AudioInput.hasSignal(zeros) { headsetSignalled = true }
+            if AudioInput.hasSignal(zeros) {
+                headsetSignalled = true
+            }
             gate.fromHeadset(zeros)
         }
         XCTAssertEqual(reachedRecognizer, 70, "the bridge's words were heard")

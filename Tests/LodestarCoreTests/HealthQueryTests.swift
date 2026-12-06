@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class HealthQueryTests: XCTestCase {
     private var directory: URL!
@@ -26,7 +26,7 @@ final class HealthQueryTests: XCTestCase {
     private let monday = Date(timeIntervalSince1970: 1_789_387_200)
 
     private func at(_ days: Double, _ hours: Double = 0) -> Date {
-        monday.addingTimeInterval(days * 86_400 + hours * 3600)
+        monday.addingTimeInterval(days * 86400 + hours * 3600)
     }
 
     private func pulse(_ t: Date, hold: Double? = nil, stamped: Bool = false, bout: Int = 0) -> ObservationEvent {
@@ -49,7 +49,8 @@ final class HealthQueryTests: XCTestCase {
     }
 
     private func era(_ t: Date, _ version: String, exact: Bool? = nil,
-                     intervals: [String: ReportInterval]? = nil) -> ObservationEvent {
+                     intervals: [String: ReportInterval]? = nil) -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: .era)
         event.era = EraInfo(appVersion: version, keySchema: 2, pointerSchema: 2, reportIntervals: intervals,
                             exactKeyboards: exact)
@@ -116,7 +117,7 @@ final class HealthQueryTests: XCTestCase {
 
     func testBuildsTakingTurnsDoNotCutAPeriodTheySayHowMuchWasRecorded() throws {
         var events = [era(at(-1), "0.53.0"), era(at(0, 6), "0.52.0"), era(at(0, 12), "0.53.0")]
-        events += (0..<7).map { pulse(at(Double($0), 1), hold: 0.09, stamped: true) }
+        events += (0 ..< 7).map { pulse(at(Double($0), 1), hold: 0.09, stamped: true) }
         var voice = ObservationEvent(t: at(1), kind: .voice)
         voice.voice = VoiceStats(seconds: 5, speechSeconds: 4, voicedSeconds: 3, pauses: Moments(), f0: nil,
                                  f0SpreadSemitones: nil, intensity: nil, jitter: 0.01, shimmer: nil, cyclePairs: 0,
@@ -149,7 +150,7 @@ final class HealthQueryTests: XCTestCase {
     }
 
     func testTheSinceAndUntilDaysBoundEveryGrain() {
-        let events = (0..<5).map { pulse(at(Double($0)), hold: 0.09, stamped: true) }
+        let events = (0 ..< 5).map { pulse(at(Double($0)), hold: 0.09, stamped: true) }
         let timeline = HealthMeasurement.Timeline(events: events)
         let days = HealthQuery.Days(since: "2026-09-15", until: "2026-09-16")
         XCTAssertEqual(HealthQuery.periods(.day, events: events, timeline: timeline, days: days, calendar: calendar)
@@ -172,10 +173,10 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertEqual(bouts.map(\.pulses), [2, 3])
         XCTAssertEqual(bouts.map(\.joined), [true, false], "the record began inside the first")
         XCTAssertEqual(bouts[1].minutes, 2 * 15 + 10)
-        XCTAssertEqual(Vigilance.report(events: events, days: 10_000, now: at(1))?.bouts, 2)
+        XCTAssertEqual(Vigilance.report(events: events, days: 10000, now: at(1))?.bouts, 2)
     }
 
-    func testTheRecordIsReadAcrossItsMonthsAndAKeyThatWillNotOpenIsSaid() throws {
+    func testTheRecordIsReadAcrossItsMonthsAndAKeyThatWillNotOpenIsSaid() {
         let custody = InMemoryKeyCustody()
         let vault = SealedFixture.vault(directory, custody: custody)
         let log = SealedFixture.eventLog(directory.appendingPathComponent("health-events.jsonl"), ring: .health)
@@ -232,7 +233,7 @@ final class HealthQueryTests: XCTestCase {
         XCTAssertTrue(text.contains(#""keyboard":null"#), text)
     }
 
-    func testClicksInTwoAppsAtTheSameInstantAreBothRead() throws {
+    func testClicksInTwoAppsAtTheSameInstantAreBothRead() {
         let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
         let log = SealedFixture.eventLog(directory.appendingPathComponent("health-events.jsonl"), ring: .health)
         for app in ["brave", "slack"] {
@@ -260,7 +261,7 @@ final class HealthQueryTests: XCTestCase {
 
     func testADayEndsAtFourOnTheWallClockAcrossTheChangeOfTime() throws {
         var york = Calendar(identifier: .gregorian)
-        york.timeZone = TimeZone(identifier: "America/New_York")!
+        york.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
         let late = try XCTUnwrap(york.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 3, minute: 30)))
         let events = [pulse(late.addingTimeInterval(-3 * 3600), hold: 0.09, stamped: true),
                       pulse(late, hold: 0.09, stamped: true),

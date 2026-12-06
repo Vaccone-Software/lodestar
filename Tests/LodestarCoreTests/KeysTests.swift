@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeysTests: XCTestCase {
     override func tearDown() {
@@ -9,7 +9,9 @@ final class KeysTests: XCTestCase {
 
     func testDefaultTableHasNoDuplicateNames() {
         var byName: [String: [Int64]] = [:]
-        for (code, name) in Keys.names { byName[name, default: []].append(code) }
+        for (code, name) in Keys.names {
+            byName[name, default: []].append(code)
+        }
         XCTAssertEqual(byName.filter { $0.value.count > 1 }, [:])
     }
 
@@ -21,7 +23,7 @@ final class KeysTests: XCTestCase {
     }
 
     func testCollidingOverridesResolveDeterministically() {
-        for _ in 0..<20 {
+        for _ in 0 ..< 20 {
             Keys.apply(overrides: [50: "v", 42: "v"])
             XCTAssertEqual(Keys.codes["v"], 42, "lowest keycode breaks the tie, every time")
         }

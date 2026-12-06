@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftOptionTypingTests: XCTestCase {
     private static let us = "com.apple.keylayout.US"
@@ -123,7 +123,9 @@ final class DraftOptionTypingTests: XCTestCase {
 
     func testOptionArrowsAndOptionDeleteStillMoveAndDeleteByWord() throws {
         let stage = try standardStage()
-        for c in "one two" { stage.press(c == " " ? "space" : String(c)) }
+        for c in "one two" {
+            stage.press(c == " " ? "space" : String(c))
+        }
         stage.press("delete", option: true)
         XCTAssertEqual(stage.draft.buffer.text, "one ")
         stage.press("left", option: true)

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class HistogramTests: XCTestCase {
     func testFourBinsPerDoubling() {
@@ -24,8 +24,12 @@ final class HistogramTests: XCTestCase {
 
     func testQuantilesReadToTheBin() throws {
         var hist = Histogram()
-        for _ in 0..<90 { hist.add(0.09) }
-        for _ in 0..<10 { hist.add(4.0) }
+        for _ in 0 ..< 90 {
+            hist.add(0.09)
+        }
+        for _ in 0 ..< 10 {
+            hist.add(4.0)
+        }
         XCTAssertEqual(hist.total, 100)
         let median = try XCTUnwrap(hist.median)
         XCTAssertEqual(median, 0.09, accuracy: 0.02, "the mass, not the tail")
@@ -35,8 +39,12 @@ final class HistogramTests: XCTestCase {
 
     func testTailMass() throws {
         var hist = Histogram()
-        for _ in 0..<75 { hist.add(0.1) }
-        for _ in 0..<25 { hist.add(3.0) }
+        for _ in 0 ..< 75 {
+            hist.add(0.1)
+        }
+        for _ in 0 ..< 25 {
+            hist.add(3.0)
+        }
         let mass = try XCTUnwrap(hist.mass(atOrAbove: 2.0))
         XCTAssertEqual(mass, 0.25, accuracy: 0.001)
         XCTAssertEqual(hist.mass(atOrAbove: 0.001), 1.0)

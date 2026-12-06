@@ -19,21 +19,24 @@ enum ParakeetSeams {
         var start: Int
         var end: Int
         var isLast: Bool
-        var context: Int { start - contextStart }
+        var context: Int {
+            start - contextStart
+        }
     }
 
     // Three: the Neural Engine takes one prediction at a time, so more windows only hold cooperative-pool threads.
     static let hearingLimit = 3
 
     static func hear(_ windows: [Window], limit: Int = hearingLimit,
-                     decode: @escaping @Sendable (Window) throws -> [ParakeetToken]) async throws -> [[ParakeetToken]] {
+                     decode: @escaping @Sendable (Window) throws -> [ParakeetToken]) async throws -> [[ParakeetToken]]
+    {
         do throws(PolicyError<any Error>) {
-            return try await mapConcurrent(windows, limit: limit, label: "parakeet.windows") { (window: Window) async throws(any Error) -> [ParakeetToken] in
+            return try await mapConcurrent(windows, limit: limit, label: "parakeet.windows") { (window: Window) async throws -> [ParakeetToken] in
                 try decode(window)
             }
         } catch {
             switch error {
-            case .failed(let failure): throw failure
+            case let .failed(failure): throw failure
             case .rejected: throw CancellationError()
             }
         }
@@ -46,10 +49,14 @@ enum ParakeetSeams {
             let candidateEnd = start + chunkSamples
             let isLast = candidateEnd >= total
             let end = isLast ? total : candidateEnd
-            if end <= start { break }
+            if end <= start {
+                break
+            }
             let context = windows.isEmpty ? 0 : contextSamples
             windows.append(Window(contextStart: start - context, start: start, end: end, isLast: isLast))
-            if isLast { break }
+            if isLast {
+                break
+            }
             start += strideSamples
         }
         return windows
@@ -63,11 +70,15 @@ enum ParakeetSeams {
 
     static func caseVariants(_ vocabulary: ParakeetVocabulary) -> [Int: Int] {
         var groups: [String: [Int]] = [:]
-        for (id, piece) in vocabulary.pieces { groups[piece.lowercased(), default: []].append(id) }
+        for (id, piece) in vocabulary.pieces {
+            groups[piece.lowercased(), default: []].append(id)
+        }
         var canonical: [Int: Int] = [:]
         for (folded, ids) in groups where ids.count > 1 {
             let keep = ids.first { vocabulary[$0] == folded } ?? ids.min()!
-            for id in ids { canonical[id] = keep }
+            for id in ids {
+                canonical[id] = keep
+            }
         }
         return canonical
     }
@@ -79,14 +90,23 @@ enum ParakeetSeams {
     }
 
     static func merge(_ left: [ParakeetToken], _ right: [ParakeetToken],
-                      spliceSafe: Set<Int>, caseVariants: [Int: Int]) -> [ParakeetToken] {
-        if left.isEmpty { return right }
-        if right.isEmpty { return left }
+                      spliceSafe: Set<Int>, caseVariants: [Int: Int]) -> [ParakeetToken]
+    {
+        if left.isEmpty {
+            return right
+        }
+        if right.isEmpty {
+            return left
+        }
         let frame = ParakeetTiming.secondsPerFrame
-        func start(_ t: ParakeetToken) -> Double { Double(t.frame) * frame }
+        func start(_ t: ParakeetToken) -> Double {
+            Double(t.frame) * frame
+        }
         let leftEnd = start(left.last!) + frame
         let rightStart = start(right.first!)
-        if leftEnd <= rightStart { return left + right }
+        if leftEnd <= rightStart {
+            return left + right
+        }
 
         let overlapLeft: [Indexed] = left.enumerated().compactMap { i, t in
             start(t) + frame > rightStart - overlapSeconds ? Indexed(index: i, token: t, start: start(t)) : nil
@@ -117,8 +137,8 @@ enum ParakeetSeams {
 
     static func contiguousMatches<T>(_ left: [T], _ right: [T], _ matches: (T, T) -> Bool) -> [(Int, Int)] {
         var best: [(Int, Int)] = []
-        for i in 0..<left.count {
-            for j in 0..<right.count where matches(left[i], right[j]) {
+        for i in 0 ..< left.count {
+            for j in 0 ..< right.count where matches(left[i], right[j]) {
                 var run: [(Int, Int)] = []
                 var k = i, l = j
                 while k < left.count, l < right.count, matches(left[k], right[l]) {
@@ -126,7 +146,9 @@ enum ParakeetSeams {
                     k += 1
                     l += 1
                 }
-                if run.count > best.count { best = run }
+                if run.count > best.count {
+                    best = run
+                }
             }
         }
         return best
@@ -136,8 +158,8 @@ enum ParakeetSeams {
         let n = left.count, m = right.count
         guard n > 0, m > 0 else { return [] }
         var dp = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
-        for i in 1...n {
-            for j in 1...m {
+        for i in 1 ... n {
+            for j in 1 ... m {
                 dp[i][j] = matches(left[i - 1], right[j - 1]) ? dp[i - 1][j - 1] + 1 : max(dp[i - 1][j], dp[i][j - 1])
             }
         }
@@ -159,25 +181,29 @@ enum ParakeetSeams {
 
     private static func mergeUsing(_ pairs: [(Int, Int)], _ overlapLeft: [Indexed], _ overlapRight: [Indexed],
                                    _ left: [ParakeetToken], _ right: [ParakeetToken],
-                                   spliceSafe: Set<Int>) -> [ParakeetToken] {
+                                   spliceSafe: Set<Int>) -> [ParakeetToken]
+    {
         let leftIndices = pairs.map { overlapLeft[$0.0].index }
         let rightIndices = pairs.map { overlapRight[$0.1].index }
         var result: [ParakeetToken] = []
-        if let first = leftIndices.first, first > 0 { result.append(contentsOf: left[..<first]) }
-        for k in 0..<pairs.count {
+        if let first = leftIndices.first, first > 0 {
+            result.append(contentsOf: left[..<first])
+        }
+        for k in 0 ..< pairs.count {
             let l = leftIndices[k], r = rightIndices[k]
             result.append(left[l])
             guard k < pairs.count - 1 else { continue }
             let nextL = leftIndices[k + 1], nextR = rightIndices[k + 1]
-            let gapLeft = nextL > l + 1 ? Array(left[(l + 1)..<nextL]) : []
-            let gapRight = nextR > r + 1 ? Array(right[(r + 1)..<nextR]) : []
+            let gapLeft = nextL > l + 1 ? Array(left[(l + 1) ..< nextL]) : []
+            let gapRight = nextR > r + 1 ? Array(right[(r + 1) ..< nextR]) : []
             result.append(contentsOf: gapRight.count > gapLeft.count ? gapRight : gapLeft)
         }
         if let lastRight = rightIndices.last, lastRight + 1 < right.count {
             let tail = right[(lastRight + 1)...]
             if let first = tail.first, !spliceSafe.contains(first.id) {
-                if let wordStart = (0...lastRight).reversed().first(where: { spliceSafe.contains(right[$0].id) }),
-                   let cut = result.lastIndex(where: { spliceSafe.contains($0.id) }) {
+                if let wordStart = (0 ... lastRight).reversed().first(where: { spliceSafe.contains(right[$0].id) }),
+                   let cut = result.lastIndex(where: { spliceSafe.contains($0.id) })
+                {
                     result.removeLast(result.count - cut)
                     result.append(contentsOf: right[wordStart...])
                 } else {
@@ -202,17 +228,24 @@ enum ParakeetSeams {
     }
 
     private static func mergeByMidpoint(_ left: [ParakeetToken], _ right: [ParakeetToken], leftEnd: Double,
-                                        rightStart: Double, spliceSafe: Set<Int>) -> [ParakeetToken] {
+                                        rightStart: Double, spliceSafe: Set<Int>) -> [ParakeetToken]
+    {
         let cutoff = (leftEnd + rightStart) / 2
         let frame = ParakeetTiming.secondsPerFrame
         var leftCut = left.firstIndex { Double($0.frame) * frame >= cutoff } ?? left.count
         var rightCut = right.firstIndex { Double($0.frame) * frame >= cutoff } ?? right.count
         if leftCut > 0 {
-            while leftCut < left.count, !spliceSafe.contains(left[leftCut].id) { leftCut += 1 }
+            while leftCut < left.count, !spliceSafe.contains(left[leftCut].id) {
+                leftCut += 1
+            }
         }
         var scan = rightCut
-        while scan < right.count, !spliceSafe.contains(right[scan].id) { scan += 1 }
-        if scan < right.count { rightCut = scan }
+        while scan < right.count, !spliceSafe.contains(right[scan].id) {
+            scan += 1
+        }
+        if scan < right.count {
+            rightCut = scan
+        }
         return Array(left[..<leftCut]) + Array(right[rightCut...])
     }
 
@@ -220,8 +253,12 @@ enum ParakeetSeams {
         guard tokens.count > 1 else { return tokens }
         var result = tokens
         var last = result[0].frame
-        for i in 1..<result.count {
-            if result[i].frame < last { result[i].frame = last } else { last = result[i].frame }
+        for i in 1 ..< result.count {
+            if result[i].frame < last {
+                result[i].frame = last
+            } else {
+                last = result[i].frame
+            }
         }
         return result
     }
@@ -243,11 +280,15 @@ enum ParakeetSeams {
             var text = ""
             for token in words[i].tokens {
                 var piece = vocabulary[token.id] ?? ""
-                if ParakeetVocabulary.startsWord(piece) { piece.removeFirst() }
+                if ParakeetVocabulary.startsWord(piece) {
+                    piece.removeFirst()
+                }
                 text += piece
             }
             words[i].core = text.trimmingCharacters(in: strippable)
-            if let last = text.last { words[i].endsSentence = ".?!:".contains(last) }
+            if let last = text.last {
+                words[i].endsSentence = ".?!:".contains(last)
+            }
         }
         var keep = [Bool](repeating: true, count: words.count)
         var lastKept = -1
@@ -287,8 +328,12 @@ enum ParakeetSeams {
         var offset = 0
         while offset + n <= samples.count {
             var sum: Float = 0
-            for k in offset..<(offset + n) { sum += samples[k] * samples[k] }
-            if sum > 0 { levels.append((sum / Float(n)).squareRoot()) }
+            for k in offset ..< (offset + n) {
+                sum += samples[k] * samples[k]
+            }
+            if sum > 0 {
+                levels.append((sum / Float(n)).squareRoot())
+            }
             offset += n
         }
         guard !levels.isEmpty else { return speechRmsCeiling }
@@ -303,18 +348,24 @@ enum ParakeetSeams {
         var offset = from
         while offset + n <= to {
             var sum: Float = 0
-            for k in offset..<(offset + n) { sum += samples[k] * samples[k] }
-            if (sum / Float(n)).squareRoot() > threshold { frames += 1 }
+            for k in offset ..< (offset + n) {
+                sum += samples[k] * samples[k]
+            }
+            if (sum / Float(n)).squareRoot() > threshold {
+                frames += 1
+            }
             offset += n
         }
         return Double(frames) * ParakeetTiming.secondsPerFrame
     }
 
     static func neighbor(_ tokens: [ParakeetToken], from index: Int, step: Int,
-                         vocabulary: ParakeetVocabulary) -> ParakeetToken {
+                         vocabulary: ParakeetVocabulary) -> ParakeetToken
+    {
         var i = index
         while i + step >= 0, i + step < tokens.count,
-              ParakeetVocabulary.isPunctuation(vocabulary[tokens[i].id] ?? "") {
+              ParakeetVocabulary.isPunctuation(vocabulary[tokens[i].id] ?? "")
+        {
             i += step
         }
         return tokens[i]
@@ -322,15 +373,20 @@ enum ParakeetSeams {
 
     static func spliceCandidate(_ heard: [ParakeetToken], gapStart: Int, gapEnd: Int, lead: ParakeetToken,
                                 tail: ParakeetToken, spliceSafe: Set<Int>,
-                                vocabulary: ParakeetVocabulary) -> [ParakeetToken] {
+                                vocabulary: ParakeetVocabulary) -> [ParakeetToken]
+    {
         let edgeTolerance = 6
         func same(_ a: Int, _ b: Int) -> Bool {
-            if a == b { return true }
+            if a == b {
+                return true
+            }
             guard let pa = vocabulary[a], let pb = vocabulary[b] else { return false }
             return pa.lowercased() == pb.lowercased()
         }
         var candidate = heard.filter { $0.frame > gapStart && $0.frame < gapEnd - 1 }
-        while let first = candidate.first, !spliceSafe.contains(first.id) { candidate.removeFirst() }
+        while let first = candidate.first, !spliceSafe.contains(first.id) {
+            candidate.removeFirst()
+        }
         while let first = candidate.first, same(first.id, lead.id), abs(first.frame - lead.frame) <= edgeTolerance {
             candidate.removeFirst()
         }
@@ -338,7 +394,8 @@ enum ParakeetSeams {
             candidate.removeLast()
         }
         while let first = candidate.first,
-              !spliceSafe.contains(first.id) || ParakeetVocabulary.isPunctuation(vocabulary[first.id] ?? "") {
+              !spliceSafe.contains(first.id) || ParakeetVocabulary.isPunctuation(vocabulary[first.id] ?? "")
+        {
             candidate.removeFirst()
         }
         return candidate
@@ -352,12 +409,13 @@ enum ParakeetSeams {
     }
 
     static func gaps(in tokens: [ParakeetToken], samples: [Float], threshold: Float,
-                     probed: Set<Int>) -> [Gap] {
+                     probed: Set<Int>) -> [Gap]
+    {
         let n = ParakeetTiming.samplesPerFrame
         let minGapFrames = max(2, Int(repairMinGapSeconds / ParakeetTiming.secondsPerFrame))
         var gaps: [Gap] = []
         guard tokens.count > 1 else { return gaps }
-        for i in 0..<(tokens.count - 1) {
+        for i in 0 ..< (tokens.count - 1) {
             let startFrame = tokens[i].frame + max(1, tokens[i].duration)
             let endFrame = tokens[i + 1].frame
             guard endFrame - startFrame >= minGapFrames, !probed.contains(startFrame) else { continue }
@@ -365,7 +423,7 @@ enum ParakeetSeams {
             let endSample = min(endFrame * n, samples.count)
             guard endSample > startSample,
                   speechSeconds(samples, from: startSample, to: endSample, threshold: threshold)
-                    >= repairMinSpeechSeconds else { continue }
+                  >= repairMinSpeechSeconds else { continue }
             let centre = (startSample + endSample) / 2
             let placements = [startSample, centre - repairWindowSamples / 2].map { placement in
                 max(0, min(placement, samples.count - repairWindowSamples)) / n * n

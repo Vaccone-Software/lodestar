@@ -1,17 +1,17 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class EarResidencyTests: XCTestCase {
     private typealias Ears = EarResidency
 
     private func step(_ state: Ears.State, _ event: Ears.Event) -> (next: Ears.State, effects: [Ears.Effect])? {
         switch Ears.transition(from: state, on: event) {
-        case .to(let next, let effects): return (next, effects)
-        case .stay(let effects): return (state, effects)
+        case let .to(next, effects): return (next, effects)
+        case let .stay(effects): return (state, effects)
         case .refuse, .ignore: return nil
-        case .invalid(let why):
+        case let .invalid(why):
             XCTFail("\(state) on \(event): \(why)")
             return nil
         }
@@ -19,9 +19,15 @@ final class EarResidencyTests: XCTestCase {
 
     private func possible(in state: Ears.State) -> [Ears.Event] {
         var events: [Ears.Event] = [.opened, .closed, .arrived, .warning, .critical]
-        if state.phrases < 2 { events += [.phraseBegan(cold: true), .phraseBegan(cold: false)] }
-        if state.phrases > 0 { events.append(.phraseEnded) }
-        if state.loading != nil { events += [.loadEnded(loaded: true), .loadEnded(loaded: false)] }
+        if state.phrases < 2 {
+            events += [.phraseBegan(cold: true), .phraseBegan(cold: false)]
+        }
+        if state.phrases > 0 {
+            events.append(.phraseEnded)
+        }
+        if state.loading != nil {
+            events += [.loadEnded(loaded: true), .loadEnded(loaded: false)]
+        }
         return events
     }
 
@@ -32,7 +38,9 @@ final class EarResidencyTests: XCTestCase {
             for event in possible(in: state) {
                 guard let (next, effects) = step(state, event) else { continue }
                 check(state, event, next, effects)
-                if seen.insert(next).inserted { queue.append(next) }
+                if seen.insert(next).inserted {
+                    queue.append(next)
+                }
             }
         }
         XCTAssertGreaterThan(seen.count, 20, "the walk reached only \(seen.count) states")
@@ -152,26 +160,40 @@ final class EarResidencyTests: XCTestCase {
 
     private func wrong(_ state: Ears.State, _ host: Host, _ effects: [Ears.Effect]) -> String? {
         let idle = !state.draft && state.phrases == 0 && state.loading == nil
-        if idle, host.earsIn, !host.counting { return "the ears are kept with no idle span" }
-        if idle, host.owedEars { return "critical memory left the ears in" }
-        if idle, host.owedBehind { return "a memory signal left the ear behind in" }
-        if !state.draft, state.loading == nil, host.owedModel { return "a memory signal left the language model in" }
-        if effects.contains(.loadModel), !state.draft { return "the language model was asked for with no draft open" }
+        if idle, host.earsIn, !host.counting {
+            return "the ears are kept with no idle span"
+        }
+        if idle, host.owedEars {
+            return "critical memory left the ears in"
+        }
+        if idle, host.owedBehind {
+            return "a memory signal left the ear behind in"
+        }
+        if !state.draft, state.loading == nil, host.owedModel {
+            return "a memory signal left the language model in"
+        }
+        if effects.contains(.loadModel), !state.draft {
+            return "the language model was asked for with no draft open"
+        }
         let unloads = effects.contains(.unloadEars) || effects.contains(.unloadBehind) || effects.contains(.unloadLive)
-        if unloads, state.draft || state.phrases > 0 { return "an ear was let go while a draft or a phrase heard with it" }
+        if unloads, state.draft || state.phrases > 0 {
+            return "an ear was let go while a draft or a phrase heard with it"
+        }
         return nil
     }
 
     func testNoWalkKeepsTheEarsUnwatchedOrLeavesAMemorySignalUnanswered() {
         for seed: UInt64 in [1, 2, 3] {
             var random = RandomSource.seeded(seed).generator()
-            for _ in 0..<100 {
+            for _ in 0 ..< 100 {
                 var state = Ears.State()
                 var host = Host()
                 var seen: [String] = []
-                for _ in 0..<50 {
+                for _ in 0 ..< 50 {
                     var choices = possible(in: state).map(Optional.some)
-                    if host.counting, state.loading == nil { choices.append(nil) }
+                    if host.counting, state.loading == nil {
+                        choices.append(nil)
+                    }
                     guard let choice = choices.randomElement(using: &random) else { break }
                     guard let event = choice else {
                         seen.append("span ran out")
@@ -223,12 +245,14 @@ final class EarResidencyTests: XCTestCase {
     ]
 
     private static func bounded(_ state: Ears.State, _ event: Ears.Event) -> Transition<Ears.State, Ears.Event> {
-        if case .phraseBegan = event, state.phrases >= 2 { return .ignore }
+        if case .phraseBegan = event, state.phrases >= 2 {
+            return .ignore
+        }
         switch Ears.transition(from: state, on: event) {
-        case .to(let next, _): return .to(next)
+        case let .to(next, _): return .to(next)
         case .stay: return .stay
         case .refuse, .ignore: return .ignore
-        case .invalid(let why): return .invalid(why)
+        case let .invalid(why): return .invalid(why)
         }
     }
 
@@ -240,7 +264,9 @@ final class EarResidencyTests: XCTestCase {
         XCTAssertEqual(graph.undeclaredDeadEnds, [])
         var expected: Set<String> = []
         for state in graph.states {
-            if state.phrases == 0 { expected.insert("\(state) \(Ears.Event.phraseEnded)") }
+            if state.phrases == 0 {
+                expected.insert("\(state) \(Ears.Event.phraseEnded)")
+            }
             if state.loading == nil {
                 expected.insert("\(state) \(Ears.Event.loadEnded(loaded: true))")
                 expected.insert("\(state) \(Ears.Event.loadEnded(loaded: false))")
@@ -254,14 +280,18 @@ final class EarResidencyTests: XCTestCase {
     private static var declared: Set<Ears.State> {
         var states: Set<Ears.State> = []
         for draft in [false, true] {
-            for phrases in 0...2 {
+            for phrases in 0 ... 2 {
                 for loading in [nil, Ears.Load.draft, .phrase] {
                     for pressed in [false, true] {
                         for modelPressed in [false, true] {
                             let state = Ears.State(draft: draft, phrases: phrases, loading: loading,
                                                    pressed: pressed, modelPressed: modelPressed)
-                            if pressed, !modelPressed { continue }
-                            if pressed || modelPressed, !state.busy { continue }
+                            if pressed, !modelPressed {
+                                continue
+                            }
+                            if pressed || modelPressed, !state.busy {
+                                continue
+                            }
                             states.insert(state)
                         }
                     }
@@ -287,21 +317,21 @@ final class EarResidencyTests: XCTestCase {
         }
     }
 
-    func testNoWalkLetsGoTwiceOrAfterAUse() {
+    func testNoWalkLetsGoTwiceOrAfterAUse() throws {
         let events: [IdleSpan.Event] = [.keep, .count(.seconds(300)), .count(.seconds(1800)), .elapsed]
         for seed: UInt64 in [1, 2, 3] {
             var random = RandomSource.seeded(seed).generator()
             var state = IdleSpan.State.kept
             var counted = false
-            for index in 0..<3_000 {
-                let event = events.randomElement(using: &random)!
+            for index in 0 ..< 3000 {
+                let event = try XCTUnwrap(events.randomElement(using: &random))
                 let from = state
                 let effects: [IdleSpan.Effect]
                 switch IdleSpan.transition(from: state, on: event) {
-                case .to(let next, let owed): state = next; effects = owed
-                case .stay(let owed): effects = owed
+                case let .to(next, owed): state = next; effects = owed
+                case let .stay(owed): effects = owed
                 case .ignore, .refuse: effects = []
-                case .invalid(let why): return XCTFail("seed \(seed) step \(index): \(from) on \(event): \(why)")
+                case let .invalid(why): return XCTFail("seed \(seed) step \(index): \(from) on \(event): \(why)")
                 }
                 if !effects.isEmpty {
                     guard counted, case .counting = from else {
@@ -349,7 +379,7 @@ final class EarResidencyTests: XCTestCase {
         await clock.advance(by: .seconds(200))
         XCTAssertEqual(span.state, .counting(.seconds(300)), "counted again")
         span.send(.keep)
-        await clock.advance(by: .seconds(3_600))
+        await clock.advance(by: .seconds(3600))
         XCTAssertEqual(letting.count, 0, "in use")
         mark = clock.totalSleeps
         span.send(.count(.seconds(300)))
@@ -361,14 +391,22 @@ final class EarResidencyTests: XCTestCase {
     private final class Letting: @unchecked Sendable {
         private let lock = NSLock()
         private var _count = 0
-        var count: Int { lock.withLock { _count } }
-        func note() { lock.withLock { _count += 1 } }
+        var count: Int {
+            lock.withLock { _count }
+        }
+
+        func note() {
+            lock.withLock { _count += 1 }
+        }
     }
 
     private func eventually(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                            _ condition: () -> Bool) async {
+                            _ condition: () -> Bool) async
+    {
         let until = Date().addingTimeInterval(EditorRig.patience)
-        while !condition(), Date() < until { try? await Task.sleep(for: .milliseconds(2)) }
+        while !condition(), Date() < until {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 }

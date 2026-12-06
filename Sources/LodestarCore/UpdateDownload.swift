@@ -21,7 +21,8 @@ public enum UpdateDownload {
         return HTTPClient(
             base: URL(string: "https://github.com")!, policy: policy,
             transport: transport ?? URLSessionTransport(configuration: sessionConfiguration()),
-            headers: ["User-Agent": "lodestar/\(Lodestar.version)"], label: "update-download")
+            headers: ["User-Agent": "lodestar/\(Lodestar.version)"], label: "update-download",
+        )
     }
 
     public static func digest(of release: Updater.Release) -> ContentDigest? {
@@ -30,7 +31,7 @@ public enum UpdateDownload {
     }
 
     public static func problem(_ error: any Error, release: Updater.Release) -> String {
-        if let error = error as? DownloadError, case .digestMismatch(let expected, let actual, _) = error {
+        if let error = error as? DownloadError, case let .digestMismatch(expected, actual, _) = error {
             return "the zip is \(actual), and GitHub says \(release.zipName) is \(expected.hex): it is not installed"
         }
         return String(describing: error)
@@ -40,16 +41,16 @@ public enum UpdateDownload {
     public static func fetch(
         _ release: Updater.Release, to destination: URL, client: HTTPClient = client(),
         fileSystem: any FileSystem = PosixFileSystem(), policy: DownloadPolicy = .standard,
-        progress: (@Sendable (Double) -> Void)? = nil
+        progress: (@Sendable (Double) -> Void)? = nil,
     ) async throws -> DownloadResult {
         guard let url = URL(string: release.zipURL) else { throw URLError(.badURL) }
         let download = Download(
-            url, to: destination.path, digest: digest(of: release), byteLimit: byteLimit)
+            url, to: destination.path, digest: digest(of: release), byteLimit: byteLimit,
+        )
         let downloader = Downloader(client: client, fileSystem: fileSystem, policy: policy, label: "update-download")
         return try await withDeadline(.after(deadline)) {
             try await downloader.download(download) { report in
-                guard report.phase == .downloading, let progress else { return }
-                guard let fraction = report.fraction else { return }
+                guard report.phase == .downloading, let progress, let fraction = report.fraction else { return }
                 progress(fraction)
             }
         }

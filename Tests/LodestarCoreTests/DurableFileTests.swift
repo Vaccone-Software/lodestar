@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class DurableFileTests: XCTestCase {
     private var directory: URL!
@@ -25,7 +25,7 @@ final class DurableFileTests: XCTestCase {
     }
 
     private func permissions(_ url: URL) throws -> Int {
-        (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1
+        try (FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1
     }
 
     func testAWriteIsExactlyTheBytesGivenWithNoEnvelopeAndNoTemporaryLeft() throws {
@@ -105,7 +105,11 @@ final class DurableFileTests: XCTestCase {
         Log.listener = { lines.append($0) }
         let unknown = StoreError(kind: .durabilityUnknown, operation: "fsync", errnoValue: EIO)
         func attempt(_ name: String, failing: Bool) throws {
-            try DurableFile.acceptingUnknownDurability(of: name) { if failing { throw unknown } }
+            try DurableFile.acceptingUnknownDurability(of: name) {
+                if failing {
+                    throw unknown
+                }
+            }
         }
         try attempt("model", failing: true)
         try attempt("model", failing: true)
@@ -150,7 +154,9 @@ final class DurableFileTests: XCTestCase {
         let group = DispatchGroup()
         for writer in ["a", "b"] {
             DispatchQueue.global().async(group: group) {
-                for n in 0..<100 { try? DurableFile.append(Data("\(writer)\(n)\n".utf8), to: url) }
+                for n in 0 ..< 100 {
+                    try? DurableFile.append(Data("\(writer)\(n)\n".utf8), to: url)
+                }
             }
         }
         group.wait()

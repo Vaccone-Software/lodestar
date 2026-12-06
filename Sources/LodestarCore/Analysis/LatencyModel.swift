@@ -63,12 +63,12 @@ public struct LatencyModel: Equatable {
     }
 
     public func chainSeconds(_ chain: [String]) -> Double {
-        (0..<chain.count).reduce(0) { $0 + exp(expectedLog(chain: chain, pos: $1)) }
+        (0 ..< chain.count).reduce(0) { $0 + exp(expectedLog(chain: chain, pos: $1)) }
     }
 
     public func chainSeconds(_ chain: [String], address: String) -> Double {
         let offset = fluency[address]?.residual ?? 0
-        return (0..<chain.count).reduce(0) {
+        return (0 ..< chain.count).reduce(0) {
             $0 + exp(expectedLog(chain: chain, pos: $1) + offset)
         }
     }
@@ -83,6 +83,6 @@ public struct LatencyModel: Equatable {
                 guard gap > 0, gap <= Observations.recallCeiling else { return nil }
                 return Sample(address: key, chain: chain, pos: pos, log: log(gap))
             }
-        }.flatMap { $0 }
+        }.flatMap(\.self)
     }
 }

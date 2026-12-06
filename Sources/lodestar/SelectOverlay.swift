@@ -13,12 +13,16 @@ final class SelectOverlay {
         var style: Style = .match
 
         var legend: String {
-            if case .tag = style { return label }
+            if case .tag = style {
+                return label
+            }
             return label.uppercased()
         }
 
         var fix: String? {
-            if case .tag(let word) = style { return word }
+            if case let .tag(word) = style {
+                return word
+            }
             return nil
         }
     }
@@ -60,14 +64,18 @@ final class SelectOverlay {
     }
 
     private(set) var shownChips: [Chip] = []
-    var drawnForTesting: Int { decorations.count }
+    var drawnForTesting: Int {
+        decorations.count
+    }
+
     private var shownAnchor: [CGRect] = []
     private var shownFrame: CGRect = .null
     private var shownTyped: String?
 
     func show(chips: [Chip], anchor: [CGRect], over windowFrame: CGRect, typed: String = "") {
         if panel.isVisible, chips == shownChips, anchor == shownAnchor,
-           windowFrame == shownFrame, typed == shownTyped {
+           windowFrame == shownFrame, typed == shownTyped
+        {
             Log.info("chips", ["count": chips.count, "ms": 0, "reused": true])
             return
         }
@@ -98,14 +106,20 @@ final class SelectOverlay {
             local: { quartz in
                 NSRect(x: quartz.minX - panel.frame.minX, y: primaryHeight - quartz.maxY - panel.frame.minY,
                        width: quartz.width, height: quartz.height)
-            })
-        for view in made.underlays { highlightHost.addSubview(view) }
-        for view in made.marks { chipHost.addSubview(view) }
+            },
+        )
+        for view in made.underlays {
+            highlightHost.addSubview(view)
+        }
+        for view in made.marks {
+            chipHost.addSubview(view)
+        }
         decorations += made.underlays + made.marks
     }
 
     static func compose(chips: [Chip], anchor: [CGRect], typed: String, bounds: NSRect, look: NSView,
-                        local appKitRect: (CGRect) -> NSRect) -> (underlays: [NSView], marks: [NSView]) {
+                        local appKitRect: (CGRect) -> NSRect) -> (underlays: [NSView], marks: [NSView])
+    {
         var underlays: [NSView] = [], marks: [NSView] = []
 
         for rect in anchor {
@@ -117,7 +131,7 @@ final class SelectOverlay {
             guard let first = chip.frames.first else { continue }
             let target = appKitRect(first)
             switch chip.style {
-            case .tag(let word):
+            case let .tag(word):
                 let tag = KeyMark.tag(letter: chip.legend, word: word, typed: typed)
                 let placed = Self.place(tag.frame.size, above: target, avoiding: placedTags, within: bounds)
                 tag.frame.origin = placed.frame.origin
@@ -150,7 +164,8 @@ final class SelectOverlay {
     }
 
     static func place(_ size: NSSize, above target: NSRect, avoiding placed: [NSRect],
-                      within bounds: NSRect) -> (frame: NSRect, connectorX: CGFloat?) {
+                      within bounds: NSRect) -> (frame: NSRect, connectorX: CGFloat?)
+    {
         let gap = Grid.tight
         let x = min(max(target.minX - Grid.tight, bounds.minX), bounds.maxX - size.width)
         var frame = NSRect(x: x, y: target.maxY + gap, width: size.width, height: size.height)
@@ -163,7 +178,8 @@ final class SelectOverlay {
         guard steps > 0 else { return (frame, nil) }
         var lineX = target.minX + Grid.close
         for other in placed.sorted(by: { $0.minX < $1.minX })
-        where other.minY < frame.minY && other.maxY > target.maxY && other.minX <= lineX && other.maxX >= lineX {
+            where other.minY < frame.minY && other.maxY > target.maxY && other.minX <= lineX && other.maxX >= lineX
+        {
             lineX = other.maxX + Grid.tight
         }
         lineX = min(lineX, max(target.minX + Grid.hair, target.maxX - Grid.hair))
@@ -195,7 +211,9 @@ final class SelectOverlay {
     }
 
     private func clear() {
-        for view in decorations { view.removeFromSuperview() }
+        for view in decorations {
+            view.removeFromSuperview()
+        }
         decorations.removeAll()
         shownChips = []
         shownAnchor = []

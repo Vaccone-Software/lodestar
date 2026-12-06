@@ -27,23 +27,33 @@ public extension WindowAXReader {
 
 public final class LiveWindowAXReader: WindowAXReader {
     public init() {}
-    public func windowID(of element: AXUIElement) -> CGWindowID? { LodestarCore.windowID(of: element) }
+    public func windowID(of element: AXUIElement) -> CGWindowID? {
+        LodestarCore.windowID(of: element)
+    }
+
     public func reading(of element: AXUIElement) -> WindowModel.Reading? {
         guard let ax = AXWindow(element: element) else { return nil }
         return WindowModel.Reading(title: ax.title ?? "", frame: ax.frame ?? .zero,
                                    isMinimized: ax.isMinimized, subrole: ax.subrole)
     }
-    public func title(of element: AXUIElement) -> String? { AX.string(element, kAXTitleAttribute) }
+
+    public func title(of element: AXUIElement) -> String? {
+        AX.string(element, kAXTitleAttribute)
+    }
+
     public func frame(of element: AXUIElement) -> CGRect? {
         guard let p = AX.point(element, kAXPositionAttribute), let s = AX.size(element, kAXSizeAttribute) else { return nil }
         return CGRect(origin: p, size: s)
     }
+
     public func windows(of pid: pid_t) -> [AXUIElement]? {
         AX.elements(AXUIElementCreateApplication(pid), kAXWindowsAttribute)
     }
+
     public func focusedWindow(of pid: pid_t) -> AXUIElement? {
         AX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute)
     }
+
     public func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
         let app = AXUIElementCreateApplication(pid)
         guard !HungApps.shared.skips(app) else { return .unanswered }
@@ -89,6 +99,7 @@ public final class WindowModel {
             self.name = name
             self.bundleID = bundleID
         }
+
         public init(_ app: NSRunningApplication) {
             self.init(pid: app.processIdentifier, name: app.localizedName ?? "pid \(app.processIdentifier)",
                       bundleID: app.bundleIdentifier)
@@ -111,13 +122,20 @@ public final class WindowModel {
 
     private struct ElementKey: Hashable {
         let element: AXUIElement
-        static func == (a: ElementKey, b: ElementKey) -> Bool { CFEqual(a.element, b.element) }
-        func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
+        static func == (a: ElementKey, b: ElementKey) -> Bool {
+            CFEqual(a.element, b.element)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(CFHash(element))
+        }
     }
 
     public private(set) var windows: [CGWindowID: Window] = [:]
     public private(set) var focus: Focus = .unknown(pid: nil)
-    public var focusedID: CGWindowID? { focus.id }
+    public var focusedID: CGWindowID? {
+        focus.id
+    }
 
     public var onCreated: ((CGWindowID) -> Void)?
     public var onDestroyed: ((CGWindowID) -> Void)?
@@ -127,7 +145,7 @@ public final class WindowModel {
     public var onFrameChanged: ((CGWindowID) -> Void)?
     public var onTrace: ((String) -> Void)?
     public var frontmostApp: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
-    public lazy var frontmostPid: () -> pid_t? = { [unowned self] in self.frontmostApp()?.processIdentifier }
+    public lazy var frontmostPid: () -> pid_t? = { [unowned self] in frontmostApp()?.processIdentifier }
 
     private var observers: [pid_t: AppObserver] = [:]
 
@@ -156,7 +174,8 @@ public final class WindowModel {
                 appLookup: @escaping (pid_t) -> AppInfo? = { pid in
                     NSRunningApplication(processIdentifier: pid).map(AppInfo.init)
                 },
-                watchesApps: Bool = true) {
+                watchesApps: Bool = true)
+    {
         self.reader = reader
         self.appLookup = appLookup
         self.watchesApps = watchesApps
@@ -164,17 +183,22 @@ public final class WindowModel {
 
     private let watchesApps: Bool
 
-    var watchedPids: Set<pid_t> { Set(observers.keys) }
+    var watchedPids: Set<pid_t> {
+        Set(observers.keys)
+    }
 
     private func queue(for pid: pid_t) -> DispatchQueue {
-        if let queue = queues[pid] { return queue }
+        if let queue = queues[pid] {
+            return queue
+        }
         let queue = DispatchQueue(label: "lodestar.model.\(pid)", qos: .userInitiated)
         queues[pid] = queue
         return queue
     }
 
     private func read<Found: Sendable>(on pid: pid_t, _ read: @escaping @Sendable () -> Found,
-                                       apply: @escaping (WindowModel, Found) -> Void) {
+                                       apply: @escaping (WindowModel, Found) -> Void)
+    {
         let model = MainQueueOnly(value: WeakRef(self))
         let applying = MainQueueOnly(value: apply)
         queue(for: pid).async {
@@ -195,7 +219,7 @@ public final class WindowModel {
         let center = NSWorkspace.shared.notificationCenter
         let model = MainQueueOnly(value: WeakRef(self))
         workspaceTokens.append(center.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main,
         ) { note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.activationPolicy == .regular else { return }
@@ -205,13 +229,13 @@ public final class WindowModel {
             }
         })
         workspaceTokens.append(center.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main,
         ) { note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             model.value.object?.detach(app.processIdentifier)
         })
         workspaceTokens.append(center.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             model.value.object?.syncFocus(of: AppInfo(app))
@@ -223,15 +247,23 @@ public final class WindowModel {
 
     public func stop() {
         let center = NSWorkspace.shared.notificationCenter
-        for token in workspaceTokens { center.removeObserver(token) }
+        for token in workspaceTokens {
+            center.removeObserver(token)
+        }
         workspaceTokens.removeAll()
-        for observer in observers.values { observer.invalidate() }
+        for observer in observers.values {
+            observer.invalidate()
+        }
         observers.removeAll()
     }
 
-    public func window(_ id: CGWindowID) -> Window? { windows[id] }
+    public func window(_ id: CGWindowID) -> Window? {
+        windows[id]
+    }
 
-    public var focusedWindow: Window? { focusedID.flatMap { windows[$0] } }
+    public var focusedWindow: Window? {
+        focusedID.flatMap { windows[$0] }
+    }
 
     public func aliveWindows(bundleID: String) -> [Window] {
         aliveWindows { $0.bundleID == bundleID }
@@ -248,14 +280,14 @@ public final class WindowModel {
         return ids.filter { verify($0) }.compactMap { windows[$0] }
     }
 
-    // Window ids are monotonic within a login session, so the highest id is the youngest window.
+    /// Window ids are monotonic within a login session, so the highest id is the youngest window.
     public static func mostCurrent(_ candidates: [Window]) -> Window? {
         candidates.max {
             ($0.lastFocused ?? .distantPast, $0.id) < ($1.lastFocused ?? .distantPast, $1.id)
         }
     }
 
-    // Chromium never posts kAXUIElementDestroyed; only .invalidUIElement means dead, a hung app's .cannotComplete is alive.
+    /// Chromium never posts kAXUIElementDestroyed; only .invalidUIElement means dead, a hung app's .cannotComplete is alive.
     @discardableResult
     public func verify(_ id: CGWindowID) -> Bool {
         guard let w = windows[id], w.isAlive else { return false }
@@ -269,7 +301,7 @@ public final class WindowModel {
         return false
     }
 
-    // Absence from the window-server list proves death, but dead windows can linger there, so this never resurrects.
+    /// Absence from the window-server list proves death, but dead windows can linger there, so this never resurrects.
     public func sweepAgainstWindowServer() {
         let extant = CGWindows.liveIDs(onScreenOnly: false)
         guard !extant.isEmpty else { return }
@@ -282,7 +314,8 @@ public final class WindowModel {
 
     public func bestWindow(pid: pid_t) -> Window? {
         if let app = appLookup(pid), let focused = reader.focusedWindow(of: pid),
-           let id = trackNow(element: focused, app: app) {
+           let id = trackNow(element: focused, app: app)
+        {
             return windows[id]
         }
         return Self.mostCurrent(windows.values.filter { $0.isAlive && $0.pid == pid })
@@ -294,7 +327,9 @@ public final class WindowModel {
     }
 
     public func focusedWindowNow() -> Window? {
-        if let w = focusedWindow, verify(w.id) { return w }
+        if let w = focusedWindow, verify(w.id) {
+            return w
+        }
         return refocusFrontmost()
     }
 
@@ -330,7 +365,7 @@ public final class WindowModel {
     func refreshWindows(pids: [pid_t], completion: @escaping () -> Void) {
         guard !pids.isEmpty else { completion(); return }
         var remaining = pids.count
-        let reader = self.reader
+        let reader = reader
         for pid in pids {
             read(on: pid, { () -> [(CGWindowID, AXUIElement, Reading?)] in
                 (reader.windows(of: pid) ?? []).compactMap {
@@ -339,10 +374,14 @@ public final class WindowModel {
                 }
             }) { model, found in
                 if let app = model.appLookup(pid) {
-                    for (id, element, reading) in found { model.adopt(id: id, element: element, app: app, reading: reading) }
+                    for (id, element, reading) in found {
+                        model.adopt(id: id, element: element, app: app, reading: reading)
+                    }
                 }
                 remaining -= 1
-                if remaining == 0 { completion() }
+                if remaining == 0 {
+                    completion()
+                }
             }
         }
     }
@@ -367,25 +406,28 @@ public final class WindowModel {
         let alive = ids.compactMap { windows[$0] }.filter(\.isAlive)
         guard !alive.isEmpty else { completion(); return }
         var remaining = alive.count
-        let reader = self.reader
+        let reader = reader
         for w in alive {
             let id = w.id
             let element = w.element
             read(on: w.pid, { reader.frame(of: element) }) { model, frame in
                 if let frame, var current = model.windows[id], current.isAlive,
-                   ElementKey(element: current.element) == ElementKey(element: element) {
+                   ElementKey(element: current.element) == ElementKey(element: element)
+                {
                     current.frame = frame
                     model.windows[id] = current
                 }
                 remaining -= 1
-                if remaining == 0 { completion() }
+                if remaining == 0 {
+                    completion()
+                }
             }
         }
     }
 
     private func attach(_ app: AppInfo, seeding: Bool) {
         let observer = observer(for: app)
-        let reader = self.reader
+        let reader = reader
         read(on: app.pid, {
             if let observer {
                 let appElement = AXUIElementCreateApplication(app.pid)
@@ -394,12 +436,16 @@ public final class WindowModel {
             }
             return reader.windows(of: app.pid) ?? []
         }) { model, elements in
-            for element in elements { model.track(element: element, app: app, seeding: seeding) }
-            if seeding { model.seedFinished(app) }
+            for element in elements {
+                model.track(element: element, app: app, seeding: seeding)
+            }
+            if seeding {
+                model.seedFinished(app)
+            }
         }
     }
 
-    private func seedFinished(_ app: AppInfo) {
+    private func seedFinished(_: AppInfo) {
         seedsOutstanding -= 1
         guard seedsOutstanding == 0 else { return }
         let tracked = windows.values.filter(\.isAlive).count
@@ -409,7 +455,9 @@ public final class WindowModel {
     @discardableResult
     private func observer(for app: AppInfo) -> AppObserver? {
         let pid = app.pid
-        if let existing = observers[pid] { return existing }
+        if let existing = observers[pid] {
+            return existing
+        }
         guard watchesApps, let observer = AppObserver(pid: pid, handler: { [weak self] notification, element in
             self?.handle(notification, element: element, pid: pid)
         }) else { return nil }
@@ -451,42 +499,54 @@ public final class WindowModel {
     }
 
     private func track(element: AXUIElement, app: AppInfo, seeding: Bool = false,
-                       then: ((CGWindowID) -> Void)? = nil) {
+                       then: ((CGWindowID) -> Void)? = nil)
+    {
         let key = ElementKey(element: element)
         if let id = idByElement[key], windows[id]?.isAlive == true {
             then?(id)
             return
         }
         if pendingTracks[key] != nil {
-            if let then { pendingTracks[key]?.append(then) }
+            if let then {
+                pendingTracks[key]?.append(then)
+            }
             return
         }
         pendingTracks[key] = then.map { [$0] } ?? []
-        let reader = self.reader
+        let reader = reader
         read(on: app.pid, { () -> (CGWindowID?, Reading?) in
             let id = reader.windowID(of: element)
             return (id, id == nil ? nil : reader.reading(of: element))
         }) { model, found in
             let (id, reading) = found
             let waiting = model.pendingTracks.removeValue(forKey: key) ?? []
-            if model.destroyedWhilePending.remove(key) != nil { return }
+            if model.destroyedWhilePending.remove(key) != nil {
+                return
+            }
             guard let id, let tracked = model.record(id: id, element: element, app: app,
                                                      reading: reading, seeding: seeding) else { return }
-            for callback in waiting { callback(tracked) }
+            for callback in waiting {
+                callback(tracked)
+            }
         }
     }
 
     @discardableResult
     private func trackNow(element: AXUIElement, app: AppInfo) -> CGWindowID? {
         guard let id = reader.windowID(of: element) else { return nil }
-        if let known = windows[id], known.isAlive { return id }
+        if let known = windows[id], known.isAlive {
+            return id
+        }
         return record(id: id, element: element, app: app, reading: reader.reading(of: element), seeding: false)
     }
 
     private func record(id: CGWindowID, element: AXUIElement, app: AppInfo, reading: Reading?,
-                        seeding: Bool) -> CGWindowID? {
+                        seeding: Bool) -> CGWindowID?
+    {
         if let known = windows[id] {
-            if known.isAlive { return id }
+            if known.isAlive {
+                return id
+            }
             revive(id, element: element, app: app, reading: reading, lastFocused: known.lastFocused)
             return id
         }
@@ -500,13 +560,15 @@ public final class WindowModel {
             frame: reading?.frame ?? .zero,
             isMinimized: reading?.isMinimized ?? false,
             isAlive: true,
-            lastFocused: nil
+            lastFocused: nil,
         )
         windows[id] = window
         idByElement[ElementKey(element: element)] = id
         onTrace?("track id=\(id) \(window.appName) '\(window.title.prefix(30))' bundle=\(window.bundleID ?? "nil") subrole=\((reading?.subrole ?? "?").replacingOccurrences(of: "AX", with: "")) layer=\(CGWindows.layer(of: id).map(String.init) ?? "?")")
         watch(element, app: app, id: id)
-        if !seeding { onCreated?(id) }
+        if !seeding {
+            onCreated?(id)
+        }
         return id
     }
 
@@ -523,7 +585,8 @@ public final class WindowModel {
     }
 
     private func revive(_ id: CGWindowID, element: AXUIElement, app: AppInfo, reading: Reading?,
-                        lastFocused: Date?) {
+                        lastFocused: Date?)
+    {
         let window = Window(
             id: id,
             element: element,
@@ -534,7 +597,7 @@ public final class WindowModel {
             frame: reading?.frame ?? .zero,
             isMinimized: reading?.isMinimized ?? false,
             isAlive: true,
-            lastFocused: lastFocused
+            lastFocused: lastFocused,
         )
         windows[id] = window
         idByElement[ElementKey(element: element)] = id
@@ -566,10 +629,10 @@ public final class WindowModel {
     var reaskDelay: Duration = .seconds(1)
 
     private func askFocus(of info: AppInfo, serial: Int, again: Bool) {
-        let reader = self.reader
+        let reader = reader
         read(on: info.pid, { reader.focusedWindowAnswer(of: info.pid) }) { model, answer in
             switch answer {
-            case .window(let focused):
+            case let .window(focused):
                 model.track(element: focused, app: info) { [weak model] id in
                     guard let model, serial == model.focusSerial else { return }
                     model.hear(.focused(id, pid: info.pid))
@@ -600,14 +663,22 @@ public final class WindowModel {
 
     private func hear(_ event: Focus.Event) {
         guard Focus.admits(event, front: frontmostPid()) else { return }
-        if case .focused(let id, let pid) = event { setFocus(id, pid: pid) } else { move(event) }
+        if case let .focused(id, pid) = event {
+            setFocus(id, pid: pid)
+        } else {
+            move(event)
+        }
     }
 
     private func move(_ event: Focus.Event) {
-        guard case .to(let next, _) = Focus.transition(from: focus, on: event) else { return }
+        guard case let .to(next, _) = Focus.transition(from: focus, on: event) else { return }
         let was = focus
         focus = next
-        if let id = next.id { onFocus?(id) } else if was.id != nil { onFocusLost?() }
+        if let id = next.id {
+            onFocus?(id)
+        } else if was.id != nil {
+            onFocusLost?()
+        }
     }
 
     private func handle(_ notification: String, element: AXUIElement, pid: pid_t) {
@@ -620,8 +691,8 @@ public final class WindowModel {
             focusSerial += 1
             let serial = focusSerial
             track(element: element, app: app) { [weak self] id in
-                guard let self, serial == self.focusSerial else { return }
-                self.hear(.focused(id, pid: pid))
+                guard let self, serial == focusSerial else { return }
+                hear(.focused(id, pid: pid))
             }
         case kAXUIElementDestroyedNotification:
             let key = ElementKey(element: element)
@@ -633,10 +704,12 @@ public final class WindowModel {
             }
         case kAXTitleChangedNotification:
             guard let id = idByElement[ElementKey(element: element)] else { return }
-            let reader = self.reader
+            let reader = reader
             read(on: pid, { reader.title(of: element) }) { model, title in
                 guard var w = model.windows[id], w.isAlive else { return }
-                if let title { w.title = title }
+                if let title {
+                    w.title = title
+                }
                 model.windows[id] = w
                 model.onTitleChanged?(id)
             }
@@ -658,7 +731,7 @@ public final class WindowModel {
 
     private func readFrame(_ id: CGWindowID, element: AXUIElement, pid: pid_t) {
         pendingFrames[id] = false
-        let reader = self.reader
+        let reader = reader
         read(on: pid, { reader.frame(of: element) }) { model, frame in
             let dirty = model.pendingFrames.removeValue(forKey: id) ?? false
             if let frame, var w = model.windows[id], w.isAlive, w.frame != frame {
@@ -666,7 +739,9 @@ public final class WindowModel {
                 model.windows[id] = w
                 model.onFrameChanged?(id)
             }
-            if dirty, model.windows[id]?.isAlive == true { model.readFrame(id, element: element, pid: pid) }
+            if dirty, model.windows[id]?.isAlive == true {
+                model.readFrame(id, element: element, pid: pid)
+            }
         }
     }
 

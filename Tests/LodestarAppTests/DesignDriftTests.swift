@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class DesignDriftTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     private static let homes: Set<String> = ["Ceramic.swift", "Key.swift", "Material.swift", "ModePill.swift", "Type.swift"]
 
@@ -39,7 +41,7 @@ final class DesignDriftTests: XCTestCase {
         let regex = try NSRegularExpression(pattern: pattern)
         var found: [String] = []
         for file in files {
-            let text = Self.code(try String(contentsOf: file, encoding: .utf8))
+            let text = try Self.code(String(contentsOf: file, encoding: .utf8))
             let matches = regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
             for match in matches {
                 let line = (text as NSString).substring(with: match.range)
@@ -58,7 +60,8 @@ final class DesignDriftTests: XCTestCase {
         let files = Self.swiftFiles(under: Self.appSources).filter { !$0.lastPathComponent.contains("Preview") }
         let hits = try offenders(
             #"(BarTheme\.ink\b|secondaryColor|readableAccent|accentColor|textColor)[^\n]*\.cgColor"#,
-            in: files)
+            in: files,
+        )
         XCTAssertEqual(hits, [], "resolve it with Ceramic.resolved(_:in:) or draw it in a ToneView")
     }
 
@@ -82,7 +85,8 @@ final class DesignDriftTests: XCTestCase {
     func testTheSymbolGuardBites() throws {
         let regex = try NSRegularExpression(pattern: Self.systemSymbolPattern)
         for sample in ["NSImage(systemSymbolName: \"pin\", accessibilityDescription: nil)", "Image(systemName: \"pin\")",
-                       "view.symbolConfiguration = config", "NSImage(named: NSImage.addTemplateName)"] {
+                       "view.symbolConfiguration = config", "NSImage(named: NSImage.addTemplateName)"]
+        {
             XCTAssertNotNil(regex.firstMatch(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)),
                             "the guard misses: \(sample)")
         }
@@ -97,9 +101,9 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "a placeholder is set through the theme, in the interface's face")
     }
 
-    func testAPlaceholderIsTheFieldsRoleInTheQuietTone() {
+    func testAPlaceholderIsTheFieldsRoleInTheQuietTone() throws {
         let placeholder = BarTheme.placeholder("Search apps and windows", role: .field)
-        let font = placeholder.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
+        let font = try XCTUnwrap(placeholder.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
         XCTAssertEqual(font.pointSize, BarTheme.Role.field.size, "at the field's size")
         let field = NSTextField()
         field.setRole(.field)
@@ -126,7 +130,9 @@ final class DesignDriftTests: XCTestCase {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) where !Self.homes.contains(file.lastPathComponent) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if isDebugOnly(raw) { continue }
+            if isDebugOnly(raw) {
+                continue
+            }
             let text = Self.code(raw)
             for (what, pattern) in Self.fontPatterns {
                 let regex = try NSRegularExpression(pattern: pattern)
@@ -201,7 +207,9 @@ final class DesignDriftTests: XCTestCase {
         for file in Self.swiftFiles(under: Self.appSources) {
             let name = file.lastPathComponent
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if Self.colourExempt.contains(name) || isDebugOnly(raw) { continue }
+            if Self.colourExempt.contains(name) || isDebugOnly(raw) {
+                continue
+            }
             let text = Self.code(raw)
             for (what, pattern) in Self.colourPatterns {
                 let regex = try NSRegularExpression(pattern: pattern)
@@ -243,7 +251,7 @@ final class DesignDriftTests: XCTestCase {
 
     private func sources() throws -> [(name: String, text: String)] {
         try Self.swiftFiles(under: Self.appSources)
-            .map { ($0.lastPathComponent, Self.code(try String(contentsOf: $0, encoding: .utf8))) }
+            .map { try ($0.lastPathComponent, Self.code(String(contentsOf: $0, encoding: .utf8))) }
     }
 
     private static let notYetOnTheDrawnShadow: Set<String> = [
@@ -255,7 +263,9 @@ final class DesignDriftTests: XCTestCase {
         for (name, text) in try sources() where name != "Ceramic.swift" && text.contains("makePanel(") {
             let hosted = text.contains("SoftShadow.host(") || text.contains("SoftShadow.object(")
             if Self.notYetOnTheDrawnShadow.contains(name) {
-                if hosted { stale.append(name) }
+                if hosted {
+                    stale.append(name)
+                }
             } else if !hosted {
                 missing.append(name)
             }
@@ -274,12 +284,14 @@ final class DesignDriftTests: XCTestCase {
     func testEveryWindowMadeByHandCastsTheDrawnShadow() throws {
         let makesWindow = ["KeyablePanel(", "NSPanel(", "NSWindow(", "CeramicPanel(", "ShowingPanel("]
         var missing: [String] = []
-        let notSurfaces: Set<String> = ["Ceramic.swift", "StripPreview.swift"]
+        let notSurfaces: Set = ["Ceramic.swift", "StripPreview.swift"]
         for (name, text) in try sources() where !notSurfaces.contains(name) {
             guard makesWindow.contains(where: text.contains) else { continue }
             let drawn = text.contains("SoftShadow.host(") || text.contains("SoftShadow.object(")
                 || text.contains("hasShadow = false")
-            if !drawn { missing.append(name) }
+            if !drawn {
+                missing.append(name)
+            }
         }
         XCTAssertEqual(missing, [], "host the surface on SoftShadow")
     }
@@ -287,7 +299,7 @@ final class DesignDriftTests: XCTestCase {
     func testEverythingMovesOnOneCurve() throws {
         let offenders = try sources()
             .filter { $0.text.contains("CAMediaTimingFunction(") && !($0.name == "Motion.swift"
-                && $0.text.components(separatedBy: "CAMediaTimingFunction(").count == 2) }
+                    && $0.text.components(separatedBy: "CAMediaTimingFunction(").count == 2) }
             .map(\.name)
         XCTAssertEqual(offenders, [], "use Motion.curve")
     }
@@ -301,7 +313,9 @@ final class DesignDriftTests: XCTestCase {
         var offenders: [String] = []
         for (name, text) in try sources() where name != "Ceramic.swift" && name != "Key.swift" {
             let count = text.components(separatedBy: "BarTheme.inkAt(").count - 1
-            if count > notMatter[name, default: 0] { offenders.append(name) }
+            if count > notMatter[name, default: 0] {
+                offenders.append(name)
+            }
         }
         XCTAssertEqual(offenders, [], "use BarTheme.well or BarTheme.hairline")
     }
@@ -314,18 +328,24 @@ final class DesignDriftTests: XCTestCase {
     }
 
     func testNoSurfaceUsesASystemPopup() throws {
-        let notYet: Set<String> = ["SettingsController.swift", "Ceramic.swift"]
+        let notYet: Set = ["SettingsController.swift", "Ceramic.swift"]
         var offenders: [String] = [], stale: [String] = []
         for (name, text) in try sources() {
             let uses = text.contains("NSPopUpButton")
-            if notYet.contains(name) { if !uses { stale.append(name) } } else if uses { offenders.append(name) }
+            if notYet.contains(name) {
+                if !uses {
+                    stale.append(name)
+                }
+            } else if uses {
+                offenders.append(name)
+            }
         }
         XCTAssertEqual(offenders, [], "draw the menu: a system popup wears the system's accent")
         XCTAssertEqual(stale, [], "moved off the system popup: take it off the not-yet list")
     }
 
     func testChromeIsNeverShadedByAGradient() throws {
-        let homes: Set<String> = ["SettingsController.swift"]
+        let homes: Set = ["SettingsController.swift"]
         let offenders = try sources()
             .filter { !homes.contains($0.name) }
             .filter { $0.text.contains("CAGradientLayer") || $0.text.contains("NSGradient(") }
@@ -343,7 +363,9 @@ final class DesignDriftTests: XCTestCase {
     private func keyShapes(in root: NSView) -> [NSView] {
         var out: [NSView] = []
         func walk(_ view: NSView) {
-            if view.layer?.cornerRadius == BarTheme.controlRadius, !(view is Key) { out.append(view) }
+            if view.layer?.cornerRadius == BarTheme.controlRadius, !(view is Key) {
+                out.append(view)
+            }
             view.subviews.forEach(walk)
         }
         walk(root)
@@ -359,22 +381,30 @@ final class DesignDriftTests: XCTestCase {
         let footer = OptionsCard.footerLine("⌫ back up    esc back")
         XCTAssertEqual(keyShapes(in: footer).count, 0)
         var keys = 0
-        func count(_ view: NSView) { if view is Key { keys += 1 }; view.subviews.forEach(count) }
+        func count(_ view: NSView) {
+            if view is Key {
+                keys += 1
+            }; view.subviews.forEach(count)
+        }
         count(footer)
         XCTAssertEqual(keys, 2, "a footer's keys are drawn as keys")
     }
 
     func testNoSurfaceDrawsAKeyOfItsOwn() throws {
-        let homes: Set<String> = ["Key.swift", "Ceramic.swift", "Material.swift", "Row.swift"]
-        let popup: Set<String> = ["SettingsController.swift"]
-        let readsAWord: Set<String> = ["WebBar.swift", "CommandsBar.swift", "MeetingController.swift"]
+        let homes: Set = ["Key.swift", "Ceramic.swift", "Material.swift", "Row.swift"]
+        let popup: Set = ["SettingsController.swift"]
+        let readsAWord: Set = ["WebBar.swift", "CommandsBar.swift", "MeetingController.swift"]
         var offenders: [String] = []
         for (name, text) in try sources() where !homes.contains(name) {
-            func has(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+            func has(_ pattern: String) -> Bool {
+                text.range(of: pattern, options: .regularExpression) != nil
+            }
             if has(#"Standing\(rest:\s*Ceramic\.Side\.(control|large)"#), !popup.contains(name) {
                 offenders.append("\(name): stands a face on a key's side")
             }
-            if has(#"CTLineDraw|CTLineCreate|KeyLegend\."#) { offenders.append("\(name): places a legend itself") }
+            if has(#"CTLineDraw|CTLineCreate|KeyLegend\."#) {
+                offenders.append("\(name): places a legend itself")
+            }
             if has(#"setRole\(\s*\.key\b|attributes\(\s*\.key\b|in:\s*\.key\b|role:\s*\.key\b"#), !readsAWord.contains(name) {
                 offenders.append("\(name): sets the key role")
             }
@@ -412,7 +442,7 @@ final class DesignDriftTests: XCTestCase {
         let directories = [Self.appSources, Self.appSources.deletingLastPathComponent().appendingPathComponent("LodestarCore")]
         for directory in directories {
             for file in Self.swiftFiles(under: directory) {
-                let text = Self.code(try String(contentsOf: file, encoding: .utf8))
+                let text = try Self.code(String(contentsOf: file, encoding: .utf8))
                 for line in text.components(separatedBy: "\n") where line.contains("uppercased()") {
                     let stripped = line.replacingOccurrences(of: #"(prefix\(1\)|first)\.uppercased\(\)"#, with: "",
                                                              options: .regularExpression)
@@ -440,7 +470,7 @@ final class DesignDriftTests: XCTestCase {
         let regex = try NSRegularExpression(pattern: #"flash\("((?:[^"\\]|\\.)*)""#)
         var found: [(String, String)] = []
         for file in Self.swiftFiles(under: Self.appSources) {
-            let text = Self.code(try String(contentsOf: file, encoding: .utf8))
+            let text = try Self.code(String(contentsOf: file, encoding: .utf8))
             for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
                 found.append((file.lastPathComponent, (text as NSString).substring(with: match.range(at: 1))))
             }
@@ -455,12 +485,20 @@ final class DesignDriftTests: XCTestCase {
         for (file, literal) in try flashLiterals() {
             guard let first = literal.first else { continue }
             let where_ = "\(file): \(literal)"
-            if !marks.contains(first) { unmarked.append(where_); continue }
+            if !marks.contains(first) {
+                unmarked.append(where_); continue
+            }
             let rest = literal.dropFirst().drop { $0 == " " }
-            if let letter = rest.first, letter.isLowercase { lowercase.append(where_) }
+            if let letter = rest.first, letter.isLowercase {
+                lowercase.append(where_)
+            }
             let unbracketed = literal.replacingOccurrences(of: #"\[\]\]|\[[^\]]+\]"#, with: "", options: .regularExpression)
-            if unbracketed.rangeOfCharacter(from: CharacterSet(charactersIn: "⌘⌃⌥⇧⏎↵⌫⇥")) != nil { typed.append(where_) }
-            if literal.range(of: #"\b[0-9]+ ?s\b|see (the )?log"#, options: .regularExpression) != nil { timers.append(where_) }
+            if unbracketed.rangeOfCharacter(from: CharacterSet(charactersIn: "⌘⌃⌥⇧⏎↵⌫⇥")) != nil {
+                typed.append(where_)
+            }
+            if literal.range(of: #"\b[0-9]+ ?s\b|see (the )?log"#, options: .regularExpression) != nil {
+                timers.append(where_)
+            }
         }
         XCTAssertEqual(unmarked, [], "open with a mark: ✕ refused, ⚠ needs you, ✓ done, ⌂ Keep, ◎ a breath, ⟲ ↺ ⤺ layout, ☰ the menu bar")
         XCTAssertEqual(lowercase, [], "the fact opens with a capital")
@@ -474,7 +512,9 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(hits, [], "capitalize it as a name")
         var words: [String] = []
         func read(_ view: NSView) {
-            if let field = view as? NSTextField { words.append(field.stringValue) }
+            if let field = view as? NSTextField {
+                words.append(field.stringValue)
+            }
             view.subviews.forEach(read)
         }
         read(Keycaps.line([.init(["esc"], "back up")]))
@@ -493,19 +533,20 @@ final class DesignDriftTests: XCTestCase {
         let files = Self.swiftFiles(under: Self.appSources).filter { $0.lastPathComponent != "SystemEvents.swift" }
         let hits = try offenders(
             #"\.post\(tap:|\.postToPid\(|NSPasteboard\.general|NSApp\.activate\(|\.activate\(options:|[A-Za-z0-9_)?]\.activate\(\)|CGWarpMouseCursorPosition|NSWorkspace\.shared\.open"#,
-            in: files)
+            in: files,
+        )
         XCTAssertEqual(hits, [], "post, warp, open, paste and activate through SystemEvents")
     }
 
     func testAProcessThatActsOnTheMacStartsThroughSystemEvents() throws {
-        let allowed: Set<String> = ["main.swift", "UpdateController.swift", "SystemEvents.swift"]
+        let allowed: Set = ["main.swift", "UpdateController.swift", "SystemEvents.swift"]
         let files = Self.swiftFiles(under: Self.appSources).filter { !allowed.contains($0.lastPathComponent) }
         let hits = try offenders(#"(process|task)\.run\(\)"#, in: files)
         XCTAssertEqual(hits, [], "start it with SystemEvents.run")
     }
 
     func testThePersonsHomeIsReachedThroughPaths() throws {
-        let allowed: Set<String> = ["EditorModel.swift", "RepoNames.swift"]
+        let allowed: Set = ["EditorModel.swift", "RepoNames.swift"]
         let files = Self.swiftFiles(under: Self.appSources).filter { !allowed.contains($0.lastPathComponent) }
         let hits = try offenders(#"homeDirectoryForCurrentUser|NSHomeDirectory\(\)"#, in: files)
         XCTAssertEqual(hits, [], "use Paths.userHome")
@@ -535,10 +576,13 @@ final class DesignDriftTests: XCTestCase {
         for match in borderless.matches(in: text, range: whole) {
             let receiver = (text as NSString).substring(with: match.range(at: 1))
             let isField = try! NSRegularExpression(
-                pattern: #"(?:let|var)\s+"# + receiver + #"\b[^\n=]*=\s*(?:NSTextField|InputField|WellField)\((?!\s*(?:label|wrapping|string))"#)
+                pattern: #"(?:let|var)\s+"# + receiver + #"\b[^\n=]*=\s*(?:NSTextField|InputField|WellField)\((?!\s*(?:label|wrapping|string))"#,
+            )
             guard isField.firstMatch(in: text, range: whole) != nil else { continue }
             let bare = try! NSRegularExpression(pattern: #"\b"# + receiver + #"\.isBezeled\s*=\s*false"#)
-            if bare.firstMatch(in: text, range: whole) == nil { found.append(receiver) }
+            if bare.firstMatch(in: text, range: whole) == nil {
+                found.append(receiver)
+            }
         }
         return found
     }
@@ -547,10 +591,14 @@ final class DesignDriftTests: XCTestCase {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) where !Self.homes.contains(file.lastPathComponent) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if isDebugOnly(raw) { continue }
+            if isDebugOnly(raw) {
+                continue
+            }
             let text = Self.code(raw)
             for (what, pattern) in Self.fieldOffenders {
-                if what == "a plain text view", file.lastPathComponent == "DraftPanel.swift" { continue }
+                if what == "a plain text view", file.lastPathComponent == "DraftPanel.swift" {
+                    continue
+                }
                 let regex = try NSRegularExpression(pattern: pattern)
                 for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
                     found.append("\(file.lastPathComponent): \(what): \((text as NSString).substring(with: match.range))")
@@ -574,7 +622,8 @@ final class DesignDriftTests: XCTestCase {
             XCTAssertTrue(hit, "the guard misses: \(sample)")
         }
         for sample in ["field.focusRingType = .none", "let field = InputField()", "NSTextField(labelWithString: \"x\")",
-                       "field.isBezeled = false", "let well = WellField(frame: .zero)"] {
+                       "field.isBezeled = false", "let well = WellField(frame: .zero)"]
+        {
             let hit = try Self.fieldOffenders.contains { _, pattern in
                 try NSRegularExpression(pattern: pattern)
                     .firstMatch(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)) != nil
@@ -594,11 +643,13 @@ final class DesignDriftTests: XCTestCase {
         XCTAssertEqual(try offenders(Self.fieldHeightLiterals, in: files), [],
                        "a field is BarTheme.fieldHeight (32), a bar's BarTheme.inputHeight (60), a band's BarTheme.bandHeight")
         for sample in ["private static let menuField: CGFloat = 40", "field.heightAnchor.constraint(equalToConstant: 36)",
-                       "let field = NSRect(x: 0, y: 0, width: 10, height: 36)"] {
+                       "let field = NSRect(x: 0, y: 0, width: 10, height: 36)"]
+        {
             XCTAssertNotNil(sample.range(of: Self.fieldHeightLiterals, options: .regularExpression), "the guard misses: \(sample)")
         }
         for sample in ["field.heightAnchor.constraint(equalToConstant: BarTheme.fieldHeight)",
-                       "static let barHeight = BarTheme.bandHeight"] {
+                       "static let barHeight = BarTheme.bandHeight"]
+        {
             XCTAssertNil(sample.range(of: Self.fieldHeightLiterals, options: .regularExpression), "flags the table: \(sample)")
         }
         XCTAssertEqual(BarTheme.fieldHeight, 32)
@@ -622,7 +673,9 @@ final class DesignDriftTests: XCTestCase {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if isDebugOnly(raw) { continue }
+            if isDebugOnly(raw) {
+                continue
+            }
             let text = Self.code(raw)
             for (what, pattern) in Self.translucencyPatterns {
                 let regex = try NSRegularExpression(pattern: pattern)
@@ -637,7 +690,8 @@ final class DesignDriftTests: XCTestCase {
 
     func testTheTranslucencyGuardBites() throws {
         for sample in ["line.alphaValue = 0.45", "content.alphaValue = shown", "layer?.opacity = isEnabled ? 1 : 0.45",
-                       "toggle.layer.opacity = 0.2", "view.alphaValue = 0"] {
+                       "toggle.layer.opacity = 0.2", "view.alphaValue = 0"]
+        {
             let hit = try Self.translucencyPatterns.contains { _, pattern in
                 try NSRegularExpression(pattern: pattern)
                     .firstMatch(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)) != nil
@@ -645,7 +699,8 @@ final class DesignDriftTests: XCTestCase {
             XCTAssertTrue(hit, "the guard misses: \(sample)")
         }
         for sample in ["view.alphaValue = 1", "layer.opacity = 1.0", "layer.shadowOpacity = Float(share)",
-                       "if view.alphaValue == 0.45 {", "view.alphaValue = 1\n"] {
+                       "if view.alphaValue == 0.45 {", "view.alphaValue = 1\n"]
+        {
             let hit = try Self.translucencyPatterns.contains { _, pattern in
                 try NSRegularExpression(pattern: pattern)
                     .firstMatch(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)) != nil
@@ -654,22 +709,32 @@ final class DesignDriftTests: XCTestCase {
         }
     }
 
-    func testNothingOnAnySurfaceIsTranslucent() throws {
+    func testNothingOnAnySurfaceIsTranslucent() {
         var found: [String] = []
         var checked = 0
         func walkLayers(_ layer: CALayer, _ path: String, _ report: (String) -> Void) {
-            if layer.opacity < 1 { report("\(path) layer at \(layer.opacity)") }
-            for (index, sub) in (layer.sublayers ?? []).enumerated() { walkLayers(sub, "\(path)/\(index)", report) }
+            if layer.opacity < 1 {
+                report("\(path) layer at \(layer.opacity)")
+            }
+            for (index, sub) in (layer.sublayers ?? []).enumerated() {
+                walkLayers(sub, "\(path)/\(index)", report)
+            }
         }
         for picture in GallerySweep.pictures(where: { $0.level == 1 && !$0.receded }) {
             let shot = picture.shot, look = picture.look, root = picture.root
             let name = shot.name(in: look)
             func visit(_ view: NSView) {
-                if GalleryHost.isSystemCaret(view) { return }
+                if GalleryHost.isSystemCaret(view) {
+                    return
+                }
                 if !view.isHidden {
                     checked += 1
-                    if view.alphaValue < 1 { found.append("\(name): \(type(of: view)) at \(view.alphaValue)") }
-                    if let layer = view.layer, layer.opacity < 1 { found.append("\(name): \(type(of: view)) layer at \(layer.opacity)") }
+                    if view.alphaValue < 1 {
+                        found.append("\(name): \(type(of: view)) at \(view.alphaValue)")
+                    }
+                    if let layer = view.layer, layer.opacity < 1 {
+                        found.append("\(name): \(type(of: view)) layer at \(layer.opacity)")
+                    }
                     if let layer = view.layer, !(view is NSScrollView), !(view is NSScroller) {
                         let theirs = Set(view.subviews.compactMap(\.layer).map(ObjectIdentifier.init))
                         for sub in layer.sublayers ?? [] where !theirs.contains(ObjectIdentifier(sub)) {
@@ -681,7 +746,7 @@ final class DesignDriftTests: XCTestCase {
             }
             visit(root)
         }
-        XCTAssertGreaterThan(checked, 10_000, "every view of every surface was looked at")
+        XCTAssertGreaterThan(checked, 10000, "every view of every surface was looked at")
         GallerySweep.expectNone(found, "nothing is drawn translucent: opaque, in the quiet ink")
     }
 
@@ -694,7 +759,7 @@ final class DesignDriftTests: XCTestCase {
     func testTheDotIsDrawnAndNeverAGlyph() throws {
         var found: [String] = []
         for file in Self.swiftFiles(under: Self.appSources) where file.lastPathComponent != "Row.swift" {
-            let text = Self.code(try String(contentsOf: file, encoding: .utf8))
+            let text = try Self.code(String(contentsOf: file, encoding: .utf8))
             for (what, pattern) in Self.dotGlyphPatterns {
                 let regex = try NSRegularExpression(pattern: pattern)
                 for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
@@ -704,7 +769,8 @@ final class DesignDriftTests: XCTestCase {
         }
         XCTAssertEqual(found, [], "a dot is RowDot (ink for the current choice or your own setting, quiet for a running app)")
         for sample in ["let dotLabel = NSTextField(labelWithString: \"●\")", "dotLabel.font = BarTheme.dotFont",
-                       "let mark = \"⏺\"", "ToneView(fill: BarTheme.ink, radius: BarTheme.dotRadius)"] {
+                       "let mark = \"⏺\"", "ToneView(fill: BarTheme.ink, radius: BarTheme.dotRadius)"]
+        {
             let hit = try Self.dotGlyphPatterns.contains { _, pattern in
                 try NSRegularExpression(pattern: pattern)
                     .firstMatch(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)) != nil

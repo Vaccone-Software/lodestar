@@ -12,14 +12,24 @@ final class DraftController {
     var flash: ((String) -> Void)?
     var observations: ObservationStore?
     var words: [String] = [] {
-        didSet { if words != oldValue { rebuildMatcher() } }
+        didSet {
+            if words != oldValue {
+                rebuildMatcher()
+            }
+        }
     }
+
     private var settler = Draft.Settler(isOrdinary: { CommonWords.isCommon($0) },
                                         removesFillers: Locale.current.language.languageCode == .english)
     private var lastSpoken: (range: Range<Int>, text: String)?
     private var handSinceSpeech = false {
-        didSet { if !handSinceSpeech { resultStepOpen = true } }
+        didSet {
+            if !handSinceSpeech {
+                resultStepOpen = true
+            }
+        }
     }
+
     private var resultStepOpen = false
     private var handBaseline: String?
     var learnWord: (String) -> Void = { _ in }
@@ -29,6 +39,7 @@ final class DraftController {
     var readCodeNames: (URL, @escaping (CodeNames.Index?) -> Void) -> Void = { root, done in
         RepoNames.index(for: root, done: done)
     }
+
     var ear: SettlingEar?
     var earContext: [String] = []
     private var run: (start: Int, time: Double, upper: Int, end: Double, heard: Heard)?
@@ -39,7 +50,7 @@ final class DraftController {
     private var runContext: Double?
     static let seamContextSeconds: Double = 6
     static let seamContextPause: Double = 3
-    // Nemotron stamps a word when emitted, 0.4 to 1.4 s after the voice began it; a shorter lead cuts first words.
+    /// Nemotron stamps a word when emitted, 0.4 to 1.4 s after the voice began it; a shorter lead cuts first words.
     static let runLeadSeconds: Double = 3.0
 
     static let previousTailSeconds: Double = 0.5
@@ -47,9 +58,12 @@ final class DraftController {
     static func audioStart(of start: Double, after previous: Double?) -> Double {
         let latest = start - 0.2
         var from = start - runLeadSeconds
-        if let previous { from = max(from, previous + previousTailSeconds) }
+        if let previous {
+            from = max(from, previous + previousTailSeconds)
+        }
         return max(0, min(latest, from))
     }
+
     private var earGeneration = 0
     private struct EarJob {
         let ear: SettlingEar
@@ -61,15 +75,25 @@ final class DraftController {
         let generation: Int
         var acrossSeam = false
     }
+
     private var earRunning = false
     private var earNext: EarJob?
-    private var earPending: Int { (earRunning ? 1 : 0) + (earNext == nil ? 0 : 1) }
-    static var earWaitSeconds: TimeInterval { Draft.Lifecycle.earSeconds }
+    private var earPending: Int {
+        (earRunning ? 1 : 0) + (earNext == nil ? 0 : 1)
+    }
+
+    static var earWaitSeconds: TimeInterval {
+        Draft.Lifecycle.earSeconds
+    }
+
     var backgroundEar: SettlingEar?
     private var backgroundRunning = false
     private var backgroundNext: EarJob?
     private var backgroundGeneration = 0
-    private var backgroundPending: Int { (backgroundRunning ? 1 : 0) + (backgroundNext == nil ? 0 : 1) }
+    private var backgroundPending: Int {
+        (backgroundRunning ? 1 : 0) + (backgroundNext == nil ? 0 : 1)
+    }
+
     var journal: DictationJournal?
     private(set) var earChanged = 0
     var intend: ((String) async -> String?)?
@@ -85,10 +109,14 @@ final class DraftController {
         let verdict: IntentChecker.Verdict?
         let seconds: Double
     }
+
     private var intentFloor = 0
     private var intentFrom: Int?
     private var intentSent: Set<String> = []
-    static var intentWaitSeconds: TimeInterval { Draft.Lifecycle.intentSeconds }
+    static var intentWaitSeconds: TimeInterval {
+        Draft.Lifecycle.intentSeconds
+    }
+
     var intentTimes: [Double] = []
     static let intentTimesKept = 20
     private var intentSentAt: Date?
@@ -104,7 +132,10 @@ final class DraftController {
     var readField: (pid_t, Bool) -> Field?
     var selectAll: (pid_t) -> Bool
     var probeTarget: (pid_t, @escaping (Draft.Target) -> Void) -> Void
-    static var targetWaitSeconds: TimeInterval { Draft.Lifecycle.probeSeconds }
+    static var targetWaitSeconds: TimeInterval {
+        Draft.Lifecycle.probeSeconds
+    }
+
     var readPasteboard: () -> String?
     var onActivity: (() -> Void)?
     var onListen: (() -> Void)?
@@ -131,7 +162,9 @@ final class DraftController {
         let name: String
         let bundleID: String?
         var icon: NSImage?
-        static func == (a: Destination, b: Destination) -> Bool { a.pid == b.pid }
+        static func == (a: Destination, b: Destination) -> Bool {
+            a.pid == b.pid
+        }
     }
 
     struct Field {
@@ -160,7 +193,9 @@ final class DraftController {
         buffer.ghost.isEmpty ? panel.screenRects(for: ranges) : ranges.map { _ in nil }
     }
 
-    var editorCanvas: CGRect? { isOpen ? panel.quartzFrame : nil }
+    var editorCanvas: CGRect? {
+        isOpen ? panel.quartzFrame : nil
+    }
 
     @discardableResult
     func editorReplace(_ range: NSRange, expected: String, with text: String) -> Bool {
@@ -169,8 +204,8 @@ final class DraftController {
         guard let span = Range(range, in: settled), String(settled[span]) == expected else { return false }
         let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
         let upper = settled.distance(from: settled.startIndex, to: span.upperBound)
-        vim.replaceKeepingCursor(lower..<upper, with: text, buffer: &buffer)
-        rewrote(lower..<upper, with: text)
+        vim.replaceKeepingCursor(lower ..< upper, with: text, buffer: &buffer)
+        rewrote(lower ..< upper, with: text)
         render()
         return true
     }
@@ -183,56 +218,97 @@ final class DraftController {
             guard let span = Range(edit.range, in: settled), String(settled[span]) == edit.expected else { return false }
             let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
             let upper = settled.distance(from: settled.startIndex, to: span.upperBound)
-            spans.append((lower..<upper, edit.text))
+            spans.append((lower ..< upper, edit.text))
             return true
         }
         guard !spans.isEmpty else { return landed }
         vim.replaceKeepingCursor(spans, buffer: &buffer)
-        for span in spans.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) { rewrote(span.range, with: span.text) }
+        for span in spans.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
+            rewrote(span.range, with: span.text)
+        }
         render()
         return landed
     }
-    var keysShown: Bool { panel.keysShown }
-    func toggleKeys(_ sections: [CheatSheet.Section]) { panel.toggleKeys(sections) }
-    func hideKeys() { panel.hideKeys() }
+
+    var keysShown: Bool {
+        panel.keysShown
+    }
+
+    func toggleKeys(_ sections: [CheatSheet.Section]) {
+        panel.toggleKeys(sections)
+    }
+
+    func hideKeys() {
+        panel.hideKeys()
+    }
+
     private let speech: SpeechSession
     private let lifecycle = StateMachine<Draft.Lifecycle.State, Draft.Lifecycle.Event>(
-        initial: .closed, label: "lodestar.draft"
+        initial: .closed, label: "lodestar.draft",
     ) { state, event in
         switch Draft.Lifecycle.transition(from: state, on: event) {
-        case .to(let next, _): .to(next)
+        case let .to(next, _): .to(next)
         case let other: other
         }
     }
+
     private var lifecycleWait: DispatchWorkItem?
-    var isOpen: Bool { lifecycle.state != .closed }
+    var isOpen: Bool {
+        lifecycle.state != .closed
+    }
+
     private var isLanding: Bool {
-        if case .landing = lifecycle.state { return true }
+        if case .landing = lifecycle.state {
+            return true
+        }
         return false
     }
+
     private var isRestarting: Bool {
-        if case .open(_, _, .restarting) = lifecycle.state { return true }
+        if case .open(_, _, .restarting) = lifecycle.state {
+            return true
+        }
         return false
     }
+
     private var mic: Draft.Lifecycle.Mic? {
         switch lifecycle.state {
-        case .open(_, _, let mic), .landing(_, _, let mic): mic
+        case let .open(_, _, mic), let .landing(_, _, mic): mic
         case .closed: nil
         }
     }
-    private var sessionStarted: Bool { mic?.started ?? false }
+
+    private var sessionStarted: Bool {
+        mic?.started ?? false
+    }
+
     private var listening: Bool {
-        if case .listening = mic { return true }
+        if case .listening = mic {
+            return true
+        }
         return false
     }
+
     private var sessionSpoke: Bool {
         guard let mic, mic.started else { return false }
-        if case .asking = mic { return false }
+        if case .asking = mic {
+            return false
+        }
         return true
     }
-    private var heardAlive: Bool { mic?.take?.heard ?? false }
-    private var sessionOwesWords: Bool { sessionStarted && (mic?.take?.owes ?? false) }
-    private var retries: Int { mic?.attempt ?? 0 }
+
+    private var heardAlive: Bool {
+        mic?.take?.heard ?? false
+    }
+
+    private var sessionOwesWords: Bool {
+        sessionStarted && (mic?.take?.owes ?? false)
+    }
+
+    private var retries: Int {
+        mic?.attempt ?? 0
+    }
+
     private var pendingLanding: (text: String, destination: Destination?, ending: Draft.Ending)?
     private(set) var buffer = Draft.Buffer()
     private(set) var mode: Draft.Mode = .insert
@@ -251,17 +327,25 @@ final class DraftController {
     private var finishingWork: DispatchWorkItem?
     static let finishingShownSeconds: TimeInterval = 0.15
     private var expanded = false
-    static var listenWatchdogSeconds: TimeInterval { Draft.Lifecycle.listenSeconds }
+    static var listenWatchdogSeconds: TimeInterval {
+        Draft.Lifecycle.listenSeconds
+    }
+
     private var departing: [Int: (copy: Departure, keep: () -> Void)] = [:]
     static let departBackstopSeconds: TimeInterval = 1.0
     private var endings = 0
-    static var landBackstopSeconds: TimeInterval { Draft.Lifecycle.stopSeconds }
+    static var landBackstopSeconds: TimeInterval {
+        Draft.Lifecycle.stopSeconds
+    }
+
     private var reservation = Draft.Reservation.none
     private var ghostSession = 0
     private var lastVoiceAt: Date?
     static let voiceFloor: Float = 0.08
     static let voiceRecencySeconds: TimeInterval = 1.5
-    static var speechAnchorSeconds: TimeInterval { Draft.Reservation.anchorSeconds }
+    static var speechAnchorSeconds: TimeInterval {
+        Draft.Reservation.anchorSeconds
+    }
 
     private struct Origin {
         let pid: pid_t
@@ -269,6 +353,7 @@ final class DraftController {
         let wholeField: Bool
         let token: AnyHashable?
     }
+
     private var inputs: [String] = []
     private var systemInputName: String?
 
@@ -278,10 +363,11 @@ final class DraftController {
     private var spokenText: String?
 
     private func noteSpeech(endingAt upper: Int) {
-        if upper <= buffer.count, buffer.slice(upper..<buffer.count).allSatisfy(\.isWhitespace) {
+        if upper <= buffer.count, buffer.slice(upper ..< buffer.count).allSatisfy(\.isWhitespace) {
             spokenText = buffer.text
         }
     }
+
     var measuresVoice = false
     private var inputsHeard: Set<String> = []
     private var listens = 0
@@ -293,9 +379,12 @@ final class DraftController {
     private var wasWarm = false
     var layoutTyper = LayoutTyper()
 
-    static let pullCap = 20_000
+    static let pullCap = 20000
     static let clipCap = 250_000
-    var editingClip: Clipboard.Clip? { clipOrigin?.clip }
+    var editingClip: Clipboard.Clip? {
+        clipOrigin?.clip
+    }
+
     private var pasteRefused = false
 
     private func pasteboardForDraft() -> String? {
@@ -337,27 +426,33 @@ final class DraftController {
         panel.onPointer = { [weak self] event in
             guard let self else { return }
             switch event.kind {
-            case .down: self.pointerDown(at: event.point, clicks: event.clicks, shift: event.shift)
-            case .dragged: self.pointerDragged(to: event.point)
-            case .up: self.pointerUp()
+            case .down: pointerDown(at: event.point, clicks: event.clicks, shift: event.shift)
+            case .dragged: pointerDragged(to: event.point)
+            case .up: pointerUp()
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { [weak self] _ in self?.focusChanged() }
     }
 
-    func warmSpeech() { speech.warm(input: inputDevice) }
+    func warmSpeech() {
+        speech.warm(input: inputDevice)
+    }
 
-    // The door key's autorepeat can still arrive after lode lifts; repeats this soon after opening are not typing.
-    func justOpened(_ now: Date) -> Bool { now.timeIntervalSince(openedAt) < 0.75 }
+    /// The door key's autorepeat can still arrive after lode lifts; repeats this soon after opening are not typing.
+    func justOpened(_ now: Date) -> Bool {
+        now.timeIntervalSince(openedAt) < 0.75
+    }
 
     var wetRange: Range<Int>? {
         guard earPending > 0 || backgroundPending > 0 || intentInFlight, let last = lastSpoken,
               last.range.upperBound <= buffer.count, buffer.slice(last.range) == last.text else { return nil }
         var start = last.range.lowerBound
-        if let run, run.start <= start { start = run.start }
-        return start..<last.range.upperBound
+        if let run, run.start <= start {
+            start = run.start
+        }
+        return start ..< last.range.upperBound
     }
 
     var revisedRanges: [Range<Int>] {
@@ -375,7 +470,8 @@ final class DraftController {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let learned = Corrections.learned(
                 before: before, after: after, known: known, pronouncer: DictationLexicon.pronouncer,
-                isCommon: { CommonWords.isCommon($0) }, isFrequent: { CommonWords.isFrequent($0) })
+                isCommon: { CommonWords.isCommon($0) }, isFrequent: { CommonWords.isFrequent($0) },
+            )
             guard !learned.isEmpty else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -391,14 +487,20 @@ final class DraftController {
     private func markRevision(at start: Int, old: String, new: String) {
         let a = Array(old), b = Array(new)
         var prefix = 0
-        while prefix < min(a.count, b.count), a[prefix] == b[prefix] { prefix += 1 }
+        while prefix < min(a.count, b.count), a[prefix] == b[prefix] {
+            prefix += 1
+        }
         var suffix = 0
-        while suffix < min(a.count, b.count) - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
+        while suffix < min(a.count, b.count) - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] {
+            suffix += 1
+        }
         let shift = b.count - a.count
         revised = revised.compactMap { mark in
-            if mark.range.upperBound <= start + prefix { return mark }
+            if mark.range.upperBound <= start + prefix {
+                return mark
+            }
             if mark.range.lowerBound >= start + a.count - suffix {
-                return ((mark.range.lowerBound + shift)..<(mark.range.upperBound + shift), mark.text)
+                return ((mark.range.lowerBound + shift) ..< (mark.range.upperBound + shift), mark.text)
             }
             return nil
         }
@@ -409,16 +511,24 @@ final class DraftController {
                 upper = lower + 1
             } else {
                 var before = lower
-                while before > 0, chars[before - 1].isWhitespace { before -= 1 }
+                while before > 0, chars[before - 1].isWhitespace {
+                    before -= 1
+                }
                 guard before > 0 else { return }
                 lower = before - 1
                 upper = before
             }
         }
-        while lower > 0, !chars[lower - 1].isWhitespace { lower -= 1 }
-        while upper < chars.count, !chars[upper].isWhitespace, !".,;:!?".contains(chars[upper]) { upper += 1 }
-        while lower < upper, chars[lower].isWhitespace { lower += 1 }
-        revised.append((lower..<upper, buffer.slice(lower..<upper)))
+        while lower > 0, !chars[lower - 1].isWhitespace {
+            lower -= 1
+        }
+        while upper < chars.count, !chars[upper].isWhitespace, !".,;:!?".contains(chars[upper]) {
+            upper += 1
+        }
+        while lower < upper, chars[lower].isWhitespace {
+            lower += 1
+        }
+        revised.append((lower ..< upper, buffer.slice(lower ..< upper)))
     }
 
     var state: [String: Any] {
@@ -433,16 +543,20 @@ final class DraftController {
         switch vim.mode {
         case .insert: out["editor"] = "insert"
         case .normal: out["editor"] = "normal"
-        case .visual(let line): out["editor"] = line ? "visual-line" : "visual"
+        case let .visual(line): out["editor"] = line ? "visual-line" : "visual"
         }
         out["listening"] = listening
         out["silent"] = hearsNothing
         out["retrying"] = retrying
         out["finishing"] = finishing
         out["mic"] = micWanted
-        if let inputName { out["input"] = inputName }
+        if let inputName {
+            out["input"] = inputName
+        }
         out["expanded"] = expanded
-        if let wet = wetRange { out["wet"] = buffer.slice(wet) }
+        if let wet = wetRange {
+            out["wet"] = buffer.slice(wet)
+        }
         out["revised"] = revisedRanges.map { buffer.slice($0) }
         out["words"] = spokenWords
         out["typed"] = typedCharacters
@@ -549,7 +663,9 @@ final class DraftController {
         guard isOpen else { open(door: door); return }
         guard !isLanding else { return }
         if self.door == .clip {
-            if door == .speak { flash?("the clipboard view has no microphone") }
+            if door == .speak {
+                flash?("the clipboard view has no microphone")
+            }
             return
         }
         switch door {
@@ -560,7 +676,11 @@ final class DraftController {
             } else if !sessionStarted || speechState == .denied || (sessionSpoke && speechState?.asksAgain == true) {
                 listenAgain()
             }
-            if mode != .insert { setMode(.insert) } else { resumeIfWanted() }
+            if mode != .insert {
+                setMode(.insert)
+            } else {
+                resumeIfWanted()
+            }
         case .edit, .clip:
             micWanted = false
             pauseSpeech()
@@ -574,16 +694,18 @@ final class DraftController {
         let ghost = buffer.ghost
         let start = buffer.cursor
         buffer.settle(ghost)
-        let text = buffer.slice(start..<buffer.cursor)
+        let text = buffer.slice(start ..< buffer.cursor)
         if ghostSession == session {
-            reservation = reservation.after(.reserve(range: start..<buffer.cursor, text: text,
+            reservation = reservation.after(.reserve(range: start ..< buffer.cursor, text: text,
                                                      base: buffer.characters, session: session))
         }
         vim.typed(text)
     }
 
     private func setMode(_ next: Draft.Mode) {
-        if next == .normal { settleGhostAsSeen() }
+        if next == .normal {
+            settleGhostAsSeen()
+        }
         switch next {
         case .insert: vim.startInsert(buffer)
         case .normal: vim.leaveInsert(&buffer)
@@ -591,13 +713,17 @@ final class DraftController {
         guard mode != next else { return }
         mode = next
         modeSwitches += 1
-        if next == .normal { pauseSpeech() } else { resumeIfWanted() }
+        if next == .normal {
+            pauseSpeech()
+        } else {
+            resumeIfWanted()
+        }
     }
 
     private struct Press {
         var range: Range<Int>
         var grain: Draft.Pointer.Grain
-        var character: Int? = nil
+        var character: Int?
         var line = false
     }
 
@@ -621,7 +747,9 @@ final class DraftController {
         caretMoved = false
     }
 
-    var autoscrolling: Bool { autoscroll != nil }
+    var autoscrolling: Bool {
+        autoscroll != nil
+    }
 
     func pointerDown(at point: NSPoint, clicks: Int, shift: Bool) {
         guard isOpen, !isLanding else { return }
@@ -632,8 +760,10 @@ final class DraftController {
         panel.adoptVisibleWindow()
         render()
         let hit = panel.hit(atWindowPoint: point)
-        if !shift { grain = Draft.Pointer.Grain(clicks: clicks) }
-        var began = Press(range: hit.insertion..<hit.insertion, grain: grain)
+        if !shift {
+            grain = Draft.Pointer.Grain(clicks: clicks)
+        }
+        var began = Press(range: hit.insertion ..< hit.insertion, grain: grain)
         let reached: Range<Int>? = {
             let current = sessionStyle == .standard ? buffer.selection : vim.selection(in: buffer)
             guard let unit = pressedUnit, let current,
@@ -644,30 +774,32 @@ final class DraftController {
             if shift {
                 if grain == .character {
                     let held = buffer.anchor ?? buffer.cursor
-                    began.range = held..<held
+                    began.range = held ..< held
                 } else {
-                    began.range = reached ?? buffer.cursor..<buffer.cursor
+                    began.range = reached ?? buffer.cursor ..< buffer.cursor
                 }
             } else {
                 began.range = Draft.Pointer.range(at: hit, grain: grain, in: buffer)
             }
         } else if shift {
             if mode == .insert {
-                began.range = buffer.cursor..<buffer.cursor
+                began.range = buffer.cursor ..< buffer.cursor
             } else if grain == .character {
-                if case .visual(let linewise) = vim.mode {
+                if case let .visual(linewise) = vim.mode {
                     began.character = vim.visualAnchor
                     began.line = linewise
                 } else {
                     began.character = buffer.cursor
                 }
             } else {
-                began.range = reached ?? buffer.cursor..<buffer.cursor + 1
+                began.range = reached ?? buffer.cursor ..< buffer.cursor + 1
             }
         } else {
             began.range = Draft.Pointer.range(at: hit, grain: grain, in: buffer)
         }
-        if !shift { pressedUnit = grain == .character ? nil : began.range }
+        if !shift {
+            pressedUnit = grain == .character ? nil : began.range
+        }
         press = began
         dragHit = hit
         dragPoint = point
@@ -677,19 +809,27 @@ final class DraftController {
         } else {
             extend(to: hit)
         }
-        if mode == .insert { caretMoved = true }
+        if mode == .insert {
+            caretMoved = true
+        }
         render()
     }
 
     func pointerDragged(to point: NSPoint) {
         guard isOpen, !isLanding, press != nil else { return }
         dragPoint = point
-        if panel.edge(atWindowPoint: point) != nil, autoscroll != nil { return }
+        if panel.edge(atWindowPoint: point) != nil, autoscroll != nil {
+            return
+        }
         let hit = panel.hit(atWindowPoint: point)
         dragHit = hit
         extend(to: hit)
         render()
-        if panel.edge(atWindowPoint: point) != nil { startAutoscroll() } else { stopAutoscroll() }
+        if panel.edge(atWindowPoint: point) != nil {
+            startAutoscroll()
+        } else {
+            stopAutoscroll()
+        }
     }
 
     func pointerUp() {
@@ -716,7 +856,9 @@ final class DraftController {
         }
         let s = Draft.Pointer.selection(press: press.range, to: hit, grain: press.grain, in: buffer)
         guard let span = Draft.Pointer.visualSpan(anchor: s.anchor, head: s.head) else {
-            if case .visual = vim.mode { vim.point(at: hit.character, buffer: &buffer) }
+            if case .visual = vim.mode {
+                vim.point(at: hit.character, buffer: &buffer)
+            }
             matchSpeechToSelection()
             return
         }
@@ -726,7 +868,9 @@ final class DraftController {
     }
 
     private func leaveInsertForPointer() {
-        if mode == .insert { setMode(.normal) }
+        if mode == .insert {
+            setMode(.normal)
+        }
     }
 
     private func startAutoscroll() {
@@ -745,7 +889,8 @@ final class DraftController {
 
     func autoscrollStep() {
         guard isOpen, !isLanding, press != nil, let point = dragPoint,
-              let edge = panel.edge(atWindowPoint: point), let from = dragHit else {
+              let edge = panel.edge(atWindowPoint: point), let from = dragHit
+        else {
             stopAutoscroll()
             return
         }
@@ -778,10 +923,10 @@ final class DraftController {
 
     private func refreshInputs() {
         enumerateInputs { [weak self] names, system in
-            guard let self, self.isOpen else { return }
-            self.inputs = names
-            self.systemInputName = system
-            self.render()
+            guard let self, isOpen else { return }
+            inputs = names
+            systemInputName = system
+            render()
         }
     }
 
@@ -797,22 +942,37 @@ final class DraftController {
     private(set) var inputClassName: String?
     var classifyInput: @Sendable (String) -> String? = { AudioInput.transportClass(named: $0) }
     private static let classQueue = DispatchQueue(label: "lodestar.draft.input-class", qos: .utility)
-    static var silenceNoteSeconds: TimeInterval { Draft.Lifecycle.silenceSeconds }
+    static var silenceNoteSeconds: TimeInterval {
+        Draft.Lifecycle.silenceSeconds
+    }
+
     private var hearsNothing: Bool {
-        if case .listening(let take) = mic { return take.silent }
+        if case let .listening(take) = mic {
+            return take.silent
+        }
         return false
     }
-    static var retrySeconds: [TimeInterval] { Draft.Lifecycle.retrySeconds }
-    private var retrying: Bool { retries > 0 && micWanted && speechState?.retries == true }
+
+    static var retrySeconds: [TimeInterval] {
+        Draft.Lifecycle.retrySeconds
+    }
+
+    private var retrying: Bool {
+        retries > 0 && micWanted && speechState?.retries == true
+    }
 
     private func notePause() {
-        if pausedSince == nil { pausedSince = clock.now() }
+        if pausedSince == nil {
+            pausedSince = clock.now()
+        }
     }
 
     private func noteResume() {
         guard let since = pausedSince else { return }
         pausedSince = nil
-        if clock.now().timeIntervalSince(since) >= Self.pauseNote { micWasPaused = true }
+        if clock.now().timeIntervalSince(since) >= Self.pauseNote {
+            micWasPaused = true
+        }
     }
 
     private func resetMicrophoneRecord() {
@@ -847,7 +1007,9 @@ final class DraftController {
         }
         send(.asked(session: mine))
         onListen?()
-        if listens == 0 { journal?.begin(app: frontmost()?.name, at: clock.now()) }
+        if listens == 0 {
+            journal?.begin(app: frontmost()?.name, at: clock.now())
+        }
         settler.reset()
         run = nil
         lastPhraseEnd = nil
@@ -860,80 +1022,96 @@ final class DraftController {
         settler.codeNames = nil
         if let destination = frontmost(), let root = codeRepository(destination) {
             readCodeNames(root) { [weak self] index in
-                guard let self, self.session == mine else { return }
-                self.settler.codeNames = index
+                guard let self, session == mine else { return }
+                settler.codeNames = index
             }
         }
         listens += 1
         speech.listen(input: inputDevice, onState: { [weak self] state in
-            guard let self, self.isOpen, self.session == mine else { return }
-            let was = self.speechState
-            let listenedBefore = self.mic?.take?.listened ?? false
-            self.speechState = state
-            if case .failed(let why) = state { self.lastStartFailure = why }
-            if state == .wedged { self.lastStartFailure = "the audio system is not answering" }
-            self.send(.said(Self.said(state), session: mine))
+            guard let self, isOpen, session == mine else { return }
+            let was = speechState
+            let listenedBefore = mic?.take?.listened ?? false
+            speechState = state
+            if case let .failed(why) = state {
+                lastStartFailure = why
+            }
+            if state == .wedged {
+                lastStartFailure = "the audio system is not answering"
+            }
+            send(.said(Self.said(state), session: mine))
             if state == .wedged, was != .wedged {
                 Log.error("draft", ["speech": "audio is wedged, not asking again on a timer",
                                     "retries": self.retries, "listens": self.listens])
             }
-            if case .listening(let input) = state {
-                let first = !listenedBefore && (self.mic?.take?.listened ?? false)
-                self.inputName = input
+            if case let .listening(input) = state {
+                let first = !listenedBefore && (mic?.take?.listened ?? false)
+                inputName = input
                 if let input {
-                    self.inputsHeard.insert(input)
-                    self.classify(input)
+                    inputsHeard.insert(input)
+                    classify(input)
                 }
-                self.playback?.dictationBegan(input: input ?? self.inputDevice)
+                playback?.dictationBegan(input: input ?? inputDevice)
                 if first {
-                    self.observations?.latency(surface: "draft-listen",
-                                               seconds: self.clock.now().timeIntervalSince(self.openedAt))
+                    observations?.latency(surface: "draft-listen",
+                                          seconds: clock.now().timeIntervalSince(openedAt))
                 }
-                if self.mode == .normal || !self.micWanted { self.notePause(); self.speech.pause() }
+                if mode == .normal || !micWanted {
+                    notePause(); speech.pause()
+                }
             }
-            self.render()
+            render()
         }, onLevel: { [weak self] level, db in
-            guard let self, self.isOpen, self.session == mine else { return }
+            guard let self, isOpen, session == mine else { return }
             self.level = level
-            if db.isFinite { self.peakDb = max(self.peakDb ?? db, db) }
-            let now = self.clock.now()
+            if db.isFinite {
+                peakDb = max(peakDb ?? db, db)
+            }
+            let now = clock.now()
             if level > Self.voiceFloor {
-                self.lastVoiceAt = now
-                if let before = self.lastLevelAt {
-                    self.voiceSeconds += min(max(0, now.timeIntervalSince(before)), Self.levelStep)
+                lastVoiceAt = now
+                if let before = lastLevelAt {
+                    voiceSeconds += min(max(0, now.timeIntervalSince(before)), Self.levelStep)
                 }
             }
-            self.lastLevelAt = now
-            self.panel.setLevel(level)
+            lastLevelAt = now
+            panel.setLevel(level)
         }, onAlive: { [weak self] in
-            guard let self, self.isOpen, self.session == mine else { return }
-            let heardBefore = self.heardAlive
-            let silentBefore = self.hearsNothing
-            self.send(.alive(session: mine))
-            guard !heardBefore, self.heardAlive else { return }
+            guard let self, isOpen, session == mine else { return }
+            let heardBefore = heardAlive
+            let silentBefore = hearsNothing
+            send(.alive(session: mine))
+            guard !heardBefore, heardAlive else { return }
             Log.info("draft", ["microphone": "alive"])
-            if self.sounds && self.micWanted { Sounds.play(.listening) }
-            if silentBefore { self.render() }
-        }, onVolatile: { [weak self] text in
-            if let self, self.isOpen, self.session == mine { self.send(.delivered(session: mine)) }
-            guard let self, self.isOpen, self.session == mine, self.mode == .insert, self.micWanted,
-                  !self.reservation.isReserved,
-                  self.buffer.selection == nil else { return }
-            if self.firstWordAt == nil {
-                self.firstWordAt = self.clock.now()
-                self.observations?.latency(surface: "draft-first-word",
-                                           seconds: self.firstWordAt!.timeIntervalSince(self.openedAt))
+            if sounds, micWanted {
+                Sounds.play(.listening)
             }
-            self.buffer.showGhost(text)
-            self.ghostSession = mine
-            self.onActivity?()
-            self.render()
+            if silentBefore {
+                render()
+            }
+        }, onVolatile: { [weak self] text in
+            if let self, isOpen, session == mine {
+                send(.delivered(session: mine))
+            }
+            guard let self, isOpen, session == mine, mode == .insert, micWanted,
+                  !self.reservation.isReserved,
+                  buffer.selection == nil else { return }
+            if firstWordAt == nil {
+                firstWordAt = clock.now()
+                observations?.latency(surface: "draft-first-word",
+                                      seconds: firstWordAt!.timeIntervalSince(openedAt))
+            }
+            buffer.showGhost(text)
+            ghostSession = mine
+            onActivity?()
+            render()
         }, onSettled: { [weak self] heard in
             guard let self else { return }
-            if let leaving = self.departing[mine] { leaving.copy.take(heard); return }
-            guard self.isOpen, self.session == mine else { return }
-            self.send(.delivered(session: mine))
-            self.settle(heard)
+            if let leaving = departing[mine] {
+                leaving.copy.take(heard); return
+            }
+            guard isOpen, session == mine else { return }
+            send(.delivered(session: mine))
+            settle(heard)
         })
     }
 
@@ -958,10 +1136,12 @@ final class DraftController {
     private func restartStopped(_ mine: Int) {
         departing[mine]?.keep()
         switch lifecycle.state {
-        case .open(_, _, .restarting(let take, _, _)) where take.session == mine:
+        case let .open(_, _, .restarting(take, _, _)) where take.session == mine:
             send(.restarted(session: mine))
-        case .landing(.stopping, let draft, _) where session == mine:
-            if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+        case let .landing(.stopping, draft, _) where session == mine:
+            if !buffer.ghost.isEmpty {
+                settle(Heard(buffer.ghost))
+            }
             send(.stopped(draft: draft))
         default:
             break
@@ -976,27 +1156,30 @@ final class DraftController {
     }
 
     private func rebuildMatcher() {
-        let words = self.words
+        let words = words
         buildMatcher({
             words.isEmpty ? nil : NameMatcher(
                 terms: words.map { NameMatcher.Term($0) }, pronouncer: DictationLexicon.pronouncer,
-                isCommon: { CommonWords.isCommon($0) }, isFrequent: { CommonWords.isFrequent($0) })
+                isCommon: { CommonWords.isCommon($0) }, isFrequent: { CommonWords.isFrequent($0) },
+            )
         }, { [weak self] matcher in
             guard let self, self.words == words else { return }
-            self.settler.matcher = matcher
+            settler.matcher = matcher
         })
     }
 
     private func landing(_ heard: Heard, at point: Int) -> Draft.Settler.Landing {
-        let before = buffer.slice(max(0, point - 200)..<point)
+        let before = buffer.slice(max(0, point - 200) ..< point)
         let reachBack = lastSpoken.map { last in
             !handSinceSpeech && last.range.upperBound <= point
                 && buffer.slice(last.range) == last.text
-                && buffer.slice(last.range.upperBound..<point).allSatisfy(\.isWhitespace)
+                && buffer.slice(last.range.upperBound ..< point).allSatisfy(\.isWhitespace)
         } ?? false
         let landing = settler.land(heard, after: before, typedBetween: handSinceSpeech, canReachBack: reachBack)
         settled.names += landing.names
-        if !landing.terms.isEmpty { onNamesUsed(landing.terms) }
+        if !landing.terms.isEmpty {
+            onNamesUsed(landing.terms)
+        }
         settled.ellipses += landing.ellipses
         settled.joins += landing.joins
         settled.fillers += landing.fillers
@@ -1013,16 +1196,21 @@ final class DraftController {
         let writing = mode == .insert && micWanted
         let reserved = reservation.reserved(for: session)
         if micWanted, listening, reserved == nil, !beyondEdit,
-           let range = vim.selection(in: buffer), !heard.text.trimmingCharacters(in: .whitespaces).isEmpty {
+           let range = vim.selection(in: buffer), !heard.text.trimmingCharacters(in: .whitespaces).isEmpty
+        {
             settler.handInterrupted()
             let repaired = settler.land(heard, after: "", canReachBack: false).text
             spokenWords += repaired.split(whereSeparator: \.isWhitespace).count
-            if firstWordAt == nil { firstWordAt = clock.now() }
+            if firstWordAt == nil {
+                firstWordAt = clock.now()
+            }
             onActivity?()
             spendReservation()
             lastSpoken = nil
             vim.speakOver(range, with: repaired, buffer: &buffer)
-            if press != nil { pointerUp() }
+            if press != nil {
+                pointerUp()
+            }
             setMode(.insert)
             render()
             return
@@ -1042,13 +1230,13 @@ final class DraftController {
             return
         }
         if let standing = reserved, buffer.slice(standing.range) == standing.text {
-            let landing = self.landing(heard, at: standing.range.lowerBound)
+            let landing = landing(heard, at: standing.range.lowerBound)
             journal?.heard(heard, landed: landing.text, at: clock.now())
             spokenWords += landing.text.split(whereSeparator: \.isWhitespace).count
             let cursor = buffer.cursor
             var range = standing.range
             let shift = applyBefore(landing.before, at: range.lowerBound)
-            range = (range.lowerBound + shift)..<(range.upperBound + shift)
+            range = (range.lowerBound + shift) ..< (range.upperBound + shift)
             let lead = Draft.separator(after: buffer.characters[..<range.lowerBound], before: landing.text)
             let replacement = lead + landing.text
             buffer.replace(range, with: replacement)
@@ -1061,9 +1249,11 @@ final class DraftController {
             } else {
                 buffer.setCursor(range.lowerBound + replacement.count)
             }
-            if mode == .normal { vim.enterNormal(&buffer) }
+            if mode == .normal {
+                vim.enterNormal(&buffer)
+            }
             spendReservation()
-            lastSpoken = (range.lowerBound..<(range.lowerBound + replacement.count), replacement)
+            lastSpoken = (range.lowerBound ..< (range.lowerBound + replacement.count), replacement)
             noteSpeech(endingAt: range.lowerBound + replacement.count)
             handSinceSpeech = false
             if let landed = lastSpoken {
@@ -1072,24 +1262,30 @@ final class DraftController {
             }
         } else if writing {
             let handActed = handSinceSpeech
-            if firstWordAt == nil { firstWordAt = clock.now() }
+            if firstWordAt == nil {
+                firstWordAt = clock.now()
+            }
             onActivity?()
             vim.markInsertBoundary(buffer)
             let anchor = reservation.anchor(for: session, now: clock.now(), count: buffer.count)
             var resume = buffer.cursor
             var point = anchor ?? buffer.cursor
             let cursorAfterPoint = resume >= point
-            let landing = self.landing(heard, at: point)
+            let landing = landing(heard, at: point)
             journal?.heard(heard, landed: landing.text, at: clock.now())
             spokenWords += landing.text.split(whereSeparator: \.isWhitespace).count
             if landing.replacesLast, let last = lastSpoken {
                 let removed = point - last.range.lowerBound
-                buffer.replace(last.range.lowerBound..<point, with: "")
-                if resume >= point { resume -= removed }
+                buffer.replace(last.range.lowerBound ..< point, with: "")
+                if resume >= point {
+                    resume -= removed
+                }
                 point = last.range.lowerBound
             } else {
                 let shift = applyBefore(landing.before, at: point)
-                if resume >= point { resume += shift }
+                if resume >= point {
+                    resume += shift
+                }
                 point += shift
             }
             buffer.setCursor(point)
@@ -1097,8 +1293,8 @@ final class DraftController {
             let before = buffer.count
             buffer.settle(landing.text, isOrdinary: { CommonWords.isCommon($0) })
             var grew = buffer.count - before
-            vim.typed(buffer.slice(buffer.cursor - grew..<buffer.cursor))
-            lastSpoken = (start..<buffer.cursor, buffer.slice(start..<buffer.cursor))
+            vim.typed(buffer.slice(buffer.cursor - grew ..< buffer.cursor))
+            lastSpoken = (start ..< buffer.cursor, buffer.slice(start ..< buffer.cursor))
             noteSpeech(endingAt: buffer.cursor)
             if anchor == nil, let landed = lastSpoken {
                 rehear(heard, landed: landed)
@@ -1107,7 +1303,7 @@ final class DraftController {
             if anchor != nil {
                 let at = buffer.cursor
                 if at < buffer.count, !buffer.characters[at].isWhitespace {
-                    buffer.replace(at..<at, with: " ")
+                    buffer.replace(at ..< at, with: " ")
                     grew += 1
                 }
                 buffer.setCursor(min(buffer.count, cursorAfterPoint ? resume + grew : resume))
@@ -1140,8 +1336,7 @@ final class DraftController {
     }
 
     private func resumeIfWanted() {
-        guard listening, micWanted else { return }
-        guard mode == .insert || vim.selection(in: buffer) != nil else { return }
+        guard listening, micWanted, mode == .insert || vim.selection(in: buffer) != nil else { return }
         micRunning = true
         noteResume()
         speech.resume()
@@ -1151,16 +1346,24 @@ final class DraftController {
         guard isOpen, micWanted, listening, mode != .insert else { return }
         let wanted = vim.selection(in: buffer) != nil
         guard wanted != micRunning else { return }
-        if wanted { resumeIfWanted() } else { pauseSpeech() }
+        if wanted {
+            resumeIfWanted()
+        } else {
+            pauseSpeech()
+        }
     }
 
     func handleKey(_ key: String, shift: Bool, command: Bool, option: Bool, control: Bool,
-                   keycode: Int64? = nil, repeating: Bool = false) -> Bool {
+                   keycode: Int64? = nil, repeating: Bool = false) -> Bool
+    {
         guard isOpen else { return false }
-        if case .landing(let stage, let draft, _) = lifecycle.state {
+        if case let .landing(stage, draft, _) = lifecycle.state {
             if key == "return", !shift, !repeating, !command, !option, !control,
-               [.stopping, .ears, .intent].contains(stage) {
-                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+               [.stopping, .ears, .intent].contains(stage)
+            {
+                if !buffer.ghost.isEmpty {
+                    settle(Heard(buffer.ghost))
+                }
                 Log.info("draft", ["commit": "landed by a second return"])
                 send(.landNow(draft: draft))
             }
@@ -1169,9 +1372,13 @@ final class DraftController {
         pasteRefused = false
         grain = .character
         pressedUnit = nil
-        if press != nil { pointerUp() }
+        if press != nil {
+            pointerUp()
+        }
         if sessionStyle == .standard, mode == .insert, !control {
-            if shift { settleGhostAsSeen() }
+            if shift {
+                settleGhostAsSeen()
+            }
             if Draft.Standard.move(key, shift: shift, option: option, command: command, lines: eyeLines, in: &buffer) {
                 handActed()
                 caretMoved = true
@@ -1182,7 +1389,9 @@ final class DraftController {
         if command {
             layoutTyper.reset()
             if mode == .normal, let keys = Self.normalModeChord(key, shift: shift) {
-                for k in keys { _ = vim.key(k, buffer: &buffer, pasteboard: pasteboardForDraft) }
+                for k in keys {
+                    _ = vim.key(k, buffer: &buffer, pasteboard: pasteboardForDraft)
+                }
                 render()
                 return true
             }
@@ -1201,7 +1410,9 @@ final class DraftController {
             case "v":
                 if mode == .normal {
                     let effects = vim.key(.char("p"), buffer: &buffer, pasteboard: pasteboardForDraft)
-                    for case .flash(let text) in effects { flashPasteVerdict(text) }
+                    for case let .flash(text) in effects {
+                        flashPasteVerdict(text)
+                    }
                 } else if let text = pasteboardForDraft() {
                     settleGhostAsSeen()
                     markSelectionStep()
@@ -1221,7 +1432,9 @@ final class DraftController {
             case "z":
                 settleGhostAsSeen()
                 let effects = vim.undoInsertRun(&buffer, redo: shift)
-                for case .flash(let text) in effects { flash?(text) }
+                for case let .flash(text) in effects {
+                    flash?(text)
+                }
                 render()
                 return true
             case "a":
@@ -1251,7 +1464,9 @@ final class DraftController {
                 return false
             }
         }
-        if firstKeyAt == nil, Keys.character(for: key, shift: shift) != nil { firstKeyAt = clock.now() }
+        if firstKeyAt == nil, Keys.character(for: key, shift: shift) != nil {
+            firstKeyAt = clock.now()
+        }
         switch mode {
         case .insert: return insertKey(key, shift: shift, option: option, control: control, keycode: keycode)
         case .normal: return normalKey(key, shift: shift, option: option, control: control)
@@ -1260,18 +1475,20 @@ final class DraftController {
 
     private static func normalModeChord(_ key: String, shift: Bool) -> [Vim.Key]? {
         switch key {
-        case "z": return shift ? [.control("r")] : [.char("u")]
-        case "a": return [.char("g"), .char("g"), .char("V"), .char("G")]
-        case "left": return [.char("0")]
-        case "right": return [.char("$")]
-        case "delete": return [.char("d"), .char("0")]
-        default: return nil
+        case "z": shift ? [.control("r")] : [.char("u")]
+        case "a": [.char("g"), .char("g"), .char("V"), .char("G")]
+        case "left": [.char("0")]
+        case "right": [.char("$")]
+        case "delete": [.char("d"), .char("0")]
+        default: nil
         }
     }
 
     private func handActed() {
         revised = []
-        if handBaseline == nil { handBaseline = buffer.text }
+        if handBaseline == nil {
+            handBaseline = buffer.text
+        }
         handSinceSpeech = true
         run = nil
         settler.handInterrupted()
@@ -1280,10 +1497,13 @@ final class DraftController {
     private var panelLines: Draft.Lines {
         Draft.Lines(
             move: { [weak self] buffer, index, down in self?.panel.caretMove(from: index, down: down, in: buffer) },
-            bounds: { [weak self] buffer, index in self?.panel.lineBounds(containing: index, in: buffer) })
+            bounds: { [weak self] buffer, index in self?.panel.lineBounds(containing: index, in: buffer) },
+        )
     }
 
-    private var eyeLines: Draft.Lines? { panelLines }
+    private var eyeLines: Draft.Lines? {
+        panelLines
+    }
 
     private func markSelectionStep() {
         if resultStepOpen {
@@ -1291,12 +1511,16 @@ final class DraftController {
             vim.markInsertBoundary(buffer)
         }
         markCaretBoundary()
-        if buffer.selection != nil { vim.markInsertBoundary(buffer) }
+        if buffer.selection != nil {
+            vim.markInsertBoundary(buffer)
+        }
     }
 
     private func insertKey(_ key: String, shift: Bool, option: Bool, control: Bool, keycode: Int64?) -> Bool {
         handActed()
-        if control || Keys.character(for: key, shift: false) == nil { layoutTyper.reset() }
+        if control || Keys.character(for: key, shift: false) == nil {
+            layoutTyper.reset()
+        }
         let moves = ["escape", "left", "right", "up", "down", "home", "end", "pageup", "pagedown"]
         let editingControl = control && ["h", "w", "u", "k", "d"].contains(key)
         let editingKey = !control && !moves.contains(key) && !(key == "return" && !shift)
@@ -1306,7 +1530,8 @@ final class DraftController {
                 settleGhostAsSeen()
             } else if reservation.isNone, micWanted, listening,
                       let heard = lastVoiceAt,
-                      clock.now().timeIntervalSince(heard) <= Self.voiceRecencySeconds {
+                      clock.now().timeIntervalSince(heard) <= Self.voiceRecencySeconds
+            {
                 reservation = reservation.after(.cutIn(at: buffer.cursor, now: clock.now(), session: session))
             }
         }
@@ -1323,17 +1548,23 @@ final class DraftController {
                 backspaces += 1
                 let before = buffer.count
                 buffer.deleteBackward()
-                for _ in 0..<(before - buffer.count) { vim.insertBackspace() }
+                for _ in 0 ..< (before - buffer.count) {
+                    vim.insertBackspace()
+                }
             case "w":
                 backspaces += 1
                 let before = buffer.count
                 buffer.deleteWordBackward()
-                for _ in 0..<(before - buffer.count) { vim.insertBackspace() }
+                for _ in 0 ..< (before - buffer.count) {
+                    vim.insertBackspace()
+                }
             case "u":
                 backspaces += 1
                 let before = buffer.count
                 buffer.deleteToLineStart()
-                for _ in 0..<(before - buffer.count) { vim.insertBackspace() }
+                for _ in 0 ..< (before - buffer.count) {
+                    vim.insertBackspace()
+                }
             case "k":
                 buffer.deleteToLineEnd()
             default: return true
@@ -1343,22 +1574,42 @@ final class DraftController {
         }
         switch key {
         case "escape":
-            if sessionStyle == .standard { cancel(reason: "escape"); return true }
+            if sessionStyle == .standard {
+                cancel(reason: "escape"); return true
+            }
             setMode(.normal)
         case "return":
-            if shift { buffer.newline(); vim.typed("\n"); typedCharacters += 1 } else { commit(); return true }
+            if shift {
+                buffer.newline(); vim.typed("\n"); typedCharacters += 1
+            } else {
+                commit(); return true
+            }
         case "delete":
             backspaces += 1
             let before = buffer.count
-            if option { buffer.deleteWordBackward() } else { buffer.backspace() }
-            for _ in 0..<(before - buffer.count) { vim.insertBackspace() }
+            if option {
+                buffer.deleteWordBackward()
+            } else {
+                buffer.backspace()
+            }
+            for _ in 0 ..< (before - buffer.count) {
+                vim.insertBackspace()
+            }
         case "forwarddelete":
             buffer.deleteForward()
         case "left":
-            if option { buffer.moveWordLeft() } else { buffer.moveLeft() }
+            if option {
+                buffer.moveWordLeft()
+            } else {
+                buffer.moveLeft()
+            }
             caretMoved = true
         case "right":
-            if option { buffer.moveWordRight() } else { buffer.moveRight() }
+            if option {
+                buffer.moveWordRight()
+            } else {
+                buffer.moveRight()
+            }
             caretMoved = true
         case "up":
             buffer.moveVisualUp(eyeLines)
@@ -1381,9 +1632,11 @@ final class DraftController {
         return true
     }
 
-    private func normalKey(_ key: String, shift: Bool, option: Bool, control: Bool) -> Bool {
+    private func normalKey(_ key: String, shift: Bool, option _: Bool, control: Bool) -> Bool {
         handActed()
-        if key == "return" { commit(); return true }
+        if key == "return" {
+            commit(); return true
+        }
         let vimKey: Vim.Key
         switch key {
         case "escape": vimKey = .escape
@@ -1400,7 +1653,7 @@ final class DraftController {
         vim.spellMarks = editorMarks.compactMap { mark -> Range<Int>? in
             guard let span = Range(mark, in: settled) else { return nil }
             let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
-            return lower..<(lower + settled[span].count)
+            return lower ..< (lower + settled[span].count)
         }
         let marksAtKey = editorMarks
         let effects = vim.key(vimKey, buffer: &buffer, pasteboard: pasteboardForDraft)
@@ -1408,21 +1661,25 @@ final class DraftController {
             switch effect {
             case .enterInsert:
                 setMode(.insert)
-            case .yank(let text):
+            case let .yank(text):
                 writePasteboard(text)
                 flash?("⌂ copied")
-            case .flash(let text):
+            case let .flash(text):
                 flashPasteVerdict(text)
-            case .spellFix(let index), .spellKeep(let index):
+            case let .spellFix(index), let .spellKeep(index):
                 if marksAtKey.indices.contains(index) {
                     var keep = false
-                    if case .spellKeep = effect { keep = true }
+                    if case .spellKeep = effect {
+                        keep = true
+                    }
                     onSpellKey?(marksAtKey[index], keep)
                 }
-            case .view(let whole):
+            case let .view(whole):
                 expanded = whole
             case .unhandled:
-                if vimKey == .escape { cancel(reason: "escape"); return true }
+                if vimKey == .escape {
+                    cancel(reason: "escape"); return true
+                }
             }
         }
         matchSpeechToSelection()
@@ -1431,16 +1688,16 @@ final class DraftController {
     }
 
     func commit() {
-        guard case .open(_, let draft, _) = lifecycle.state else { return }
+        guard case let .open(_, draft, _) = lifecycle.state else { return }
         if clipOrigin != nil {
             send(.end(draft: draft))
             landClip(exit: "return", commit: true)
             return
         }
         let showing = DispatchWorkItem { [weak self] in
-            guard let self, self.isLanding else { return }
-            self.finishing = true
-            self.render()
+            guard let self, isLanding else { return }
+            finishing = true
+            render()
         }
         finishingWork = showing
         clock.after(Self.finishingShownSeconds, showing)
@@ -1448,16 +1705,24 @@ final class DraftController {
         let restarting = isRestarting && writing
         let stopping = sessionOwesWords && writing
         send(.commit(draft: draft))
-        if restarting { return }
+        if restarting {
+            return
+        }
         if stopping {
             speech.stop { [weak self] in
                 guard let self, case .landing(.stopping, draft, _) = self.lifecycle.state else { return }
-                if !self.buffer.ghost.isEmpty { self.settle(Heard(self.buffer.ghost)) }
-                self.send(.stopped(draft: draft))
+                if !buffer.ghost.isEmpty {
+                    settle(Heard(buffer.ghost))
+                }
+                send(.stopped(draft: draft))
             }
         } else {
-            if sessionStarted { speech.stop {} }
-            if !listening, !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+            if sessionStarted {
+                speech.stop {}
+            }
+            if !listening, !buffer.ghost.isEmpty {
+                settle(Heard(buffer.ghost))
+            }
             send(.stopped(draft: draft))
         }
     }
@@ -1465,7 +1730,7 @@ final class DraftController {
     private func micEntered(_ mic: Draft.Lifecycle.Mic, from was: Draft.Lifecycle.Mic, by event: Draft.Lifecycle.Event) {
         switch (mic, event) {
         case (.off, .restarted):
-            guard case .restarting(_, let evenMuted, _) = was, micWanted || evenMuted else { return render() }
+            guard case let .restarting(_, evenMuted, _) = was, micWanted || evenMuted else { return render() }
             startListening()
             render()
         case (.resting, .unanswered):
@@ -1475,7 +1740,7 @@ final class DraftController {
             speech.stop {}
             Log.info("draft", ["speech": "retry scheduled", "seconds": Draft.Lifecycle.retryWait(attempt: mic.attempt)])
             render()
-        case (.listening(let take), .unheard) where take.silent:
+        case let (.listening(take), .unheard) where take.silent:
             Log.info("draft", ["microphone": "hearing nothing", "input": inputName ?? "unknown",
                                "seconds": Int(Self.silenceNoteSeconds)])
             render()
@@ -1494,8 +1759,10 @@ final class DraftController {
         let from = lifecycle.state
         let step = Draft.Lifecycle.transition(from: from, on: event)
         lifecycle.send(event)
-        guard case .to(let next, let timeout) = step else { return }
-        if Draft.Lifecycle.keepsWait(from: from, to: next, on: event) { return entered(next, from: from, by: event) }
+        guard case let .to(next, timeout) = step else { return }
+        if Draft.Lifecycle.keepsWait(from: from, to: next, on: event) {
+            return entered(next, from: from, by: event)
+        }
         lifecycleWait?.cancel()
         lifecycleWait = nil
         if let timeout {
@@ -1508,19 +1775,23 @@ final class DraftController {
     }
 
     private func entered(_ state: Draft.Lifecycle.State, from: Draft.Lifecycle.State, by event: Draft.Lifecycle.Event) {
-        if case .open(_, _, let mic) = state, case .open(_, _, let was) = from {
+        if case let .open(_, _, mic) = state, case let .open(_, _, was) = from {
             return micEntered(mic, from: was, by: event)
         }
-        guard case .landing(let stage, let draft, _) = state else { return }
+        guard case let .landing(stage, draft, _) = state else { return }
         switch stage {
         case .stopping, .closing:
             break
         case .ears:
             if case .timedOut(.stopping, _) = event {
                 Log.info("draft", ["commit": "landed by backstop", "ghost": !buffer.ghost.isEmpty])
-                if !buffer.ghost.isEmpty { settle(Heard(buffer.ghost)) }
+                if !buffer.ghost.isEmpty {
+                    settle(Heard(buffer.ghost))
+                }
             }
-            if earPending == 0 { send(.earsHeard(draft: draft)) }
+            if earPending == 0 {
+                send(.earsHeard(draft: draft))
+            }
         case .intent:
             guard intentInFlight else { return send(.intentAnswered(draft: draft)) }
             if let median = Self.median(intentTimes) {
@@ -1537,8 +1808,12 @@ final class DraftController {
         if stage == .closing, let landing = pendingLanding {
             pendingLanding = nil
             var target: Draft.Target?
-            if case .probed(let answer, _) = event { target = answer }
-            if case .timedOut = event { target = .unknown }
+            if case let .probed(answer, _) = event {
+                target = answer
+            }
+            if case .timedOut = event {
+                target = .unknown
+            }
             finishLanding(text: landing.text, destination: landing.destination, ending: landing.ending, target: target)
         }
     }
@@ -1553,7 +1828,8 @@ final class DraftController {
             runFrom = Self.audioStart(of: start, after: lastPhraseEnd)
             runContext = nil
             if wentOn, let before = lastPhraseStart, let ended = lastPhraseEnd, ended <= start,
-               start - ended <= Self.seamContextPause {
+               start - ended <= Self.seamContextPause
+            {
                 runContext = max(before, ended - Self.seamContextSeconds)
             }
         }
@@ -1561,13 +1837,19 @@ final class DraftController {
         lastPhraseEnd = end
         backgroundGeneration += 1
         backgroundNext = nil
-        if let ear, ear.isLoaded { hearRun(with: ear) } else { hearRunBehind() }
+        if let ear, ear.isLoaded {
+            hearRun(with: ear)
+        } else {
+            hearRunBehind()
+        }
     }
 
     func earLoaded() {
         guard isOpen, sessionStarted, run != nil else { return }
         if let ear, ear.isLoaded {
-            if earPending == 0 { hearRun(with: ear) }
+            if earPending == 0 {
+                hearRun(with: ear)
+            }
         } else {
             hearRunBehind()
         }
@@ -1576,15 +1858,19 @@ final class DraftController {
     private func hearRun(with ear: SettlingEar) {
         guard let job = runJob(for: ear, generation: earGeneration + 1) else { return }
         earGeneration += 1
-        if earRunning { earNext = job } else { launch(job) }
+        if earRunning {
+            earNext = job
+        } else {
+            launch(job)
+        }
     }
 
     private func runJob(for ear: SettlingEar, generation: Int) -> EarJob? {
         guard let run, run.upper <= buffer.count else { return nil }
-        let range = run.start..<run.upper
+        let range = run.start ..< run.upper
         let whole = (range: range, text: buffer.slice(range))
         let samples = speech.held.slice(from: runContext ?? runFrom, to: run.end + 0.3)
-        guard samples.count >= 8_000 else { return nil }
+        guard samples.count >= 8000 else { return nil }
         return EarJob(ear: ear, samples: samples, context: earContext, apple: run.heard, landed: whole,
                       session: session, generation: generation, acrossSeam: runContext != nil)
     }
@@ -1593,7 +1879,11 @@ final class DraftController {
         guard !isLanding, let ear = backgroundEar, ear.isLoaded,
               let job = runJob(for: ear, generation: backgroundGeneration + 1) else { return }
         backgroundGeneration += 1
-        if backgroundRunning { backgroundNext = job } else { launchBehind(job) }
+        if backgroundRunning {
+            backgroundNext = job
+        } else {
+            launchBehind(job)
+        }
     }
 
     private func launch(_ job: EarJob) {
@@ -1627,12 +1917,18 @@ final class DraftController {
         defer {
             if let next = earNext {
                 earNext = nil
-                if isOpen, next.session == session { launch(next) }
+                if isOpen, next.session == session {
+                    launch(next)
+                }
             }
             if earPending == 0 {
-                if newest, isOpen, job.session == session { hearRunBehind() }
+                if newest, isOpen, job.session == session {
+                    hearRunBehind()
+                }
                 startIntentIfReady()
-                if case .landing(.ears, let draft, _) = lifecycle.state { send(.earsHeard(draft: draft)) }
+                if case let .landing(.ears, draft, _) = lifecycle.state {
+                    send(.earsHeard(draft: draft))
+                }
                 render()
             }
         }
@@ -1645,7 +1941,9 @@ final class DraftController {
         defer {
             if let next = backgroundNext {
                 backgroundNext = nil
-                if isOpen, next.session == session { launchBehind(next) }
+                if isOpen, next.session == session {
+                    launchBehind(next)
+                }
             }
             if backgroundPending == 0 {
                 startIntentIfReady()
@@ -1660,27 +1958,33 @@ final class DraftController {
         let landed = job.landed
         guard session == job.session, isOpen, let again, landed.range.upperBound <= buffer.count,
               buffer.slice(landed.range) == landed.text else { return }
-        if job.acrossSeam { applyAcrossSeam(again, job: job, seconds: seconds); return }
+        if job.acrossSeam {
+            applyAcrossSeam(again, job: job, seconds: seconds); return
+        }
         var lead = String(landed.text.prefix { $0.isWhitespace })
         let core = String(landed.text.dropFirst(lead.count))
-        let before = buffer.slice(max(0, landed.range.lowerBound - 200)..<landed.range.lowerBound) + lead
+        let before = buffer.slice(max(0, landed.range.lowerBound - 200) ..< landed.range.lowerBound) + lead
         let resettled = settler.resettled(again, landed: core, after: before, context: earContext)
         journal?.earHeard(job.ear.name, heard: again.text, stood: core,
                           placed: resettled == core ? nil : resettled, seconds: seconds, at: clock.now())
         guard let text = resettled, text != core else { return }
-        if lead.isEmpty { lead = Draft.separator(after: buffer.characters[..<landed.range.lowerBound], before: text) }
+        if lead.isEmpty {
+            lead = Draft.separator(after: buffer.characters[..<landed.range.lowerBound], before: text)
+        }
         let replacement = lead + text
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(landed.range, with: replacement, buffer: &buffer)
         rewrote(landed.range, with: replacement)
-        if spokenEnd { spokenText = buffer.text }
+        if spokenEnd {
+            spokenText = buffer.text
+        }
         markRevision(at: landed.range.lowerBound, old: landed.text, new: replacement)
         earChanged += 1
         let newEnd = landed.range.lowerBound + replacement.count
         if let last = lastSpoken, last.range.upperBound == landed.range.upperBound {
-            lastSpoken = (min(last.range.lowerBound, newEnd)..<newEnd,
-                          buffer.slice(min(last.range.lowerBound, newEnd)..<newEnd))
+            lastSpoken = (min(last.range.lowerBound, newEnd) ..< newEnd,
+                          buffer.slice(min(last.range.lowerBound, newEnd) ..< newEnd))
         }
         if let current = run, current.start == landed.range.lowerBound, current.upper == landed.range.upperBound {
             run = (current.start, current.time, newEnd, current.end, current.heard)
@@ -1692,7 +1996,7 @@ final class DraftController {
     private func applyAcrossSeam(_ again: Heard, job: EarJob, seconds: Double) {
         let landed = job.landed
         let lower = landed.range.lowerBound
-        let before = buffer.slice(max(0, lower - 400)..<lower)
+        let before = buffer.slice(max(0, lower - 400) ..< lower)
         let lead = String(landed.text.prefix { $0.isWhitespace })
         let core = String(landed.text.dropFirst(lead.count))
         guard let split = Draft.Seams.split(heard: again.text, before: before, run: core) else {
@@ -1701,34 +2005,42 @@ final class DraftController {
         }
         let chars = buffer.characters
         var wordsEnd = lower
-        while wordsEnd > 0, chars[wordsEnd - 1].isWhitespace { wordsEnd -= 1 }
+        while wordsEnd > 0, chars[wordsEnd - 1].isWhitespace {
+            wordsEnd -= 1
+        }
         var markStart = wordsEnd
-        while markStart > 0, ".?!,".contains(chars[markStart - 1]) { markStart -= 1 }
+        while markStart > 0, ".?!,".contains(chars[markStart - 1]) {
+            markStart -= 1
+        }
         guard markStart > 0, wordsEnd - markStart <= 1 else { return }
-        let gap = buffer.slice(wordsEnd..<lower)
-        let marked = buffer.slice(max(0, markStart - 400)..<markStart) + split.mark
+        let gap = buffer.slice(wordsEnd ..< lower)
+        let marked = buffer.slice(max(0, markStart - 400) ..< markStart) + split.mark
         guard let text = settler.resettled(Heard(split.run), landed: core, after: marked + gap + lead,
                                            context: earContext) else { return }
-        let old = buffer.slice(markStart..<landed.range.upperBound)
+        let old = buffer.slice(markStart ..< landed.range.upperBound)
         var spacing = gap + lead
-        if spacing.isEmpty { spacing = Draft.separator(after: Array(marked), before: text) }
+        if spacing.isEmpty {
+            spacing = Draft.separator(after: Array(marked), before: text)
+        }
         let replacement = split.mark + spacing + text
         journal?.earHeard(job.ear.name, heard: again.text, stood: old, placed: replacement == old ? nil : replacement,
                           seconds: seconds, at: clock.now())
         guard replacement != old else { return }
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
-        let range = markStart..<landed.range.upperBound
+        let range = markStart ..< landed.range.upperBound
         vim.replaceKeepingCursor(range, with: replacement, buffer: &buffer)
         rewrote(range, with: replacement)
-        if spokenEnd { spokenText = buffer.text }
+        if spokenEnd {
+            spokenText = buffer.text
+        }
         markRevision(at: markStart, old: old, new: replacement)
         earChanged += 1
         let newEnd = markStart + replacement.count
         let newStart = markStart + split.mark.count + spacing.count - lead.count
         if let last = lastSpoken, last.range.upperBound == landed.range.upperBound {
             let from = min(max(newStart, last.range.lowerBound + (newStart - lower)), newEnd)
-            lastSpoken = (from..<newEnd, buffer.slice(from..<newEnd))
+            lastSpoken = (from ..< newEnd, buffer.slice(from ..< newEnd))
         }
         if let current = run, current.start == lower, current.upper == landed.range.upperBound {
             run = (newStart, current.time, newEnd, current.end, current.heard)
@@ -1749,7 +2061,9 @@ final class DraftController {
 
     private func wantIntent(from: Int, handActed: Bool) {
         guard intend != nil else { return }
-        if handActed { intentFloor = max(intentFloor, from) }
+        if handActed {
+            intentFloor = max(intentFloor, from)
+        }
         intentFrom = min(intentFrom ?? from, from)
         intentWanted = true
         startIntentIfReady()
@@ -1760,11 +2074,17 @@ final class DraftController {
         var i = point
         while i > floor {
             let c = chars[i - 1]
-            if c == "\n" { break }
-            if c.isWhitespace, i - 1 > floor, ".!?".contains(chars[i - 2]) { break }
+            if c == "\n" {
+                break
+            }
+            if c.isWhitespace, i - 1 > floor, ".!?".contains(chars[i - 2]) {
+                break
+            }
             i -= 1
         }
-        while i < point, chars[i].isWhitespace { i += 1 }
+        while i < point, chars[i].isWhitespace {
+            i += 1
+        }
         return i
     }
 
@@ -1777,18 +2097,24 @@ final class DraftController {
         let floor = min(intentFloor, end)
         var from = sentenceStart(before: min(max(intentFrom ?? last.range.lowerBound, floor), end), floor: floor)
         var back = from
-        while back > floor, buffer.characters[back - 1].isWhitespace { back -= 1 }
-        if back > floor { from = sentenceStart(before: back - 1, floor: floor) }
+        while back > floor, buffer.characters[back - 1].isWhitespace {
+            back -= 1
+        }
+        if back > floor {
+            from = sentenceStart(before: back - 1, floor: floor)
+        }
         var words = 0
         var i = end
         while i > from {
             if !buffer.characters[i - 1].isWhitespace, i - 1 == from || buffer.characters[i - 2].isWhitespace {
                 words += 1
-                if words == Self.intentWords { from = i - 1; break }
+                if words == Self.intentWords {
+                    from = i - 1; break
+                }
             }
             i -= 1
         }
-        let range = from..<end
+        let range = from ..< end
         let sent = buffer.slice(range)
         let lead = String(sent.prefix { $0.isWhitespace })
         let core = String(sent.dropFirst(lead.count))
@@ -1821,36 +2147,41 @@ final class DraftController {
     }
 
     private func replaces(_ asking: (range: Range<Int>, text: String)?, with range: Range<Int>) -> Bool {
-        guard let asking else { return true }
-        guard asking.range.upperBound <= buffer.count, buffer.slice(asking.range) == asking.text else { return true }
+        guard let asking, asking.range.upperBound <= buffer.count, buffer.slice(asking.range) == asking.text else { return true }
         return range.lowerBound <= asking.range.lowerBound && range.upperBound >= asking.range.upperBound
     }
 
     @concurrent
     private static func ask(_ intend: @escaping (String) async -> String?, core: String, names: [String],
-                            took: @escaping @Sendable (Double) async -> Void) async -> IntentAnswer {
+                            took: @escaping @Sendable (Double) async -> Void) async -> IntentAnswer
+    {
         let began = ContinuousClock.now
         let answer = await intend(core)
         let judged = IntentPass.judge(said: core, answer: answer ?? "", names: names)
         let seconds = began.secondsElapsed
-        if answer != nil { await took(seconds) }
+        if answer != nil {
+            await took(seconds)
+        }
         return IntentAnswer(answer: answer, text: judged.text, verdict: judged.verdict, seconds: seconds)
     }
 
     private func noteAsk(_ seconds: Double) {
         intentTimes.append(seconds)
-        if intentTimes.count > Self.intentTimesKept { intentTimes.removeFirst(intentTimes.count - Self.intentTimesKept) }
+        if intentTimes.count > Self.intentTimesKept {
+            intentTimes.removeFirst(intentTimes.count - Self.intentTimesKept)
+        }
     }
 
     private func intentHeard(_ answer: String?, judged: (text: String?, verdict: IntentChecker.Verdict?),
                              sent: (range: Range<Int>, text: String), lead: String, session mine: Int,
-                             generation: Int, ears: Int, seconds: Double) {
+                             generation: Int, ears: Int, seconds: Double)
+    {
         guard generation == intentGeneration else { return }
         intentInFlight = false
         intentAsking = nil
         defer {
             startIntentIfReady()
-            if !intentInFlight, case .landing(.intent, let draft, _) = lifecycle.state {
+            if !intentInFlight, case let .landing(.intent, draft, _) = lifecycle.state {
                 send(.intentAnswered(draft: draft))
             }
             render()
@@ -1867,13 +2198,15 @@ final class DraftController {
                                 "why": refused ?? (answer == nil ? "no answer" : stands ? "same" : "moved on")])
             return
         }
-        let before = buffer.slice(max(0, sent.range.lowerBound - 200)..<sent.range.lowerBound) + lead
+        let before = buffer.slice(max(0, sent.range.lowerBound - 200) ..< sent.range.lowerBound) + lead
         let replacement = lead + settler.reshaped(meant, like: core, after: before)
         learnFromTheHand()
         let spokenEnd = spokenText == buffer.text
         vim.replaceKeepingCursor(sent.range, with: replacement, buffer: &buffer)
         rewrote(sent.range, with: replacement)
-        if spokenEnd { spokenText = buffer.text }
+        if spokenEnd {
+            spokenText = buffer.text
+        }
         markRevision(at: sent.range.lowerBound, old: sent.text, new: replacement)
         intentChanged += 1
         journal?.intent(sent: core, answer: answer, placed: replacement, refused: nil, seconds: seconds, at: clock.now())
@@ -1899,7 +2232,8 @@ final class DraftController {
         let ending = Draft.ending(
             hasDestination: destination != nil,
             destinationIsOrigin: destination?.pid == origin?.pid,
-            pulledFromOrigin: origin?.pulled ?? false)
+            pulledFromOrigin: origin?.pulled ?? false,
+        )
         pendingLanding = (text, destination, ending)
         if !text.isEmpty, ending == .paste, let pid = destination?.pid {
             probeTarget(pid) { [weak self] target in self?.send(.probed(target, draft: draft)) }
@@ -1909,7 +2243,8 @@ final class DraftController {
     }
 
     private func finishLanding(text: String, destination: Destination?, ending: Draft.Ending,
-                               target: Draft.Target?) {
+                               target: Draft.Target?)
+    {
         guard isOpen else { return }
         var action = "empty"
         var row: String? = nil
@@ -1923,11 +2258,11 @@ final class DraftController {
             case _ where secure:
                 flash?("press ⌘V to paste, this field blocks synthetic input")
                 action = "copied"; row = "secure"
-            case .paste where target.map({ !Draft.pastes(into: $0) }) ?? false:
+            case .paste where target.map { !Draft.pastes(into: $0) } ?? false:
                 flash?("⌂ copied, no field there takes a paste")
                 action = "copied"; row = "no field"
             case .replace where origin?.wholeField == true
-                && origin.flatMap({ readField($0.pid, false) })?.token != origin?.token:
+                && origin.flatMap { readField($0.pid, false) }?.token != origin?.token:
                 paste()
                 action = "pasted"; row = "paste"
             case .replace:
@@ -1943,23 +2278,31 @@ final class DraftController {
         }
         close()
         record(action: action, row: row, destination: destination)
-        if action == "pasted" || action == "replaced" { onLanded?() }
+        if action == "pasted" || action == "replaced" {
+            onLanded?()
+        }
     }
 
     private func paste() {
-        if sounds && heardAlive { Sounds.play(.landed) }
+        if sounds, heardAlive {
+            Sounds.play(.landed)
+        }
         postKey("v", .maskCommand)
     }
 
     func cancel(reason: String) {
         if reason == "quit" {
-            for mine in departing.keys.sorted() { departing[mine]?.keep() }
+            for mine in departing.keys.sorted() {
+                departing[mine]?.keep()
+            }
         }
-        guard case .open(_, let draft, _) = lifecycle.state else { return }
+        guard case let .open(_, draft, _) = lifecycle.state else { return }
         let restarting = isRestarting
         send(.end(draft: draft))
         learnFromTheHand()
-        if clipOrigin != nil { landClip(exit: reason, commit: false); return }
+        if clipOrigin != nil {
+            landClip(exit: reason, commit: false); return
+        }
         let text = buffer.text + (buffer.ghost.isEmpty ? "" : Draft.separator(after: buffer.characters, before: buffer.ghost) + buffer.ghost)
         let destination = frontmost()
         if sessionOwesWords || restarting, mode == .insert, micWanted, reason != "quit" {
@@ -1974,17 +2317,23 @@ final class DraftController {
             let keep = { [weak self] in
                 guard let self, !kept else { return }
                 kept = true
-                self.departing[mine] = nil
-                self.keepDeparted(leaving.text, reason: reason, endedBefore: endedBefore)
+                departing[mine] = nil
+                keepDeparted(leaving.text, reason: reason, endedBefore: endedBefore)
             }
             departing[mine] = (leaving, keep)
-            if !restarting { speech.stop { keep() } }
+            if !restarting {
+                speech.stop { keep() }
+            }
             clock.after(Self.departBackstopSeconds, DispatchWorkItem { keep() })
         } else {
-            if sessionStarted { speech.stop {} }
+            if sessionStarted {
+                speech.stop {}
+            }
             if !text.isEmpty {
                 writePasteboard(text)
-                if reason == "escape" { flash?("⌂ draft kept in the clipboard") }
+                if reason == "escape" {
+                    flash?("⌂ draft kept in the clipboard")
+                }
             }
         }
         close()
@@ -1998,7 +2347,9 @@ final class DraftController {
             return
         }
         writePasteboard(text)
-        if reason == "escape" { flash?("⌂ draft kept in the clipboard") }
+        if reason == "escape" {
+            flash?("⌂ draft kept in the clipboard")
+        }
     }
 
     private func landClip(exit: String, commit: Bool) {
@@ -2055,7 +2406,8 @@ final class DraftController {
             backspaces: backspaces, switches: modeSwitches, pointerActs: pointerActs,
             firstKey: firstKeyAt.map { $0.timeIntervalSince(openedAt) },
             firstWord: firstWordAt.map { $0.timeIntervalSince(openedAt) },
-            warm: wasWarm, peakDb: peakDb.map { $0.rounded() }, editing: sessionStyle, at: now)
+            warm: wasWarm, peakDb: peakDb.map { $0.rounded() }, editing: sessionStyle, at: now,
+        )
         Log.info("draft", ["end": action, "words": spokenWords, "typed": typedCharacters,
                            "seconds": Int(now.timeIntervalSince(openedAt)),
                            "peakDb": peakDb.map { Int($0) } ?? "none",
@@ -2067,7 +2419,9 @@ final class DraftController {
         measureVoice(app: destination?.name ?? "clipboard")
     }
 
-    private static func tenths(_ seconds: TimeInterval) -> Double { (seconds * 10).rounded() / 10 }
+    private static func tenths(_ seconds: TimeInterval) -> Double {
+        (seconds * 10).rounded() / 10
+    }
 
     private func measureVoice(app: String) {
         guard measuresVoice, spokenWords > 0, listens == 1, let observations else { return }
@@ -2092,20 +2446,24 @@ final class DraftController {
             editorTextSeen = text
             editorGhostCleared = buffer.ghost.isEmpty
             let caret = (String(buffer.characters[..<buffer.cursor]) as NSString).length
-            if let marks = onTextChange?(text, caret, !buffer.ghost.isEmpty) { editorMarks = marks }
+            if let marks = onTextChange?(text, caret, !buffer.ghost.isEmpty) {
+                editorMarks = marks
+            }
         }
         if stash != nil, clipOrigin == nil, stashWork == nil {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                self.stashWork = nil
-                guard self.isOpen else { return }
-                let ghost = self.buffer.ghost
-                self.stash?(self.buffer.text + (ghost.isEmpty ? "" : " " + ghost))
+                stashWork = nil
+                guard isOpen else { return }
+                let ghost = buffer.ghost
+                stash?(buffer.text + (ghost.isEmpty ? "" : " " + ghost))
             }
             stashWork = work
             clock.after(0.5, work)
         }
-        if !buffer.ghost.isEmpty { expanded = false }
+        if !buffer.ghost.isEmpty {
+            expanded = false
+        }
         let front = frontmost()
         let card: DraftView.Card? = clipOrigin.map { origin in
             let detail = Caption.line([origin.clip.sourceHost, Clipboard.age(of: origin.clip)])
@@ -2123,7 +2481,8 @@ final class DraftController {
             destination: card == nil ? front.map { ($0.name, $0.icon) } : nil,
             replacing: (origin?.pulled ?? false) && front?.pid == origin?.pid,
             card: card, width: doorWidth, standsAbove: standsAbove, expanded: expanded,
-            wet: wetRange, revised: revisedRanges, style: sessionStyle))
+            wet: wetRange, revised: revisedRanges, style: sessionStyle,
+        ))
     }
 
     private static func appIcon(_ bundleID: String) -> NSImage? {
@@ -2158,7 +2517,7 @@ final class DraftController {
         }
     }
 
-    // AX calls here block the main thread, which hosts the event tap, so a hung app must fail fast.
+    /// AX calls here block the main thread, which hosts the event tap, so a hung app must fail fast.
     private static let axTimeout: Float = 0.3
 
     private static func readFieldAX(pid: pid_t, wholeValue: Bool) -> Field? {
@@ -2172,14 +2531,16 @@ final class DraftController {
         if wholeValue {
             var settable: DarwinBoolean = false
             if AXUIElementIsAttributeSettable(focused, kAXValueAttribute as CFString, &settable) == .success,
-               settable.boolValue {
+               settable.boolValue
+            {
                 if let length = AX.int(focused, kAXNumberOfCharactersAttribute as String), length > pullCap {
                     field.tooLong = true
                     return field
                 }
                 field.value = AX.string(focused, kAXValueAttribute)
                 if let value = field.value, let boxed = AX.copy(focused, kAXSelectedTextRangeAttribute),
-                   CFGetTypeID(boxed) == AXValueGetTypeID() {
+                   CFGetTypeID(boxed) == AXValueGetTypeID()
+                {
                     var range = CFRange()
                     if AXValueGetValue(boxed as! AXValue, .cfRange, &range) {
                         let utf16 = (value as NSString)
@@ -2219,7 +2580,9 @@ final class DraftController {
                     }
                 }
             case .noValue:
-                if AX.string(app, kAXRoleAttribute) != nil { target = .noFocus }
+                if AX.string(app, kAXRoleAttribute) != nil {
+                    target = .noFocus
+                }
             default:
                 break
             }
@@ -2230,7 +2593,8 @@ final class DraftController {
     static func hostsWebEngine(_ bundle: URL) -> Bool {
         let frameworks = bundle.appendingPathComponent("Contents/Frameworks")
         if FileManager.default.fileExists(atPath: frameworks.appendingPathComponent("Electron Framework.framework").path)
-            || FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/MacOS/XUL").path) {
+            || FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/MacOS/XUL").path)
+        {
             return true
         }
         return AXWarmer.isChromiumBrowser(bundle)

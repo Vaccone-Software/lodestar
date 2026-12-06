@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class VimTests: XCTestCase {
     private var vim = Vim()
@@ -25,7 +25,9 @@ final class VimTests: XCTestCase {
             let key: Vim.Key = c == "\u{1B}" ? .escape : .char(c)
             effects = vim.key(key, buffer: &buffer, pasteboard: { self.board })
             for effect in effects {
-                if case .yank(let text) = effect { yanks.append(text); board = text }
+                if case let .yank(text) = effect {
+                    yanks.append(text); board = text
+                }
             }
         }
         return effects
@@ -203,7 +205,7 @@ final class VimTests: XCTestCase {
 
     func testTheEditorsBatchIsOneUndoStep() {
         load("its u teh end", cursor: 12)
-        vim.replaceKeepingCursor([(range: 6..<9, text: "the"), (range: 4..<5, text: "you"), (range: 0..<3, text: "it's")],
+        vim.replaceKeepingCursor([(range: 6 ..< 9, text: "the"), (range: 4 ..< 5, text: "you"), (range: 0 ..< 3, text: "it's")],
                                  buffer: &buffer)
         XCTAssertEqual(buffer.text, "it's you the end")
         XCTAssertEqual(buffer.cursor, 15, "after every fix, so moved by all three")
@@ -215,7 +217,7 @@ final class VimTests: XCTestCase {
     func testTheEditorsBatchIsOneCommandZ() {
         load("its u teh", cursor: 9)
         type("A")
-        vim.replaceKeepingCursor([(range: 6..<9, text: "the"), (range: 0..<3, text: "it's")], buffer: &buffer)
+        vim.replaceKeepingCursor([(range: 6 ..< 9, text: "the"), (range: 0 ..< 3, text: "it's")], buffer: &buffer)
         XCTAssertEqual(buffer.text, "it's u the")
         _ = vim.undoInsertRun(&buffer)
         XCTAssertEqual(buffer.text, "its u teh", "one ⌘Z takes the whole batch")
@@ -233,7 +235,7 @@ final class VimTests: XCTestCase {
     func testVisualSelectDeleteAndYank() {
         load("one two three")
         type("wve")
-        XCTAssertEqual(vim.selection(in: buffer), 4..<7)
+        XCTAssertEqual(vim.selection(in: buffer), 4 ..< 7)
         type("d")
         XCTAssertEqual(buffer.text, "one  three")
         XCTAssertEqual(vim.mode, .normal)
@@ -421,11 +423,12 @@ final class VimTests: XCTestCase {
         XCTAssertNil(vim.pendingFind)
         XCTAssertEqual(buffer.cursor, 3)
     }
+
     func testJAndKWalkTheEyesLinesWhenTheShellProvidesThem() {
         load("abcdef")
         vim.visualLine = { _, index, down in
             let landed = down ? index + 3 : index - 3
-            return (0..<6).contains(landed) ? landed : nil
+            return (0 ..< 6).contains(landed) ? landed : nil
         }
         type("j"); XCTAssertEqual(buffer.cursor, 3, "down walks the eye's line, not the file's")
         type("k"); XCTAssertEqual(buffer.cursor, 0)
@@ -548,6 +551,7 @@ final class VimTests: XCTestCase {
         type("u")
         XCTAssertEqual(buffer.text, "plain")
     }
+
     func testVisualCommandsOnAnEmptyBufferCollapseToNormal() {
         load("")
         type("vy")
@@ -567,14 +571,16 @@ final class VimSpellingTests: XCTestCase {
 
     private func type(_ keys: String) -> [Vim.Effect] {
         var effects: [Vim.Effect] = []
-        for c in keys { effects = vim.key(.char(c), buffer: &buffer, pasteboard: { nil }) }
+        for c in keys {
+            effects = vim.key(.char(c), buffer: &buffer, pasteboard: { nil })
+        }
         return effects
     }
 
     override func setUp() {
         buffer = Draft.Buffer(text: "We recieve it. Then we sheduled it.", cursor: 0)
         vim = Vim()
-        vim.spellMarks = [3..<10, 23..<31]
+        vim.spellMarks = [3 ..< 10, 23 ..< 31]
     }
 
     func testBracketSMovesToTheNextMarkAndWraps() {

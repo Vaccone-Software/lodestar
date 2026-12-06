@@ -8,12 +8,14 @@ public enum ActivePolicy {
         var cachedPresentation: (frame: NSRect, at: Date)?
         var frameOverride: NSRect?
     }
+
     private static let state = Mutex(State())
 
     public static func appKitScreen(fallbackFrom layout: LayoutController?) -> Screens.Screen? {
         if let location = CGEvent(source: nil)?.location,
            let display = Displays.display(containing: CGRect(origin: location, size: CGSize(width: 1, height: 1))),
-           let screen = screen(for: display.id) {
+           let screen = screen(for: display.id)
+        {
             return screen
         }
         if let display = layout?.activeDisplay(), let screen = screen(for: display.id) {
@@ -27,7 +29,9 @@ public enum ActivePolicy {
     }
 
     public static var presentationFrame: NSRect {
-        if let frameOverride { return frameOverride }
+        if let frameOverride {
+            return frameOverride
+        }
         let now = Moment.now.date
         if let cached = state.withLock({ $0.cachedPresentation }), now.timeIntervalSince(cached.at) < 0.25 {
             return cached.frame

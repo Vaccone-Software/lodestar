@@ -1,7 +1,7 @@
-import XCTest
-import StoicStore
-@testable import LodestarCore
 @testable import lodestar
+@testable import LodestarCore
+import StoicStore
+import XCTest
 
 final class UninstallInstanceTests: XCTestCase {
     private var folder: URL!
@@ -14,8 +14,14 @@ final class UninstallInstanceTests: XCTestCase {
 
     private struct AsTheProbe: InstanceProcesses {
         private let system = SystemProcesses()
-        func isAlive(_ pid: Int32) -> Bool { system.isAlive(pid) }
-        func terminate(_ pid: Int32) { system.terminate(pid) }
+        func isAlive(_ pid: Int32) -> Bool {
+            system.isAlive(pid)
+        }
+
+        func terminate(_ pid: Int32) {
+            system.terminate(pid)
+        }
+
         func identity(of pid: Int32) -> ProcessIdentity? {
             pid == getpid() ? system.identity(of: pid).map { ProcessIdentity(started: $0.started, name: "probe") }
                 : system.identity(of: pid)
@@ -24,7 +30,9 @@ final class UninstallInstanceTests: XCTestCase {
 
     private func startCopy(locked: Bool, quitSeconds: Double = 0) throws -> InstanceProbe {
         var arguments = ["copy", "--pid-file", files.pid.path, "--quit-seconds", "\(quitSeconds)"]
-        if locked { arguments += ["--lock", files.lock.path] }
+        if locked {
+            arguments += ["--lock", files.lock.path]
+        }
         return try InstanceProbe(arguments, from: Self.self)
     }
 
@@ -70,7 +78,11 @@ final class UninstallInstanceTests: XCTestCase {
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
         shell.arguments = ["-c", "trap 'echo TERM >> \"\(signals.path)\"' TERM; while :; do sleep 0.1; done"]
         try shell.run()
-        addTeardownBlock { if shell.isRunning { kill(shell.processIdentifier, SIGKILL) } }
+        addTeardownBlock {
+            if shell.isRunning {
+                kill(shell.processIdentifier, SIGKILL)
+            }
+        }
         usleep(300_000)
         try "\(shell.processIdentifier)".write(to: files.pid, atomically: true, encoding: .utf8)
 
@@ -92,7 +104,8 @@ final class UninstallInstanceTests: XCTestCase {
         let world = UninstallPlan.World(
             agentPlist: folder.appendingPathComponent("a.plist"), bundles: [], links: [],
             alertSound: folder.appendingPathComponent("a.aiff"), alertSelected: false, dataRoots: [], keychainItems: "",
-            pidFile: files.pid, lockFile: files.lock, bundleID: "x", browserToRestore: nil, exists: { _ in false })
+            pidFile: files.pid, lockFile: files.lock, bundleID: "x", browserToRestore: nil, exists: { _ in false },
+        )
         UninstallPlan.make(world: world, purge: false, actions: actions).steps.forEach { $0.run() }
         XCTAssertEqual(seen, [files], "the lock and the pid file, together")
     }

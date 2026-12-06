@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WebRoutingTests: XCTestCase {
     func testDomainDetection() {
@@ -59,22 +59,22 @@ final class WebRoutingTests: XCTestCase {
     func testSearchURL() {
         XCTAssertEqual(
             WebRouting.searchURL(template: "https://g.co/search?q=%s", query: "hello world"),
-            "https://g.co/search?q=hello%20world"
+            "https://g.co/search?q=hello%20world",
         )
         XCTAssertEqual(
             WebRouting.searchURL(template: "https://g.co/s?q=", query: "a"),
-            "https://g.co/s?q=a"
+            "https://g.co/s?q=a",
         )
     }
 
     func testSearchURLEncodesFormMeaningfulCharacters() {
         XCTAssertEqual(
             WebRouting.searchURL(template: "https://g.co/s?q=%s", query: "c++"),
-            "https://g.co/s?q=c%2B%2B"
+            "https://g.co/s?q=c%2B%2B",
         )
         XCTAssertEqual(
             WebRouting.searchURL(template: "https://g.co/s?q=%s", query: "a&b"),
-            "https://g.co/s?q=a%26b"
+            "https://g.co/s?q=a%26b",
         )
     }
 }

@@ -7,7 +7,7 @@ import StoicStore
 import StoicTime
 import Synchronization
 
-// Login keychain, not data-protection: a Developer ID app without an application identifier gets missingEntitlement.
+/// Login keychain, not data-protection: a Developer ID app without an application identifier gets missingEntitlement.
 public final class Vault: Sendable {
     public enum RingName: String, CaseIterable, Sendable {
         case health
@@ -15,7 +15,9 @@ public final class Vault: Sendable {
         case clipboard
         case state
 
-        public var custodyName: String { "lodestar.ring.\(rawValue)" }
+        public var custodyName: String {
+            "lodestar.ring.\(rawValue)"
+        }
     }
 
     public static let keychainService = "com.vaccone.lodestar"
@@ -40,13 +42,17 @@ public final class Vault: Sendable {
         return Vault(custody: SecretStoreCustody(TestGuardedSecrets(secrets)), directory: directory)
     }
 
-    public func ring(_ name: RingName) -> Ring { rings[name]! }
+    public func ring(_ name: RingName) -> Ring {
+        rings[name]!
+    }
 
     public struct Erasure: Sendable, Equatable {
         public let ring: RingName
         public let failure: String?
 
-        public var erased: Bool { failure == nil }
+        public var erased: Bool {
+            failure == nil
+        }
     }
 
     public func eraseAllKeys() -> [Erasure] {
@@ -59,7 +65,9 @@ public final class Vault: Sendable {
     }
 
     public func settle() {
-        for name in RingName.allCases where name != .clipboard { ring(name).settle() }
+        for name in RingName.allCases where name != .clipboard {
+            ring(name).settle()
+        }
     }
 
     public final class Ring: Sendable {
@@ -76,7 +84,7 @@ public final class Vault: Sendable {
 
             public var retryable: Bool {
                 switch self {
-                case .custody(let error): error.retryDecision == .retry
+                case let .custody(error): error.retryDecision == .retry
                 case .unusableRing: false
                 }
             }
@@ -88,8 +96,8 @@ public final class Vault: Sendable {
                 case .custody(.unavailable(.userCancelled)): "the keychain prompt was cancelled"
                 case .custody(.unavailable(.interactionNotAllowed)): "the keychain cannot ask right now"
                 case .custody(.unavailable(.serviceUnavailable)): "the keychain did not answer"
-                case .custody(let other): "the keychain failed (\(other))"
-                case .unusableRing(let why): why
+                case let .custody(other): "the keychain failed (\(other))"
+                case let .unusableRing(why): why
                 }
             }
         }
@@ -116,9 +124,13 @@ public final class Vault: Sendable {
             self.fileSystem = fileSystem
         }
 
-        public var availability: Availability { state.withLock { $0.availability } }
+        public var availability: Availability {
+            state.withLock { $0.availability }
+        }
 
-        public var movedAside: String? { state.withLock { $0.movedAside } }
+        public var movedAside: String? {
+            state.withLock { $0.movedAside }
+        }
 
         public func keyring() -> Keyring? {
             open(.write)
@@ -132,12 +144,16 @@ public final class Vault: Sendable {
             _ = open(.settle)
         }
 
-        public var held: Keyring? { state.withLock { $0.keyring } }
+        public var held: Keyring? {
+            state.withLock { $0.keyring }
+        }
 
         private enum Mode { case read, settle, write }
 
         private func open(_ mode: Mode) -> Keyring? {
-            if let held { return held }
+            if let held {
+                return held
+            }
             return opening.withLock { _ -> Keyring? in
                 switch availability {
                 case .ready: return held
@@ -153,7 +169,7 @@ public final class Vault: Sendable {
                     case .missing:
                         guard mode != .read else { return nil }
                         return missing(creatingIfEmpty: mode == .write)
-                    case .custody(let reason):
+                    case let .custody(reason):
                         pause(.custody(reason))
                     case .corrupt:
                         pause(.unusableRing("the \(name.rawValue) key ring in the keychain is damaged and was left as it is"))
@@ -198,7 +214,7 @@ public final class Vault: Sendable {
                 become(.ready, keyring: opened.keyring)
                 return opened.keyring
             } catch {
-                if case .custody(let reason) = error {
+                if case let .custody(reason) = error {
                     pause(.custody(reason))
                 } else {
                     pause(.unusableRing("a \(name.rawValue) key ring could not be made (\(error))"))
@@ -230,7 +246,7 @@ public final class Vault: Sendable {
         @discardableResult
         public func retry() -> Bool {
             state.withLock { state in
-                guard case .paused(let reason) = state.availability, reason.retryable else { return false }
+                guard case let .paused(reason) = state.availability, reason.retryable else { return false }
                 state.availability = .unopened
                 state.loggedPause = false
                 return true
@@ -257,7 +273,9 @@ public final class Vault: Sendable {
                     try opened.keyring.destroy()
                     return true
                 } catch {
-                    if case .missing = error { return true }
+                    if case .missing = error {
+                        return true
+                    }
                     Log.warning("vault: the \(name.rawValue) key could not be destroyed (\(error)) — left in the keychain",
                                 ["ring": name.rawValue])
                     return false
@@ -314,7 +332,9 @@ public enum VaultError: Error, Sendable, CustomStringConvertible {
 struct TestGuardedSecrets: SecretStore {
     let secrets: any SecretStore
 
-    init(_ secrets: any SecretStore) { self.secrets = secrets }
+    init(_ secrets: any SecretStore) {
+        self.secrets = secrets
+    }
 
     func get(_ key: String) throws(SecretStoreError) -> Data? {
         try refuseUnderTests()
@@ -332,6 +352,8 @@ struct TestGuardedSecrets: SecretStore {
     }
 
     private func refuseUnderTests() throws(SecretStoreError) {
-        if TestRun.active { throw .authenticationFailed }
+        if TestRun.active {
+            throw .authenticationFailed
+        }
     }
 }

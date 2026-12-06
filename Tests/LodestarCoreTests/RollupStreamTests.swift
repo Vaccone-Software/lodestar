@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class RollupStreamTests: XCTestCase {
     private static let now = SyntheticLogbook.utc("2026-11-09T12:00:00Z")
@@ -26,7 +26,7 @@ final class RollupStreamTests: XCTestCase {
                                              days: 69, perDay: 60, seed: 9)
         let turns = SyntheticLogbook.boundaryEvents(monthStarts: ["2026-07-01", "2026-08-01", "2026-09-01",
                                                                   "2026-10-01", "2026-11-01"]
-            .map { SyntheticLogbook.utc("\($0)T00:00:00Z") })
+                .map { SyntheticLogbook.utc("\($0)T00:00:00Z") })
         return june + autumn + turns
     }()
 
@@ -38,7 +38,9 @@ final class RollupStreamTests: XCTestCase {
     private func append(_ events: [ObservationEvent], to store: ObservationStore) {
         for (index, event) in events.enumerated() {
             (ObservationEvent.healthKinds.contains(event.kind) ? store.healthLog : store.log).append(event)
-            if index % 4000 == 3999 { store.log.flush(); store.healthLog.flush() }
+            if index % 4000 == 3999 {
+                store.log.flush(); store.healthLog.flush()
+            }
         }
     }
 
@@ -47,7 +49,9 @@ final class RollupStreamTests: XCTestCase {
         store.healthLog.flush()
     }
 
-    private var ring: Vault.Ring { SealedFixture.vault(directory).ring(.logbook) }
+    private var ring: Vault.Ring {
+        SealedFixture.vault(directory).ring(.logbook)
+    }
 
     private func opened(_ file: URL) -> [UInt8]? {
         SealedValueFile(url: file, ring: ring, fileSystem: PosixFileSystem()).read().bytes
@@ -74,14 +78,17 @@ final class RollupStreamTests: XCTestCase {
     @discardableResult
     private func assertSameArchive(_ store: ObservationStore, expectingAdded: [String]? = nil,
                                    between: () -> Void = {},
-                                   file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
+                                   file: StaticString = #filePath, line: UInt = #line) throws -> [String]
+    {
         let whole = directory.appendingPathComponent("old.json")
         let oldOutcome = Rollup.roll(events: store.allEvents(), file: whole, ring: ring, now: Self.now)
         between()
         let newOutcome = store.roll(now: Self.now)
         XCTAssertEqual(newOutcome, oldOutcome, "the same months archived", file: file, line: line)
         XCTAssertFalse(newOutcome.added.isEmpty, "a roll that archives nothing proves nothing", file: file, line: line)
-        if let expectingAdded { XCTAssertEqual(newOutcome.added, expectingAdded, file: file, line: line) }
+        if let expectingAdded {
+            XCTAssertEqual(newOutcome.added, expectingAdded, file: file, line: line)
+        }
         let old = try XCTUnwrap(opened(whole), "the old roll wrote nothing", file: file, line: line)
         let new = try XCTUnwrap(opened(store.rollupFile), "the new roll wrote nothing", file: file, line: line)
         XCTAssertEqual(new.count, old.count, file: file, line: line)
@@ -126,7 +133,8 @@ final class RollupStreamTests: XCTestCase {
         store.log.compact(now: october)
         store.healthLog.compact(now: october)
         let september = Self.events.filter { $0.kind == .focus && $0.t > SyntheticLogbook.utc("2026-09-10T00:00:00Z")
-            && $0.t < SyntheticLogbook.utc("2026-09-11T00:00:00Z") }
+            && $0.t < SyntheticLogbook.utc("2026-09-11T00:00:00Z")
+        }
         let twin = try XCTUnwrap(september.first)
         var straggler = twin
         straggler.app = "Straggler"
@@ -194,7 +202,7 @@ final class RollupStreamTests: XCTestCase {
         XCTAssertTrue(added.contains("2026-08"), "the stray's own month is rolled, as the whole read does")
     }
 
-    func testMonthsAreTheUnionOfShardsLiveFileAndPending() throws {
+    func testMonthsAreTheUnionOfShardsLiveFileAndPending() {
         let store = makeStore()
         append(Self.events, to: store)
         flush(store)

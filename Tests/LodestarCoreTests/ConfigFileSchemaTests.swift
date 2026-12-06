@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import StoicJSON
 import StoicSchema
 import XCTest
-@testable import LodestarCore
 
 final class ConfigFileSchemaTests: XCTestCase {
     func testTheDefaultsAreTodaysDefaults() {
@@ -56,8 +56,8 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(decoded.issues, [])
     }
 
-    func testTheSectionsAreDeclaredInTheOrderOfTheFile() {
-        let root = ConfigSchemaWalk.objects().first { $0.path.isEmpty }!.object
+    func testTheSectionsAreDeclaredInTheOrderOfTheFile() throws {
+        let root = try XCTUnwrap(ConfigSchemaWalk.objects().first { $0.path.isEmpty }?.object)
         XCTAssertEqual(root.fields.map(\.key), ConfigStore.sectionOrder + ["draft", "health", "mice"])
     }
 
@@ -95,14 +95,14 @@ final class ConfigFileSchemaTests: XCTestCase {
             "{}",
         ]
         for text in fixtures {
-            let once = ConfigFile.schema.normalized(try JSONDocument(parsing: text, options: .strict).value)
+            let once = try ConfigFile.schema.normalized(JSONDocument(parsing: text, options: .strict).value)
             XCTAssertEqual(ConfigFile.schema.normalized(once), once, text)
         }
     }
 
     func testTheNewNameWinsWhereBothAreThere() throws {
         func normalized(_ text: String) throws -> JSONValue {
-            ConfigFile.schema.normalized(try JSONDocument(parsing: text, options: .strict).value)
+            try ConfigFile.schema.normalized(JSONDocument(parsing: text, options: .strict).value)
         }
         let lode = try normalized(#"{"hyper": {"trigger": "left-command"}, "lode": {"trigger": "right-command"}}"#)
         XCTAssertEqual(lode.value(at: jsonPath("lode", "trigger"))?.string, "right-command")
@@ -118,7 +118,8 @@ final class ConfigFileSchemaTests: XCTestCase {
     func testTheRetiredAppearanceKeysAreDroppedAndNeverWrittenBack() throws {
         let file = try ConfigFile.schema.normalized(
             JSONDocument(parsing: #"{"appearance": {"accent": "orange", "background": "lodestone", "eye-comfort": false}, "scroll": {"speed": 2500}}"#,
-                         options: .strict).value)
+                         options: .strict).value,
+        )
         XCTAssertNil(file.value(at: jsonPath("appearance")), "the section is dropped whole, Eye comfort with it")
         XCTAssertNotNil(file.value(at: jsonPath("scroll", "speed")), "the rest is kept")
         XCTAssertFalse(ConfigFile.jsonSchemaText().contains("accent"), "the schema offers no accent")
@@ -132,7 +133,7 @@ final class ConfigFileSchemaTests: XCTestCase {
          "graph": {"x": "brave:work", "y": "chrome:work", "z": "brave:Other", "w": "Slack"},
          "web": {"routes": {"a.com": "work", "b.com": "brave:Home"}}}
         """#
-        let out = ConfigFile.schema.normalized(try JSONDocument(parsing: text, options: .strict).value)
+        let out = try ConfigFile.schema.normalized(JSONDocument(parsing: text, options: .strict).value)
         XCTAssertEqual(out.value(at: jsonPath("graph", "x"))?.string, "brave:Xonar")
         XCTAssertEqual(out.value(at: jsonPath("graph", "y"))?.string, "chrome:work")
         XCTAssertEqual(out.value(at: jsonPath("graph", "z"))?.string, "brave:Other")
@@ -149,7 +150,7 @@ final class ConfigFileSchemaTests: XCTestCase {
         ])
     }
 
-    func testOnlyTheVerbsThatAreOffAreWritten() throws {
+    func testOnlyTheVerbsThatAreOffAreWritten() {
         var file = ConfigFile()
         XCTAssertTrue(file.gestures["scroll"])
         file.gestures["scroll"] = false
@@ -169,7 +170,7 @@ final class ConfigFileSchemaTests: XCTestCase {
             return ConfigFile.problems(in: updated).filter { !before.contains($0) }
         }
         XCTAssertEqual(introduced(["scroll", "speed"], .int(2400)), [], "the problem that was there is not the edit's")
-        XCTAssertEqual(introduced(["scroll", "speed"], .int(99_999)).count, 1)
+        XCTAssertEqual(introduced(["scroll", "speed"], .int(99999)).count, 1)
         XCTAssertEqual(introduced(["scroll", "speeed"], .int(2400)),
                        ["scroll.speeed: unknown key `speeed` (did you mean 'speed'?)"])
         XCTAssertEqual(introduced(["lode", "tap"], .string("yes")).count, 1)
@@ -184,7 +185,7 @@ final class ConfigFileSchemaTests: XCTestCase {
     }
 
     private func problems(_ json: String) throws -> [String] {
-        ConfigFile.problems(in: try Json.parse(json))
+        try ConfigFile.problems(in: Json.parse(json))
     }
 
     func testCleanConfigHasNoFindings() throws {
@@ -252,7 +253,9 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertEqual(try problems(#"{"scroll": {"speed": null}}"#), [])
     }
 
-    private func path(_ address: String) -> [String]? { ConfigFile.path(forAddress: address) }
+    private func path(_ address: String) -> [String]? {
+        ConfigFile.path(forAddress: address)
+    }
 
     func testFixedPathsSplitOnEveryDot() {
         XCTAssertEqual(path("scroll.speed"), ["scroll", "speed"])
@@ -285,12 +288,14 @@ final class ConfigFileSchemaTests: XCTestCase {
         XCTAssertNil(path("web..routes"), "an empty segment names no key")
     }
 
-    private var document: JSONValue { ConfigFile.jsonSchema() }
+    private var document: JSONValue {
+        ConfigFile.jsonSchema()
+    }
 
     func testTheSchemaIsDraft07WithEveryOptionDescribed() {
         XCTAssertEqual(document.value(at: jsonPath("$schema"))?.string, "http://json-schema.org/draft-07/schema#")
         let properties = document.value(at: jsonPath("properties"))?.object
-        XCTAssertEqual(properties?.keys.prefix(12).map { $0 },
+        XCTAssertEqual(properties?.keys.prefix(12).map(\.self),
                        ["lode", "app", "gestures", "web", "scroll", "meetings", "clipboard", "editor",
                         "observations", "coach", "keys", "graph"])
         XCTAssertEqual(document.value(at: jsonPath("properties", "scroll", "properties", "speed", "minimum"))?.number?.lexeme, "200")

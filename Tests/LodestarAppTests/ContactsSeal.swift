@@ -6,9 +6,13 @@ enum ContactsSeal {
     private static let refused = Atomic<Int>(0)
     private static let installedImp = Mutex<IMP?>(nil)
 
-    static var refusals: Int { refused.load(ordering: .relaxed) }
+    static var refusals: Int {
+        refused.load(ordering: .relaxed)
+    }
 
-    static var imp: IMP? { installedImp.withLock { $0 } }
+    static var imp: IMP? {
+        installedImp.withLock { $0 }
+    }
 
     static var currentImp: IMP? {
         guard let cls = objc_lookUpClass("CNContactStore"),

@@ -1,9 +1,9 @@
 import Foundation
-import Synchronization
+import Stoic
 import StoicJSON
 import StoicSettings
-import Stoic
 import StoicTime
+import Synchronization
 
 public final class ConfigHistoryRecorder: Sendable {
     public struct Recorded: Sendable {
@@ -22,12 +22,14 @@ public final class ConfigHistoryRecorder: Sendable {
         var task: Task<Void, Never>?
         var lastGroup: Int?
     }
+
     private let state = Mutex(Running())
 
     public init(store: ConfigStore.Store, file: URL = ConfigHistory.defaultFile,
                 now: @escaping @Sendable () -> Date = { Moment.now.date },
                 queue: DispatchQueue = .main,
-                onRecorded: ((Recorded) -> Void)? = nil) {
+                onRecorded: ((Recorded) -> Void)? = nil)
+    {
         self.store = store
         self.file = file
         self.now = now
@@ -43,7 +45,7 @@ public final class ConfigHistoryRecorder: Sendable {
         let started = Task { [weak self] in
             for await change in changes {
                 guard let self else { return }
-                self.record(change)
+                record(change)
             }
         }
         state.withLock { $0.task = started }
@@ -60,11 +62,11 @@ public final class ConfigHistoryRecorder: Sendable {
     func source(of change: SettingsChange<ConfigFile>) -> String {
         switch change.cause {
         case .update:
-            return change.source ?? "Lodestar"
+            change.source ?? "Lodestar"
         case .reset:
-            return change.source ?? "The file"
+            change.source ?? "The file"
         case .reload:
-            return "The file"
+            "The file"
         }
     }
 

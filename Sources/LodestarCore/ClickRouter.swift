@@ -14,7 +14,8 @@ public enum ClickRouter {
             return .passThrough
         }
         guard let pattern = WebRouting.routePattern(url, routes: context.routes),
-              let key = context.routes[pattern] else {
+              let key = context.routes[pattern]
+        else {
             if let key = context.defaultBrowser.profileKey, let profile = context.profiles[key] {
                 return .defaultProfile(profile)
             }
@@ -29,8 +30,8 @@ public enum ClickRouter {
         let live = WebContext(routes: ["selfcheck.invalid": "probe"],
                               profiles: ["probe": profile], handlesClicks: true)
         guard route("https://selfcheck.invalid/x", in: live)
-            == .profile(profile, pattern: "selfcheck.invalid") else { return false }
-        guard route("https://elsewhere.invalid", in: live) == .passThrough else { return false }
+            == .profile(profile, pattern: "selfcheck.invalid"),
+            route("https://elsewhere.invalid", in: live) == .passThrough else { return false }
         let standingDown = WebContext(routes: ["selfcheck.invalid": "probe"],
                                       profiles: ["probe": profile], handlesClicks: false)
         guard route("https://selfcheck.invalid/x", in: standingDown) == .passThrough else {
@@ -60,5 +61,7 @@ public struct ClickLoopGuard {
         return count <= Self.limit
     }
 
-    public var tracked: Int { spent.count }
+    public var tracked: Int {
+        spent.count
+    }
 }

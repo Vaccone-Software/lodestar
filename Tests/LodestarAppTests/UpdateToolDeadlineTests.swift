@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class UpdateToolDeadlineTests: XCTestCase {
     func testAToolThatPassesFailsOrIsMissing() {
@@ -24,9 +24,11 @@ final class UpdateToolDeadlineTests: XCTestCase {
                                            within: .milliseconds(300))
         XCTAssertEqual(outcome, .timedOut)
         let pid = try XCTUnwrap(Int32(String(contentsOf: marker, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)))
+                .trimmingCharacters(in: .whitespacesAndNewlines)))
         let until = Date().addingTimeInterval(5)
-        while kill(pid, 0) == 0, Date() < until { usleep(1000) }
+        while kill(pid, 0) == 0, Date() < until {
+            usleep(1000)
+        }
         XCTAssertNotEqual(kill(pid, 0), 0, "the sleep the shell started was stopped with it")
     }
 

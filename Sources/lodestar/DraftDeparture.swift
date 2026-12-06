@@ -5,15 +5,17 @@ extension Draft.Buffer {
     mutating func applyBefore(_ change: Draft.Settler.Landing.Before, at point: Int) -> Int {
         guard change != .unchanged else { return 0 }
         var end = point
-        while end > 0, characters[end - 1].isWhitespace { end -= 1 }
+        while end > 0, characters[end - 1].isWhitespace {
+            end -= 1
+        }
         guard end > 0 else { return 0 }
         switch change {
         case .dropPeriod:
             guard characters[end - 1] == "." else { return 0 }
-            replace((end - 1)..<end, with: "")
+            replace((end - 1) ..< end, with: "")
             return -1
-        case .add(let mark):
-            replace(end..<end, with: String(mark))
+        case let .add(mark):
+            replace(end ..< end, with: String(mark))
             return 1
         case .unchanged:
             return 0
@@ -44,10 +46,10 @@ final class Departure {
         reservation = reservation.after(.landed(session: session))
         if let standing = standing.reserved(for: session) {
             if buffer.slice(standing.range) == standing.text {
-                let landing = settler.land(heard, after: buffer.slice(max(0, standing.range.lowerBound - 200)..<standing.range.lowerBound),
+                let landing = settler.land(heard, after: buffer.slice(max(0, standing.range.lowerBound - 200) ..< standing.range.lowerBound),
                                            canReachBack: false)
                 let shift = buffer.applyBefore(landing.before, at: standing.range.lowerBound)
-                let range = (standing.range.lowerBound + shift)..<(standing.range.upperBound + shift)
+                let range = (standing.range.lowerBound + shift) ..< (standing.range.upperBound + shift)
                 let lead = Draft.separator(after: buffer.characters[..<range.lowerBound], before: landing.text)
                 buffer.replace(range, with: lead + landing.text)
             } else if let rest = Draft.Reserved.remainder(of: heard, after: standing.text) {
@@ -56,16 +58,18 @@ final class Departure {
             return
         }
         var at = buffer.cursor
-        if case .anchor(let place, _, let mine) = standing, mine == session { at = place }
+        if case let .anchor(place, _, mine) = standing, mine == session {
+            at = place
+        }
         land(heard, at: min(at, buffer.count))
     }
 
     private func land(_ heard: Heard, at point: Int) {
-        let landing = settler.land(heard, after: buffer.slice(max(0, point - 200)..<point), canReachBack: false)
+        let landing = settler.land(heard, after: buffer.slice(max(0, point - 200) ..< point), canReachBack: false)
         let at = point + buffer.applyBefore(landing.before, at: point)
         let lead = Draft.separator(after: buffer.characters[..<at], before: landing.text)
         let replacement = lead + landing.text
-        buffer.replace(at..<at, with: replacement)
+        buffer.replace(at ..< at, with: replacement)
         buffer.setCursor(at + replacement.count)
     }
 }

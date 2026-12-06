@@ -1,11 +1,13 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryFoundations {
     static func hex(_ color: Readability.RGB) -> String {
-        func byte(_ v: Double) -> Int { Int((v * 255).rounded()) }
+        func byte(_ v: Double) -> Int {
+            Int((v * 255).rounded())
+        }
         return String(format: "#%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue))
     }
 
@@ -18,7 +20,8 @@ enum GalleryFoundations {
     }
 
     static func resolved(_ color: NSColor, over background: Readability.RGB,
-                         in appearance: NSAppearance) -> Readability.RGB {
+                         in appearance: NSAppearance) -> Readability.RGB
+    {
         var out = background
         appearance.performAsCurrentDrawingAppearance {
             guard let c = color.usingColorSpace(.sRGB) else { return }
@@ -32,8 +35,13 @@ enum GalleryFoundations {
 
     final class Sheet: NSView {
         var paint: (NSRect) -> Void = { _ in }
-        override var isFlipped: Bool { true }
-        override func draw(_ dirtyRect: NSRect) { paint(bounds) }
+        override var isFlipped: Bool {
+            true
+        }
+
+        override func draw(_: NSRect) {
+            paint(bounds)
+        }
     }
 
     struct Page {
@@ -42,17 +50,21 @@ enum GalleryFoundations {
         var y: CGFloat = 28
         let margin: CGFloat = 28
 
-        static var ink: NSColor { BarTheme.ink }
+        static var ink: NSColor {
+            BarTheme.ink
+        }
 
         func text(_ string: String, at point: NSPoint, role: BarTheme.Role = .meta,
-                  color: NSColor = BarTheme.secondaryColor) {
+                  color: NSColor = BarTheme.secondaryColor)
+        {
             guard draws else { return }
             let font = role.font(in: NSAppearance.currentDrawing())
             NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color]).draw(at: point)
         }
 
         func fill(_ rect: NSRect, _ color: Readability.RGB, radius: CGFloat = BarTheme.controlRadius,
-                  edge: Bool = true) {
+                  edge: Bool = true)
+        {
             guard draws else { return }
             let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
             color.color.setFill()
@@ -82,8 +94,12 @@ enum GalleryFoundations {
                 text(item.name, at: NSPoint(x: origin.x, y: origin.y + 50), color: Self.ink)
                 text("\(GalleryFoundations.hex(item.color))  L \(String(format: "%.3f", GalleryFoundations.lightness(item.color)))",
                      at: NSPoint(x: origin.x, y: origin.y + 68), role: .meta)
-                if let note = item.note { text(note, at: NSPoint(x: origin.x, y: origin.y + 86)) }
-                if index % perRow == perRow - 1 || index == items.count - 1 { y += item.note == nil ? 98 : 116 }
+                if let note = item.note {
+                    text(note, at: NSPoint(x: origin.x, y: origin.y + 86))
+                }
+                if index % perRow == perRow - 1 || index == items.count - 1 {
+                    y += item.note == nil ? 98 : 116
+                }
             }
             y += 8
         }
@@ -97,14 +113,15 @@ enum GalleryFoundations {
             text(String(format: "%.2f : 1", measured), at: NSPoint(x: width - margin - 250, y: y + 4),
                  role: .meta, color: Self.ink)
             text(measured >= floor ? "meets \(floor == floor.rounded() ? String(Int(floor)) : String(floor)) : 1"
-                                   : "under \(floor == floor.rounded() ? String(Int(floor)) : String(floor)) : 1",
-                 at: NSPoint(x: width - margin - 120, y: y + 4))
+                : "under \(floor == floor.rounded() ? String(Int(floor)) : String(floor)) : 1",
+                at: NSPoint(x: width - margin - 120, y: y + 4))
             y += 32
         }
     }
 
     static func sheet(look: GalleryLook, width: CGFloat,
-                      _ body: @escaping (inout Page, NSAppearance) -> Void) -> (NSWindow, [AnyObject]) {
+                      _ body: @escaping (inout Page, NSAppearance) -> Void) -> (NSWindow, [AnyObject])
+    {
         let appearance = NSAppearance(named: look.appearance)!
         var measure = Page(width: width, draws: false)
         body(&measure, appearance)
@@ -133,8 +150,8 @@ enum GalleryFoundations {
             }
             page.heading("Colour · \(look.name)" + (level < 1 ? " · eye comfort at \(Int((level * 100).rounded()))%" : ""),
                          "\(night ? "Espresso" : "Clay") of design/01-colour.md in the \(look.name) look"
-                         + (level < 1 ? ", dimmed to \(Int((level * 100).rounded()))% of its luminance (design/06)." : ", from Palette.swift and BarTheme.")
-                         + " The pane is the sheet's ground.")
+                             + (level < 1 ? ", dimmed to \(Int((level * 100).rounded()))% of its luminance (design/06)." : ", from Palette.swift and BarTheme.")
+                             + " The pane is the sheet's ground.")
 
             page.heading("Steps", "Palette.\(id): ground, pane, key, side, ink, quiet ink, slab, slab side, and the hairline's share of the ink.")
             page.swatches([
@@ -204,15 +221,22 @@ enum GalleryFoundations {
         let value = (traits?[.weight] as? CGFloat) ?? 0
         let named: [(String, NSFont.Weight)] = [
             ("ultralight", .ultraLight), ("thin", .thin), ("light", .light), ("regular", .regular),
-            ("medium", .medium), ("semibold", .semibold), ("bold", .bold), ("heavy", .heavy), ("black", .black)]
+            ("medium", .medium), ("semibold", .semibold), ("bold", .bold), ("heavy", .heavy), ("black", .black),
+        ]
         return named.min { abs(CGFloat($0.1.rawValue) - value) < abs(CGFloat($1.1.rawValue) - value) }!.0
     }
 
     static func faceName(_ font: NSFont) -> String {
         let name = font.fontName.lowercased()
-        if name.contains("newyork") { return "serif" }
-        if font.fontDescriptor.symbolicTraits.contains(.monoSpace) { return "mono" }
-        if name.contains("monospaceddigit") || isTabular(font) { return "sans, tabular figures" }
+        if name.contains("newyork") {
+            return "serif"
+        }
+        if font.fontDescriptor.symbolicTraits.contains(.monoSpace) {
+            return "mono"
+        }
+        if name.contains("monospaceddigit") || isTabular(font) {
+            return "sans, tabular figures"
+        }
         return "sans"
     }
 
@@ -235,7 +259,7 @@ enum GalleryFoundations {
             let night = look.appearance == .darkAqua
             page.heading("Type · \(look.name)",
                          "Every role the theme defines, set in the theme's ink: name, size, weight, face. "
-                         + (night ? "At night every role is one weight heavier." : "By day: regular, medium, semibold."))
+                             + (night ? "At night every role is one weight heavier." : "By day: regular, medium, semibold."))
             let appearance = NSAppearance(named: look.appearance)!
             for role in BarTheme.Role.allCases {
                 let font = role.font(in: appearance)
@@ -263,7 +287,9 @@ enum GalleryFoundations {
                 path.lineWidth = 1
                 path.stroke()
             }
-            func number(_ value: CGFloat) -> String { String(format: "%.2f", Double(value)) }
+            func number(_ value: CGFloat) -> String {
+                String(format: "%.2f", Double(value))
+            }
             let margin = page.margin
             page.heading("Geometry · \(look.name)",
                          "One curve, one grid and the sizes everything is cut to, drawn from Geometry.swift in the \(look.name) look.")
@@ -327,7 +353,8 @@ enum GalleryFoundations {
                 ("bar width", BarTheme.panelWidth), ("bar's field", BarTheme.inputHeight), ("row", BarTheme.rowHeight),
                 ("pill", BarTheme.pillHeight), ("key", BarTheme.keyHeight), ("app icon in a row", BarTheme.appIconSize),
                 ("symbol in a row", BarTheme.symbolSize), ("pointer target, at least", BarTheme.minTarget),
-                ("sentence measure", BarTheme.measure)]
+                ("sentence measure", BarTheme.measure),
+            ]
             for (name, size) in sizes {
                 page.text("\(name)", at: NSPoint(x: margin, y: page.y), color: Page.ink)
                 page.text("\(Int(size))", at: NSPoint(x: margin + 150, y: page.y))

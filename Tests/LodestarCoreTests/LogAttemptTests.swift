@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicFoundation
 import XCTest
-@testable import LodestarCore
 
 final class LogAttemptTests: XCTestCase {
     private var lines: [String] = []
@@ -104,7 +104,8 @@ final class FailureWordsTests: XCTestCase {
 
     func testAConfigWriteSaysWhatHappenedAndWhatToDoAndNothingElse() {
         let secret = CocoaError(.fileWriteNoPermission, userInfo: [
-            NSLocalizedDescriptionKey: "You don't have permission to save /Users/someone/.config/lodestar/lodestar.json"])
+            NSLocalizedDescriptionKey: "You don't have permission to save /Users/someone/.config/lodestar/lodestar.json",
+        ])
         let sentence = withAmbient({ $0.presenter = .foundation }) {
             FailureWords.sentence(for: ConfigWriteFailure(underlying: secret), doing: "unit: config-edit")
         }
@@ -151,13 +152,13 @@ final class FailureWordsTests: XCTestCase {
     func testAParseProblemKeepsItsLineAndColumn() {
         let sentence = shown(Config.EditError.unparsed("lodestar.json:3:5: unexpected end of input"))
         XCTAssertEqual(sentence, "The config has a problem at lodestar.json:3:5: unexpected end of input. "
-                       + "Fix it, then try again.")
+            + "Fix it, then try again.")
     }
 
     func testAValueTheSchemaRefusesKeepsWhatIsWrongWithIt() {
         let sentence = shown(Config.EditError.invalid("lode.trigger: must be one of hold, tap"))
         XCTAssertEqual(sentence, "That would make the config invalid: lode.trigger: must be one of hold, tap. "
-                       + "Check what you entered.")
+            + "Check what you entered.")
     }
 
     func testAConfigFromANewerLodestarSaysToUpdate() {
@@ -195,7 +196,8 @@ final class FailureWordsTests: XCTestCase {
 
     func testTwoRefusedValuesReadWithoutASemicolon() throws {
         XCTAssertThrowsError(try ConfigStore.file(from: ["app": .table(["sounds": .int(3)]),
-                                                         "lode": .table(["trigger": .string("nonsense")])])) {
+                                                         "lode": .table(["trigger": .string("nonsense")])]))
+        {
             let sentence = shown($0)
             XCTAssertTrue(sentence.contains("app.sounds") && sentence.contains("lode.trigger"), sentence)
             XCTAssertFalse(sentence.contains("—") || sentence.contains(";"), sentence)

@@ -1,21 +1,26 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SupersedeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func accepted(old: String, new: String,
-                          kind: Recommendation.Kind = .shorten) -> Observations {
+                          kind: Recommendation.Kind = .shorten) -> Observations
+    {
         var o = Observations()
         o.ledger = [Observations.LedgerEntry(
             id: "\(kind.rawValue):\(old)", kind: kind.rawValue, target: old,
             chain: new, predictedSecondsPerWeek: 100, firstOfferedWeek: 2955,
             lastOfferedWeek: 2955, offers: 1, status: .accepted,
-            acceptedWeek: 2955)]
+            acceptedWeek: 2955,
+        )]
         return o
     }
 
-    private var acceptedAt: Date { weekStart(2955) }
+    private var acceptedAt: Date {
+        weekStart(2955)
+    }
+
     private func weekStart(_ week: Int) -> Date {
         Date(timeIntervalSince1970: Double(week) * 604_800)
     }
@@ -57,7 +62,8 @@ final class SupersedeTests: XCTestCase {
 
     func testKindsThatAddOrRemoveDoNotSupersede() {
         for kind: Recommendation.Kind in [.bind, .retire, .breath, .route,
-                                          .meetings, .nudge] {
+                                          .meetings, .nudge]
+        {
             XCTAssertFalse(kind.supersedes, "\(kind) replaces nothing")
         }
     }
@@ -65,7 +71,9 @@ final class SupersedeTests: XCTestCase {
     func testTheRedirectRetiresOnceTheNewAddressCurveBends() {
         var o = accepted(old: "b x", new: "x")
         var record = Observations.AddressRecord()
-        for _ in 0..<Coach.bentCompletions { record.trigger.add(0.2) }
+        for _ in 0 ..< Coach.bentCompletions {
+            record.trigger.add(0.2)
+        }
         o.addresses["x"] = record
         XCTAssertNil(Coach.supersededBy(observations: o, letters: ["b", "x"],
                                         now: acceptedAt))
@@ -74,7 +82,9 @@ final class SupersedeTests: XCTestCase {
     func testTheRedirectStandsWhileTheCurveIsStillBending() {
         var o = accepted(old: "b x", new: "x")
         var record = Observations.AddressRecord()
-        for _ in 0..<(Coach.bentCompletions - 1) { record.trigger.add(0.2) }
+        for _ in 0 ..< (Coach.bentCompletions - 1) {
+            record.trigger.add(0.2)
+        }
         o.addresses["x"] = record
         XCTAssertEqual(Coach.supersededBy(observations: o, letters: ["b", "x"],
                                           now: acceptedAt), "x")
@@ -99,7 +109,8 @@ final class SupersedeTests: XCTestCase {
 
     private func core(graph: [String: GraphResolution],
                       superseded: [String: String] = [:])
-        -> (EngineCore, WorldStub) {
+        -> (EngineCore, WorldStub)
+    {
         let world = WorldStub()
         world.graph = graph
         world.superseded = superseded
@@ -149,7 +160,8 @@ final class SupersedeTests: XCTestCase {
         let root: [String: ConfigValue] = ["graph": .table(["x": .string("Brave")])]
         var survived = false
         if let bound = try? GraphJsonEditor.addingPath(["x", "y"], target: "Brave", in: root),
-           let pruned = try? GraphJsonEditor.deletingPath(["x"], in: bound) {
+           let pruned = try? GraphJsonEditor.deletingPath(["x"], in: bound)
+        {
             survived = pruned["graph"]?.table?["x"]?.table?["y"]?.string == "Brave"
         }
         XCTAssertFalse(survived, "add-then-delete must not be what ships")
@@ -184,7 +196,8 @@ final class SupersedeTests: XCTestCase {
             kind: .shorten, target: "b x", detail: "earned a letter",
             secondsPerWeek: 169, probability: 0.97, evidence: [],
             display: "Brave (Xonar)",
-            edit: .supersede(old: ["b", "x"], new: ["x"], target: "brave:xonar"))
+            edit: .supersede(old: ["b", "x"], new: ["x"], target: "brave:xonar"),
+        )
         let chip = Coach.chip(for: rec, observations: Observations())
         XCTAssertEqual(chip.headline, "lode x → Brave (Xonar)")
         XCTAssertEqual(chip.sentence, "Brave (Xonar) could be reached with fewer keys",
@@ -197,7 +210,8 @@ final class SupersedeTests: XCTestCase {
         let rec = Recommendation(
             kind: .bind, target: "facetime", detail: "searched often",
             secondsPerWeek: 45, probability: 0.95, evidence: [],
-            edit: .bindTarget(chain: ["f"], target: "facetime"))
+            edit: .bindTarget(chain: ["f"], target: "facetime"),
+        )
         let chip = Coach.chip(for: rec, observations: Observations())
         XCTAssertTrue(chip.footer.contains("binds it"), "got \(chip.footer)")
     }
@@ -206,12 +220,13 @@ final class SupersedeTests: XCTestCase {
         let rec = Recommendation(
             kind: .shorten, target: "b x", detail: "earned a letter",
             secondsPerWeek: 100, probability: 0.97, evidence: [],
-            edit: .supersede(old: ["b", "x"], new: ["x"], target: "brave:xonar"))
+            edit: .supersede(old: ["b", "x"], new: ["x"], target: "brave:xonar"),
+        )
         var event = ObservationEvent(t: start, kind: .coach)
         event.action = "offered"
         event.rec = rec.kind.rawValue
         event.app = rec.target
-        if case .supersede(_, let new, _)? = rec.edit {
+        if case let .supersede(_, new, _)? = rec.edit {
             event.address = Observations.key(new)
         }
         var o = Observations()
@@ -239,7 +254,7 @@ final class SupersedeTests: XCTestCase {
 
     func testAHandMoveRedirectExpiresWhenTheNewCurveBends() {
         var o = handMoved(old: "b x", new: "x", at: acceptedAt)
-        for i in 0..<Coach.bentCompletions {
+        for i in 0 ..< Coach.bentCompletions {
             var event = ObservationEvent(t: acceptedAt.addingTimeInterval(Double(i)),
                                          kind: .chain)
             event.chain = ["x"]

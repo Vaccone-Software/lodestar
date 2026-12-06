@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import XCTest
-@testable import LodestarCore
 
 final class UpdateFeedTransportTests: XCTestCase {
     private final class Stub: URLProtocol {
@@ -16,8 +16,13 @@ final class UpdateFeedTransportTests: XCTestCase {
         nonisolated(unsafe) static var requests: [URLRequest] = []
         static let lock = NSLock()
 
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override class func canInit(with _: URLRequest) -> Bool {
+            true
+        }
+
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+            request
+        }
 
         override func startLoading() {
             let (reply, _) = Stub.lock.withLock { () -> (Reply, Void) in
@@ -35,7 +40,8 @@ final class UpdateFeedTransportTests: XCTestCase {
     }
 
     private func answer(_ reply: Stub.Reply, host: String = "stub-\(UUID().uuidString.prefix(8).lowercased()).test",
-                        urgency: Urgency = .userInitiated) async -> (data: Data?, problem: String?, host: String) {
+                        urgency: Urgency = .userInitiated) async -> (data: Data?, problem: String?, host: String)
+    {
         Stub.lock.withLock { Stub.replies[host] = reply }
         let configuration = UpdateFeed.sessionConfiguration()
         configuration.protocolClasses = [Stub.self]

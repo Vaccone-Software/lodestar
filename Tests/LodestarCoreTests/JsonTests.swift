@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class JsonTests: XCTestCase {
     func testParsesEveryScalarShape() throws {
@@ -33,7 +33,7 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(Json.parseFragment("raw-hyper"), .string("raw-hyper"))
     }
 
-    func testEmitsSectionsInSchemaOrderThenUnknownAlphabetically() throws {
+    func testEmitsSectionsInSchemaOrderThenUnknownAlphabetically() {
         let text = Json.emit([
             "scroll": .table(["speed": .int(2000)]),
             "$schema": .string("lodestar-schema.json"),
@@ -67,7 +67,7 @@ final class JsonTests: XCTestCase {
             "hints": .table(["rescan-delay": .double(0.7)]),
         ]
         let once = Json.emit(tree)
-        let twice = Json.emit(try Json.parse(once))
+        let twice = try Json.emit(Json.parse(once))
         XCTAssertEqual(once, twice)
     }
 
@@ -85,10 +85,10 @@ final class JsonTests: XCTestCase {
         XCTAssertEqual(merged["clipboard"]?.table?["max-size-mb"], .int(500))
     }
 
-    func testSettingCreatesAndReplaces() {
+    func testSettingCreatesAndReplaces() throws {
         var tree = Json.setting([:], path: ["scroll", "speed"], to: .int(2200))
         XCTAssertEqual(tree?["scroll"]?.table?["speed"], .int(2200))
-        tree = Json.setting(tree!, path: ["scroll", "speed"], to: .int(2400))
+        tree = try Json.setting(XCTUnwrap(tree), path: ["scroll", "speed"], to: .int(2400))
         XCTAssertEqual(tree?["scroll"]?.table?["speed"], .int(2400))
         XCTAssertNil(Json.setting(["a": .string("leaf")], path: ["a", "b"], to: .bool(true)))
     }

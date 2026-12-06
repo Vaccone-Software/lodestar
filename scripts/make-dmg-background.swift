@@ -24,16 +24,22 @@ enum Night {
     static let ground = hex(0x120F0C), pane = hex(0x1D1916), ink = hex(0xF1EBE2), quiet = hex(0xA99F92)
     static let slab = hex(0xF1E8DF), slabSide = hex(0xADA093)
 }
+
 enum Day {
     static let ink = hex(0x1E1814), quiet = hex(0x66584E), orange = hex(0xC83500)
 }
 
-func y(_ top: CGFloat) -> CGFloat { height - top }
+func y(_ top: CGFloat) -> CGFloat {
+    height - top
+}
 
-func font(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont { NSFont.systemFont(ofSize: size, weight: weight) }
+func font(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
+    NSFont.systemFont(ofSize: size, weight: weight)
+}
 
 func text(_ s: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor,
-          x: CGFloat, top: CGFloat, centred: Bool = true) {
+          x: CGFloat, top: CGFloat, centred: Bool = true)
+{
     let string = NSAttributedString(string: s, attributes: [.font: font(size, weight), .foregroundColor: color])
     let bounds = string.size()
     string.draw(at: CGPoint(x: centred ? x - bounds.width / 2 : x, y: y(top) - bounds.height))
@@ -54,7 +60,11 @@ func drawMark(center: CGPoint, radius: CGFloat) {
         let path = NSBezierPath()
         for (i, p) in face.points.enumerated() {
             let point = CGPoint(x: center.x + p.x * radius, y: center.y - p.y * radius)
-            if i == 0 { path.move(to: point) } else { path.line(to: point) }
+            if i == 0 {
+                path.move(to: point)
+            } else {
+                path.line(to: point)
+            }
         }
         path.close()
         let c = Mark.fill(tone: face.tone, accent: Mark.internationalOrange)

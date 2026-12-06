@@ -13,13 +13,16 @@ public final class DraftStash: @unchecked Sendable {
     private var saidStranded = false
 
     public init(directory: URL, ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem,
-                allowed: @escaping @Sendable () -> Bool, handOver: @escaping @Sendable (String) -> Void = { _ in }) {
+                allowed: @escaping @Sendable () -> Bool, handOver: @escaping @Sendable (String) -> Void = { _ in })
+    {
         file = SealedValueFile(url: directory.appendingPathComponent(Self.name), name: Self.name, ring: ring, fileSystem: fileSystem)
         self.allowed = allowed
         self.handOver = handOver
     }
 
-    public var url: URL { file.url }
+    public var url: URL {
+        file.url
+    }
 
     public func write(_ text: String) {
         last = text
@@ -34,7 +37,7 @@ public final class DraftStash: @unchecked Sendable {
             }
         }
         guard allowed() else { return }
-        if case .failed(let why) = file.write(Array(text.utf8)) {
+        if case let .failed(why) = file.write(Array(text.utf8)) {
             Log.warning("draft: the in-flight stash could not be written (\(why))")
         } else {
             Paths.excludeFromBackup(file.url)
@@ -42,7 +45,9 @@ public final class DraftStash: @unchecked Sendable {
     }
 
     public func reseal() {
-        if stranded { retryStranded() }
+        if stranded {
+            retryStranded()
+        }
         guard !stranded, let last, !last.isEmpty else { return }
         write(last)
     }
@@ -66,8 +71,10 @@ public final class DraftStash: @unchecked Sendable {
             return
         case .absent, .unreadable:
             break
-        case .value(let bytes, _):
-            if let text = String(bytes: bytes, encoding: .utf8), !text.isEmpty { handOver(text) }
+        case let .value(bytes, _):
+            if let text = String(bytes: bytes, encoding: .utf8), !text.isEmpty {
+                handOver(text)
+            }
         }
         stranded = false
         saidStranded = false
@@ -94,7 +101,7 @@ public final class DraftStash: @unchecked Sendable {
         case .absent: return .none
         case .unavailable: return .unavailable
         case .unreadable: return .unreadable
-        case .value(let bytes, _):
+        case let .value(bytes, _):
             guard let text = String(bytes: bytes, encoding: .utf8), !text.isEmpty else { return .none }
             return .text(text)
         }

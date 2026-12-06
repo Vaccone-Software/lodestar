@@ -28,6 +28,7 @@ final class ClipboardStrip {
             let name: String
             let count: Int
         }
+
         var typed: String
         var rows: [Row]
         var selection: Int
@@ -55,7 +56,9 @@ final class ClipboardStrip {
         var places: [String: NSRect]
         var bar: NSRect
 
-        var rowTop: CGFloat { places["j"]?.maxY ?? bar.minY }
+        var rowTop: CGFloat {
+            places["j"]?.maxY ?? bar.minY
+        }
     }
 
     static func layout(in screen: NSRect) -> Layout {
@@ -97,8 +100,14 @@ final class ClipboardStrip {
 
     private(set) var bandFrame: NSRect?
     private(set) var lastLayout: Layout?
-    var isVisible: Bool { panel.isVisible }
-    var castsWindowShadow: Bool { panel.hasShadow }
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
+    var castsWindowShadow: Bool {
+        panel.hasShadow
+    }
+
     private(set) var shownRecents: [Clipboard.Clip] = []
     private(set) var shownHeld: Held = .none
     private(set) var shownPins: [Int: Clipboard.Clip] = [:]
@@ -120,7 +129,10 @@ final class ClipboardStrip {
     private(set) var shownNames: [Int: String] = [:]
     private(set) var shownSave: (name: String, offered: String, folder: String)?
     private(set) var shownActions: [String] = []
-    var accessibleElements: [NSView] { (root.accessibilityChildren() as? [NSView]) ?? [] }
+    var accessibleElements: [NSView] {
+        (root.accessibilityChildren() as? [NSView]) ?? []
+    }
+
     private(set) var shownCount: String?
     private(set) var shownSource: String?
     private(set) var shownBand: (plate: NSView, field: WellView)?
@@ -130,7 +142,9 @@ final class ClipboardStrip {
     var localZone: TimeZone = .current
     var units = ClipQuantity.System.regional()
 
-    var doorFloor: CGFloat { Self.doorFloor(in: ActivePolicy.presentationFrame) }
+    var doorFloor: CGFloat {
+        Self.doorFloor(in: ActivePolicy.presentationFrame)
+    }
 
     static func doorFloor(in screen: NSRect) -> CGFloat {
         layout(in: screen).rowTop - screen.minY + gap
@@ -154,7 +168,9 @@ final class ClipboardStrip {
         panel.hasShadow = false
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() {
+        panel.orderOut(nil)
+    }
 
     func show(recents: [Clipboard.Clip], pins: [Clipboard.Clip],
               thumbnail: (String) -> NSImage?,
@@ -164,9 +180,13 @@ final class ClipboardStrip {
               band: Band, selection: Int, actingOn: String? = nil,
               pinsHidden: Bool = false, held: Held = .none,
               source: String? = nil, matches: Int? = nil,
-              sourceMenu: SourceMenu? = nil, naming: Naming? = nil) {
-        let query: String?
-        if case .search(let text) = band { query = text } else { query = nil }
+              sourceMenu: SourceMenu? = nil, naming: Naming? = nil)
+    {
+        let query: String? = if case let .search(text) = band {
+            text
+        } else {
+            nil
+        }
         let screen = ActivePolicy.presentationFrame
         let layout = Self.layout(in: screen)
         let opening = !panel.isVisible
@@ -201,7 +221,7 @@ final class ClipboardStrip {
         shownRecents = Array(recents.prefix(Self.labels.count))
         let chosenID: String? = sourceMenu != nil ? nil
             : naming?.id ?? actingOn ?? (shownRecents.indices.contains(query != nil ? selection : 0)
-                                         ? shownRecents[query != nil ? selection : 0].id : nil)
+                ? shownRecents[query != nil ? selection : 0].id : nil)
         // Last wins, never uniqueKeysWithValues: a hand-edited index can put two clips in one place.
         shownPins = Dictionary(pins.compactMap { clip in
             clip.pinnedSlot.map { ($0, clip) }
@@ -240,7 +260,7 @@ final class ClipboardStrip {
         }
 
         if !pinsHidden {
-            for slot in 1...Clipboard.pinSlots {
+            for slot in 1 ... Clipboard.pinSlots {
                 guard let place = layout.places["\(slot)"] else { continue }
                 let card: NSView
                 if let clip = shownPins[slot] {
@@ -264,15 +284,15 @@ final class ClipboardStrip {
             }
 
             switch band {
-            case .search(let query):
+            case let .search(query):
                 bandFrame = layout.bar
                 addSearchBar(query: query, source: source, matches: matches,
                              shown: shownRecents.count, frame: local(layout.bar), holdsCaret: sourceMenu == nil)
-            case .save(let name, let offered, let folder):
+            case let .save(name, offered, folder):
                 bandFrame = layout.bar
                 shownSave = (name, offered, folder)
                 addSaveField(name: name, offered: offered, folder: folder, frame: local(layout.bar))
-            case .actions(let actions):
+            case let .actions(actions):
                 let size = actionSize(actions)
                 addActionCard(actions, frame: local(actionFrame(for: actingOn, size: size,
                                                                 layout: layout, screen: screen)))
@@ -283,7 +303,8 @@ final class ClipboardStrip {
                 addSourceMenu(sourceMenu, under: local(layout.bar))
             }
             if let naming, !shownPins.values.contains(where: { $0.id == naming.id }),
-               let clip = recents.first(where: { $0.id == naming.id }) {
+               let clip = recents.first(where: { $0.id == naming.id })
+            {
                 let size = NSSize(width: min(layout.bar.width, layout.module * 2 + Self.gap),
                                   height: layout.bar.height)
                 let card = makeKeepsake(clip: clip, slot: 0, key: nil, size: size, reading: nil,
@@ -312,7 +333,8 @@ final class ClipboardStrip {
     private(set) var shownBringSources: [String] = []
 
     func showBring(query: String, matches: [Bring.Match], total: Int, sources: [Bring.Source],
-                   reading: Bool, source: String?, sourceMenu: SourceMenu?, held: Held = .none) {
+                   reading: Bool, source: String?, sourceMenu: SourceMenu?, held: Held = .none)
+    {
         let screen = ActivePolicy.presentationFrame
         let layout = Self.layout(in: screen)
         let opening = !panel.isVisible
@@ -354,22 +376,23 @@ final class ClipboardStrip {
                                      face: rank == 0 && layout.wideJ ? .title : .body)
             card.frame = local(place)
             card.setAccessibilityLabel(Caption.line(["\(label.uppercased()), match \(rank + 1)",
-                                                      Self.spokenLine(match), from?.app, from?.window]))
+                                                     Self.spokenLine(match), from?.app, from?.window]))
             root.addSubview(card)
             ranked.append(card)
         }
 
-        let count: String?
-        if (query as NSString).length < Bring.minimumQuery {
-            count = nil
+        let count: String? = if (query as NSString).length < Bring.minimumQuery {
+            nil
         } else if total == 0 {
-            count = reading ? "Reading" : "No matches"
+            reading ? "Reading" : "No matches"
         } else {
-            count = total > shownBring.count ? "\(shownBring.count) of \(total)" : "\(total) found"
+            total > shownBring.count ? "\(shownBring.count) of \(total)" : "\(total) found"
         }
         addBar(query: query, placeholder: "Type what you saw in another window",
                count: count, source: source, frame: local(layout.bar), holdsCaret: sourceMenu == nil)
-        if let sourceMenu { addSourceMenu(sourceMenu, under: local(layout.bar)) }
+        if let sourceMenu {
+            addSourceMenu(sourceMenu, under: local(layout.bar))
+        }
 
         root.setAccessibilityChildren(ranked + root.subviews.filter { !ranked.contains($0) && $0.isAccessibilityElement() })
         panel.setAccessibilityLabel("Bring")
@@ -385,7 +408,8 @@ final class ClipboardStrip {
     }
 
     private func makeBringCard(_ match: Bring.Match, from: Bring.Source?, key: String, lit: Bool,
-                               size: NSSize, wholeLine: Bool, face: BarTheme.Role) -> NSView {
+                               size: NSSize, wholeLine: Bool, face: BarTheme.Role) -> NSView
+    {
         let card = surface(size: size, fill: .pane)
         let id = "bring-\(match.source)-\(match.hit.location)-\(match.line.hashValue)"
         shownCards[id] = card
@@ -430,13 +454,16 @@ final class ClipboardStrip {
         if match.hit.location > 48 {
             start = match.hit.location - 32
             let space = line.range(of: " ", options: [], range: NSRange(location: start, length: match.hit.location - start))
-            if space.location != NSNotFound { start = NSMaxRange(space) }
+            if space.location != NSNotFound {
+                start = NSMaxRange(space)
+            }
         }
         let lead = start > 0 ? "…" : ""
         let shift = (lead as NSString).length - start
         let out = NSMutableAttributedString(
             string: lead + line.substring(from: start),
-            attributes: BarTheme.attributes(face, color: wholeLine ? BarTheme.ink : BarTheme.secondaryColor))
+            attributes: BarTheme.attributes(face, color: wholeLine ? BarTheme.ink : BarTheme.secondaryColor),
+        )
         if !wholeLine {
             let token = NSIntersectionRange(match.token, NSRange(location: start, length: line.length - start))
             if token.length > 0 {
@@ -461,24 +488,27 @@ final class ClipboardStrip {
     }
 
     private func keyText(label: String, rank: Int, searching: Bool, held: Held,
-                         hasReading: Bool, selection: Int) -> String? {
+                         hasReading: Bool, selection: Int) -> String?
+    {
         let bare = label.lowercased(), chord = label.uppercased()
         switch held {
         case .control: return hasReading ? "⌃" + chord : nil
         case .option: return searching ? "⌥" + chord : bare
         case .shift: return searching ? nil : "⇧" + chord
         case .none:
-            if searching { return rank == selection ? "⏎" : "⌥" + chord }
+            if searching {
+                return rank == selection ? "⏎" : "⌥" + chord
+            }
             return bare
         }
     }
 
     private func keepKey(slot: Int, searching: Bool, held: Held, hasReading: Bool) -> String? {
         switch held {
-        case .control: return hasReading ? "⌃\(slot)" : nil
-        case .option: return searching ? "⌥\(slot)" : "\(slot)"
-        case .shift: return searching ? nil : "⇧\(slot)"
-        case .none: return searching ? "⌥\(slot)" : "\(slot)"
+        case .control: hasReading ? "⌃\(slot)" : nil
+        case .option: searching ? "⌥\(slot)" : "\(slot)"
+        case .shift: searching ? nil : "⇧\(slot)"
+        case .none: searching ? "⌥\(slot)" : "\(slot)"
         }
     }
 
@@ -488,16 +518,16 @@ final class ClipboardStrip {
         }
         return Clipboard.reading(of: clip, units: units)
     }
+
     private var pathsOf: (String) -> [URL]? = { _ in nil }
 
     private func spoken(_ clip: Clipboard.Clip, rank: Int, label: String, files: FileArt?) -> String {
-        let what: String
-        if clip.kind == .image {
-            what = "Image"
+        let what: String = if clip.kind == .image {
+            "Image"
         } else if clip.kind == .file {
-            what = Clipboard.fileSpeech(of: clip, missing: Clipboard.allMissing(files?.present))
+            Clipboard.fileSpeech(of: clip, missing: Clipboard.allMissing(files?.present))
         } else {
-            what = masked(clip)?.text ?? clip.preview
+            masked(clip)?.text ?? clip.preview
         }
         return Caption.line(["\(label.uppercased()), clip \(rank + 1)",
                              String(what.prefix(120)),
@@ -506,7 +536,8 @@ final class ClipboardStrip {
     }
 
     private func surface(size: NSSize, fill: CardFill, stands: Bool = true,
-                         rung: CGFloat = BarTheme.surfaceRadius) -> NSView {
+                         rung: CGFloat = BarTheme.surfaceRadius) -> NSView
+    {
         let radius = BarTheme.radius(rung, height: size.height)
         let card: NSView
         switch fill {
@@ -521,7 +552,9 @@ final class ClipboardStrip {
             card = object
         }
         card.frame = NSRect(origin: .zero, size: size)
-        if stands { shownFills.append(fill) }
+        if stands {
+            shownFills.append(fill)
+        }
         card.setAccessibilityElement(true)
         card.setAccessibilityRole(.button)
         return card
@@ -537,7 +570,8 @@ final class ClipboardStrip {
     func makeCard(clip: Clipboard.Clip, key: String?, lit: Bool, size: NSSize,
                   face: BarTheme.Role = .body,
                   reading: String?,
-                  thumbnail: NSImage?, files: FileArt? = nil, chosen: Bool) -> NSView {
+                  thumbnail: NSImage?, files: FileArt? = nil, chosen: Bool) -> NSView
+    {
         let card = surface(size: size, fill: chosen ? .slab : .pane)
         shownCards[clip.id] = card
         let width = size.width, height = size.height
@@ -607,7 +641,9 @@ final class ClipboardStrip {
         }
 
         let badge = Clipboard.lengthBadge(for: clip)
-        if let badge { shownBadges[clip.id] = badge }
+        if let badge {
+            shownBadges[clip.id] = badge
+        }
         var caption = Caption.line([badge, Clipboard.age(of: clip)])
         var showsSource = true
         if let files, clip.kind == .file {
@@ -634,7 +670,9 @@ final class ClipboardStrip {
             source.lineBreakMode = .byTruncatingTail
             source.sizeToFit()
             let room = age.frame.minX - Grid.close - Self.pad
-            if clip.kind == .file, source.frame.width > room { return card }
+            if clip.kind == .file, source.frame.width > room {
+                return card
+            }
             source.frame = NSRect(x: Self.pad, y: Self.cardSide + Grid.close, width: max(0, min(source.frame.width, room)),
                                   height: source.frame.height)
             card.addSubview(source)
@@ -649,10 +687,11 @@ final class ClipboardStrip {
     }
 
     private func fileArt(for clip: Clipboard.Clip, picture: (String, Int) -> NSImage?,
-                         present: (String) -> [Bool]?) -> FileArt? {
+                         present: (String) -> [Bool]?) -> FileArt?
+    {
         guard clip.kind == .file else { return nil }
         let sheets = min(Clipboard.thumbnailedFiles, clip.itemCount)
-        return FileArt(pictures: (0..<sheets).map { picture(clip.id, $0) }, present: present(clip.id))
+        return FileArt(pictures: (0 ..< sheets).map { picture(clip.id, $0) }, present: present(clip.id))
     }
 
     static let sheet = NSSize(width: 50, height: 64)
@@ -660,7 +699,7 @@ final class ClipboardStrip {
     static let cascadeStep = NSSize(width: Grid.group, height: Grid.close)
 
     static func cascadeSheets(count: Int, in body: NSRect) -> [NSRect] {
-        (0..<max(0, count)).map { index in
+        (0 ..< max(0, count)).map { index in
             NSRect(x: body.minX + Grid.tight + cascadeStep.width * CGFloat(index),
                    y: body.minY + Grid.hair + cascadeStep.height * CGFloat(index),
                    width: sheet.width, height: sheet.height)
@@ -677,14 +716,17 @@ final class ClipboardStrip {
     private static func icon(type identifier: String?, name: String?) -> NSImage {
         let type = identifier.flatMap { UTType($0) }
             ?? name.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension) } ?? .data
-        if let known = typeIcons[type.identifier] { return known }
+        if let known = typeIcons[type.identifier] {
+            return known
+        }
         let icon = NSWorkspace.shared.icon(for: type)
         typeIcons[type.identifier] = icon
         return icon
     }
 
     private func makeSheet(frame: NSRect, picture: NSImage?, fact: Clipboard.FileFact?, name: String?,
-                           in card: NSView) -> NSView {
+                           in card: NSView) -> NSView
+    {
         let sheet = SheetView(radius: Self.insideRadius(rung: BarTheme.markRadius))
         sheet.frame = frame
         let face = NSView(frame: sheet.bounds)
@@ -744,7 +786,7 @@ final class ClipboardStrip {
             shownSheets[clip.id] = sheets.count
         } else {
             let frame = Self.soloSheetFrame(in: body)
-            drawn.append(makeSheet(frame: frame, picture: art.pictures.first.flatMap { $0 }, fact: facts.first,
+            drawn.append(makeSheet(frame: frame, picture: art.pictures.first.flatMap(\.self), fact: facts.first,
                                    name: names.first, in: card))
             let left = frame.maxX + Grid.part
             let room = body.maxX - left
@@ -785,8 +827,12 @@ final class ClipboardStrip {
             content.addSubview(view)
         }
         if missing {
-            for case let words as NSTextField in drawn { words.textColor = BarTheme.secondaryColor }
-            for case let key as Key in card.subviews { key.state = .quiet }
+            for case let words as NSTextField in drawn {
+                words.textColor = BarTheme.secondaryColor
+            }
+            for case let key as Key in card.subviews {
+                key.state = .quiet
+            }
             shownQuiet.insert(clip.id)
         }
         card.addSubview(content)
@@ -798,7 +844,8 @@ final class ClipboardStrip {
 
     private func makeKeepsake(clip: Clipboard.Clip, slot: Int, key: String?, size: NSSize,
                               reading: String?, thumbnail: NSImage?, naming: Naming?,
-                              chosen: Bool) -> NSView {
+                              chosen: Bool) -> NSView
+    {
         let card = surface(size: size, fill: chosen || naming != nil ? .slab : .pane)
         shownCards[clip.id] = card
         let width = size.width, height = size.height
@@ -819,8 +866,8 @@ final class ClipboardStrip {
         if let naming {
             let centre = max(line, Self.cardSide + BarTheme.fieldHeight / 2 + Grid.hair)
             let well = addFieldWell(to: card, in: NSRect(x: leading, y: centre - BarTheme.fieldHeight / 2,
-                                                          width: width - leading - Self.pad,
-                                                          height: BarTheme.fieldHeight))
+                                                         width: width - leading - Self.pad,
+                                                         height: BarTheme.fieldHeight))
             let room = well.bounds.width - BarTheme.wordPadding * 2
             let glyphs = BarTheme.width(of: name, in: .body, night: !Tone.systemDark)
             title.lineBreakMode = naming.selected ? .byTruncatingTail : .byTruncatingHead
@@ -896,7 +943,8 @@ final class ClipboardStrip {
     }
 
     private func addPreview(_ clip: Clipboard.Clip, to card: NSView, in body: NSRect, above note: CGFloat?,
-                            role: BarTheme.Role = .body) {
+                            role: BarTheme.Role = .body)
+    {
         let preview = NSTextField(wrappingLabelWithString: "")
         preview.textColor = BarTheme.secondaryColor
         // Not .byTruncatingTail: on NSTextField it forces a single line whatever the line limit says.
@@ -917,13 +965,16 @@ final class ClipboardStrip {
     }
 
     private func addNote(voice: String?, lines: [String], swatch color: ClipColor?, for id: String,
-                         to card: NSView, in body: NSRect) -> CGFloat {
+                         to card: NSView, in body: NSRect) -> CGFloat
+    {
         var x = body.minX
         var drawn: [String] = []
         var labels: [NSTextField] = []
         let roomy = voice.map { Self.widestWord($0) <= body.width - Self.swatch - Grid.part } ?? true
         let swatchSide = roomy ? Self.swatch : Self.smallSwatch
-        if color != nil { x += swatchSide + (roomy ? Grid.part : Grid.close) }
+        if color != nil {
+            x += swatchSide + (roomy ? Grid.part : Grid.close)
+        }
         let width = body.maxX - x
         if let voice {
             let label = NSTextField(wrappingLabelWithString: voice)
@@ -953,7 +1004,9 @@ final class ClipboardStrip {
         var voiceBottom = body.minY
         for (index, label) in labels.enumerated().reversed() {
             let isVoice = index == 0 && voice != nil
-            if isVoice { voiceBottom = y }
+            if isVoice {
+                voiceBottom = y
+            }
             label.frame.origin = NSPoint(x: isVoice || !under ? x : body.minX, y: y)
             card.addSubview(label)
             y += label.frame.height + (index == 1 && voice != nil ? Grid.hair : 0)
@@ -1039,7 +1092,9 @@ final class ClipboardStrip {
     private var maskings: [String: (preview: String, masked: ClipSecret.Masked?)] = [:]
 
     private func masked(_ clip: Clipboard.Clip) -> ClipSecret.Masked? {
-        if let kept = maskings[clip.id], kept.preview == clip.preview { return kept.masked }
+        if let kept = maskings[clip.id], kept.preview == clip.preview {
+            return kept.masked
+        }
         let masked = clip.masked
         maskings[clip.id] = (clip.preview, masked)
         return masked
@@ -1057,13 +1112,22 @@ final class ClipboardStrip {
     private static let placeShare: CGFloat = 0.4
     private static let swatch = BarTheme.rowHeight - Grid.close
     private static let smallSwatch = Grid.section
-    private static var bodyLine: CGFloat { lineHeight(of: .body) }
+    private static var bodyLine: CGFloat {
+        lineHeight(of: .body)
+    }
+
     private static func lineHeight(of role: BarTheme.Role) -> CGFloat {
         let font = role.font
         return ceil(font.ascender - font.descender + font.leading)
     }
-    private static var metaHeight: CGFloat { lineHeight(of: .meta) }
-    private static var voiceHeight: CGFloat { ceil(BarTheme.Role.voice.font.ascender - BarTheme.Role.voice.font.descender) + Grid.hair }
+
+    private static var metaHeight: CGFloat {
+        lineHeight(of: .meta)
+    }
+
+    private static var voiceHeight: CGFloat {
+        ceil(BarTheme.Role.voice.font.ascender - BarTheme.Role.voice.font.descender) + Grid.hair
+    }
 
     static func placedCap(_ text: String, at origin: NSPoint) -> Key {
         let cap = Keycaps.cap(text)
@@ -1073,7 +1137,8 @@ final class ClipboardStrip {
     }
 
     private func addFieldWell(to plate: NSView, in rect: NSRect, holdsCaret: Bool = true,
-                              cornerRadius: CGFloat = BarTheme.controlRadius) -> WellView {
+                              cornerRadius: CGFloat = BarTheme.controlRadius) -> WellView
+    {
         let well = WellView(cornerRadius: cornerRadius)
         well.translatesAutoresizingMaskIntoConstraints = true
         well.frame = rect
@@ -1090,14 +1155,16 @@ final class ClipboardStrip {
     }
 
     private func addSearchBar(query: String, source: String?, matches: Int?, shown: Int, frame: NSRect,
-                              holdsCaret: Bool) {
+                              holdsCaret: Bool)
+    {
         let count = matches.map { $0 == 0 ? "No matches" : $0 > shown ? "\(shown) of \($0)" : "\($0) found" }
         addBar(query: query, placeholder: "Search clips", count: count, source: source, frame: frame,
                holdsCaret: holdsCaret)
     }
 
     private func addBar(query: String, placeholder: String, count countText: String?,
-                        source: String?, frame: NSRect, holdsCaret: Bool) {
+                        source: String?, frame: NSRect, holdsCaret: Bool)
+    {
         let bar = surface(size: frame.size, fill: .pane, stands: false, rung: BarTheme.bandRadius)
         bar.frame = frame
         bar.setAccessibilityRole(.textField)
@@ -1136,14 +1203,20 @@ final class ClipboardStrip {
         let field = query.isEmpty
             ? NSTextField(labelWithAttributedString: BarTheme.placeholder(placeholder, role: .field))
             : NSTextField(labelWithString: query)
-        if query.isEmpty { field.followLook() } else { field.setRole(.field); field.textColor = BarTheme.ink }
+        if query.isEmpty {
+            field.followLook()
+        } else {
+            field.setRole(.field); field.textColor = BarTheme.ink
+        }
         field.lineBreakMode = .byTruncatingHead
         field.sizeToFit()
         field.frame = NSRect(x: x, y: (height - field.frame.height) / 2,
                              width: min(field.frame.width, max(0, right - x)), height: field.frame.height)
         well.addSubview(field)
         let glyphs = query.isEmpty ? 0 : BarTheme.width(of: query, in: .field)
-        if holdsCaret { addCaret(to: well, at: x + min(glyphs, field.frame.width), role: .field) }
+        if holdsCaret {
+            addCaret(to: well, at: x + min(glyphs, field.frame.width), role: .field)
+        }
         root.addSubview(bar)
     }
 
@@ -1164,13 +1237,17 @@ final class ClipboardStrip {
         var top = height - inset
         let fieldY = top - fieldHeight
         let well = addFieldWell(to: plate, in: NSRect(x: inset, y: fieldY,
-                                                       width: width - inset * 2, height: fieldHeight),
+                                                      width: width - inset * 2, height: fieldHeight),
                                 cornerRadius: BarTheme.lineRadius)
         shownSourceField = well
         let typed = menu.typed.isEmpty
             ? NSTextField(labelWithAttributedString: BarTheme.placeholder("Search apps", role: .body))
             : NSTextField(labelWithString: menu.typed)
-        if menu.typed.isEmpty { typed.followLook() } else { typed.setRole(.body); typed.textColor = BarTheme.ink }
+        if menu.typed.isEmpty {
+            typed.followLook()
+        } else {
+            typed.setRole(.body); typed.textColor = BarTheme.ink
+        }
         typed.sizeToFit()
         typed.frame.origin = NSPoint(x: BarTheme.wordPadding, y: (fieldHeight - typed.frame.height) / 2)
         well.addSubview(typed)
@@ -1227,17 +1304,21 @@ final class ClipboardStrip {
         let width = BarTheme.lineInset * 2 + Grid.part + BarTheme.symbolSize + Grid.part
             + widest + Self.actionKeyGap + widestKey + Grid.part
         var height = CGFloat(actions.count) * BarTheme.lineHeight + BarTheme.lineInset * 2
-        if separatorIndex(actions) != nil { height += Self.ruleRoom }
+        if separatorIndex(actions) != nil {
+            height += Self.ruleRoom
+        }
         return NSSize(width: min(width, BarTheme.measure), height: height)
     }
 
     private func actionFrame(for id: String?, size: NSSize, layout: Layout, screen: NSRect) -> NSRect {
         var anchor = layout.bar
         if let id, let slot = shownPins.first(where: { $0.value.id == id })?.key,
-           let place = layout.places["\(slot)"] {
+           let place = layout.places["\(slot)"]
+        {
             anchor = place
         } else if let id, let rank = shownRecents.firstIndex(where: { $0.id == id }),
-                  let place = layout.places[Self.labels[rank]] {
+                  let place = layout.places[Self.labels[rank]]
+        {
             anchor = place
         }
         var origin = NSPoint(x: anchor.minX, y: anchor.maxY + Self.gap)
@@ -1259,7 +1340,8 @@ final class ClipboardStrip {
             if offset == rule {
                 let line = NSView(frame: NSRect(
                     x: inset, y: top - Self.ruleRoom / 2,
-                    width: frame.width - inset * 2, height: Ceramic.Edge.line * 2))
+                    width: frame.width - inset * 2, height: Ceramic.Edge.line * 2,
+                ))
                 line.wantsLayer = true
                 line.layer?.backgroundColor = Ceramic.resolved(BarTheme.hairline)
                 plate.addSubview(line)
@@ -1338,7 +1420,9 @@ final class SheetView: NSView {
         tint()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)

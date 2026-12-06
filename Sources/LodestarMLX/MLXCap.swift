@@ -2,7 +2,7 @@ import Foundation
 import MLX
 import Synchronization
 
-// MLX's default cache keeps up to 1.5x the GPU working set; a 64 MB cap measured no slower.
+/// MLX's default cache keeps up to 1.5x the GPU working set; a 64 MB cap measured no slower.
 public enum MLXCap {
     public static let bytes = 64 << 20
 

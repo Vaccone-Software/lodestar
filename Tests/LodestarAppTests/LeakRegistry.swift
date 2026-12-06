@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum LeakRegistry {
     static let watched: [Watched] = LeakGuard.core + [

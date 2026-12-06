@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftFoldTests: XCTestCase {
     private var panel: DraftPanel!
@@ -34,7 +34,9 @@ final class DraftFoldTests: XCTestCase {
     private func view(_ text: String, ghost: String = "", editor: Vim.Mode = .insert) -> DraftView {
         var buffer = Draft.Buffer(text: text)
         buffer.setCursor(buffer.count)
-        if !ghost.isEmpty { buffer.showGhost(ghost) }
+        if !ghost.isEmpty {
+            buffer.showGhost(ghost)
+        }
         var view = DraftView(buffer: buffer, mode: editor == .insert ? .insert : .normal,
                              speech: SpeechState.listening(input: "Mic"),
                              input: "Mic", level: 0.5,
@@ -52,7 +54,11 @@ final class DraftFoldTests: XCTestCase {
         layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) {
             rect, _, _, _, _ in
             guard rect.maxY > visible.minY + 0.5, rect.minY < visible.maxY - 0.5 else { return }
-            if rect.minY >= visible.minY - 0.5, rect.maxY <= visible.maxY + 0.5 { whole += 1 } else { cut += 1 }
+            if rect.minY >= visible.minY - 0.5, rect.maxY <= visible.maxY + 0.5 {
+                whole += 1
+            } else {
+                cut += 1
+            }
         }
         return (whole, cut)
     }
@@ -147,7 +153,9 @@ final class DraftFoldTests: XCTestCase {
         panel.show(failed)
         XCTAssertEqual(panel.lightState, .waiting, "failed is wanted and not heard: grey, the note says why")
         panel.show(view(""))
-        if case .listening = panel.lightState {} else { XCTFail("heard: the accent") }
+        if case .listening = panel.lightState {} else {
+            XCTFail("heard: the accent")
+        }
         var off = view("")
         off.micOn = false
         panel.show(off)
@@ -213,7 +221,7 @@ final class DraftFoldTests: XCTestCase {
     }
 
     func testTheCursorsLineStaysInViewAtTheStartOfALine() {
-        let lines = (1...8).map { "line \($0)" }.joined(separator: "\n")
+        let lines = (1 ... 8).map { "line \($0)" }.joined(separator: "\n")
         var buffer = Draft.Buffer(text: lines)
         buffer.setCursor(lines.count - "line 8".count)
         var v = DraftView(buffer: buffer, mode: .normal, editor: .normal,
@@ -238,13 +246,13 @@ final class DraftFoldTests: XCTestCase {
             && clip.bounds.height > 0
     }
 
-    func testFoldingBackShowsTheLastLines() {
+    func testFoldingBackShowsTheLastLines() throws {
         var open = view(long)
         open.expanded = true
         panel.show(view(long, ghost: "x"))
         panel.show(open)
         panel.show(view(long))
-        let clip = panel.textView.enclosingScrollView!.contentView
+        let clip = try XCTUnwrap(panel.textView.enclosingScrollView?.contentView)
         XCTAssertGreaterThan(clip.bounds.minY, 0, "scrolled to the end, not the top")
         XCTAssertEqual(visibleLines().cut, 0)
         XCTAssertTrue(lineOfCaretIsVisible())
@@ -254,11 +262,13 @@ final class DraftFoldTests: XCTestCase {
         var buffer = Draft.Buffer(text: "change these words")
         buffer.setCursor(7)
         var v = DraftView(buffer: buffer, mode: .normal, editor: .visual(line: false),
-                          selection: 7..<12, speech: .listening(input: "Mic"), input: "Mic",
+                          selection: 7 ..< 12, speech: .listening(input: "Mic"), input: "Mic",
                           level: 0.5, destination: ("Ghostty", nil), replacing: false)
         v.micOn = true
         panel.show(v)
-        if case .listening = panel.lightState {} else { XCTFail("over a selection the mic writes: lit") }
+        if case .listening = panel.lightState {} else {
+            XCTFail("over a selection the mic writes: lit")
+        }
     }
 
     func testTheInputMenuStaysOnScreenBesideAWideDraft() {
@@ -288,7 +298,9 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.lightLength, 1, accuracy: 0.001)
     }
 
-    private func numbered(_ count: Int) -> String { (1...count).map { "line \($0)" }.joined(separator: "\n") }
+    private func numbered(_ count: Int) -> String {
+        (1 ... count).map { "line \($0)" }.joined(separator: "\n")
+    }
 
     private func standing(on line: Int, of count: Int = 12) -> DraftView {
         var buffer = Draft.Buffer(text: numbered(count))
@@ -330,7 +342,7 @@ final class DraftFoldTests: XCTestCase {
 
     func testTextArrivingAtTheEndStillShowsTheLastLines() {
         panel.show(standing(on: 12))
-        for count in 13...15 {
+        for count in 13 ... 15 {
             var view = standing(on: 1, of: count)
             var buffer = view.buffer
             buffer.moveEnd()
@@ -370,9 +382,9 @@ final class DraftFoldTests: XCTestCase {
         XCTAssertEqual(panel.textScrollOrigin, top(ofLine: 8), accuracy: 0.5)
     }
 
-    func testTheWindowTheHandScrolledToIsAdoptedBeforeTheNextRender() {
+    func testTheWindowTheHandScrolledToIsAdoptedBeforeTheNextRender() throws {
         panel.show(standing(on: 12))
-        let clip = panel.textView.enclosingScrollView!.contentView
+        let clip = try XCTUnwrap(panel.textView.enclosingScrollView?.contentView)
         clip.scroll(to: NSPoint(x: 0, y: top(ofLine: 5)))
         panel.adoptVisibleWindow()
         panel.show(standing(on: 6))
@@ -380,9 +392,9 @@ final class DraftFoldTests: XCTestCase {
                        "line 6 is inside the window the hand scrolled to: nothing moved")
     }
 
-    func testWithoutAdoptingTheRenderTakesTheWindowBackToTheCursor() {
+    func testWithoutAdoptingTheRenderTakesTheWindowBackToTheCursor() throws {
         panel.show(standing(on: 12))
-        let clip = panel.textView.enclosingScrollView!.contentView
+        let clip = try XCTUnwrap(panel.textView.enclosingScrollView?.contentView)
         clip.scroll(to: NSPoint(x: 0, y: top(ofLine: 5)))
         panel.show(standing(on: 6))
         XCTAssertEqual(panel.textScrollOrigin, top(ofLine: 6), accuracy: 0.5,

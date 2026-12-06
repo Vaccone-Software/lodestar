@@ -45,9 +45,11 @@ public final class LiveWindowAXReader: WindowAXReader {
         AX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute)
     }
     public func focusedWindowAnswer(of pid: pid_t) -> FocusedWindowAnswer {
+        let app = AXUIElementCreateApplication(pid)
+        guard !HungApps.shared.skips(app) else { return .unanswered }
         var value: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid),
-                                                  kAXFocusedWindowAttribute as CFString, &value)
+        let error = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
+        HungApps.shared.heard(error, pid: pid)
         return Self.answer(error, value)
     }
 
@@ -257,8 +259,10 @@ public final class WindowModel {
     @discardableResult
     public func verify(_ id: CGWindowID) -> Bool {
         guard let w = windows[id], w.isAlive else { return false }
+        guard !HungApps.shared.skips(w.element) else { return true }
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(w.element, kAXRoleAttribute as CFString, &value)
+        HungApps.shared.heard(error, pid: w.pid)
         guard error == .invalidUIElement else { return true }
         onTrace?("ghost id=\(id) \(w.appName) — element dead")
         bury(id)
@@ -359,11 +363,23 @@ public final class WindowModel {
         }
     }
 
-    public func refreshFrame(_ id: CGWindowID) {
-        guard var w = windows[id], w.isAlive else { return }
-        if let frame = AXWindow(element: w.element)?.frame {
-            w.frame = frame
-            windows[id] = w
+    public func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void) {
+        let alive = ids.compactMap { windows[$0] }.filter(\.isAlive)
+        guard !alive.isEmpty else { completion(); return }
+        var remaining = alive.count
+        let reader = self.reader
+        for w in alive {
+            let id = w.id
+            let element = w.element
+            read(on: w.pid, { reader.frame(of: element) }) { model, frame in
+                if let frame, var current = model.windows[id], current.isAlive,
+                   ElementKey(element: current.element) == ElementKey(element: element) {
+                    current.frame = frame
+                    model.windows[id] = current
+                }
+                remaining -= 1
+                if remaining == 0 { completion() }
+            }
         }
     }
 

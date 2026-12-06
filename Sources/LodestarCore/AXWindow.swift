@@ -55,7 +55,10 @@ public struct AXWindow {
 
     @discardableResult
     public func raise() -> Bool {
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success
+        guard !HungApps.shared.skips(element) else { return false }
+        let error = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        HungApps.shared.heard(error, from: element)
+        return error == .success
     }
 
     @discardableResult

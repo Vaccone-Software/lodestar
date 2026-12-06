@@ -6,7 +6,7 @@ private final class FakeWindows: WindowQuerying {
     var focusedWindow: WindowModel.Window?
 
     func window(_ id: CGWindowID) -> WindowModel.Window? { windows[id] }
-    func refreshFrame(_ id: CGWindowID) {}
+    func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void) { completion() }
 
     func addWindow(_ id: CGWindowID, frame: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600)) {
         windows[id] = WindowModel.Window(

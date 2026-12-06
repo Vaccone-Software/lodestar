@@ -95,6 +95,34 @@ final class WindowModelOffMainTests: XCTestCase {
         while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     }
 
+    func testRefreshingFramesLeavesMainFreeWhileAnAppIsSlow() {
+        let reader = ScriptedReader()
+        reader.ids[900_031] = 31
+        let model = model(reader)
+        model.receiveForTesting(kAXWindowCreatedNotification, element: window(31), pid: appPid)
+        pump { model.window(31) != nil }
+        let moved = CGRect(x: 40, y: 50, width: 600, height: 500)
+        reader.lock.withLock {
+            reader.frames[900_031] = moved
+            reader.holdFrames = true
+        }
+        var done = false
+        model.refreshFrames([31]) { done = true }
+        XCTAssertEqual(reader.entered.wait(timeout: .now() + 3), .success)
+        XCTAssertFalse(done)
+        reader.release()
+        pump { done && model.window(31)?.frame == moved }
+        XCTAssertTrue(done)
+        XCTAssertEqual(model.window(31)?.frame, moved)
+    }
+
+    func testRefreshingNoLiveWindowsCompletesAtOnce() {
+        let model = model(ScriptedReader())
+        var done = false
+        model.refreshFrames([77]) { done = true }
+        XCTAssertTrue(done)
+    }
+
     func testRefreshingAnAppsWindowsTakesTheirTitlesAsTheyStand() {
         let reader = ScriptedReader()
         reader.ids[900_021] = 21

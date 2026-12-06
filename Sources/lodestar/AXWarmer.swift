@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import LodestarCore
 import Stoic
 import Synchronization
 
@@ -31,6 +32,7 @@ enum AXWarmer {
     // Chromium browsers refuse AXManualAccessibility (-25205); AXEnhancedUserInterface builds their tree.
     // AXEnhancedUserInterface makes macOS animate AX window moves; AXWindow drops it around each move.
     static func ask(_ app: AXUIElement, pid: pid_t) {
+        guard !HungApps.shared.skips(app) else { return }
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL, isChromiumBrowser(bundle) {
             AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)

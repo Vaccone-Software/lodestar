@@ -881,6 +881,8 @@ final class SelectController {
         return open(opening)
     }
 
+    var holdsKeys: Bool { ghost != nil || ghostContinuation != nil }
+
     func ghostHandleKey(key: String, held: Bool, flags: CGEventFlags) -> Bool {
         if let tail = ghostContinuation,
            Ambient.current.clock.now >= tail.fedAt.advanced(by: Self.tailPatience) {

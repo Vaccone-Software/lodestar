@@ -80,6 +80,9 @@ final class HotkeyEngine {
 
     private var core = EngineCore()
     private var tap: CFMachPort?
+    private var keyTap: KeyTap?
+    let keyQuiet = KeyQuiet()
+    private var quietObserver: CFRunLoopObserver?
     private var peekWork: DispatchWorkItem?
     private(set) var isPeeking = false
     private var guideFade = GuideFade()
@@ -285,27 +288,20 @@ final class HotkeyEngine {
     func start() -> Bool {
         let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
-        let callback: CGEventTapCallBack = { _, type, event, refcon in
-            guard let refcon else { return Unmanaged.passUnretained(event) }
-            let engine = Unmanaged<HotkeyEngine>.fromOpaque(refcon).takeUnretainedValue()
-            return engine.handle(type: type, event: event)
-        }
         startTapWatchdog()
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        publishQuiet()
+        observeQuiet()
+        let keyTap = KeyTap(quiet: keyQuiet) { [weak self] type, event in
+            guard let self else { return Unmanaged.passUnretained(event) }
+            return self.handle(type: type, event: event)
+        }
+        guard let tap = keyTap.start(mask: CGEventMask(mask)) else {
+            keyTap.stop()
             Log.error("hotkeys: could not create event tap (accessibility?)")
             return false
         }
+        self.keyTap = keyTap
         self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
         scroller.onPanesDiscovered = { [weak self] in
             guard let self, self.core.state == .scroll else { return }
             self.showScrollPill()
@@ -343,7 +339,8 @@ final class HotkeyEngine {
                 return
             }
             Log.error("hotkeys: tap would not re-enable — rebuilding")
-            CFMachPortInvalidate(tap)
+            keyTap?.stop()
+            keyTap = nil
             self.tap = nil
         }
         guard Permissions.isTrusted else {
@@ -400,7 +397,25 @@ final class HotkeyEngine {
         if type == .keyDown, verdict == nil {
             pressedAt[event.getIntegerValueField(.keyboardEventKeycode)]?.swallowed = true
         }
+        publishQuiet()
         return verdict
+    }
+
+    func publishQuiet() {
+        keyQuiet.publish(.init(quiet: isQuiet && armedAt == nil && peekWork == nil && !select.holdsKeys,
+                               trigger: coreTrigger, keepsShortcut: config.clipboardEnabled))
+    }
+
+    // Surfaces also open from the menu, the control socket and timers, so the reading is refreshed every turn of main.
+    private func observeQuiet() {
+        guard quietObserver == nil else { return }
+        let activities = CFRunLoopActivity.beforeTimers.rawValue | CFRunLoopActivity.beforeSources.rawValue
+            | CFRunLoopActivity.beforeWaiting.rawValue
+        let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, 0) { [weak self] _, _ in
+            self?.publishQuiet()
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        quietObserver = observer
     }
 
     private func strand(all: Bool = false, olderThan: TimeInterval = 5, now: Date) {

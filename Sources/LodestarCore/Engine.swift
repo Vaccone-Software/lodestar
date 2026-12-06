@@ -364,7 +364,7 @@ public struct EngineCore {
         return effects
     }
 
-    public enum Trigger {
+    public enum Trigger: Sendable {
         case rightCommand, leftCommand
     }
 

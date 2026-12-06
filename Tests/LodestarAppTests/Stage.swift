@@ -430,9 +430,18 @@ final class Stage {
         return event
     }
 
+    private var gate = KeyGate()
+
     @discardableResult
     private func send(_ event: CGEvent) -> Bool {
+        engine.publishQuiet()
+        let gated = gate.verdict(event.type, flags: event.flags,
+                                 keycode: event.getIntegerValueField(.keyboardEventKeycode),
+                                 quiet: engine.keyQuiet.reading)
         let verdict = engine.handle(type: event.type, event: event)
+        if gated == .pass, verdict == nil, event.type == .keyDown || event.type == .keyUp {
+            XCTFail("the key tap would have passed a key the engine kept: type \(event.type.rawValue) key \(event.getIntegerValueField(.keyboardEventKeycode))")
+        }
         Self.pump()
         return verdict == nil
     }

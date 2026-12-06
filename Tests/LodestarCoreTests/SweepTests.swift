@@ -91,7 +91,7 @@ private final class SweepFakeWindows: WindowQuerying {
     var windows: [CGWindowID: WindowModel.Window] = [:]
     var focusedWindow: WindowModel.Window?
     func window(_ id: CGWindowID) -> WindowModel.Window? { windows[id] }
-    func refreshFrame(_ id: CGWindowID) {}
+    func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void) { completion() }
     func addWindow(_ id: CGWindowID,
                    frame: CGRect = CGRect(x: 50, y: 50, width: 800, height: 600)) {
         windows[id] = WindowModel.Window(

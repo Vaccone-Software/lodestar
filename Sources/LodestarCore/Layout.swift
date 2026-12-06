@@ -381,13 +381,22 @@ public final class LayoutController {
         let members = layout.members
         let slices = moves.map { (id: $0.0.id, slice: $0.1) }
         perform(moves: moves) { [weak self] in
-            guard let self, self.retileGenerations[display] == generation else { return }
-            for id in members { self.model.refreshFrame(id) }
-            self.settle(slices, on: display, generation: generation)
-            let controller = MainQueueOnly(value: WeakRef(self))
-            onMain(after: .milliseconds(150)) {
-                controller.value.object?.correctivePass(on: display, generation: generation)
+            self?.afterReading(members, on: display, generation: generation) { controller in
+                controller.settle(slices, on: display, generation: generation)
+                let later = MainQueueOnly(value: WeakRef(controller))
+                onMain(after: .milliseconds(150)) {
+                    later.value.object?.correctivePass(on: display, generation: generation)
+                }
             }
+        }
+    }
+
+    private func afterReading(_ ids: [CGWindowID], on display: CGDirectDisplayID, generation: Int,
+                              _ then: @escaping (LayoutController) -> Void) {
+        guard retileGenerations[display] == generation else { return }
+        model.refreshFrames(ids) { [weak self] in
+            guard let self, self.retileGenerations[display] == generation else { return }
+            then(self)
         }
     }
 
@@ -404,9 +413,9 @@ public final class LayoutController {
         let ids = moves.map { $0.0.id }
         Log.info("layout-centered", ["display": display, "windows": ids])
         perform(positions: moves) { [weak self] in
-            guard let self, self.retileGenerations[display] == generation else { return }
-            for id in ids { self.model.refreshFrame(id) }
-            self.recordPlaced(on: display)
+            self?.afterReading(ids, on: display, generation: generation) { controller in
+                controller.recordPlaced(on: display)
+            }
         }
         return true
     }
@@ -465,9 +474,14 @@ public final class LayoutController {
     }
 
     private func correctivePass(on display: CGDirectDisplayID, generation: Int) {
-        guard retileGenerations[display] == generation,
-              let layout = layouts[display], !layout.members.isEmpty else { return }
-        for id in layout.members { model.refreshFrame(id) }
+        guard let layout = layouts[display], !layout.members.isEmpty else { return }
+        afterReading(layout.members, on: display, generation: generation) { controller in
+            controller.correct(on: display, generation: generation)
+        }
+    }
+
+    private func correct(on display: CGDirectDisplayID, generation: Int) {
+        guard let layout = layouts[display], !layout.members.isEmpty else { return }
         let alive = layout.members.compactMap { model.window($0) }.filter(\.isAlive)
         guard alive.count == layout.members.count else { return }
 
@@ -516,10 +530,10 @@ public final class LayoutController {
         let members = layout.members
         let corrected = moves.map { (id: $0.0.id, slice: $0.1) }
         perform(moves: moves) { [weak self] in
-            guard let self, self.retileGenerations[display] == generation else { return }
-            for id in members { self.model.refreshFrame(id) }
-            if !self.settle(corrected, on: display, generation: generation) {
-                self.recordPlaced(on: display)
+            self?.afterReading(members, on: display, generation: generation) { controller in
+                if !controller.settle(corrected, on: display, generation: generation) {
+                    controller.recordPlaced(on: display)
+                }
             }
         }
         Log.info("layout-corrective", ["display": display, "absorbed": alive.count - flexibleCount])

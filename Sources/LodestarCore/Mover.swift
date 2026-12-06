@@ -53,7 +53,7 @@ public struct DisplayOracle: Sendable {
 public protocol WindowQuerying: AnyObject {
     func window(_ id: CGWindowID) -> WindowModel.Window?
     var focusedWindow: WindowModel.Window? { get }
-    func refreshFrame(_ id: CGWindowID)
+    func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void)
 }
 
 extension WindowModel: WindowQuerying {}

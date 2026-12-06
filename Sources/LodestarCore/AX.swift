@@ -9,11 +9,19 @@ public enum AX {
     public static func systemWide() -> AXUIElement { AXUIElementCreateSystemWide() }
 
     public static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        guard !HungApps.shared.skips(element) else { return nil }
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
-            return nil
-        }
+        let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        HungApps.shared.heard(error, from: element)
+        guard error == .success else { return nil }
         return value
+    }
+
+    private static func write(_ element: AXUIElement, _ attribute: String, _ value: CFTypeRef) -> Bool {
+        guard !HungApps.shared.skips(element) else { return false }
+        let error = AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        HungApps.shared.heard(error, from: element)
+        return error == .success
     }
 
     public static func string(_ element: AXUIElement, _ attribute: String) -> String? {
@@ -61,20 +69,19 @@ public enum AX {
     public static func set(_ element: AXUIElement, _ attribute: String, to point: CGPoint) -> Bool {
         var point = point
         guard let value = AXValueCreate(.cgPoint, &point) else { return false }
-        return AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
+        return write(element, attribute, value)
     }
 
     @discardableResult
     public static func set(_ element: AXUIElement, _ attribute: String, to size: CGSize) -> Bool {
         var size = size
         guard let value = AXValueCreate(.cgSize, &size) else { return false }
-        return AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
+        return write(element, attribute, value)
     }
 
     @discardableResult
     public static func set(_ element: AXUIElement, _ attribute: String, to flag: Bool) -> Bool {
-        let value: CFBoolean = flag ? kCFBooleanTrue : kCFBooleanFalse
-        return AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
+        write(element, attribute, flag ? kCFBooleanTrue : kCFBooleanFalse)
     }
 }
 

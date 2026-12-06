@@ -698,8 +698,9 @@ final class Actions {
             layout.adoptGroups(groups, orientations: groups.keys.reduce(into: [:]) { orientations, display in
                 orientations[display] = orientation(of: record, on: display)
             })
-            for (_, id) in resolvedPairs.reversed() {
-                if let w = model.window(id) { AXWindow(element: w.element)?.raise() }
+            let stack = resolvedPairs.reversed().compactMap { model.window($0.id)?.element }
+            layout.onMoveLane {
+                for element in stack { AXWindow(element: element)?.raise() }
             }
             if let first = resolvedPairs.first, let w = model.window(first.id) { raise(w) }
         }

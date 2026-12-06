@@ -513,6 +513,10 @@ final class HealthMonitor {
         queue.async { [self] in process(report) }
     }
 
+    func tapRevived(timedOut: Bool) {
+        queue.async { Log.info("health: mouse tap re-enabled", ["cause": timedOut ? "timeout" : "user input"]) }
+    }
+
     func saw(_ report: MouseReport) {
         queue.async { [self] in process(report) }
     }
@@ -902,26 +906,29 @@ final class HealthMonitor {
                 | (1 << CGEventType.scrollWheel.rawValue)
             let callback: CGEventTapCallBack = { _, type, event, refcon in
                 guard let refcon else { return Unmanaged.passUnretained(event) }
-                let monitor = Unmanaged<HealthMonitor>.fromOpaque(refcon).takeUnretainedValue()
-                monitor.sawMouse(type: type, event: event)
+                let listener = Unmanaged<MouseTapListener>.fromOpaque(refcon).takeUnretainedValue()
+                listener.heard(type, event)
                 return Unmanaged.passUnretained(event)
             }
+            let listener = MouseTapListener(monitor: self)
             guard let tap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
                 place: .headInsertEventTap,
                 options: .listenOnly,
                 eventsOfInterest: CGEventMask(mask),
                 callback: callback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
+                userInfo: Unmanaged.passUnretained(listener).toOpaque()
             ) else {
                 Log.error("health: could not create the mouse tap")
                 return
             }
+            listener.port = tap
             self.tap = tap
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
             CFRunLoopRun()
+            withExtendedLifetime(listener) {}
         }
         thread.name = "lodestar.health.tap"
         thread.qualityOfService = .utility
@@ -955,6 +962,23 @@ final class HealthMonitor {
     private func stopPressureMonitor() {
         if let pressureMonitor { NSEvent.removeMonitor(pressureMonitor) }
         pressureMonitor = nil
+    }
+}
+
+// Confined to the tap's thread: the port is set before the run loop starts, and only the callback reads it after.
+private final class MouseTapListener {
+    let monitor: HealthMonitor
+    var port: CFMachPort?
+
+    init(monitor: HealthMonitor) { self.monitor = monitor }
+
+    func heard(_ type: CGEventType, _ event: CGEvent) {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            monitor.tapRevived(timedOut: type == .tapDisabledByTimeout)
+            return
+        }
+        monitor.sawMouse(type: type, event: event)
     }
 }
 

@@ -8,21 +8,21 @@ final class ModePill {
 
         var symbol: Glyph {
             switch self {
-            case .opening: return .open
-            case .scroll: return .scroll
-            case .click: return .click
-            case .select: return .select
-            case .editor: return .editor
+            case .opening: .open
+            case .scroll: .scroll
+            case .click: .click
+            case .select: .select
+            case .editor: .editor
             }
         }
 
         var word: String {
             switch self {
-            case .opening: return "Opening"
-            case .scroll: return "Scroll"
-            case .click: return "Click"
-            case .select: return "Select"
-            case .editor: return "Editor"
+            case .opening: "Opening"
+            case .scroll: "Scroll"
+            case .click: "Click"
+            case .select: "Select"
+            case .editor: "Editor"
             }
         }
     }
@@ -33,8 +33,8 @@ final class ModePill {
         var icon: NSImage?
         var listening: Bool
         var text: String?
-        var anchored: String? = nil
-        var offer: Offer? = nil
+        var anchored: String?
+        var offer: Offer?
 
         static func == (lhs: State, rhs: State) -> Bool {
             lhs.mode == rhs.mode && lhs.app == rhs.app && lhs.listening == rhs.listening
@@ -58,7 +58,9 @@ final class ModePill {
         let tail: Piece = state.icon == nil ? .appWord(state.app) : .appIcon
         if state.text != nil || state.anchored != nil {
             var center: [Piece] = []
-            if let anchored = state.anchored { center.append(.anchored(anchored)) }
+            if let anchored = state.anchored {
+                center.append(.anchored(anchored))
+            }
             if let text = state.text {
                 center.append(.text(text))
             } else if state.listening {
@@ -67,10 +69,16 @@ final class ModePill {
             return [.symbol(state.mode.symbol)] + center + [tail]
         }
         var pieces: [Piece] = [.symbol(state.mode.symbol), .modeWord(state.mode.word)]
-        if state.listening { pieces.append(.caret) }
-        if let offer = state.offer { pieces.append(.offer(offer)) }
+        if state.listening {
+            pieces.append(.caret)
+        }
+        if let offer = state.offer {
+            pieces.append(.offer(offer))
+        }
         pieces.append(.appWord(state.app))
-        if state.icon != nil { pieces.append(.appIcon) }
+        if state.icon != nil {
+            pieces.append(.appIcon)
+        }
         return pieces
     }
 
@@ -91,10 +99,18 @@ final class ModePill {
     private var hover: RecessHover?
     private var content: NSStackView?
     private(set) var state: State?
-    var isVisible: Bool { panel.isVisible }
-    var frame: NSRect { panel.paneFrame }
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
+    var frame: NSRect {
+        panel.paneFrame
+    }
+
     #if DEBUG
-    var drawnRoot: NSView { root }
+        var drawnRoot: NSView {
+            root
+        }
     #endif
     private(set) var offset = NSPoint.zero
     private var moveObserver: Any?
@@ -108,16 +124,18 @@ final class ModePill {
         recess.onChange = { [weak self] in self?.root.redrawAll() }
         hover = RecessHover(root, recess: recess)
         root.onAppearance = { [weak self] in
-            guard let self, self.panel.isVisible else { return }
-            self.present()
+            guard let self, panel.isVisible else { return }
+            present()
         }
         moveObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification, object: panel, queue: .main
+            forName: NSWindow.didMoveNotification, object: panel, queue: .main,
         ) { [weak self] _ in self?.noteMoved() }
     }
 
     deinit {
-        if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
+        if let moveObserver {
+            NotificationCenter.default.removeObserver(moveObserver)
+        }
     }
 
     private func noteMoved() {
@@ -136,7 +154,9 @@ final class ModePill {
     }
 
     func show(_ state: State) {
-        if state == self.state, panel.isVisible { return }
+        if state == self.state, panel.isVisible {
+            return
+        }
         self.state = state
         build(state)
         present()
@@ -154,10 +174,16 @@ final class ModePill {
 
     private var keys: NSView?
     private var keyEdges: [NSLayoutConstraint] = []
-    var keysShown: Bool { keys != nil }
+    var keysShown: Bool {
+        keys != nil
+    }
 
     func toggleKeys(_ sections: [CheatSheet.Section]) {
-        if keysShown { hideKeys() } else { showKeys(sections) }
+        if keysShown {
+            hideKeys()
+        } else {
+            showKeys(sections)
+        }
     }
 
     func showKeys(_ sections: [CheatSheet.Section]) {
@@ -173,7 +199,9 @@ final class ModePill {
             columns.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Self.inset),
             columns.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Self.inset),
         ]
-        for edge in edges { edge.priority = .init(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 1) }
+        for edge in edges {
+            edge.priority = .init(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 1)
+        }
         keyEdges = edges
         NSLayoutConstraint.activate(edges + [
             columns.widthAnchor.constraint(equalToConstant: width),
@@ -205,7 +233,9 @@ final class ModePill {
 
         let pieces = Self.layout(for: state)
         for (index, piece) in pieces.enumerated() {
-            if index > 0 { stack.addArrangedSubview(Self.gap(Self.gapBefore(piece, after: pieces[index - 1]))) }
+            if index > 0 {
+                stack.addArrangedSubview(Self.gap(Self.gapBefore(piece, after: pieces[index - 1])))
+            }
             stack.addArrangedSubview(view(for: piece, state: state))
         }
 
@@ -221,8 +251,8 @@ final class ModePill {
 
     private static func gapBefore(_ piece: Piece, after previous: Piece) -> CGFloat {
         switch (previous, piece) {
-        case (.symbol, .modeWord), (.appWord, .appIcon), (.anchored, .text), (.anchored, .caret): return wordGap
-        default: return wingGap
+        case (.symbol, .modeWord), (.appWord, .appIcon), (.anchored, .text), (.anchored, .caret): wordGap
+        default: wingGap
         }
     }
 
@@ -235,16 +265,16 @@ final class ModePill {
 
     private func view(for piece: Piece, state: State) -> NSView {
         switch piece {
-        case .symbol(let name):
+        case let .symbol(name):
             let view = GlyphView(name, description: state.mode.word)
             view.contentTintColor = recess.ink
             view.setContentHuggingPriority(.required, for: .horizontal)
             return view
-        case .modeWord(let word):
+        case let .modeWord(word):
             return Self.label(word, role: .body, color: recess.ink)
-        case .offer(let offer):
+        case let .offer(offer):
             return Keycaps.line([.init([offer.key], offer.words, lit: offer.lit, quiet: !offer.lit)])
-        case .appWord(let word):
+        case let .appWord(word):
             return Self.label(word, role: .body, color: recess.quietInk)
         case .appIcon:
             let view = NSImageView(image: state.icon ?? NSImage())
@@ -257,7 +287,7 @@ final class ModePill {
             return view
         case .caret:
             return Self.caret(alpha: 0.55)
-        case .anchored(let word):
+        case let .anchored(word):
             let label = Self.label(word, role: Self.textRole, color: recess.ink)
             let dot = Self.label("·", role: .body, color: recess.quietInk)
             let pair = NSStackView(views: [label, dot])
@@ -266,7 +296,7 @@ final class ModePill {
             pair.spacing = Self.wordGap
             pair.translatesAutoresizingMaskIntoConstraints = false
             return pair
-        case .text(let text):
+        case let .text(text):
             let label = Self.label(text, role: Self.textRole, color: recess.ink)
             let slot = NSStackView(views: [label, Self.caret(alpha: 1)])
             slot.orientation = .horizontal
@@ -307,7 +337,9 @@ final class ModePill {
     func frameForContent() -> NSRect {
         root.layoutSubtreeIfNeeded()
         var size = root.fittingSize
-        if keys == nil { size.height = Self.height }
+        if keys == nil {
+            size.height = Self.height
+        }
         size.width = min(max(size.width.rounded(.up), Self.leastWidth), Self.mostWidth)
         size.height = size.height.rounded(.up)
         let rowSize = NSSize(width: size.width, height: Self.height)

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class MeetingsInProgressTests: XCTestCase {
     private func occurrence(_ id: String, from: Date, minutes: Double) -> Meetings.Occurrence {

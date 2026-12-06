@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ActionsFocusLedgerTests: XCTestCase {
     private var world: StandInActionsWorld!
@@ -49,7 +49,7 @@ final class ActionsFocusLedgerTests: XCTestCase {
         XCTAssertEqual(focusRecords, ["ghostty", "brave", "ghostty"])
     }
 
-    func testComingBackToAParkedWindowIsRecordedAsAPull() throws {
+    func testComingBackToAParkedWindowIsRecordedAsAPull() {
         let (g, s) = (world.ids[0], world.ids[2])
         world.actions.summon(.app("Ghostty"), beside: false, via: .graph)
         focus(0)

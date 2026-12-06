@@ -1,13 +1,16 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class RollupHealthTests: XCTestCase {
     private let july = Date(timeIntervalSince1970: 1_784_000_000)
-    private var now: Date { july.addingTimeInterval(60 * 86_400) }
+    private var now: Date {
+        july.addingTimeInterval(60 * 86400)
+    }
 
     private func pulse(at t: Date, keys: Int = 100, backspaces: Int = 2,
                        clicks: Int = 8, scrolls: Int = 4, active: Int = 10)
-        -> ObservationEvent {
+        -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: .pulse)
         event.keys = keys
         event.backspaces = backspaces
@@ -50,12 +53,16 @@ final class RollupHealthTests: XCTestCase {
         first.holdSum = 36
         first.holdSumSq = 3.3
         var holdShape = Histogram()
-        for _ in 0..<400 { holdShape.add(0.09) }
+        for _ in 0 ..< 400 {
+            holdShape.add(0.09)
+        }
         first.holdHist = holdShape
         first.ikTailN = 7
         first.ikTailSum = 21
         var rhythmShape = Histogram()
-        for _ in 0..<20 { rhythmShape.add(0.2) }
+        for _ in 0 ..< 20 {
+            rhythmShape.add(0.2)
+        }
         first.ikHist = rhythmShape
         let second = first
         let months = Rollup.build(events: [first, second], now: now)
@@ -100,7 +107,7 @@ final class RollupHealthTests: XCTestCase {
 
     func testBoutsArchiveWhenThePulseClosesThem() throws {
         var events: [ObservationEvent] = []
-        for index in 0..<4 {
+        for index in 0 ..< 4 {
             var event = pulse(at: july.addingTimeInterval(Double(index) * 900), active: 15)
             event.boutIndex = index
             event.boutSeconds = Double(index) * 900
@@ -241,15 +248,15 @@ final class RollupHealthTests: XCTestCase {
         XCTAssertTrue(month?.weeks.isEmpty ?? false)
     }
 
-    func testTransitionCapHoldsInTheArchive() {
+    func testTransitionCapHoldsInTheArchive() throws {
         var events: [ObservationEvent] = []
         var t = july
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             events.append(focus("app\(i)", at: t))
             t.addTimeInterval(30)
         }
         let months = Rollup.build(events: events, now: now)
-        let month = months[Rollup.monthKey(july)]!
+        let month = try XCTUnwrap(months[Rollup.monthKey(july)])
         let apps = Set(month.transitions.keys)
             .union(month.transitions.values.flatMap(\.keys))
         XCTAssertLessThanOrEqual(apps.count, Rollup.transitionAppCap)

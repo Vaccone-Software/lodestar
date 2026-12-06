@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryControls {
     private static func column(in root: NSView, inset: CGFloat = 24) -> NSStackView {
@@ -60,7 +60,8 @@ enum GalleryControls {
         let window = GalleryHost.pane(size: NSSize(width: 640, height: 130), look: look) { root in
             let column = column(in: root)
             func button(_ title: String, primary: Bool = false, enabled: Bool = true,
-                        answer: Bool = false) -> RoomButton {
+                        answer: Bool = false) -> RoomButton
+            {
                 let button = RoomButton(frame: .zero)
                 button.title = title
                 button.primary = primary
@@ -141,7 +142,8 @@ enum GalleryControls {
 
     static var shots: [GalleryShot] {
         func shot(_ surface: String, _ state: String,
-                  _ make: @escaping (GalleryLook) -> (NSWindow, [AnyObject])) -> GalleryShot {
+                  _ make: @escaping (GalleryLook) -> (NSWindow, [AnyObject])) -> GalleryShot
+        {
             GalleryShot(surface: surface, state: state, looks: GalleryLook.all) { look in
                 let (window, keep) = make(look)
                 return (window.contentView!, keep)

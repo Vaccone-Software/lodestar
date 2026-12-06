@@ -1,9 +1,9 @@
+@testable import LodestarCore
 import StoicApple
 import StoicSealed
 import StoicSealedKeychain
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class VaultTests: XCTestCase {
     private var directory: URL!
@@ -87,7 +87,8 @@ final class VaultTests: XCTestCase {
 
     func testOnlyALockCanBeRetriedARefusalCannot() {
         for (reason, retryable) in [(CustodyError.Reason.locked, true), (.interactionNotAllowed, true),
-                                    (.serviceUnavailable, true), (.accessDenied, false), (.userCancelled, false)] {
+                                    (.serviceUnavailable, true), (.accessDenied, false), (.userCancelled, false)]
+        {
             let custody = InMemoryKeyCustody()
             custody.failNext(with: .unavailable(reason), on: .load)
             let ring = Vault(custody: custody, directory: directory).ring(.logbook)
@@ -119,7 +120,7 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(custody.contents(of: "lodestar.ring.health"), [1, 2, 3])
     }
 
-    func testAHealthKeyThatIsGoneRefusesAndDeletesNothing() throws {
+    func testAHealthKeyThatIsGoneRefusesAndDeletesNothing() {
         sealedHealth(custody: InMemoryKeyCustody())
         let before = names("keys")
         XCTAssertEqual(before.count, 1)
@@ -160,7 +161,7 @@ final class VaultTests: XCTestCase {
     }
 
     func testStartingANewRecordTwiceInADayMakesTwoFolders() throws {
-        for _ in 0..<2 {
+        for _ in 0 ..< 2 {
             sealedHealth(custody: InMemoryKeyCustody())
             let vault = Vault(custody: InMemoryKeyCustody(), directory: directory)
             vault.settle()
@@ -212,10 +213,12 @@ final class VaultTests: XCTestCase {
         XCTAssertNotEqual(next.keyIDs, key, "a new key, not the old one")
     }
 
-    func testErasingEveryKeyRemovesEachRingsItemAndNothingElse() throws {
+    func testErasingEveryKeyRemovesEachRingsItemAndNothingElse() {
         let custody = InMemoryKeyCustody()
         let vault = Vault(custody: custody, directory: directory)
-        for name in Vault.RingName.allCases { XCTAssertNotNil(vault.ring(name).keyring(), "\(name)") }
+        for name in Vault.RingName.allCases {
+            XCTAssertNotNil(vault.ring(name).keyring(), "\(name)")
+        }
         custody.put([9], name: "someone-elses-item")
         XCTAssertEqual(custody.names.filter { $0.hasPrefix("lodestar.ring.") }.count, Vault.RingName.allCases.count)
 
@@ -254,7 +257,9 @@ final class VaultTests: XCTestCase {
     func testAKeyTheKeychainWillNotDeleteIsReportedAndTheOthersAreStillErased() throws {
         let custody = InMemoryKeyCustody()
         let vault = Vault(custody: custody, directory: directory)
-        for name in Vault.RingName.allCases { XCTAssertNotNil(vault.ring(name).keyring()) }
+        for name in Vault.RingName.allCases {
+            XCTAssertNotNil(vault.ring(name).keyring())
+        }
         custody.failNext(with: .unavailable(.accessDenied), on: .delete)
 
         let result = vault.eraseAllKeys()
@@ -270,7 +275,15 @@ final class VaultTests: XCTestCase {
 private final class Locked<Value: Sendable>: @unchecked Sendable {
     private var value: Value
     private let lock = NSLock()
-    init(_ value: Value) { self.value = value }
-    func set(_ new: Value) { lock.lock(); value = new; lock.unlock() }
-    var current: Value { lock.lock(); defer { lock.unlock() }; return value }
+    init(_ value: Value) {
+        self.value = value
+    }
+
+    func set(_ new: Value) {
+        lock.lock(); value = new; lock.unlock()
+    }
+
+    var current: Value {
+        lock.lock(); defer { lock.unlock() }; return value
+    }
 }

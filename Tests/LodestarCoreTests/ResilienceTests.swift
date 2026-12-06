@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class IntentQueueTests: XCTestCase {
     private func window(_ id: CGWindowID, app: String) -> WindowModel.Window {
@@ -130,46 +130,46 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(out["version"] as? Int, Lodestar.stateVersion)
     }
 
-    func testUnversionedFileLiftsCleanly() {
+    func testUnversionedFileLiftsCleanly() throws {
         let v0 = #"{"marks":[],"breaths":[],"parked":[]}"#
-        try! v0.data(using: .utf8)!.write(to: file)
+        try v0.data(using: .utf8)?.write(to: file)
         let store = SealedFixture.stateStore(file)
         store.load()
         XCTAssertNil(store.bootWarning)
         store.save()
-        let raw = try! JSONSerialization.jsonObject(with: Data(SealedFixture.openedState(SealedFixture.sealedState(file))!)) as! [String: Any]
+        let raw = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(XCTUnwrap(SealedFixture.openedState(SealedFixture.sealedState(file))))) as? [String: Any])
         XCTAssertEqual(raw["version"] as? Int, Lodestar.stateVersion)
     }
 
-    func testRetiredMarksKeyDecodesAwayQuietly() {
+    func testRetiredMarksKeyDecodesAwayQuietly() throws {
         let legacy = #"{"version":1,"marks":[{"path":"q","windowID":1,"appName":"App","title":"T","frame":{"origin":{"x":0,"y":0},"size":{"width":1,"height":1}}}],"breaths":[],"parked":[]}"#
-        try! legacy.data(using: .utf8)!.write(to: file)
+        try legacy.data(using: .utf8)?.write(to: file)
         let store = SealedFixture.stateStore(file)
         store.load()
         XCTAssertNil(store.bootWarning, "a legacy marks key is not corruption")
         store.save()
-        let raw = try! JSONSerialization.jsonObject(with: Data(SealedFixture.openedState(SealedFixture.sealedState(file))!)) as! [String: Any]
+        let raw = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(XCTUnwrap(SealedFixture.openedState(SealedFixture.sealedState(file))))) as? [String: Any])
         XCTAssertNil(raw["marks"], "the retired key does not survive a save")
     }
 
-    func testCorruptionRestoresFromBackup() {
+    func testCorruptionRestoresFromBackup() throws {
         let store = SealedFixture.stateStore(file)
         store.setBreath(makeBreath("q"))
         store.load()
 
-        try! "{ definitely not json".data(using: .utf8)!.write(to: SealedFixture.sealedState(file))
+        try "{ definitely not json".data(using: .utf8)?.write(to: SealedFixture.sealedState(file))
         let recovered = SealedFixture.stateStore(file)
         recovered.load()
 
         XCTAssertEqual(recovered.state.breaths.map(\.path), ["q"], "backup carried the breaths")
         XCTAssertNotNil(recovered.bootWarning)
-        let quarantined = try! FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let quarantined = try FileManager.default.contentsOfDirectory(atPath: directory.path)
             .filter { $0.contains("corrupt") }
         XCTAssertEqual(quarantined.count, 1, "the evidence is kept")
     }
 
-    func testCorruptionWithoutBackupStartsFreshLoudly() {
-        try! "nope".data(using: .utf8)!.write(to: SealedFixture.sealedState(file))
+    func testCorruptionWithoutBackupStartsFreshLoudly() throws {
+        try "nope".data(using: .utf8)?.write(to: SealedFixture.sealedState(file))
         let store = SealedFixture.stateStore(file)
         store.load()
         XCTAssertTrue(store.state.breaths.isEmpty)

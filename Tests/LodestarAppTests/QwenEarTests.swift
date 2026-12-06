@@ -1,8 +1,8 @@
+@testable import LodestarEars
+@testable import LodestarMLX
 import MLX
 import MLXNN
 import XCTest
-@testable import LodestarEars
-@testable import LodestarMLX
 
 final class QwenEarTests: XCTestCase {
     private func requireGPU() throws {
@@ -10,9 +10,9 @@ final class QwenEarTests: XCTestCase {
     }
 
     func testFramesAndAudioTokensMatchTheProcessor() {
-        XCTAssertEqual(QwenMel.frames(samples: 16_000), 100)
-        XCTAssertEqual(QwenMel.frames(samples: 16_159), 100)
-        XCTAssertEqual(QwenMel.frames(samples: 16_160), 101)
+        XCTAssertEqual(QwenMel.frames(samples: 16000), 100)
+        XCTAssertEqual(QwenMel.frames(samples: 16159), 100)
+        XCTAssertEqual(QwenMel.frames(samples: 16160), 101)
         XCTAssertEqual(QwenMel.frames(samples: 293_429), 1833)
         let tokens: [Int: Int] = [100: 13, 101: 14, 146: 19, 137: 18, 50: 7, 1833: 239, 200: 26, 1: 1]
         for (frames, expected) in tokens {
@@ -30,7 +30,9 @@ final class QwenEarTests: XCTestCase {
     func testMelFiltersAreWhispersSlaneyTriangles() {
         let f = QwenMel.filterValues
         XCTAssertEqual(f.count, 201 * 128)
-        func at(_ bin: Int, _ mel: Int) -> Float { f[bin * 128 + mel] }
+        func at(_ bin: Int, _ mel: Int) -> Float {
+            f[bin * 128 + mel]
+        }
         XCTAssertEqual(at(1, 0), 0.012373986, accuracy: 1e-7)
         XCTAssertEqual(at(6, 10), 0.011289184, accuracy: 1e-7)
         XCTAssertEqual(at(43, 64), 0.018091517, accuracy: 1e-7)
@@ -42,11 +44,11 @@ final class QwenEarTests: XCTestCase {
 
     func testFeaturesHaveTheProcessorsShapeAndScale() throws {
         try requireGPU()
-        let silence = QwenMel.features([Float](repeating: 0, count: 16_000))
+        let silence = QwenMel.features([Float](repeating: 0, count: 16000))
         XCTAssertEqual(silence.shape, [128, 100])
         XCTAssertEqual(silence.min().item(Float.self), -1.5, accuracy: 1e-5)
         XCTAssertEqual(silence.max().item(Float.self), -1.5, accuracy: 1e-5)
-        let tone = (0 ..< 16_000).map { Float(0.1 * sin(2 * Double.pi * 1000 * Double($0) / 16_000)) }
+        let tone = (0 ..< 16000).map { Float(0.1 * sin(2 * Double.pi * 1000 * Double($0) / 16000)) }
         let features = QwenMel.features(tone)
         XCTAssertEqual(features.shape, [128, 100])
         XCTAssertEqual(features[0..., 50].argMax().item(Int.self), 42)
@@ -101,15 +103,15 @@ final class QwenEarTests: XCTestCase {
         let ids = QwenPrompt.ids(audioTokens: 239, system: QwenPrompt.system(terms)) {
             tokenizer.encode(text: $0, addSpecialTokens: false)
         }
-        let head = [151644, 8948, 198, 13448, 367, 553, 264, 3162, 15754, 13, 34875, 323, 3793, 429, 1231, 2525, 705,
+        let head = [151_644, 8948, 198, 13448, 367, 553, 264, 3162, 15754, 13, 34875, 323, 3793, 429, 1231, 2525, 705,
                     25, 87940, 89327, 11, 25044, 1881, 11, 1599, 263, 277, 11, 16840, 6215, 11, 30526, 58082, 11, 6299,
                     370, 519, 11, 1634, 3362, 11, 45328, 11, 59580, 11, 547, 828, 11, 1298, 777, 9970, 11, 74330, 6119,
                     11, 74881, 11, 19614, 55, 11, 11427, 87, 11, 730, 36035, 11, 13255, 3829, 11, 88423, 9914, 11,
                     1863, 44140, 11, 730, 82789, 11, 28988, 327, 11, 51323, 11, 42963, 11, 28564, 2051, 13290, 11,
                     24729, 64686, 2121, 85675, 11, 1868, 64686, 85675, 11, 4903, 6093, 13290, 11, 2205, 35061, 11,
-                    35032, 89327, 1665, 13, 4058, 3114, 1172, 1128, 374, 1053, 624, 151645, 198, 151644, 872, 198,
-                    151669]
-        let tail = [151670, 151645, 198, 151644, 77091, 198, 11528, 6364, 151704]
+                    35032, 89327, 1665, 13, 4058, 3114, 1172, 1128, 374, 1053, 624, 151_645, 198, 151_644, 872, 198,
+                    151_669]
+        let tail = [151_670, 151_645, 198, 151_644, 77091, 198, 11528, 6364, 151_704]
         XCTAssertEqual(ids.count, 370)
         XCTAssertEqual(Array(ids.prefix(head.count)), head)
         XCTAssertEqual(Array(ids.suffix(tail.count)), tail)

@@ -27,7 +27,9 @@ final class Prewarmer {
     func focused(app: String) {
         model.observe(app)
         settling.settle(for: self, after: .seconds(Self.settle)) { $0.warmPredicted() }
-        if seededAt.secondsElapsed >= Self.seedInterval { refresh() }
+        if seededAt.secondsElapsed >= Self.seedInterval {
+            refresh()
+        }
     }
 
     func boot() {
@@ -46,7 +48,9 @@ final class Prewarmer {
         queue.async { [weak self] in
             let began = ContinuousClock.now
             var warmed = 0
-            for pid in pids where AXWarmer.warm(pid) { warmed += 1 }
+            for pid in pids where AXWarmer.warm(pid) {
+                warmed += 1
+            }
             let elapsed = began.secondsElapsed
             guard warmed > 0, elapsed >= Self.slowBatch else { return }
             DispatchQueue.main.async {
@@ -68,7 +72,9 @@ final class Prewarmer {
             var seeded = learned.model
             DispatchQueue.main.async {
                 guard let self else { return }
-                for app in self.model.history { seeded.observe(app) }
+                for app in self.model.history {
+                    seeded.observe(app)
+                }
                 self.model = seeded
                 self.tuning = tuning
                 self.refreshing = false

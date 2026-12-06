@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipQuantityTests: XCTestCase {
     private let english = Locale(identifier: "en_US")

@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreThumbnailTests: XCTestCase {
     private var directory: URL!
@@ -37,7 +37,9 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
 
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -64,9 +66,13 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
     func testAPictureThatCannotBeReadIsAskedForOnce() {
         let id = copyImage(width: 40, thumbnail: false)
         let store = reopened()
-        for _ in 0..<5 { XCTAssertNil(store.thumbnail(for: id)) }
+        for _ in 0 ..< 5 {
+            XCTAssertNil(store.thumbnail(for: id))
+        }
         settle(0.3)
-        for _ in 0..<5 { XCTAssertNil(store.thumbnail(for: id)) }
+        for _ in 0 ..< 5 {
+            XCTAssertNil(store.thumbnail(for: id))
+        }
         XCTAssertEqual(store.decodes, 1, "a card with no thumbnail is not read again at every redraw")
     }
 
@@ -84,25 +90,29 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
     }
 
     func testAStripsWorthOfPicturesIsOneRedraw() {
-        let ids = (0..<12).map { copyImage(width: 30 + $0) }
+        let ids = (0 ..< 12).map { copyImage(width: 30 + $0) }
         let store = reopened()
         var redraws = 0
         store.onThumbnail = { redraws += 1 }
-        for id in ids { _ = store.thumbnail(for: id) }
+        for id in ids {
+            _ = store.thumbnail(for: id)
+        }
         wait("all twelve arrive") { ids.allSatisfy { store.thumbnail(for: $0) != nil } }
         settle(0.3)
         XCTAssertGreaterThanOrEqual(redraws, 1)
         XCTAssertLessThanOrEqual(redraws, 2, "twelve arrivals, not twelve redraws")
     }
 
-    func testDecodedThumbnailsAreBounded() {
-        let ids = (0..<(ClipboardStore.thumbnailLimit + 12)).map { copyImage(width: 10 + $0) }
+    func testDecodedThumbnailsAreBounded() throws {
+        let ids = (0 ..< (ClipboardStore.thumbnailLimit + 12)).map { copyImage(width: 10 + $0) }
         let store = reopened()
-        for id in ids { _ = store.thumbnail(for: id) }
+        for id in ids {
+            _ = store.thumbnail(for: id)
+        }
         wait("every one is decoded") { store.decodes == ids.count }
         settle(0.5)
         XCTAssertEqual(store.cachedThumbnails, ClipboardStore.thumbnailLimit)
-        XCTAssertNotNil(store.thumbnail(for: ids.last!), "the latest are the ones kept")
+        XCTAssertNotNil(try store.thumbnail(for: XCTUnwrap(ids.last)), "the latest are the ones kept")
     }
 
     func testACardDeletedWhileItsPictureIsBeingReadStaysDeleted() {

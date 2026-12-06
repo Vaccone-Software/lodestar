@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class OffScreenGuardTests: XCTestCase {
     private func show(at origin: NSPoint, title: String = "") -> NSWindow {
@@ -25,7 +25,7 @@ final class OffScreenGuardTests: XCTestCase {
     }
 
     func testAWindowOffTheDisplaysIsNotFound() {
-        let window = show(at: NSPoint(x: Stage.screen.maxX + 5_000, y: Stage.screen.minY))
+        let window = show(at: NSPoint(x: Stage.screen.maxX + 5000, y: Stage.screen.minY))
         XCTAssertEqual(OffScreenGuard.findings(windows: [window], displays: [Stage.screen],
                                                primaryHeight: Stage.screen.maxY), [])
     }
@@ -47,7 +47,7 @@ final class OffScreenGuardTests: XCTestCase {
         let mine = entry(getpid(), number: 901, at: CGRect(x: 100, y: 50, width: 200, height: 20))
         let found = OffScreenGuard.findings(windows: [], displays: [display], primaryHeight: primaryHeight,
                                             server: [mine, entry(getpid() &+ 1, number: 902, at: CGRect(x: 100, y: 50, width: 200, height: 20)),
-                                                     entry(getpid(), number: 903, at: CGRect(x: 9_000, y: 50, width: 200, height: 20))])
+                                                     entry(getpid(), number: 903, at: CGRect(x: 9000, y: 50, width: 200, height: 20))])
         XCTAssertEqual(found.map(\.window), ["window 901 \"Item\" on layer 25 (not an NSWindow)"])
         XCTAssertEqual(found.first?.frame, NSRect(x: 100, y: 930, width: 200, height: 20), "flipped against the primary's height")
     }

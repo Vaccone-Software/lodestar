@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class PaneTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     private let size = NSSize(width: 160, height: 100)
 
@@ -25,7 +27,8 @@ final class PaneTests: XCTestCase {
     }
 
     private func near(_ a: NSColor, _ b: RGB, _ message: String, tolerance: CGFloat = 0.012,
-                      file: StaticString = #filePath, line: UInt = #line) {
+                      file: StaticString = #filePath, line: UInt = #line)
+    {
         let a = a.usingColorSpace(.sRGB) ?? a
         XCTAssertEqual(a.redComponent, CGFloat(b.red), accuracy: tolerance, message, file: file, line: line)
         XCTAssertEqual(a.greenComponent, CGFloat(b.green), accuracy: tolerance, message, file: file, line: line)
@@ -58,7 +61,7 @@ final class PaneTests: XCTestCase {
         for look in GalleryLook.all {
             let steps = look == .night ? Palette.night : Palette.clay
             let (window, root, _, _) = pane(in: look, fill: .slab)
-            root.appearance = Slab.inside(NSAppearance(named: look.appearance)!)
+            root.appearance = try Slab.inside(XCTUnwrap(NSAppearance(named: look.appearance)))
             let drawn = try pixel(GalleryRender.bitmap(of: root), x: 80, y: 60)
             XCTAssertEqual(drawn.alphaComponent, 1, accuracy: 0.001)
             near(drawn, steps.slab, "\(look.name): the one the hand is on is the slab step")
@@ -93,13 +96,13 @@ final class PaneTests: XCTestCase {
                 XCTAssertEqual(color.alphaComponent, 1, accuracy: 0.001)
             }
             let rep = GalleryRender.bitmap(of: root)
-            near(try pixel(rep, x: 80, y: 3.0), steps.pane, "\(look.name): below the rim the pane")
+            try near(pixel(rep, x: 80, y: 3.0), steps.pane, "\(look.name): below the rim the pane")
             let over = look == .night
                 ? RGB(red: steps.pane.red + (steps.ink.red - steps.pane.red) * 0.10,
                       green: steps.pane.green + (steps.ink.green - steps.pane.green) * 0.10,
                       blue: steps.pane.blue + (steps.ink.blue - steps.pane.blue) * 0.10)
                 : steps.key
-            near(try pixel(rep, x: 80, y: 1.0), over, "\(look.name): on the rim", tolerance: 0.02)
+            try near(pixel(rep, x: 80, y: 1.0), over, "\(look.name): on the rim", tolerance: 0.02)
             _ = window
         }
     }
@@ -141,15 +144,17 @@ final class PaneTests: XCTestCase {
                     && abs(c.blueComponent - r.blue) < tolerance
             }
             let rowMid = rep.pixelsHigh / 2
-            let orange = (0..<rep.pixelsWide).filter { x in
+            let orange = (0 ..< rep.pixelsWide).filter { x in
                 rep.colorAt(x: x, y: rowMid)?.usingColorSpace(.sRGB).map { near($0, (accent.redComponent, accent.greenComponent, accent.blueComponent), 0.05) } ?? false
             }
             let first = try XCTUnwrap(orange.first, "\(look.name): the lit stub is drawn")
             var last = first
-            for x in orange where x - last <= 24 { last = x }
+            for x in orange where x - last <= 24 {
+                last = x
+            }
             func topRows(at x: Int) -> [NSColor] {
-                guard let top = (0..<rep.pixelsHigh).first(where: { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.95 }) else { return [] }
-                return (top..<(top + 3)).compactMap { rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) }
+                guard let top = (0 ..< rep.pixelsHigh).first(where: { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.95 }) else { return [] }
+                return (top ..< (top + 3)).compactMap { rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) }
             }
             for x in stride(from: first + 40, to: last - 2, by: 8) {
                 let rows = topRows(at: x)
@@ -159,7 +164,7 @@ final class PaneTests: XCTestCase {
                                    "\(look.name): the clay rim crosses the orange at column \(x) row \(row)")
                 }
             }
-            for x in (last + 6)..<(last + 60) where x < rep.pixelsWide {
+            for x in (last + 6) ..< (last + 60) where x < rep.pixelsWide {
                 for (row, c) in topRows(at: x).enumerated() {
                     XCTAssertFalse(near(c, (litRim.redComponent, litRim.greenComponent, litRim.blueComponent), 0.02),
                                    "\(look.name): the lit rim runs on past the orange at column \(x) row \(row)")
@@ -204,12 +209,12 @@ final class PaneTests: XCTestCase {
         let root = NSView(frame: NSRect(origin: .zero, size: size))
         let pane = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
         let window = GalleryHost.window(root, size: size, look: .day)
-        near(try pixel(GalleryRender.bitmap(of: root), x: 80, y: 50), Palette.clay.pane, "day")
+        try near(pixel(GalleryRender.bitmap(of: root), x: 80, y: 50), Palette.clay.pane, "day")
         let edge = try XCTUnwrap(pane.edge)
         let dayEdge = try srgb(edge.edgeColor)
         window.appearance = NSAppearance(named: .darkAqua)
         pane.needsDisplay = true
-        near(try pixel(GalleryRender.bitmap(of: root), x: 80, y: 50), Palette.night.pane, "night, on the same view")
+        try near(pixel(GalleryRender.bitmap(of: root), x: 80, y: 50), Palette.night.pane, "night, on the same view")
         XCTAssertNotEqual(try srgb(edge.edgeColor).alphaComponent, dayEdge.alphaComponent, "the edge followed too")
     }
 
@@ -234,7 +239,7 @@ final class PaneTests: XCTestCase {
             XCTAssertEqual(shadow.shadowOffset.height, -8, "8 down")
             XCTAssertEqual(shadow.shadowOffset.width, 0)
             XCTAssertEqual(Double(shadow.shadowOpacity), look == .night ? 0.40 : 0.14, accuracy: 0.001)
-            near(try srgb(shadow.shadowColor), look == .night ? steps.ground : steps.quietInk, "\(look.name): never black")
+            try near(srgb(shadow.shadowColor), look == .night ? steps.ground : steps.quietInk, "\(look.name): never black")
             XCTAssertEqual(shadow.frame, host.subviews[0].frame, "the pane's own outline")
             XCTAssertEqual(shadow.shadowPath?.boundingBoxOfPath, shadow.bounds)
             XCTAssertEqual(shadow.cornerRadius, BarTheme.surfaceRadius, "rounded as the pane is")
@@ -243,7 +248,7 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    func testTheWellIsOneStepBelowThePane() throws {
+    func testTheWellIsOneStepBelowThePane() {
         for (steps, drop) in [(Palette.clay, 0.05), (Palette.night, 0.04)] {
             let well = steps.well
             XCTAssertEqual(steps.pane.lightness - well.lightness, drop, accuracy: 0.002)
@@ -277,7 +282,7 @@ final class PaneTests: XCTestCase {
         }
     }
 
-    func testTheFocusedWellsEdgeIsTwiceTheRestingWeightInEachLook() throws {
+    func testTheFocusedWellsEdgeIsTwiceTheRestingWeightInEachLook() {
         XCTAssertEqual(Palette.clay.wellFocusedEdgeAlpha, 0.28, accuracy: 0.0001)
         XCTAssertEqual(Palette.night.wellFocusedEdgeAlpha, 0.24, accuracy: 0.0001)
         for look in GalleryLook.all {
@@ -463,15 +468,20 @@ final class AccentDriftTests: XCTestCase {
 }
 
 final class OnAccentTests: XCTestCase {
-    override func tearDown() { BarTheme.accentColor = { BarTheme.internationalOrange } }
+    override func tearDown() {
+        BarTheme.accentColor = { BarTheme.internationalOrange }
+    }
 
-    private var onAccent: NSColor { BarTheme.onAccent.usingColorSpace(.sRGB)! }
+    private var onAccent: NSColor {
+        BarTheme.onAccent.usingColorSpace(.sRGB)!
+    }
 
     private func contrast(_ text: NSColor, on fill: NSColor) -> Double {
         let t = text.usingColorSpace(.sRGB)!, f = fill.usingColorSpace(.sRGB)!
         return Readability.contrast(
             Readability.luminance(red: t.redComponent, green: t.greenComponent, blue: t.blueComponent),
-            Readability.luminance(red: f.redComponent, green: f.greenComponent, blue: f.blueComponent))
+            Readability.luminance(red: f.redComponent, green: f.greenComponent, blue: f.blueComponent),
+        )
     }
 
     func testInternationalOrangeOnCharcoalTakesInkNotWhite() {
@@ -518,17 +528,17 @@ final class AccentSwitchTests: XCTestCase {
         return (window, toggle)
     }
 
-    func testAFlipSlidesTheKnobUnlessMotionIsReduced() {
+    func testAFlipSlidesTheKnobUnlessMotionIsReduced() throws {
         Accessibility.reduceMotion = { false }
         let (window, toggle) = hosted()
         _ = toggle.accessibilityPerformPress()
-        let knob = toggle.layer!.sublayers![1]
+        let knob = try XCTUnwrap(toggle.layer?.sublayers?[1])
         XCTAssertNotNil(knob.animation(forKey: "slide"), "the knob crosses the track")
-        XCTAssertNil(toggle.layer!.sublayers![0].animationKeys(), "and the track's colour changes at once (design/05-motion.md)")
+        XCTAssertNil(toggle.layer?.sublayers?[0].animationKeys(), "and the track's colour changes at once (design/05-motion.md)")
         Accessibility.reduceMotion = { true }
         let (window2, still) = hosted()
         _ = still.accessibilityPerformPress()
-        let stillKnob = still.layer!.sublayers![1]
+        let stillKnob = try XCTUnwrap(still.layer?.sublayers?[1])
         XCTAssertNil(stillKnob.animation(forKey: "slide"), "it simply arrives")
         _ = (window, window2)
     }
@@ -551,7 +561,9 @@ final class AccentSwitchTests: XCTestCase {
     func testAPressFlipsItAndFiresTheAction() {
         final class Sink: NSObject {
             var fired = 0
-            @objc func pressed(_ sender: Any?) { fired += 1 }
+            @objc func pressed(_: Any?) {
+                fired += 1
+            }
         }
         let sink = Sink()
         let toggle = AccentSwitch(frame: .zero)
@@ -586,16 +598,16 @@ final class SettingsSwitchSurvivalTests: XCTestCase {
         XCTAssertNotNil(second?.superview, "and it is on the pane")
     }
 
-    func testASlideOutlivesTheRenderAWriteCauses() {
+    func testASlideOutlivesTheRenderAWriteCauses() throws {
         Accessibility.reduceMotion = { false }
         defer { Accessibility.reset() }
         let controller = SettingsController.preview(0)
         controller.rerender()
-        let toggle = controller.switchView(for: "app.auto-update")!
+        let toggle = try XCTUnwrap(controller.switchView(for: "app.auto-update"))
         let before = toggle.state
         toggle.set(before == .on ? .off : .on, animated: true)
         controller.rerender()
-        let kept = controller.switchView(for: "app.auto-update")!
+        let kept = try XCTUnwrap(controller.switchView(for: "app.auto-update"))
         XCTAssertTrue(kept === toggle)
         XCTAssertNotNil(kept.layer?.sublayers?[1].animation(forKey: "slide"), "the slide is still attached")
         XCTAssertNotNil(kept.superview)
@@ -683,7 +695,9 @@ final class AppIconArtTests: XCTestCase {
             var n = 0
             for x in stride(from: 0, to: 256, by: 2) {
                 for y in stride(from: 0, to: 256, by: 2) {
-                    if let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), wanted(c) { n += 1 }
+                    if let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), wanted(c) {
+                        n += 1
+                    }
                 }
             }
             return n
@@ -731,7 +745,7 @@ final class ToneFollowsAppearanceTests: XCTestCase {
     func testResolvedTakesTheViewsAppearanceNotTheCurrentOne() {
         let view = NSView()
         view.appearance = NSAppearance(named: .aqua)
-        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
             let ink = Ceramic.resolved(.labelColor, in: view).components ?? []
             XCTAssertLessThan(ink.first ?? 1, 0.5, "the view is light, whatever is current")
         }

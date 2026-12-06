@@ -49,7 +49,8 @@ public struct HealthPulse: Equatable {
     public init() {}
 
     public mutating func key(at now: Date, backspace: Bool,
-                             autorepeat: Bool = false) -> ObservationEvent? {
+                             autorepeat: Bool = false) -> ObservationEvent?
+    {
         let flushed = rollIfDue(now: now)
         guard !autorepeat else {
             touch(now)
@@ -135,11 +136,16 @@ public struct HealthPulse: Equatable {
     }
 
     public mutating func scroll(from start: Date, to end: Date,
-                                precise: Bool = false, momentum: Bool = false) -> ObservationEvent? {
+                                precise: Bool = false, momentum: Bool = false) -> ObservationEvent?
+    {
         let flushed = rollIfDue(now: start)
         scrolls += 1
-        if precise { scrollPrecise += 1 }
-        if momentum { scrollMomentum += 1 }
+        if precise {
+            scrollPrecise += 1
+        }
+        if momentum {
+            scrollMomentum += 1
+        }
         scrollSeconds += max(0, end.timeIntervalSince(start))
         lastScrollAt = end
         closeRun()
@@ -168,11 +174,13 @@ public struct HealthPulse: Equatable {
             endBout()
             return pulse
         }
-        if let last = lastInputAt { lastInputAt = max(last, end) }
+        if let last = lastInputAt {
+            lastInputAt = max(last, end)
+        }
         return nil
     }
 
-    public mutating func flush(now: Date = Moment.now.date) -> ObservationEvent? {
+    public mutating func flush(now _: Date = Moment.now.date) -> ObservationEvent? {
         let pulse = closedWindow()
         reset(windowStart: nil)
         endBout()
@@ -180,8 +188,12 @@ public struct HealthPulse: Equatable {
     }
 
     private mutating func touch(_ now: Date) {
-        if windowStart == nil { windowStart = now }
-        if boutStart == nil { boutStart = now }
+        if windowStart == nil {
+            windowStart = now
+        }
+        if boutStart == nil {
+            boutStart = now
+        }
         lastInputAt = now
         minutes.insert(Int(now.timeIntervalSince1970 / 60))
     }
@@ -229,7 +241,9 @@ public struct HealthPulse: Equatable {
         event.backspaces = backspaces
         event.clicks = clicks
         event.scrolls = scrolls
-        if scrollSeconds > 0 { event.scrollSeconds = scrollSeconds }
+        if scrollSeconds > 0 {
+            event.scrollSeconds = scrollSeconds
+        }
         event.activeMinutes = minutes.count
         event.ikN = ikN
         event.ikSum = ikSum
@@ -240,7 +254,9 @@ public struct HealthPulse: Equatable {
             event.ikTailN = ikTailN
             event.ikTailSum = ikTailSum
         }
-        if !ikHist.isEmpty { event.ikHist = ikHist }
+        if !ikHist.isEmpty {
+            event.ikHist = ikHist
+        }
         if holdN > 0 {
             event.holdN = holdN
             event.holdSum = holdSum
@@ -252,15 +268,23 @@ public struct HealthPulse: Equatable {
             event.jitterSum = jitterSum
             event.jitterSumSq = jitterSumSq
         }
-        if tapResets > 0 { event.tapResets = tapResets }
+        if tapResets > 0 {
+            event.tapResets = tapResets
+        }
         if fixN > 0 {
             event.fixN = fixN
             event.fixSum = fixSum
             event.fixSumSq = fixSumSq
         }
-        if scrollPrecise > 0 { event.scrollPrecise = scrollPrecise }
-        if scrollMomentum > 0 { event.scrollMomentum = scrollMomentum }
-        if clicksPosted > 0 { event.clicksPosted = clicksPosted }
+        if scrollPrecise > 0 {
+            event.scrollPrecise = scrollPrecise
+        }
+        if scrollMomentum > 0 {
+            event.scrollMomentum = scrollMomentum
+        }
+        if clicksPosted > 0 {
+            event.clicksPosted = clicksPosted
+        }
         event.boutIndex = boutIndex
         if let start = windowStart, let bout = boutStart {
             event.boutSeconds = max(0, start.timeIntervalSince(bout))
@@ -330,24 +354,40 @@ public enum Health {
         public var jitterSumSq = 0.0
         public var tapResets = 0
         public var keyboards: Set<String> = []
-        public var jitterMean: Double? { jitterN > 0 ? jitterSum / Double(jitterN) : nil }
+        public var jitterMean: Double? {
+            jitterN > 0 ? jitterSum / Double(jitterN) : nil
+        }
+
         public var fixN = 0
         public var fixSum = 0.0
         public var fixSumSq = 0.0
-        public var fixMean: Double? { fixN > 0 ? fixSum / Double(fixN) : nil }
+        public var fixMean: Double? {
+            fixN > 0 ? fixSum / Double(fixN) : nil
+        }
+
         public var scrollPrecise = 0
         public var scrollMomentum = 0
         public var clicksPosted = 0
-        public var scrollPreciseShare: Double? { scrolls > 0 ? Double(scrollPrecise) / Double(scrolls) : nil }
-        public var scrollMomentumShare: Double? { scrolls > 0 ? Double(scrollMomentum) / Double(scrolls) : nil }
+        public var scrollPreciseShare: Double? {
+            scrolls > 0 ? Double(scrollPrecise) / Double(scrolls) : nil
+        }
+
+        public var scrollMomentumShare: Double? {
+            scrolls > 0 ? Double(scrollMomentum) / Double(scrolls) : nil
+        }
+
         public var coverageKeys = 0
-        public var coverage: Double? { coverageKeys > 0 ? Double(holdN) / Double(coverageKeys) : nil }
+        public var coverage: Double? {
+            coverageKeys > 0 ? Double(holdN) / Double(coverageKeys) : nil
+        }
 
         public var correctionRate: Double? {
             keys > 0 ? Double(backspaces) / Double(keys) : nil
         }
 
-        public var holdMean: Double? { holdN > 0 ? holdSum / Double(holdN) : nil }
+        public var holdMean: Double? {
+            holdN > 0 ? holdSum / Double(holdN) : nil
+        }
 
         public var holdSD: Double? {
             guard holdN > 1, let mean = holdMean else { return nil }
@@ -365,7 +405,9 @@ public enum Health {
             return total > 0 ? Double(pauseN) / Double(total) : nil
         }
 
-        public var pauseMean: Double? { pauseN > 0 ? pauseSum / Double(pauseN) : nil }
+        public var pauseMean: Double? {
+            pauseN > 0 ? pauseSum / Double(pauseN) : nil
+        }
 
         public var interKeyGaps = 0
 
@@ -388,8 +430,9 @@ public enum Health {
 
     public static func summary(events: [ObservationEvent], days: Int,
                                now: Date = Moment.now.date,
-                               calendar: Calendar = .current) -> Summary? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                               calendar: Calendar = .current) -> Summary?
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let pulses = events.filter { $0.kind == .pulse && $0.t >= cutoff }
         guard !pulses.isEmpty else { return nil }
         var out = Summary()
@@ -411,17 +454,27 @@ public enum Health {
             ikSum += pulse.ikSum ?? 0
             ikSumSq += pulse.ikSumSq ?? 0
             if let runs = pulse.bsRuns, runs.count == 3 {
-                for i in 0..<3 { out.backspaceRuns[i] += runs[i] }
+                for i in 0 ..< 3 {
+                    out.backspaceRuns[i] += runs[i]
+                }
             }
             if let runKeys = pulse.bsRunKeys, runKeys.count == 3 {
-                for i in 0..<3 { out.backspaceRunKeys[i] += runKeys[i] }
+                for i in 0 ..< 3 {
+                    out.backspaceRunKeys[i] += runKeys[i]
+                }
             }
             out.holdN += pulse.holdN ?? 0
-            if pulse.holdN != nil { out.coverageKeys += pulse.keys ?? 0 }
+            if pulse.holdN != nil {
+                out.coverageKeys += pulse.keys ?? 0
+            }
             out.holdSum += pulse.holdSum ?? 0
             out.holdSumSq += pulse.holdSumSq ?? 0
-            if let hist = pulse.holdHist { out.holdHistogram.merge(hist) }
-            if let hist = pulse.ikHist { out.interKeyHistogram.merge(hist) }
+            if let hist = pulse.holdHist {
+                out.holdHistogram.merge(hist)
+            }
+            if let hist = pulse.ikHist {
+                out.interKeyHistogram.merge(hist)
+            }
             out.pauseN += pulse.ikTailN ?? 0
             out.pauseSum += pulse.ikTailSum ?? 0
             out.jitterN += pulse.jitterN ?? 0
@@ -434,7 +487,9 @@ public enum Health {
             out.scrollPrecise += pulse.scrollPrecise ?? 0
             out.scrollMomentum += pulse.scrollMomentum ?? 0
             out.clicksPosted += pulse.clicksPosted ?? 0
-            for id in pulse.keyboards ?? [] { out.keyboards.insert(id) }
+            for id in pulse.keyboards ?? [] {
+                out.keyboards.insert(id)
+            }
             dayOrdinals.insert(DayFile.day(of: pulse.t, calendar: calendar))
             let hour = calendar.component(.hour, from: pulse.t)
             out.hourMinutes[min(23, max(0, hour))] += active

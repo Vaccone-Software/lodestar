@@ -1,8 +1,8 @@
 import AppKit
-import Synchronization
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import Synchronization
+import XCTest
 
 final class LoudAudioGuardTests: XCTestCase {
     private let ceiling: Float = 13.0 / 40
@@ -10,11 +10,13 @@ final class LoudAudioGuardTests: XCTestCase {
     private func key(_ code: Int, down: Bool = true, fine: Bool = false) throws -> CGEvent {
         let state = down ? 0xA : 0xB
         var flags = NSEvent.ModifierFlags(rawValue: UInt(state << 8))
-        if fine { flags.formUnion([.option, .shift]) }
-        let event = try XCTUnwrap(NSEvent.otherEvent(
+        if fine {
+            flags.formUnion([.option, .shift])
+        }
+        return try XCTUnwrap(NSEvent.otherEvent(
             with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
-            context: nil, subtype: 8, data1: (code << 16) | (state << 8), data2: -1)?.cgEvent)
-        return event
+            context: nil, subtype: 8, data1: (code << 16) | (state << 8), data2: -1,
+        )?.cgEvent)
     }
 
     private func swallowed(_ guardian: LoudAudioGuard, _ event: CGEvent) -> Bool {
@@ -30,28 +32,28 @@ final class LoudAudioGuardTests: XCTestCase {
     func testVolumeUpIsSwallowedWhenItsStepWouldCrossTheCeiling() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: ceiling, volume: 0.3125)
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)), "pressed")
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey, down: false)), "and let go")
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)), "pressed")
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey, down: false)), "and let go")
     }
 
     func testVolumeUpUnderTheCeilingPasses() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: ceiling, volume: 0.25)
-        XCTAssertFalse(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        XCTAssertFalse(try swallowed(guardian, key(LoudAudio.soundUpKey)))
     }
 
     func testAFineStepGetsCloserBeforeItStops() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: ceiling, volume: 0.296875)
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)), "a whole step would cross")
-        XCTAssertFalse(swallowed(guardian, try key(LoudAudio.soundUpKey, fine: true)), "a quarter step does not")
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)), "a whole step would cross")
+        XCTAssertFalse(try swallowed(guardian, key(LoudAudio.soundUpKey, fine: true)), "a quarter step does not")
     }
 
     func testVolumeDownAndMuteAlwaysPass() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: ceiling, volume: 0.9)
-        XCTAssertFalse(swallowed(guardian, try key(1)), "volume down")
-        XCTAssertFalse(swallowed(guardian, try key(7)), "mute")
+        XCTAssertFalse(try swallowed(guardian, key(1)), "volume down")
+        XCTAssertFalse(try swallowed(guardian, key(7)), "mute")
     }
 
     func testTheFirstStoppedPressSaysSoAndTheRestDoNot() throws {
@@ -59,10 +61,12 @@ final class LoudAudioGuardTests: XCTestCase {
         let heard = Mutex<[LoudAudio.Level]>([])
         guardian.onHeld { level in heard.withLock { $0.append(level) } }
         guardian.pretendHeld(ceiling: ceiling, volume: 0.25, level: .strong)
-        XCTAssertFalse(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        XCTAssertFalse(try swallowed(guardian, key(LoudAudio.soundUpKey)))
         XCTAssertEqual(heard.withLock { $0 }, [], "a press that passes says nothing")
         guardian.pretendHeld(ceiling: ceiling, volume: 0.3125, level: .strong)
-        for _ in 0..<5 { XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey))) }
+        for _ in 0 ..< 5 {
+            XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)))
+        }
         XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
     }
 
@@ -71,23 +75,23 @@ final class LoudAudioGuardTests: XCTestCase {
         let heard = Mutex<[LoudAudio.Level]>([])
         guardian.onHeld { level in heard.withLock { $0.append(level) } }
         guardian.pretendHeld(ceiling: ceiling, volume: 0.3125, level: .strong)
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)))
         guardian.apply(.strong)
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)))
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)))
         XCTAssertEqual(heard.withLock { $0 }, [.strong], "once")
     }
 
     func testAPressShortOfACeilingUnderOneStepIsStillStopped() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: 0.04, volume: 0)
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey)), "pressed")
-        XCTAssertTrue(swallowed(guardian, try key(LoudAudio.soundUpKey, down: false)), "and let go")
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey)), "pressed")
+        XCTAssertTrue(try swallowed(guardian, key(LoudAudio.soundUpKey, down: false)), "and let go")
         XCTAssertFalse(guardian.isTapping)
     }
 
     func testNothingHeldSwallowsNothing() throws {
         let guardian = LoudAudioGuard(live: false)
         guardian.pretendHeld(ceiling: nil, volume: 1)
-        XCTAssertFalse(swallowed(guardian, try key(LoudAudio.soundUpKey)), "speakers, or off")
+        XCTAssertFalse(try swallowed(guardian, key(LoudAudio.soundUpKey)), "speakers, or off")
     }
 }

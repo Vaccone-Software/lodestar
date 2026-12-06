@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class NextSheetTests: XCTestCase {
     func testEveryLessonSpeaksWithoutNamingAKeyInProse() {
@@ -81,7 +81,8 @@ final class NextSheetTests: XCTestCase {
 
     func testOneDoorToTheKeys() {
         for sections in [HotkeyEngine.launcherSections, HotkeyEngine.askSections,
-                         HotkeyEngine.commandsSections, HotkeyEngine.settingsSections] {
+                         HotkeyEngine.commandsSections, HotkeyEngine.settingsSections]
+        {
             for row in sections.flatMap(\.rows) {
                 XCTAssertNotEqual(row.keys, ["?"], "a plain ? is a character, never a door")
             }

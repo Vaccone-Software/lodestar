@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ParkingTests: XCTestCase {
     private final class Mover: WindowMoving, @unchecked Sendable {
@@ -16,7 +16,7 @@ final class ParkingTests: XCTestCase {
             return true
         }
 
-        func raise(_ window: WindowModel.Window) {}
+        func raise(_: WindowModel.Window) {}
     }
 
     private let main = CGRect(x: 0, y: 0, width: 1600, height: 900)
@@ -47,8 +47,8 @@ final class ParkingTests: XCTestCase {
         XCTAssertTrue(lot.park(stray))
         let point = try? XCTUnwrap(mover.positions.first?.point)
         XCTAssertTrue(main.contains(CGPoint(x: point?.x ?? -1, y: main.midY))
-                        || external.contains(CGPoint(x: point?.x ?? -1, y: external.midY)),
-                      "parked at \(String(describing: point)), which is on no display")
+            || external.contains(CGPoint(x: point?.x ?? -1, y: external.midY)),
+            "parked at \(String(describing: point)), which is on no display")
     }
 
     func testUnparkRestoresTheRememberedFrameWhenItStillFits() {
@@ -63,7 +63,7 @@ final class ParkingTests: XCTestCase {
         XCTAssertFalse(lot.isParked(10))
     }
 
-    func testUnparkPullsAFrameFromADepartedDisplayBackOnScreen() {
+    func testUnparkPullsAFrameFromADepartedDisplayBackOnScreen() throws {
         let mover = Mover()
         var screens = [main, external]
         let lot = ParkingLot(mover: mover, bounds: { screens })
@@ -75,7 +75,7 @@ final class ParkingTests: XCTestCase {
 
         let restored = try? XCTUnwrap(mover.frames.first?.frame)
         XCTAssertNotNil(restored)
-        XCTAssertTrue(main.contains(restored!), "restored to \(restored!), off every live display")
+        XCTAssertTrue(try main.contains(XCTUnwrap(restored)), "restored to \(restored!), off every live display")
     }
 
     func testUnparkLeavesAWindowStraddlingTwoDisplaysWhereItWas() {
@@ -101,7 +101,7 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(mover.frames.first?.frame, small, "200x120 is a palette, not a sliver")
     }
 
-    func testUnparkGivesADegenerateFrameAUsableSize() {
+    func testUnparkGivesADegenerateFrameAUsableSize() throws {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main] })
         let sliver = window(10, frame: CGRect(x: 1599, y: 870, width: 1, height: 30))
@@ -111,8 +111,8 @@ final class ParkingTests: XCTestCase {
 
         let restored = try? XCTUnwrap(mover.frames.first?.frame)
         XCTAssertNotNil(restored)
-        XCTAssertGreaterThanOrEqual(restored!.width, 320)
-        XCTAssertGreaterThanOrEqual(restored!.height, 240)
-        XCTAssertTrue(main.contains(restored!))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(restored?.width), 320)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(restored?.height), 240)
+        XCTAssertTrue(try main.contains(XCTUnwrap(restored)))
     }
 }

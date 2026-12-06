@@ -15,7 +15,7 @@ final class IndexBadges {
             let size = NSSize(width: key.frame.width + margin * 2, height: key.frame.height + margin * 2)
             let origin = NSPoint(
                 x: (item.frame.midX - size.width / 2).rounded(),
-                y: (primaryHeight - item.frame.midY - size.height / 2).rounded()
+                y: (primaryHeight - item.frame.midY - size.height / 2).rounded(),
             )
             let panel = Ceramic.makePanel(level: .statusBar, takesKeys: false)
             panel.ignoresMouseEvents = true
@@ -32,7 +32,9 @@ final class IndexBadges {
     }
 
     func hide() {
-        for panel in panels { panel.orderOut(nil) }
+        for panel in panels {
+            panel.orderOut(nil)
+        }
         panels.removeAll()
     }
 }

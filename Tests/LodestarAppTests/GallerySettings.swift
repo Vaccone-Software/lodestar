@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GallerySettings {
     static func controller() -> SettingsController {
@@ -17,7 +17,8 @@ enum GallerySettings {
                     .init(browser: "brave", browserLabel: "Brave", name: "Personal"),
                     .init(browser: "brave", browserLabel: "Brave", name: "Work"),
                     .init(browser: "chrome", browserLabel: "Chrome", name: "Default"),
-                ])
+                ],
+            )
             state.inputDevices = ["MacBook Pro Microphone", "CalDigit Thunderbolt 3 Audio"]
             state.defaultInput = "MacBook Pro Microphone"
             state.keyboards = [.init(id: "1452:834:0", name: "Apple Internal Keyboard", builtIn: true, attached: true),
@@ -32,7 +33,7 @@ enum GallerySettings {
         return settings
     }
 
-    static func window(look: GalleryLook, _ stage: @escaping (SettingsController) -> Void) throws -> (NSView, [AnyObject]) {
+    static func window(look _: GalleryLook, _ stage: @escaping (SettingsController) -> Void) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: {
                 let settings = controller()
@@ -44,7 +45,8 @@ enum GallerySettings {
 
     static var shots: [GalleryShot] {
         func settings(_ state: String, looks: [GalleryLook] = GalleryLook.all,
-                      _ stage: @escaping (SettingsController) -> Void) -> GalleryShot {
+                      _ stage: @escaping (SettingsController) -> Void) -> GalleryShot
+        {
             GalleryShot(surface: "settings", state: state, looks: looks) { look in
                 try window(look: look, stage)
             }

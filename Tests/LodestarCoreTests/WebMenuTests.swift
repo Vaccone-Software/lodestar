@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WebMenuTests: XCTestCase {
     private let brave = { (name: String) in BrowserProfile(browser: .brave, display: name) }
@@ -7,7 +7,8 @@ final class WebMenuTests: XCTestCase {
     private func context(links: [Config.WebLink] = [],
                          routes: [String: String] = [:],
                          fallback: String? = nil,
-                         mostRecent: BrowserProfile? = nil) -> WebContext {
+                         mostRecent: BrowserProfile? = nil) -> WebContext
+    {
         WebContext(links: links, routes: routes,
                    profiles: ["google": brave("Google"), "work": brave("Work"),
                               "personal": brave("Personal")],
@@ -126,7 +127,7 @@ final class WebMenuTests: XCTestCase {
     func testATakenNameBlocksTheWrite() {
         var menu = WebMenu()
         let taken = context(links: [Config.WebLink(name: "youtube", url: "youtu.be",
-                                                  profileKey: nil)])
+                                                   profileKey: nil)])
         menu.toggle(on: domain, in: taken)
         _ = menu.handle(.character("a"), in: taken)
         let compose = menu.rendering(in: taken).compose
@@ -356,7 +357,9 @@ final class WebMenuTests: XCTestCase {
 
     func testARoutesProfileIsChosenInTwoSteps() {
         var profiles: [String: BrowserProfile] = [:]
-        for index in 1...11 { profiles["brave:p\(index)"] = brave(String(format: "P%02d", index)) }
+        for index in 1 ... 11 {
+            profiles["brave:p\(index)"] = brave(String(format: "P%02d", index))
+        }
         profiles["firefox:test"] = BrowserProfile(browser: .firefox, display: "Test")
         var context = WebContext(profiles: profiles)
         context.browserKeys = ["com.brave.Browser": "a", "org.mozilla.firefox": "d"]
@@ -369,12 +372,12 @@ final class WebMenuTests: XCTestCase {
                        "no browser without profiles in a rule's list")
         _ = menu.handle(.character("a"), in: context)
         _ = menu.handle(.character("b"), in: context)
-        guard case .compose(let draft) = menu.state else { return XCTFail("\(menu.state)") }
+        guard case let .compose(draft) = menu.state else { return XCTFail("\(menu.state)") }
         XCTAssertEqual(draft.profileKey, "brave:p11", "the eleventh Brave profile, on b")
         _ = menu.handle(.tab, in: context)
         _ = menu.handle(.character("d"), in: context)
         _ = menu.handle(.character("1"), in: context)
-        guard case .compose(let firefox) = menu.state else { return XCTFail() }
+        guard case let .compose(firefox) = menu.state else { return XCTFail() }
         XCTAssertEqual(firefox.profileKey, "firefox:test")
     }
 

@@ -1,6 +1,6 @@
+@testable import lodestar
 import LodestarCore
 import XCTest
-@testable import lodestar
 
 final class ChipAlphabetTests: XCTestCase {
     func testRowsComeInOneFixedOrder() {

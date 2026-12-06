@@ -8,7 +8,9 @@ public struct ClipColor: Equatable {
         self.blue = Self.unit(blue); self.alpha = Self.unit(alpha)
     }
 
-    private static func unit(_ value: Double) -> Double { min(1, max(0, value)) }
+    private static func unit(_ value: Double) -> Double {
+        min(1, max(0, value))
+    }
 
     public var hex: String {
         let byte = { (v: Double) in String(format: "%02X", Int((v * 255).rounded())) }
@@ -22,22 +24,30 @@ public struct ClipColor: Equatable {
     }
 
     public var luminance: Double {
-        func channel(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func channel(_ c: Double) -> Double {
+            c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
         return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
     }
 
     public static func parse(_ text: String) -> ClipColor? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if s.hasSuffix(";") { s.removeLast(); s = s.trimmingCharacters(in: .whitespaces) }
+        if s.hasSuffix(";") {
+            s.removeLast(); s = s.trimmingCharacters(in: .whitespaces)
+        }
         guard !s.isEmpty, s.count <= 64, !s.contains("\n") else { return nil }
         let lower = s.lowercased()
         let hasLetter = { (t: String) in t.contains(where: { "abcdef".contains($0) }) }
         if lower.hasPrefix("#") {
             let digits = String(lower.dropFirst())
-            if digits.count <= 4, !hasLetter(digits) { return nil }
+            if digits.count <= 4, !hasLetter(digits) {
+                return nil
+            }
             return hex(digits, allowShort: true)
         }
-        if lower.hasPrefix("0x"), lower.count == 8 { return hex(String(lower.dropFirst(2)), allowShort: false) }
+        if lower.hasPrefix("0x"), lower.count == 8 {
+            return hex(String(lower.dropFirst(2)), allowShort: false)
+        }
         if s.count == 6, hasLetter(lower), s.contains(where: \.isNumber) || s == s.uppercased() {
             return hex(lower, allowShort: false)
         }
@@ -69,7 +79,9 @@ public struct ClipColor: Equatable {
             body = String(inner[..<slash])
         }
         var parts = body.replacingOccurrences(of: ",", with: " ").split(whereSeparator: \.isWhitespace).map(String.init)
-        if alphaPart == nil, parts.count == 4 { alphaPart = parts.removeLast() }
+        if alphaPart == nil, parts.count == 4 {
+            alphaPart = parts.removeLast()
+        }
         guard parts.count == 3 else { return nil }
         let alpha = alphaPart.map { number($0.trimmingCharacters(in: .whitespaces), percentOf: 1) } ?? 1
         guard let alpha else { return nil }
@@ -85,7 +97,9 @@ public struct ClipColor: Equatable {
     }
 
     private static func number(_ text: String, percentOf scale: Double) -> Double? {
-        if text.hasSuffix("%") { return finite(String(text.dropLast())).map { $0 / 100 * scale } }
+        if text.hasSuffix("%") {
+            return finite(String(text.dropLast())).map { $0 / 100 * scale }
+        }
         return finite(text)
     }
 
@@ -111,8 +125,8 @@ public struct ClipColor: Equatable {
     }
 }
 
-extension Clipboard.Clip {
-    public var color: ClipColor? {
+public extension Clipboard.Clip {
+    var color: ClipColor? {
         kind == .text ? ClipColor.parse(preview) : nil
     }
 }

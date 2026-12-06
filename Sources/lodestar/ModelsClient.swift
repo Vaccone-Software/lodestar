@@ -13,10 +13,10 @@ enum ModelsError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .interrupted: return "the models service ended before it answered"
-        case .unreadable: return "the models service answered something unreadable"
-        case .timedOut(let what): return what
-        case .unavailable(let why): return "the models service is unavailable: \(why)"
+        case .interrupted: "the models service ended before it answered"
+        case .unreadable: "the models service answered something unreadable"
+        case let .timedOut(what): what
+        case let .unavailable(why): "the models service is unavailable: \(why)"
         }
     }
 }
@@ -40,7 +40,9 @@ final class ModelsClient: Sendable {
         self.peer = peer
     }
 
-    var run: Int? { peer.run?.number }
+    var run: Int? {
+        peer.run?.number
+    }
 
     var holds: Bool {
         guard let live = run else { return false }
@@ -50,7 +52,7 @@ final class ModelsClient: Sendable {
     func loadLanguageModel(_ spec: LanguageModelSpec) async throws -> ServiceLanguageModel {
         await releases.settled()
         let handle = try await call(ModelsAPI.loadLanguageModel, spec)
-        let run = self.run
+        let run = run
         resident.withLock { resident in
             guard let run else { return }
             resident.handles = resident.handles.filter { $0.value == run }
@@ -61,12 +63,14 @@ final class ModelsClient: Sendable {
 
     func respond(_ handle: String, to sentence: String, instructions: String) async throws -> String {
         try await call(ModelsAPI.respond, ModelsGenerate(
-            handle: handle, text: sentence, prompt: IntentPass.Prompt(instructions: instructions, examples: [])))
+            handle: handle, text: sentence, prompt: IntentPass.Prompt(instructions: instructions, examples: []),
+        ))
     }
 
     func score(_ handle: String, _ answers: [String], to text: String, instructions: String) async throws -> [Double] {
         try await call(ModelsAPI.score, ModelsScore(
-            handle: handle, text: text, answers: answers, prompt: IntentPass.Prompt(instructions: instructions, examples: [])))
+            handle: handle, text: text, answers: answers, prompt: IntentPass.Prompt(instructions: instructions, examples: []),
+        ))
     }
 
     func rewrite(_ handle: String, _ text: String, prompt: IntentPass.Prompt) async throws -> String {
@@ -80,7 +84,7 @@ final class ModelsClient: Sendable {
     func release(_ handle: String, run: Int?) {
         let held = resident.withLock { $0.handles.removeValue(forKey: handle) != nil }
         guard held, let run, run == self.run else { return }
-        let peer = self.peer
+        let peer = peer
         releases.run {
             await Log.attempt("models: could not tell the service to release a language model") {
                 try await peer.call(ModelsAPI.releaseLanguageModel, handle, ifRunning: true)
@@ -88,12 +92,14 @@ final class ModelsClient: Sendable {
         }
     }
 
-    func released() async { await releases.settled() }
+    func released() async {
+        await releases.settled()
+    }
 
     func loadEar(_ spec: EarSpec) async throws -> Int? {
         await earUnloads.settled()
         _ = try await call(ModelsAPI.loadEar, spec)
-        let run = self.run
+        let run = run
         resident.withLock { resident in resident.ear = run }
         return run
     }
@@ -108,7 +114,7 @@ final class ModelsClient: Sendable {
             return resident.ear
         }
         guard let run, run == self.run else { return }
-        let peer = self.peer
+        let peer = peer
         earUnloads.run {
             await Log.attempt("models: could not tell the service to unload the ear") {
                 try await peer.call(ModelsAPI.unloadEar, XPCEmpty(), ifRunning: true)
@@ -120,7 +126,7 @@ final class ModelsClient: Sendable {
         guard holds else { return nil }
         let answer = Mailbox<ModelsStats?>()
         Task {
-            answer.put(try? await withTimeout(.seconds(timeout)) { try await self.stats(ifRunning: true) })
+            await answer.put(try? withTimeout(.seconds(timeout)) { try await self.stats(ifRunning: true) })
         }
         return answer.take(within: timeout + 1) ?? nil
     }
@@ -134,7 +140,7 @@ final class ModelsClient: Sendable {
     }
 
     private func call<Request, Reply, Failure>(
-        _ method: XPCMethod<Request, Reply, Failure>, _ request: Request, ifRunning: Bool = false
+        _ method: XPCMethod<Request, Reply, Failure>, _ request: Request, ifRunning: Bool = false,
     ) async throws -> Reply {
         do throws(OperationError<XPCCallError<Failure>>) {
             return try await peer.call(method, request, ifRunning: ifRunning)
@@ -143,17 +149,17 @@ final class ModelsClient: Sendable {
         }
     }
 
-    static func mapped<Failure: Error & Sendable>(_ error: OperationError<XPCCallError<Failure>>) -> any Error {
+    static func mapped(_ error: OperationError<XPCCallError<some Error & Sendable>>) -> any Error {
         switch error.stop {
         case .cancelled:
             return CancellationError()
-        case .rejected(let rejection):
+        case let .rejected(rejection):
             return rejection.reason == .deadlineExceeded
                 ? ModelsError.timedOut("the models service did not answer in time")
                 : ModelsError.unavailable("\(rejection)")
-        case .failed(let call):
+        case let .failed(call):
             switch call {
-            case .failed(let failure):
+            case let .failed(failure):
                 if let failure = failure as? ModelsFailure {
                     return failure == .cancelled ? CancellationError() : failure
                 }
@@ -164,9 +170,9 @@ final class ModelsClient: Sendable {
                 return CancellationError()
             case .notRunning:
                 return ModelsError.unavailable("it is not running")
-            case .buildMismatch(let expected, let found):
+            case let .buildMismatch(expected, found):
                 return ModelsError.unavailable("it is build \(found) and this app is build \(expected): restart Lodestar")
-            case .unavailable(let why):
+            case let .unavailable(why):
                 return ModelsError.unavailable("\(why)")
             case .refused, .protocolViolation:
                 return ModelsError.unreadable
@@ -181,6 +187,7 @@ final class ModelsClient: Sendable {
             self.value.withLock { $0 = value }
             ready.signal()
         }
+
         func take(within timeout: TimeInterval) -> Value? {
             guard ready.wait(timeout: .now() + timeout) == .success else { return nil }
             return value.withLock { $0 }
@@ -202,7 +209,9 @@ final class ServiceLanguageModel: EditorBackend, Sendable {
         self.label = label
     }
 
-    var isLost: Bool { refused.withLock { $0 } || run == nil || client.run != run }
+    var isLost: Bool {
+        refused.withLock { $0 } || run == nil || client.run != run
+    }
 
     func respond(to sentence: String, instructions: String) async throws -> String {
         try await asked { try await self.client.respond(self.handle, to: sentence, instructions: instructions) }
@@ -212,7 +221,9 @@ final class ServiceLanguageModel: EditorBackend, Sendable {
         try await asked { try await self.client.rewrite(self.handle, text, prompt: prompt) }
     }
 
-    var scores: Bool { true }
+    var scores: Bool {
+        true
+    }
 
     func likelihoods(of answers: [String], to text: String, instructions: String) async throws -> [Double] {
         try await asked { try await self.client.score(self.handle, answers, to: text, instructions: instructions) }
@@ -245,10 +256,12 @@ final class ServiceEar: SettlingEar, Sendable {
         var wanted = false
         var loadedRun: Int?
     }
+
     private let loading = Mutex(Loading())
 
     init(name: String, folder: URL, client: ModelsClient = .shared, gate: MLXGate = .shared,
-         loadDeadline: TimeInterval = 120, phraseDeadline: TimeInterval = 30) {
+         loadDeadline: TimeInterval = 120, phraseDeadline: TimeInterval = 30)
+    {
         self.name = name
         self.folder = folder
         self.client = client
@@ -266,7 +279,11 @@ final class ServiceEar: SettlingEar, Sendable {
         loading.withLock { $0.wanted = true }
         let spec = EarSpec(name: name, directory: folder.path)
         let run = try await laned(loadDeadline, "the ear did not load") { try await self.client.loadEar(spec) }
-        loading.withLock { if $0.wanted { $0.loadedRun = run } }
+        loading.withLock {
+            if $0.wanted {
+                $0.loadedRun = run
+            }
+        }
     }
 
     func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
@@ -294,7 +311,8 @@ final class ServiceEar: SettlingEar, Sendable {
     }
 
     private func laned<T: Sendable>(_ deadline: TimeInterval, _ what: String,
-                                    _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+                                    _ work: @escaping @Sendable () async throws -> T) async throws -> T
+    {
         guard let permit = await gate.acquire() else { throw CancellationError() }
         defer { gate.release(permit) }
         do {

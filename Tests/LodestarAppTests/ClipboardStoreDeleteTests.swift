@@ -1,12 +1,17 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreDeleteTests: XCTestCase {
     private var directory: URL!
     private var store: ClipboardStore!
-    private var items: URL { SealedFixture.v2(directory).appendingPathComponent("items") }
-    private var thumbs: URL { SealedFixture.v2(directory).appendingPathComponent("thumbs") }
+    private var items: URL {
+        SealedFixture.v2(directory).appendingPathComponent("items")
+    }
+
+    private var thumbs: URL {
+        SealedFixture.v2(directory).appendingPathComponent("thumbs")
+    }
 
     override func setUp() {
         directory = FileManager.default.temporaryDirectory
@@ -34,12 +39,12 @@ final class ClipboardStoreDeleteTests: XCTestCase {
         try? store.files.writeThumb(storage: store.storageName(of: id)!, key: store.sealedKey(for: id)!, png: Data("png".utf8))
     }
 
-    func testDeletingAClipRemovesItsBlobAndThumbnailAndNothingThatIsAnothers() {
+    func testDeletingAClipRemovesItsBlobAndThumbnailAndNothingThatIsAnothers() throws {
         seed("c1")
         seed("c10")
         seed("c1-b")
         XCTAssertEqual(names(items).count, 3, "one sealed file per clip, whatever it holds")
-        let mine = store.storageName(of: "c1")!
+        let mine = try XCTUnwrap(store.storageName(of: "c1"))
         let others = ["c10", "c1-b"].map { store.storageName(of: $0)! }
         store.delete("c1")
         store.flushIO()
@@ -55,9 +60,11 @@ final class ClipboardStoreDeleteTests: XCTestCase {
         XCTAssertFalse((names(items) + names(thumbs)).joined().contains("zebra"))
     }
 
-    func testATrimRemovesEveryDoomedClipsFilesInOneChangeToTheIndex() {
-        let ids = (0..<12).map { "t\($0)" }
-        for id in ids { seed(id) }
+    func testATrimRemovesEveryDoomedClipsFilesInOneChangeToTheIndex() throws {
+        let ids = (0 ..< 12).map { "t\($0)" }
+        for id in ids {
+            seed(id)
+        }
         let before = store.generation
         store.trim(maxBytes: Int.max, maxItems: 3)
         store.flushIO()
@@ -65,7 +72,9 @@ final class ClipboardStoreDeleteTests: XCTestCase {
         XCTAssertEqual(store.generation, before + 1, "twelve clips gone, one change to the index")
         XCTAssertEqual(names(items).count, 3)
         XCTAssertEqual(names(thumbs).count, 3)
-        for id in store.clips.map(\.id) { XCTAssertTrue(names(items).contains(store.storageName(of: id)!), id) }
+        for id in store.clips.map(\.id) {
+            XCTAssertTrue(try names(items).contains(XCTUnwrap(store.storageName(of: id))), id)
+        }
     }
 
     func testADeletedCardsThumbnailIsForgottenToo() {

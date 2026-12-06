@@ -87,7 +87,9 @@ final class ShipScriptTests: XCTestCase {
         var state: String
         var assets: [String]
         var calls: [String]
-        func count(_ prefix: String) -> Int { calls.filter { $0.hasPrefix(prefix) }.count }
+        func count(_ prefix: String) -> Int {
+            calls.filter { $0.hasPrefix(prefix) }.count
+        }
     }
 
     private var scratch: URL!
@@ -105,10 +107,13 @@ final class ShipScriptTests: XCTestCase {
     private func run(_ arguments: [String], state: String = "none", failing: [String: Int] = [:],
                      flags: [String] = [], verify: String = "success", polls: Int = 0,
                      verifySeconds: Int = 3, ci: String? = nil, ciPolls: Int = 0,
-                     environment: [String: String] = [:]) throws -> Outcome {
+                     environment: [String: String] = [:]) throws -> Outcome
+    {
         let bin = scratch.appendingPathComponent("bin")
         let gh = scratch.appendingPathComponent("state")
-        for dir in [bin, gh] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        for dir in [bin, gh] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
         let script = bin.appendingPathComponent("gh")
         try Self.fakeGH.appending("\n").write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
@@ -118,7 +123,9 @@ final class ShipScriptTests: XCTestCase {
         for (name, count) in failing {
             try String(count).write(to: gh.appendingPathComponent("fail_\(name)"), atomically: true, encoding: .utf8)
         }
-        for flag in flags { try "1".write(to: gh.appendingPathComponent(flag), atomically: true, encoding: .utf8) }
+        for flag in flags {
+            try "1".write(to: gh.appendingPathComponent(flag), atomically: true, encoding: .utf8)
+        }
         if let ci {
             try "888".write(to: gh.appendingPathComponent("ci_run"), atomically: true, encoding: .utf8)
             try ci.write(to: gh.appendingPathComponent("ci_result"), atomically: true, encoding: .utf8)
@@ -129,8 +136,8 @@ final class ShipScriptTests: XCTestCase {
         let zip = scratch.appendingPathComponent("lodestar-9.9.9.zip")
         let dmg = scratch.appendingPathComponent("lodestar-9.9.9.dmg")
         try "Notes.\n".write(to: notes, atomically: true, encoding: .utf8)
-        try Data(repeating: 1, count: 1_234).write(to: zip)
-        try Data(repeating: 2, count: 5_678).write(to: dmg)
+        try Data(repeating: 1, count: 1234).write(to: zip)
+        try Data(repeating: 2, count: 5678).write(to: dmg)
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -152,12 +159,15 @@ final class ShipScriptTests: XCTestCase {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
-        func read(_ name: String) -> String { (try? String(contentsOf: gh.appendingPathComponent(name), encoding: .utf8)) ?? "" }
+        func read(_ name: String) -> String {
+            (try? String(contentsOf: gh.appendingPathComponent(name), encoding: .utf8)) ?? ""
+        }
         return Outcome(
             status: process.terminationStatus, output: String(decoding: data, as: UTF8.self),
             state: read("state").trimmingCharacters(in: .whitespacesAndNewlines),
             assets: read("assets").split(separator: "\n").map(String.init),
-            calls: read("calls.log").split(separator: "\n").map(String.init))
+            calls: read("calls.log").split(separator: "\n").map(String.init),
+        )
     }
 
     private let publish = ["publish", "9.9.9", "NOTES", "ZIP", "DMG"]
@@ -191,7 +201,7 @@ final class ShipScriptTests: XCTestCase {
     }
 
     func testAShipStopsWhenCINeverFinishes() throws {
-        let result = try run(["ci", "9.9.9", "abc1234"], ci: "success", ciPolls: 1_000,
+        let result = try run(["ci", "9.9.9", "abc1234"], ci: "success", ciPolls: 1000,
                              environment: ["RELEASE_CI_SECONDS": "1"])
         XCTAssertEqual(result.status, 1)
         XCTAssertTrue(result.output.contains("did not finish"), result.output)

@@ -67,7 +67,8 @@ final class QwenTextAttention: Module {
         queries = rope(queries, offset: cache.offset)
         keys = rope(keys, offset: cache.offset)
         let out = attentionWithCacheUpdate(
-            queries: queries, keys: keys, values: values, cache: cache, scale: scale, mask: mask)
+            queries: queries, keys: keys, values: values, cache: cache, scale: scale, mask: mask,
+        )
         return o(out.transposed(0, 2, 1, 3).reshaped(b, n, -1))
     }
 }
@@ -83,7 +84,9 @@ final class QwenTextMLP: Module {
         _down.wrappedValue = Linear(c.intermediate, c.hidden, bias: false)
     }
 
-    func callAsFunction(_ x: MLXArray) -> MLXArray { down(silu(gate(x)) * up(x)) }
+    func callAsFunction(_ x: MLXArray) -> MLXArray {
+        down(silu(gate(x)) * up(x))
+    }
 }
 
 final class QwenTextLayer: Module {
@@ -118,12 +121,16 @@ final class QwenTextModel: Module {
         _norm.wrappedValue = RMSNorm(dimensions: c.hidden, eps: c.rmsEps)
     }
 
-    func makeCache() -> [KVCache] { (0 ..< config.layers).map { _ in KVCacheSimple() } }
+    func makeCache() -> [KVCache] {
+        (0 ..< config.layers).map { _ in KVCacheSimple() }
+    }
 
     func lastLogits(_ embeddings: MLXArray, cache: [KVCache]) -> MLXArray {
         var h = embeddings
         let mask = createAttentionMask(h: h, cache: cache.first)
-        for (layer, c) in zip(layers, cache) { h = layer(h, mask: mask, cache: c) }
+        for (layer, c) in zip(layers, cache) {
+            h = layer(h, mask: mask, cache: c)
+        }
         let last = norm(h[0, h.dim(1) - 1])
         return embedTokens.asLinear(last)
     }
@@ -147,9 +154,9 @@ final class QwenASRModel: Module {
         guard let audioJSON = thinker["audio_config"] as? [String: Any],
               let textJSON = thinker["text_config"] as? [String: Any]
         else { throw QwenEarError.badConfig("thinker_config") }
-        let model = QwenASRModel(audio: try QwenAudioConfig(audioJSON), text: try QwenTextConfig(textJSON))
+        let model = try QwenASRModel(audio: QwenAudioConfig(audioJSON), text: QwenTextConfig(textJSON))
 
-        let files = (try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        let files = try (FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
             .filter { $0.pathExtension == "safetensors" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !files.isEmpty else { throw QwenEarError.missing("model.safetensors") }
@@ -157,7 +164,9 @@ final class QwenASRModel: Module {
         for file in files {
             for (key, value) in try loadArrays(url: file) {
                 let name = key.hasPrefix("thinker.") ? String(key.dropFirst("thinker.".count)) : key
-                if name == "lm_head.weight" { continue }
+                if name == "lm_head.weight" {
+                    continue
+                }
                 weights[name] = value
             }
         }

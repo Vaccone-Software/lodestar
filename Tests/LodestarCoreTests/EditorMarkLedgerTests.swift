@@ -1,9 +1,11 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class EditorMarkLedgerTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+    private func at(_ seconds: TimeInterval) -> Date {
+        start.addingTimeInterval(seconds)
+    }
 
     private func typo(at location: Int, kind: EditorIssue.Kind = .spelling) -> EditorIssue {
         EditorIssue(range: NSRange(location: location, length: 7), original: "recieve", replacement: "receive", kind: kind)
@@ -69,7 +71,7 @@ final class EditorMarkLedgerTests: XCTestCase {
         XCTAssertTrue(ending.shown)
     }
 
-    func testAWordNoLongerMarkedIsFixedByHandButGrammarNeedsTheFix() throws {
+    func testAWordNoLongerMarkedIsFixedByHandButGrammarNeedsTheFix() {
         var (spelling, _) = ledgerWithMark()
         let other = "We need to relieve them."
         spelling.edit(from: "We need to recieve them.", to: other, at: at(2))
@@ -194,14 +196,14 @@ final class EditorMarkLedgerTests: XCTestCase {
         XCTAssertTrue(replaced.shown)
     }
 
-    func testAMarkAnsweredWhileTheMarksAreHiddenDidNotStandThroughTheHiding() throws {
+    func testAMarkAnsweredWhileTheMarksAreHiddenDidNotStandThroughTheHiding() {
         var (ledger, issue) = ledgerWithMark()
         ledger.hide(at: at(0.4))
         let ending = ledger.answer(issue, .fixed(via: "keys"), at: at(5))
         XCTAssertEqual(ending.stood, 0.4, accuracy: 0.001)
     }
 
-    func testTheFixAllBatchDoesNotEndTheMarksBetweenItsEdits() throws {
+    func testTheFixAllBatchDoesNotEndTheMarksBetweenItsEdits() {
         let text = "Teh cat sat on recieve mat adn went."
         let ns = text as NSString
         let first = EditorIssue(range: ns.range(of: "Teh"), original: "Teh", replacement: "The", kind: .spelling)
@@ -223,7 +225,8 @@ final class EditorMarkLedgerTests: XCTestCase {
 final class EditorRecordTests: XCTestCase {
     private func event(_ action: String, kind: String? = "spelling", app: String = "slack",
                        via: String? = nil, seconds: Double? = nil, source: String? = nil, sort: String? = nil,
-                       at t: TimeInterval) -> ObservationEvent {
+                       at t: TimeInterval) -> ObservationEvent
+    {
         var event = ObservationEvent(t: Date(timeIntervalSinceReferenceDate: 800_000_000 + t), kind: .editor)
         event.change = sort
         event.action = action
@@ -266,7 +269,9 @@ final class EditorRecordTests: XCTestCase {
 
     func testTheOldEraIsKeptApartAndTheNewOneCountsOutcomes() throws {
         var events: [ObservationEvent] = []
-        for t in 0..<10 { events.append(event("shown", at: Double(t))) }
+        for t in 0 ..< 10 {
+            events.append(event("shown", at: Double(t)))
+        }
         events.append(event("applied", via: "keys", at: 11))
         events.append(event("dismissed", kind: "name", at: 12))
         events.append(event("stood", at: 100)); events.append(event("applied", via: "keys", seconds: 5, at: 100))
@@ -297,7 +302,9 @@ final class EditorRecordTests: XCTestCase {
 
     func testTheReportKeepsTheErasApartAndLabelsThem() {
         var events: [ObservationEvent] = []
-        for t in 0..<8 { events.append(event("shown", at: Double(t))) }
+        for t in 0 ..< 8 {
+            events.append(event("shown", at: Double(t)))
+        }
         events.append(event("applied", via: "keys", at: 9))
         events.append(event("stood", at: 100)); events.append(event("applied", via: "keys", seconds: 5, at: 100))
         events.append(event("stood", at: 101)); events.append(event("byhand", seconds: 2, at: 101))
@@ -333,15 +340,23 @@ final class EditorRecordTests: XCTestCase {
             events.append(event(outcome, kind: kind, app: app, seconds: seconds, at: t))
         }
         var t = 100.0
-        for outcome in ["applied", "applied", "byhand", "away", "away", "left"] { mark(outcome, kind: "spelling", app: "telegram", t: t); t += 1 }
-        for outcome in ["replaced", "away"] { mark(outcome, kind: "grammar", app: "telegram", t: t); t += 1 }
-        for outcome in ["applied", "away"] { mark(outcome, kind: "grammar", app: "slack", t: t); t += 1 }
+        for outcome in ["applied", "applied", "byhand", "away", "away", "left"] {
+            mark(outcome, kind: "spelling", app: "telegram", t: t); t += 1
+        }
+        for outcome in ["replaced", "away"] {
+            mark(outcome, kind: "grammar", app: "telegram", t: t); t += 1
+        }
+        for outcome in ["applied", "away"] {
+            mark(outcome, kind: "grammar", app: "slack", t: t); t += 1
+        }
         return events
     }
 
     func testTheReportSaysHowMarksWereLeftAndNeverMixesTheKindsSilently() throws {
         let lines = EditorRecord(events: small).report()
-        func line(_ prefix: String) throws -> String { try XCTUnwrap(lines.first { $0.hasPrefix(prefix) }, "\(lines)") }
+        func line(_ prefix: String) throws -> String {
+            try XCTUnwrap(lines.first { $0.hasPrefix(prefix) }, "\(lines)")
+        }
         XCTAssertTrue(try line("  edited into something else").contains("left standing 60%"), "\(lines)")
         XCTAssertEqual(try line("  left standing:"), "  left standing: text replaced 10% · went elsewhere 40% · not recorded 10%")
         XCTAssertEqual(try line("  grammar"), "  grammar   4 shown    25% useful  fixed 25% · by hand 0% · edited 0% · left 75% · kept 0%")
@@ -378,10 +393,13 @@ final class EditorRecordTests: XCTestCase {
             ended.seconds = seconds
             return [shown, ended]
         }
-        let older = now.addingTimeInterval(-70 * 86_400), newer = now.addingTimeInterval(-3600)
+        let older = now.addingTimeInterval(-70 * 86400), newer = now.addingTimeInterval(-3600)
         for e in stamped("left", at: older, seconds: 9) + stamped("left", kind: "grammar", at: older, seconds: 4)
             + stamped("replaced", at: newer, seconds: 3) + stamped("away", kind: "grammar", at: newer, seconds: 6)
-            + stamped("away", at: newer, seconds: 2) { log.append(e) }
+            + stamped("away", at: newer, seconds: 2)
+        {
+            log.append(e)
+        }
         log.flush()
         log.compact(now: now)
         let live = SealedFixture.text(of: log.file)

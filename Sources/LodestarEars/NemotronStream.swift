@@ -3,8 +3,8 @@ import CoreML
 import Foundation
 import LodestarCore
 
-// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
-// GPU, not the Neural Engine: there the int8 encoder compiles for minutes, holds 2.4 GB and drops punctuation.
+/// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+/// GPU, not the Neural Engine: there the int8 encoder compiles for minutes, holds 2.4 GB and drops punctuation.
 public actor NemotronStream {
     public enum Failure: Error, CustomStringConvertible {
         case missing(String)
@@ -12,23 +12,23 @@ public actor NemotronStream {
         case badMetadata
         case notLoaded
         case badOutput(String)
-        // Core ML can fail to instantiate the encoder silently and answer only zeros.
+        /// Core ML can fail to instantiate the encoder silently and answer only zeros.
         case deadEncoder
 
         public var description: String {
             switch self {
-            case .missing(let file): return "nemotron: no \(file)"
-            case .badVocabulary: return "nemotron: the vocabulary is not a token list"
-            case .badMetadata: return "nemotron: metadata.json is not an object"
-            case .notLoaded: return "nemotron: not loaded"
-            case .badOutput(let what): return "nemotron: \(what)"
-            case .deadEncoder: return "nemotron: the encoder answers only zeros"
+            case let .missing(file): "nemotron: no \(file)"
+            case .badVocabulary: "nemotron: the vocabulary is not a token list"
+            case .badMetadata: "nemotron: metadata.json is not an object"
+            case .notLoaded: "nemotron: not loaded"
+            case let .badOutput(what): "nemotron: \(what)"
+            case .deadEncoder: "nemotron: the encoder answers only zeros"
             }
         }
     }
 
     public struct Config: Equatable, Sendable {
-        public var sampleRate = 16_000
+        public var sampleRate = 16000
         public var melFeatures = 128
         public var chunkMelFrames = 112
         public var chunkMs = 1120
@@ -42,7 +42,9 @@ public actor NemotronStream {
         public var cacheChannelShape = [1, 24, 70, 1024]
         public var cacheTimeShape = [1, 24, 1024, 8]
 
-        public var chunkSamples: Int { chunkMelFrames * 160 }
+        public var chunkSamples: Int {
+            chunkMelFrames * 160
+        }
 
         public init() {}
 
@@ -50,7 +52,9 @@ public actor NemotronStream {
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw Failure.badMetadata
             }
-            func int(_ key: String, _ fallback: Int) -> Int { json[key] as? Int ?? fallback }
+            func int(_ key: String, _ fallback: Int) -> Int {
+                json[key] as? Int ?? fallback
+            }
             sampleRate = int("sample_rate", sampleRate)
             melFeatures = int("mel_features", melFeatures)
             chunkMelFrames = int("chunk_mel_frames", chunkMelFrames)
@@ -100,16 +104,26 @@ public actor NemotronStream {
         let size: Int
         private(set) var pending: [Float] = []
 
-        init(size: Int) { self.size = size }
+        init(size: Int) {
+            self.size = size
+        }
 
-        mutating func append(_ samples: [Float]) { pending.append(contentsOf: samples) }
+        mutating func append(_ samples: [Float]) {
+            pending.append(contentsOf: samples)
+        }
 
-        var next: [Float]? { pending.count >= size ? Array(pending.prefix(size)) : nil }
+        var next: [Float]? {
+            pending.count >= size ? Array(pending.prefix(size)) : nil
+        }
 
-        mutating func drop() { pending.removeFirst(min(size, pending.count)) }
+        mutating func drop() {
+            pending.removeFirst(min(size, pending.count))
+        }
 
         var tail: [Float]? {
-            if pending.isEmpty { return nil }
+            if pending.isEmpty {
+                return nil
+            }
             let left = Array(pending.prefix(size))
             return left + [Float](repeating: 0, count: size - left.count)
         }
@@ -125,18 +139,23 @@ public actor NemotronStream {
         self.folder = folder
     }
 
-    public var isLoaded: Bool { models != nil }
+    public var isLoaded: Bool {
+        models != nil
+    }
 
-    public var config: Config? { models?.config }
+    public var config: Config? {
+        models?.config
+    }
 
     public func load() async throws {
-        if models != nil { return }
+        if models != nil {
+            return
+        }
         let metadataURL = folder.appendingPathComponent(File.metadata)
-        let config: Config
-        if FileManager.default.fileExists(atPath: metadataURL.path) {
-            config = try Config(json: Data(contentsOf: metadataURL))
+        let config: Config = if FileManager.default.fileExists(atPath: metadataURL.path) {
+            try Config(json: Data(contentsOf: metadataURL))
         } else {
-            config = Config()
+            Config()
         }
         let tokenizerURL = folder.appendingPathComponent(File.tokenizer)
         guard FileManager.default.fileExists(atPath: tokenizerURL.path) else { throw Failure.missing(tokenizerURL.path) }
@@ -149,8 +168,8 @@ public actor NemotronStream {
             configuration.computeUnits = .cpuAndGPU
             return try await MLModel.load(contentsOf: url, configuration: configuration)
         }
-        let loaded = Models(encoder: try await model(File.encoder), decoderJoint: try await model(File.decoderJoint),
-                            vocabulary: vocabulary, config: config)
+        let loaded = try await Models(encoder: model(File.encoder), decoderJoint: model(File.decoderJoint),
+                                      vocabulary: vocabulary, config: config)
         models = loaded
         mel = NemotronMel(mels: config.melFeatures)
         session = try Self.freshSession(config)
@@ -163,14 +182,16 @@ public actor NemotronStream {
         let input = try MLMultiArray(shape: [1, NSNumber(value: config.melFeatures), NSNumber(value: config.totalMelFrames)],
                                      dataType: .float32)
         input.withUnsafeMutableBufferPointer(ofType: Float.self) { pointer, _ in
-            for i in 0..<pointer.count { pointer[i] = Float(i % 17) * 0.01 + 0.1 }
+            for i in 0 ..< pointer.count {
+                pointer[i] = Float(i % 17) * 0.01 + 0.1
+            }
         }
         let output = try encode(input, session: fresh, models: models)
         guard let encoded = output.featureValue(for: "encoded")?.multiArrayValue else {
             throw Failure.badOutput("the encoder gave no `encoded`")
         }
         let values = encoded.dataPointer.bindMemory(to: Float.self, capacity: encoded.count)
-        let alive = (0..<encoded.count).contains { values[$0] != 0 }
+        let alive = (0 ..< encoded.count).contains { values[$0] != 0 }
         guard alive else { throw Failure.deadEncoder }
         let step = try Self.encoderStep(encoded, at: 0)
         _ = try decode(token: fresh.lastToken, h: fresh.h, c: fresh.c, step: step, models: models)
@@ -204,7 +225,9 @@ public actor NemotronStream {
         guard let models, var session else { throw Failure.notLoaded }
         try Task.checkCancellation()
         var tokens: [Token] = []
-        if let tail = session.audio.tail { tokens = try hear(tail, session: &session, models: models) }
+        if let tail = session.audio.tail {
+            tokens = try hear(tail, session: &session, models: models)
+        }
         self.session = try Self.freshSession(models.config)
         return tokens
     }
@@ -219,18 +242,26 @@ public actor NemotronStream {
             throw Failure.badOutput("the encoder gave no `encoded`")
         }
         var next = session
-        if let channel = output.featureValue(for: "cache_channel_out")?.multiArrayValue { next.cacheChannel = channel }
-        if let time = output.featureValue(for: "cache_time_out")?.multiArrayValue { next.cacheTime = time }
-        if let length = output.featureValue(for: "cache_len_out")?.multiArrayValue { next.cacheLen = length }
+        if let channel = output.featureValue(for: "cache_channel_out")?.multiArrayValue {
+            next.cacheChannel = channel
+        }
+        if let time = output.featureValue(for: "cache_time_out")?.multiArrayValue {
+            next.cacheTime = time
+        }
+        if let length = output.featureValue(for: "cache_len_out")?.multiArrayValue {
+            next.cacheLen = length
+        }
         next.melCache = Self.melCache(chunkMel, config: config)
 
         var tokens: [Token] = []
         let frames = encoded.shape[2].intValue
-        for t in 0..<frames {
+        for t in 0 ..< frames {
             let step = try Self.encoderStep(encoded, at: t)
-            for _ in 0..<Self.maxSymbolsPerFrame {
+            for _ in 0 ..< Self.maxSymbolsPerFrame {
                 let (token, h, c) = try decode(token: next.lastToken, h: next.h, c: next.c, step: step, models: models)
-                if token == config.blankIdx { break }
+                if token == config.blankIdx {
+                    break
+                }
                 let start = Double(next.frameBase + t) * Self.secondsPerFrame
                 tokens.append(Token(models.vocabulary[token] ?? "", start: start, end: start + Self.secondsPerFrame))
                 next.lastToken = Int32(token)
@@ -257,7 +288,8 @@ public actor NemotronStream {
     }
 
     private func decode(token: Int32, h: MLMultiArray, c: MLMultiArray, step: MLMultiArray,
-                        models: Models) throws -> (Int, MLMultiArray, MLMultiArray) {
+                        models: Models) throws -> (Int, MLMultiArray, MLMultiArray)
+    {
         let tokenInput = try MLMultiArray(shape: [1, 1], dataType: .int32)
         tokenInput[0] = NSNumber(value: token)
         let tokenLength = try MLMultiArray(shape: [1], dataType: .int32)
@@ -285,36 +317,48 @@ public actor NemotronStream {
         let length = try zeros([1], .int32)
         // 1, not 0: a zero-length slice fails the encoder's Core ML shape inference.
         length[0] = 1
-        return Session(cacheChannel: try zeros(config.cacheChannelShape), cacheTime: try zeros(config.cacheTimeShape),
-                       cacheLen: length, melCache: nil,
-                       h: try zeros([config.decoderLayers, 1, config.decoderHidden]),
-                       c: try zeros([config.decoderLayers, 1, config.decoderHidden]),
-                       lastToken: Int32(config.blankIdx), audio: Chunker(size: config.chunkSamples))
+        return try Session(cacheChannel: zeros(config.cacheChannelShape), cacheTime: zeros(config.cacheTimeShape),
+                           cacheLen: length, melCache: nil,
+                           h: zeros([config.decoderLayers, 1, config.decoderHidden]),
+                           c: zeros([config.decoderLayers, 1, config.decoderHidden]),
+                           lastToken: Int32(config.blankIdx), audio: Chunker(size: config.chunkSamples))
     }
 
     static func encoderInput(_ chunk: (values: [Float], frames: Int), cache: [Float]?,
-                             config: Config) throws -> MLMultiArray {
+                             config: Config) throws -> MLMultiArray
+    {
         let total = config.totalMelFrames, mels = config.melFeatures
         let result = try MLMultiArray(shape: [1, NSNumber(value: mels), NSNumber(value: total)], dataType: .float32)
         let values = encoderInputValues(chunk, cache: cache, config: config)
         result.withUnsafeMutableBufferPointer(ofType: Float.self) { pointer, strides in
             let s1 = strides[1], s2 = strides[2]
-            for m in 0..<mels { for t in 0..<total { pointer[m * s1 + t * s2] = values[m * total + t] } }
+            for m in 0 ..< mels {
+                for t in 0 ..< total {
+                    pointer[m * s1 + t * s2] = values[m * total + t]
+                }
+            }
         }
         return result
     }
 
     static func encoderInputValues(_ chunk: (values: [Float], frames: Int), cache: [Float]?,
-                                   config: Config) -> [Float] {
+                                   config: Config) -> [Float]
+    {
         let total = config.totalMelFrames, mels = config.melFeatures
         var values = [Float](repeating: 0, count: mels * total)
         if let cache {
             let cached = cache.count / mels
-            for m in 0..<mels { for t in 0..<cached { values[m * total + t] = cache[m * cached + t] } }
+            for m in 0 ..< mels {
+                for t in 0 ..< cached {
+                    values[m * total + t] = cache[m * cached + t]
+                }
+            }
         }
         let copied = min(chunk.frames, total - config.preEncodeCache)
-        for m in 0..<mels {
-            for t in 0..<copied { values[m * total + config.preEncodeCache + t] = chunk.values[m * chunk.frames + t] }
+        for m in 0 ..< mels {
+            for t in 0 ..< copied {
+                values[m * total + config.preEncodeCache + t] = chunk.values[m * chunk.frames + t]
+            }
         }
         return values
     }
@@ -324,7 +368,11 @@ public actor NemotronStream {
         let kept = min(config.preEncodeCache, chunk.frames)
         let first = chunk.frames - kept
         var cache = [Float](repeating: 0, count: mels * kept)
-        for m in 0..<mels { for t in 0..<kept { cache[m * kept + t] = chunk.values[m * chunk.frames + first + t] } }
+        for m in 0 ..< mels {
+            for t in 0 ..< kept {
+                cache[m * kept + t] = chunk.values[m * chunk.frames + first + t]
+            }
+        }
         return cache
     }
 
@@ -335,7 +383,9 @@ public actor NemotronStream {
         // Read through the strides: a GPU output may be laid out padded.
         let source = encoded.dataPointer.bindMemory(to: Float.self, capacity: encoded.count)
         step.withUnsafeMutableBufferPointer(ofType: Float.self) { destination, _ in
-            for d in 0..<dim { destination[d] = source[d * s1 + t * s2] }
+            for d in 0 ..< dim {
+                destination[d] = source[d * s1 + t * s2]
+            }
         }
         return step
     }

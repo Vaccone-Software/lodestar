@@ -1,7 +1,7 @@
 import AppKit
 import LodestarCore
-import StoicProcess
 import Stoic
+import StoicProcess
 import StoicStore
 import StoicTime
 import Synchronization
@@ -13,9 +13,9 @@ final class UpdateController {
     private static let refusedFile = directory.appendingPathComponent("refused")
     private static let feedURL = Updater.previewURL
     private static let requirement = """
-        anchor apple generic and identifier "com.vaccone.lodestar" \
-        and certificate leaf[subject.OU] = "\(Lodestar.teamID)"
-        """
+    anchor apple generic and identifier "com.vaccone.lodestar" \
+    and certificate leaf[subject.OU] = "\(Lodestar.teamID)"
+    """
 
     var enabled = true {
         didSet {
@@ -23,12 +23,14 @@ final class UpdateController {
             run.send(.turnedOff)
         }
     }
+
     var channel = Updater.Channel.stable {
         didSet {
             guard channel != oldValue else { return }
             run.send(.channel(channel))
         }
     }
+
     var engineQuiet: () -> Bool = { false }
     var agentState: () -> LoginAgent.State = { .unknown("not wired") }
     var lastActivity: () -> Date = { .distantPast }
@@ -40,16 +42,20 @@ final class UpdateController {
         static func found(_ tag: String) -> (String, String) {
             ("A newer Lodestar is on its way", "\(tag.hasPrefix("v") ? String(tag.dropFirst()) : tag) · downloading")
         }
+
         static func newest(_ version: String) -> (String, String) {
             ("This is the newest Lodestar", version)
         }
+
         static func takingOver(_ version: String) -> (String, String) {
             ("The new Lodestar takes over in a moment", "\(version) · downloaded and verified")
         }
+
         static func updated(_ version: String) -> (String, String) {
             ("Lodestar has updated", "Now \(version)")
         }
     }
+
     var requiresRouting: () -> Bool = { false }
 
     private(set) var justUpdated = false
@@ -78,8 +84,11 @@ final class UpdateController {
 
     private final class Asking: Sendable {
         private let value = Mutex(false)
-        func withLock<R>(_ body: (inout Bool) -> R) -> R { value.withLock { body(&$0) } }
+        func withLock<R>(_ body: (inout Bool) -> R) -> R {
+            value.withLock { body(&$0) }
+        }
     }
+
     private var firstCheck: Task<Void, Never>?
     private var dailyCheck: Task<Void, Never>?
     private var applyPoll: Task<Void, Never>?
@@ -99,22 +108,29 @@ final class UpdateController {
 
     var running: Bool {
         switch run.state {
-        case .checking, .downloading, .staging, .applying: return true
-        case .idle, .ready, .retryWait: return false
+        case .checking, .downloading, .staging, .applying: true
+        case .idle, .ready, .retryWait: false
         }
     }
+
     var readyVersion: String? {
-        if case .ready(let version, _, _) = run.state { return version }
+        if case let .ready(version, _, _) = run.state {
+            return version
+        }
         return nil
     }
+
     var failuresInARow: Int {
         switch run.state {
-        case .checking(let run), .downloading(_, let run), .staging(_, let run), .retryWait(let run, _): return run.failures
-        case .idle, .ready, .applying: return 0
+        case let .checking(run), let .downloading(_, run), let .staging(_, run), let .retryWait(run, _): run.failures
+        case .idle, .ready, .applying: 0
         }
     }
+
     var retryPending: Bool {
-        if case .retryWait = run.state { return true }
+        if case .retryWait = run.state {
+            return true
+        }
         return false
     }
 
@@ -122,9 +138,11 @@ final class UpdateController {
     var fetchZip: @Sendable (Updater.Release, (@Sendable (Double) -> Void)?) async throws -> Void = { _, _ in
         throw URLError(.notConnectedToInternet)
     }
+
     var stageRelease: @Sendable (_ release: Updater.Release, _ wanted: @Sendable () -> Bool) -> StageOutcome = { _, _ in
         .failed("not wired")
     }
+
     var swapBundles: (_ bundle: URL, _ install: URL, _ previous: URL) throws -> Void = UpdateController.swapIn
     var handOver: (_ install: URL, _ previous: URL, _ version: String) -> Void = { _, _, _ in }
 
@@ -171,7 +189,7 @@ final class UpdateController {
         worker.async { Self.clearStaging() }
         firstCheck = onMain(after: .seconds(180), clock: Ambient.current.livenessClock) { [weak self] in
             guard let self else { return }
-            if case .idle = self.run.state, let install = self.installURL {
+            if case .idle = run.state, let install = installURL {
                 let previous = install.deletingLastPathComponent()
                     .appendingPathComponent("lodestar.app.previous")
                 Log.attemptUnlessAbsent("update: could not remove the previous bundle") {
@@ -181,16 +199,16 @@ final class UpdateController {
                     try FileManager.default.removeItem(at: previous.appendingPathExtension("failed"))
                 }
             }
-            self.check(force: false)
+            check(force: false)
         }
         dailyCheck = onMain(every: .seconds(24 * 3600), label: "update.daily-check") { [weak self] in
             guard let self else { return true }
-            self.check(force: false)
+            check(force: false)
             return false
         }
         applyPoll = onMain(every: .seconds(60), label: "update.apply") { [weak self] in
             guard let self else { return true }
-            self.tryApply(force: false)
+            tryApply(force: false)
             return false
         }
     }
@@ -279,7 +297,8 @@ final class UpdateController {
     }
 
     private func sayFromMarkers(updated: String?, rolledBack: String?, recorded: ReleaseRecords.BootResult?,
-                                delivered: Bool) {
+                                delivered: Bool)
+    {
         let rolledBackMarker = Self.rolledBackMarker
         DispatchQueue.main.async {
             if let version = updated, recorded?.updated != .running || !delivered {
@@ -324,22 +343,30 @@ final class UpdateController {
 
     func check(force: Bool) {
         guard let installURL else {
-            if force { flash("✕ Updates apply to the installed app only") }
+            if force {
+                flash("✕ Updates apply to the installed app only")
+            }
             return
         }
         guard enabled || force else { return }
         switch run.state {
-        case .applying(let version):
-            if force { flash("⟲ Already updating to \(version)\nThe new build takes over on its own") }
+        case let .applying(version):
+            if force {
+                flash("⟲ Already updating to \(version)\nThe new build takes over on its own")
+            }
             return
         case .ready:
-            if force { asking.withLock { $0 = true } }
+            if force {
+                asking.withLock { $0 = true }
+            }
             tryApply(force: force)
             return
         case .checking:
-            if force { asking.withLock { $0 = true } }
+            if force {
+                asking.withLock { $0 = true }
+            }
             return
-        case .downloading(let release, _), .staging(let release, _):
+        case let .downloading(release, _), let .staging(release, _):
             if force {
                 asking.withLock { $0 = true }
                 let (sentence, detail) = Voice.found(release.tag)
@@ -357,20 +384,39 @@ final class UpdateController {
 
     private func makeRun() -> Machine {
         let machine = Machine(UpdateRun.self, initial: .idle, label: UpdateRun.name,
-                              clock: Ambient.current.livenessClock) { [weak self, worker] effect in
+                              clock: Ambient.current.livenessClock)
+        { [weak self, worker] effect in
             if case .clearStaging = effect {
                 worker.async { Self.clearStaging() }
                 return
             }
             DispatchQueue.main.async { self?.perform(effect) }
         }
-        machine.whileIn(where: { if case .checking = $0 { true } else { false } }, label: "update.feed") { [weak self] sender in
+        machine.whileIn(where: {
+            if case .checking = $0 {
+                true
+            } else {
+                false
+            }
+        }, label: "update.feed") { [weak self] sender in
             await self?.readTheFeed(sender)
         }
-        machine.whileIn(where: { if case .downloading = $0 { true } else { false } }, label: "update.download") { [weak self] sender in
+        machine.whileIn(where: {
+            if case .downloading = $0 {
+                true
+            } else {
+                false
+            }
+        }, label: "update.download") { [weak self] sender in
             await self?.download(sender)
         }
-        machine.whileIn(where: { if case .staging = $0 { true } else { false } }, label: "update.stage") { [weak self] sender in
+        machine.whileIn(where: {
+            if case .staging = $0 {
+                true
+            } else {
+                false
+            }
+        }, label: "update.stage") { [weak self] sender in
             await self?.stage(sender)
         }
         return machine
@@ -382,7 +428,7 @@ final class UpdateController {
     }
 
     private func readTheFeed(_ sender: Machine.Sender) async {
-        guard case .checking(let checking) = run.state else { return }
+        guard case let .checking(checking) = run.state else { return }
         let channel = checking.channel
         let feed = channel == .stable ? Updater.stableURL : Self.feedURL
         let urgency: Urgency = asking.withLock { $0 } ? .userInitiated : .background
@@ -390,7 +436,9 @@ final class UpdateController {
         do {
             data = try await readFeed(feed, urgency)
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                return
+            }
             Log.error("update check: \(channel.rawValue) feed unreadable (\(UpdateFeed.problem(error)))")
             sender.send(.feedUnreadable(seed: Self.seed()))
             return
@@ -416,12 +464,16 @@ final class UpdateController {
         let parent = installURL.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: parent.path) else {
             Log.error("update: \(parent.path) is not writable — leaving the manual lanes to it")
-            if force { flash("✕ Lodestar cannot update where it is installed\nMove it to Applications") }
+            if force {
+                flash("✕ Lodestar cannot update where it is installed\nMove it to Applications")
+            }
             return false
         }
         guard FileManager.default.fileExists(atPath: installURL.path) else {
             Log.error("update: nothing at \(installURL.path) — standing down")
-            if force { flash("✕ The installed Lodestar is missing\nDownload it again from the site") }
+            if force {
+                flash("✕ The installed Lodestar is missing\nDownload it again from the site")
+            }
             return false
         }
         return true
@@ -430,7 +482,7 @@ final class UpdateController {
     static let zipPath = directory.appendingPathComponent("download.zip")
 
     private func download(_ sender: Machine.Sender) async {
-        guard case .downloading(let release, _) = run.state else { return }
+        guard case let .downloading(release, _) = run.state else { return }
         switch await workerDrained() {
         case .drained:
             break
@@ -447,12 +499,16 @@ final class UpdateController {
         let light = MarkLight(self)
         let asking = asking
         let progress: @Sendable (Double) -> Void = { share in
-            if asking.withLock({ $0 }) { light.report(share) }
+            if asking.withLock({ $0 }) {
+                light.report(share)
+            }
         }
         do {
             try await fetchZip(release, progress)
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                return
+            }
             let problem = UpdateDownload.problem(error, release: release)
             Log.error("update check: download failed (\(problem))")
             sender.send(.downloadFailed(problem: problem, seed: Self.seed()))
@@ -487,11 +543,15 @@ final class UpdateController {
 
         func wait(_ continuation: CheckedContinuation<Drain, Never>) {
             let early = state.withLock { state -> Drain? in
-                if let given = state.given { return given }
+                if let given = state.given {
+                    return given
+                }
                 state.continuation = continuation
                 return nil
             }
-            if let early { continuation.resume(returning: early) }
+            if let early {
+                continuation.resume(returning: early)
+            }
         }
 
         func give(_ drain: Drain) {
@@ -511,7 +571,9 @@ final class UpdateController {
         private let lock = NSLock()
         private var shown = -1
 
-        init(_ controller: UpdateController) { self.controller = controller }
+        init(_ controller: UpdateController) {
+            self.controller = controller
+        }
 
         func report(_ share: Double) {
             DispatchQueue.main.async { [self] in
@@ -523,14 +585,14 @@ final class UpdateController {
     }
 
     private func stage(_ sender: Machine.Sender) async {
-        guard case .staging(let release, _) = run.state else { return }
+        guard case let .staging(release, _) = run.state else { return }
         let stageRelease = stageRelease
         let worker = worker
         let answer = StagingAnswer()
         let outcome = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<StageOutcome?, Never>) in
                 answer.wait(continuation)
-                worker.async { answer.give(stageRelease(release, { answer.wanted })) }
+                worker.async { answer.give(stageRelease(release) { answer.wanted }) }
             }
         } onCancel: {
             answer.give(nil)
@@ -538,20 +600,21 @@ final class UpdateController {
         switch outcome {
         case nil:
             return
-        case .staged(let version, let bundle):
+        case let .staged(version, bundle):
             Log.info("update", ["phase": "staged", "version": version])
             sender.send(.staged(version: version, bundle: bundle))
-        case .failed(let message):
+        case let .failed(message):
             Log.error("update staging: \(message)")
             sender.send(.stageFailed(message))
-        case .incompatible(let version, let why):
+        case let .incompatible(version, why):
             Log.info("update", ["phase": "refused", "version": version, "reason": why])
             sender.send(.incompatible(version: version, why: why))
         }
     }
 
     static func unpackAndVerify(_ release: Updater.Release, ambient: Ambient,
-                                wanted: @Sendable () -> Bool = { true }) -> StageOutcome {
+                                wanted: @Sendable () -> Bool = { true }) -> StageOutcome
+    {
         let zip = zipPath
         let abandoned = StageOutcome.failed("the run stopped before staging finished")
         guard wanted() else { return abandoned }
@@ -567,27 +630,37 @@ final class UpdateController {
             case .timedOut: return "\(what) did not finish in \(Int(toolDeadline.components.seconds)) s"
             }
         }
-        if let failed = step("unpack", "/usr/bin/ditto", "-x", "-k", zip.path, staging.path) { return .failed(failed) }
+        if let failed = step("unpack", "/usr/bin/ditto", "-x", "-k", zip.path, staging.path) {
+            return .failed(failed)
+        }
         guard wanted() else { return abandoned }
         Log.attemptUnlessAbsent("update: could not remove the downloaded zip") { try FileManager.default.removeItem(at: zip) }
         let bundle = staging.appendingPathComponent("lodestar.app")
 
         // We are the gate: a zip this process downloads has no quarantine, so Gatekeeper never assesses it.
         if let failed = step("codesign integrity check",
-                             "/usr/bin/codesign", "--verify", "--strict", "--deep", bundle.path) { return .failed(failed) }
+                             "/usr/bin/codesign", "--verify", "--strict", "--deep", bundle.path)
+        {
+            return .failed(failed)
+        }
         if let failed = step("signature check (this team's Developer ID)",
-                             "/usr/bin/codesign", "--verify", "-R=\(requirement)", bundle.path) { return .failed(failed) }
+                             "/usr/bin/codesign", "--verify", "-R=\(requirement)", bundle.path)
+        {
+            return .failed(failed)
+        }
         let plist = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))
         guard let stagedVersion = plist?["CFBundleShortVersionString"] as? String,
               let staged = Updater.parseVersion(stagedVersion),
-              Updater.sameVersion(staged, release.version) else {
+              Updater.sameVersion(staged, release.version)
+        else {
             return .failed("staged bundle version does not match the release tag")
         }
 
         if let why = Updater.incompatibility(
             architectures: architectures(of: bundle),
             minimumSystem: plist?["LSMinimumSystemVersion"] as? String,
-            appleSilicon: appleSilicon, system: ProcessInfo.processInfo.operatingSystemVersion) {
+            appleSilicon: appleSilicon, system: ProcessInfo.processInfo.operatingSystemVersion,
+        ) {
             return .incompatible(version: stagedVersion, why: why)
         }
         return .staged(version: stagedVersion, bundle: bundle)
@@ -598,14 +671,20 @@ final class UpdateController {
 
         func wait(_ continuation: CheckedContinuation<StageOutcome?, Never>) {
             let early = state.withLock { state -> Bool in
-                if state.given { return true }
+                if state.given {
+                    return true
+                }
                 state.continuation = continuation
                 return false
             }
-            if early { continuation.resume(returning: nil) }
+            if early {
+                continuation.resume(returning: nil)
+            }
         }
 
-        var wanted: Bool { !state.withLock { $0.given } }
+        var wanted: Bool {
+            !state.withLock { $0.given }
+        }
 
         func give(_ outcome: StageOutcome?) {
             let continuation = state.withLock { state -> CheckedContinuation<StageOutcome?, Never>? in
@@ -620,20 +699,24 @@ final class UpdateController {
 
     private func perform(_ effect: UpdateRun.Effect) {
         switch effect {
-        case .offer(let tag, let because):
+        case let .offer(tag, because):
             records?.offered(tag, because: because)
-        case .record(let event, let tag, let because):
+        case let .record(event, tag, because):
             records?.record(event, of: tag, because: because)
-        case .refuse(let tag):
+        case let .refuse(tag):
             Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
                              consequence: "this release will be downloaded and refused again at the next check")
         case .clearStaging:
             break
-        case .say(let note):
-            if note.always || asking.withLock({ $0 }) { say(note) }
-        case .retrying(let delay, let failures):
+        case let .say(note):
+            if note.always || asking.withLock({ $0 }) {
+                say(note)
+            }
+        case let .retrying(delay, failures):
             Log.info("update", ["retry-in-minutes": Int(delay.inSeconds / 60), "failures": failures])
-            if case .retryWait = run.state { asking.withLock { $0 = false } }
+            if case .retryWait = run.state {
+                asking.withLock { $0 = false }
+            }
         case .reachedReady:
             tryApply(force: asking.withLock { $0 })
         }
@@ -645,14 +728,14 @@ final class UpdateController {
         case .newest:
             let (sentence, detail) = Voice.newest(Lodestar.version)
             voice(sentence, detail, 1, false)
-        case .alreadyFailed(let tag): flash("✓ \(tag) already failed to start here\nLodestar waits for a newer release")
-        case .found(let tag):
+        case let .alreadyFailed(tag): flash("✓ \(tag) already failed to start here\nLodestar waits for a newer release")
+        case let .found(tag):
             let (sentence, detail) = Voice.found(tag)
             voice(sentence, detail, 0, true)
         case .notDownloaded: flash("✕ The update did not download")
         case .failedItsCheck: flash("✕ The update failed its check and was not installed")
-        case .incompatible(let version, let why): flash("⚠ Lodestar \(version) \(why), so this Mac stays on \(Lodestar.version)")
-        case .takingOver(let version):
+        case let .incompatible(version, why): flash("⚠ Lodestar \(version) \(why), so this Mac stays on \(Lodestar.version)")
+        case let .takingOver(version):
             let (sentence, detail) = Voice.takingOver(version)
             voice(sentence, detail, 1, false)
         case .didNotInstall: flash("✕ The update did not install")
@@ -663,9 +746,9 @@ final class UpdateController {
         let types = Bundle(url: bundle)?.executableArchitectures?.map(\.intValue) ?? []
         return Set(types.compactMap { type -> String? in
             switch type {
-            case NSBundleExecutableArchitectureARM64: return "arm64"
-            case NSBundleExecutableArchitectureX86_64: return "x86_64"
-            default: return nil
+            case NSBundleExecutableArchitectureARM64: "arm64"
+            case NSBundleExecutableArchitectureX86_64: "x86_64"
+            default: nil
             }
         })
     }
@@ -691,31 +774,34 @@ final class UpdateController {
 
     static func run(_ launchPath: String, _ arguments: [String],
                     within deadline: Duration = toolDeadline,
-                    ambient: Ambient = .current) -> RunOutcome {
+                    ambient: Ambient = .current) -> RunOutcome
+    {
         let name = URL(fileURLWithPath: launchPath).lastPathComponent
         switch Programs.runBlocking(Programs.quiet(launchPath, arguments), timeout: deadline,
-                                    label: "update.\(name)", ambient: ambient) {
-        case .success(let result) where result.timedOut:
+                                    label: "update.\(name)", ambient: ambient)
+        {
+        case let .success(result) where result.timedOut:
             return .timedOut
-        case .success(let result):
+        case let .success(result):
             return result.succeeded ? .succeeded : .failed
-        case .failure(let error):
+        case let .failure(error):
             Log.error("update: \(name) could not be run: \(error)")
             return .failed
         }
     }
 
     func runTool(_ launchPath: String, _ arguments: [String],
-                 within deadline: Duration = toolDeadline) -> RunOutcome {
+                 within deadline: Duration = toolDeadline) -> RunOutcome
+    {
         Self.run(launchPath, arguments, within: deadline, ambient: ambient)
     }
 
     private func tryApply(force: Bool) {
-        guard case .ready(let version, _, let bundle) = run.state, let installURL else { return }
+        guard case let .ready(version, _, bundle) = run.state, let installURL else { return }
         if !force {
             guard enabled, Updater.mayApply(
                 engineQuiet: engineQuiet(),
-                secondsSinceActivity: Moment.now.date.timeIntervalSince(lastActivity())
+                secondsSinceActivity: Moment.now.date.timeIntervalSince(lastActivity()),
             ) else { return }
         }
         guard canSwap(installURL: installURL, force: force) else {
@@ -727,7 +813,9 @@ final class UpdateController {
         let previous = parent.appendingPathComponent("lodestar.app.previous")
         guard !FileManager.default.fileExists(atPath: previous.path) else {
             Log.info("update", ["phase": "deferred", "reason": "an earlier swap is still unresolved"])
-            if force { flash("⟲ An earlier update is still finishing\nLodestar tries again on its own") }
+            if force {
+                flash("⟲ An earlier update is still finishing\nLodestar tries again on its own")
+            }
             return
         }
 
@@ -831,9 +919,9 @@ final class UpdateController {
                          consequence: "the swap has no one to roll it back, or an older script runs in its place")
         let pidFile = Paths.pidFile
         DetachedProcess.spawn(["/bin/bash", path.path, app.path, previous.path,
-                       "\(ProcessInfo.processInfo.processIdentifier)", version,
-                       Self.directory.path, pidFile.path,
-                       requiresRouting() ? "1" : "0"])
+                               "\(ProcessInfo.processInfo.processIdentifier)", version,
+                               Self.directory.path, pidFile.path,
+                               requiresRouting() ? "1" : "0"])
     }
 
     static let watchdogScript = """

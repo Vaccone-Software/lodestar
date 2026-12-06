@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class HealthEraTests: XCTestCase {
     private var directory: URL!
@@ -37,7 +37,9 @@ final class HealthEraTests: XCTestCase {
 
         let started = Date()
         health.setEnabled(true)
-        for minute in 1...3 { health.tick(now: started.addingTimeInterval(Double(minute) * 60)) }
+        for minute in 1 ... 3 {
+            health.tick(now: started.addingTimeInterval(Double(minute) * 60))
+        }
         XCTAssertEqual(reads.withLock { answered }, 0, "main came straight back")
 
         hung.signal()

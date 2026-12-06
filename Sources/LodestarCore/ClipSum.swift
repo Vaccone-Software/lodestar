@@ -7,12 +7,15 @@ public struct ClipSum: Equatable {
 
     public static func parse(_ text: String) -> ClipSum? {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard s.count >= 3, s.count <= 80, !s.contains("\n") else { return nil }
-        guard var tokens = tokenize(s) else { return nil }
+        guard s.count >= 3, s.count <= 80, !s.contains("\n"), var tokens = tokenize(s) else { return nil }
         let binary = binaryOperators(tokens)
         guard !binary.isEmpty else { return nil }
-        if binary.allSatisfy({ $0 == "-" }), !s.contains(" ") { return nil }
-        if dayAndMonth.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil { return nil }
+        if binary.allSatisfy({ $0 == "-" }), !s.contains(" ") {
+            return nil
+        }
+        if dayAndMonth.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil {
+            return nil
+        }
         guard let value = expression(&tokens), tokens.isEmpty, value.isFinite else { return nil }
         return ClipSum(value: value)
     }
@@ -42,13 +45,15 @@ public struct ClipSum: Equatable {
         var i = s.startIndex
         while i < s.endIndex {
             let c = s[i]
-            if c == " " { i = s.index(after: i); continue }
+            if c == " " {
+                i = s.index(after: i); continue
+            }
             if c.isASCII, c.isNumber || c == "." {
                 var end = i
                 while end < s.endIndex, s[end].isASCII, s[end].isNumber || s[end] == "." || s[end] == "," {
                     end = s.index(after: end)
                 }
-                guard let number = number(String(s[i..<end])) else { return nil }
+                guard let number = number(String(s[i ..< end])) else { return nil }
                 tokens.append(.number(number))
                 i = end
                 continue
@@ -67,7 +72,7 @@ public struct ClipSum: Equatable {
     private static func number(_ text: String) -> Double? {
         guard text.contains(",") else { return Double(text) }
         let groups = text.split(separator: ".")[0].split(separator: ",", omittingEmptySubsequences: false)
-        guard groups.dropFirst().allSatisfy({ $0.count == 3 }), let first = groups.first, (1...3).contains(first.count)
+        guard groups.dropFirst().allSatisfy({ $0.count == 3 }), let first = groups.first, (1 ... 3).contains(first.count)
         else { return nil }
         return Double(text.replacingOccurrences(of: ",", with: ""))
     }
@@ -76,7 +81,7 @@ public struct ClipSum: Equatable {
         var found: [Character] = []
         var previous: Token?
         for token in tokens {
-            if case .op(let c) = token, c != "%" {
+            if case let .op(c) = token, c != "%" {
                 switch previous {
                 case .number?, .close?, .op("%")?: found.append(c)
                 default: break
@@ -99,7 +104,7 @@ public struct ClipSum: Equatable {
 
     private static func term(_ tokens: inout [Token]) -> Double? {
         guard var value = power(&tokens) else { return nil }
-        while case .op(let c)? = tokens.first, "*×/÷".contains(c) {
+        while case let .op(c)? = tokens.first, "*×/÷".contains(c) {
             tokens.removeFirst()
             guard let right = power(&tokens) else { return nil }
             if c == "/" || c == "÷" {
@@ -137,7 +142,7 @@ public struct ClipSum: Equatable {
         guard let first = tokens.first else { return nil }
         tokens.removeFirst()
         switch first {
-        case .number(let value): return value
+        case let .number(value): return value
         case .open:
             guard let value = expression(&tokens), tokens.first == .close else { return nil }
             tokens.removeFirst()
@@ -147,8 +152,8 @@ public struct ClipSum: Equatable {
     }
 }
 
-extension Clipboard.Clip {
-    public var sum: ClipSum? {
+public extension Clipboard.Clip {
+    var sum: ClipSum? {
         kind == .text ? ClipSum.parse(preview) : nil
     }
 }

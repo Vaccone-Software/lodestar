@@ -25,20 +25,25 @@ struct EditorMarkShelf {
 
     private(set) var parked: [Parked] = []
 
-    var count: Int { parked.count }
+    var count: Int {
+        parked.count
+    }
 
     private static func matches(_ held: EditorField, _ read: EditorField) -> Bool {
         held.pid == read.pid && held.bundleID == read.bundleID && EditorController.similar(held.text, read.text)
     }
 
     mutating func park(_ ledger: EditorMarkLedger, of field: EditorField, issues: [EditorIssue],
-                       hiddenAt: Date, at now: Date) -> [Ended] {
+                       hiddenAt: Date, at now: Date) -> [Ended]
+    {
         guard ledger.count > 0 else { return [] }
         var held = ledger
         held.hide(at: hiddenAt)
         parked.append(Parked(ledger: held, field: field, issues: issues, hiddenAt: hiddenAt, parkedAt: now))
         var ended = expire(at: now)
-        while parked.count > Self.capacity { ended.append(finish(parked.removeFirst(), at: now)) }
+        while parked.count > Self.capacity {
+            ended.append(finish(parked.removeFirst(), at: now))
+        }
         return ended
     }
 
@@ -49,9 +54,12 @@ struct EditorMarkShelf {
         }
         let best = parked.indices.filter { Self.matches(parked[$0].field, read) }
             .max { (rank(parked[$0]), $0) < (rank(parked[$1]), $1) }
-        if let best { result.parked = parked.remove(at: best) }
+        if let best {
+            result.parked = parked.remove(at: best)
+        }
         for index in parked.indices.reversed()
-        where parked[index].field.isSame(as: read) && !Self.matches(parked[index].field, read) {
+            where parked[index].field.isSame(as: read) && !Self.matches(parked[index].field, read)
+        {
             result.ended.append(finish(parked.remove(at: index), at: now, how: .replaced))
         }
         return result

@@ -1,14 +1,20 @@
+@testable import LodestarCore
 import StoicSealed
 import XCTest
-@testable import LodestarCore
 
 final class RollupTests: XCTestCase {
     private let november = Date(timeIntervalSince1970: 1_700_000_000)
-    private var december: Date { november.addingTimeInterval(30 * 86_400) }
-    private var january: Date { november.addingTimeInterval(60 * 86_400) }
+    private var december: Date {
+        november.addingTimeInterval(30 * 86400)
+    }
+
+    private var january: Date {
+        november.addingTimeInterval(60 * 86400)
+    }
 
     private func event(_ kind: ObservationEvent.Kind, at t: Date,
-                       _ shape: (inout ObservationEvent) -> Void = { _ in }) -> ObservationEvent {
+                       _ shape: (inout ObservationEvent) -> Void = { _ in }) -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: kind)
         shape(&event)
         return event
@@ -32,7 +38,7 @@ final class RollupTests: XCTestCase {
         let months = Rollup.build(events: [
             event(.focus, at: november) { $0.app = "slack" },
             event(.focus, at: november.addingTimeInterval(3600)) { $0.app = "mail" },
-            event(.focus, at: november.addingTimeInterval(3 * 86_400)) { $0.app = "slack" },
+            event(.focus, at: november.addingTimeInterval(3 * 86400)) { $0.app = "slack" },
         ], now: january)
         XCTAssertEqual(months["2023-11"]?.days, 2)
         XCTAssertEqual(months["2023-11"]?.events, 3)
@@ -93,13 +99,13 @@ final class RollupTests: XCTestCase {
         XCTAssertEqual(month.selectRows["held"], 1)
     }
 
-    func testScrollSessionsRollUpByExitAndAim() {
+    func testScrollSessionsRollUpByExitAndAim() throws {
         let months = Rollup.build(events: [
             event(.scroll, at: november) { $0.app = "slack"; $0.action = "click"; $0.aimsLanded = 1; $0.aimsAway = 1 },
             event(.scroll, at: november) { $0.app = "slack"; $0.action = "verb"; $0.aimsLanded = 2 },
             event(.scroll, at: november) { $0.app = "brave"; $0.action = "verb" },
         ], now: january)
-        let month = months["2023-11"]!
+        let month = try XCTUnwrap(months["2023-11"])
         XCTAssertEqual(month.scrollExits["click"], 1)
         XCTAssertEqual(month.scrollExits["verb"], 2)
         XCTAssertEqual(month.scrollAimsLanded, 3)
@@ -117,25 +123,25 @@ final class RollupTests: XCTestCase {
         XCTAssertEqual(archive.adopt(["2023-11": shrunken, "2023-12": full]), ["2023-12"])
         XCTAssertEqual(archive.months["2023-11"]?.events, 100,
                        "a recomputation against a shrunken ring never overwrites"
-                       + " the fuller answer written earlier")
+                           + " the fuller answer written earlier")
     }
 
     private func ring(_ file: URL) -> Vault.Ring {
         SealedFixture.vault(file.deletingLastPathComponent()).ring(.logbook)
     }
 
-    func testRollWritesOnceAndHoldsWhatItWrote() {
+    func testRollWritesOnceAndHoldsWhatItWrote() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("rollup-test-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
 
-        let fullRing = (0..<10).map { i in
-            event(.focus, at: november.addingTimeInterval(Double(i) * 86_400)) { $0.app = "slack" }
+        let fullRing = (0 ..< 10).map { i in
+            event(.focus, at: november.addingTimeInterval(Double(i) * 86400)) { $0.app = "slack" }
         }
         let first = Rollup.roll(events: fullRing, file: file, ring: ring(file), now: january)
         XCTAssertEqual(first.added, ["2023-11"])
 
-        let thinned = [fullRing.last!, event(.focus, at: december) { $0.app = "mail" }]
+        let thinned = try [XCTUnwrap(fullRing.last), event(.focus, at: december) { $0.app = "mail" }]
         let second = Rollup.roll(events: thinned, file: file, ring: ring(file), now: january)
         XCTAssertEqual(second.added, ["2023-12"])
 
@@ -178,7 +184,7 @@ final class RollupTests: XCTestCase {
     func testAnArchiveWrittenBeforeTheStripDecodes() throws {
         var full = Rollup.Month(firstEvent: november, lastEvent: november)
         full.verbs = ["graph": 3]
-        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(full)) as! [String: Any]
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(full)) as? [String: Any])
         json.removeValue(forKey: "pasteActions")
         json.removeValue(forKey: "pasteSources")
         json.removeValue(forKey: "pasteSeconds")

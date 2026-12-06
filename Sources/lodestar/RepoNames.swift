@@ -21,10 +21,14 @@ enum RepoNames {
               let url = URL(string: document), url.isFileURL else { return nil }
         var folder = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        for _ in 0..<12 {
-            if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) { return folder }
+        for _ in 0 ..< 12 {
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) {
+                return folder
+            }
             let parent = folder.deletingLastPathComponent()
-            if parent.path == folder.path || folder.standardizedFileURL.path == home { return nil }
+            if parent.path == folder.path || folder.standardizedFileURL.path == home {
+                return nil
+            }
             folder = parent
         }
         return nil
@@ -36,7 +40,9 @@ enum RepoNames {
     static func index(for root: URL, done: @escaping (CodeNames.Index?) -> Void) {
         let clock = Ambient.current.clock
         let cached = cache.withLock { $0[root.path] }
-        if let cached, cached.at.duration(to: clock.now) < freshFor { done(cached.index); return }
+        if let cached, cached.at.duration(to: clock.now) < freshFor {
+            done(cached.index); return
+        }
         DispatchQueue.global(qos: .utility).async {
             let began = ContinuousClock.now
             let names = CodeNames.gather(root)

@@ -14,7 +14,8 @@ public enum MLXLanguageModels {
     public static func load(_ spec: LanguageModelSpec) async throws -> MLXLanguageModel {
         MLXCap.apply()
         let container = try await LLMModelFactory.shared.loadContainer(
-            from: URL(fileURLWithPath: spec.directory, isDirectory: true), using: #huggingFaceTokenizerLoader())
+            from: URL(fileURLWithPath: spec.directory, isDirectory: true), using: #huggingFaceTokenizerLoader(),
+        )
         settleRandomState()
         let context: [String: any Sendable]? = spec.context.isEmpty ? nil : spec.context.mapValues { $0 }
         return MLXLanguageModel(container: container, label: spec.label, additionalContext: context,
@@ -33,7 +34,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
     private var prefixTried: Set<IntentPass.Prompt> = []
 
     init(container: ModelContainer, label: String, additionalContext: [String: any Sendable]?,
-         cachesInstructions: Bool = true) {
+         cachesInstructions: Bool = true)
+    {
         self.container = container
         self.label = label
         self.additionalContext = additionalContext
@@ -51,7 +53,7 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                                       additionalContext: additionalContext)
             return try await session.respond(to: sentence)
         }
-        let parameters = self.parameters(for: sentence)
+        let parameters = parameters(for: sentence)
         return try await answer(sentence, prompt: IntentPass.Prompt(instructions: instructions, examples: []),
                                 lookup: Self.looksUp, parameters: { _ in parameters })
     }
@@ -72,7 +74,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
     }
 
     private func answer(_ text: String, prompt: IntentPass.Prompt, lookup: Bool = false,
-                        parameters: @escaping @Sendable (Int) -> GenerateParameters) async throws -> String {
+                        parameters: @escaping @Sendable (Int) -> GenerateParameters) async throws -> String
+    {
         let additional = additionalContext
         let caching = cachesInstructions
         return try await container.perform { (context: ModelContext) async throws -> String in
@@ -85,7 +88,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
             var cache: [KVCache]
             var rest: [Int]
             if caching, let prefix = self.prefixes.last(where: { $0.prompt == prompt }),
-               full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens {
+               full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens
+            {
                 cache = prefix.cache.map { $0.copy() }
                 rest = Array(full.dropFirst(prefix.tokens.count))
             } else {
@@ -99,11 +103,16 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 return context.tokenizer.decode(tokenIds: tokens)
             }
             let stream = try MLXLMCommon.generate(
-                input: LMInput(tokens: MLXArray(rest)), cache: cache, parameters: parameters, context: context)
+                input: LMInput(tokens: MLXArray(rest)), cache: cache, parameters: parameters, context: context,
+            )
             var text = ""
             for await generation in stream {
-                if Task.isCancelled { break }
-                if case .chunk(let chunk) = generation { text += chunk }
+                if Task.isCancelled {
+                    break
+                }
+                if case let .chunk(chunk) = generation {
+                    text += chunk
+                }
             }
             try Task.checkCancellation()
             return text
@@ -125,7 +134,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 var cache: [KVCache]
                 var rest: [Int]
                 if caching, let prefix = self.prefixes.last(where: { $0.prompt == prompt }),
-                   full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens {
+                   full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens
+                {
                     cache = prefix.cache.map { $0.copy() }
                     rest = Array(full.dropFirst(prefix.tokens.count))
                 } else {
@@ -136,7 +146,7 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 let logits = context.model(LMInput.Text(tokens: MLXArray(input))[text: .newAxis],
                                            cache: cache, state: nil).logits[0].asType(.float32)
                 let logProbs = logits - logSumExp(logits, axis: -1, keepDims: true)
-                let positions = MLXArray(Array((rest.count - 1)..<(input.count - 1)).map(Int32.init))
+                let positions = MLXArray(Array((rest.count - 1) ..< (input.count - 1)).map(Int32.init))
                 let picked = takeAlong(logProbs[positions],
                                        MLXArray(reply.map(Int32.init))[0..., .newAxis], axis: -1)
                 scores.append(Double(picked.sum().item(Float.self)))
@@ -149,30 +159,40 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
     static let guessLimit = 24
 
     static func lookupDecode(_ rest: [Int], source: [Int], cache: [KVCache], maxTokens: Int,
-                             stops: Set<Int>, model: any LanguageModel) throws -> [Int] {
-        let logits: MLXArray
-        switch try model.prepare(LMInput(tokens: MLXArray(rest)), cache: cache, windowSize: 512) {
-        case .tokens(let remaining):
-            logits = model(remaining[text: .newAxis], cache: cache, state: nil).logits
-        case .logits(let result):
-            logits = result.logits
+                             stops: Set<Int>, model: any LanguageModel) throws -> [Int]
+    {
+        let logits: MLXArray = switch try model.prepare(LMInput(tokens: MLXArray(rest)), cache: cache, windowSize: 512) {
+        case let .tokens(remaining):
+            model(remaining[text: .newAxis], cache: cache, state: nil).logits
+        case let .logits(result):
+            result.logits
         }
         var next = argMax(logits[0, -1], axis: -1).item(Int.self)
         var out: [Int] = []
         while !stops.contains(next) {
             try Task.checkCancellation()
             out.append(next)
-            if out.count >= maxTokens { break }
+            if out.count >= maxTokens {
+                break
+            }
             var guess = PromptLookup.draft(after: out, in: source, limit: min(guessLimit, maxTokens - out.count))
-            if let stop = guess.firstIndex(where: stops.contains) { guess = Array(guess[..<stop]) }
-            if !canTakeBack(guess.count, of: 1 + guess.count, from: cache) { guess = [] }
+            if let stop = guess.firstIndex(where: stops.contains) {
+                guess = Array(guess[..<stop])
+            }
+            if !canTakeBack(guess.count, of: 1 + guess.count, from: cache) {
+                guess = []
+            }
             let step = model(LMInput.Text(tokens: MLXArray([next] + guess))[text: .newAxis], cache: cache, state: nil)
             let predicted = argMax(step.logits[0], axis: -1).asType(.int32).asArray(Int32.self).map(Int.init)
             let kept = PromptLookup.accepted(guess, predicted: predicted)
             out += guess[..<kept]
             next = predicted[kept]
-            if kept < guess.count { trimPromptCache(cache, numTokens: guess.count - kept) }
-            if out.count >= maxTokens { break }
+            if kept < guess.count {
+                trimPromptCache(cache, numTokens: guess.count - kept)
+            }
+            if out.count >= maxTokens {
+                break
+            }
         }
         return out
     }
@@ -186,16 +206,23 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
 
     static func stopTokens(_ context: ModelContext) -> Set<Int> {
         var stops = context.configuration.eosTokenIds
-        if let eos = context.tokenizer.eosTokenId { stops.insert(eos) }
-        for token in context.configuration.extraEOSTokens {
-            if let id = context.tokenizer.convertTokenToId(token) { stops.insert(id) }
+        if let eos = context.tokenizer.eosTokenId {
+            stops.insert(eos)
         }
-        if let unknown = context.tokenizer.unknownTokenId { stops.insert(unknown) }
+        for token in context.configuration.extraEOSTokens {
+            if let id = context.tokenizer.convertTokenToId(token) {
+                stops.insert(id)
+            }
+        }
+        if let unknown = context.tokenizer.unknownTokenId {
+            stops.insert(unknown)
+        }
         return stops
     }
 
     private static func tokens(_ text: String, prompt: IntentPass.Prompt, context: ModelContext,
-                               additional: [String: any Sendable]?) async throws -> [Int] {
+                               additional: [String: any Sendable]?) async throws -> [Int]
+    {
         let chat: [Chat.Message] = [.system(prompt.instructions)]
             + prompt.examples.flatMap { [Chat.Message.user($0.said), .assistant($0.meant)] }
             + [.user(text)]
@@ -204,7 +231,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
     }
 
     private func ensurePrefix(_ prompt: IntentPass.Prompt, context: ModelContext,
-                              additional: [String: any Sendable]?, parameters: GenerateParameters) async throws {
+                              additional: [String: any Sendable]?, parameters: GenerateParameters) async throws
+    {
         guard !prefixes.contains(where: { $0.prompt == prompt }), !prefixTried.contains(prompt) else { return }
         let built = try await buildPrefix(context: context, parameters: parameters, tokens: {
             try await Self.tokens($0, prompt: prompt, context: context, additional: additional)
@@ -218,16 +246,17 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
         }
     }
 
-    // Two tokens dropped: a word's first BPE piece can merge with the header's last token.
+    /// Two tokens dropped: a word's first BPE piece can merge with the header's last token.
     private func buildPrefix(context: ModelContext, parameters: GenerateParameters,
-                             tokens: (String) async throws -> [Int]) async throws -> (tokens: [Int], cache: [KVCache])? {
+                             tokens: (String) async throws -> [Int]) async throws -> (tokens: [Int], cache: [KVCache])?
+    {
         let a = try await tokens("Alpha."), b = try await tokens("Zulu?")
         var shared = zip(a, b).prefix { $0 == $1 }.map(\.0)
         shared = Array(shared.dropLast(2))
         guard shared.count > 8 else { return nil }
         let cache = context.model.newCache(parameters: parameters)
         switch try context.model.prepare(LMInput(tokens: MLXArray(shared)), cache: cache, windowSize: 512) {
-        case .tokens(let remaining):
+        case let .tokens(remaining):
             _ = context.model(remaining[text: .newAxis], cache: cache, state: nil)
         case .logits:
             break

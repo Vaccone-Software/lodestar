@@ -53,12 +53,18 @@ public struct KeepReport: Equatable {
 
     public let apps: [Landing]
 
-    public var perDay: Double { Double(opens) / Double(max(1, days)) }
-    public var searches: Int { searchPasted + searchActed + searchLeft }
+    public var perDay: Double {
+        Double(opens) / Double(max(1, days))
+    }
+
+    public var searches: Int {
+        searchPasted + searchActed + searchLeft
+    }
 
     public static func compute(events: [ObservationEvent], days: Int = 28, now: Date = Moment.now.date,
-                               calendar: Calendar = .current) -> KeepReport? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                               calendar: Calendar = .current) -> KeepReport?
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let opens = events.filter {
             guard $0.kind == .paste, $0.t >= cutoff,
                   let seconds = $0.seconds, seconds >= 0, seconds < Overhead.pasteCeiling
@@ -72,7 +78,9 @@ public struct KeepReport: Equatable {
         let left = opens.filter { $0.action != "pasted" && $0.action != "acted" }
 
         var verbs: [String: Int] = [:]
-        for event in acts { verbs[event.row ?? "other", default: 0] += 1 }
+        for event in acts {
+            verbs[event.row ?? "other", default: 0] += 1
+        }
 
         var labelRanks = Array(repeating: 0, count: Clipboard.recentLabels.count)
         var slots = Array(repeating: 0, count: Clipboard.pinSlots)
@@ -87,10 +95,15 @@ public struct KeepReport: Equatable {
 
         var looked = 0, typed = 0, named = 0, other = 0
         for event in left {
-            if event.openToFirstKey == nil { looked += 1 }
-            else if event.source != nil { named += 1 }
-            else if (event.typed ?? 0) > 0 { typed += 1 }
-            else { other += 1 }
+            if event.openToFirstKey == nil {
+                looked += 1
+            } else if event.source != nil {
+                named += 1
+            } else if (event.typed ?? 0) > 0 {
+                typed += 1
+            } else {
+                other += 1
+            }
         }
 
         let watchedLooks = left.filter { $0.openToFirstKey == nil && $0.closed != nil }
@@ -110,9 +123,13 @@ public struct KeepReport: Equatable {
         let depths = searchPastes.compactMap(\.depth)
 
         var landed: [String: Int] = [:]
-        for event in pastes { landed[event.app ?? "unknown", default: 0] += 1 }
+        for event in pastes {
+            landed[event.app ?? "unknown", default: 0] += 1
+        }
 
-        func median(_ values: [Double?]) -> Double? { Maths.median(values.compactMap { $0 }) }
+        func median(_ values: [Double?]) -> Double? {
+            Maths.median(values.compactMap(\.self))
+        }
 
         return KeepReport(
             days: max(1, Set(opens.map { DayFile.day(of: $0.t, calendar: calendar) }).count),
@@ -140,6 +157,7 @@ public struct KeepReport: Equatable {
             depthBeyond: depths.filter { $0 >= shown }.count,
             medianDepth: Maths.median(depths.map(Double.init)),
             apps: landed.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }
-                .map { Landing(app: $0.key, count: $0.value) })
+                .map { Landing(app: $0.key, count: $0.value) },
+        )
     }
 }

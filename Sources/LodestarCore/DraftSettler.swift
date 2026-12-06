@@ -1,7 +1,7 @@
 import Foundation
 
-extension Draft {
-    public struct Settler {
+public extension Draft {
+    struct Settler {
         public var matcher: NameMatcher?
         public var codeNames: CodeNames.Index?
         public var isOrdinary: (String) -> Bool
@@ -14,7 +14,8 @@ extension Draft {
         public static let pause = 0.3
 
         public init(matcher: NameMatcher? = nil, isOrdinary: @escaping (String) -> Bool = { _ in true },
-                    removesFillers: Bool = true) {
+                    removesFillers: Bool = true)
+        {
             self.matcher = matcher
             self.isOrdinary = isOrdinary
             self.removesFillers = removesFillers
@@ -43,14 +44,24 @@ extension Draft {
                     && landed.range(of: term, options: .caseInsensitive) == nil
                     && heard.text.range(of: term, options: .caseInsensitive) != nil
             }
-            if echoed.count >= 3 { return nil }
-            if let matcher, !matcher.isEmpty { text = matcher.apply(text).text }
-            if let codeNames { text = codeNames.apply(text, isCommon: isOrdinary).text }
+            if echoed.count >= 3 {
+                return nil
+            }
+            if let matcher, !matcher.isEmpty {
+                text = matcher.apply(text).text
+            }
+            if let codeNames {
+                text = codeNames.apply(text, isCommon: isOrdinary).text
+            }
             text = CodeNames.joinedExtensions(SpokenNumbers.written(text))
             text = Seams.smoothed(text, isOrdinary: isOrdinary).text
-            if removesFillers { text = SelfCorrection.withoutFillers(text).0 }
+            if removesFillers {
+                text = SelfCorrection.withoutFillers(text).0
+            }
             let corrected = SelfCorrection.apply(text)
-            if corrected.corrections > 0 { text = corrected.text }
+            if corrected.corrections > 0 {
+                text = corrected.text
+            }
             return reshaped(text, like: landed, after: before)
         }
 
@@ -64,7 +75,7 @@ extension Draft {
             return Draft.cased(text, after: before, isOrdinary: isOrdinary)
         }
 
-        static func strongest<S: Sequence>(_ marks: S) -> Character? where S.Element == Character {
+        static func strongest(_ marks: some Sequence<Character>) -> Character? {
             let found = marks.filter { !$0.isWhitespace }
             return found.last { ".!?".contains($0) } ?? found.last
         }
@@ -81,22 +92,25 @@ extension Draft {
         }
 
         public mutating func land(_ heard: Heard, after before: String, typedBetween: Bool = false,
-                                  canReachBack: Bool = true) -> Landing {
+                                  canReachBack: Bool = true) -> Landing
+        {
             var landing = Landing(text: "", before: .unchanged)
             var text = heard.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let head = text.prefix { ".,;:!?".contains($0) || $0.isWhitespace }
             let lateMark = Self.strongest(head)
-            if !head.isEmpty { text = String(text.dropFirst(head.count)) }
+            if !head.isEmpty {
+                text = String(text.dropFirst(head.count))
+            }
             if let matcher, !matcher.isEmpty {
-                let tokens: [NameMatcher.Token]
-                if !heard.words.isEmpty,
-                   heard.words.map({ $0.text.trimmingCharacters(in: .whitespaces) }).joined(separator: " ")
-                    .split(separator: " ").joined(separator: " ") == text.split(separator: " ").joined(separator: " ") {
-                    tokens = heard.words.flatMap { word in
+                let tokens: [NameMatcher.Token] = if !heard.words.isEmpty,
+                                                     heard.words.map({ $0.text.trimmingCharacters(in: .whitespaces) }).joined(separator: " ")
+                                                         .split(separator: " ").joined(separator: " ") == text.split(separator: " ").joined(separator: " ")
+                {
+                    heard.words.flatMap { word in
                         word.text.split(separator: " ").map { NameMatcher.Token(String($0), confidence: word.confidence) }
                     }
                 } else {
-                    tokens = text.split(separator: " ").map { NameMatcher.Token(String($0)) }
+                    text.split(separator: " ").map { NameMatcher.Token(String($0)) }
                 }
                 let matched = matcher.apply(tokens: tokens)
                 text = matched.text
@@ -159,8 +173,12 @@ extension Draft {
             }
             if !landing.replacesLast {
                 var context = tail
-                if landing.before == .dropPeriod { context = String(trimmedTail.dropLast()) }
-                if case .add(let mark) = landing.before { context = trimmedTail + String(mark) }
+                if landing.before == .dropPeriod {
+                    context = String(trimmedTail.dropLast())
+                }
+                if case let .add(mark) = landing.before {
+                    context = trimmedTail + String(mark)
+                }
                 text = Draft.cased(text, after: context, isOrdinary: isOrdinary)
             }
             landing.text = text

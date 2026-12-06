@@ -1,11 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DictationChannelTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func draft(_ action: String, words: Int, seconds: Double,
-                       source: String = "speak") -> ObservationEvent {
+                       source: String = "speak") -> ObservationEvent
+    {
         var event = ObservationEvent(t: start, kind: .draft)
         event.source = source
         event.action = action
@@ -56,7 +57,8 @@ final class AbandonmentTests: XCTestCase {
 
     private func event(_ kind: ObservationEvent.Kind, action: String? = nil,
                        source: String? = nil, seconds: Double? = nil,
-                       hover: Double? = nil, route: String? = nil) -> ObservationEvent {
+                       hover: Double? = nil, route: String? = nil) -> ObservationEvent
+    {
         var e = ObservationEvent(t: start, kind: kind)
         e.action = action; e.source = source; e.seconds = seconds
         e.hover = hover; e.route = route

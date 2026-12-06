@@ -23,7 +23,9 @@ struct UninstallPlan {
         }
 
         @discardableResult
-        func run() -> [String] { work() }
+        func run() -> [String] {
+            work()
+        }
     }
 
     let steps: [Step]
@@ -43,7 +45,9 @@ struct UninstallPlan {
         var browserToRestore: String?
         var exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
 
-        var instance: SingleInstance.Files { .init(lock: lockFile, pid: pidFile) }
+        var instance: SingleInstance.Files {
+            .init(lock: lockFile, pid: pidFile)
+        }
     }
 
     struct Actions {
@@ -71,7 +75,9 @@ struct UninstallPlan {
                 ? "remove the Lodestar alert sound and return the alert to the Mac's default"
                 : "remove the Lodestar alert sound"
             steps.append(Step(name: name) {
-                if world.alertSelected { actions.resetAlertSelection() }
+                if world.alertSelected {
+                    actions.resetAlertSelection()
+                }
                 actions.remove(world.alertSound)
             })
         }
@@ -118,7 +124,8 @@ struct UninstallPlan {
         }
         for known in [home.appendingPathComponent("Applications/lodestar.app"),
                       URL(fileURLWithPath: "/Applications/lodestar.app")]
-        where !bundles.contains(known.standardizedFileURL) {
+            where !bundles.contains(known.standardizedFileURL)
+        {
             bundles.append(known.standardizedFileURL)
         }
         let (config, _) = Config.load()
@@ -139,7 +146,8 @@ struct UninstallPlan {
             pidFile: Paths.pidFile,
             lockFile: Paths.lockFile,
             bundleID: Bundle.main.bundleIdentifier ?? agentLabel,
-            browserToRestore: browser)
+            browserToRestore: browser,
+        )
     }
 
     static func live(purge: Bool) -> UninstallPlan {
@@ -184,7 +192,8 @@ struct UninstallPlan {
         }
         return vault.eraseAllKeys().compactMap { erasure in
             erasure.failure.map { "the \(erasure.ring.rawValue) key is still in your login keychain (\($0)); delete "
-                + "\(erasure.ring.custodyName) under \(Vault.keychainService) in Keychain Access" }
+                + "\(erasure.ring.custodyName) under \(Vault.keychainService) in Keychain Access"
+            }
         }
     }
 
@@ -217,9 +226,9 @@ struct UninstallPlan {
     static let closing = "If Lodestar still appears in Privacy & Security, remove it there."
 }
 
-// ProcessType Interactive: without it launchd runs the job as a daemon, clamping every thread to priority 20.
+/// ProcessType Interactive: without it launchd runs the job as a daemon, clamping every thread to priority 20.
 enum LoginAgent {
-    // Package managers remove the app before replacing it, so wait before treating a missing app as uninstalled.
+    /// Package managers remove the app before replacing it, so wait before treating a missing app as uninstalled.
     static let patience = 120
 
     static func stub(patience: Int = patience) -> String {
@@ -253,7 +262,7 @@ enum LoginAgent {
         ]
     }
 
-    // launchd keeps the definition a job was loaded with; reload it, retrying while the old process holds the label.
+    /// launchd keeps the definition a job was loaded with; reload it, retrying while the old process holds the label.
     static let reload = """
     launchctl bootout "gui/$(id -u)/\(UninstallPlan.agentLabel)" 2>/dev/null
     tries=0
@@ -275,11 +284,15 @@ extension LoginAgent {
     static let notLoadedStatus: Int32 = 113
 
     static func state(exitStatus: Int32, output: String?) -> State {
-        if exitStatus == notLoadedStatus { return .notLoaded }
+        if exitStatus == notLoadedStatus {
+            return .notLoaded
+        }
         guard exitStatus == 0 else { return .unknown("launchctl list exited \(exitStatus)") }
         guard let output else { return .unknown("launchctl list printed what could not be read") }
         for line in output.split(separator: "\n") where line.contains("\"PID\"") {
-            if let pid = Int32(line.filter(\.isNumber)) { return .loaded(pid: pid) }
+            if let pid = Int32(line.filter(\.isNumber)) {
+                return .loaded(pid: pid)
+            }
         }
         return .loaded(pid: 0)
     }
@@ -294,10 +307,12 @@ extension LoginAgent {
 
     static func readoption(state: State, definitionChanged: Bool, me: pid_t) -> Readoption {
         switch state {
-        case .unknown(let why): return .unreadable(why)
+        case let .unknown(why): return .unreadable(why)
         case .notLoaded: return .bootstrap
-        case .loaded(let pid):
-            if definitionChanged { return .reload(agentPid: pid) }
+        case let .loaded(pid):
+            if definitionChanged {
+                return .reload(agentPid: pid)
+            }
             return pid == me ? .nothing : .kickstart(agentPid: pid)
         }
     }
@@ -308,7 +323,9 @@ extension LoginAgent {
     }
 
     static func successorStart(state: State, me: pid_t) -> SuccessorStart {
-        if case .loaded(let pid) = state, pid == me { return .restartJob }
+        if case let .loaded(pid) = state, pid == me {
+            return .restartJob
+        }
         return .launchApp
     }
 
@@ -328,7 +345,7 @@ enum CLILink {
 
     private static let bundleBinarySuffix = "/lodestar.app/contents/macos/lodestar"
 
-    // Compared case-insensitively: the boot volume ignores case.
+    /// Compared case-insensitively: the boot volume ignores case.
     private static func isBundleBinary(_ destination: String) -> Bool {
         destination.lowercased().hasSuffix(bundleBinarySuffix)
     }
@@ -341,7 +358,9 @@ enum CLILink {
     static func maintain(link: String, target: String, fileManager: FileManager = .default) -> Outcome {
         var info = stat()
         guard lstat(link, &info) == 0 else {
-            if errno == ENOENT { return place(target, at: link, replacing: nil) }
+            if errno == ENOENT {
+                return place(target, at: link, replacing: nil)
+            }
             return .failed("could not look at \(link): \(String(cString: strerror(errno)))")
         }
         guard (info.st_mode & S_IFMT) == S_IFLNK else { return .leftAlone("it is not a link") }
@@ -351,7 +370,9 @@ enum CLILink {
         } catch {
             return .failed("could not read the link: \(error)")
         }
-        if destination == target { return .current }
+        if destination == target {
+            return .current
+        }
         let resolved = URL(fileURLWithPath: destination, relativeTo: URL(fileURLWithPath: link).deletingLastPathComponent()).path
         if isBundleBinary(destination) || !fileManager.fileExists(atPath: resolved) {
             return place(target, at: link, replacing: destination)
@@ -374,7 +395,7 @@ enum CLILink {
     }
 }
 
-// A setsid child survives launchd's kickstart -k and bootout of this job; it must not inherit ignored SIGTERM.
+/// A setsid child survives launchd's kickstart -k and bootout of this job; it must not inherit ignored SIGTERM.
 enum DetachedProcess {
     @discardableResult
     static func spawn(_ arguments: [String]) -> ChildProcess? {

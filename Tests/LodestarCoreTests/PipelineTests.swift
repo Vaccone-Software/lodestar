@@ -1,10 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PipelineTests: XCTestCase {
     private var directory: URL!
     private let start = Date(timeIntervalSince1970:
-        (Date().timeIntervalSince1970 - 28 * 86_400).rounded())
+        (Date().timeIntervalSince1970 - 28 * 86400).rounded())
 
     override func setUp() {
         super.setUp()
@@ -25,6 +25,7 @@ final class PipelineTests: XCTestCase {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Double(state >> 11) / Double(1 << 53)
         }
+
         mutating func normal(sd: Double) -> Double {
             let u1 = max(1e-12, uniform())
             let u2 = uniform()
@@ -32,17 +33,17 @@ final class PipelineTests: XCTestCase {
         }
     }
 
-    func testAMonthOfLifeSurvivesTheWholeStack() throws {
+    func testAMonthOfLifeSurvivesTheWholeStack() {
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+                                     log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         var noise = Noise()
 
         var use = 0
-        for week in 0..<4 {
-            for day in 0..<7 {
+        for week in 0 ..< 4 {
+            for day in 0 ..< 7 {
                 let base = start.addingTimeInterval(Double(week) * 604_800
-                    + Double(day) * 86_400)
-                for i in 0..<8 {
+                    + Double(day) * 86400)
+                for i in 0 ..< 8 {
                     let at = base.addingTimeInterval(Double(i) * 3000)
                     use += 1
                     store.chainCompleted(["g"], gaps:
@@ -60,13 +61,14 @@ final class PipelineTests: XCTestCase {
                               cost: Observations.LauncherCost(
                                   typed: 3, prefix: "fa", rank: 0, listLength: 6,
                                   openToFirstKey: 0.4,
-                                  openToCommit: exp(log(1.9) + noise.normal(sd: 0.1))),
-                              at: base.addingTimeInterval(40_000))
-                store.reached("Ghostty", via: .graph, at: base.addingTimeInterval(41_000))
+                                  openToCommit: exp(log(1.9) + noise.normal(sd: 0.1)),
+                              ),
+                              at: base.addingTimeInterval(40000))
+                store.reached("Ghostty", via: .graph, at: base.addingTimeInterval(41000))
                 store.webOpened(host: "github.com", profile: "brave:work",
                                 source: day % 2 == 0 ? "typed" : "clicked",
-                                at: base.addingTimeInterval(42_000))
-                store.verbUsed("launcher", at: base.addingTimeInterval(43_000))
+                                at: base.addingTimeInterval(42000))
+                store.verbUsed("launcher", at: base.addingTimeInterval(43000))
             }
         }
         store.chainAbandoned(["b"], hover: 3.0, at: start.addingTimeInterval(1_000_000))
@@ -76,7 +78,7 @@ final class PipelineTests: XCTestCase {
         store.flush()
 
         let reloaded = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+                                        log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         reloaded.load()
         let o = reloaded.observations
         let events = reloaded.log.readAll()
@@ -108,7 +110,8 @@ final class PipelineTests: XCTestCase {
 
         let activation = Activation.exact(
             uses: Activation.uses(from: events)["g"] ?? [],
-            at: start.addingTimeInterval(4 * 604_800))
+            at: start.addingTimeInterval(4 * 604_800),
+        )
         XCTAssertNotNil(activation)
 
         let context = Advisor.Context(
@@ -117,7 +120,8 @@ final class PipelineTests: XCTestCase {
                      .init(chain: ["b", "d"], label: "Brave (default)",
                            value: "brave:default")],
             webRoutes: [:],
-            now: start.addingTimeInterval(4 * 604_800))
+            now: start.addingTimeInterval(4 * 604_800),
+        )
         let recommendations = Advisor.recommend(context)
         XCTAssertTrue(recommendations.contains { $0.kind == .bind && $0.target == "facetime" },
                       "the app searched daily with no address is the finding")

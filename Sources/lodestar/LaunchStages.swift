@@ -15,12 +15,15 @@ final class LaunchStages {
     private var ended: [(name: String, took: Duration)] = []
 
     init(clock: AnyClock = .suspending,
-         write: @escaping (String, KeyValuePairs<String, Any>) -> Void = { Log.info($0, $1) }) {
+         write: @escaping (String, KeyValuePairs<String, Any>) -> Void = { Log.info($0, $1) })
+    {
         self.clock = clock
         self.write = write
     }
 
-    var current: String? { lock.withLock { running?.name } }
+    var current: String? {
+        lock.withLock { running?.name }
+    }
 
     func enter(_ name: String) {
         endRunning(beginning: name)

@@ -1,9 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardTests: XCTestCase {
     private func clip(_ id: String, minutesAgo: Int = 0, bytes: Int = 100,
-                      preview: String = "", pinned: Int? = nil) -> Clipboard.Clip {
+                      preview: String = "", pinned: Int? = nil) -> Clipboard.Clip
+    {
         Clipboard.Clip(id: id, kind: .text,
                        created: Date(timeIntervalSince1970: 1_000_000 - Double(minutesAgo) * 60),
                        sourceBundleID: "com.example", sourceAppName: "Example",
@@ -11,8 +12,9 @@ final class ClipboardTests: XCTestCase {
     }
 
     private func refusal(types: [String] = [], app: String? = nil, text: String? = "hello",
-                        bytes: Int = 10, apps: Set<String> = [], patterns: [String] = [],
-                        maxItemBytes: Int = 20_000_000) -> Clipboard.Refusal? {
+                         bytes: Int = 10, apps: Set<String> = [], patterns: [String] = [],
+                         maxItemBytes: Int = 20_000_000) -> Clipboard.Refusal?
+    {
         Clipboard.refusal(types: types, sourceBundleID: app, text: text, bytes: bytes,
                           excludedApps: apps, excludedPatterns: patterns,
                           maxItemBytes: maxItemBytes)
@@ -87,7 +89,8 @@ final class ClipboardTests: XCTestCase {
     func testThePasswordManagersTheListNamesAreRefused() {
         for id in ["com.lastpass.lastpassmacdesktop", "com.nordsec.nordpass", "com.sibersystems.roboformmac",
                    "com.markmcguill.strongbox.mac", "com.outercorner.secrets", "com.hicknhacksoftware.macpass",
-                   "com.apple.passwords.menubarextra", "com.keepersecurity.passwordmanager"] {
+                   "com.apple.passwords.menubarextra", "com.keepersecurity.passwordmanager"]
+        {
             XCTAssertEqual(Clipboard.refusalBeforeReading(types: [], sourceBundleID: id, excludedApps: []),
                            .excludedApp(id), id)
         }
@@ -101,7 +104,7 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(Clipboard.nextFreeSlot(taken: [4]), 3)
         XCTAssertEqual(Clipboard.nextFreeSlot(taken: [4, 2]), 3, "the hole is refilled first")
         XCTAssertEqual(Clipboard.nextFreeSlot(taken: [4, 3, 2]), 1)
-        XCTAssertNil(Clipboard.nextFreeSlot(taken: Set(1...Clipboard.pinSlots)), "full")
+        XCTAssertNil(Clipboard.nextFreeSlot(taken: Set(1 ... Clipboard.pinSlots)), "full")
     }
 
     func testAKeepsakeFromTheFifthPlaceIsSettled() {
@@ -235,7 +238,7 @@ final class ClipboardTests: XCTestCase {
     }
 
     func testItemGuardrailTrimsEvenWhenBytesAreFine() {
-        let clips = (0..<10).map { clip("c\($0)", minutesAgo: $0, bytes: 1) }
+        let clips = (0 ..< 10).map { clip("c\($0)", minutesAgo: $0, bytes: 1) }
         let doomed = Clipboard.trim(clips, maxBytes: 1_000_000, maxItems: 4)
         XCTAssertEqual(doomed, ["c4", "c5", "c6", "c7", "c8", "c9"], "oldest first")
     }
@@ -257,9 +260,13 @@ final class PasteModeTests: XCTestCase {
         world = WorldStub()
     }
 
-    private func open() { _ = core.openPaste(world: world) }
+    private func open() {
+        _ = core.openPaste(world: world)
+    }
+
     private func press(_ key: String, held: Bool = false, shift: Bool = false,
-                       command: Bool = false, option: Bool = false, control: Bool = false) -> [EngineEffect] {
+                       command: Bool = false, option: Bool = false, control: Bool = false) -> [EngineEffect]
+    {
         core.keyDown(key: key, held: held, shift: shift, command: command,
                      option: option, control: control, world: world)
     }
@@ -622,7 +629,7 @@ extension ClipboardTests {
         XCTAssertEqual(Clipboard.age(of: clipAged(5), now: base), "just now")
         XCTAssertEqual(Clipboard.age(of: clipAged(300), now: base), "5m ago")
         XCTAssertEqual(Clipboard.age(of: clipAged(7200), now: base), "2h ago")
-        XCTAssertEqual(Clipboard.age(of: clipAged(3 * 86_400), now: base), "3d ago")
+        XCTAssertEqual(Clipboard.age(of: clipAged(3 * 86400), now: base), "3d ago")
         XCTAssertEqual(Clipboard.age(of: clipAged(-10), now: base), "just now", "clock skew is not negative time")
     }
 }
@@ -692,21 +699,26 @@ extension PasteModeTests {
 final class PasteAsFilePathTests: XCTestCase {
     func testImageIntoTerminalGoesAsAPath() {
         XCTAssertTrue(Clipboard.pastesAsFilePath(
-            kind: .image, frontmostBundleID: "com.mitchellh.ghostty"))
+            kind: .image, frontmostBundleID: "com.mitchellh.ghostty",
+        ))
         XCTAssertTrue(Clipboard.pastesAsFilePath(
-            kind: .image, frontmostBundleID: "com.apple.Terminal"))
+            kind: .image, frontmostBundleID: "com.apple.Terminal",
+        ))
     }
 
     func testTextIntoTerminalPastesNormally() {
         XCTAssertFalse(Clipboard.pastesAsFilePath(
-            kind: .text, frontmostBundleID: "com.mitchellh.ghostty"))
+            kind: .text, frontmostBundleID: "com.mitchellh.ghostty",
+        ))
     }
 
     func testImageIntoGraphicalAppKeepsThePicture() {
         XCTAssertFalse(Clipboard.pastesAsFilePath(
-            kind: .image, frontmostBundleID: "com.apple.Notes"))
+            kind: .image, frontmostBundleID: "com.apple.Notes",
+        ))
         XCTAssertFalse(Clipboard.pastesAsFilePath(
-            kind: .image, frontmostBundleID: nil))
+            kind: .image, frontmostBundleID: nil,
+        ))
     }
 
     func testPasteExtensionIsRecognisedByReaders() {
@@ -799,7 +811,8 @@ final class PasteModeExitTests: XCTestCase {
         _ = core.keyDown(key: "q", held: false, shift: false,
                          command: false, option: false, world: world)
         for (shift, command, control) in [(false, false, false), (true, false, false),
-                                          (false, true, false), (false, false, true)] {
+                                          (false, true, false), (false, false, true)]
+        {
             XCTAssertEqual(core.keyDown(key: "return", held: false, shift: shift, command: command,
                                         option: false, control: control, world: world), [])
             XCTAssertEqual(core.state, .paste(searching: true))
@@ -848,7 +861,8 @@ final class RefusalBeforeReadingTests: XCTestCase {
             Clipboard.refusalBeforeReading(types: ["org.nspasteboard.ConcealedType", "public.utf8-plain-text"],
                                            sourceBundleID: "com.1password.1password",
                                            excludedApps: []),
-            .concealed("org.nspasteboard.ConcealedType"))
+            .concealed("org.nspasteboard.ConcealedType"),
+        )
     }
 
     func testExcludedAppIsRefusedFromItsBundleAlone() {
@@ -856,14 +870,16 @@ final class RefusalBeforeReadingTests: XCTestCase {
             Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
                                            sourceBundleID: "com.Example.App",
                                            excludedApps: ["com.example.app"]),
-            .excludedApp("com.example.app"))
+            .excludedApp("com.example.app"),
+        )
     }
 
     func testOrdinaryClipSurvivesTheEarlyGate() {
         XCTAssertNil(
             Clipboard.refusalBeforeReading(types: ["public.utf8-plain-text"],
                                            sourceBundleID: "com.apple.Notes",
-                                           excludedApps: []))
+                                           excludedApps: []),
+        )
     }
 
     func testFullRefusalAgreesWithTheEarlyGate() {
@@ -871,7 +887,8 @@ final class RefusalBeforeReadingTests: XCTestCase {
         XCTAssertEqual(
             Clipboard.refusalBeforeReading(types: types, sourceBundleID: nil, excludedApps: []),
             Clipboard.refusal(types: types, sourceBundleID: nil, text: "secret", bytes: 6,
-                              excludedApps: [], excludedPatterns: [], maxItemBytes: 100))
+                              excludedApps: [], excludedPatterns: [], maxItemBytes: 100),
+        )
     }
 }
 
@@ -880,22 +897,26 @@ final class HandoverPathTests: XCTestCase {
 
     func testOurOwnPasteFileIsRecognised() {
         XCTAssertTrue(Clipboard.isOwnHandoverPath(
-            "\(temp)/lodestar-deadbeef.png", temporaryDirectory: temp))
+            "\(temp)/lodestar-deadbeef.png", temporaryDirectory: temp,
+        ))
     }
 
     func testTrailingWhitespaceDoesNotHideIt() {
         XCTAssertTrue(Clipboard.isOwnHandoverPath(
-            "\(temp)/lodestar-deadbeef.png\n", temporaryDirectory: temp))
+            "\(temp)/lodestar-deadbeef.png\n", temporaryDirectory: temp,
+        ))
     }
 
     func testSomeoneElsesTempFileIsAnOrdinaryClip() {
         XCTAssertFalse(Clipboard.isOwnHandoverPath(
-            "\(temp)/screenshot.png", temporaryDirectory: temp))
+            "\(temp)/screenshot.png", temporaryDirectory: temp,
+        ))
     }
 
     func testAPathOutsideTempIsAnOrdinaryClip() {
         XCTAssertFalse(Clipboard.isOwnHandoverPath(
-            "/Users/vac/lodestar-notes.png", temporaryDirectory: temp))
+            "/Users/vac/lodestar-notes.png", temporaryDirectory: temp,
+        ))
         XCTAssertFalse(Clipboard.isOwnHandoverPath(nil, temporaryDirectory: temp))
     }
 }
@@ -983,7 +1004,7 @@ final class ClipboardSearchTests: XCTestCase {
 
     func testAKeystrokeOverAFullHistoryFindsTheClipItNames() {
         let filler = String(repeating: "the quick brown fox jumps over it. ", count: 5)
-        let clips = (0..<500).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
+        let clips = (0 ..< 500).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
         let index = ClipboardSearchIndex()
         XCTAssertFalse(Clipboard.search(clips, query: "m", index: index).isEmpty, "the first search folds them all")
         XCTAssertEqual(Clipboard.search(clips, query: "marker499", index: index).first?.id, "c499")
@@ -992,20 +1013,20 @@ final class ClipboardSearchTests: XCTestCase {
     func testSearchingAFullHistoryStaysInteractive() throws {
         try TimingLane.require()
         let filler = String(repeating: "the quick brown fox jumps over it. ", count: 55)
-        let clips = (0..<10_000).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
+        let clips = (0 ..< 10000).map { clip("c\($0)", filler + "marker\($0)", minutesAgo: Double($0)) }
         let index = ClipboardSearchIndex()
         let (_, folding) = ThreadClock.measure { Clipboard.search(clips, query: "m", index: index) }
         let (hits, elapsed) = ThreadClock.measure { Clipboard.search(clips, query: "marker9999", index: index) }
         XCTAssertEqual(hits.first?.id, "c9999")
         #if DEBUG
-        let (ceiling, foldCeiling) = (1.0, 6.0)
+            let (ceiling, foldCeiling) = (1.0, 6.0)
         #else
-        let (ceiling, foldCeiling) = (0.05, 0.3)
+            let (ceiling, foldCeiling) = (0.05, 0.3)
         #endif
         XCTAssertLessThan(elapsed, ceiling, "a keystroke over 10k long clips took \(elapsed)s")
         XCTAssertLessThan(folding, foldCeiling, "folding 10k long clips took \(folding)s")
         print("keystroke over 10k × \(filler.count) chars: \(String(format: "%.3f", elapsed))s, "
-              + "first fold \(String(format: "%.3f", folding))s")
+            + "first fold \(String(format: "%.3f", folding))s")
     }
 }
 
@@ -1083,7 +1104,7 @@ extension ClipboardTests {
         let clip = Clipboard.Clip(id: "a", kind: .text, created: Date(),
                                   sourceBundleID: nil, sourceAppName: nil,
                                   preview: "x", bytes: 1, nativeTypes: ["public.html"])
-        let json = String(decoding: try JSONEncoder().encode(clip), as: UTF8.self)
+        let json = try String(decoding: JSONEncoder().encode(clip), as: UTF8.self)
         XCTAssertFalse(json.contains("otherItemTypes"))
     }
 
@@ -1095,7 +1116,8 @@ extension ClipboardTests {
                                   otherItemTypes: [[Clipboard.fileURLType],
                                                    [Clipboard.fileURLType]])
         let decoded = try JSONDecoder().decode(
-            Clipboard.Clip.self, from: try JSONEncoder().encode(clip))
+            Clipboard.Clip.self, from: JSONEncoder().encode(clip),
+        )
         XCTAssertEqual(decoded.itemCount, 3)
         XCTAssertEqual(decoded.itemTypes.count, 3)
         XCTAssertEqual(decoded.itemsLabel, "3 files")
@@ -1104,10 +1126,12 @@ extension ClipboardTests {
     func testTheCardNamesFilesWhenItHonestlyCan() {
         XCTAssertNil(Clipboard.itemsLabel(itemTypes: [[Clipboard.fileURLType]]))
         XCTAssertEqual(Clipboard.itemsLabel(
-            itemTypes: [[Clipboard.fileURLType], [Clipboard.fileURLType]]), "2 files")
+            itemTypes: [[Clipboard.fileURLType], [Clipboard.fileURLType]],
+        ), "2 files")
         XCTAssertEqual(Clipboard.itemsLabel(
-            itemTypes: [[Clipboard.fileURLType], ["public.html"]]), "2 items",
-                       "one of them is not a file, so the card does not claim they are")
+            itemTypes: [[Clipboard.fileURLType], ["public.html"]],
+        ), "2 items",
+        "one of them is not a file, so the card does not claim they are")
     }
 
     func testIdentityIsUnchangedForOneItemAndUnambiguousForSeveral() {
@@ -1138,8 +1162,9 @@ extension ClipboardTests {
         XCTAssertEqual(
             Clipboard.refusalBeforeReading(types: ["org.nspasteboard.ConcealedType"],
                                            sourceBundleID: nil, excludedApps: [],
-                                           itemCount: 9_000),
-            .concealed("org.nspasteboard.ConcealedType"))
+                                           itemCount: 9000),
+            .concealed("org.nspasteboard.ConcealedType"),
+        )
     }
 
     func testAnImageIsFoundByWhatItShows() {
@@ -1264,8 +1289,8 @@ final class ClipboardPreviewTests: XCTestCase {
 
     func testThePreviewIsWhatTheFoldedTextWouldHaveGiven() {
         var rng = SplitMix(state: 42)
-        for _ in 0..<3_000 {
-            let text = (0..<Int(rng.next() % 60)).map { _ in Self.pieces[Int(rng.next() % UInt64(Self.pieces.count))] }.joined()
+        for _ in 0 ..< 3000 {
+            let text = (0 ..< Int(rng.next() % 60)).map { _ in Self.pieces[Int(rng.next() % UInt64(Self.pieces.count))] }.joined()
             for limit in [0, 1, 2, 5, 17, 2000] {
                 XCTAssertEqual(Clipboard.preview(of: text, limit: limit), reference(text, limit: limit),
                                "limit \(limit) of \(text.debugDescription)")
@@ -1276,19 +1301,19 @@ final class ClipboardPreviewTests: XCTestCase {
     func testTheEdgesOfTheCut() {
         XCTAssertEqual(Clipboard.preview(of: "  \n abcdef \n ", limit: 3), "abc")
         XCTAssertEqual(Clipboard.preview(of: "abc" + String(repeating: " ", count: 100), limit: 3), "abc")
-        XCTAssertEqual(Clipboard.preview(of: String(repeating: " ", count: 5_000)), "")
+        XCTAssertEqual(Clipboard.preview(of: String(repeating: " ", count: 5000)), "")
         XCTAssertEqual(Clipboard.preview(of: ""), "")
         XCTAssertEqual(Clipboard.preview(of: "a\r\nb\r\nc", limit: 3), "a\nb", "a CRLF is one character, so three of them reach a, CRLF and b")
         XCTAssertEqual(Clipboard.preview(of: "e\u{0301}x", limit: 1), "e\u{0301}", "a mark stays with its letter")
         XCTAssertEqual(Clipboard.preview(of: "a\r\r\nb", limit: 2), "a\r\n")
-        XCTAssertEqual(Clipboard.preview(of: String(repeating: "x\r\r\n", count: 5_000), limit: 7),
+        XCTAssertEqual(Clipboard.preview(of: String(repeating: "x\r\r\n", count: 5000), limit: 7),
                        String(repeating: "x\r\n", count: 3) + "x")
         let flags = String(repeating: "🇫🇷", count: 50)
         XCTAssertEqual(Clipboard.preview(of: flags, limit: 7), String(repeating: "🇫🇷", count: 7))
     }
 
     func testAHugeTextIsCutWithoutBeingReadWhole() {
-        let text = String(repeating: "e\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}\u{0306}\u{0307}\u{0308}", count: 30_000)
+        let text = String(repeating: "e\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}\u{0306}\u{0307}\u{0308}", count: 30000)
         let line = Clipboard.preview(of: text)
         XCTAssertEqual(line.count, 2000)
         XCTAssertEqual(line, String(text.prefix(2000)))
@@ -1311,7 +1336,7 @@ final class ClipboardPatternSearchTests: XCTestCase {
 
     func testALongPlainTextIsSearchedLikeAShortOne() {
         let floor = Clipboard.fastSearchFloor
-        let base = filler(floor + 1_000)
+        let base = filler(floor + 1000)
         XCTAssertGreaterThanOrEqual(base.utf8.count, floor)
         let cases: [(String, [String])] = [
             (base, ["hunter2"]),
@@ -1340,13 +1365,14 @@ final class ClipboardPatternSearchTests: XCTestCase {
         for (text, patterns) in [("https://www.instagram.com/reel/abc", ["instagram.com"]),
                                  ("HTTPS://INSTAGRAM.COM", ["instagram.com"]),
                                  ("nothing here", ["instagram.com"]),
-                                 ("Straße", ["strasse"]), ("İstanbul", ["i̇stanbul"]), ("", ["a"])] {
+                                 ("Straße", ["strasse"]), ("İstanbul", ["i̇stanbul"]), ("", ["a"])]
+        {
             XCTAssertEqual(Clipboard.firstExcludedPattern(in: text, of: patterns), reference(text, patterns))
         }
     }
 
     func testTheRefusalNamesThePatternWhicheverWayItWasFound() {
-        let text = filler(Clipboard.fastSearchFloor + 1_000) + "api.Example.com/token"
+        let text = filler(Clipboard.fastSearchFloor + 1000) + "api.Example.com/token"
         XCTAssertEqual(Clipboard.refusal(types: [], sourceBundleID: nil, text: text, bytes: text.utf8.count,
                                          excludedApps: [], excludedPatterns: ["example.org", "EXAMPLE.com"],
                                          maxItemBytes: 20_000_000),

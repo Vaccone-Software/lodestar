@@ -23,7 +23,7 @@ public enum Displays {
         guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success, count > 0 else {
             return []
         }
-        return (0..<Int(count)).map { CGDisplayBounds(ids[$0]) }
+        return (0 ..< Int(count)).map { CGDisplayBounds(ids[$0]) }
     }
 
     public static func unionBounds() -> CGRect {
@@ -41,10 +41,12 @@ public enum Displays {
         guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success, count > 0 else {
             return []
         }
-        return (0..<Int(count))
+        return (0 ..< Int(count))
             .map { DisplayInfo(id: ids[$0], bounds: CGDisplayBounds(ids[$0])) }
             .sorted {
-                if $0.bounds.minX != $1.bounds.minX { return $0.bounds.minX < $1.bounds.minX }
+                if $0.bounds.minX != $1.bounds.minX {
+                    return $0.bounds.minX < $1.bounds.minX
+                }
                 return $0.bounds.minY < $1.bounds.minY
             }
     }

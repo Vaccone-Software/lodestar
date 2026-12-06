@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class UpdaterTests: XCTestCase {
     func testParsesPlainAndTaggedVersions() {
@@ -35,7 +35,9 @@ final class UpdaterTests: XCTestCase {
         XCTAssertTrue(Updater.isNewer([0, 10, 1], than: [0, 10]))
     }
 
-    private func feed(_ json: String) -> Data { Data(json.utf8) }
+    private func feed(_ json: String) -> Data {
+        Data(json.utf8)
+    }
 
     func testPicksTheZipAmongAssets() {
         let release = Updater.parseFeed(feed("""
@@ -79,7 +81,8 @@ final class UpdaterTests: XCTestCase {
     }
 
     private func stable(tag: String = "v1.47.1", version: String = "1.47.1",
-                        zipName: String? = nil, zipURL: String? = nil) -> Data {
+                        zipName: String? = nil, zipURL: String? = nil) -> Data
+    {
         let name = zipName ?? "lodestar-\(version).zip"
         let url = zipURL ?? "https://github.com/Vaccone-Software/lodestar/releases/download/\(tag)/\(name)"
         return feed("""
@@ -145,8 +148,8 @@ final class UpdaterTests: XCTestCase {
         """), channel: .stable))
     }
 
-    func testAMacAheadOfStableStaysPut() {
-        let release = Updater.parse(stable(), channel: .stable)!
+    func testAMacAheadOfStableStaysPut() throws {
+        let release = try XCTUnwrap(Updater.parse(stable(), channel: .stable))
         XCTAssertFalse(Updater.isNewer(release.version, than: [1, 48, 0]))
     }
 
@@ -184,7 +187,7 @@ final class UpdaterTests: XCTestCase {
                        "missing places read as zero, here as everywhere else")
         XCTAssertTrue(Updater.shouldOffer(release, refusedTag: "0.17.9"))
         XCTAssertTrue(Updater.shouldOffer(release, refusedTag: "not-a-version"),
-                       "an unreadable tombstone must not wedge updates shut")
+                      "an unreadable tombstone must not wedge updates shut")
     }
 
     func testANewerReleaseClearsTheRefusal() {

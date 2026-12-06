@@ -26,7 +26,7 @@ public enum LoudAudio {
 
     public static let bluetoothFullScaleDBA = 110.0
     public static let wiredFullScaleDBA = 120.0
-    // CoreAudio transport types 'blue' (Bluetooth) and 'blea' (Bluetooth LE).
+    /// CoreAudio transport types 'blue' (Bluetooth) and 'blea' (Bluetooth LE).
     public static let bluetoothTransports: Set<UInt32> = [0x626C_7565, 0x626C_6561]
 
     public static func isBluetooth(transport: UInt32?) -> Bool {
@@ -47,14 +47,21 @@ public enum LoudAudio {
     public static func noticeDetail(_ level: Level) -> String {
         "Reduce loud audio is set to \(level.name) in Settings"
     }
+
     public static let loudestContentDBFS = -8.0
     public static let loudestCallContentDBFS = -20.0
-    public static var callAllowance: Double { loudestContentDBFS - loudestCallContentDBFS }
+    public static var callAllowance: Double {
+        loudestContentDBFS - loudestCallContentDBFS
+    }
 
     public static func isCall(bundleID: String) -> Bool {
         var id = bundleID.lowercased()
-        if callBundles.contains(id) || id.hasPrefix("us.zoom.") { return true }
-        if id.hasSuffix(".helper") { id.removeLast(".helper".count) }
+        if callBundles.contains(id) || id.hasPrefix("us.zoom.") {
+            return true
+        }
+        if id.hasSuffix(".helper") {
+            id.removeLast(".helper".count)
+        }
         return ["meeting", "chat", "browser"].contains(AppCategory.of(bundleID: id, declared: nil).kind)
     }
 
@@ -62,9 +69,9 @@ public enum LoudAudio {
 
     public static let tolerance: Float = 0.0005
 
-    // CoreAudio terminal type 'hdph' (headphones), which Bluetooth headphones report without Bluetooth permission.
+    /// CoreAudio terminal type 'hdph' (headphones), which Bluetooth headphones report without Bluetooth permission.
     public static let headphonesTerminal: UInt32 = 0x6864_7068
-    // CoreAudio data source 'hdpn': the built-in output with headphones in the jack.
+    /// CoreAudio data source 'hdpn': the built-in output with headphones in the jack.
     public static let headphonesDataSource: UInt32 = 0x6864_706E
 
     public static func isHeadphones(terminal: UInt32?, dataSource: UInt32?) -> Bool {
@@ -77,21 +84,27 @@ public enum LoudAudio {
     public static func ceilingScalar(_ ceilingDecibels: Float, decibels: (Float) -> Float?) -> Float? {
         guard let curve = plausibleCurve(decibels) else { return nil }
         let (bottom, top) = curve
-        if top <= ceilingDecibels { return 1 }
+        if top <= ceilingDecibels {
+            return 1
+        }
         guard bottom <= ceilingDecibels else { return nil }
         var low: Float = 0
         var high: Float = 1
-        for _ in 0..<32 {
+        for _ in 0 ..< 32 {
             let middle = (low + high) / 2
             guard let db = decibels(middle) else { return nil }
-            if db <= ceilingDecibels { low = middle } else { high = middle }
+            if db <= ceilingDecibels {
+                low = middle
+            } else {
+                high = middle
+            }
         }
         return low
     }
 
     public static func plausibleCurve(_ decibels: (Float) -> Float?) -> (bottom: Float, top: Float)? {
         var points: [Float] = []
-        for index in 0...curveSamples {
+        for index in 0 ... curveSamples {
             guard let db = decibels(Float(index) / Float(curveSamples)), db.isFinite || db == -.infinity else { return nil }
             points.append(db)
         }
@@ -105,18 +118,20 @@ public enum LoudAudio {
         volume > ceiling + tolerance
     }
 
-    public static func keyStep(fine: Bool) -> Float { fine ? 1.0 / 64 : 1.0 / 16 }
+    public static func keyStep(fine: Bool) -> Float {
+        fine ? 1.0 / 64 : 1.0 / 16
+    }
 
     public static func swallowsVolumeUp(at volume: Float, step: Float, ceiling: Float) -> Bool {
         volume + step > ceiling + tolerance
     }
 
-    // NX_KEYTYPE_SOUND_UP, carried in a system-defined event's data1.
+    /// NX_KEYTYPE_SOUND_UP, carried in a system-defined event's data1.
     public static let soundUpKey = 0
     // NX_SUBTYPE_AUX_CONTROL_BUTTONS: the system-defined event subtype that carries a media key.
     public static let mediaKeySubtype = 8
 
-    // A media key's data1 key state is 0xA on press and 0xB on release.
+    /// A media key's data1 key state is 0xA on press and 0xB on release.
     public static func isPress(data1: Int) -> Bool {
         (data1 & 0xFF00) >> 8 == 0xA
     }

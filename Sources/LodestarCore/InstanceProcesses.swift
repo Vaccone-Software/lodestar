@@ -21,7 +21,9 @@ public protocol InstanceProcesses: Sendable {
 public struct SystemProcesses: InstanceProcesses {
     public init() {}
 
-    public func isAlive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
+    public func isAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0
+    }
 
     public func identity(of pid: Int32) -> ProcessIdentity? {
         var info = proc_bsdinfo()
@@ -31,7 +33,9 @@ public struct SystemProcesses: InstanceProcesses {
         return ProcessIdentity(started: Int64(info.pbi_start_tvsec) * 1_000_000 + Int64(info.pbi_start_tvusec), name: name)
     }
 
-    public func terminate(_ pid: Int32) { kill(pid, SIGTERM) }
+    public func terminate(_ pid: Int32) {
+        kill(pid, SIGTERM)
+    }
 }
 
 public struct InstanceClock: Sendable {

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class FuzzyTests: XCTestCase {
     func testNonMatchIsNil() {
@@ -16,15 +16,15 @@ final class FuzzyTests: XCTestCase {
         let ranked = Fuzzy.rank(
             query: "s",
             candidates: ["Slack", "Finder", "Visual Studio Code"],
-            key: { $0 }
+            key: { $0 },
         )
         XCTAssertEqual(ranked.first, "Slack")
         XCTAssertFalse(ranked.contains("Finder"))
     }
 
-    func testWordInitialsRankHighly() {
-        let score = Fuzzy.score(query: "pm", candidate: "Proton Mail")!
-        let scattered = Fuzzy.score(query: "pm", candidate: "Pixelmator")!
+    func testWordInitialsRankHighly() throws {
+        let score = try XCTUnwrap(Fuzzy.score(query: "pm", candidate: "Proton Mail"))
+        let scattered = try XCTUnwrap(Fuzzy.score(query: "pm", candidate: "Pixelmator"))
         XCTAssertGreaterThan(score, scattered)
     }
 
@@ -75,7 +75,8 @@ final class FuzzyTests: XCTestCase {
         let target = "Customer Portal Release"
         XCTAssertGreaterThan(
             Fuzzy.titleAffinity(of: "Customer Portal Release — 2026", against: target),
-            Fuzzy.titleAffinity(of: "Customer Portal Release", against: "Customer Portal Rel"))
+            Fuzzy.titleAffinity(of: "Customer Portal Release", against: "Customer Portal Rel"),
+        )
     }
 
     func testAnEmptyTitleNeverMatches() {
@@ -90,10 +91,10 @@ final class FuzzyTests: XCTestCase {
     }
 
     func testTierOrderingSurvivesAPathologicalTitle() {
-        let huge = String(repeating: "x", count: 3_000)
+        let huge = String(repeating: "x", count: 3000)
         let contained = Fuzzy.titleAffinity(of: huge, against: huge + "!")
         let exact = Fuzzy.titleAffinity(of: "same", against: "same")
-        let prefixed = Fuzzy.titleAffinity(of: huge, against: String(repeating: "x", count: 2_000) + "zz")
+        let prefixed = Fuzzy.titleAffinity(of: huge, against: String(repeating: "x", count: 2000) + "zz")
         XCTAssertGreaterThan(exact, contained)
         XCTAssertGreaterThan(contained, prefixed)
         XCTAssertGreaterThan(prefixed, 0)
@@ -101,7 +102,7 @@ final class FuzzyTests: XCTestCase {
 
     func testTheOrderIsTotalAndRepeatable() {
         let target = "Brave Browser"
-        let scores = (0..<50).map { _ in Fuzzy.titleAffinity(of: "Brave Browser", against: target) }
+        let scores = (0 ..< 50).map { _ in Fuzzy.titleAffinity(of: "Brave Browser", against: target) }
         XCTAssertEqual(Set(scores).count, 1)
     }
 }

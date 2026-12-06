@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DraftSelectionTests: XCTestCase {
     private func buffer(_ text: String, cursor: Int) -> Draft.Buffer {
@@ -7,7 +7,8 @@ final class DraftSelectionTests: XCTestCase {
     }
 
     private func press(_ key: String, in buffer: inout Draft.Buffer, shift: Bool = false,
-                       option: Bool = false, command: Bool = false) -> Bool {
+                       option: Bool = false, command: Bool = false) -> Bool
+    {
         Draft.Standard.move(key, shift: shift, option: option, command: command, in: &buffer)
     }
 
@@ -123,16 +124,28 @@ final class DraftSelectionTests: XCTestCase {
         for (name, move, cursor) in moves {
             for rightward in [false, true] {
                 var b = buffer("one two three four", cursor: rightward ? 4 : 13)
-                b.select { if rightward { $0.moveWordRight(); $0.moveWordRight() } else { $0.moveWordLeft(); $0.moveWordLeft() } }
-                XCTAssertEqual(b.selection, 4..<13, name)
+                b.select {
+                    if rightward {
+                        $0.moveWordRight(); $0.moveWordRight()
+                    } else {
+                        $0.moveWordLeft(); $0.moveWordLeft()
+                    }
+                }
+                XCTAssertEqual(b.selection, 4 ..< 13, name)
                 move(&b)
                 XCTAssertEqual(b.cursor, cursor, "\(name), cursor left \(rightward ? "after" : "before") the selection")
             }
         }
         for rightward in [false, true] {
             var b = buffer("ab\ncdef\ngh", cursor: rightward ? 3 : 5)
-            b.select { if rightward { $0.moveRight(); $0.moveRight() } else { $0.moveLeft(); $0.moveLeft() } }
-            XCTAssertEqual(b.selection, 3..<5)
+            b.select {
+                if rightward {
+                    $0.moveRight(); $0.moveRight()
+                } else {
+                    $0.moveLeft(); $0.moveLeft()
+                }
+            }
+            XCTAssertEqual(b.selection, 3 ..< 5)
             var up = b
             up.moveUp()
             XCTAssertEqual(up.cursor, 0, "↑ from the start")
@@ -210,7 +223,7 @@ final class DraftSelectionTests: XCTestCase {
     func testAnEditToTheTextEndsASelectionTheOperationDidNotConsume() {
         var b = buffer("hello world", cursor: 5)
         b.select { $0.moveWordRight() }
-        b.replace(0..<5, with: "hi")
+        b.replace(0 ..< 5, with: "hi")
         XCTAssertNil(b.selection)
 
         b = buffer("hello", cursor: 0)
@@ -224,7 +237,9 @@ final class DraftSelectionTests: XCTestCase {
         var b = buffer("hello world", cursor: 0)
         vim.startInsert(b)
         vim.leaveInsert(&b)
-        for key in ["v", "w"] { _ = vim.key(.char(Character(key)), buffer: &b, pasteboard: { nil }) }
+        for key in ["v", "w"] {
+            _ = vim.key(.char(Character(key)), buffer: &b, pasteboard: { nil })
+        }
         XCTAssertNil(b.anchor)
         XCTAssertNil(b.selection)
         XCTAssertNotNil(vim.selection(in: b), "its own visual selection is the editor's")
@@ -236,6 +251,6 @@ final class DraftSelectionTests: XCTestCase {
         vim.startInsert(b)
         XCTAssertNil(vim.selection(in: b))
         b.select { $0.moveWordRight() }
-        XCTAssertEqual(vim.selection(in: b), 6..<11)
+        XCTAssertEqual(vim.selection(in: b), 6 ..< 11)
     }
 }

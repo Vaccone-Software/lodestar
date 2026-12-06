@@ -1,17 +1,19 @@
-import XCTest
 import CoreText
 import ImageIO
 @testable import LodestarCore
+import XCTest
 
 final class OCRSenseTests: XCTestCase {
     private func render(lines: [String], width: Int = 900, height: Int = 300,
-                        dark: Bool = false) -> (CGImage, [(text: String, top: CGFloat)]) {
+                        dark: Bool = false) -> (CGImage, [(text: String, top: CGFloat)])
+    {
         let scale = 2
         let context = CGContext(
             data: nil, width: width * scale, height: height * scale,
             bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        )!
         context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         context.setFillColor(dark
             ? CGColor(red: 0.08, green: 0.08, blue: 0.1, alpha: 1)
@@ -210,7 +212,8 @@ final class OCRSenseTests: XCTestCase {
         let (image, _) = render(lines: ["Fatal error: index out of range", "at main.swift line 42"])
         let data = NSMutableData()
         let destination = try XCTUnwrap(
-            CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+            CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil),
+        )
         CGImageDestinationAddImage(destination, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         let text = try XCTUnwrap(OCRSense.readText(imageData: data as Data))

@@ -28,9 +28,11 @@ enum OffScreenGuard {
         windows: [NSWindow] = NSApp?.windows ?? [],
         displays: [NSRect] = realDisplays.frames,
         primaryHeight: CGFloat = realDisplays.primaryHeight,
-        server: [[String: Any]] = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        server: [[String: Any]] = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [],
     ) -> [Finding] {
-        func crossing(_ frame: NSRect) -> NSRect? { displays.first { $0.intersects(frame) } }
+        func crossing(_ frame: NSRect) -> NSRect? {
+            displays.first { $0.intersects(frame) }
+        }
         var found: [Finding] = []
         var known = Set<Int>()
         for window in windows {
@@ -54,14 +56,14 @@ enum OffScreenGuard {
         return found
     }
 
-    nonisolated(unsafe) private static var seen = Set<Finding>()
-    nonisolated(unsafe) private static var watching = false
+    private nonisolated(unsafe) static var seen = Set<Finding>()
+    private nonisolated(unsafe) static var watching = false
 
     static func watch() {
         guard !watching else { return }
         watching = true
         let observer = CFRunLoopObserverCreateWithHandler(
-            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, 0
+            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, 0,
         ) { _, _ in
             guard NSApp != nil else { return }
             let displays = realDisplays.frames
@@ -75,7 +77,9 @@ enum OffScreenGuard {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
-    static func begin() { seen.removeAll() }
+    static func begin() {
+        seen.removeAll()
+    }
 
     static func violations() -> [String] {
         let all = Set(findings()).union(seen)

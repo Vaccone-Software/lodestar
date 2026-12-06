@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LodeArmTests: XCTestCase {
     func testASingleTapIsTheEdgeAndOnlyOnTheCallThatCompletesIt() {

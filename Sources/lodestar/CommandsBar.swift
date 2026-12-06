@@ -22,7 +22,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: inputHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: true,
         )
         super.init()
 
@@ -77,13 +77,21 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         ])
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     private let keys = BarKeys()
-    var keysShown: Bool { keys.isShown }
+    var keysShown: Bool {
+        keys.isShown
+    }
 
     func toggleKeys(_ sections: [CheatSheet.Section]) {
-        if keys.isShown { hideKeys() } else { showKeys(sections) }
+        if keys.isShown {
+            hideKeys()
+        } else {
+            showKeys(sections)
+        }
     }
 
     func showKeys(_ sections: [CheatSheet.Section]) {
@@ -99,7 +107,11 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     func toggle() {
-        if panel.isVisible { hide() } else { show() }
+        if panel.isVisible {
+            hide()
+        } else {
+            show()
+        }
     }
 
     private var harvestGeneration = 0
@@ -122,7 +134,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
             DispatchQueue.main.async {
                 guard let self, self.harvestGeneration == generation, self.isVisible else { return }
                 self.items = Commands.rows(menus: harvested, app: name)
-                
+
                 self.requery()
             }
         }
@@ -176,7 +188,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         let visible = ActivePolicy.presentationFrame
         let origin = NSPoint(
             x: visible.midX - panelWidth / 2,
-            y: visible.minY + visible.height * BarTheme.topLine - height
+            y: visible.minY + visible.height * BarTheme.topLine - height,
         )
         return NSRect(origin: origin, size: NSSize(width: panelWidth, height: height))
     }
@@ -185,15 +197,16 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.setFrame(SoftShadow.outset(barFrame()), display: true)
     }
 
-    func controlTextDidChange(_ notification: Notification) {
+    func controlTextDidChange(_: Notification) {
         requery()
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
-                                          .contains(.control) ?? false) {
+                                          .contains(.control) ?? false)
+        {
             moveSelection(delta)
             return true
         }
@@ -226,42 +239,42 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         let row = rows[selected]
         hide()
         switch row.verb {
-        case .menu(let item):
+        case let .menu(item):
             let ok = MenuItems.press(item)
             Log.info("menu-press", ["path": item.path.joined(separator: "›"), "ok": ok])
         }
     }
 
-    func windowDidResignKey(_ notification: Notification) {
+    func windowDidResignKey(_: Notification) {
         hide()
     }
 
     #if DEBUG
-    static func preview(query: String, rows given: [Commands.Row]? = nil) -> CommandsBarController {
-        let bar = CommandsBarController()
-        let dummy = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
-        func item(_ path: [String], _ shortcut: String? = nil) -> MenuItems.Item {
-            MenuItems.Item(element: dummy, path: path, shortcut: shortcut)
+        static func preview(query: String, rows given: [Commands.Row]? = nil) -> CommandsBarController {
+            let bar = CommandsBarController()
+            let dummy = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+            func item(_ path: [String], _ shortcut: String? = nil) -> MenuItems.Item {
+                MenuItems.Item(element: dummy, path: path, shortcut: shortcut)
+            }
+            let menus = [
+                item(["Edit", "Paste"], "⌘V"),
+                item(["Edit", "Paste and Match Style"], "⌥⇧⌘V"),
+                item(["Format", "Font", "Paste Style"], "⌥⌘V"),
+                item(["File", "Pin Note"]),
+                item(["File", "Page Setup…"], "⇧⌘P"),
+                item(["File", "Export as PDF…"]),
+                item(["Edit", "Copy"], "⌘C"),
+                item(["Window", "Photo Browser"]),
+            ]
+            bar.items = given ?? Commands.rows(menus: menus, app: "Notes")
+            bar.field.stringValue = query
+            bar.panel.makeKeyAndOrderFront(nil)
+            bar.panel.orderFrontRegardless()
+            bar.panel.makeFirstResponder(bar.field)
+            bar.field.currentEditor()?.selectedRange = NSRange(location: query.count, length: 0)
+            bar.requery()
+            return bar
         }
-        let menus = [
-            item(["Edit", "Paste"], "⌘V"),
-            item(["Edit", "Paste and Match Style"], "⌥⇧⌘V"),
-            item(["Format", "Font", "Paste Style"], "⌥⌘V"),
-            item(["File", "Pin Note"]),
-            item(["File", "Page Setup…"], "⇧⌘P"),
-            item(["File", "Export as PDF…"]),
-            item(["Edit", "Copy"], "⌘C"),
-            item(["Window", "Photo Browser"]),
-        ]
-        bar.items = given ?? Commands.rows(menus: menus, app: "Notes")
-        bar.field.stringValue = query
-        bar.panel.makeKeyAndOrderFront(nil)
-        bar.panel.orderFrontRegardless()
-        bar.panel.makeFirstResponder(bar.field)
-        bar.field.currentEditor()?.selectedRange = NSRange(location: query.count, length: 0)
-        bar.requery()
-        return bar
-    }
     #endif
 }
 
@@ -292,14 +305,20 @@ private final class CommandsRowView: ListRow {
         restyle()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func configure(_ row: Commands.Row, showSource: Bool) {
-        if title.stringValue != row.title { title.stringValue = row.title }
+        if title.stringValue != row.title {
+            title.stringValue = row.title
+        }
         detailText = row.crumb
 
         let source = showSource ? row.source : ""
-        if sourceLabel.stringValue != source { sourceLabel.stringValue = source }
+        if sourceLabel.stringValue != source {
+            sourceLabel.stringValue = source
+        }
         sourceChip.isHidden = source.isEmpty
         let shortcut = row.shortcut ?? ""
         chip.legend = shortcut

@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class EventLogShardTests: XCTestCase {
     private var directory: URL!
@@ -19,9 +19,13 @@ final class EventLogShardTests: XCTestCase {
         super.tearDown()
     }
 
-    private var ring: Vault.Ring { SealedFixture.vault(directory).ring(.logbook) }
+    private var ring: Vault.Ring {
+        SealedFixture.vault(directory).ring(.logbook)
+    }
 
-    private func sealed(_ url: URL) -> URL { URL(fileURLWithPath: LineStore.journalPath(forPlaintext: url)) }
+    private func sealed(_ url: URL) -> URL {
+        URL(fileURLWithPath: LineStore.journalPath(forPlaintext: url))
+    }
 
     private func makeLog() -> EventLog {
         SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl"))
@@ -43,7 +47,9 @@ final class EventLogShardTests: XCTestCase {
         let july = day("2026-07-10T12:00:00Z")
         let august = day("2026-08-10T12:00:00Z")
         let september = day("2026-09-05T12:00:00Z")
-        for d in [july, august, september] { log.append(event(at: d)) }
+        for d in [july, august, september] {
+            log.append(event(at: d))
+        }
         log.flush()
         log.compact(now: september)
 
@@ -167,10 +173,13 @@ final class EventLogShardTests: XCTestCase {
 
     func testShardMonthParsing() {
         XCTAssertEqual(EventLog.shardMonth(
-            of: directory.appendingPathComponent("events-2026-08.jsonl")), "2026-08")
+            of: directory.appendingPathComponent("events-2026-08.jsonl"),
+        ), "2026-08")
         XCTAssertNil(EventLog.shardMonth(
-            of: directory.appendingPathComponent("events.jsonl")))
+            of: directory.appendingPathComponent("events.jsonl"),
+        ))
         XCTAssertNil(EventLog.shardMonth(
-            of: directory.appendingPathComponent("events-backup.jsonl")))
+            of: directory.appendingPathComponent("events-backup.jsonl"),
+        ))
     }
 }

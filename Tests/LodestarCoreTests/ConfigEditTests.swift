@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ConfigEditTests: XCTestCase {
     private var directory: URL!
@@ -22,7 +22,9 @@ final class ConfigEditTests: XCTestCase {
         try? text.write(to: file, atomically: true, encoding: .utf8)
     }
 
-    private var onDisk: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+    private var onDisk: String {
+        (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }
 
     func testEditsAnExistingConfigAndKeepsEverythingElse() throws {
         write(#"{"graph": {"s": "Slack"}, "scroll": {"speed": 2200}}"#)

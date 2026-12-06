@@ -112,7 +112,13 @@ public struct GestureSwitches: Sendable, Equatable {
 
     public subscript(name: String) -> Bool {
         get { !off.contains(name) }
-        set { if newValue { off.remove(name) } else { off.insert(name) } }
+        set {
+            if newValue {
+                off.remove(name)
+            } else {
+                off.insert(name)
+            }
+        }
     }
 
     public var disabledKeys: Set<String> {
@@ -128,10 +134,12 @@ extension ConfigFile {
     private static let keyboardKeys = Schema<[String: [String: String]]>.lossyDictionary(
         of: .lossyDictionary(
             of: .string(),
-            valueDoc: "Where the key sits on this keyboard, as a side and a finger: right thumb, either thumb, left pinky."),
+            valueDoc: "Where the key sits on this keyboard, as a side and a finger: right thumb, either thumb, left pinky.",
+        ),
         valueDoc: "One keyboard's keys that sit somewhere other than standard, by name: left-shift, right-shift, "
             + "left-control, right-control, left-option, right-option, left-command, right-command, fn, space, "
-            + "enter, backspace, tab, escape.")
+            + "enter, backspace, tab, escape.",
+    )
 
     public static let schema: Schema<ConfigFile> = section(ConfigFile.self, default: ConfigFile(), doc: "lodestar configuration") {
         Field("lode", \.lode, lodeSection, doc: "The lode key.")
@@ -187,11 +195,12 @@ extension ConfigFile {
             "editor.language",
             "clipboard.time-zones",
             "web.firefox-profiles",
-        ])
+        ],
+    )
 
     private static func section<V: Sendable>(
         _ type: V.Type, default defaultValue: V, doc: String? = nil,
-        @FieldsBuilder<V> fields: () -> [Field<V>]
+        @FieldsBuilder<V> fields: () -> [Field<V>],
     ) -> Schema<V> {
         Schema.object(type, default: defaultValue, spellings: .exact, doc: doc, fields: fields)
     }
@@ -252,7 +261,7 @@ extension ConfigFile {
     }
 
     private static let scrollSection = section(Scroll.self, default: Scroll()) {
-        Field("speed", \.speed, .double(.range(200...4000)).clampingToRange(),
+        Field("speed", \.speed, .double(.range(200 ... 4000)).clampingToRange(),
               doc: "How fast a held direction key scrolls, pixels per second. Scrolling stops the moment the key is let go.",
               unit: "px/s")
     }
@@ -273,7 +282,7 @@ extension ConfigFile {
               doc: "Substring → true, matched case-insensitively against the clip. The same shape web.routes uses.")
         Field("exclude-apps", \.excludeApps, switches("true to never record clips copied from this app."),
               doc: "Bundle id → true. Nothing copied in these apps is ever written to disk.")
-        Field("max-size-mb", \.maxSizeMB, .int(.range(10...20_000)).clampingToRange(),
+        Field("max-size-mb", \.maxSizeMB, .int(.range(10 ... 20000)).clampingToRange(),
               doc: "Disk the clipboard history may claim; the oldest clips are dropped to stay under it. Pins are never dropped.",
               unit: "MB")
         Field("save-to", \.saveTo, .string(),
@@ -293,12 +302,12 @@ extension ConfigFile {
     private static let observationsSection = section(Observations.self, default: Observations()) {
         Field("health", \.health, .bool,
               doc: "Keep the health record: when each key goes down and how long it is held, by hand, finger and kind of key, and how the pointer moves. No key is stored, but the pattern can partly show what you typed, so it stays on this machine and is included in backups. Independent of the logbook.")
-        Field("health-mb", \.healthMB, .int(.range(Retention.healthMinimumMB...16_384)).clampingToRange(),
+        Field("health-mb", \.healthMB, .int(.range(Retention.healthMinimumMB ... 16384)).clampingToRange(),
               doc: "The size Lodestar tells you the health record is nearing. Health is never deleted on its own.",
               unit: "MB")
         Field("logbook", \.logbook, .bool,
               doc: "Keep the logbook: how you move between apps, windows and gestures, on this machine only. Sites by name, never their pages, titles or what you type. The coach reads it.")
-        Field("logbook-mb", \.logbookMB, .int(.range(Retention.logbookMinimumMB...4096)).clampingToRange(),
+        Field("logbook-mb", \.logbookMB, .int(.range(Retention.logbookMinimumMB ... 4096)).clampingToRange(),
               doc: "Disk the logbook may claim. Once it is full the oldest months leave first; their monthly summaries stay.",
               unit: "MB")
     }
@@ -344,18 +353,20 @@ extension ConfigFile {
     .readingNullAsEmpty()
 }
 
-extension ConfigFile {
-    public static func sentence(for issue: Issue) -> String {
+public extension ConfigFile {
+    static func sentence(for issue: Issue) -> String {
         var text = "\(dotted(issue.path)): \(issue.message)"
-        if let suggestion = issue.suggestion { text += " (did you mean '\(suggestion)'?)" }
+        if let suggestion = issue.suggestion {
+            text += " (did you mean '\(suggestion)'?)"
+        }
         return text
     }
 
-    public static func sentences(_ issues: [Issue]) -> [String] {
+    static func sentences(_ issues: [Issue]) -> [String] {
         issues.filter { $0.code != .parseError && $0.code != .repeatedKey }.map(sentence(for:))
     }
 
-    public static func problems(in tree: [String: ConfigValue]) -> [String] {
+    static func problems(in tree: [String: ConfigValue]) -> [String] {
         var root = tree
         root.removeValue(forKey: "$schema")
         root.removeValue(forKey: "version")
@@ -366,15 +377,15 @@ extension ConfigFile {
         var text = ""
         for component in path {
             switch component {
-            case .key(let key): text += text.isEmpty ? key : ".\(key)"
-            case .index(let index): text += "[\(index)]"
+            case let .key(key): text += text.isEmpty ? key : ".\(key)"
+            case let .index(index): text += "[\(index)]"
             }
         }
         return text.isEmpty ? "top level" : text
     }
 }
 
-extension ConfigFile {
+public extension ConfigFile {
     private static let graphShape: JSONObject = [
         "type": ["object", "null"],
         "additionalProperties": ["$ref": "#/definitions/graphNode"],
@@ -387,33 +398,38 @@ extension ConfigFile {
         ],
     ]
 
-    public static func jsonSchema() -> JSONValue {
+    static func jsonSchema() -> JSONValue {
         let document = schema.jsonSchema(options: JSONSchemaOptions(
-            draft: .draft07, closesObjects: true, extraRootProperties: ConfigStore.header.jsonSchemaProperties))
+            draft: .draft07, closesObjects: true, extraRootProperties: ConfigStore.header.jsonSchemaProperties,
+        ))
         let titled = try? document.setting("lodestar configuration", at: JSONPath([.key("title")]))
             .setting(graphNode, at: JSONPath([.key("definitions"), .key("graphNode")]))
         return titled ?? document
     }
 
-    public static func jsonSchemaText() -> String {
+    static func jsonSchemaText() -> String {
         jsonSchema().encodedString(style: .pretty())
     }
 
-    public static func path(forAddress address: String) -> [String]? {
+    static func path(forAddress address: String) -> [String]? {
         schema.path(forAddress: address)?.components.compactMap {
-            if case .key(let key) = $0 { key } else { nil }
+            if case let .key(key) = $0 {
+                key
+            } else {
+                nil
+            }
         }
     }
 
-    public static let defaultTree: [String: ConfigValue] = {
+    static let defaultTree: [String: ConfigValue] = {
         var ignored: [String] = []
         return Json.tree(of: schema.encode(ConfigFile(), style: .full), problems: &ignored) ?? [:]
     }()
 }
 
-extension ConfigFile {
-    fileprivate static func withoutNulls(_ value: inout JSONValue) {
-        guard case .object(let object) = value else { return }
+private extension ConfigFile {
+    static func withoutNulls(_ value: inout JSONValue) {
+        guard case let .object(object) = value else { return }
         value = .object(JSONObject(object.compactMap { member in
             guard !member.value.isNull else { return nil }
             var kept = member.value
@@ -422,11 +438,13 @@ extension ConfigFile {
         }))
     }
 
-    fileprivate static func foldDefaultBrowser(_ root: inout JSONValue) {
-        guard case .object(var object) = root, case .object(var web)? = object["web"] else { return }
+    static func foldDefaultBrowser(_ root: inout JSONValue) {
+        guard case var .object(object) = root, case var .object(web)? = object["web"] else { return }
         let fallback = web["fallback"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
         var clicks: JSONObject?
-        if case .object(let found)? = web["clicks"] { clicks = found }
+        if case let .object(found)? = web["clicks"] {
+            clicks = found
+        }
         let handedBack = clicks?["browser"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
         if web["default"] == nil {
             if !fallback.isEmpty, fallback.lowercased() != "most-recent" {
@@ -444,12 +462,12 @@ extension ConfigFile {
         root = .object(object)
     }
 
-    fileprivate static func foldProfileRegistry(_ root: inout JSONValue) {
-        guard case .object(var object) = root else { return }
+    static func foldProfileRegistry(_ root: inout JSONValue) {
+        guard case var .object(object) = root else { return }
         var table: [String: String] = [:]
-        if case .object(let byBrowser)? = object["profiles"] {
+        if case let .object(byBrowser)? = object["profiles"] {
             for browser in byBrowser {
-                guard case .object(let registry) = browser.value else { continue }
+                guard case let .object(registry) = browser.value else { continue }
                 for entry in registry {
                     guard let display = entry.value.string, !display.isEmpty else { continue }
                     table[entry.key.lowercased()] = "\(browser.key.lowercased()):\(display)"
@@ -461,36 +479,39 @@ extension ConfigFile {
         let references = table
         guard !references.isEmpty else { return }
 
-        func rewritten(_ value: String) -> String { references[value.lowercased()] ?? value }
+        func rewritten(_ value: String) -> String {
+            references[value.lowercased()] ?? value
+        }
         func mapped(_ value: JSONValue?, _ transform: (JSONValue) -> JSONValue) -> JSONValue? {
-            guard case .object(let members)? = value else { return value }
+            guard case let .object(members)? = value else { return value }
             return .object(JSONObject(members.map { JSONObject.Member(key: $0.key, value: transform($0.value)) }))
         }
         func reference(_ value: JSONValue) -> JSONValue {
             value.string.map { .string(rewritten($0)) } ?? value
         }
 
-        if case .object(var web)? = object["web"] {
+        if case var .object(web)? = object["web"] {
             if let fallback = web["fallback"]?.string, fallback != "most-recent" {
                 web["fallback"] = .string(rewritten(fallback))
             }
             web["routes"] = mapped(web["routes"], reference)
             web["links"] = mapped(web["links"]) { link in
-                guard case .object(var entry) = link, let profile = entry["profile"]?.string else { return link }
+                guard case var .object(entry) = link, let profile = entry["profile"]?.string else { return link }
                 entry["profile"] = .string(rewritten(profile))
                 return .object(entry)
             }
             object["web"] = .object(web)
         }
-        if case .object(var meetings)? = object["meetings"] {
+        if case var .object(meetings)? = object["meetings"] {
             meetings["calendars"] = mapped(meetings["calendars"], reference)
             object["meetings"] = .object(meetings)
         }
         func graph(_ value: JSONValue) -> JSONValue {
             switch value {
-            case .string(let raw):
+            case let .string(raw):
                 for browser in Browser.allCases
-                where raw.lowercased().hasPrefix("\(browser.rawValue):") {
+                    where raw.lowercased().hasPrefix("\(browser.rawValue):")
+                {
                     let suffix = String(raw.dropFirst(browser.rawValue.count + 1))
                     guard let found = references[suffix.lowercased()],
                           found.lowercased().hasPrefix("\(browser.rawValue):") else { return value }

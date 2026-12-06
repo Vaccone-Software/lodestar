@@ -9,9 +9,14 @@ public enum PlacementAction: Equatable {
 public enum Placement {
     public static func decide(beside: Bool,
                               memberOfDisplay: CGDirectDisplayID?,
-                              activeDisplay: CGDirectDisplayID) -> PlacementAction {
-        if beside { return .add }
-        if let home = memberOfDisplay, home != activeDisplay { return .visit }
+                              activeDisplay: CGDirectDisplayID) -> PlacementAction
+    {
+        if beside {
+            return .add
+        }
+        if let home = memberOfDisplay, home != activeDisplay {
+            return .visit
+        }
         return .replace
     }
 
@@ -21,7 +26,8 @@ public enum Placement {
 
     public static func reorder(_ ordered: [CGWindowID],
                                move id: CGWindowID,
-                               toDigit digit: Int) -> [CGWindowID]? {
+                               toDigit digit: Int) -> [CGWindowID]?
+    {
         guard let from = ordered.firstIndex(of: id) else { return nil }
         let target: Int
         if digit == 9 {

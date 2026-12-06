@@ -1,6 +1,6 @@
-import XCTest
-import StoicStore
 @testable import LodestarCore
+import StoicStore
+import XCTest
 
 final class SingleInstanceTests: XCTestCase {
     private final class Machine: InstanceProcesses, @unchecked Sendable {
@@ -16,13 +16,25 @@ final class SingleInstanceTests: XCTestCase {
             lock.withLock { table[pid] = ProcessIdentity(started: started, name: name) }
         }
 
-        func exit(_ pid: Int32) { lock.withLock { table[pid] = nil } }
+        func exit(_ pid: Int32) {
+            lock.withLock { table[pid] = nil }
+        }
 
-        var asks: [Int32] { lock.withLock { asked } }
-        var waited: TimeInterval { lock.withLock { time.timeIntervalSince1970 - 1_000_000 } }
+        var asks: [Int32] {
+            lock.withLock { asked }
+        }
 
-        func isAlive(_ pid: Int32) -> Bool { lock.withLock { table[pid] != nil } }
-        func identity(of pid: Int32) -> ProcessIdentity? { lock.withLock { table[pid] } }
+        var waited: TimeInterval {
+            lock.withLock { time.timeIntervalSince1970 - 1_000_000 }
+        }
+
+        func isAlive(_ pid: Int32) -> Bool {
+            lock.withLock { table[pid] != nil }
+        }
+
+        func identity(of pid: Int32) -> ProcessIdentity? {
+            lock.withLock { table[pid] }
+        }
 
         func terminate(_ pid: Int32) {
             lock.withLock { asked.append(pid) }
@@ -65,22 +77,29 @@ final class SingleInstanceTests: XCTestCase {
         return copy
     }
 
-    private func pidFile() -> String? { try? String(contentsOf: files.pid, encoding: .utf8) }
+    private func pidFile() -> String? {
+        try? String(contentsOf: files.pid, encoding: .utf8)
+    }
 
     private func holding(record: String?) throws -> FileLock {
         try FileManager.default.createDirectory(at: files.lock.deletingLastPathComponent(), withIntermediateDirectories: true)
         let other = FileLock(path: files.lock.path, fileSystem: OwnerOnly.fileSystem)
         XCTAssertTrue(try other.tryAcquire())
-        if let record { try record.write(to: files.lock, atomically: false, encoding: .utf8) }
+        if let record {
+            try record.write(to: files.lock, atomically: false, encoding: .utf8)
+        }
         return other
     }
 
-    private func recordText(_ pid: Int32, _ started: Int64) -> String { "\(pid) \(started)\n" }
+    private func recordText(_ pid: Int32, _ started: Int64) -> String {
+        "\(pid) \(started)\n"
+    }
 
     private func pidFile(naming pid: Int32, writtenMicros written: Int64) throws {
         try "\(pid)".write(to: files.pid, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSince1970: Double(written) / 1_000_000)], ofItemAtPath: files.pid.path)
+            [.modificationDate: Date(timeIntervalSince1970: Double(written) / 1_000_000)], ofItemAtPath: files.pid.path,
+        )
     }
 
     func testFirstLaunchTakesTheLockAsksNobodyAndWritesBothFiles() throws {
@@ -102,7 +121,8 @@ final class SingleInstanceTests: XCTestCase {
         let mode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: files.lock.path)[.posixPermissions] as? Int)
         XCTAssertEqual(mode & 0o777, 0o600)
         let folderMode = try XCTUnwrap(
-            try FileManager.default.attributesOfItem(atPath: files.lock.deletingLastPathComponent().path)[.posixPermissions] as? Int)
+            try FileManager.default.attributesOfItem(atPath: files.lock.deletingLastPathComponent().path)[.posixPermissions] as? Int,
+        )
         XCTAssertEqual(folderMode & 0o077, 0, "nobody else can reach it")
     }
 
@@ -137,7 +157,9 @@ final class SingleInstanceTests: XCTestCase {
         machine.run(400, started: 4_000_000_000)
         let other = try holding(record: recordText(400, 4_000_000_000))
         machine.onPause = { count in
-            if count == 30 { try? other.release(); machine.exit(400) }
+            if count == 30 {
+                try? other.release(); machine.exit(400)
+            }
         }
         let outcome = instance(machine).takeOver()
         XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true, replaced: 400))
@@ -152,8 +174,12 @@ final class SingleInstanceTests: XCTestCase {
         let other = try holding(record: recordText(300, 1))
         machine.run(400, started: 4_000_000_000)
         machine.onPause = { count in
-            if count == 10 { try? self.recordText(400, 4_000_000_000).write(to: self.files.lock, atomically: false, encoding: .utf8) }
-            if count == 20 { try? other.release(); machine.exit(400) }
+            if count == 10 {
+                try? self.recordText(400, 4_000_000_000).write(to: self.files.lock, atomically: false, encoding: .utf8)
+            }
+            if count == 20 {
+                try? other.release(); machine.exit(400)
+            }
         }
         machine.onTerminate = { pid in XCTAssertEqual(pid, 400, "only the holder is asked") }
         let outcome = instance(machine).takeOver()
@@ -231,7 +257,11 @@ final class SingleInstanceTests: XCTestCase {
         let machine = machine()
         machine.run(400, started: 4_000_000_000)
         try pidFile(naming: 400, writtenMicros: 4_000_100_000)
-        machine.onTerminate = { pid in machine.onPause = { count in if count == 8 { machine.exit(pid) } } }
+        machine.onTerminate = { pid in machine.onPause = {
+            count in if count == 8 {
+                machine.exit(pid)
+            }
+        } }
         let outcome = instance(machine).takeOver()
         XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true, replaced: 400))
         XCTAssertEqual(machine.asks, [400])
@@ -306,8 +336,8 @@ final class SingleInstanceTests: XCTestCase {
         let identity = try XCTUnwrap(SystemProcesses().identity(of: getpid()))
         let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
         XCTAssertLessThan(identity.started, now)
-        XCTAssertGreaterThan(identity.started, now - 24 * 3_600 * 1_000_000, "it began today")
+        XCTAssertGreaterThan(identity.started, now - 24 * 3600 * 1_000_000, "it began today")
         XCTAssertFalse(identity.name.isEmpty)
-        XCTAssertNil(SystemProcesses().identity(of: 0x7ffffff0), "no such process")
+        XCTAssertNil(SystemProcesses().identity(of: 0x7FFF_FFF0), "no such process")
     }
 }

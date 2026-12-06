@@ -23,29 +23,34 @@ public struct Heard: Equatable, Sendable, Codable {
         self.words = words
     }
 
-    public var start: Double? { words.first(where: { $0.start != nil })?.start }
-    public var end: Double? { words.last(where: { $0.end != nil })?.end }
+    public var start: Double? {
+        words.first(where: { $0.start != nil })?.start
+    }
+
+    public var end: Double? {
+        words.last(where: { $0.end != nil })?.end
+    }
 }
 
-extension Draft {
-    public enum Seams {
+public extension Draft {
+    enum Seams {
         static let dangling: Set<String> = Set("""
-            a an the and but or nor because if than whether although though
-            to of in on at for with by from into onto about over under between through via without within across against
-            toward towards per
-            i we they he she my your our their his her its
-            very just really also
-            """.split(whereSeparator: \.isWhitespace).map(String.init))
+        a an the and but or nor because if than whether although though
+        to of in on at for with by from into onto about over under between through via without within across against
+        toward towards per
+        i we they he she my your our their his her its
+        very just really also
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
         static let endable: Set<String> = Set("""
-            i her his
-            to of in on at for with by from over about under through
-            """.split(whereSeparator: \.isWhitespace).map(String.init))
+        i her his
+        to of in on at for with by from over about under through
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
         static let opens: Set<String> = Set("""
-            i we you he she they it there
-            but and however so then now okay ok well yes no also actually maybe
-            """.split(whereSeparator: \.isWhitespace).map(String.init))
+        i we you he she they it there
+        but and however so then now okay ok well yes no also actually maybe
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
         public static func smoothed(_ text: String, isOrdinary: (String) -> Bool) -> (text: String, trailedOff: Bool) {
             var parts = pieces(text)
@@ -59,7 +64,9 @@ extension Draft {
                 var piece = part.trimmingCharacters(in: .whitespaces)
                 let isLast = index == parts.count - 1
                 let trails = hasTrailingEllipsis(piece)
-                if trails { piece = stripTrailing(piece) }
+                if trails {
+                    piece = stripTrailing(piece)
+                }
                 if out.isEmpty {
                     out = piece
                 } else {
@@ -67,14 +74,17 @@ extension Draft {
                                         isOrdinary: isOrdinary)
                     out = decision.before + " " + decision.incoming
                 }
-                if isLast { trailedOff = trails }
+                if isLast {
+                    trailedOff = trails
+                }
             }
             return (out.trimmingCharacters(in: .whitespaces), trailedOff)
         }
 
         public static func join(before: String, incoming: String, pause: Bool, trailedOff: Bool,
                                 typedBetween: Bool = false,
-                                isOrdinary: (String) -> Bool) -> (before: String, incoming: String) {
+                                isOrdinary: (String) -> Bool) -> (before: String, incoming: String)
+        {
             guard !typedBetween, !incoming.isEmpty else { return (before, incoming) }
             let trimmed = before.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
             guard !trimmed.isEmpty else { return (before, incoming) }
@@ -102,8 +112,12 @@ extension Draft {
         static func canLower(_ word: String, isOrdinary: (String) -> Bool) -> Bool {
             guard word.count > 1 else { return false }
             let lower = word.lowercased()
-            if lower.hasPrefix("i'") || lower.hasPrefix("i’") { return false }
-            if word.dropFirst().contains(where: \.isUppercase) { return false }
+            if lower.hasPrefix("i'") || lower.hasPrefix("i’") {
+                return false
+            }
+            if word.dropFirst().contains(where: \.isUppercase) {
+                return false
+            }
             return isOrdinary(lower)
         }
 
@@ -129,7 +143,10 @@ extension Draft {
             return word
         }
 
-        static func hasEllipsis(_ text: String) -> Bool { text.contains("…") || text.contains("...") }
+        static func hasEllipsis(_ text: String) -> Bool {
+            text.contains("…") || text.contains("...")
+        }
+
         static func hasTrailingEllipsis(_ text: String) -> Bool {
             let t = text.trimmingCharacters(in: .whitespaces)
             return t.hasSuffix("…") || t.hasSuffix("...")
@@ -137,13 +154,17 @@ extension Draft {
 
         static func stripTrailing(_ text: String) -> String {
             var t = text.trimmingCharacters(in: .whitespaces)
-            while t.hasSuffix("…") || t.hasSuffix(".") { t.removeLast() }
+            while t.hasSuffix("…") || t.hasSuffix(".") {
+                t.removeLast()
+            }
             return t.trimmingCharacters(in: .whitespaces)
         }
 
         static func stripLeading(_ text: String) -> String {
             var t = text.trimmingCharacters(in: .whitespaces)
-            while t.hasPrefix("…") || t.hasPrefix(".") { t.removeFirst() }
+            while t.hasPrefix("…") || t.hasPrefix(".") {
+                t.removeFirst()
+            }
             return t.trimmingCharacters(in: .whitespaces)
         }
 
@@ -155,15 +176,18 @@ extension Draft {
             while i < chars.count {
                 current.append(chars[i])
                 let isEllipsis = chars[i] == "…" || (chars[i] == "." && i >= 2 && chars[i - 1] == "." && chars[i - 2] == "."
-                                                      && (i + 1 >= chars.count || chars[i + 1] != "."))
+                    && (i + 1 >= chars.count || chars[i + 1] != "."))
                 if isEllipsis, i + 1 < chars.count,
-                   chars[(i + 1)...].contains(where: { $0.isLetter || $0.isNumber }) {
+                   chars[(i + 1)...].contains(where: { $0.isLetter || $0.isNumber })
+                {
                     out.append(current)
                     current = ""
                 }
                 i += 1
             }
-            if !current.isEmpty { out.append(current) }
+            if !current.isEmpty {
+                out.append(current)
+            }
             return out
         }
     }

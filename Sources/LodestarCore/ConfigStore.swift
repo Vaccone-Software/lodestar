@@ -1,9 +1,9 @@
 import Foundation
-import Synchronization
 import StoicJSON
 import StoicSchema
 import StoicSettings
 import StoicStore
+import Synchronization
 
 public enum ConfigStore {
     public typealias Store = SettingsStore<ConfigFile>
@@ -21,7 +21,8 @@ public enum ConfigStore {
         fileHeader: header,
         comments: .refused,
         duplicateKeys: .lastWins,
-        lockTimeout: .seconds(2))
+        lockTimeout: .seconds(2),
+    )
 
     public static func options() -> Store.Options {
         Store.Options(handEdited: handEdited)
@@ -39,7 +40,9 @@ public enum ConfigStore {
 
         func store(at path: String, open: () throws(StoreError) -> Store) throws(StoreError) -> Store {
             try stores.withLock { (stores: inout [String: Store]) throws(StoreError) -> Store in
-                if let existing = stores[path] { return existing }
+                if let existing = stores[path] {
+                    return existing
+                }
                 let opened = try open()
                 stores[path] = opened
                 return opened
@@ -76,24 +79,28 @@ public enum ConfigStore {
     public static func json(_ tree: [String: ConfigValue]) -> JSONValue {
         var object = JSONObject()
         for key in tree.keys.sorted() {
-            if let value = json(tree[key]!, key: key) { object[key] = value }
+            if let value = json(tree[key]!, key: key) {
+                object[key] = value
+            }
         }
         return .object(object)
     }
 
     static func json(_ value: ConfigValue, key: String = "value") -> JSONValue? {
         switch value {
-        case .string(let string): return .string(string)
-        case .bool(let bool): return .bool(bool)
-        case .int(let int): return .number(JSONNumber(int))
-        case .double(let double):
-            if double.rounded() == double, abs(double) < 1e15 { return .number(JSONNumber(Int(double))) }
+        case let .string(string): return .string(string)
+        case let .bool(bool): return .bool(bool)
+        case let .int(int): return .number(JSONNumber(int))
+        case let .double(double):
+            if double.rounded() == double, abs(double) < 1e15 {
+                return .number(JSONNumber(Int(double)))
+            }
             guard let number = JSONNumber(double) else {
                 Log.error("config: refusing to write a non-finite number", ["key": key])
                 return nil
             }
             return .number(number)
-        case .table(let table):
+        case let .table(table):
             return json(table)
         }
     }
@@ -110,11 +117,13 @@ public enum ConfigStore {
         do {
             return try store.blockingMaterialize(waitingUpTo: .seconds(2))
         } catch let error as Store.UpdateError {
-            if case .durabilityUnknown(let failure) = error {
+            if case let .durabilityUnknown(failure) = error {
                 Log.error("config: written, but not known to be durable", ["error": "\(failure)"])
                 return true
             }
-            if case .busy = error { return false }
+            if case .busy = error {
+                return false
+            }
             throw editError(error, file: name, waited: 2)
         }
     }
@@ -123,15 +132,19 @@ public enum ConfigStore {
         switch error {
         case .busy:
             return .busy("waited \(Int(waited)) s for the lock on \(file)")
-        case .fileUnusable(let problem):
-            if problem.isNotUTF8 { return .unreadable(file) }
-            if case .unreadable = problem { return .unreadable(file) }
+        case let .fileUnusable(problem):
+            if problem.isNotUTF8 {
+                return .unreadable(file)
+            }
+            if case .unreadable = problem {
+                return .unreadable(file)
+            }
             return .unparsed(describe(problem, file: file))
-        case .storage(let failure):
+        case let .storage(failure):
             return .storage("\(failure)")
-        case .durabilityUnknown(let failure):
+        case let .durabilityUnknown(failure):
             return .storage("\(failure)")
-        case .invalid(let issues):
+        case let .invalid(issues):
             return .invalid(issues.map(ConfigFile.sentence(for:)).joined(separator: ", "))
         case .newerFormat:
             return .newer(file)
@@ -162,10 +175,10 @@ public enum ConfigStore {
 
     static func describe(_ problem: SettingsFileProblem, file: String) -> String {
         switch problem {
-        case .unparsable(let issues):
+        case let .unparsable(issues):
             let first = issues.first(where: { $0.severity == .error }) ?? issues.first
             return first.map { describe($0, file: file) } ?? "\(file): could not be read"
-        case .unreadable(let error):
+        case let .unreadable(error):
             return "\(file): could not be read (\(error))"
         }
     }
@@ -175,23 +188,23 @@ public enum ConfigStore {
     }
 }
 
-extension Config {
-    public enum ResetError: Error, CustomStringConvertible {
+public extension Config {
+    enum ResetError: Error, CustomStringConvertible {
         case backupFailed(file: String, reason: String)
         case writeFailed(reason: String, backup: URL?)
 
         public var description: String {
             switch self {
-            case .backupFailed(let file, let reason):
-                return "could not back up \(file) (\(reason)) — aborting, nothing changed"
-            case .writeFailed(let reason, _):
-                return "could not write the default config: \(reason)"
+            case let .backupFailed(file, reason):
+                "could not back up \(file) (\(reason)) — aborting, nothing changed"
+            case let .writeFailed(reason, _):
+                "could not write the default config: \(reason)"
             }
         }
     }
 
     @discardableResult
-    public static func reset(at target: URL = Config.file, backingUpTo backup: URL) throws -> URL? {
+    static func reset(at target: URL = Config.file, backingUpTo backup: URL) throws -> URL? {
         let name = target.lastPathComponent
         let store: ConfigStore.Store
         do {
@@ -209,19 +222,20 @@ extension Config {
         let fresh = ConfigFile()
         do {
             let copy = try store.blockingReplaceUnusableFile(
-                with: fresh, keepingCopyAt: backup.path, waitingUpTo: .seconds(2), source: "lodestar reset-config")
+                with: fresh, keepingCopyAt: backup.path, waitingUpTo: .seconds(2), source: "lodestar reset-config",
+            )
             return URL(fileURLWithPath: copy)
         } catch let error as ConfigStore.Store.ReplaceError {
             switch error {
             case .fileIsUsable:
                 break
-            case .copyFailed(let failure):
+            case let .copyFailed(failure):
                 throw ResetError.backupFailed(file: name, reason: "\(failure)")
-            case .backupExists(let path):
+            case let .backupExists(path):
                 throw ResetError.backupFailed(file: name, reason: "\(path) already exists")
-            case .storage(let failure, let copy):
+            case let .storage(failure, copy):
                 throw ResetError.writeFailed(reason: "\(failure)", backup: URL(fileURLWithPath: copy))
-            case .durabilityUnknown(_, let copy):
+            case let .durabilityUnknown(_, copy):
                 Log.error("config: reset, but not known to be durable")
                 return URL(fileURLWithPath: copy)
             default:
@@ -239,7 +253,9 @@ extension Config {
         do {
             try store.blockingUpdate(waitingUpTo: .seconds(2), source: "lodestar reset-config") { $0 = fresh }
         } catch let error as ConfigStore.Store.UpdateError {
-            if case .durabilityUnknown = error { return backup }
+            if case .durabilityUnknown = error {
+                return backup
+            }
             throw ResetError.writeFailed(reason: "\(ConfigStore.editError(error, file: name, waited: 2))", backup: backup)
         } catch {
             throw ResetError.writeFailed(reason: "\(error)", backup: backup)

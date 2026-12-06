@@ -8,15 +8,16 @@ public enum GraphJsonEditor {
 
         public var description: String {
             switch self {
-            case .blockedByLeaf(let path): return "lode \(path) is already a destination"
-            case .taken(let path): return "lode \(path) is already bound"
-            case .missing(let path): return "lode \(path) is not in the config"
+            case let .blockedByLeaf(path): "lode \(path) is already a destination"
+            case let .taken(path): "lode \(path) is already bound"
+            case let .missing(path): "lode \(path) is not in the config"
             }
         }
     }
 
     public static func addingPath(_ letters: [String], target: String,
-                                  in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                  in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         precondition(!letters.isEmpty)
         var graph = root["graph"]?.table ?? [:]
         graph = try adding(letters, target: target, in: graph, walked: [])
@@ -26,10 +27,12 @@ public enum GraphJsonEditor {
     }
 
     public static func deletingPath(_ letters: [String],
-                                    in root: [String: ConfigValue]) throws -> [String: ConfigValue] {
+                                    in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
         precondition(!letters.isEmpty)
         guard let graph = root["graph"]?.table,
-              let updated = try deleting(letters, in: graph, walked: []) else {
+              let updated = try deleting(letters, in: graph, walked: [])
+        else {
             throw EditError.missing(describe(letters))
         }
         var out = root
@@ -39,7 +42,8 @@ public enum GraphJsonEditor {
 
     private static func adding(_ letters: [String], target: String,
                                in table: [String: ConfigValue],
-                               walked: [String]) throws -> [String: ConfigValue] {
+                               walked: [String]) throws -> [String: ConfigValue]
+    {
         let letter = letters[0].lowercased()
         let path = walked + [letter]
         let existing = table.first { $0.key.lowercased() == letter }
@@ -57,14 +61,15 @@ public enum GraphJsonEditor {
             key = existing.key
         }
         var out = table
-        out[key] = .table(try adding(Array(letters.dropFirst()), target: target,
+        out[key] = try .table(adding(Array(letters.dropFirst()), target: target,
                                      in: child, walked: path))
         return out
     }
 
     private static func deleting(_ letters: [String],
                                  in table: [String: ConfigValue],
-                                 walked: [String]) throws -> [String: ConfigValue]? {
+                                 walked: [String]) throws -> [String: ConfigValue]?
+    {
         let letter = letters[0].lowercased()
         let path = walked + [letter]
         var nestedFailure: Error?
@@ -93,12 +98,16 @@ public enum GraphJsonEditor {
             }
         }
         guard letters.count > 1 else {
-            if let nestedFailure { throw nestedFailure }
+            if let nestedFailure {
+                throw nestedFailure
+            }
             return nil
         }
         let sugar = letters.joined().lowercased()
         guard let existing = table.first(where: { $0.key.lowercased() == sugar }) else {
-            if let nestedFailure { throw nestedFailure }
+            if let nestedFailure {
+                throw nestedFailure
+            }
             return nil
         }
         guard existing.value.table == nil else {

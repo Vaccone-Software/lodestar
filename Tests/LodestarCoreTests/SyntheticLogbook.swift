@@ -3,37 +3,45 @@ import Foundation
 
 struct SeededRandom {
     var state: UInt64
-    init(_ seed: UInt64) { state = seed }
+    init(_ seed: UInt64) {
+        state = seed
+    }
 
     mutating func next() -> UInt64 {
         state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         return state >> 33
     }
 
-    mutating func below(_ count: Int) -> Int { Int(next() % UInt64(count)) }
+    mutating func below(_ count: Int) -> Int {
+        Int(next() % UInt64(count))
+    }
 }
 
 enum SyntheticLogbook {
     static let apps = ["Brave Browser", "brave browser", "Ghostty", "Slack", "Mail", "Xcode",
                        "Finder", "Claude", "Messages", "Notes", "Zoom", "Preview"]
 
-    static func utc(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+    static func utc(_ iso: String) -> Date {
+        ISO8601DateFormatter().date(from: iso)!
+    }
 
     static func events(from start: Date, days: Int, perDay: Int, seed: UInt64 = 7) -> [ObservationEvent] {
         var random = SeededRandom(seed)
         var out: [ObservationEvent] = []
         var habit = Habit()
-        let step = 86_400.0 / Double(perDay)
-        for day in 0..<days {
-            for slot in 0..<perDay {
-                let t = start.addingTimeInterval(Double(day) * 86_400 + Double(slot) * step
+        let step = 86400.0 / Double(perDay)
+        for day in 0 ..< days {
+            for slot in 0 ..< perDay {
+                let t = start.addingTimeInterval(Double(day) * 86400 + Double(slot) * step
                     + Double(random.below(1000)) / 1000)
                 out.append(event(at: t, &random, &habit))
             }
         }
         var index = 1
         while index < out.count {
-            if random.below(10) == 0 { out.swapAt(index - 1, index) }
+            if random.below(10) == 0 {
+                out.swapAt(index - 1, index)
+            }
             index += 1
         }
         return out
@@ -47,10 +55,14 @@ enum SyntheticLogbook {
     private static func event(at t: Date, _ random: inout SeededRandom, _ habit: inout Habit) -> ObservationEvent {
         let roll = random.below(20)
         switch roll {
-        case 0..<10:
+        case 0 ..< 10:
             var event = ObservationEvent(t: t, kind: .focus)
             let pick = random.below(60)
-            if pick == 0 { event.app = nil } else if pick == 1 { event.app = "" } else {
+            if pick == 0 {
+                event.app = nil
+            } else if pick == 1 {
+                event.app = ""
+            } else {
                 let way = random.below(100)
                 let next = way < 50 ? (habit.last * 5 + 3) % apps.count
                     : way < 75 ? habit.before : random.below(apps.count)
@@ -138,7 +150,7 @@ enum SyntheticLogbook {
             out.append(focus("Tie First", 0))
             out.append(focus("Tie Second", 0))
             out.append(pulse(60, bout: 0))
-            out.append(pulse(2_400, bout: 0))
+            out.append(pulse(2400, bout: 0))
             out.append(focus("Boundary A\(offset % 2)", 3))
             out.append(pulse(900, bout: 7))
             out.append(pulse(900, bout: 0))

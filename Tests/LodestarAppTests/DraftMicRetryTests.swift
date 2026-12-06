@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class DraftMicRetryTests: XCTestCase {
     private func note(_ stage: Stage) -> String {
@@ -24,12 +24,12 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false, "listening ends the asking")
     }
 
-    func testTheAskingBacksOffAndNeverStops() {
+    func testTheAskingBacksOffAndNeverStops() throws {
         let stage = Stage()
         stage.speech.slowToListen = true
         stage.lode(".")
         var listens = 1
-        for wait in DraftController.retrySeconds + Array(repeating: DraftController.retrySeconds.last!, count: 3) {
+        for wait in try DraftController.retrySeconds + Array(repeating: XCTUnwrap(DraftController.retrySeconds.last), count: 3) {
             stage.speech.fail()
             stage.clock.advance(by: wait - 0.01)
             XCTAssertEqual(stage.speech.listens, listens, "not before \(wait) s")
@@ -109,7 +109,8 @@ final class DraftMicRetryTests: XCTestCase {
             XCTAssertFalse(state.retries, "\(state)")
         }
         for why in ["the microphone could not start", "the microphone stopped",
-                    "the recognizer could not start", AudioInput.lidClosedWhy] {
+                    "the recognizer could not start", AudioInput.lidClosedWhy]
+        {
             XCTAssertTrue(SpeechState.failed(why).retries, why)
         }
         let stage = Stage()
@@ -269,13 +270,13 @@ final class DraftMicRetryTests: XCTestCase {
         XCTAssertEqual(stage.speech.listens, 2, "the door asks")
     }
 
-    func testAWedgeIsNotAskedForAgainOnATimer() {
+    func testAWedgeIsNotAskedForAgainOnATimer() throws {
         let stage = Stage()
         stage.lode(".")
         stage.speech.wedge()
         XCTAssertEqual(note(stage), "the audio system is not answering, lode . asks again")
         XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false, "nothing is being asked for")
-        for wait in DraftController.retrySeconds + Array(repeating: DraftController.retrySeconds.last!, count: 6) {
+        for wait in try DraftController.retrySeconds + Array(repeating: XCTUnwrap(DraftController.retrySeconds.last), count: 6) {
             stage.clock.advance(by: wait)
             XCTAssertEqual(stage.speech.listens, 1, "not after \(wait) s: the timer does not rebuild against a wedge")
         }

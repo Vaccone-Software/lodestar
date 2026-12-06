@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class NextAppTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -12,7 +12,9 @@ final class NextAppTests: XCTestCase {
 
     private func observed(_ apps: [String]) -> NextApp {
         var model = NextApp()
-        for app in apps { model.observe(app) }
+        for app in apps {
+            model.observe(app)
+        }
         return model
     }
 
@@ -49,7 +51,9 @@ final class NextAppTests: XCTestCase {
 
     func testSecondOrderKnowsTheReturn() {
         var apps: [String] = []
-        for _ in 0..<6 { apps += ["slack", "brave", "slack", "ghostty", "brave", "zoom"] }
+        for _ in 0 ..< 6 {
+            apps += ["slack", "brave", "slack", "ghostty", "brave", "zoom"]
+        }
         var model = observed(apps)
         model.tuning = NextApp.Tuning(weight: 1.0, decay: 0.5, secondOrder: true)
         model.observe("ghostty")
@@ -59,7 +63,9 @@ final class NextAppTests: XCTestCase {
 
     func testEvaluateScoresBeforeObserving() {
         var events: [ObservationEvent] = []
-        for i in 0..<200 { events.append(focus(i.isMultiple(of: 2) ? "a" : "b", at: Double(i))) }
+        for i in 0 ..< 200 {
+            events.append(focus(i.isMultiple(of: 2) ? "a" : "b", at: Double(i)))
+        }
         let scores = NextApp.evaluate(events: events, tuning: NextApp.Tuning(), warmup: 20)
         let previous = scores.first { $0.strategy == .previous }
         XCTAssertEqual(previous?.switches, 180)
@@ -71,7 +77,9 @@ final class NextAppTests: XCTestCase {
     func testTuneReturnsACellOfTheGrid() {
         var events: [ObservationEvent] = []
         let cycle = ["a", "b", "c", "a", "b", "d"]
-        for i in 0..<120 { events.append(focus(cycle[i % cycle.count], at: Double(i))) }
+        for i in 0 ..< 120 {
+            events.append(focus(cycle[i % cycle.count], at: Double(i)))
+        }
         let tuning = NextApp.tune(events: events, warmup: 12)
         XCTAssertTrue(NextApp.weightGrid.contains(tuning.weight))
         XCTAssertTrue(NextApp.decayGrid.contains(tuning.decay))
@@ -89,7 +97,7 @@ final class NextAppTests: XCTestCase {
 
     func testTheTableIsBounded() {
         var model = NextApp()
-        for i in 0..<(NextApp.appCap * 3) {
+        for i in 0 ..< (NextApp.appCap * 3) {
             model.observe("app\(i)")
         }
         XCTAssertLessThanOrEqual(model.history.count, NextApp.historyCap)

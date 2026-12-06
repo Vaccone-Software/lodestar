@@ -4,7 +4,10 @@ public enum ColorNames {
     struct Entry {
         let name: String
         let lab: (l: Double, a: Double, b: Double)
-        var chroma: Double { (lab.a * lab.a + lab.b * lab.b).squareRoot() }
+        var chroma: Double {
+            (lab.a * lab.a + lab.b * lab.b).squareRoot()
+        }
+
         let vague: Bool
         let grey: Bool
     }
@@ -18,8 +21,8 @@ public enum ColorNames {
                         blue: Double(value & 0xFF) / 255)
         return Entry(name: name, lab: lab,
                      vague: name.contains("ish ") || name.hasSuffix("ish")
-                        || !words.isDisjoint(with: ["Orangey", "Browny", "Purpley", "Purply", "Greeny",
-                                                    "Bluey", "Reddy", "Yellowy", "Pinky"]),
+                         || !words.isDisjoint(with: ["Orangey", "Browny", "Purpley", "Purply", "Greeny",
+                                                     "Bluey", "Reddy", "Yellowy", "Pinky"]),
                      grey: !words.isDisjoint(with: ["Grey", "Black", "White", "Silver", "Charcoal"]))
     }
 
@@ -35,22 +38,32 @@ public enum ColorNames {
         let hue = atan2(lab.b, lab.a) * 180 / .pi
         var best: (distance: Double, name: String)?
         for entry in entries {
-            if grey != (entry.grey && entry.chroma < neutral) { continue }
-            if !grey, entry.chroma < neutral { continue }
+            if grey != (entry.grey && entry.chroma < neutral) {
+                continue
+            }
+            if !grey, entry.chroma < neutral {
+                continue
+            }
             if !grey, chroma >= 0.025, entry.chroma >= 0.025 {
                 var apart = abs(hue - atan2(entry.lab.b, entry.lab.a) * 180 / .pi)
                 apart = min(apart, 360 - apart)
-                if apart > hueReach { continue }
+                if apart > hueReach {
+                    continue
+                }
             }
             let dl = (lab.l - entry.lab.l) * lightnessWeight, da = lab.a - entry.lab.a, db = lab.b - entry.lab.b
             let distance = (dl * dl + da * da + db * db).squareRoot() * (entry.vague ? vaguePenalty : 1)
-            if best == nil || distance < best!.distance { best = (distance, entry.name) }
+            if best == nil || distance < best!.distance {
+                best = (distance, entry.name)
+            }
         }
         return best?.name ?? (grey ? "Grey" : "Color")
     }
 
     static func oklab(red: Double, green: Double, blue: Double) -> (l: Double, a: Double, b: Double) {
-        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func linear(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
         let r = linear(red), g = linear(green), b = linear(blue)
         let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
@@ -61,6 +74,8 @@ public enum ColorNames {
     }
 }
 
-extension ClipColor {
-    public var name: String { ColorNames.name(for: self) }
+public extension ClipColor {
+    var name: String {
+        ColorNames.name(for: self)
+    }
 }

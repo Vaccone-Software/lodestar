@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class LensTransitionTests: XCTestCase {
     private final class MarkLens: EditorLens {
@@ -10,24 +10,41 @@ final class LensTransitionTests: XCTestCase {
         var landing: [() -> Void] = []
         var deferred = false
         init(count: Int) {
-            lensMarks = (0..<count).map { i in
+            lensMarks = (0 ..< count).map { i in
                 EditorController.Mark(
                     issue: EditorIssue(range: NSRange(location: 10 * i, length: 4), original: "wrd\(i)",
                                        replacement: "word\(i)", kind: .spelling),
-                    rect: CGRect(x: 10 + 60 * CGFloat(i), y: 300, width: 50, height: 18))
+                    rect: CGRect(x: 10 + 60 * CGFloat(i), y: 300, width: 50, height: 18),
+                )
             }
         }
 
         func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
             lensMarks.removeAll { $0 == mark }
-            if deferred { landing.append { completion(true) } } else { completion(true) }
+            if deferred {
+                landing.append { completion(true) }
+            } else {
+                completion(true)
+            }
         }
+
         func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
             lensMarks.removeAll { marks.contains($0) }
-            if deferred { landing.append { completion(marks.count) } } else { completion(marks.count) }
+            if deferred {
+                landing.append { completion(marks.count) }
+            } else {
+                completion(marks.count)
+            }
         }
-        func ignore(_ mark: EditorController.Mark) { lensMarks.removeAll { $0 == mark } }
-        func learn(_ mark: EditorController.Mark) { lensMarks.removeAll { $0 == mark } }
+
+        func ignore(_ mark: EditorController.Mark) {
+            lensMarks.removeAll { $0 == mark }
+        }
+
+        func learn(_ mark: EditorController.Mark) {
+            lensMarks.removeAll { $0 == mark }
+        }
+
         func refill(_ count: Int) {
             lensMarks = MarkLens(count: count).lensMarks
         }
@@ -36,7 +53,9 @@ final class LensTransitionTests: XCTestCase {
     private final class App {
         var log: [(pid: pid_t, keys: [SelectController.HeldKey], paced: Bool)] = []
         var owed: [() -> Void] = []
-        var keys: [SelectController.HeldKey] { log.flatMap(\.keys) }
+        var keys: [SelectController.HeldKey] {
+            log.flatMap(\.keys)
+        }
     }
 
     private final class Sensor {
@@ -48,7 +67,8 @@ final class LensTransitionTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: pid, appName: "Slack",
             bundleID: "com.tinyspeck.slackmacgap", title: "editor",
             frame: CGRect(x: 0, y: 0, width: 900, height: 700),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
     }
 
     private func rig(marks: Int = 2) -> (Stage, MarkLens, Sensor) {
@@ -64,7 +84,8 @@ final class LensTransitionTests: XCTestCase {
     }
 
     private func reads(_ stage: Stage, _ sensor: Sensor, _ count: Int,
-                       file: StaticString = #filePath, line: UInt = #line) {
+                       file: StaticString = #filePath, line: UInt = #line)
+    {
         stage.pump(until: { sensor.runs >= count }, file: file, line: line)
         stage.settle(turns: Self.afterReading)
     }
@@ -83,7 +104,9 @@ final class LensTransitionTests: XCTestCase {
             .filter { $0.kind == .select }
     }
 
-    private func state(_ stage: Stage) -> String { stage.engine.stateDescription }
+    private func state(_ stage: Stage) -> String {
+        stage.engine.stateDescription
+    }
 
     func testHintsToSelectLeavesASessionThatReads() {
         let (stage, lens, sensor) = rig()
@@ -394,8 +417,10 @@ final class LensTransitionTests: XCTestCase {
             app.owed.append(done)
         }
         stage.lode("tab")
-        stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
-        for key in typed { stage.press(key) }
+        try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
+        for key in typed {
+            stage.press(key)
+        }
         XCTAssertTrue(app.keys.isEmpty, "held while the fix lands")
     }
 
@@ -541,7 +566,7 @@ final class LensTransitionTests: XCTestCase {
             stage.press("escape")
             lens.refill(1)
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("b")
             XCTAssertTrue(app.keys.isEmpty)
             XCTAssertEqual(lens.landing.count, 2)

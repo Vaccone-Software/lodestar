@@ -1,13 +1,16 @@
-import XCTest
+@testable import lodestar
 import LodestarCore
 import Stoic
 import StoicTesting
 import StoicTime
-@testable import lodestar
+import XCTest
 
 @MainActor final class StandCueControllerTests: XCTestCase {
     private let clock = TestClock()
-    private var time: Date { clock.wallClockNow.date }
+    private var time: Date {
+        clock.wallClockNow.date
+    }
+
     private var lastKey = Date.distantPast
     private var shown: [(sentence: String, share: Double)] = []
     private var hidden: [String] = []
@@ -17,12 +20,12 @@ import StoicTime
 
     private func controller() -> StandCueController {
         let stand = StandCueController()
-        stand.lastKeyAt = { [unowned self] in self.lastKey }
-        stand.quiet = { [unowned self] in self.quiet }
-        stand.draftOpen = { [unowned self] in self.draftOpen }
-        stand.enabled = { [unowned self] in self.enabled }
-        stand.show = { [unowned self] sentence, _, share in self.shown.append((sentence, share)) }
-        stand.hide = { [unowned self] sentence in self.hidden.append(sentence) }
+        stand.lastKeyAt = { [unowned self] in lastKey }
+        stand.quiet = { [unowned self] in quiet }
+        stand.draftOpen = { [unowned self] in draftOpen }
+        stand.enabled = { [unowned self] in enabled }
+        stand.show = { [unowned self] sentence, _, share in shown.append((sentence, share)) }
+        stand.hide = { [unowned self] sentence in hidden.append(sentence) }
         return stand
     }
 
@@ -32,12 +35,16 @@ import StoicTime
         }
     }
 
-    private func pass(_ seconds: Double) async { await clock.advance(by: .seconds(seconds)) }
+    private func pass(_ seconds: Double) async {
+        await clock.advance(by: .seconds(seconds))
+    }
 
     private func settle(after mark: Int) async {
         await clock.waitForSleepers(newerThan: mark)
         await pass(3)
-        for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(1)) }
+        for _ in 0 ..< 10 {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
         XCTAssertEqual(clock.sleeperCount, 0, "the settle is still waiting")
     }
 
@@ -57,7 +64,9 @@ import StoicTime
         if settles {
             await settle(after: mark)
         } else {
-            for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(1)) }
+            for _ in 0 ..< 10 {
+                try? await Task.sleep(for: .milliseconds(1))
+            }
             XCTAssertEqual(clock.totalSleeps, mark, "nothing was due, and a settle was scheduled")
             await pass(3)
         }
@@ -84,7 +93,9 @@ import StoicTime
             stand.keyPressed()
             XCTAssertEqual(hidden, [], "hiding is window work and must not run inside the tap")
             let until = Date().addingTimeInterval(EditorRig.patience)
-            while hidden.isEmpty, Date() < until { try? await Task.sleep(for: .milliseconds(2)) }
+            while hidden.isEmpty, Date() < until {
+                try? await Task.sleep(for: .milliseconds(2))
+            }
             XCTAssertEqual(hidden, ["Thirty minutes without a break"])
         }
     }

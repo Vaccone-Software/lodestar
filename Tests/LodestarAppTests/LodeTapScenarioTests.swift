@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class LodeTapScenarioTests: XCTestCase {
     private var stage: Stage!
@@ -48,7 +48,7 @@ final class LodeTapScenarioTests: XCTestCase {
 
     func testATapPutsNothingOnTheGlass() {
         stage.tapLode()
-        for _ in 0..<4 {
+        for _ in 0 ..< 4 {
             stage.clock.advance(by: 0.2)
             XCTAssertFalse(stage.engine.pill.isVisible, "nothing appears while the arm stands")
         }
@@ -99,15 +99,15 @@ final class LodeTapScenarioTests: XCTestCase {
         XCTAssertTrue(stage.actions.summoned.isEmpty)
     }
 
-    func testTheRawRecordMarksTheArmedPress() {
+    func testTheRawRecordMarksTheArmedPress() throws {
         stage.tapLode()
         stage.clock.advance(by: 0.1)
         stage.press("s")
-        let armed = stage.presses.last!
+        let armed = try XCTUnwrap(stage.presses.last)
         XCTAssertTrue(armed.armed)
         XCTAssertTrue(armed.gesture, "swallowed, and still a hand's press")
         XCTAssertEqual(armed.kind, .letter)
         stage.press("a")
-        XCTAssertFalse(stage.presses.last!.armed, "ordinary typing is not marked")
+        XCTAssertFalse(try XCTUnwrap(stage.presses.last?.armed), "ordinary typing is not marked")
     }
 }

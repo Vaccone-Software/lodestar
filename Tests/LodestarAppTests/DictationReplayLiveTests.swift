@@ -1,9 +1,9 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
 import LodestarCore
 import LodestarEars
 import LodestarMLX
+import XCTest
 
 final class DictationReplayLiveTests: XCTestCase {
     private struct Event {
@@ -13,7 +13,7 @@ final class DictationReplayLiveTests: XCTestCase {
 
     private func samples(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
-        XCTAssertEqual(file.processingFormat.sampleRate, 16_000, url.lastPathComponent)
+        XCTAssertEqual(file.processingFormat.sampleRate, 16000, url.lastPathComponent)
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
         try file.read(into: buffer)
         return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
@@ -22,9 +22,11 @@ final class DictationReplayLiveTests: XCTestCase {
     private func blocking<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
         let box = ReplayBox<T>()
         Task.detached {
-            do { box.put(.success(try await work())) } catch { box.put(.failure(error)) }
+            do { try await box.put(.success(work())) } catch { box.put(.failure(error)) }
         }
-        while box.get() == nil { Stage.pump() }
+        while box.get() == nil {
+            Stage.pump()
+        }
         return try box.get()!.get()
     }
 
@@ -37,19 +39,23 @@ final class DictationReplayLiveTests: XCTestCase {
             var i = 0
             while i < audio.count {
                 let j = min(audio.count, i + 1280)
-                guard case .heard(let pieces, let chunks) = await live.feed(id, Array(audio[i..<j])) else {
+                guard case let .heard(pieces, chunks) = await live.feed(id, Array(audio[i ..< j])) else {
                     throw XCTSkip("Nemotron did not hear the take")
                 }
                 i = j
                 guard chunks > 0 else { continue }
                 heard += chunks
-                let at = Double(i) / 16_000
+                let at = Double(i) / 16000
                 events += phrases.take(pieces).map { Event(at: at, event: $0) }
-                for _ in 1..<max(1, chunks) { events += phrases.take([]).map { Event(at: at, event: $0) } }
+                for _ in 1 ..< max(1, chunks) {
+                    events += phrases.take([]).map { Event(at: at, event: $0) }
+                }
             }
-            let end = Double(audio.count) / 16_000
+            let end = Double(audio.count) / 16000
             var last: [LivePhrases.Piece] = []
-            if case .heard(let pieces, _) = await live.finish(id) { last = pieces }
+            if case let .heard(pieces, _) = await live.finish(id) {
+                last = pieces
+            }
             events += phrases.finish(last).map { Event(at: end, event: $0) }
             return events
         }
@@ -101,8 +107,10 @@ final class DictationReplayLiveTests: XCTestCase {
             stage.draft.words = words
             stage.draft.earContext = words
             stage.draft.intentNames = words
-            if let cleanup { stage.draft.intend = { await cleanup.rewrite($0, prompt: prompt) } }
-            stage.speech.held.append(audio, rate: 16_000)
+            if let cleanup {
+                stage.draft.intend = { await cleanup.rewrite($0, prompt: prompt) }
+            }
+            stage.speech.held.append(audio, rate: 16000)
             stage.lode(".")
             let began = Date()
             var clockAt = 0.0
@@ -110,7 +118,9 @@ final class DictationReplayLiveTests: XCTestCase {
                 while Date().timeIntervalSince(began) < moment {
                     Stage.pump()
                     let now = Date().timeIntervalSince(began)
-                    if now - clockAt > 0.02 { stage.clock.advance(by: now - clockAt); clockAt = now }
+                    if now - clockAt > 0.02 {
+                        stage.clock.advance(by: now - clockAt); clockAt = now
+                    }
                 }
             }
             var settled: [String] = []
@@ -118,14 +128,14 @@ final class DictationReplayLiveTests: XCTestCase {
             for event in events {
                 keepPace(until: event.at)
                 switch event.event {
-                case .volatile(let text): stage.speech.hear(text)
-                case .settled(let heard):
+                case let .volatile(text): stage.speech.hear(text)
+                case let .settled(heard):
                     settled.append(heard.text)
                     stage.speech.settle(heard)
                     steps.append(["at": event.at, "settled": heard.text, "buffer": stage.draft.buffer.text])
                 }
             }
-            keepPace(until: Double(audio.count) / 16_000 + 0.05)
+            keepPace(until: Double(audio.count) / 16000 + 0.05)
             let beforeReturn = stage.draft.buffer.text
             stage.press("return")
             let pressed = Date()
@@ -146,6 +156,11 @@ final class DictationReplayLiveTests: XCTestCase {
 private final class ReplayBox<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var result: Result<T, Error>?
-    func put(_ value: Result<T, Error>) { lock.withLock { result = value } }
-    func get() -> Result<T, Error>? { lock.withLock { result } }
+    func put(_ value: Result<T, Error>) {
+        lock.withLock { result = value }
+    }
+
+    func get() -> Result<T, Error>? {
+        lock.withLock { result }
+    }
 }

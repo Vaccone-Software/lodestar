@@ -1,7 +1,7 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class CoachLedgerStatusTests: XCTestCase {
     typealias Entry = Observations.LedgerEntry
@@ -34,10 +34,11 @@ final class CoachLedgerStatusTests: XCTestCase {
     func testTheGraphReachesEveryStatusAndLeavesEach() {
         // graph: LedgerEntry
         let graph = StateGraph<Entry.Status?, Entry.Answer>.explore(
-            from: nil, events: Entry.Answer.allCases, transition: Entry.transition)
+            from: nil, events: Entry.Answer.allCases, transition: Entry.transition,
+        )
         XCTAssertTrue(graph.isComplete)
         XCTAssertEqual(graph.invalid.count, 0)
-        XCTAssertEqual(graph.unreachable(of: [nil] + Entry.Status.known.map { $0 }), [])
+        XCTAssertEqual(graph.unreachable(of: [nil] + Entry.Status.known.map(\.self)), [])
         XCTAssertEqual(graph.deadEnds, [], "a fresh offer reopens any answer, and any answer closes an offer")
         XCTAssertFalse(graph.edges.contains { $0.to == .offered && $0.event != "offered" },
                        "only an offer puts an entry on offer")
@@ -49,11 +50,11 @@ final class CoachLedgerStatusTests: XCTestCase {
         for seed in [1, 7, 42] as [UInt64] {
             var state = seed
             func next(_ bound: Int) -> Int {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 return Int((state >> 33) % UInt64(bound))
             }
             var o = Observations()
-            for step in 0..<3_000 {
+            for step in 0 ..< 3000 {
                 let action = actions[next(actions.count)]
                 o.apply(event(action, targets[next(targets.count)], at: TimeInterval(step * 60)))
                 for entry in o.ledger where entry.status == .offered {
@@ -86,7 +87,7 @@ final class CoachLedgerStatusTests: XCTestCase {
         XCTAssertEqual(read.ledger.first?.ignores, 1)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        XCTAssertEqual(String(data: try encoder.encode(read), encoding: .utf8),
+        XCTAssertEqual(try String(data: encoder.encode(read), encoding: .utf8),
                        String(data: data, encoding: .utf8), "written back byte for byte")
     }
 
@@ -101,7 +102,8 @@ final class CoachLedgerStatusTests: XCTestCase {
         XCTAssertTrue(written.contains(#""status":"parked""#), "the word is kept")
         guard case .to(.some(.offered), _) = Entry.transition(from: .other("parked"), on: .offered),
               case .stay = Entry.transition(from: .other("parked"), on: .ignored),
-              case .to(.some(.never), _) = Entry.transition(from: .other("parked"), on: .never) else {
+              case .to(.some(.never), _) = Entry.transition(from: .other("parked"), on: .never)
+        else {
             return XCTFail("an unknown status moves as any status does")
         }
     }

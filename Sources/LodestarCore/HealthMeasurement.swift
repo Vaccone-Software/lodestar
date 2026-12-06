@@ -70,7 +70,9 @@ public struct HealthMeasurement: Encodable, Equatable, Sendable {
 
     public init(era: EraInfo) {
         let version = Self.numbers(era.appVersion)
-        func since(_ release: [Int]) -> Bool { !Updater.isNewer(release, than: version) }
+        func since(_ release: [Int]) -> Bool {
+            !Updater.isNewer(release, than: version)
+        }
         build = era.appVersion
         basis = .era
         holdClock = since(Since.eventStamp) ? .eventStamp : since(Since.holds) ? .callback : .none
@@ -129,9 +131,15 @@ public struct HealthMeasurement: Encodable, Equatable, Sendable {
             for event in eras {
                 guard let era = event.era else { continue }
                 let measurement = HealthMeasurement(era: era)
-                if stretches.last?.measurement != measurement { stretches.append((event.t, measurement)) }
+                if stretches.last?.measurement != measurement {
+                    stretches.append((event.t, measurement))
+                }
                 for (id, interval) in era.reportIntervals ?? [:] {
-                    if case .microseconds = interval { intervals[id] = interval } else if intervals[id] == nil { intervals[id] = .unknown }
+                    if case .microseconds = interval {
+                        intervals[id] = interval
+                    } else if intervals[id] == nil {
+                        intervals[id] = .unknown
+                    }
                 }
             }
             self.stretches = stretches
@@ -143,7 +151,11 @@ public struct HealthMeasurement: Encodable, Equatable, Sendable {
             var high = stretches.count - 1
             while low < high {
                 let mid = (low + high + 1) / 2
-                if stretches[mid].start <= t { low = mid } else { high = mid - 1 }
+                if stretches[mid].start <= t {
+                    low = mid
+                } else {
+                    high = mid - 1
+                }
             }
             return stretches[low].measurement
         }
@@ -157,7 +169,8 @@ public struct HealthMeasurement: Encodable, Equatable, Sendable {
         }
 
         public func pieces(from start: Date, to end: Date)
-            -> [(start: Date, end: Date, measurement: Period, builds: [String])] {
+            -> [(start: Date, end: Date, measurement: Period, builds: [String])]
+        {
             let inside = stretches.filter { $0.start > start && $0.start < end }
             let cuts = [(start, at(start))] + inside.map { ($0.start, $0.measurement) }
             var groups: [[(start: Date, end: Date, measurement: HealthMeasurement)]] = []
@@ -179,9 +192,14 @@ public struct HealthMeasurement: Encodable, Equatable, Sendable {
                     basis: group.contains { $0.measurement.basis == .inferred } ? .inferred : .era,
                     holdClock: first.measurement.holdClock, keyboardList: first.measurement.keyboardList,
                     recorded: Period.Recorded(bouts: share(\.bouts), windows: share(\.windows),
-                                              blindSpans: share(\.blindSpans), voice: share(\.voice)))
+                                              blindSpans: share(\.blindSpans), voice: share(\.voice)),
+                )
                 var builds: [String] = []
-                for stretch in group { if let build = stretch.measurement.build, !builds.contains(build) { builds.append(build) } }
+                for stretch in group {
+                    if let build = stretch.measurement.build, !builds.contains(build) {
+                        builds.append(build)
+                    }
+                }
                 return (first.start, group.last!.end, period, builds)
             }
         }

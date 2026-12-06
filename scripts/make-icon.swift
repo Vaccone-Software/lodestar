@@ -66,7 +66,9 @@ func siteData(accent: Mark.RGB) -> String {
 }
 
 func iconJSON(clay: Mark.RGB, night: Mark.RGB) -> String {
-    func srgb(_ c: Mark.RGB) -> String { String(format: "srgb:%.5f,%.5f,%.5f,1.00000", c.red, c.green, c.blue) }
+    func srgb(_ c: Mark.RGB) -> String {
+        String(format: "srgb:%.5f,%.5f,%.5f,1.00000", c.red, c.green, c.blue)
+    }
     return """
     {
       "fill-specializations" : [
@@ -115,7 +117,9 @@ func render(accent: Mark.RGB, into dir: String) {
 }
 
 if all {
-    for preset in Mark.presets { render(accent: preset.color, into: "\(outputDir)/\(preset.name)") }
+    for preset in Mark.presets {
+        render(accent: preset.color, into: "\(outputDir)/\(preset.name)")
+    }
 } else {
     render(accent: accent, into: "\(outputDir)/\(name)")
 }

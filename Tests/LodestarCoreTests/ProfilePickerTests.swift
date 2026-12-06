@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ProfilePickerTests: XCTestCase {
     private let profiles: [String: BrowserProfile] = {
@@ -65,7 +65,7 @@ final class ProfilePickerTests: XCTestCase {
         XCTAssertEqual(picker.handle(.character("8")), .chose(.profile("brave:xonar")))
 
         var many: [String: BrowserProfile] = [:]
-        for index in 1...12 {
+        for index in 1 ... 12 {
             many["brave:p\(index)"] = BrowserProfile(browser: .brave, display: String(format: "P%02d", index))
         }
         var long = ProfilePicker(profiles: many, defaultBundleID: "com.brave.Browser", blank: .none)

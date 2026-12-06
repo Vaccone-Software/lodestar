@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import XCTest
-@testable import LodestarCore
 
 final class FeedbackOutcomeTests: XCTestCase {
     private func status(_ code: Int) -> HTTPError {
@@ -38,7 +38,8 @@ final class FeedbackOutcomeTests: XCTestCase {
     func testNoAnswerIsKept() {
         XCTAssertEqual(FeedbackOutcome.classify(HTTPError.timedOut(attempt: 1)), .unsent(.timeout))
         for code in [URLError.Code.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
-                     .dnsLookupFailed, .secureConnectionFailed, .badServerResponse] {
+                     .dnsLookupFailed, .secureConnectionFailed, .badServerResponse]
+        {
             XCTAssertEqual(FeedbackOutcome.classify(HTTPError.transport(code, attempts: 1)), .unsent(.network), "\(code)")
         }
         XCTAssertEqual(FeedbackOutcome.classify(URLError(.notConnectedToInternet)), .unsent(.network))
@@ -53,8 +54,16 @@ final class FeedbackOutcomeTests: XCTestCase {
     func testOnlyDeliveredAndRefusedLeaveTheQueue() {
         let leaving: [FeedbackOutcome] = [.delivered, .refused]
         let staying: [FeedbackOutcome] = [.unsent(.network), .unsent(.timeout), .unsent(.status(503)), .unsent(.unrecognized)]
-        for outcome in leaving { if case .unsent = outcome { XCTFail("\(outcome)") } }
-        for outcome in staying { if case .unsent = outcome {} else { XCTFail("\(outcome)") } }
+        for outcome in leaving {
+            if case .unsent = outcome {
+                XCTFail("\(outcome)")
+            }
+        }
+        for outcome in staying {
+            if case .unsent = outcome {} else {
+                XCTFail("\(outcome)")
+            }
+        }
     }
 
     func testTheLogWordsCarryNoNoteAndNoAddress() {

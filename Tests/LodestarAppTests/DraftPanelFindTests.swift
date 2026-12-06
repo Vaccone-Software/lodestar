@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftPanelFindTests: XCTestCase {
     private var savedAccent: (() -> NSColor)?
@@ -10,17 +10,21 @@ final class DraftPanelFindTests: XCTestCase {
         savedAccent = BarTheme.accentColor
         BarTheme.accentColor = { BarTheme.internationalOrange }
     }
+
     override func tearDown() {
-        if let savedAccent { BarTheme.accentColor = savedAccent }
+        if let savedAccent {
+            BarTheme.accentColor = savedAccent
+        }
         super.tearDown()
     }
 
     private func litPositions(_ panel: DraftPanel) -> [Int] {
         guard let storage = panel.textView.textStorage else { return [] }
         var lit: [Int] = []
-        for i in 0..<storage.length {
+        for i in 0 ..< storage.length {
             if let color = storage.attribute(.foregroundColor, at: i, effectiveRange: nil) as? NSColor,
-               color == BarTheme.readableAccent {
+               color == BarTheme.readableAccent
+            {
                 lit.append(i)
             }
         }
@@ -53,6 +57,7 @@ final class DraftPanelFindTests: XCTestCase {
                       "the ghost shifts every position, so nothing may be painted over it")
         panel.hide()
     }
+
     func testVisualMoveWalksTheRenderedLines() {
         let panel = DraftPanel()
         var buffer = Draft.Buffer(text: "one\ntwo")

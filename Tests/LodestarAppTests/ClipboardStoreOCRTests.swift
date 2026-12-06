@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreOCRTests: XCTestCase {
     private var directory: URL!
@@ -54,18 +54,22 @@ final class ClipboardStoreOCRTests: XCTestCase {
         return id
     }
 
-    private func preview(_ id: String) -> String? { store.clips.first { $0.id == id }?.preview }
+    private func preview(_ id: String) -> String? {
+        store.clips.first { $0.id == id }?.preview
+    }
 
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
     func testABurstOfScreenshotsIsReadOneAtATimeAndEveryCardLearnsItsCaption() {
         let reading = Reading()
         store.readText = reading.read
-        let sizes = Array(100..<112)
+        let sizes = Array(100 ..< 112)
         let ids = sizes.map { copyImage($0) }
         wait("every card has its caption") {
             ids.allSatisfy { preview($0)?.contains("\n") == true }
@@ -80,7 +84,7 @@ final class ClipboardStoreOCRTests: XCTestCase {
     func testTheBacklogIsCaptionedThroughTheSameQueue() {
         let reading = Reading()
         store.readText = reading.read
-        let ids = (200..<206).map { copyImage($0, recognizing: false) }
+        let ids = (200 ..< 206).map { copyImage($0, recognizing: false) }
         store.flushIO()
         XCTAssertTrue(ids.allSatisfy { preview($0) == "image 1×1" }, "nothing was read at capture")
         store.captionImagesLackingText()
@@ -93,7 +97,7 @@ final class ClipboardStoreOCRTests: XCTestCase {
         let reading = Reading()
         reading.holdsFirst = true
         store.readText = reading.read
-        let backlog = (300..<305).map { copyImage($0, recognizing: false) }
+        let backlog = (300 ..< 305).map { copyImage($0, recognizing: false) }
         store.flushIO()
         store.captionImagesLackingText()
         XCTAssertEqual(reading.first.wait(timeout: .now() + 10), .success)

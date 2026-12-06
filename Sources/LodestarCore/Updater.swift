@@ -32,8 +32,8 @@ public enum Updater {
 
     public static func parse(_ data: Data, channel: Channel) -> Release? {
         switch channel {
-        case .preview: return parseFeed(data)
-        case .stable: return parseStable(data)
+        case .preview: parseFeed(data)
+        case .stable: parseStable(data)
         }
     }
 
@@ -58,7 +58,7 @@ public enum Updater {
                        zipDigest: answer.zip.digest)
     }
 
-    // Never releases/latest: GitHub excludes prereleases from it.
+    /// Never releases/latest: GitHub excludes prereleases from it.
     public static func parseFeed(_ data: Data) -> Release? {
         releases(in: data).first
     }
@@ -92,9 +92,11 @@ public enum Updater {
         guard failures >= 1 else { return nil }
         var stepper = retrySchedule.makeStepper(random: RandomSource.seeded(seed).generator())
         var delay: Duration?
-        for _ in 0..<failures {
+        for _ in 0 ..< failures {
             delay = stepper.next(elapsed: .zero)
-            if delay == nil { return nil }
+            if delay == nil {
+                return nil
+            }
         }
         return delay
     }
@@ -110,7 +112,7 @@ public enum Updater {
     public static func httpProblem(status: Int?) -> String? {
         guard let status else { return nil }
         switch status {
-        case 200..<300: return nil
+        case 200 ..< 300: return nil
         case 403, 429: return "HTTP \(status), GitHub's rate limit"
         default: return "HTTP \(status)"
         }
@@ -126,20 +128,23 @@ public enum Updater {
         let trimmed = string.hasPrefix("v") ? String(string.dropFirst()) : string
         let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
         guard !parts.isEmpty, !parts.contains(nil) else { return nil }
-        return parts.compactMap { $0 }
+        return parts.compactMap(\.self)
     }
 
     public static func isNewer(_ remote: [Int], than local: [Int]) -> Bool {
-        for i in 0..<max(remote.count, local.count) {
+        for i in 0 ..< max(remote.count, local.count) {
             let r = i < remote.count ? remote[i] : 0
             let l = i < local.count ? local[i] : 0
-            if r != l { return r > l }
+            if r != l {
+                return r > l
+            }
         }
         return false
     }
 
     public static func lastSignOfLife(engineActivity: Date, humanInput: Date,
-                                      systemIdleSeconds: TimeInterval?, now: Date) -> Date {
+                                      systemIdleSeconds: TimeInterval?, now: Date) -> Date
+    {
         var latest = max(engineActivity, humanInput)
         if let idle = systemIdleSeconds, idle.isFinite, idle >= 0 {
             latest = max(latest, now.addingTimeInterval(-idle))
@@ -148,7 +153,8 @@ public enum Updater {
     }
 
     public static func mayApply(engineQuiet: Bool, secondsSinceActivity: TimeInterval,
-                                minimumQuiet: TimeInterval = 600) -> Bool {
+                                minimumQuiet: TimeInterval = 600) -> Bool
+    {
         engineQuiet && secondsSinceActivity >= minimumQuiet
     }
 
@@ -158,13 +164,17 @@ public enum Updater {
     }
 
     public static func incompatibility(architectures: Set<String>, minimumSystem: String?,
-                                       appleSilicon: Bool, system: OperatingSystemVersion) -> String? {
+                                       appleSilicon: Bool, system: OperatingSystemVersion) -> String?
+    {
         var needs: [String] = []
         let runs = appleSilicon ? !architectures.isDisjoint(with: ["arm64", "x86_64"])
-                                : architectures.contains("x86_64")
-        if !runs { needs.append("a Mac with Apple silicon") }
+            : architectures.contains("x86_64")
+        if !runs {
+            needs.append("a Mac with Apple silicon")
+        }
         if let minimumSystem, let wanted = parseVersion(minimumSystem),
-           isNewer(wanted, than: [system.majorVersion, system.minorVersion, system.patchVersion]) {
+           isNewer(wanted, than: [system.majorVersion, system.minorVersion, system.patchVersion])
+        {
             let shown = wanted.count > 1 && wanted[1] == 0 ? "\(wanted[0])" : minimumSystem
             needs.append("macOS \(shown)")
         }

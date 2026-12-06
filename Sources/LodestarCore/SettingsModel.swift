@@ -23,7 +23,8 @@ public enum SettingsModel {
         public let header: String?
 
         public init(key: String, display: String, sub: String? = nil,
-                    present: Bool = true, header: String? = nil) {
+                    present: Bool = true, header: String? = nil)
+        {
             self.key = key
             self.display = display
             self.sub = sub
@@ -88,7 +89,8 @@ public enum SettingsModel {
                     detail: String? = nil, keycaps: [String] = [],
                     isDefault: Bool = true, dimmed: Bool = false,
                     group: String? = nil, presets: [Preset] = [],
-                    problem: String? = nil) {
+                    problem: String? = nil)
+        {
             self.title = title
             self.path = path
             self.control = control
@@ -128,7 +130,8 @@ public enum SettingsModel {
 
         public init(name: String, rows: [Row], parent: String? = nil, picture: String = "",
                     sentence: String = "", status: String = "", attention: Bool = false,
-                    note: String? = nil) {
+                    note: String? = nil)
+        {
             self.name = name
             self.parent = parent
             self.picture = picture
@@ -194,7 +197,8 @@ public enum SettingsModel {
         public init(accessibility: String = "unknown", screenRecording: String = "unknown",
                     calendars: String = "unknown", browserRole: String = "unknown",
                     defaultAppName: String? = nil,
-                    detectedProfiles: [DetectedProfile] = []) {
+                    detectedProfiles: [DetectedProfile] = [])
+        {
             self.accessibility = accessibility
             self.screenRecording = screenRecording
             self.calendars = calendars
@@ -239,25 +243,25 @@ public enum SettingsModel {
             labels.append(browser.label)
         }
         for found in machine.foundBrowsers.sorted(by: { $0.name.lowercased() < $1.name.lowercased() })
-        where found.browser == nil && !options.contains(found.bundleID) {
+            where found.browser == nil && !options.contains(found.bundleID)
+        {
             options.append(found.bundleID)
             labels.append(found.name)
         }
         switch config.webDefault {
-        case .browser(let browser, _) where !installed.contains(browser):
+        case let .browser(browser, _) where !installed.contains(browser):
             options.append(browser.rawValue)
             labels.append("\(browser.label) (not installed)")
-        case .app(let bundleID) where !options.contains(bundleID):
+        case let .app(bundleID) where !options.contains(bundleID):
             options.append(bundleID)
             labels.append(machine.defaultAppName ?? "\(bundleID) (not installed)")
         default:
             break
         }
-        let current: String
-        switch config.webDefault {
-        case .unset: current = ""
-        case .browser(let browser, _): current = browser.rawValue
-        case .app(let bundleID): current = bundleID
+        let current: String = switch config.webDefault {
+        case .unset: ""
+        case let .browser(browser, _): browser.rawValue
+        case let .app(bundleID): bundleID
         }
         let browserRow = Row(title: "Default browser", path: "web.default",
                              control: .choice(options: options, labels: labels, current: current),
@@ -266,7 +270,7 @@ public enum SettingsModel {
 
         let profileRow: Row
         switch config.webDefault {
-        case .browser(let browser, let key):
+        case let .browser(browser, key):
             var options = [browser.rawValue]
             var labels = ["Last used"]
             for detected in machine.detectedProfiles where detected.browser == browser.rawValue {
@@ -289,7 +293,7 @@ public enum SettingsModel {
                              detail: chosen.map { "Every link no rule decides opens in \($0)" }
                                  ?? "Last used follows the \(browser.label) window you were in last",
                              isDefault: true, group: "Default", problem: problem)
-        case .app(let bundleID):
+        case let .app(bundleID):
             profileRow = Row(title: "Default profile",
                              control: .readout("None", sub: nil),
                              detail: "\(machine.defaultAppName ?? bundleID) has no profiles Lodestar can read. Links open in it as they are",
@@ -307,18 +311,17 @@ public enum SettingsModel {
         let allow = Action(id: "open-files-and-folders", label: "Allow")
         return access.map { entry in
             let browser = entry.browser
-            let detail: String
-            switch entry.listing {
-            case .profiles(let listed):
-                detail = listed.isEmpty ? "No profiles yet" : listed.map(\.name).joined(separator: ", ")
+            let detail: String = switch entry.listing {
+            case let .profiles(listed):
+                listed.isEmpty ? "No profiles yet" : listed.map(\.name).joined(separator: ", ")
             case .refused:
-                detail = "macOS keeps \(browser.appName)'s profiles from Lodestar. Allow turns it on under Lodestar in Files & Folders"
+                "macOS keeps \(browser.appName)'s profiles from Lodestar. Allow turns it on under Lodestar in Files & Folders"
             case .notSeen:
-                detail = "Open Safari once and its profiles appear"
+                "Open Safari once and its profiles appear"
             case .notInstalled:
-                detail = "\(browser.appName) has no profiles yet"
+                "\(browser.appName) has no profiles yet"
             case .unreadable:
-                detail = "Lodestar could not read \(browser.appName)'s profiles"
+                "Lodestar could not read \(browser.appName)'s profiles"
             }
             let row = Row(title: browser.label, control: .readout(readout(entry.listing), sub: nil),
                           detail: detail, group: "Browsers")
@@ -328,11 +331,11 @@ public enum SettingsModel {
 
     static func readout(_ listing: ProfileListing) -> String {
         switch listing {
-        case .profiles(let listed): return listed.count == 1 ? "1 profile" : "\(listed.count) profiles"
-        case .refused: return "Not allowed"
-        case .notSeen: return "Not read yet"
-        case .notInstalled: return "None found"
-        case .unreadable: return "Unreadable"
+        case let .profiles(listed): listed.count == 1 ? "1 profile" : "\(listed.count) profiles"
+        case .refused: "Not allowed"
+        case .notSeen: "Not read yet"
+        case .notInstalled: "None found"
+        case .unreadable: "Unreadable"
         }
     }
 
@@ -343,7 +346,7 @@ public enum SettingsModel {
                   "Letters that lead straight to apps. Hold lode and press one."),
         "web-bar": ("Ask", ["lode", "⏎"],
                     "Type a destination or a question. It opens in the "
-                    + "right browser profile."),
+                        + "right browser profile."),
         "commands": ("Commands", ["lode", "-"], nil),
         "draft": ("Draft", ["lode", "."], "Speak into it and ⏎ pastes where your cursor was. ⇧. revises the field."),
         "scroll": ("Scroll", ["lode", "`"], nil),
@@ -363,7 +366,9 @@ public enum SettingsModel {
         "\(browser):\(name)"
     }
 
-    static func granted(_ state: String) -> Bool { state.lowercased() == "granted" }
+    static func granted(_ state: String) -> Bool {
+        state.lowercased() == "granted"
+    }
 
     static func permission(_ title: String, state: String, detail: String, pane: String, group: String) -> Row {
         let row = Row(title: title, control: .readout(granted(state) ? "Granted" : "Not granted", sub: nil),
@@ -372,7 +377,8 @@ public enum SettingsModel {
     }
 
     public static func catalog(config: Config, machine: MachineState,
-                               problems: [String] = []) -> [Section] {
+                               problems: [String] = []) -> [Section]
+    {
         let defaults = ConfigFile.defaultTree
 
         func problem(at path: String) -> String? {
@@ -400,32 +406,32 @@ public enum SettingsModel {
         }
 
         sections.append(Section(name: "General", rows: [
-            Row(title: "Start at login", path: "app.start-at-login",
-                control: .toggle(config.startAtLogin), isDefault: config.startAtLogin, group: "Lodestar"),
-            Row(title: "Automatic updates", path: "app.auto-update",
-                control: .toggle(config.autoUpdate), isDefault: config.autoUpdate, group: "Lodestar"),
-            Row(title: "Update channel", path: "app.channel",
-                control: .choice(options: ["stable", "preview"],
-                                 labels: ["Stable", "Preview"],
-                                 current: config.channel.rawValue),
-                detail: "Stable takes a build once it has run on preview Macs for a few days. Preview takes every build as it ships",
-                isDefault: config.channel == .stable, group: "Lodestar"),
-            Row(title: DailyCount.settingsTitle, path: "app.daily-count",
-                control: .toggle(config.dailyCount), detail: DailyCount.settingsDetail,
-                isDefault: config.dailyCount, group: "Lodestar"),
-            Row(title: "Menu bar icon", path: "app.show-menu-bar",
-                control: .toggle(config.showMenuBar), isDefault: config.showMenuBar, group: "Lodestar"),
-            Row(title: "Sounds", path: "app.sounds",
-                control: .toggle(config.sounds),
-                detail: "Lodestar's alert, and the draft's notes when the microphone is live and when the words land",
-                isDefault: config.sounds, group: "Sound"),
-            permission("Accessibility", state: machine.accessibility,
-                       detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
-                       pane: "accessibility", group: "Permission"),
-        ], picture: "place-general",
-           sentence: "Lodestar starts with your Mac and keeps itself up to date",
-           status: "Startup and updates",
-           attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
+                Row(title: "Start at login", path: "app.start-at-login",
+                    control: .toggle(config.startAtLogin), isDefault: config.startAtLogin, group: "Lodestar"),
+                Row(title: "Automatic updates", path: "app.auto-update",
+                    control: .toggle(config.autoUpdate), isDefault: config.autoUpdate, group: "Lodestar"),
+                Row(title: "Update channel", path: "app.channel",
+                    control: .choice(options: ["stable", "preview"],
+                                     labels: ["Stable", "Preview"],
+                                     current: config.channel.rawValue),
+                    detail: "Stable takes a build once it has run on preview Macs for a few days. Preview takes every build as it ships",
+                    isDefault: config.channel == .stable, group: "Lodestar"),
+                Row(title: DailyCount.settingsTitle, path: "app.daily-count",
+                    control: .toggle(config.dailyCount), detail: DailyCount.settingsDetail,
+                    isDefault: config.dailyCount, group: "Lodestar"),
+                Row(title: "Menu bar icon", path: "app.show-menu-bar",
+                    control: .toggle(config.showMenuBar), isDefault: config.showMenuBar, group: "Lodestar"),
+                Row(title: "Sounds", path: "app.sounds",
+                    control: .toggle(config.sounds),
+                    detail: "Lodestar's alert, and the draft's notes when the microphone is live and when the words land",
+                    isDefault: config.sounds, group: "Sound"),
+                permission("Accessibility", state: machine.accessibility,
+                           detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
+                           pane: "accessibility", group: "Permission"),
+            ], picture: "place-general",
+            sentence: "Lodestar starts with your Mac and keeps itself up to date",
+            status: "Startup and updates",
+            attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
 
         let words = Row(title: "Names and terms", path: "draft.words", control: .page(wordsPage),
                         detail: config.draftWords.isEmpty
@@ -433,124 +439,125 @@ public enum SettingsModel {
                             : "\(config.draftWords.count) spelled your way. The editor never marks them, and the draft writes them as you do",
                         isDefault: config.draftWords.isEmpty, group: "Names and apps")
         sections.append(Section(name: "Write", rows: [
-            Row(title: "Editor", path: "editor.enabled",
-                control: .toggle(config.editorEnabled),
-                detail: Self.sentences("Marks mistakes as you write, in every app. Your text never leaves this Mac and is never kept",
-                                       machine.editorModels),
-                keycaps: ["lode", "⇥"], isDefault: !config.editorEnabled, group: "Editor",
-                problem: problem(at: "editor.enabled")),
-            words,
-            Row(title: "Skip in", path: "editor.skip-apps",
-                control: .table(kind: .editorSkipApps, entries: config.editorSkipApps.sorted().map {
-                    TableEntry(key: $0, display: $0) }),
-                detail: "Fields in these apps are never read",
-                isDefault: config.editorSkipApps.isEmpty, group: "Names and apps"),
-        ], picture: "door-write",
-           sentence: "The editor marks mistakes as you write, in every app",
-           status: "Spelling and grammar"))
+                Row(title: "Editor", path: "editor.enabled",
+                    control: .toggle(config.editorEnabled),
+                    detail: Self.sentences("Marks mistakes as you write, in every app. Your text never leaves this Mac and is never kept",
+                                           machine.editorModels),
+                    keycaps: ["lode", "⇥"], isDefault: !config.editorEnabled, group: "Editor",
+                    problem: problem(at: "editor.enabled")),
+                words,
+                Row(title: "Skip in", path: "editor.skip-apps",
+                    control: .table(kind: .editorSkipApps, entries: config.editorSkipApps.sorted().map {
+                        TableEntry(key: $0, display: $0)
+                    }),
+                    detail: "Fields in these apps are never read",
+                    isDefault: config.editorSkipApps.isEmpty, group: "Names and apps"),
+            ], picture: "door-write",
+            sentence: "The editor marks mistakes as you write, in every app",
+            status: "Spelling and grammar"))
 
         sections.append(Section(name: "Switch", rows: [
-            gesture("launcher", group: "Launcher and letters", detail: "Type a few letters of any app and press return"),
-            gesture("graph", group: "Launcher and letters", detail: "Letters that lead straight to apps. Hold lode and press one"),
-            Row(title: "Your letters", path: "graph",
-                control: .table(kind: .letters, entries: config.graph.leaves().map { leaf in
-                    TableEntry(key: leaf.chain.joined(separator: " "),
-                               display: leaf.chain.joined(separator: " "),
-                               sub: "→  \(leaf.target.label)")
-                }),
-                detail: "Each letter and the app it opens. Remove one to free its letter for another app",
-                isDefault: config.graph.leaves().isEmpty, group: "Launcher and letters"),
-            gesture("index-jump", group: "Launcher and letters"),
-            gesture("maximize", group: "Windows"),
-            gesture("flip-orientation", group: "Windows"),
-            gesture("layout-undo", group: "Windows"),
-            gesture("display-move", group: "Windows"),
-            gesture("breaths", group: "Breaths", detail: "Saved window arrangements, restored with a letter"),
-        ], picture: "door-switch",
-           sentence: "Every app and window, a letter or two away",
-           status: "Apps and windows"))
+                gesture("launcher", group: "Launcher and letters", detail: "Type a few letters of any app and press return"),
+                gesture("graph", group: "Launcher and letters", detail: "Letters that lead straight to apps. Hold lode and press one"),
+                Row(title: "Your letters", path: "graph",
+                    control: .table(kind: .letters, entries: config.graph.leaves().map { leaf in
+                        TableEntry(key: leaf.chain.joined(separator: " "),
+                                   display: leaf.chain.joined(separator: " "),
+                                   sub: "→  \(leaf.target.label)")
+                    }),
+                    detail: "Each letter and the app it opens. Remove one to free its letter for another app",
+                    isDefault: config.graph.leaves().isEmpty, group: "Launcher and letters"),
+                gesture("index-jump", group: "Launcher and letters"),
+                gesture("maximize", group: "Windows"),
+                gesture("flip-orientation", group: "Windows"),
+                gesture("layout-undo", group: "Windows"),
+                gesture("display-move", group: "Windows"),
+                gesture("breaths", group: "Breaths", detail: "Saved window arrangements, restored with a letter"),
+            ], picture: "door-switch",
+            sentence: "Every app and window, a letter or two away",
+            status: "Apps and windows"))
 
         let unitsOptions = [""] + ClipQuantity.System.allCases.reversed().map(\.rawValue)
         let inferredUnits = machine.unitsInferred == ClipQuantity.System.metric.rawValue ? "Metric" : "Imperial"
         sections.append(Section(name: "Keep", rows: [
-            Row(title: "Keep", path: "clipboard.enabled",
-                control: .toggle(config.clipboardEnabled),
-                detail: "Every copy, searchable from the strip",
-                keycaps: ["⇧⌘V"], isDefault: config.clipboardEnabled, group: "Keep"),
-            Row(title: "Size limit", path: "clipboard.max-size-mb",
-                control: .number(config.clipboardMaxBytes / 1_000_000, min: 10, max: 20_000, unit: "MB"),
-                detail: "Older clips leave first past this. Pins stay",
-                isDefault: config.clipboardMaxBytes == 500_000_000,
-                dimmed: !config.clipboardEnabled, group: "Keep"),
-            Row(title: "Save images to", path: "clipboard.save-to",
-                control: .folder(config.clipboardSaveFolder),
-                detail: "Where an image saved from the strip lands",
-                isDefault: config.clipboardSaveFolder == "~/Downloads", group: "Keep"),
-            Row(title: "Excluded apps", path: "clipboard.exclude-apps",
-                control: .table(kind: .excludeApps, entries: config.clipboardExcludedApps
-                    .sorted().map { TableEntry(key: $0, display: $0) }),
-                detail: "Nothing copied in these apps is ever recorded",
-                isDefault: config.clipboardExcludedApps.isEmpty, group: "Never recorded"),
-            Row(title: "Excluded text", path: "clipboard.exclude",
-                control: .table(kind: .excludePatterns, entries: config.clipboardExcludePatterns
-                    .sorted().map { TableEntry(key: $0, display: $0) }),
-                detail: "A clip containing one of these is never recorded. Matching ignores case",
-                isDefault: config.clipboardExcludePatterns.isEmpty, group: "Never recorded"),
-            Row(title: "Units", path: "app.units",
-                control: .choice(options: unitsOptions,
-                                 labels: ["Automatic · \(inferredUnits)", "Imperial", "Metric"],
-                                 current: config.units),
-                detail: "What a copied measurement is read into",
-                isDefault: config.units.isEmpty, group: "How clips read"),
-            Row(title: "Clear history", control: .readout("", sub: nil),
-                detail: "Every clip, pins included, gone from this Mac", group: "History")
-                .doing(Action(id: "clear-clipboard", label: "Clear", destructive: true,
-                              confirm: "Press the letter again to clear the history. It cannot be undone")),
-        ], picture: "door-keep",
-           sentence: "Keep holds what you copy, and records nothing in the apps you exclude",
-           status: "Clipboard history"))
+                Row(title: "Keep", path: "clipboard.enabled",
+                    control: .toggle(config.clipboardEnabled),
+                    detail: "Every copy, searchable from the strip",
+                    keycaps: ["⇧⌘V"], isDefault: config.clipboardEnabled, group: "Keep"),
+                Row(title: "Size limit", path: "clipboard.max-size-mb",
+                    control: .number(config.clipboardMaxBytes / 1_000_000, min: 10, max: 20000, unit: "MB"),
+                    detail: "Older clips leave first past this. Pins stay",
+                    isDefault: config.clipboardMaxBytes == 500_000_000,
+                    dimmed: !config.clipboardEnabled, group: "Keep"),
+                Row(title: "Save images to", path: "clipboard.save-to",
+                    control: .folder(config.clipboardSaveFolder),
+                    detail: "Where an image saved from the strip lands",
+                    isDefault: config.clipboardSaveFolder == "~/Downloads", group: "Keep"),
+                Row(title: "Excluded apps", path: "clipboard.exclude-apps",
+                    control: .table(kind: .excludeApps, entries: config.clipboardExcludedApps
+                        .sorted().map { TableEntry(key: $0, display: $0) }),
+                    detail: "Nothing copied in these apps is ever recorded",
+                    isDefault: config.clipboardExcludedApps.isEmpty, group: "Never recorded"),
+                Row(title: "Excluded text", path: "clipboard.exclude",
+                    control: .table(kind: .excludePatterns, entries: config.clipboardExcludePatterns
+                        .sorted().map { TableEntry(key: $0, display: $0) }),
+                    detail: "A clip containing one of these is never recorded. Matching ignores case",
+                    isDefault: config.clipboardExcludePatterns.isEmpty, group: "Never recorded"),
+                Row(title: "Units", path: "app.units",
+                    control: .choice(options: unitsOptions,
+                                     labels: ["Automatic · \(inferredUnits)", "Imperial", "Metric"],
+                                     current: config.units),
+                    detail: "What a copied measurement is read into",
+                    isDefault: config.units.isEmpty, group: "How clips read"),
+                Row(title: "Clear history", control: .readout("", sub: nil),
+                    detail: "Every clip, pins included, gone from this Mac", group: "History")
+                    .doing(Action(id: "clear-clipboard", label: "Clear", destructive: true,
+                                  confirm: "Press the letter again to clear the history. It cannot be undone")),
+            ], picture: "door-keep",
+            sentence: "Keep holds what you copy, and records nothing in the apps you exclude",
+            status: "Clipboard history"))
 
         let inputOptions = [""] + machine.inputDevices
         let inputLabels = ["System · " + (machine.defaultInput ?? "Default")] + machine.inputDevices
         sections.append(Section(name: "Speak", rows: [
-            gesture("draft", group: "Draft",
-                    detail: Self.sentences("Speak into it and ⏎ pastes where your cursor was", machine.draftModels)),
-            Row(title: "Input device", path: "draft.input",
-                control: .choice(options: inputOptions, labels: inputLabels,
-                                 current: inputOptions.contains(config.draftInput) ? config.draftInput : ""),
-                detail: "The microphone the draft listens to",
-                isDefault: config.draftInput.isEmpty, group: "Draft"),
-            Row(title: "Editing style", path: "draft.editing-style",
-                control: .choice(options: Draft.EditingStyle.allCases.map(\.rawValue),
-                                 labels: Draft.EditingStyle.allCases.map(\.label),
-                                 current: config.draftEditingStyle.rawValue),
-                detail: config.draftEditingStyle == .vim
-                    ? "Vim's modes and motions. Esc goes to normal mode first"
-                    : "Edits like any Mac text field. Esc closes the draft",
-                isDefault: config.draftEditingStyle == .standard, group: "Draft"),
-            words.inGroup("Names and terms"),
-        ], picture: "door-speak",
-           sentence: "Speak, and the draft writes it down and hears you again to get it right",
-           status: "Dictation"))
+                gesture("draft", group: "Draft",
+                        detail: Self.sentences("Speak into it and ⏎ pastes where your cursor was", machine.draftModels)),
+                Row(title: "Input device", path: "draft.input",
+                    control: .choice(options: inputOptions, labels: inputLabels,
+                                     current: inputOptions.contains(config.draftInput) ? config.draftInput : ""),
+                    detail: "The microphone the draft listens to",
+                    isDefault: config.draftInput.isEmpty, group: "Draft"),
+                Row(title: "Editing style", path: "draft.editing-style",
+                    control: .choice(options: Draft.EditingStyle.allCases.map(\.rawValue),
+                                     labels: Draft.EditingStyle.allCases.map(\.label),
+                                     current: config.draftEditingStyle.rawValue),
+                    detail: config.draftEditingStyle == .vim
+                        ? "Vim's modes and motions. Esc goes to normal mode first"
+                        : "Edits like any Mac text field. Esc closes the draft",
+                    isDefault: config.draftEditingStyle == .standard, group: "Draft"),
+                words.inGroup("Names and terms"),
+            ], picture: "door-speak",
+            sentence: "Speak, and the draft writes it down and hears you again to get it right",
+            status: "Dictation"))
 
         let screenGranted = granted(machine.screenRecording)
         sections.append(Section(name: "Operate", rows: [
-            gesture("hints", group: "Click hints", detail: "A letter on everything you can click"),
-            gesture("scroll", group: "Scroll"),
-            Row(title: "Scroll speed", path: "scroll.speed",
-                control: .number(Int(config.scrollSpeed), min: 200, max: 4000, unit: "px/s"),
-                detail: "How fast a held key scrolls. It stops the moment you let go",
-                isDefault: isDefault(["scroll", "speed"], .int(Int(config.scrollSpeed))), group: "Scroll"),
-            gesture("select", group: "Select",
-                    detail: "Select text you can see by typing it. A finished selection is copied, and Escape after its first end copies that word"),
-            gesture("commands", group: "Commands", detail: "The app's menu commands, by name"),
-            permission("Screen recording", state: machine.screenRecording,
-                       detail: "Reading text in apps that do not share it, for select",
-                       pane: "screen-recording", group: "Permission"),
-        ], picture: "place-operate",
-           sentence: "Click, scroll and select in the app in front, from the keys",
-           status: "Click, scroll and select",
-           attention: !screenGranted && machine.screenRecording != "unknown"))
+                gesture("hints", group: "Click hints", detail: "A letter on everything you can click"),
+                gesture("scroll", group: "Scroll"),
+                Row(title: "Scroll speed", path: "scroll.speed",
+                    control: .number(Int(config.scrollSpeed), min: 200, max: 4000, unit: "px/s"),
+                    detail: "How fast a held key scrolls. It stops the moment you let go",
+                    isDefault: isDefault(["scroll", "speed"], .int(Int(config.scrollSpeed))), group: "Scroll"),
+                gesture("select", group: "Select",
+                        detail: "Select text you can see by typing it. A finished selection is copied, and Escape after its first end copies that word"),
+                gesture("commands", group: "Commands", detail: "The app's menu commands, by name"),
+                permission("Screen recording", state: machine.screenRecording,
+                           detail: "Reading text in apps that do not share it, for select",
+                           pane: "screen-recording", group: "Permission"),
+            ], picture: "place-operate",
+            sentence: "Click, scroll and select in the app in front, from the keys",
+            status: "Click, scroll and select",
+            attention: !screenGranted && machine.screenRecording != "unknown"))
 
         func shownReference(_ key: String) -> String {
             config.browserProfiles[key]?.reference ?? key
@@ -568,56 +575,56 @@ public enum SettingsModel {
             .map { TableEntry(key: $0.key, display: $0.key, sub: "→  \(shownReference($0.value))") }
         let calendarsGranted = granted(machine.calendars)
         sections.append(Section(name: "Routing", rows: [
-            gesture("web-bar", group: "Ask",
-                    detail: "Type a destination or a question. It opens in the right browser profile. ⌘K then O opens it somewhere else once"),
-            Row(title: "Search engine", path: "web.search-url",
-                control: .text(config.webSearchURL, placeholder: "https://…?q=%s"),
-                detail: "Where a query goes when what you typed is not a link. Your words go where the %s is",
-                isDefault: isDefault(["web", "search-url"], .string(config.webSearchURL)), group: "Ask",
-                presets: [
-                    Preset(label: "Brave", value: "https://search.brave.com/search?q=%s"),
-                    Preset(label: "DuckDuckGo", value: "https://duckduckgo.com/?q=%s"),
-                    Preset(label: "Google", value: "https://www.google.com/search?q=%s"),
-                    Preset(label: "Kagi", value: "https://kagi.com/search?q=%s"),
-                    Preset(label: "Startpage", value: "https://www.startpage.com/sp/search?query=%s"),
-                ]),
-        ] + defaultRows + [
-            Row(title: "Links", path: "web.links",
-                control: .table(kind: .links, entries: linkEntries),
-                detail: "A short name you type in Ask, and the page it opens. A pinned profile overrides every rule",
-                isDefault: config.webLinks.isEmpty, group: "Links and rules",
-                problem: problem(at: "web.links")),
-            Row(title: "Rules", path: "web.routes",
-                control: .table(kind: .routes, entries: routeEntries),
-                detail: "Pattern → profile, matched against anything you type or click",
-                isDefault: config.webRoutes.isEmpty, group: "Links and rules",
-                problem: problem(at: "web.routes")),
-            Row(title: "Route clicked links", path: "web.clicks.enabled",
-                control: .toggle(config.webHandleClicks),
-                detail: "Lodestar stands as the default browser and routes links clicked in any app. A link no rule matches goes to your default browser. "
-                    + machine.browserRole.trimmingCharacters(in: CharacterSet(charactersIn: ".")),
-                isDefault: !config.webHandleClicks, group: "Clicked links"),
-            Row(title: "Meetings", path: "meetings.enabled",
-                control: .toggle(config.meetingsEnabled),
-                detail: "A chip five minutes before each meeting with a link. Tap lode twice to join",
-                isDefault: !config.meetingsEnabled, group: "Meetings",
-                problem: problem(at: "meetings.enabled")),
-            Row(title: "Calendars", path: "meetings.calendars",
-                control: .table(kind: .calendars, entries: calendarEntries),
-                detail: "Calendar → profile, for meetings joined in a browser. Outranks rules",
-                isDefault: config.meetingsCalendars.isEmpty, group: "Meetings",
-                problem: problem(at: "meetings.calendars")),
-            permission("Calendar access", state: machine.calendars,
-                       detail: "Reading your next meeting. Asked when meetings are turned on",
-                       pane: "calendars", group: "Meetings"),
-        ] + browserRows(access: machine.browserAccess), picture: "place-web",
-           sentence: "Every link, typed, clicked or in a meeting, goes to the browser and profile it belongs to",
-           status: "Links and browsers",
-           attention: (config.meetingsEnabled && !calendarsGranted && machine.calendars != "unknown")
-               || machine.browserAccess.contains { access in
-                   access.listing == .refused
-                       && config.browserProfiles.values.contains { $0.browser == access.browser }
-               }))
+                gesture("web-bar", group: "Ask",
+                        detail: "Type a destination or a question. It opens in the right browser profile. ⌘K then O opens it somewhere else once"),
+                Row(title: "Search engine", path: "web.search-url",
+                    control: .text(config.webSearchURL, placeholder: "https://…?q=%s"),
+                    detail: "Where a query goes when what you typed is not a link. Your words go where the %s is",
+                    isDefault: isDefault(["web", "search-url"], .string(config.webSearchURL)), group: "Ask",
+                    presets: [
+                        Preset(label: "Brave", value: "https://search.brave.com/search?q=%s"),
+                        Preset(label: "DuckDuckGo", value: "https://duckduckgo.com/?q=%s"),
+                        Preset(label: "Google", value: "https://www.google.com/search?q=%s"),
+                        Preset(label: "Kagi", value: "https://kagi.com/search?q=%s"),
+                        Preset(label: "Startpage", value: "https://www.startpage.com/sp/search?query=%s"),
+                    ]),
+            ] + defaultRows + [
+                Row(title: "Links", path: "web.links",
+                    control: .table(kind: .links, entries: linkEntries),
+                    detail: "A short name you type in Ask, and the page it opens. A pinned profile overrides every rule",
+                    isDefault: config.webLinks.isEmpty, group: "Links and rules",
+                    problem: problem(at: "web.links")),
+                Row(title: "Rules", path: "web.routes",
+                    control: .table(kind: .routes, entries: routeEntries),
+                    detail: "Pattern → profile, matched against anything you type or click",
+                    isDefault: config.webRoutes.isEmpty, group: "Links and rules",
+                    problem: problem(at: "web.routes")),
+                Row(title: "Route clicked links", path: "web.clicks.enabled",
+                    control: .toggle(config.webHandleClicks),
+                    detail: "Lodestar stands as the default browser and routes links clicked in any app. A link no rule matches goes to your default browser. "
+                        + machine.browserRole.trimmingCharacters(in: CharacterSet(charactersIn: ".")),
+                    isDefault: !config.webHandleClicks, group: "Clicked links"),
+                Row(title: "Meetings", path: "meetings.enabled",
+                    control: .toggle(config.meetingsEnabled),
+                    detail: "A chip five minutes before each meeting with a link. Tap lode twice to join",
+                    isDefault: !config.meetingsEnabled, group: "Meetings",
+                    problem: problem(at: "meetings.enabled")),
+                Row(title: "Calendars", path: "meetings.calendars",
+                    control: .table(kind: .calendars, entries: calendarEntries),
+                    detail: "Calendar → profile, for meetings joined in a browser. Outranks rules",
+                    isDefault: config.meetingsCalendars.isEmpty, group: "Meetings",
+                    problem: problem(at: "meetings.calendars")),
+                permission("Calendar access", state: machine.calendars,
+                           detail: "Reading your next meeting. Asked when meetings are turned on",
+                           pane: "calendars", group: "Meetings"),
+            ] + browserRows(access: machine.browserAccess), picture: "place-web",
+            sentence: "Every link, typed, clicked or in a meeting, goes to the browser and profile it belongs to",
+            status: "Links and browsers",
+            attention: (config.meetingsEnabled && !calendarsGranted && machine.calendars != "unknown")
+                || machine.browserAccess.contains { access in
+                    access.listing == .refused
+                        && config.browserProfiles.values.contains { $0.browser == access.browser }
+                }))
 
         let person = machine.person
         let aboutDimmed = !config.observationsHealth || person == nil
@@ -627,30 +634,30 @@ public enum SettingsModel {
         let remapEntries = config.keyOverrides.sorted { $0.key < $1.key }
             .map { TableEntry(key: String($0.key), display: "Keycode \($0.key)", sub: "types \($0.value)") }
         sections.append(Section(name: "Input", rows: [
-            Row(title: "Lode key", path: "lode.trigger",
-                control: .choice(options: ["right-command", "left-command"],
-                                 labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
-                detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
-                isDefault: config.trigger == .rightCommand, group: "Lode"),
-            Row(title: "Tap lode", path: "lode.tap",
-                control: .toggle(config.lodeTap),
-                detail: "A tap arms the next key as a gesture for one second. Holding still works",
-                isDefault: config.lodeTap, group: "Lode"),
-            gesture("settings", group: "Lode", detail: "Opens this window, at the place for what is in front of you"),
-            Row(title: "Keyboards", path: "health.keyboards",
-                control: .page(keyboardsPage),
-                detail: keyboardsSummary(config: config, machine: machine),
-                isDefault: config.fingerMap.isEmpty, group: "Keyboards"),
-            Row(title: "Key remaps", path: "keys",
-                control: .table(kind: .keyRemaps, entries: remapEntries),
-                detail: "Keycode to key name, for keyboards the built-in table misreads",
-                isDefault: config.keyOverrides.isEmpty, group: "Keyboards"),
-            permission("Input Monitoring", state: machine.inputMonitoring,
-                       detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
-                       pane: "input-monitoring", group: "Mice"),
-        ] + wheelRows(config: config, machine: machine), picture: "place-keys",
-           sentence: "The key every gesture starts from, and the keyboards and mice you use",
-           status: "Keyboards and mice"))
+                Row(title: "Lode key", path: "lode.trigger",
+                    control: .choice(options: ["right-command", "left-command"],
+                                     labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
+                    detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
+                    isDefault: config.trigger == .rightCommand, group: "Lode"),
+                Row(title: "Tap lode", path: "lode.tap",
+                    control: .toggle(config.lodeTap),
+                    detail: "A tap arms the next key as a gesture for one second. Holding still works",
+                    isDefault: config.lodeTap, group: "Lode"),
+                gesture("settings", group: "Lode", detail: "Opens this window, at the place for what is in front of you"),
+                Row(title: "Keyboards", path: "health.keyboards",
+                    control: .page(keyboardsPage),
+                    detail: keyboardsSummary(config: config, machine: machine),
+                    isDefault: config.fingerMap.isEmpty, group: "Keyboards"),
+                Row(title: "Key remaps", path: "keys",
+                    control: .table(kind: .keyRemaps, entries: remapEntries),
+                    detail: "Keycode to key name, for keyboards the built-in table misreads",
+                    isDefault: config.keyOverrides.isEmpty, group: "Keyboards"),
+                permission("Input Monitoring", state: machine.inputMonitoring,
+                           detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
+                           pane: "input-monitoring", group: "Mice"),
+            ] + wheelRows(config: config, machine: machine), picture: "place-keys",
+            sentence: "The key every gesture starts from, and the keyboards and mice you use",
+            status: "Keyboards and mice"))
 
         var observationRows: [Row] = [
             Row(title: "Reduce loud audio", path: "app.reduce-loud-audio",
@@ -683,7 +690,7 @@ public enum SettingsModel {
                 isDefault: config.observationsHealth, group: "Health",
                 problem: machine.healthKeyProblem ?? machine.healthWarning),
             Row(title: "Limit", path: "observations.health-mb",
-                control: .number(Int(config.healthBytes >> 20), min: Retention.healthMinimumMB, max: 16_384, unit: "MB"),
+                control: .number(Int(config.healthBytes >> 20), min: Retention.healthMinimumMB, max: 16384, unit: "MB"),
                 detail: config.observationsHealth ? "Lodestar tells you when the record nears this. Health is never deleted on its own" : "Needs health",
                 isDefault: config.healthBytes == Retention.healthBytes,
                 dimmed: !config.observationsHealth, group: "Health"),
@@ -722,12 +729,13 @@ public enum SettingsModel {
                     detail: "The key that opens the health record is gone, so it cannot be read. Nothing has been deleted: this moves the unreadable files into a dated health-unreadable folder here and starts again", group: "Health")
                     .doing(Action(id: "start-new-health", label: "Start", destructive: false,
                                   confirm: "Press the letter again to move the unreadable health record aside and start a new one")),
-                at: index)
+                at: index,
+            )
         }
         sections.append(Section(name: "Wellbeing", rows: observationRows, picture: "place-observations",
-           sentence: "Lodestar looks after your hands, ears and habits, and everything it notices stays on this Mac",
-           status: "Breaks and hearing",
-           note: "The coach reads the logbook. Health is its own record, kept whatever the logbook is set to"))
+                                sentence: "Lodestar looks after your hands, ears and habits, and everything it notices stays on this Mac",
+                                status: "Breaks and hearing",
+                                note: "The coach reads the logbook. Health is its own record, kept whatever the logbook is set to"))
 
         return sections
     }
@@ -738,7 +746,9 @@ public enum SettingsModel {
 
     public static let placeNames = ["General", "Write", "Switch", "Keep", "Speak",
                                     "Operate", "Routing", "Input", "Wellbeing"]
-    public static func placeIndex(_ name: String) -> Int? { placeNames.firstIndex(of: name) }
+    public static func placeIndex(_ name: String) -> Int? {
+        placeNames.firstIndex(of: name)
+    }
 
     public static let keyboardsPage = "Keyboards"
     public static let wordsPage = "Names and terms"
@@ -757,21 +767,26 @@ public enum SettingsModel {
     }
 
     public static func pages(config: Config, machine: MachineState,
-                             view: ViewState = ViewState()) -> [Section] {
+                             view: ViewState = ViewState()) -> [Section]
+    {
         [keyboardsSection(config: config, machine: machine, view: view),
          Section(name: wordsPage, rows: [
-            Row(title: "Names and terms", path: "draft.words",
-                control: .table(kind: .draftWords, entries: config.draftWords.map { TableEntry(key: $0, display: $0) }),
-                detail: "The editor never marks these. A spoken word that sounds like one of them is written as it, case and all",
-                isDefault: config.draftWords.isEmpty, group: "Names and terms"),
+             Row(title: "Names and terms", path: "draft.words",
+                 control: .table(kind: .draftWords, entries: config.draftWords.map { TableEntry(key: $0, display: $0) }),
+                 detail: "The editor never marks these. A spoken word that sounds like one of them is written as it, case and all",
+                 isDefault: config.draftWords.isEmpty, group: "Names and terms"),
          ], parent: "Write", picture: "door-write",
-            sentence: "Names and jargon, spelled the way you spell them",
-            note: "Shared by Write and Speak. A word the editor learns when you keep it lands here")]
+         sentence: "Names and jargon, spelled the way you spell them",
+         note: "Shared by Write and Speak. A word the editor learns when you keep it lands here")]
     }
 
     public static func historyTitle(_ path: [String]) -> String {
-        if path.first == "graph" { return "Letters" }
-        if path.first == "mice" { return "Reversed wheels" }
+        if path.first == "graph" {
+            return "Letters"
+        }
+        if path.first == "mice" {
+            return "Reversed wheels"
+        }
         let dotted = path.joined(separator: ".")
         let rows = (catalog(config: Config(), machine: .init()) + pages(config: Config(), machine: .init()))
             .flatMap(\.rows).filter { !$0.path.isEmpty }
@@ -798,7 +813,8 @@ public enum SettingsModel {
             detail: shown.map {
                 "\($0.id). Keys are named as the system reports them. A board that "
                     + "sends one code for both thumbs maps that key to Either."
-            }))
+            },
+        ))
         guard let shown else { return Section(name: keyboardsPage, rows: rows, parent: "Input", picture: "place-keys", sentence: "Where each key sits on the boards you type on") }
         for key in Keys.SpecialKey.allCases {
             let placed = config.fingerMap.placement(of: key, keyboard: shown.id)
@@ -809,7 +825,8 @@ public enum SettingsModel {
                 path: "health.keyboards.\(shown.id).\(key.rawValue)",
                 control: .choice(options: options, labels: labels, current: placed?.text ?? ""),
                 isDefault: placed == nil,
-                group: key == .leftShift ? "Keys" : nil))
+                group: key == .leftShift ? "Keys" : nil,
+            ))
         }
         return Section(name: keyboardsPage, rows: rows, parent: "Input", picture: "place-keys", sentence: "Where each key sits on the boards you type on")
     }
@@ -871,15 +888,25 @@ public enum SettingsModel {
             let placeWords = "\(section.name) \(aliases[section.name] ?? "")".lowercased()
             for (rowIndex, row) in section.rows.enumerated() {
                 var entries = ""
-                if case .table(_, let list) = row.control { entries = list.map(\.display).joined(separator: " ") }
-                if case .choice(_, let labels, _) = row.control { entries = labels.joined(separator: " ") }
+                if case let .table(_, list) = row.control {
+                    entries = list.map(\.display).joined(separator: " ")
+                }
+                if case let .choice(_, labels, _) = row.control {
+                    entries = labels.joined(separator: " ")
+                }
                 let rest = "\(row.path) \(row.detail ?? "") \(entries)".lowercased()
                 let score: Int
-                if row.title.lowercased().hasPrefix(needle) { score = 0 }
-                else if row.title.lowercased().contains(needle) { score = 1 }
-                else if rest.contains(needle) { score = 2 }
-                else if placeWords.contains(needle) && rowIndex == 0 { score = 3 }
-                else { continue }
+                if row.title.lowercased().hasPrefix(needle) {
+                    score = 0
+                } else if row.title.lowercased().contains(needle) {
+                    score = 1
+                } else if rest.contains(needle) {
+                    score = 2
+                } else if placeWords.contains(needle), rowIndex == 0 {
+                    score = 3
+                } else {
+                    continue
+                }
                 let address = "\(paneKey(sectionIndex, count: sections.count) ?? "") \(row.letter ?? "")"
                 scored.append((score, Hit(section: sectionIndex, row: rowIndex, title: row.title,
                                           sectionName: section.name, address: address)))
@@ -928,8 +955,8 @@ public enum SettingsModel {
 
     public static func popped(_ layer: Layer) -> Layer? {
         switch layer {
-        case .browsing: return nil
-        case .searching, .editing: return .browsing
+        case .browsing: nil
+        case .searching, .editing: .browsing
         }
     }
 
@@ -959,28 +986,34 @@ public enum SettingsModel {
 
         public var place: Int? {
             switch location {
-            case .overview: return nil
-            case .place(let index): return index
-            case .page(_, let returnTo): return returnTo
+            case .overview: nil
+            case let .place(index): index
+            case let .page(_, returnTo): returnTo
             }
         }
 
         public var page: String? {
-            if case .page(let name, _) = location { return name }
+            if case let .page(name, _) = location {
+                return name
+            }
             return nil
         }
 
-        public var showsRows: Bool { location != .overview }
+        public var showsRows: Bool {
+            location != .overview
+        }
 
         public var layer: Layer {
             switch focus {
-            case .searching: return .searching
-            case .editing: return .editing
-            case .browsing, .list, .armed, .inline: return .browsing
+            case .searching: .searching
+            case .editing: .editing
+            case .browsing, .list, .armed, .inline: .browsing
             }
         }
 
-        public var asking: Bool { focus == .searching(asking: true) }
+        public var asking: Bool {
+            focus == .searching(asking: true)
+        }
     }
 
     public enum NavigationEvent: Hashable, Sendable {
@@ -1002,23 +1035,24 @@ public enum SettingsModel {
     }
 
     public static func transition(from state: Navigation, on event: NavigationEvent)
-        -> Transition<Navigation, NavigationEvent> {
+        -> Transition<Navigation, NavigationEvent>
+    {
         func to(_ next: Navigation) -> Transition<Navigation, NavigationEvent> {
             next == state ? .stay : .to(next)
         }
         switch event {
-        case .open(let place):
+        case let .open(place):
             return to(Navigation(location: place.map { .place($0) } ?? .overview))
-        case .go(let index):
+        case let .go(index):
             return to(Navigation(location: .place(index)))
         case .overview:
             return to(Navigation(location: .overview))
-        case .openPage(let name, let returnTo):
+        case let .openPage(name, returnTo):
             return to(Navigation(location: .page(name, returnTo: returnTo)))
         case .back:
-            guard case .page(_, let returnTo) = state.location else { return .ignore }
+            guard case let .page(_, returnTo) = state.location else { return .ignore }
             return to(Navigation(location: returnTo.map { .place($0) } ?? .overview))
-        case .land(let place):
+        case let .land(place):
             return to(Navigation(location: .place(place)))
         case .search:
             return to(Navigation(location: state.location, focus: .searching(asking: false)))
@@ -1030,19 +1064,19 @@ public enum SettingsModel {
             return to(Navigation(location: state.location, focus: .searching(asking: false)))
         case .browse:
             return to(Navigation(location: state.location))
-        case .focusList(let row, let entry):
+        case let .focusList(row, entry):
             guard state.showsRows else { return .ignore }
             return to(Navigation(location: state.location, focus: .list(row: row, entry: entry)))
-        case .moveList(let entry):
-            guard case .list(let row, _) = state.focus else { return .ignore }
+        case let .moveList(entry):
+            guard case let .list(row, _) = state.focus else { return .ignore }
             return to(Navigation(location: state.location, focus: .list(row: row, entry: entry)))
         case .edit:
             guard state.showsRows else { return .ignore }
             return to(Navigation(location: state.location, focus: .editing))
-        case .arm(let action):
+        case let .arm(action):
             guard state.showsRows else { return .ignore }
             return to(Navigation(location: state.location, focus: .armed(action: action)))
-        case .editInline(let kind, let key):
+        case let .editInline(kind, key):
             guard state.showsRows else { return .ignore }
             return to(Navigation(location: state.location, focus: .inline(kind: kind, key: key)))
         }

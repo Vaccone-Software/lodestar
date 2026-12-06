@@ -45,6 +45,8 @@ final class EditorConsent {
     }
 
     func withdraw() {
-        if isShowing() { clear() }
+        if isShowing() {
+            clear()
+        }
     }
 }

@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class FocusStreamTests: XCTestCase {
     static let now = SyntheticLogbook.utc("2026-11-09T12:00:00Z")
@@ -20,7 +20,9 @@ final class FocusStreamTests: XCTestCase {
                                            days: 100, perDay: 520, seed: 11)
         for (index, event) in (early + late).enumerated() {
             log.append(event)
-            if index % 5000 == 4999 { log.flush() }
+            if index % 5000 == 4999 {
+                log.flush()
+            }
         }
         log.flush()
         log.compact(now: now)
@@ -32,9 +34,13 @@ final class FocusStreamTests: XCTestCase {
         super.tearDown()
     }
 
-    private var wholeRead: [ObservationEvent] { Self.log.snapshot(days: 90, now: Self.now) }
+    private var wholeRead: [ObservationEvent] {
+        Self.log.snapshot(days: 90, now: Self.now)
+    }
 
-    private var stream: [FocusStamp] { Self.log.focusStream(days: 90, now: Self.now) }
+    private var stream: [FocusStamp] {
+        Self.log.focusStream(days: 90, now: Self.now)
+    }
 
     func testTheStreamIsTheWholeReadsFocusesInTheSameOrder() {
         let whole = wholeRead
@@ -63,7 +69,7 @@ final class FocusStreamTests: XCTestCase {
         ]
         XCTAssertEqual(scores.map(\.strategy), expected.map(\.0))
         XCTAssertEqual(scores.map(\.hits), expected.map(\.1))
-        XCTAssertTrue(scores.allSatisfy { $0.switches == 18_770 })
+        XCTAssertTrue(scores.allSatisfy { $0.switches == 18770 })
         XCTAssertEqual(NextApp.best(scores), .tuned)
     }
 
@@ -79,7 +85,9 @@ final class FocusStreamTests: XCTestCase {
         var oracle = NextApp(tuning: NextApp.Tuning(weight: 0.7, decay: 0.5, secondOrder: true))
         let whole = wholeRead
         for event in whole.filter({ $0.kind == .focus }).sorted(by: { $0.t < $1.t }) {
-            if let app = event.app { oracle.observe(app) }
+            if let app = event.app {
+                oracle.observe(app)
+            }
         }
         let seeded = NextApp.seed(from: Self.log, retune: false,
                                   current: NextApp.Tuning(weight: 0.7, decay: 0.5, secondOrder: true),
@@ -101,7 +109,7 @@ final class FocusStreamTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let log = SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl"))
         let now = SyntheticLogbook.utc("2026-11-09T12:00:00Z")
-        let cutoff = now.addingTimeInterval(-90 * 86_400)
+        let cutoff = now.addingTimeInterval(-90 * 86400)
         func focus(_ app: String, _ t: Date) -> ObservationEvent {
             var event = ObservationEvent(t: t, kind: .focus)
             event.app = app

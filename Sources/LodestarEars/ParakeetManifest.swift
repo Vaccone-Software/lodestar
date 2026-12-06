@@ -1,7 +1,7 @@
 import Foundation
 
-extension ParakeetEar {
-    public static let manifestV2 = EarManifest(
+public extension ParakeetEar {
+    static let manifestV2 = EarManifest(
         repo: "FluidInference/parakeet-tdt-0.6b-v2-coreml", revision: "ee09c569f73759e6d44c9bd16766f477b2b36d39",
         license: "CC-BY-4.0 (NVIDIA parakeet-tdt-0.6b-v2; Core ML conversion by FluidInference)",
         files: [
@@ -47,9 +47,10 @@ extension ParakeetEar {
                   sha256: "a5f7df6c7f47147ae9486fe18cc7792f9a44d093ec3c6a11e91ef2dc363c48dc"),
             .init(path: "parakeet_vocab.json", size: 18762,
                   sha256: "57019fe3c745772ca83a1b048a4bb951cd51329504ea33d4d83316b96e279a97"),
-        ])
+        ],
+    )
 
-    public static let manifestV3 = EarManifest(
+    static let manifestV3 = EarManifest(
         repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml", revision: "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe",
         license: "CC-BY-4.0 (NVIDIA parakeet-tdt-0.6b-v3; Core ML conversion by FluidInference)",
         files: [
@@ -95,5 +96,6 @@ extension ParakeetEar {
                   sha256: "129b76e3aeafa8afa3ea76d995b964b145fe83700d579f6ff42c4c38fa0968ea"),
             .init(path: "parakeet_vocab.json", size: 151_122,
                   sha256: "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735"),
-        ])
+        ],
+    )
 }

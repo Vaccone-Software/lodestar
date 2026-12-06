@@ -21,7 +21,9 @@ final class SelectController {
 
     private static func readingOrder(_ a: Unit, _ b: Unit) -> Bool {
         let dy = a.frame.minY - b.frame.minY
-        if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+        if abs(dy) > SelectRuns.lineTolerance {
+            return dy < 0
+        }
         return a.frame.minX < b.frame.minX
     }
 
@@ -37,7 +39,8 @@ final class SelectController {
     private var entryHarvest: [HintTargets.Target]?
     private var entryChipsSettled = false
     private let session = StateMachine<SelectSession.State, SelectSession.Event>(
-        initial: .closed, label: "lodestar.select") { SelectSession.transition(from: $0, on: $1) }
+        initial: .closed, label: "lodestar.select",
+    ) { SelectSession.transition(from: $0, on: $1) }
     private var readWindow: WindowModel.Window?
     private var boundsGeneration = 0
     private var lastPassLeaves = -1
@@ -48,6 +51,7 @@ final class SelectController {
         case ocrFast = "ocr-fast"
         case ocr
     }
+
     private(set) var world = World.none
     private var screenAccessPrompted = false
     private var focusedPid: pid_t = 0
@@ -62,6 +66,7 @@ final class SelectController {
     private var copyGeneration = 0 {
         didSet { appCopyWatch?.cancel() }
     }
+
     private var appCopyWatch: Task<Void, Never>?
     static let appCopyLooks = Schedule.fixed(.milliseconds(50)).attempts(9)
     static let ownMark: Int64 = 0x4C4F_4445
@@ -80,7 +85,10 @@ final class SelectController {
     private var editorMarks: [EditorController.Mark] = []
     private(set) var door: Door = .anchor
     var pill: ModePill?
-    var shownChips: [SelectOverlay.Chip] { overlay.shownChips }
+    var shownChips: [SelectOverlay.Chip] {
+        overlay.shownChips
+    }
+
     var aim: ((CGPoint, String?) -> Void)?
     var onAimLanded: (() -> Void)?
     private var aimMark: CGRect?
@@ -88,9 +96,15 @@ final class SelectController {
     func clearAimMark() {
         guard aimMark != nil else { return }
         aimMark = nil
-        if ghost == nil { overlay.hide() }
+        if ghost == nil {
+            overlay.hide()
+        }
     }
-    private var autoAnchorAllowed: Bool { commitOnUnique && door != .click }
+
+    private var autoAnchorAllowed: Bool {
+        commitOnUnique && door != .click
+    }
+
     private var sticky = false
     private(set) var entryTargets: [HintTargets.Target] = []
     private(set) var entryLabeled: [HintTargets.Target] = []
@@ -98,6 +112,7 @@ final class SelectController {
     var harvesting: (WindowModel.Window, Int, @escaping ([HintTargets.Target]) -> Void) -> Void = {
         HintTargets.harvest(window: $0, capacity: $1, completion: $2)
     }
+
     private var entryTyped = ""
     private var entryChipsAtEntry = 0
     private var firstKeyAt: ContinuousClock.Instant?
@@ -112,6 +127,7 @@ final class SelectController {
         var rects: [CGRect]
         var copy: Int?
     }
+
     private var ghostClickMonitor: Any?
 
     private static let textRoles: Set<String> = [
@@ -149,7 +165,7 @@ final class SelectController {
 
     func opening(door: Door = .anchor, sticky: Bool = false, editor lens: EditorLens? = nil) -> Opening? {
         if door == .editor {
-            guard let editor = lens ?? self.editor else { return nil }
+            guard let editor = lens ?? editor else { return nil }
             let marks = editor.lensMarks
             guard !marks.isEmpty else { return nil }
             if let canvas = editor.lensCanvas {
@@ -195,22 +211,24 @@ final class SelectController {
         return .read
     }
 
-    // Capture before any overlay exists, or our own band is captured and becomes matchable text.
-    fileprivate func capture(_ window: WindowModel.Window) -> Capture {
+    /// Capture before any overlay exists, or our own band is captured and becomes matchable text.
+    private func capture(_ window: WindowModel.Window) -> Capture {
         AXWarmer.warm(window.pid)
         let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
         var captured: CGImage?
         var stack: [CGRect] = []
         if CGPreflightScreenCaptureAccess() {
             captured = WindowCapture.image(display, .optionOnScreenOnly,
-                                               kCGNullWindowID, [.bestResolution])
+                                           kCGNullWindowID, [.bestResolution])
             stack = Self.windowStack()
         } else if !screenAccessPrompted {
             screenAccessPrompted = true
             DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
             flash("⚠ Select reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
         }
-        if captured != nil { windowFrame = display }
+        if captured != nil {
+            windowFrame = display
+        }
         frozen = captured
         overlay.showScanning(over: windowFrame)
         showPill(text: nil)
@@ -226,7 +244,9 @@ final class SelectController {
     func exit() {
         close()
         move(.close)
-        if ghost == nil, aimMark == nil { overlay.hide() }
+        if ghost == nil, aimMark == nil {
+            overlay.hide()
+        }
         pill?.hide()
     }
 
@@ -239,7 +259,8 @@ final class SelectController {
                 matches: lastMatchCount,
                 firstKey: firstKeyAt.map { modeEnteredAt.duration(to: $0).inSeconds },
                 entryChips: door == .click ? entryChipsAtEntry : nil,
-                pointerOn: pointerOnWindow)
+                pointerOn: pointerOnWindow,
+            )
         }
         clearSession()
     }
@@ -278,20 +299,19 @@ final class SelectController {
 
     private static func verbName(for door: Door) -> String {
         switch door {
-        case .anchor: return "select"
-        case .click: return "hints"
-        case .aim: return "aim"
-        case .editor: return "editor"
+        case .anchor: "select"
+        case .click: "hints"
+        case .aim: "aim"
+        case .editor: "editor"
         }
     }
 
     private func showPill(text: String?, anchored: String? = nil, offer: ModePill.Offer? = nil) {
-        let mode: ModePill.Mode
-        switch door {
-        case .anchor: mode = .select
-        case .click: mode = .click
-        case .aim: mode = .scroll
-        case .editor: mode = .editor
+        let mode: ModePill.Mode = switch door {
+        case .anchor: .select
+        case .click: .click
+        case .aim: .scroll
+        case .editor: .editor
         }
         pill?.show(ModePill.State(mode: mode, app: appName,
                                   icon: NSRunningApplication(processIdentifier: focusedPid)?.icon,
@@ -322,11 +342,15 @@ final class SelectController {
     func paste(_ text: String) {
         let query = Clipboard.pastedQuery(text)
         guard !query.isEmpty else { return }
-        if firstKeyAt == nil { firstKeyAt = ContinuousClock.now }
+        if firstKeyAt == nil {
+            firstKeyAt = ContinuousClock.now
+        }
         guard core != nil else {
             for character in query where pendingKeys.count < 32 {
                 let key = character == " " ? "space" : String(character).lowercased()
-                if SelectCore.isSearchKey(key) { pendingKeys.append((key: key, shift: false)) }
+                if SelectCore.isSearchKey(key) {
+                    pendingKeys.append((key: key, shift: false))
+                }
             }
             return
         }
@@ -337,7 +361,9 @@ final class SelectController {
         if case .anchored = effect {
             Log.info("select", ["auto": "anchor", "query": query.count, "world": world.rawValue,
                                 "pasted": true])
-            if aimIfAnchored() { return }
+            if aimIfAnchored() {
+                return
+            }
         }
         render()
     }
@@ -353,7 +379,9 @@ final class SelectController {
 
     func backspace() {
         if door == .editor {
-            if settling { holdDelete(); return }
+            if settling {
+                holdDelete(); return
+            }
             if !entryTyped.isEmpty {
                 entryTyped.removeLast()
                 renderEditor()
@@ -374,19 +402,26 @@ final class SelectController {
     }
 
     func key(_ key: String, shift: Bool, option: Bool = false) -> SelectStep {
-        if firstKeyAt == nil { firstKeyAt = ContinuousClock.now }
+        if firstKeyAt == nil {
+            firstKeyAt = ContinuousClock.now
+        }
         if door == .click, core?.query.isEmpty != false, !entryLabeled.isEmpty,
            key.count == 1, key.first?.isLetter == true,
-           shift || !entryTyped.isEmpty {
+           shift || !entryTyped.isEmpty
+        {
             return entryPick(letter: key)
         }
         if door == .editor {
-            if settling { return hold(key, shift: shift, option: option) }
+            if settling {
+                return hold(key, shift: shift, option: option)
+            }
             if editorMarks.isEmpty {
                 handingBack = true
                 return .pending
             }
-            if key == "return", !shift, !option { return editorFixAll() }
+            if key == "return", !shift, !option {
+                return editorFixAll()
+            }
             guard key.count == 1, key.first?.isLetter == true else { return .pending }
             return editorPick(letter: key, answer: option ? .learn : shift ? .ignore : .fix)
         }
@@ -415,7 +450,7 @@ final class SelectController {
         }
         lastMatchCount = core!.totalMatches
         switch effect {
-        case .selected(let pieces):
+        case let .selected(pieces):
             startTail(core?.lastAutoContinuation)
             commit(pieces: pieces)
             return .done
@@ -459,7 +494,9 @@ final class SelectController {
 
     private var answered: [EditorIssue] = []
 
-    var rescansSettled: Bool { session.state != .relooking }
+    var rescansSettled: Bool {
+        session.state != .relooking
+    }
 
     private func labelEditor(_ marks: [EditorController.Mark]) {
         editorMarks = marks
@@ -478,7 +515,7 @@ final class SelectController {
         overlay.show(chips: chips, anchor: [], over: windowFrame, typed: entryTyped)
     }
 
-    fileprivate func relabelEditor() {
+    private func relabelEditor() {
         guard door == .editor, let editor else { return }
         let moved = Dictionary(editorMarks.map { (shiftedFrom[$0.issue] ?? $0.issue, $0) },
                                uniquingKeysWith: { first, _ in first })
@@ -507,11 +544,16 @@ final class SelectController {
         var landed = false
         var ended = false
         var closes = false
-        init(pid: pid_t) { self.pid = pid }
+        init(pid: pid_t) {
+            self.pid = pid
+        }
     }
 
     private var live: Hold?
-    private var settling: Bool { live != nil }
+    private var settling: Bool {
+        live != nil
+    }
+
     static let settleLimit: TimeInterval = 1.5
     static let heldCapacity = 32
 
@@ -521,7 +563,9 @@ final class SelectController {
         case enter
 
         var length: Int {
-            if case .text(let characters) = self { return characters.count }
+            if case let .text(characters) = self {
+                return characters.count
+            }
             return 1
         }
     }
@@ -534,14 +578,16 @@ final class SelectController {
         func put() {
             var text = ""
             func flush() {
-                if !text.isEmpty { AXFieldSource.type(text, to: pid, pace: paced ? 15_000 : 0) }
+                if !text.isEmpty {
+                    AXFieldSource.type(text, to: pid, pace: paced ? 15000 : 0)
+                }
                 text = ""
             }
             for key in keys {
                 switch key {
-                case .text(let characters): text += characters
-                case .delete: flush(); AXFieldSource.strike(51, to: pid, pace: paced ? 15_000 : 0)
-                case .enter: flush(); AXFieldSource.strike(36, to: pid, pace: paced ? 15_000 : 0)
+                case let .text(characters): text += characters
+                case .delete: flush(); AXFieldSource.strike(51, to: pid, pace: paced ? 15000 : 0)
+                case .enter: flush(); AXFieldSource.strike(36, to: pid, pace: paced ? 15000 : 0)
                 }
             }
             flush()
@@ -563,7 +609,7 @@ final class SelectController {
         let lift = { [weak self] in
             guard let self, !hold.landed, !hold.ended else { return }
             hold.landed = true
-            self.drain(hold)
+            drain(hold)
         }
         onMain(after: .seconds(Self.settleLimit)) { lift() }
         return lift
@@ -576,18 +622,20 @@ final class SelectController {
             hold.ended = true
             guard live === hold else { return }
             live = nil
-            if hold.closes, editorMarks.isEmpty { onLensDone?() }
+            if hold.closes, editorMarks.isEmpty {
+                onLensDone?()
+            }
             return
         }
         replay(hold.pid, keys, true) { [weak self] in
             guard let self, !hold.ended else { return }
-            self.drain(hold)
+            drain(hold)
         }
     }
 
     private func keep(_ key: HeldKey) -> Bool {
         guard let hold = live, hold.keys.count < Self.heldCapacity else { return false }
-        if case .text(let more) = key, case .text(let before)? = hold.keys.last {
+        if case let .text(more) = key, case let .text(before)? = hold.keys.last {
             hold.keys[hold.keys.count - 1] = .text(before + more)
         } else {
             hold.keys.append(key)
@@ -595,7 +643,9 @@ final class SelectController {
         return true
     }
 
-    private var heldCount: Int { live?.keys.reduce(0) { $0 + $1.length } ?? 0 }
+    private var heldCount: Int {
+        live?.keys.reduce(0) { $0 + $1.length } ?? 0
+    }
 
     private var keyIsPlain: Bool {
         !keyFlags.contains(.maskCommand) && !keyFlags.contains(.maskControl) && !keyFlags.contains(.maskAlternate)
@@ -603,8 +653,12 @@ final class SelectController {
 
     private func hold(_ key: String, shift: Bool, option: Bool) -> SelectStep {
         if keyIsPlain, !option, heldCount < Self.heldCapacity {
-            if key == "return" { _ = keep(.enter); return .pending }
-            if let character = Keys.character(for: key, shift: shift) { _ = keep(.text(character)); return .pending }
+            if key == "return" {
+                _ = keep(.enter); return .pending
+            }
+            if let character = Keys.character(for: key, shift: shift) {
+                _ = keep(.text(character)); return .pending
+            }
         }
         endHold()
         handingBack = true
@@ -686,7 +740,7 @@ final class SelectController {
     private func editorPick(letter: String, answer: EditorAnswer) -> SelectStep {
         let candidate = entryTyped + letter.lowercased()
         switch HintLabels.match(typed: candidate, labels: entryLabels) {
-        case .exact(let index):
+        case let .exact(index):
             let mark = editorMarks[index]
             answered.append(shiftedFrom[mark.issue] ?? mark.issue)
             entryTyped = ""
@@ -711,7 +765,11 @@ final class SelectController {
                 return closeWhenLanded()
             }
             firedTextInput = last
-            if last { overlay.hide() } else { renderEditor() }
+            if last {
+                overlay.hide()
+            } else {
+                renderEditor()
+            }
             return .done
         case .partial:
             entryTyped = candidate
@@ -745,7 +803,7 @@ final class SelectController {
     private func entryPick(letter: String) -> SelectStep {
         let candidate = entryTyped + letter.lowercased()
         switch HintLabels.match(typed: candidate, labels: entryLabels) {
-        case .exact(let index):
+        case let .exact(index):
             let target = entryLabeled[index]
             let rightClick = controlAtPick
             firedTextInput = target.isTextInput && !rightClick
@@ -766,14 +824,17 @@ final class SelectController {
     }
 
     private func labelEntry(force: Bool = false) {
-        guard door == .click, let found = entryHarvest else { return }
-        guard HintLabels.spendChipsNow(harvested: found.count, alphabet: letters.count,
-                                       words: units.count, forced: force) else { return }
+        guard door == .click, let found = entryHarvest, HintLabels.spendChipsNow(harvested: found.count, alphabet: letters.count,
+                                                                                 words: units.count, forced: force) else { return }
         let words = units.map(\.frame)
         var wordless = 0
         let unreachable = found.map { target -> Bool in
-            if target.viaAction || target.isTextInput { return true }
-            if HintLabels.paintsWord(target: target.frame, words: words) { return false }
+            if target.viaAction || target.isTextInput {
+                return true
+            }
+            if HintLabels.paintsWord(target: target.frame, words: words) {
+                return false
+            }
             wordless += 1
             return true
         }
@@ -785,11 +846,15 @@ final class SelectController {
         entryLabels = labels
         entryChipsSettled = true
         Log.info("hints", ["harvested": found.count, "chips": chipped.count,
-                           "byAction": found.filter { $0.viaAction }.count,
+                           "byAction": found.filter(\.viaAction).count,
                            "wordless": wordless, "words": units.count,
                            "alphabet": letters.count])
-        if firstKeyAt == nil { entryChipsAtEntry = chipped.count }
-        if !sameChips { renderEntry() }
+        if firstKeyAt == nil {
+            entryChipsAtEntry = chipped.count
+        }
+        if !sameChips {
+            renderEntry()
+        }
     }
 
     private func renderEntry() {
@@ -813,7 +878,8 @@ final class SelectController {
         committedOutcome = "clicked"
         var resolvedPoint: CGPoint?
         if case .ocr = unit.geometry,
-           let rect = boundsRects(unit: unit, range: range).first {
+           let rect = boundsRects(unit: unit, range: range).first
+        {
             let point = CGPoint(x: rect.midX, y: rect.midY)
             resolvedPoint = point
             let owner = HintTargets.owner(of: point, among: owners)
@@ -826,7 +892,7 @@ final class SelectController {
             let point: CGPoint
             if let resolvedPoint {
                 point = resolvedPoint
-            } else if let rect = self.boundsRects(unit: unit, range: range).first {
+            } else if let rect = boundsRects(unit: unit, range: range).first {
                 point = CGPoint(x: rect.midX, y: rect.midY)
             } else {
                 return
@@ -859,12 +925,13 @@ final class SelectController {
             }
         }
         if case .ocr = unit.geometry,
-           let rect = boundsRects(unit: unit, range: range).first {
+           let rect = boundsRects(unit: unit, range: range).first
+        {
             land(rect)
             return
         }
         OffTap.run { [weak self] in
-            guard let self, let rect = self.boundsRects(unit: unit, range: range).first else { return }
+            guard let self, let rect = boundsRects(unit: unit, range: range).first else { return }
             land(rect)
         }
     }
@@ -875,17 +942,20 @@ final class SelectController {
 
     static let rescanAfter: Duration = .milliseconds(500)
 
-    fileprivate func rescanned() -> SelectSession.Event? {
+    private func rescanned() -> SelectSession.Event? {
         guard let opening = opening(door: .click, sticky: true) else { return nil }
         close()
         return open(opening)
     }
 
-    var holdsKeys: Bool { ghost != nil || ghostContinuation != nil }
+    var holdsKeys: Bool {
+        ghost != nil || ghostContinuation != nil
+    }
 
     func ghostHandleKey(key: String, held: Bool, flags: CGEventFlags) -> Bool {
         if let tail = ghostContinuation,
-           Ambient.current.clock.now >= tail.fedAt.advanced(by: Self.tailPatience) {
+           Ambient.current.clock.now >= tail.fedAt.advanced(by: Self.tailPatience)
+        {
             ghostContinuation = nil
         }
         if ghostContinuation != nil {
@@ -895,11 +965,14 @@ final class SelectController {
             if !held, !chord, let character = SelectCore.searchCharacter(for: key) {
                 if !shifted, ghostContinuation!.rest.consume(character) {
                     ghostContinuation!.fedAt = Ambient.current.clock.now
-                    if ghostContinuation!.rest.exhausted { ghostContinuation = nil }
+                    if ghostContinuation!.rest.exhausted {
+                        ghostContinuation = nil
+                    }
                     return true
                 }
                 if shifted, key.count == 1, key.first?.isLetter == true,
-                   ghostContinuation!.rest.consumePlannedPick() {
+                   ghostContinuation!.rest.consumePlannedPick()
+                {
                     ghostContinuation = nil
                     Log.info("select", ["auto": "planned-pick", "swallowed": true])
                     return true
@@ -937,10 +1010,12 @@ final class SelectController {
     private func holdGhost(text: String, rects: [CGRect], note: String? = nil) {
         ghost = Ghost(text: text, rects: rects)
         overlay.hold(spans: rects, over: windowFrame)
-        if let note { flash(note) }
+        if let note {
+            flash(note)
+        }
         guard ghostClickMonitor == nil else { return }
         ghostClickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
         ) { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Self.ownMark else { return }
             DispatchQueue.main.async { self?.dissolveGhost() }
@@ -949,7 +1024,9 @@ final class SelectController {
 
     private func dissolveGhost() {
         ghostContinuation = nil
-        if let monitor = ghostClickMonitor { NSEvent.removeMonitor(monitor) }
+        if let monitor = ghostClickMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
         ghostClickMonitor = nil
         guard ghost != nil else { return }
         ghost = nil
@@ -967,7 +1044,11 @@ final class SelectController {
             var text = (unit.run.text as NSString).substring(with: piece.range)
             if case .ocr = unit.geometry {
                 if let truth = grounding.repair(text) {
-                    if truth == text { confirmed += 1 } else { repaired += 1 }
+                    if truth == text {
+                        confirmed += 1
+                    } else {
+                        repaired += 1
+                    }
                     text = truth
                 } else {
                     declined += 1
@@ -988,7 +1069,8 @@ final class SelectController {
 
     private func commit(pieces: [SelectCore.Match]) {
         guard pieces.count == 1, let only = pieces.first,
-              units.indices.contains(only.element) else {
+              units.indices.contains(only.element)
+        else {
             return commitAcross(pieces)
         }
         let unit = units[only.element]
@@ -998,21 +1080,26 @@ final class SelectController {
             var cfRange = CFRange(location: range.location, length: range.length)
             if let value = AXValueCreate(.cfRange, &cfRange) {
                 let error = AXUIElementSetAttributeValue(
-                    editable, kAXSelectedTextRangeAttribute as CFString, value)
+                    editable, kAXSelectedTextRangeAttribute as CFString, value,
+                )
                 if error != .success {
                     flash("✕ The app refused the selection")
                 }
             }
             Log.info("select", ["outcome": "selected", "chars": only.range.length])
             committedOutcome = "native"
-            if copyOnComplete { serve(gather(pieces).text) }
+            if copyOnComplete {
+                serve(gather(pieces).text)
+            }
             return
         }
         let span = gather(pieces)
         if case .ocr = unit.geometry, commitToFocusedEditable(SelectCore.trimmedForCopy(span.text)) {
             Log.info("select", ["outcome": "grounded-selected", "chars": only.range.length])
             committedOutcome = "grounded"
-            if copyOnComplete { serve(span.text) }
+            if copyOnComplete {
+                serve(span.text)
+            }
             return
         }
         hold(span, pieces: 1)
@@ -1034,7 +1121,9 @@ final class SelectController {
         committedOutcome = "held"
         holdGhost(text: span.text, rects: span.rects,
                   note: copyOnComplete ? "⌖ copied" : nil)
-        if copyOnComplete { serveVerified(span) }
+        if copyOnComplete {
+            serveVerified(span)
+        }
     }
 
     private func serveVerified(_ span: (text: String, rects: [CGRect])) {
@@ -1042,7 +1131,9 @@ final class SelectController {
         serve(pixel)
         copyGeneration += 1
         let token = copyGeneration
-        if ghost?.text == pixel { ghost?.copy = token }
+        if ghost?.text == pixel {
+            ghost?.copy = token
+        }
         let began = ContinuousClock.now
         let attempt = VerifiedCopy(pixel: pixel)
 
@@ -1060,10 +1151,10 @@ final class SelectController {
                 let laid = lines.isEmpty ? nil : OCRSense.overlay(reading: text, onto: pixel)
                 let usable = laid.map { OCRSense.agrees(pixel, $0) } ?? false
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.copyGeneration == token else { return }
+                    guard let self, copyGeneration == token else { return }
                     attempt.reread = usable ? laid : nil
                     attempt.rereadDone = true
-                    self.settleCopy(attempt, token: token, began: began)
+                    settleCopy(attempt, token: token, began: began)
                 }
             }
         } else {
@@ -1090,9 +1181,9 @@ final class SelectController {
                 self.settleCopy(attempt, token: token, began: began)
                 return .stop
             }
-            guard watched == .scheduleEnded, let self, self.copyGeneration == token else { return }
+            guard watched == .scheduleEnded, let self, copyGeneration == token else { return }
             attempt.appDone = true
-            self.settleCopy(attempt, token: token, began: began)
+            settleCopy(attempt, token: token, began: began)
         }
     }
 
@@ -1103,7 +1194,9 @@ final class SelectController {
         var appText: String?
         var appDone = false
         var settled = false
-        init(pixel: String) { self.pixel = pixel }
+        init(pixel: String) {
+            self.pixel = pixel
+        }
     }
 
     private func settleCopy(_ attempt: VerifiedCopy, token: Int, began: ContinuousClock.Instant) {
@@ -1115,7 +1208,9 @@ final class SelectController {
                 committedOutcome = "dragged"
                 let flavors = (SystemEvents.pasteboard.types ?? []).map(\.rawValue)
                 let stands = SelectCore.appCopyStands(app: app, truth: truth, flavors: flavors)
-                if !stands { serve(truth) }
+                if !stands {
+                    serve(truth)
+                }
                 Log.info("select", ["copy": "app", "chars": (truth as NSString).length,
                                     "pixelChars": (attempt.pixel as NSString).length,
                                     "changed": truth != attempt.pixel, "trimmed": truth != app,
@@ -1135,9 +1230,12 @@ final class SelectController {
         guard attempt.appDone, attempt.rereadDone else { return }
         attempt.settled = true
         let final = attempt.reread ?? attempt.pixel
-        if ghost?.copy == token { ghost?.text = final }
+        if ghost?.copy == token {
+            ghost?.text = final
+        }
         if final != attempt.pixel
-            || SystemEvents.pasteboard.string(forType: .string) != SelectCore.trimmedForCopy(final) {
+            || SystemEvents.pasteboard.string(forType: .string) != SelectCore.trimmedForCopy(final)
+        {
             serve(final)
         }
         Log.info("select", ["copy": attempt.reread == nil ? "pixel" : "reread",
@@ -1160,7 +1258,7 @@ final class SelectController {
         return dragSafeRoles.contains(role)
     }
 
-    // Walk the pointer to the press point first: Ghostty takes a press's position from the last move event.
+    /// Walk the pointer to the press point first: Ghostty takes a press's position from the last move event.
     private func dragSelect(_ rects: [CGRect]) -> Bool {
         guard let first = rects.first, let last = rects.last,
               first.width > 4, last.width > 4 else { return false }
@@ -1220,7 +1318,9 @@ final class SelectController {
     private func copy(anchor: SelectCore.Match, via: String?) -> SelectStep {
         let span = gather([anchor])
         guard !span.text.isEmpty else {
-            if via == nil { flash("✕ That text moved before it was picked") }
+            if via == nil {
+                flash("✕ That text moved before it was picked")
+            }
             return .pending
         }
         serve(span.text)
@@ -1240,25 +1340,29 @@ final class SelectController {
         guard let focused = AX.element(app, kAXFocusedUIElementAttribute) else { return false }
         var flag: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(
-            focused, kAXSelectedTextRangeAttribute as CFString, &flag) == .success,
-            flag.boolValue,
-            let value = AX.string(focused, kAXValueAttribute) else { return false }
+                  focused, kAXSelectedTextRangeAttribute as CFString, &flag,
+              ) == .success,
+              flag.boolValue,
+              let value = AX.string(focused, kAXValueAttribute) else { return false }
         let haystack = value as NSString
         let first = haystack.range(of: text)
         guard first.location != NSNotFound else { return false }
         let next = haystack.range(
             of: text,
             range: NSRange(location: first.location + 1,
-                           length: haystack.length - first.location - 1))
+                           length: haystack.length - first.location - 1),
+        )
         guard next.location == NSNotFound else { return false }
         var cfRange = CFRange(location: first.location, length: first.length)
         guard let boxed = AXValueCreate(.cfRange, &cfRange) else { return false }
         return AXUIElementSetAttributeValue(
-            focused, kAXSelectedTextRangeAttribute as CFString, boxed) == .success
+            focused, kAXSelectedTextRangeAttribute as CFString, boxed,
+        ) == .success
     }
 
-    fileprivate func landOCR(_ lines: [OCRSense.Line], windows: [CGRect],
-                             level: OCRSense.Level, ms elapsed: Int) {
+    private func landOCR(_ lines: [OCRSense.Line], windows: [CGRect],
+                         level: OCRSense.Level, ms elapsed: Int)
+    {
         guard !lines.isEmpty else {
             Log.info("select", ["sense": "ocr-empty", "ms": elapsed])
             return
@@ -1275,13 +1379,14 @@ final class SelectController {
                             "app": appName])
     }
 
-    // Skip windows below the desktop or at screen-saver level and up: system overlays are invisible but claim pixels.
+    /// Skip windows below the desktop or at screen-saver level and up: system overlays are invisible but claim pixels.
     private static func windowStack() -> [CGRect] {
         let own = ProcessInfo.processInfo.processIdentifier
         let overlayLevel = Int(CGWindowLevelForKey(.screenSaverWindow))
         return CGWindows.list(onScreenOnly: true)
             .filter { $0.pid != own && $0.layer >= 0 && $0.layer < overlayLevel
-                && $0.bounds.width >= 4 && $0.bounds.height >= 4 }
+                && $0.bounds.width >= 4 && $0.bounds.height >= 4
+            }
             .map(\.bounds)
     }
 
@@ -1296,7 +1401,8 @@ final class SelectController {
     }
 
     private func adoptOCR(_ lines: [OCRSense.Line], windows: [CGRect],
-                          level: OCRSense.Level) {
+                          level: OCRSense.Level)
+    {
         noteCaptured()
         ocrAdopted = true
         var leaves = lines.enumerated().map { index, line in
@@ -1304,7 +1410,9 @@ final class SelectController {
         }
         leaves.sort { a, b in
             let dy = a.frame.minY - b.frame.minY
-            if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+            if abs(dy) > SelectRuns.lineTolerance {
+                return dy < 0
+            }
             return a.frame.minX < b.frame.minX
         }
         let byID = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.offset, $0.element) })
@@ -1321,7 +1429,9 @@ final class SelectController {
         units.sort(by: Self.readingOrder)
         let query = core?.query ?? ""
         self.units = units
-        if door == .click, !entryChipsSettled { labelEntry() }
+        if door == .click, !entryChipsSettled {
+            labelEntry()
+        }
         let settled = level == .accurate
         world = settled ? .ocr : .ocrFast
         var rebuilt = SelectCore(
@@ -1329,14 +1439,19 @@ final class SelectController {
                 SelectCore.Element(id: $0.offset, text: $0.element.run.text,
                                    frame: $0.element.frame)
             },
-            alphabet: letters, autoAnchor: autoAnchorAllowed && settled)
+            alphabet: letters, autoAnchor: autoAnchorAllowed && settled,
+        )
         var seeded = SelectCore.Effect.none
-        if !query.isEmpty { seeded = rebuilt.seed(query: query, settled: settled) }
+        if !query.isEmpty {
+            seeded = rebuilt.seed(query: query, settled: settled)
+        }
         core = rebuilt
         if case .anchored = seeded {
             Log.info("select", ["auto": "anchor", "query": (query as NSString).length,
                                 "world": world.rawValue, "seeded": true])
-            if aimIfAnchored() { return }
+            if aimIfAnchored() {
+                return
+            }
         }
         replayPendingKeys()
         render()
@@ -1354,7 +1469,7 @@ final class SelectController {
 
     static let harvestPasses = 5
 
-    // Chromium builds its AX tree lazily after AXManualAccessibility, so re-walk until two passes agree.
+    /// Chromium builds its AX tree lazily after AXManualAccessibility, so re-walk until two passes agree.
     fileprivate static func walk(_ window: WindowModel.Window) -> HarvestPass {
         let windowElement = window.element
         let windowFrame = window.frame
@@ -1375,9 +1490,10 @@ final class SelectController {
             guard let parameter = AXValueCreate(.cfRange, &range) else { return false }
             var out: CFTypeRef?
             guard AXUIElementCopyParameterizedAttributeValue(
-                element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                parameter, &out) == .success,
-                let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return false }
+                      element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                      parameter, &out,
+                  ) == .success,
+                  let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return false }
             var rect = CGRect.zero
             guard AXValueGetValue(raw as! AXValue, .cgRect, &rect) else { return false }
             return rect.width > 0 && rect.height > 0
@@ -1386,36 +1502,43 @@ final class SelectController {
         func settable(_ element: AXUIElement) -> Bool {
             var flag: DarwinBoolean = false
             guard AXUIElementIsAttributeSettable(
-                element, kAXSelectedTextRangeAttribute as CFString, &flag) == .success
+                element, kAXSelectedTextRangeAttribute as CFString, &flag,
+            ) == .success
             else { return false }
             return flag.boolValue
         }
 
         func walk(_ element: AXUIElement, depth: Int) {
-            guard depth < 50, visited < 40_000, found.count < 600,
+            guard depth < 50, visited < 40000, found.count < 600,
                   totalChars < 200_000, ContinuousClock.now < deadline else { return }
             visited += 1
 
             var values: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(
-                element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
-                &values) == .success,
-                let array = values as? [CFTypeRef], array.count == 4 else { return }
+                      element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
+                      &values,
+                  ) == .success,
+                  let array = values as? [CFTypeRef], array.count == 4 else { return }
 
             let role = array[0] as? String
-            if let role, Self.skipRoles.contains(role) { return }
+            if let role, Self.skipRoles.contains(role) {
+                return
+            }
             var frame: CGRect?
             if CFGetTypeID(array[1]) == AXValueGetTypeID(),
-               CFGetTypeID(array[2]) == AXValueGetTypeID() {
+               CFGetTypeID(array[2]) == AXValueGetTypeID()
+            {
                 var point = CGPoint.zero
                 var size = CGSize.zero
                 if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-                   AXValueGetValue(array[2] as! AXValue, .cgSize, &size) {
+                   AXValueGetValue(array[2] as! AXValue, .cgSize, &size)
+                {
                     frame = CGRect(origin: point, size: size)
                 }
             }
             if let frame, frame.width > 1, frame.height > 1,
-               !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close)) {
+               !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close))
+            {
                 return
             }
 
@@ -1423,7 +1546,8 @@ final class SelectController {
                let frame, frame.width >= 4, frame.height >= 4,
                frame.intersects(windowFrame),
                let text = AX.string(element, kAXValueAttribute),
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
                 let editable = settable(element)
                 let bounded = boundsWork(element, (text as NSString).length)
                 var lineTier = false
@@ -1431,7 +1555,7 @@ final class SelectController {
                     var lines = 0
                     (text as NSString).enumerateSubstrings(
                         in: NSRange(location: 0, length: (text as NSString).length),
-                        options: [.byLines, .substringNotRequired]
+                        options: [.byLines, .substringNotRequired],
                     ) { _, _, _, _ in lines += 1 }
                     let cell = frame.height / CGFloat(max(1, lines))
                     lineTier = lines >= 3 && cell >= 8 && cell <= 40
@@ -1452,7 +1576,9 @@ final class SelectController {
         walk(windowElement, depth: 0)
         found.sort { (a: Found, b: Found) -> Bool in
             let dy: CGFloat = a.frame.minY - b.frame.minY
-            if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+            if abs(dy) > SelectRuns.lineTolerance {
+                return dy < 0
+            }
             return a.frame.minX < b.frame.minX
         }
         let elapsed = Int(began.secondsElapsed * 1000)
@@ -1460,12 +1586,14 @@ final class SelectController {
                            grounding: OCRSense.Grounding(found.map(\.text)))
     }
 
-    fileprivate func landHarvest(_ pass: HarvestPass, attempt: Int) -> Bool {
+    private func landHarvest(_ pass: HarvestPass, attempt: Int) -> Bool {
         let found = pass.found
         grounding = pass.grounding
         let grew = found.count > lastPassLeaves
         if !ocrAdopted, core?.anchor == nil, grew || core == nil {
-            if !found.isEmpty { noteCaptured() }
+            if !found.isEmpty {
+                noteCaptured()
+            }
             adopt(found)
         }
         Log.info("select", ["leaves": found.count, "units": units.count,
@@ -1485,12 +1613,15 @@ final class SelectController {
                     fragments: [SelectRuns.Fragment(
                         leaf: 0,
                         range: NSRange(location: 0, length: length),
-                        localRange: NSRange(location: 0, length: length))]),
+                        localRange: NSRange(location: 0, length: length),
+                    )],
+                ),
                 leaves: [0: item.element],
                 ocrLines: [:],
                 editable: editable ? item.element : nil,
                 geometry: geometry,
-                frame: item.frame)
+                frame: item.frame,
+            )
         }
         var units: [Unit] = []
         for item in found where item.settable {
@@ -1522,18 +1653,25 @@ final class SelectController {
 
         let query = core?.query ?? ""
         self.units = units
-        if door == .click, !entryChipsSettled { labelEntry() }
+        if door == .click, !entryChipsSettled {
+            labelEntry()
+        }
         world = .ax
         var rebuilt = SelectCore(
             elements: units.enumerated().map {
                 SelectCore.Element(id: $0.offset, text: $0.element.run.text,
                                    frame: $0.element.frame)
             },
-            alphabet: letters, autoAnchor: autoAnchorAllowed && frozen == nil)
+            alphabet: letters, autoAnchor: autoAnchorAllowed && frozen == nil,
+        )
         var seeded = SelectCore.Effect.none
-        if !query.isEmpty { seeded = rebuilt.seed(query: query) }
+        if !query.isEmpty {
+            seeded = rebuilt.seed(query: query)
+        }
         core = rebuilt
-        if case .anchored = seeded, aimIfAnchored() { return }
+        if case .anchored = seeded, aimIfAnchored() {
+            return
+        }
         replayPendingKeys()
         render()
     }
@@ -1544,7 +1682,7 @@ final class SelectController {
                 unit.ocrLines[slice.leaf]?.rects(for: slice.localRange) ?? []
             }
         }
-        if case .interpolated(let frame) = unit.geometry {
+        if case let .interpolated(frame) = unit.geometry {
             let length = max(1, (unit.run.text as NSString).length)
             let charWidth = frame.width / CGFloat(length)
             return [CGRect(x: frame.minX + charWidth * CGFloat(range.location),
@@ -1552,25 +1690,30 @@ final class SelectController {
                            width: max(Grid.close, charWidth * CGFloat(range.length)),
                            height: frame.height)]
         }
-        if case .lines(let frame) = unit.geometry {
+        if case let .lines(frame) = unit.geometry {
             let text = unit.run.text as NSString
-            var starts: [Int] = [0]
+            var starts = [0]
             text.enumerateSubstrings(in: NSRange(location: 0, length: text.length),
-                                     options: [.byLines, .substringNotRequired]) {
+                                     options: [.byLines, .substringNotRequired])
+            {
                 _, _, enclosingRange, _ in
                 let next = enclosingRange.location + enclosingRange.length
-                if next < text.length { starts.append(next) }
+                if next < text.length {
+                    starts.append(next)
+                }
             }
             let lineCount = max(1, starts.count)
             let cell = frame.height / CGFloat(lineCount)
             func line(of offset: Int) -> Int {
                 var index = 0
-                for (i, start) in starts.enumerated() where start <= offset { index = i }
+                for (i, start) in starts.enumerated() where start <= offset {
+                    index = i
+                }
                 return index
             }
             let first = line(of: range.location)
             let last = line(of: max(range.location, range.location + range.length - 1))
-            return (first...last).map { row in
+            return (first ... last).map { row in
                 CGRect(x: frame.minX, y: frame.minY + CGFloat(row) * cell,
                        width: frame.width, height: cell)
             }
@@ -1582,9 +1725,10 @@ final class SelectController {
             guard let parameter = AXValueCreate(.cfRange, &cfRange) else { return nil }
             var out: CFTypeRef?
             guard AXUIElementCopyParameterizedAttributeValue(
-                element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                parameter, &out) == .success,
-                let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+                      element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                      parameter, &out,
+                  ) == .success,
+                  let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
             var rect = CGRect.zero
             guard AXValueGetValue(raw as! AXValue, .cgRect, &rect),
                   rect.width > 0 else { return nil }
@@ -1623,16 +1767,16 @@ final class SelectController {
             let anchorFrames = anchor.map(rects) ?? []
 
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.boundsGeneration == expected else { return }
-                self.overlay.show(chips: chips, anchor: anchorFrames,
-                                  over: self.windowFrame, typed: typed)
+                guard let self, boundsGeneration == expected else { return }
+                overlay.show(chips: chips, anchor: anchorFrames,
+                             over: windowFrame, typed: typed)
             }
         }
     }
 }
 
-extension SelectController {
-    fileprivate struct Visit {
+private extension SelectController {
+    struct Visit {
         weak var controller: SelectController?
 
         @discardableResult
@@ -1650,7 +1794,9 @@ extension SelectController {
                 answer.yield(work())
                 answer.finish()
             }
-            for await value in answers { return value }
+            for await value in answers {
+                return value
+            }
             return nil
         }
 
@@ -1697,7 +1843,7 @@ extension SelectController {
 
         private func harvest(_ window: WindowModel.Window) async {
             var window = window
-            for attempt in 1...SelectController.harvestPasses {
+            for attempt in 1 ... SelectController.harvestPasses {
                 let reading = window
                 guard let pass = await offMain({ SelectController.walk(reading) }),
                       await inVisit({ $0.landHarvest(pass, attempt: attempt) }) == true else { return }
@@ -1747,7 +1893,7 @@ extension SelectController {
         }
     }
 
-    fileprivate func landPressables(_ found: [HintTargets.Target]) {
+    func landPressables(_ found: [HintTargets.Target]) {
         guard door == .click else { return }
         entryTargets = found
         entryHarvest = found

@@ -7,7 +7,9 @@ final class SecureInputController {
     var show: (_ holder: SecureInputNotice.Holder, _ onClick: @escaping () -> Void) -> Void = { _, _ in }
     var hide: (_ keysBack: Bool) -> Void = { _ in }
     var bringForward: (Int32) -> Void = { pid in
-        if let app = NSRunningApplication(processIdentifier: pid) { SystemEvents.activate(app) }
+        if let app = NSRunningApplication(processIdentifier: pid) {
+            SystemEvents.activate(app)
+        }
     }
 
     static let interval: TimeInterval = 0.5
@@ -29,10 +31,10 @@ final class SecureInputController {
 
     func tick() {
         switch notice.sample(read()) {
-        case .show(let holder):
+        case let .show(holder):
             Log.info("secure input", ["notice": "shown"])
             show(holder) { [weak self] in self?.bringForward(holder.pid) }
-        case .hide(let keysBack):
+        case let .hide(keysBack):
             Log.info("secure input", ["notice": keysBack ? "ended" : "quiet"])
             hide(keysBack)
         case .none:

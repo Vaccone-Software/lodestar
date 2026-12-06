@@ -1,19 +1,26 @@
 import ApplicationServices
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class WindowFocusTests: XCTestCase {
     typealias ScriptedReader = WindowModelOffMainTests.ScriptedReader
 
     private let editorPid: pid_t = 515_151
     private let finderPid: pid_t = 626_262
-    private func app(_ pid: pid_t) -> WindowModel.AppInfo { .init(pid: pid, name: "App \(pid)", bundleID: "test.\(pid)") }
-    private func window(_ n: Int32) -> AXUIElement { AXUIElementCreateApplication(900_000 + n) }
+    private func app(_ pid: pid_t) -> WindowModel.AppInfo {
+        .init(pid: pid, name: "App \(pid)", bundleID: "test.\(pid)")
+    }
+
+    private func window(_ n: Int32) -> AXUIElement {
+        AXUIElementCreateApplication(900_000 + n)
+    }
 
     private func pump(until condition: () -> Bool, within seconds: TimeInterval = 3) {
         let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 
     private func drain(_ model: WindowModel, _ pid: pid_t) {
@@ -23,13 +30,15 @@ final class WindowFocusTests: XCTestCase {
         XCTAssertTrue(done)
     }
 
-    private var listed: CGWindowID { CGWindows.liveIDs(onScreenOnly: false).sorted().first ?? 60 }
+    private var listed: CGWindowID {
+        CGWindows.liveIDs(onScreenOnly: false).sorted().first ?? 60
+    }
 
     func testAnAppThatNamesNoFocusedWindowLeavesFocusUnknown() {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_040] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         var front = editorPid
         model.frontmostPid = { front }
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(40), pid: editorPid)
@@ -47,7 +56,7 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_041] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         var front = editorPid
         model.frontmostPid = { front }
         var lost = 0
@@ -66,8 +75,8 @@ final class WindowFocusTests: XCTestCase {
         let id = listed
         reader.ids[900_042] = id
         reader.focused[editorPid] = window(42)
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
-        model.frontmostPid = { [unowned self] in self.editorPid }
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
+        model.frontmostPid = { [unowned self] in editorPid }
         var focused: [CGWindowID] = []
         model.onFocus = { focused.append($0) }
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(42), pid: editorPid)
@@ -83,8 +92,8 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_043] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
-        model.frontmostPid = { [unowned self] in self.editorPid }
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
+        model.frontmostPid = { [unowned self] in editorPid }
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(43), pid: editorPid)
         pump { model.focusedID == id }
         model.activatedForTesting(app(editorPid))
@@ -120,29 +129,32 @@ final class WindowFocusTests: XCTestCase {
             var front: pid_t?
             var dead = Set<CGWindowID>()
             var refused = 0
-            for step in 0..<4000 {
+            for step in 0 ..< 4000 {
                 let pid = Self.pids[rng.next(Self.pids.count)]
                 let id = Self.ids[rng.next(Self.ids.count)]
-                let event: Focus.Event
-                switch rng.next(4) {
-                case 0: event = .activated(pid)
-                case 1: event = .focused(id, pid: pid)
-                case 2: event = .namesNone(pid)
-                default: event = .buried(id)
+                let event: Focus.Event = switch rng.next(4) {
+                case 0: .activated(pid)
+                case 1: .focused(id, pid: pid)
+                case 2: .namesNone(pid)
+                default: .buried(id)
                 }
                 guard Focus.admits(event, front: front) else { refused += 1; continue }
                 switch event {
-                case .activated(let p): front = p
-                case .focused(let i, _): dead.remove(i)
-                case .buried(let i): dead.insert(i)
+                case let .activated(p): front = p
+                case let .focused(i, _): dead.remove(i)
+                case let .buried(i): dead.insert(i)
                 case .namesNone: break
                 }
-                if case .to(let next, _) = Focus.transition(from: focus, on: event) { focus = next }
-                if case .known(let known, let owner) = focus {
+                if case let .to(next, _) = Focus.transition(from: focus, on: event) {
+                    focus = next
+                }
+                if case let .known(known, owner) = focus {
                     XCTAssertEqual(owner, front, "seed \(seed) step \(step): another app's window")
                     XCTAssertFalse(dead.contains(known), "seed \(seed) step \(step): a dead window focused")
                 }
-                if case .namesNone(let p) = event { XCTAssertEqual(focus, .unknown(pid: p)) }
+                if case let .namesNone(p) = event {
+                    XCTAssertEqual(focus, .unknown(pid: p))
+                }
             }
             XCTAssertGreaterThan(refused, 100, "seed \(seed): background apps spoke and were not taken")
         }
@@ -160,7 +172,7 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_044] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         var front = editorPid
         model.frontmostPid = { front }
         var lost = 0
@@ -184,8 +196,8 @@ final class WindowFocusTests: XCTestCase {
         let id = listed
         reader.ids[900_045] = id
         reader.focused[editorPid] = window(45)
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
-        model.frontmostPid = { [unowned self] in self.editorPid }
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
+        model.frontmostPid = { [unowned self] in editorPid }
         var lost = 0
         model.onFocusLost = { lost += 1 }
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(45), pid: editorPid)
@@ -204,8 +216,8 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_046] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
-        model.frontmostPid = { [unowned self] in self.editorPid }
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
+        model.frontmostPid = { [unowned self] in editorPid }
         model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(46), pid: editorPid)
         pump { model.focusedID == id }
         reader.lock.withLock { reader.unanswering = [editorPid] }
@@ -218,7 +230,7 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_047] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         let front = finderPid
         model.frontmostPid = { front }
         reader.lock.withLock { reader.unanswering = [finderPid] }
@@ -234,7 +246,7 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_049] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         model.reaskDelay = .milliseconds(100)
         let front = finderPid
         model.frontmostPid = { front }
@@ -249,7 +261,7 @@ final class WindowFocusTests: XCTestCase {
 
     func testAnAppIsAskedAgainOnlyOnce() {
         let reader = ScriptedReader()
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         model.reaskDelay = .milliseconds(50)
         let front = finderPid
         model.frontmostPid = { front }
@@ -264,7 +276,7 @@ final class WindowFocusTests: XCTestCase {
         let reader = ScriptedReader()
         let id = listed
         reader.ids[900_050] = id
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         model.reaskDelay = .milliseconds(150)
         let front = finderPid
         model.frontmostPid = { front }
@@ -281,7 +293,7 @@ final class WindowFocusTests: XCTestCase {
 
     func testNoSecondAskOnceTheAppIsNoLongerInFront() {
         let reader = ScriptedReader()
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         model.reaskDelay = .milliseconds(150)
         var front = finderPid
         model.frontmostPid = { front }
@@ -295,9 +307,15 @@ final class WindowFocusTests: XCTestCase {
     }
 
     func testOnlyTheAppsOwnWordIsNone() {
-        func none(_ answer: FocusedWindowAnswer) -> Bool { if case .none = answer { return true }; return false }
+        func none(_ answer: FocusedWindowAnswer) -> Bool {
+            if case .none = answer {
+                return true
+            }; return false
+        }
         func unanswered(_ answer: FocusedWindowAnswer) -> Bool {
-            if case .unanswered = answer { return true }; return false
+            if case .unanswered = answer {
+                return true
+            }; return false
         }
         XCTAssertTrue(none(LiveWindowAXReader.answer(.noValue, nil)))
         XCTAssertTrue(none(LiveWindowAXReader.answer(.attributeUnsupported, nil)))
@@ -306,7 +324,7 @@ final class WindowFocusTests: XCTestCase {
             XCTAssertTrue(unanswered(LiveWindowAXReader.answer(error, nil)), "\(error.rawValue) is no answer")
         }
         let element = window(48)
-        if case .window(let named) = LiveWindowAXReader.answer(.success, element) {
+        if case let .window(named) = LiveWindowAXReader.answer(.success, element) {
             XCTAssertTrue(CFEqual(named, element))
         } else {
             XCTFail("a window")
@@ -316,9 +334,12 @@ final class WindowFocusTests: XCTestCase {
 
 struct SeededLCG {
     private var state: UInt64
-    init(_ seed: UInt64) { state = seed &* 6364136223846793005 &+ 1442695040888963407 }
+    init(_ seed: UInt64) {
+        state = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+    }
+
     mutating func next(_ bound: Int) -> Int {
-        state = state &* 6364136223846793005 &+ 1442695040888963407
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         return Int((state >> 33) % UInt64(bound))
     }
 }

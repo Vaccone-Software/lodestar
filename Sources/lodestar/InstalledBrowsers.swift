@@ -18,13 +18,19 @@ final class InstalledBrowsers: Sendable {
         keys = Mutex(Self.loadKeys(from: Paths.data.appendingPathComponent("browser-keys.json")))
     }
 
-    var browsers: [InstalledBrowser] { found.withLock { $0 } }
+    var browsers: [InstalledBrowser] {
+        found.withLock { $0 }
+    }
 
-    var browserKeys: [String: Character] { keys.withLock { $0 } }
+    var browserKeys: [String: Character] {
+        keys.withLock { $0 }
+    }
 
     func refresh() {
         guard asking.withLock({ busy in
-            if busy { return false }
+            if busy {
+                return false
+            }
             busy = true
             return true
         }) else { return }
@@ -47,7 +53,7 @@ final class InstalledBrowsers: Sendable {
         }
         guard Self.loadKeys(from: file) != next else { return }
         do {
-            DurableFile.save(try JSONEncoder().encode(next.mapValues(String.init)), to: file, as: "browser keys")
+            try DurableFile.save(JSONEncoder().encode(next.mapValues(String.init)), to: file, as: "browser keys")
         } catch {
             Log.error("browsers: could not encode their keys", ["error": "\(error)"])
         }
@@ -86,7 +92,7 @@ final class InstalledBrowsers: Sendable {
         return answer
     }
 
-    // Safari answers from the system cryptex, not from an Applications folder.
+    /// Safari answers from the system cryptex, not from an Applications folder.
     static func isInstalled(_ path: String) -> Bool {
         let roots = ["/Applications/", Paths.userHome.appendingPathComponent("Applications").path + "/",
                      "/System/Applications/", "/System/Volumes/Preboot/Cryptexes/"]

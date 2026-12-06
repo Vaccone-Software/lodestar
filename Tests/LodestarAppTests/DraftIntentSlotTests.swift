@@ -1,8 +1,8 @@
+@testable import lodestar
+import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
-import LodestarCore
 
 final class GatedIntent: @unchecked Sendable {
     private let lock = NSLock()
@@ -11,12 +11,25 @@ final class GatedIntent: @unchecked Sendable {
     private var _cancelled: Set<Int> = []
     private var _returned: Set<Int> = []
     private let answers: [String]
-    init(answers: [String]) { self.answers = answers }
+    init(answers: [String]) {
+        self.answers = answers
+    }
 
-    var asked: [String] { lock.withLock { _asked } }
-    var cancelled: Set<Int> { lock.withLock { _cancelled } }
-    var returned: Set<Int> { lock.withLock { _returned } }
-    func release(_ index: Int) { lock.withLock { _ = _released.insert(index) } }
+    var asked: [String] {
+        lock.withLock { _asked }
+    }
+
+    var cancelled: Set<Int> {
+        lock.withLock { _cancelled }
+    }
+
+    var returned: Set<Int> {
+        lock.withLock { _returned }
+    }
+
+    func release(_ index: Int) {
+        lock.withLock { _ = _released.insert(index) }
+    }
 
     func rewrite(_ text: String) async -> String? {
         let index = lock.withLock { () -> Int in _asked.append(text); return _asked.count - 1 }
@@ -24,7 +37,9 @@ final class GatedIntent: @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(5))
         }
         lock.withLock {
-            if Task.isCancelled { _cancelled.insert(index) }
+            if Task.isCancelled {
+                _cancelled.insert(index)
+            }
             _returned.insert(index)
         }
         return index < answers.count ? answers[index] : nil
@@ -125,7 +140,7 @@ final class DraftIntentSlotTests: XCTestCase {
         stage.lode(".")
         stage.speech.settle(first)
         stage.pump(until: { intent.asked.count == 1 })
-        let filler = (0..<(DraftController.intentWords + 10)).map { "word\($0)" }.joined(separator: " ")
+        let filler = (0 ..< (DraftController.intentWords + 10)).map { "word\($0)" }.joined(separator: " ")
         stage.speech.settle(filler + ". Open the, the file.")
         stage.settle(turns: 30)
         XCTAssertEqual(intent.asked.count, 1, "the older question is waited for, as before")

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class MeetingsTests: XCTestCase {
     func testSniffsZoomFromLocation() {
@@ -20,14 +20,17 @@ final class MeetingsTests: XCTestCase {
     func testSniffsTeamsAndWebexAndFacetime() {
         XCTAssertEqual(Meetings.sniff(
             url: nil, location: nil,
-            notes: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0?context=y")?.provider,
-            .teams)
+            notes: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0?context=y",
+        )?.provider,
+        .teams)
         XCTAssertEqual(Meetings.sniff(
-            url: "https://acme.webex.com/meet/rvaccone", location: nil, notes: nil)?.provider,
-            .webex)
+            url: "https://acme.webex.com/meet/rvaccone", location: nil, notes: nil,
+        )?.provider,
+        .webex)
         XCTAssertEqual(Meetings.sniff(
-            url: nil, location: "https://facetime.apple.com/join#v=1&p=x", notes: nil)?.provider,
-            .facetime)
+            url: nil, location: "https://facetime.apple.com/join#v=1&p=x", notes: nil,
+        )?.provider,
+        .facetime)
     }
 
     func testFieldOrderIsURLThenLocationThenNotes() {
@@ -50,7 +53,8 @@ final class MeetingsTests: XCTestCase {
         let native = Meetings.nativeJoin(for: link)
         XCTAssertEqual(native, Meetings.NativeJoin(
             url: "zoommtg://acme.zoom.us/join?confno=91234567890&pwd=abC123",
-            bundleIDs: ["us.zoom.xos"]))
+            bundleIDs: ["us.zoom.xos"],
+        ))
     }
 
     func testZoomPersonalRoomDoesNotTransform() {
@@ -73,13 +77,13 @@ final class MeetingsTests: XCTestCase {
         XCTAssertEqual(Meetings.sniff(url: nil, location: nil, notes: reversed)?.provider, .zoom)
     }
 
-    func testMeetLookupAndZoomGovAreMeetings() {
+    func testMeetLookupAndZoomGovAreMeetings() throws {
         XCTAssertEqual(Meetings.sniff(url: "https://meet.google.com/lookup/team-standup",
                                       location: nil, notes: nil)?.provider, .meet)
         let gov = Meetings.sniff(url: "https://agency.zoomgov.com/j/1600000000",
                                  location: nil, notes: nil)
         XCTAssertEqual(gov?.provider, .zoom)
-        XCTAssertNil(Meetings.nativeJoin(for: gov!),
+        XCTAssertNil(try Meetings.nativeJoin(for: XCTUnwrap(gov)),
                      "the government client is not the consumer client")
         XCTAssertTrue(Meetings.isMeetingHost("agency.zoomgov.com"))
     }
@@ -133,16 +137,20 @@ final class MeetingsTests: XCTestCase {
     }
 
     private func occurrence(_ id: String, startsIn minutes: Double, lasts: Double = 30,
-                            title: String = "Standup") -> Meetings.Occurrence {
+                            title: String = "Standup") -> Meetings.Occurrence
+    {
         let start = Date(timeIntervalSinceReferenceDate: 1_000_000 + minutes * 60)
         return Meetings.Occurrence(
             eventID: id, title: title, start: start,
             end: start.addingTimeInterval(lasts * 60),
             link: Meetings.Link(provider: .meet, url: "https://meet.google.com/aaa-bbbb-ccc"),
-            calendar: "Work", account: "Google")
+            calendar: "Work", account: "Google",
+        )
     }
 
-    private var now: Date { Date(timeIntervalSinceReferenceDate: 1_000_000) }
+    private var now: Date {
+        Date(timeIntervalSinceReferenceDate: 1_000_000)
+    }
 
     func testChipAppearsInsideTheLeadWindow() {
         let soon = occurrence("a", startsIn: 4)
@@ -182,9 +190,10 @@ final class MeetingsTests: XCTestCase {
         let today = occurrence("series-1", startsIn: 0)
         let tomorrow = Meetings.Occurrence(
             eventID: "series-1", title: "Standup",
-            start: today.start.addingTimeInterval(86_400),
-            end: today.end.addingTimeInterval(86_400),
-            link: today.link, calendar: "Work", account: "Google")
+            start: today.start.addingTimeInterval(86400),
+            end: today.end.addingTimeInterval(86400),
+            link: today.link, calendar: "Work", account: "Google",
+        )
         XCTAssertNotEqual(today.key, tomorrow.key,
                           "recurrence shares an event id; the key must not")
     }

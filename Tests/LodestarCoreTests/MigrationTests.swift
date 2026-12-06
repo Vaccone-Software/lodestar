@@ -1,12 +1,15 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class MigrationTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
-    private var ring: Vault.Ring { vault.ring(.health) }
+    private var ring: Vault.Ring {
+        vault.ring(.health)
+    }
+
     private let utc = TimeZone(identifier: "UTC")!
     private let fs = PosixFileSystem()
     private let base = 1_700_000_000.0
@@ -22,7 +25,9 @@ final class MigrationTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private var keysDirectory: URL { directory.appendingPathComponent("keys", isDirectory: true) }
+    private var keysDirectory: URL {
+        directory.appendingPathComponent("keys", isDirectory: true)
+    }
 
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -30,7 +35,9 @@ final class MigrationTests: XCTestCase {
         return calendar
     }
 
-    private var day: String { DayFile.day(of: Date(timeIntervalSince1970: base), calendar: calendar) }
+    private var day: String {
+        DayFile.day(of: Date(timeIntervalSince1970: base), calendar: calendar)
+    }
 
     private func press(_ seconds: Double, hand: Keys.Hand = .left) -> KeyPress {
         KeyPress(down: Date(timeIntervalSince1970: base + seconds), hold: 0.09, hand: hand, kind: .letter,
@@ -43,7 +50,9 @@ final class MigrationTests: XCTestCase {
 
     private func legacy(_ presses: [KeyPress], roster: [String] = [], version: String = "1.0.0", tail: [UInt8] = []) -> [UInt8] {
         var data = DayFile.encode(store(version: version).header(for: day, roster: roster))
-        for press in presses { data.append(contentsOf: KeyStore.encode(press)) }
+        for press in presses {
+            data.append(contentsOf: KeyStore.encode(press))
+        }
         return [UInt8](data) + tail
     }
 
@@ -56,7 +65,9 @@ final class MigrationTests: XCTestCase {
         return url
     }
 
-    private func plaintextFiles() -> [DayFile.Segment] { DayFile.segments(prefix: "keys", in: keysDirectory) }
+    private func plaintextFiles() -> [DayFile.Segment] {
+        DayFile.segments(prefix: "keys", in: keysDirectory)
+    }
 
     func testEveryKindOfDayFileIsSealedVerifiedAndRemoved() throws {
         let first = legacy([press(0), press(1)], roster: ["a"])
@@ -71,7 +82,7 @@ final class MigrationTests: XCTestCase {
         let outcome = store().migrateLegacy()
         XCTAssertEqual(outcome.files, 3)
         XCTAssertEqual(outcome.remaining, 0)
-        XCTAssertEqual(outcome.bytes, Int64(first.count + second.count + (try XCTUnwrap(DayCodec.deflate(third))).count))
+        XCTAssertEqual(outcome.bytes, try Int64(first.count + second.count + XCTUnwrap(DayCodec.deflate(third)).count))
         XCTAssertTrue(plaintextFiles().isEmpty, "the plaintext is gone")
 
         let sealed = KeyStore.read(day: day, in: keysDirectory, ring: ring)
@@ -184,7 +195,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertGreaterThan(end - start, 5)
 
         var images = 0
-        for count in start...end {
+        for count in start ... end {
             for image in sim.crashImages(afterOperation: count, samples: 6) {
                 let world = image.fileSystem
                 XCTAssertEqual(read(world), [first, second], "after \(count): \(image.description)")
@@ -201,9 +212,13 @@ final class MigrationTests: XCTestCase {
         XCTAssertGreaterThan(images, 20)
     }
 
-    private func lines(_ events: [String]) -> [UInt8] { Array((events.joined(separator: "\n") + "\n").utf8) }
+    private func lines(_ events: [String]) -> [UInt8] {
+        Array((events.joined(separator: "\n") + "\n").utf8)
+    }
 
-    private func logLines(_ log: EventLog) -> String { SealedFixture.text(of: log.file) }
+    private func logLines(_ log: EventLog) -> String {
+        SealedFixture.text(of: log.file)
+    }
 
     func testAPlaintextRingIsTakenInLineForLineIncludingWhatItCannotDecode() throws {
         let august = 1_786_000_000.0
@@ -290,7 +305,9 @@ final class MigrationTests: XCTestCase {
         let ring = simVault.ring(.logbook)
         XCTAssertNotNil(ring.keyring())
 
-        func text(_ world: SimulatedFileSystem) -> [UInt8] { [UInt8](LineStore.read(plaintext: url, ring: ring, fileSystem: world).bytes) }
+        func text(_ world: SimulatedFileSystem) -> [UInt8] {
+            [UInt8](LineStore.read(plaintext: url, ring: ring, fileSystem: world).bytes)
+        }
         let start = sim.operationCount
         let run = LineJournal(plaintext: url, ring: ring, fileSystem: sim)
         XCTAssertEqual(try run.migratePlaintext(decodedCount: { LineStore.lines($0).count }), body.count)
@@ -298,7 +315,7 @@ final class MigrationTests: XCTestCase {
         let end = sim.operationCount
 
         var images = 0
-        for count in start...end {
+        for count in start ... end {
             for image in sim.crashImages(afterOperation: count, samples: 6) {
                 let world = image.fileSystem
                 XCTAssertEqual(text(world), body, "after \(count): \(image.description)")
@@ -321,7 +338,7 @@ final class MigrationTests: XCTestCase {
         let sealed = SealedValueFile(url: file, ring: ring)
         XCTAssertEqual(sealed.read().bytes, plain, "a plaintext file reads as it is, until it is sealed")
         XCTAssertEqual(sealed.migrate(), .sealed(bytes: plain.count))
-        XCTAssertTrue(Sealing.isSealed(Array(try Data(contentsOf: file).prefix(4))))
+        XCTAssertTrue(try Sealing.isSealed(Array(Data(contentsOf: file).prefix(4))))
         XCTAssertEqual(sealed.read(), .value(plain, sealed: true))
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
         XCTAssertEqual(sealed.migrate(), .nothing)
@@ -345,7 +362,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(file(sim).migrate(), .sealed(bytes: plain.count))
         let end = sim.operationCount
         var images = 0
-        for count in start...end {
+        for count in start ... end {
             for image in sim.crashImages(afterOperation: count, samples: 6) {
                 let world = image.fileSystem
                 XCTAssertEqual(file(world).read().bytes, plain, "after \(count): \(image.description)")

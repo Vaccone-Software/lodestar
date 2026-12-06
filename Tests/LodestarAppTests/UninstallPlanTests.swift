@@ -1,6 +1,6 @@
-import XCTest
-@testable import LodestarCore
 @testable import lodestar
+@testable import LodestarCore
+import XCTest
 
 final class UninstallPlanTests: XCTestCase {
     private let home = URL(fileURLWithPath: "/Users/someone")
@@ -8,7 +8,8 @@ final class UninstallPlanTests: XCTestCase {
     private let keychainItems = "com.vaccone.lodestar: health, logbook, clipboard, state"
 
     private func world(present: Set<String>, selected: Bool = false, browser: String? = nil,
-                       keychainItems: String? = nil) -> UninstallPlan.World {
+                       keychainItems: String? = nil) -> UninstallPlan.World
+    {
         UninstallPlan.World(
             agentPlist: home.appendingPathComponent("Library/LaunchAgents/com.vaccone.lodestar.plist"),
             bundles: [home.appendingPathComponent("Applications/lodestar.app"),
@@ -23,7 +24,8 @@ final class UninstallPlanTests: XCTestCase {
             lockFile: home.appendingPathComponent(".local/share/lodestar/lodestar.lock"),
             bundleID: "com.vaccone.lodestar",
             browserToRestore: browser,
-            exists: { present.contains($0.lastPathComponent) })
+            exists: { present.contains($0.lastPathComponent) },
+        )
     }
 
     private func quiet() -> (UninstallPlan.Actions, () -> [String]) {
@@ -46,7 +48,8 @@ final class UninstallPlanTests: XCTestCase {
             world: world(present: ["com.vaccone.lodestar.plist", "lodestar.app", "lodestar",
                                    "Lodestar.aiff", "lodestar", ".config"],
                          selected: true, browser: "Brave"),
-            purge: false, actions: actions)
+            purge: false, actions: actions,
+        )
         plan.steps.forEach { $0.run() }
         XCTAssertEqual(plan.steps.map(\.name), [
             "restore Brave as your default browser",
@@ -123,7 +126,7 @@ final class UninstallPlanTests: XCTestCase {
                           "before the data: \(names)")
         plan.steps.forEach { $0.run() }
         let order = [log().firstIndex(of: "stop"), log().firstIndex(of: "await"), log().lastIndex(of: "rm lodestar"),
-                     log().firstIndex(of: "keys")].compactMap { $0 }
+                     log().firstIndex(of: "keys")].compactMap(\.self)
         XCTAssertEqual(order.count, 4, "\(log())")
         XCTAssertEqual(order, order.sorted(), "the instance leaves, then the data goes, then the keys: \(log())")
 
@@ -250,9 +253,17 @@ final class UninstallPlanTests: XCTestCase {
 
 final class LoginAgentStubRunTests: XCTestCase {
     private var home: URL!
-    private var calls: URL { home.appendingPathComponent("calls.log") }
-    private var plist: URL { home.appendingPathComponent("Library/LaunchAgents/\(UninstallPlan.agentLabel).plist") }
-    private var sound: URL { home.appendingPathComponent("Library/Sounds/\(AlertSound.name).aiff") }
+    private var calls: URL {
+        home.appendingPathComponent("calls.log")
+    }
+
+    private var plist: URL {
+        home.appendingPathComponent("Library/LaunchAgents/\(UninstallPlan.agentLabel).plist")
+    }
+
+    private var sound: URL {
+        home.appendingPathComponent("Library/Sounds/\(AlertSound.name).aiff")
+    }
 
     override func setUpWithError() throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("stub-run-\(UUID().uuidString)")
@@ -265,7 +276,9 @@ final class LoginAgentStubRunTests: XCTestCase {
         try executable("bin/launchctl", "#!/bin/sh\necho \"launchctl $*\" >> \"\(calls.path)\"\n")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: home) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: home)
+    }
 
     private func executable(_ path: String, _ text: String) throws {
         let url = home.appendingPathComponent(path)
@@ -347,14 +360,18 @@ final class LoginAgentStubRunTests: XCTestCase {
 
 final class LoginAgentReloadRunTests: XCTestCase {
     private var directory: URL!
-    private var calls: URL { directory.appendingPathComponent("calls.log") }
+    private var calls: URL {
+        directory.appendingPathComponent("calls.log")
+    }
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("reload-run-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func run(refusals: Int) throws -> (status: Int32, calls: [String]) {
         let count = directory.appendingPathComponent("count")
@@ -395,9 +412,17 @@ final class LoginAgentReloadRunTests: XCTestCase {
 
 final class UpdateSwapTests: XCTestCase {
     private var parent: URL!
-    private var staged: URL { parent.appendingPathComponent("staged.app") }
-    private var install: URL { parent.appendingPathComponent("lodestar.app") }
-    private var previous: URL { parent.appendingPathComponent("lodestar.app.previous") }
+    private var staged: URL {
+        parent.appendingPathComponent("staged.app")
+    }
+
+    private var install: URL {
+        parent.appendingPathComponent("lodestar.app")
+    }
+
+    private var previous: URL {
+        parent.appendingPathComponent("lodestar.app.previous")
+    }
 
     override func setUpWithError() throws {
         parent = FileManager.default.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
@@ -408,7 +433,9 @@ final class UpdateSwapTests: XCTestCase {
         }
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: parent) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: parent)
+    }
 
     private func build(_ bundle: URL) -> String? {
         try? String(contentsOf: bundle.appendingPathComponent("build"), encoding: .utf8)

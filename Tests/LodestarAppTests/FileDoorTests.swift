@@ -1,9 +1,9 @@
 import AppKit
 import ImageIO
+@testable import lodestar
 import PDFKit
 import UniformTypeIdentifiers
 import XCTest
-@testable import lodestar
 
 final class FileDoorTests: XCTestCase {
     func testAFileIsShownByWhatItIs() {
@@ -12,7 +12,8 @@ final class FileDoorTests: XCTestCase {
             XCTAssertEqual(ImageDoor.Content.of(type), .image, type.identifier)
         }
         for type in [UTType.movie, .mpeg4Movie, .mp3, .plainText, .folder, .zip, .rtf,
-                     UTType(filenameExtension: "docx"), UTType(filenameExtension: "xlsx")] {
+                     UTType(filenameExtension: "docx"), UTType(filenameExtension: "xlsx")]
+        {
             XCTAssertEqual(ImageDoor.Content.of(type), .preview, type?.identifier ?? "")
         }
         XCTAssertEqual(ImageDoor.Content.of(nil), .preview, "a type nobody could read is the system's to show")
@@ -38,11 +39,11 @@ final class FileDoorTests: XCTestCase {
     func testTheSizeIsTheWayUpItIsShown() {
         let upright: [CFString: Any] = [kCGImagePropertyPixelWidth: 4000, kCGImagePropertyPixelHeight: 3000]
         XCTAssertEqual(ImageDoor.pixelSize(of: upright), CGSize(width: 4000, height: 3000))
-        for turn in 1...4 {
+        for turn in 1 ... 4 {
             XCTAssertEqual(ImageDoor.pixelSize(of: upright.merging([kCGImagePropertyOrientation: turn]) { $1 }),
                            CGSize(width: 4000, height: 3000), "orientation \(turn)")
         }
-        for turn in 5...8 {
+        for turn in 5 ... 8 {
             XCTAssertEqual(ImageDoor.pixelSize(of: upright.merging([kCGImagePropertyOrientation: turn]) { $1 }),
                            CGSize(width: 3000, height: 4000), "orientation \(turn) lies on its side")
         }
@@ -62,7 +63,8 @@ final class FileDoorTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let image = try XCTUnwrap(context.makeImage())
@@ -90,7 +92,7 @@ final class FileDoorTests: XCTestCase {
 
     func testAPDFStandsAsPagesOnTheGlassFittedToTheWidth() throws {
         let view = PDFView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-        ImageDoor.configure(view, showing: try pdf(pages: 2))
+        try ImageDoor.configure(view, showing: pdf(pages: 2))
         XCTAssertEqual(view.displayMode, .singlePageContinuous, "pages one above another, scrolling")
         XCTAssertEqual(view.displayDirection, .vertical)
         XCTAssertTrue(view.displaysPageBreaks, "a little space between pages")
@@ -112,7 +114,7 @@ final class FileDoorTests: XCTestCase {
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
         let consumer = try XCTUnwrap(CGDataConsumer(data: data))
         let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
-        for _ in 0..<pages {
+        for _ in 0 ..< pages {
             context.beginPDFPage(nil)
             context.setFillColor(CGColor(gray: 0.5, alpha: 1))
             context.fill(CGRect(x: 100, y: 100, width: 200, height: 200))
@@ -124,7 +126,7 @@ final class FileDoorTests: XCTestCase {
 
     private func laidOut(pages: Int = 6) throws -> PDFView {
         let view = PDFView(frame: NSRect(x: 0, y: 0, width: 612, height: 600))
-        ImageDoor.configure(view, showing: try pdf(pages: pages))
+        try ImageDoor.configure(view, showing: pdf(pages: pages))
         view.layoutDocumentView()
         return view
     }
@@ -138,9 +140,13 @@ final class FileDoorTests: XCTestCase {
         XCTAssertFalse(view.autoScales, "a chosen scale is kept")
         ImageDoor.zoom(view, in: false)
         XCTAssertEqual(view.scaleFactor, fit, accuracy: 0.001)
-        for _ in 0..<60 { ImageDoor.zoom(view, in: true) }
+        for _ in 0 ..< 60 {
+            ImageDoor.zoom(view, in: true)
+        }
         XCTAssertEqual(view.scaleFactor, ImageDoor.pdfScales.upperBound, accuracy: 0.001)
-        for _ in 0..<120 { ImageDoor.zoom(view, in: false) }
+        for _ in 0 ..< 120 {
+            ImageDoor.zoom(view, in: false)
+        }
         XCTAssertEqual(view.scaleFactor, ImageDoor.pdfScales.lowerBound, accuracy: 0.001)
     }
 
@@ -169,7 +175,7 @@ final class FileDoorTests: XCTestCase {
         let clipView = scroller.contentView
         func fromTop() -> CGFloat {
             document.isFlipped ? clipView.bounds.minY - document.frame.minY
-                               : document.frame.maxY - clipView.bounds.maxY
+                : document.frame.maxY - clipView.bounds.maxY
         }
         let start = fromTop()
         ImageDoor.slide(scroller, "j", fast: false)
@@ -185,7 +191,7 @@ final class FileDoorTests: XCTestCase {
         view.document = try pdf(pages: 6)
         let scroller = try XCTUnwrap(view.documentView?.enclosingScrollView)
         scroller.scrollerStyle = .legacy
-        ImageDoor.configure(view, showing: try pdf(pages: 6))
+        try ImageDoor.configure(view, showing: pdf(pages: 6))
         view.layoutDocumentView()
         XCTAssertEqual(view.documentView?.enclosingScrollView?.scrollerStyle, .overlay)
         let clipView = try XCTUnwrap(view.documentView?.enclosingScrollView?.contentView)
@@ -203,7 +209,7 @@ final class FileDoorTests: XCTestCase {
         XCTAssertEqual(clipView.bounds.origin.x, fitted, accuracy: 0.5, "fitted to the width, nowhere to go")
         let document = try XCTUnwrap(scroller.documentView)
         let stride = ImageDoor.moveStep * clipView.bounds.width / clipView.frame.width
-        for _ in 0..<40 where document.frame.width - clipView.bounds.width < stride * 4 {
+        for _ in 0 ..< 40 where document.frame.width - clipView.bounds.width < stride * 4 {
             ImageDoor.zoom(view, in: true)
             view.layoutDocumentView()
         }

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import StoicStore
 import Stoic
+import StoicStore
 import StoicTime
 import Synchronization
 
@@ -14,7 +14,8 @@ public struct BreathMember: Codable, Sendable {
     public var display: String?
 
     public init(windowID: UInt32, bundleID: String?, appName: String,
-                title: String, frame: CGRect, display: String? = nil) {
+                title: String, frame: CGRect, display: String? = nil)
+    {
         self.windowID = windowID
         self.bundleID = bundleID
         self.appName = appName
@@ -31,7 +32,8 @@ public struct BreathRecord: Codable, Sendable {
     public var orientations: [String: String]?
 
     public init(path: String, orientation: String, members: [BreathMember],
-                orientations: [String: String]? = nil) {
+                orientations: [String: String]? = nil)
+    {
         self.path = path
         self.orientation = orientation
         self.members = members
@@ -92,7 +94,9 @@ public final class StateStore {
 
     public let file: URL
     private let files: StateFiles
-    public var sealedFile: URL { files.sealedURL }
+    public var sealedFile: URL {
+        files.sealedURL
+    }
 
     public var existsOnDisk: Bool {
         [file, sealedFile].contains { FileManager.default.fileExists(atPath: $0.path) }
@@ -110,7 +114,9 @@ public final class StateStore {
 
     public private(set) var condition = Condition.loading
 
-    public var isKnown: Bool { condition == .ready }
+    public var isKnown: Bool {
+        condition == .ready
+    }
 
     private var unsaved = false
     private var deletedWhileUnknown: Set<String> = []
@@ -121,7 +127,7 @@ public final class StateStore {
 
     public init(file: URL = StateStore.defaultFile, vault: Vault, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
         self.file = file
-        self.files = StateFiles(plain: file, ring: vault.ring(.state), fileSystem: fileSystem)
+        files = StateFiles(plain: file, ring: vault.ring(.state), fileSystem: fileSystem)
     }
 
     public func load() {
@@ -131,6 +137,7 @@ public final class StateStore {
     private final class OpenedSlot: Sendable {
         let answer = Mutex<StateFiles.Opened?>(nil)
     }
+
     private let opened = OpenedSlot()
     private let openingGroup = DispatchGroup()
     private var opening = false
@@ -153,7 +160,9 @@ public final class StateStore {
 
     @discardableResult
     public func waitForOpen(upTo seconds: TimeInterval) -> Bool {
-        if opening, openingGroup.wait(timeout: .now() + seconds) == .success { adoptOpened() }
+        if opening, openingGroup.wait(timeout: .now() + seconds) == .success {
+            adoptOpened()
+        }
         return condition != .loading
     }
 
@@ -170,11 +179,11 @@ public final class StateStore {
 
     private func adopt(_ result: StateFiles.Opened) {
         switch result.outcome {
-        case .paused(let why):
+        case let .paused(why):
             condition = .paused(why)
             bootWarning = "your saved breaths and settings are unavailable this launch: \(why). Lodestar loads them when the keychain allows it, or at the next launch"
             Log.error("state: paused — \(why); nothing is read or written", [:])
-        case .ready(let loaded):
+        case let .ready(loaded):
             var merged = loaded
             if unsaved {
                 merged = loaded.merging(newer: state)
@@ -186,7 +195,9 @@ public final class StateStore {
             }
             deletedWhileUnknown = []
             state = merged
-            if case .paused = condition { bootWarning = nil }
+            if case .paused = condition {
+                bootWarning = nil
+            }
             condition = .ready
             bootWarning = result.warning ?? bootWarning
             Log.info("state: loaded \(state.breaths.count) breaths, \(state.parked.count) parked")
@@ -225,7 +236,7 @@ public final class StateStore {
                 reportedSaveFailure = true
                 Log.error("state: the key cannot be asked for — breaths are held in memory until it can")
             }
-        case .failed(let why):
+        case let .failed(why):
             unsaved = true
             if !reportedSaveFailure {
                 reportedSaveFailure = true
@@ -267,8 +278,12 @@ public final class StateStore {
     public func deleteBreath(at path: String) -> Bool {
         let before = state.breaths.count
         state.breaths.removeAll { $0.path == path }
-        if condition != .ready { deletedWhileUnknown.insert(path) }
-        if state.latestBreath == path { state.latestBreath = nil }
+        if condition != .ready {
+            deletedWhileUnknown.insert(path)
+        }
+        if state.latestBreath == path {
+            state.latestBreath = nil
+        }
         save()
         return state.breaths.count != before
     }
@@ -279,16 +294,23 @@ public final class StateStore {
     }
 
     public func rebindBreathMember(path: String, oldID: UInt32, newID: UInt32, title: String) {
-        guard let index = state.breaths.firstIndex(where: { $0.path == path }) else { return }
-        guard let memberIndex = state.breaths[index].members.firstIndex(where: { $0.windowID == oldID }) else { return }
+        guard let index = state.breaths.firstIndex(where: { $0.path == path }), let memberIndex = state.breaths[index].members.firstIndex(where: { $0.windowID == oldID }) else { return }
         state.breaths[index].members[memberIndex].windowID = newID
         state.breaths[index].members[memberIndex].title = title
         save()
     }
 
-    public var walkStep: Int? { state.walkStep }
-    public var walkCompletedVersion: String? { state.walkCompletedVersion }
-    public var walkDoor: Walk.Door? { state.walkDoor.flatMap(Walk.Door.init(rawValue:)) }
+    public var walkStep: Int? {
+        state.walkStep
+    }
+
+    public var walkCompletedVersion: String? {
+        state.walkCompletedVersion
+    }
+
+    public var walkDoor: Walk.Door? {
+        state.walkDoor.flatMap(Walk.Door.init(rawValue:))
+    }
 
     public func setWalkStep(_ step: Int) {
         state.walkStep = step
@@ -305,28 +327,36 @@ public final class StateStore {
         save()
     }
 
-    public var editingStyleSettled: Bool { state.editingStyleSettled == true }
+    public var editingStyleSettled: Bool {
+        state.editingStyleSettled == true
+    }
 
     public func settleEditingStyle() {
         state.editingStyleSettled = true
         save()
     }
 
-    public var editorConsented: Bool { state.editorConsentAt != nil }
+    public var editorConsented: Bool {
+        state.editorConsentAt != nil
+    }
 
     public func setEditorConsent(_ at: Date?) {
         state.editorConsentAt = at
         save()
     }
 
-    public var draftModelsConsented: Bool { state.draftModelsConsentAt != nil }
+    public var draftModelsConsented: Bool {
+        state.draftModelsConsentAt != nil
+    }
 
     public func setDraftModelsConsent(_ at: Date?) {
         state.draftModelsConsentAt = at
         save()
     }
 
-    public var dailyCount: DailyCount.Record { state.dailyCount ?? DailyCount.Record() }
+    public var dailyCount: DailyCount.Record {
+        state.dailyCount ?? DailyCount.Record()
+    }
 
     public func setDailyCount(_ record: DailyCount.Record) {
         guard record != state.dailyCount else { return }
@@ -337,7 +367,9 @@ public final class StateStore {
     public var curriculumRecords: [Curriculum.Lesson: Curriculum.Record] {
         var out: [Curriculum.Lesson: Curriculum.Record] = [:]
         for (key, record) in state.curriculum ?? [:] {
-            if let lesson = Curriculum.Lesson(rawValue: key) { out[lesson] = record }
+            if let lesson = Curriculum.Lesson(rawValue: key) {
+                out[lesson] = record
+            }
         }
         return out
     }
@@ -349,7 +381,9 @@ public final class StateStore {
         saveSoon()
     }
 
-    public var meetingSpent: Set<String> { Set(state.meetingSpent ?? []) }
+    public var meetingSpent: Set<String> {
+        Set(state.meetingSpent ?? [])
+    }
 
     public func setMeetingSpent(_ spent: Set<String>) {
         state.meetingSpent = spent.sorted()
@@ -358,11 +392,14 @@ public final class StateStore {
 
     public func coachStandingSince(_ id: String, now: Date = Moment.now.date) -> Date {
         var map = state.coachStandingSince ?? [:]
-        if let stamped = map[id] { return stamped }
+        if let stamped = map[id] {
+            return stamped
+        }
         map[id] = now
         if map.count > Self.coachStandingCap {
             for key in map.sorted(by: { $0.value < $1.value })
-                .prefix(map.count - Self.coachStandingCap).map(\.key) {
+                .prefix(map.count - Self.coachStandingCap).map(\.key)
+            {
                 map.removeValue(forKey: key)
             }
         }

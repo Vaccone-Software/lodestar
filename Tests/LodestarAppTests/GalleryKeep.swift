@@ -1,11 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryKeep {
     private static func clip(_ id: String, _ text: String, slot: Int? = nil, app bundle: String? = nil,
-                             minutes: Double = 3, kind: Clipboard.Kind = .text) -> Clipboard.Clip {
+                             minutes: Double = 3, kind: Clipboard.Kind = .text) -> Clipboard.Clip
+    {
         Clipboard.Clip(id: id, kind: kind, created: Date().addingTimeInterval(-60 * minutes),
                        sourceBundleID: bundle, sourceAppName: bundle == nil ? nil : "Ghostty",
                        preview: text, bytes: text.utf8.count, nativeTypes: [], pinnedSlot: slot)
@@ -55,7 +56,7 @@ enum GalleryKeep {
                         reading: false, source: source, sourceMenu: nil)
     }
 
-    static func strip(look: GalleryLook, _ show: @escaping (ClipboardStrip) -> Void) throws -> (NSView, [AnyObject]) {
+    static func strip(look _: GalleryLook, _ show: @escaping (ClipboardStrip) -> Void) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen(1500, 820)) {
             try GalleryHost.surface(made: {
                 let strip = ClipboardStrip()
@@ -70,7 +71,8 @@ enum GalleryKeep {
             id == "r3" || id == "p4" ? StripPreview.sampleImage(width: 640, height: 400) : nil
         }
         func keep(_ state: String, looks: [GalleryLook] = GalleryLook.all,
-                  _ show: @escaping (ClipboardStrip) -> Void) -> GalleryShot {
+                  _ show: @escaping (ClipboardStrip) -> Void) -> GalleryShot
+        {
             var shot = GalleryShot(surface: "keep", state: state, looks: looks) { look in
                 try strip(look: look, show)
             }
@@ -99,8 +101,8 @@ enum GalleryKeep {
                 $0.show(recents: Array(recents.prefix(4)), pins: pins, thumbnail: thumbnail, band: .search("build"),
                         selection: 0, matches: 3,
                         sourceMenu: .init(typed: "", rows: [.init(name: "All apps", count: 214), .init(name: "Brave", count: 38),
-                                                             .init(name: "Ghostty", count: 71), .init(name: "Mail", count: 6),
-                                                             .init(name: "Notes", count: 12)], selection: 1))
+                                                            .init(name: "Ghostty", count: 71), .init(name: "Mail", count: 6),
+                                                            .init(name: "Notes", count: 12)], selection: 1))
             },
             keep("search-empty") {
                 $0.show(recents: Array(recents.prefix(4)), pins: pins, thumbnail: thumbnail, band: .search(""),

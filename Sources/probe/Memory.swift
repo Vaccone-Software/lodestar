@@ -1,9 +1,9 @@
 import Darwin
 import Foundation
 import LodestarCore
+import Stoic
 import StoicProcess
 import StoicSealed
-import Stoic
 import StoicTime
 import Synchronization
 
@@ -24,7 +24,8 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
         let (current, peak) = MemoryProbe.footprint()
         FileHandle.standardError.write(Data(String(
             format: "%6.1fs footprint %d MB interval-peak %d MB  %@\n", started.secondsElapsed,
-            current >> 20, peak >> 20, text).utf8))
+            current >> 20, peak >> 20, text,
+        ).utf8))
     }
 
     let directory = FileManager.default.temporaryDirectory
@@ -55,8 +56,8 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
                          environment: Programs.environment, output: .inherit, errors: .inherit)
     let written: ProcessResult
     switch Programs.runBlocking(writer, timeout: .seconds(1800)) {
-    case .success(let result): written = result
-    case .failure(let error): fail("could not start the writer: \(error)")
+    case let .success(result): written = result
+    case let .failure(error): fail("could not start the writer: \(error)")
     }
     guard written.succeeded, let key = MemoryProbe.readKey(in: directory) else {
         fail(written.timedOut ? "the writer did not finish in half an hour" : "the writer did not finish")
@@ -86,26 +87,26 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
             let outcome = store.roll(now: now)
             detail = "\"archived\":\(outcome.added.count)"
         }
-    } else {
-        if legacy {
-            let all = store.log.snapshot(days: EventLog.advisorWindowDays)
-            let tuning = NextApp.tune(events: all)
-            let scores = NextApp.evaluate(events: all, tuning: tuning)
-            var seeded = NextApp(tuning: tuning)
-            for event in all.filter({ $0.kind == .focus }).sorted(by: { $0.t < $1.t }) {
-                if let app = event.app { seeded.observe(app) }
+    } else if legacy {
+        let all = store.log.snapshot(days: EventLog.advisorWindowDays)
+        let tuning = NextApp.tune(events: all)
+        let scores = NextApp.evaluate(events: all, tuning: tuning)
+        var seeded = NextApp(tuning: tuning)
+        for event in all.filter({ $0.kind == .focus }).sorted(by: { $0.t < $1.t }) {
+            if let app = event.app {
+                seeded.observe(app)
             }
-            detail = "\"switches\":\(scores.first?.switches ?? 0),\"history\":\(seeded.history.count)"
-        } else {
-            let learned = NextApp.seed(from: store.log, retune: true, current: NextApp.Tuning())
-            detail = "\"switches\":\(learned.scores.first?.switches ?? 0),\"history\":\(learned.model.history.count)"
         }
+        detail = "\"switches\":\(scores.first?.switches ?? 0),\"history\":\(seeded.history.count)"
+    } else {
+        let learned = NextApp.seed(from: store.log, retune: true, current: NextApp.Tuning())
+        detail = "\"switches\":\(learned.scores.first?.switches ?? 0),\"history\":\(learned.model.history.count)"
     }
     let (after, peak) = MemoryProbe.footprint()
     say("done \(held.count)")
     print("RESULT {\"mode\":\"\(coach ? "coach" : rollup ? "rollup" : "seed")\",\"path\":\"\(coach ? "whole" : legacy ? "legacy" : "stream")\","
-          + "\"events\":\(events),\"baseline\":\(baseline),\"peak\":\(max(peak, baseline)),\"after\":\(after),"
-          + "\"stride\":\(MemoryLayout<ObservationEvent>.stride),\(detail)}")
+        + "\"events\":\(events),\"baseline\":\(baseline),\"peak\":\(max(peak, baseline)),\"after\":\(after),"
+        + "\"stride\":\(MemoryLayout<ObservationEvent>.stride),\(detail)}")
 }
 
 func runMemoryPrepare(_ args: inout [String]) {
@@ -160,7 +161,7 @@ enum MemoryProbe {
         return items.mapValues { hex in
             stride(from: 0, to: hex.count, by: 2).compactMap { offset in
                 let start = hex.index(hex.startIndex, offsetBy: offset)
-                return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)
+                return UInt8(hex[start ..< hex.index(start, offsetBy: 2)], radix: 16)
             }
         }
     }
@@ -178,7 +179,7 @@ enum MemoryProbe {
 
     private static let peakRestarted = Mutex(false)
 
-    // proc_reset_footprint_interval is exported by libproc but not declared in its header.
+    /// proc_reset_footprint_interval is exported by libproc but not declared in its header.
     static func restartPeak() {
         typealias Reset = @convention(c) (Int32) -> Int32
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_reset_footprint_interval") else { return }
@@ -187,18 +188,22 @@ enum MemoryProbe {
     }
 
     static func letGo() {
-        for _ in 0..<3 { malloc_zone_pressure_relief(nil, 0) }
+        for _ in 0 ..< 3 {
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
 
     static func write(events: Int, spanDays: Double, now: Date, store: ObservationStore, health: Bool) {
         let apps = ["Brave Browser", "T3 Code (Beta)", "Rex Beta", "Claude", "Finder", "Mail", "Messages", "Notes"]
-        let span = spanDays * 86_400
+        let span = spanDays * 86400
         var batch = 0
-        for i in 0..<events {
+        for i in 0 ..< events {
             let t = now.addingTimeInterval(-Double(events - i) * span / Double(events))
             var event = ObservationEvent(t: t, kind: i % 5 < 2 ? .focus : (health ? .pulse : .chain))
             if event.kind == .focus || event.kind == .chain {
-                if event.kind == .focus { event.app = apps[i % apps.count] }
+                if event.kind == .focus {
+                    event.app = apps[i % apps.count]
+                }
                 event.source = "chain"
                 event.chain = ["a", "b"]
                 event.gaps = [0.12, 0.2]
@@ -219,7 +224,7 @@ enum MemoryProbe {
                 store.healthLog.append(event)
             }
             batch += 1
-            if batch == 2_000 {
+            if batch == 2000 {
                 store.log.flush()
                 store.healthLog.flush()
                 batch = 0

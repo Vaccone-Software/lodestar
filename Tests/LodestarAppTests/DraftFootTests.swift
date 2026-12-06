@@ -1,10 +1,11 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftFootTests: XCTestCase {
     private func note(_ speech: SpeechState?, replacing: Bool = false, silent: Bool = false,
-                      input: String? = "Cypress") -> String {
+                      input: String? = "Cypress") -> String
+    {
         DraftPanel.note(for: DraftView(buffer: Draft.Buffer(), mode: .insert, speech: speech, input: input,
                                        micOn: true, silent: silent, retrying: false,
                                        destination: nil, replacing: replacing))
@@ -29,7 +30,8 @@ final class DraftFootTests: XCTestCase {
 
     func testNoFootTextNamesAMacOSVersion() {
         for state in [SpeechState.denied, .unavailable, .failed("the speech model could not be installed"),
-                      .preparing(progress: nil), .paused, .listening(input: nil)] {
+                      .preparing(progress: nil), .paused, .listening(input: nil)]
+        {
             XCTAssertFalse(note(state).contains("macOS"), "\(state)")
         }
     }

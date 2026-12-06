@@ -1,6 +1,6 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class BuiltInInputTests: XCTestCase {
     func testThisMacHasOneAndItIsAnInput() throws {

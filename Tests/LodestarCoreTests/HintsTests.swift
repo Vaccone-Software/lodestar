@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class HintLabelsTests: XCTestCase {
     func testSinglesWhileTheySuffice() {
@@ -58,7 +58,7 @@ final class HintLabelsTests: XCTestCase {
         let unreachable = [Bool](repeating: true, count: 500)
         let chipped = HintLabels.chipped(unreachable: unreachable, alphabet: "asdf")
         XCTAssertEqual(chipped.count, 16, "alphabet squared, never past it")
-        XCTAssertEqual(chipped, Array(0..<16), "the order the harvest walked in")
+        XCTAssertEqual(chipped, Array(0 ..< 16), "the order the harvest walked in")
     }
 
     func testAWindowOfNamedTargetsDrawsNoChips() {
@@ -149,7 +149,8 @@ final class EngineHintsTests: XCTestCase {
     }
 
     private func press(_ key: String, held: Bool = true, shift: Bool = false,
-                       control: Bool = false) -> [EngineEffect] {
+                       control: Bool = false) -> [EngineEffect]
+    {
         core.keyDown(key: key, held: held, shift: shift, control: control, world: world)
     }
 

@@ -17,10 +17,16 @@ final class CheatSheet {
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     func toggle(sections: () -> [Section]) {
-        if panel.isVisible { hide() } else { show(sections()) }
+        if panel.isVisible {
+            hide()
+        } else {
+            show(sections())
+        }
     }
 
     func hide() {

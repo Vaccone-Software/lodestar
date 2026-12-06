@@ -26,21 +26,24 @@ enum HintTargets {
             .min { a, b in
                 let areaA = a.frame.width * a.frame.height
                 let areaB = b.frame.width * b.frame.height
-                if areaA != areaB { return areaA < areaB }
+                if areaA != areaB {
+                    return areaA < areaB
+                }
                 return !a.viaAction && b.viaAction
             }
     }
 
-    // A real click, not AXPress: AXPress reports success even when the element did nothing.
+    /// A real click, not AXPress: AXPress reports success even when the element did nothing.
     static func fire(_ target: Target, rightClick: Bool) {
         let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
         Pointer.post(SyntheticPointer.click(at: point, right: rightClick))
         Log.info("hint", ["action": rightClick ? "right-click" : "click", "text": target.isTextInput])
     }
 
-    // Electron apps build their accessibility tree only after AXManualAccessibility is set.
+    /// Electron apps build their accessibility tree only after AXManualAccessibility is set.
     static func harvest(window: WindowModel.Window, capacity: Int,
-                        completion: @escaping ([Target]) -> Void) {
+                        completion: @escaping ([Target]) -> Void)
+    {
         let windowElement = window.element
         let windowFrame = window.frame
         let pid = window.pid
@@ -61,15 +64,20 @@ enum HintTargets {
                          kAXChildrenAttribute] as CFArray
 
             func add(_ element: AXUIElement, frame: CGRect, isTextInput: Bool,
-                     viaAction: Bool) -> Bool {
-                if found.count >= capacity, viaAction || isTextInput { return false }
+                     viaAction: Bool) -> Bool
+            {
+                if found.count >= capacity, viaAction || isTextInput {
+                    return false
+                }
                 guard frame.isOnAScreensScale else { return false }
                 let key = "\(Int(frame.minX)):\(Int(frame.minY)):\(Int(frame.width))"
                 guard !seenFrames.contains(key) else { return false }
                 seenFrames.insert(key)
                 found.append(Target(element: element, frame: frame,
                                     isTextInput: isTextInput, viaAction: viaAction))
-                if viaAction { byAction += 1 }
+                if viaAction {
+                    byAction += 1
+                }
                 if !announced, found.count >= capacity {
                     announced = true
                     let chipsFull = found
@@ -85,29 +93,34 @@ enum HintTargets {
 
                 var values: CFArray?
                 guard AXUIElementCopyMultipleAttributeValues(
-                    element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
-                    &values) == .success,
-                    let array = values as? [CFTypeRef], array.count == 4 else { return false }
+                          element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
+                          &values,
+                      ) == .success,
+                      let array = values as? [CFTypeRef], array.count == 4 else { return false }
 
                 var frame: CGRect?
                 if CFGetTypeID(array[1]) == AXValueGetTypeID(),
-                   CFGetTypeID(array[2]) == AXValueGetTypeID() {
+                   CFGetTypeID(array[2]) == AXValueGetTypeID()
+                {
                     var point = CGPoint.zero
                     var size = CGSize.zero
                     if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-                       AXValueGetValue(array[2] as! AXValue, .cgSize, &size) {
+                       AXValueGetValue(array[2] as! AXValue, .cgSize, &size)
+                    {
                         frame = CGRect(origin: point, size: size)
                     }
                 }
                 if let frame, frame.width > 1, frame.height > 1,
-                   !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close)) {
+                   !frame.intersects(windowFrame.insetBy(dx: -Grid.close, dy: -Grid.close))
+                {
                     return false
                 }
 
                 var yielded = false
                 var pending: (element: AXUIElement, frame: CGRect)?
                 if let role = array[0] as? String, let frame,
-                   frame.width >= 5, frame.height >= 5, frame.intersects(windowFrame) {
+                   frame.width >= 5, frame.height >= 5, frame.intersects(windowFrame)
+                {
                     let pressable = Self.pressableRoles.contains(role)
                     let textInput = Self.textRoles.contains(role)
                     if pressable || textInput {
@@ -124,7 +137,8 @@ enum HintTargets {
 
                 let mark = found.count
                 if CFGetTypeID(array[3]) == CFArrayGetTypeID(),
-                   let children = array[3] as? [AXUIElement] {
+                   let children = array[3] as? [AXUIElement]
+                {
                     for child in children {
                         walk(child, depth: depth + 1)
                     }
@@ -143,7 +157,9 @@ enum HintTargets {
                 Log.info("hints", ["targets": found.count, "byAction": byAction,
                                    "visited": visited, "ms": elapsed, "batched": true,
                                    "owners": found.count > capacity])
-                if !announced || found.count > capacity { completion(found) }
+                if !announced || found.count > capacity {
+                    completion(found)
+                }
             }
         }
     }
@@ -162,16 +178,17 @@ enum Pointer {
             event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
             event.flags = event.flags.withoutModifiers
             if step.type == .leftMouseDown || step.type == .leftMouseUp
-                || step.type == .rightMouseDown || step.type == .rightMouseUp {
+                || step.type == .rightMouseDown || step.type == .rightMouseUp
+            {
                 event.setIntegerValueField(.mouseEventClickState, value: 1)
             }
             SystemEvents.post(event, tap: .cghidEventTap)
             // Warp and pause before the press: a move posted with the press arrives late and makes a drag.
             if step.type == .mouseMoved {
                 SystemEvents.warp(step.point)
-                usleep(40_000)
+                usleep(40000)
             } else if step.type == .leftMouseDown || step.type == .rightMouseDown {
-                usleep(30_000)
+                usleep(30000)
             }
         }
     }

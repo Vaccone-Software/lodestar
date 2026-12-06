@@ -1,8 +1,8 @@
 import AppKit
 import CoreText
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ChipNarrowingTests: XCTestCase {
     private func chip(_ label: String) -> SelectOverlay.Chip {
@@ -29,7 +29,9 @@ final class ChipNarrowingTests: XCTestCase {
         XCTAssertEqual(drawn.first?.quietPrefix, 1, "a typed letter goes quiet whatever its case")
     }
 
-    private func keys(_ mark: NSView) -> [Key] { mark.subviews.compactMap { $0 as? Key } }
+    private func keys(_ mark: NSView) -> [Key] {
+        mark.subviews.compactMap { $0 as? Key }
+    }
 
     func testAHintsCapitalIWearsSerifs() {
         XCTAssertEqual(glyphNames(of: keys(KeyMark.key("IL"))[0]), ["I.1", "L"])
@@ -43,7 +45,9 @@ final class ChipNarrowingTests: XCTestCase {
         }
     }
 
-    private func glyphNames(of key: Key) -> [String] { glyphNames(key.legend, font: key.legendFont) }
+    private func glyphNames(of key: Key) -> [String] {
+        glyphNames(key.legend, font: key.legendFont)
+    }
 
     private func glyphNames(_ text: String, font: NSFont) -> [String] {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
@@ -101,7 +105,8 @@ final class ChipNarrowingTests: XCTestCase {
         let b = t.blueComponent * alpha + f.blueComponent * (1 - alpha)
         return Readability.contrast(
             Readability.luminance(red: r, green: g, blue: b),
-            Readability.luminance(red: f.redComponent, green: f.greenComponent, blue: f.blueComponent))
+            Readability.luminance(red: f.redComponent, green: f.greenComponent, blue: f.blueComponent),
+        )
     }
 
     func testTheDimLettersStayReadableOnTheCapInBothLooks() {
@@ -110,7 +115,7 @@ final class ChipNarrowingTests: XCTestCase {
         defer { app.appearance = before }
         for look in [NSAppearance.Name.darkAqua, .aqua] {
             app.appearance = NSAppearance(named: look)
-            NSAppearance(named: look)!.performAsCurrentDrawingAppearance {
+            NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
                 let dim = contrast(BarTheme.secondaryColor, on: BarTheme.markFill)
                 let full = contrast(BarTheme.markLetter, on: BarTheme.markFill)
                 XCTAssertGreaterThanOrEqual(dim, 4.5, "\(look.rawValue) dim letters")

@@ -1,11 +1,11 @@
 import AVFoundation
-import XCTest
 import LodestarCore
 @testable import LodestarEars
+import XCTest
 
 final class NemotronStreamTests: XCTestCase {
     private func signal(_ count: Int) -> [Float] {
-        (0..<count).map { i in
+        (0 ..< count).map { i in
             let t = Float(i) / 16000
             return 0.3 * sin(2 * Float.pi * 440 * t) + 0.1 * sin(2 * Float.pi * 1234 * t + 0.5)
                 + 0.05 * Float((i * 7919) % 13) / 13 - 0.025
@@ -52,11 +52,11 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(hann[399], 0, accuracy: 1e-7)
         let bank = NemotronMel.slaneyFilterbank(mels: 128)
         let bins = 257
-        let low = (0..<bins).filter { bank[10 * bins + $0] > 0 }
+        let low = (0 ..< bins).filter { bank[10 * bins + $0] > 0 }
         XCTAssertEqual(low, [8])
         XCTAssertEqual(bank[10 * bins + 8], 0.029578952, accuracy: 1e-9)
-        let high = (0..<bins).filter { bank[127 * bins + $0] > 0 }
-        XCTAssertEqual(high, Array(244...256))
+        let high = (0 ..< bins).filter { bank[127 * bins + $0] > 0 }
+        XCTAssertEqual(high, Array(244 ... 256))
         XCTAssertEqual(bank[127 * bins + 250], 0.0052231806, accuracy: 1e-10)
     }
 
@@ -106,7 +106,9 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(audio.pending, [5])
         audio.append([6, 7, 8, 9, 10, 11, 12])
         var heard: [[Float]] = []
-        while let chunk = audio.next { heard.append(chunk); audio.drop() }
+        while let chunk = audio.next {
+            heard.append(chunk); audio.drop()
+        }
         XCTAssertEqual(heard, [[5, 6, 7, 8], [9, 10, 11, 12]])
         XCTAssertNil(audio.tail, "nothing left over")
         audio.append([13])
@@ -156,15 +158,15 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(NemotronStream.text([]), "")
     }
 
-    func testPiecesMakeWordsWithPunctuationOnThem() {
+    func testPiecesMakeWordsWithPunctuationOnThem() throws {
         let tokens = [token("▁O", 7), token("p", 7), token("en", 8), token("▁the", 9), token("▁file", 10),
                       token(",", 11), token("▁then", 13), token("▁go", 14), token(".", 16)]
         let words = NemotronStream.words(tokens)
         XCTAssertEqual(words.map(\.text), ["Open", "the", "file,", "then", "go."])
-        XCTAssertEqual(words[0].start!, 0.56, accuracy: 1e-9)
-        XCTAssertEqual(words[0].end!, 0.72, accuracy: 1e-9, "the end of its last piece's frame")
-        XCTAssertEqual(words[2].end!, 0.96, accuracy: 1e-9, "the comma's frame ends the word")
-        XCTAssertEqual(words[4].end!, 1.36, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(words[0].start), 0.56, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(words[0].end), 0.72, accuracy: 1e-9, "the end of its last piece's frame")
+        XCTAssertEqual(try XCTUnwrap(words[2].end), 0.96, accuracy: 1e-9, "the comma's frame ends the word")
+        XCTAssertEqual(try XCTUnwrap(words[4].end), 1.36, accuracy: 1e-9)
         XCTAssertEqual(words.map(\.text).joined(separator: " "), NemotronStream.text(tokens),
                        "the words read back as the text")
         let heard = NemotronStream.heard(tokens)
@@ -172,12 +174,12 @@ final class NemotronStreamTests: XCTestCase {
         XCTAssertEqual(heard.words, words)
     }
 
-    func testABareBoundaryAndAMidWordStartStillReadBack() {
+    func testABareBoundaryAndAMidWordStartStillReadBack() throws {
         let tokens = [token("ing", 1), token("▁", 2), token(".", 3), token("▁ok", 4)]
         let words = NemotronStream.words(tokens)
         XCTAssertEqual(words.map(\.text), ["ing", ".", "ok"])
         XCTAssertEqual(words.map(\.text).joined(separator: " "), NemotronStream.text(tokens))
-        XCTAssertEqual(words[1].start!, 0.24, accuracy: 1e-9, "a word starts at its first letter")
+        XCTAssertEqual(try XCTUnwrap(words[1].start), 0.24, accuracy: 1e-9, "a word starts at its first letter")
         XCTAssertEqual(NemotronStream.words([]), [])
     }
 
@@ -229,7 +231,8 @@ final class NemotronStreamLiveTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let aiff = directory.appendingPathComponent("s.aiff"), wav = directory.appendingPathComponent("s.wav")
         for (tool, arguments) in [("/usr/bin/say", ["-o", aiff.path, sentence]),
-                                  ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@16000", "-c", "1", aiff.path, wav.path])] {
+                                  ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@16000", "-c", "1", aiff.path, wav.path])]
+        {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: tool)
             process.arguments = arguments
@@ -240,7 +243,7 @@ final class NemotronStreamLiveTests: XCTestCase {
         let file = try AVAudioFile(forReading: wav, commonFormat: .pcmFormatFloat32, interleaved: false)
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
         try file.read(into: buffer)
-        XCTAssertEqual(file.processingFormat.sampleRate, 16_000)
+        XCTAssertEqual(file.processingFormat.sampleRate, 16000)
         return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     }
 
@@ -262,9 +265,11 @@ final class NemotronStreamLiveTests: XCTestCase {
         var calls = 0, withTokens = 0
         var i = 0
         while i < audio.count {
-            let new = try await stream.feed(Array(audio[i..<min(audio.count, i + 1280)]))
+            let new = try await stream.feed(Array(audio[i ..< min(audio.count, i + 1280)]))
             calls += 1
-            if !new.isEmpty { withTokens += 1 }
+            if !new.isEmpty {
+                withTokens += 1
+            }
             fed += new
             i += 1280
         }
@@ -279,7 +284,7 @@ final class NemotronStreamLiveTests: XCTestCase {
         XCTAssertEqual(NemotronStream.heard(fed).words.count, words(sentence).count)
         let times = fed.map(\.start)
         XCTAssertEqual(times, times.sorted(), "times run forward")
-        XCTAssertLessThanOrEqual(times.last ?? 0, Double(audio.count) / 16_000 + 0.56)
+        XCTAssertLessThanOrEqual(times.last ?? 0, Double(audio.count) / 16000 + 0.56)
 
         await stream.unload()
         let loaded = await stream.isLoaded

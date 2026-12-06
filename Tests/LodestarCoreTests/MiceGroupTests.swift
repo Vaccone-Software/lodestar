@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class MiceGroupTests: XCTestCase {
     private let protoarc = SettingsModel.Wheel(id: "9639:64160:ab12cd34", name: "ProtoArc EM11 NL", present: true)
@@ -21,7 +21,9 @@ final class MiceGroupTests: XCTestCase {
     }
 
     private func toggle(_ row: SettingsModel.Row) -> Bool? {
-        if case .toggle(let on) = row.control { return on }
+        if case let .toggle(on) = row.control {
+            return on
+        }
         return nil
     }
 

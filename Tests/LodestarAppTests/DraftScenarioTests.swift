@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftScenarioTests: XCTestCase {
     private func cmd(_ stage: Stage, _ key: String, shift: Bool = false) {
@@ -17,7 +17,9 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "b"); cmd(stage, "b")
         cmd(stage, "c"); cmd(stage, "2"); cmd(stage, "w")
         cmd(stage, "k", shift: true)
-        for key in ["i", "n", "d", "o", "r", "a"] { cmd(stage, key) }
+        for key in ["i", "n", "d", "o", "r", "a"] {
+            cmd(stage, key)
+        }
         XCTAssertEqual(stage.draft.buffer.text, "Ask about Kindora.")
         cmd(stage, "return")
         stage.pump(until: { !learned.isEmpty }, turns: 400)
@@ -34,7 +36,9 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "b")
         cmd(stage, "c"); cmd(stage, "w")
         cmd(stage, "t", shift: true)
-        for key in ["u", "e", "s", "d", "a", "y"] { cmd(stage, key) }
+        for key in ["u", "e", "s", "d", "a", "y"] {
+            cmd(stage, key)
+        }
         cmd(stage, "return")
         stage.settle(turns: 100)
         XCTAssertEqual(learned, [])
@@ -215,7 +219,7 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.lastDraft?.peakDb, -46, "the loudest moment of this draft, not the last")
     }
 
-    private func endLine(_ stage: Stage, _ body: () -> Void) -> String {
+    private func endLine(_: Stage, _ body: () -> Void) -> String {
         var lines: [String] = []
         let lock = NSLock()
         Log.listener = { line in
@@ -246,7 +250,7 @@ final class DraftScenarioTests: XCTestCase {
             Stage.pump()
             stage.pump(until: { stage.draft.inputClassName != nil }, turns: 400)
             stage.speech.level(0.2, db: -46.2)
-            for _ in 0..<4 {
+            for _ in 0 ..< 4 {
                 stage.clock.advance(by: 0.1)
                 stage.speech.level(0.2, db: -46.2)
             }
@@ -488,7 +492,9 @@ final class DraftScenarioTests: XCTestCase {
         stage.speech.hear("Rename the")
         stage.press("escape")
         stage.press("a")
-        for key in ["space", "x"] { stage.press(key) }
+        for key in ["space", "x"] {
+            stage.press(key)
+        }
         stage.speech.settle(Heard("Rename the...", words: [Heard.Word("Rename the...", start: 0, end: 1)]))
         XCTAssertFalse(stage.draft.buffer.text.contains("…"))
         XCTAssertFalse(stage.draft.buffer.text.contains("..."), stage.draft.buffer.text)
@@ -567,7 +573,7 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "0"); cmd(stage, "w"); cmd(stage, "w")
         cmd(stage, "v"); cmd(stage, "e")
         XCTAssertEqual(stage.draft.vim.mode, .visual(line: false))
-        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 8..<14)
+        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 8 ..< 14)
         XCTAssertEqual(stage.speech.resumes, 1,
                        "a selection wakes the microphone: speaking over one replaces it")
         cmd(stage, "c")
@@ -856,7 +862,7 @@ final class DraftScenarioTests: XCTestCase {
         cmd(stage, "escape")
         XCTAssertTrue(stage.commandPress("a"))
         XCTAssertEqual(stage.draft.vim.mode, .visual(line: true))
-        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 0..<5)
+        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 0 ..< 5)
         cmd(stage, "d")
         XCTAssertEqual(stage.draft.buffer.text, "")
     }
@@ -895,6 +901,7 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["open"] as? Bool, false)
         XCTAssertEqual(stage.pasteboard, ["h"])
     }
+
     func testTypingWhileWordsAreStillGhostKeepsTheOrder() {
         let stage = Stage()
         stage.lode(".")
@@ -915,6 +922,7 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard, ["Ship it as now please."],
                        "a second utterance lands after the typing, in spoken order")
     }
+
     func testVisualJAndKThroughTheRealPanel() {
         let stage = Stage()
         stage.lode(".")
@@ -928,6 +936,7 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertGreaterThan(stage.draft.buffer.cursor, 13, "j walks back down")
         XCTAssertTrue(stage.draft.isOpen)
     }
+
     func testTheStashFollowsTheDraftAndClearsAtClose() {
         let stage = Stage()
         var stashed: [String?] = []
@@ -953,7 +962,7 @@ final class DraftScenarioTests: XCTestCase {
             stage.speech.settle(word)
             stage.clock.advance(by: 0.3)
         }
-        XCTAssertGreaterThanOrEqual(stashed.compactMap { $0 }.count, 3,
+        XCTAssertGreaterThanOrEqual(stashed.compactMap(\.self).count, 3,
                                     "written while the words were still coming")
         stage.clock.advance(by: 0.6)
         XCTAssertEqual(stashed.last ?? nil, "one two three four five six",
@@ -1013,7 +1022,7 @@ final class DraftScenarioTests: XCTestCase {
         stage.lode(".", shift: true)
         XCTAssertTrue(stage.commandPress("a"))
         XCTAssertEqual(stage.draft.mode, .normal, "the selection lives in the editor")
-        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 0..<7)
+        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 0 ..< 7)
         cmd(stage, "d")
         XCTAssertEqual(stage.draft.buffer.text, "", "and the editor's verbs act on it")
     }
@@ -1122,7 +1131,7 @@ final class DraftKeysScenarioTests: XCTestCase {
 
     func testTheKeysFollowTheEditorsMode() {
         func labels(_ editor: Vim.Mode) -> [String] {
-            HotkeyEngine.draftSections(style: .vim, editor: editor, card: false).flatMap { $0.rows }.map(\.label)
+            HotkeyEngine.draftSections(style: .vim, editor: editor, card: false).flatMap(\.rows).map(\.label)
         }
         XCTAssertTrue(labels(.insert).contains("Start a new line"))
         XCTAssertTrue(labels(.normal).contains("Left, down, up, right"))
@@ -1205,7 +1214,9 @@ final class DraftSpeechUndoTests: XCTestCase {
     func testTypingIsStillOneRun() {
         let stage = Stage()
         stage.lode(".")
-        for key in ["a", "b", "c"] { cmd(stage, key) }
+        for key in ["a", "b", "c"] {
+            cmd(stage, key)
+        }
         XCTAssertEqual(stage.draft.buffer.text, "abc")
         _ = stage.commandPress("z")
         XCTAssertEqual(stage.draft.buffer.text, "", "a typed run is one step, as vim's is")
@@ -1227,7 +1238,9 @@ final class DraftSpeechUndoTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         stage.speech.settle("Thanks for the note.")
-        for key in [",", "space", "t", "h", "x"] { cmd(stage, key) }
+        for key in [",", "space", "t", "h", "x"] {
+            cmd(stage, key)
+        }
         XCTAssertEqual(stage.draft.buffer.text, "Thanks for the note., thx")
         _ = stage.commandPress("z")
         XCTAssertEqual(stage.draft.buffer.text, "Thanks for the note.", "the typed run goes, the sentence stays")
@@ -1256,7 +1269,7 @@ final class DraftSpeechUndoTests: XCTestCase {
         cmd(stage, "escape")
         cmd(stage, "0"); cmd(stage, "w"); cmd(stage, "w")
         cmd(stage, "v"); cmd(stage, "e")
-        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 8..<14)
+        XCTAssertEqual(stage.draft.vim.selection(in: stage.draft.buffer), 8 ..< 14)
         stage.speech.settle("second")
         XCTAssertEqual(stage.draft.buffer.text, "fix the second word here",
                        "the words take the selection's place")
@@ -1402,7 +1415,9 @@ final class DraftInterleaveTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         stage.speech.settle("move it to the done column")
-        for key in ["a", "n", "d"] { cmd(stage, key) }
+        for key in ["a", "n", "d"] {
+            cmd(stage, key)
+        }
         XCTAssertEqual(stage.draft.buffer.text, "move it to the done column and")
     }
 
@@ -1427,7 +1442,9 @@ final class DraftInterleaveTests: XCTestCase {
         stage.lode(".")
         stage.speech.settle("First thing.")
         stage.speech.level(0.6)
-        for key in ["t", "h", "e", "n"] { cmd(stage, key) }
+        for key in ["t", "h", "e", "n"] {
+            cmd(stage, key)
+        }
         stage.speech.settle("Second thing.")
         XCTAssertEqual(stage.draft.buffer.text, "First thing. Second thing. then",
                        "said, typed, said — in the order it happened")

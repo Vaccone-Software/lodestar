@@ -1,6 +1,6 @@
 import AppKit
 
-// AppKit routes Cmd-X/C/V/A/Z through the main menu; an accessory app needs this hidden Edit menu for them.
+/// AppKit routes Cmd-X/C/V/A/Z through the main menu; an accessory app needs this hidden Edit menu for them.
 enum EditMenu {
     static func make() -> NSMenu {
         let main = NSMenu(title: "Main")
@@ -11,7 +11,8 @@ enum EditMenu {
 
         let edit = NSMenu(title: "Edit")
         func add(_ title: String, _ action: Selector, _ key: String,
-                 _ modifiers: NSEvent.ModifierFlags = [.command]) {
+                 _ modifiers: NSEvent.ModifierFlags = [.command])
+        {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.keyEquivalentModifierMask = modifiers
             edit.addItem(item)
@@ -32,7 +33,9 @@ enum EditMenu {
 
     static func item(_ menu: NSMenu, keyEquivalent: String) -> NSMenuItem? {
         for item in menu.items {
-            if item.keyEquivalent == keyEquivalent, item.action != nil { return item }
+            if item.keyEquivalent == keyEquivalent, item.action != nil {
+                return item
+            }
             if let sub = item.submenu, let found = self.item(sub, keyEquivalent: keyEquivalent) {
                 return found
             }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ImageDoorScenarioTests: XCTestCase {
     private var folder: URL!
@@ -18,7 +18,8 @@ final class ImageDoorScenarioTests: XCTestCase {
     }
 
     private func stageWithImage(width: Int = 320, height: Int = 200,
-                                host: String? = nil) -> (Stage, Clipboard.Clip) {
+                                host: String? = nil) -> (Stage, Clipboard.Clip)
+    {
         let stage = Stage()
         stage.clipboard.saveFolder = folder.path
         let clip = stage.seedImageClip(width: width, height: height, host: host)
@@ -90,9 +91,13 @@ final class ImageDoorScenarioTests: XCTestCase {
         let center = NSPoint(x: door.panel.frame.midX, y: door.panel.frame.midY)
         door.pinch(by: 1, at: center)
         XCTAssertEqual(door.magnification, fitted * 2, accuracy: 0.001, "doubled")
-        for _ in 0..<20 { door.pinch(by: 1, at: center) }
+        for _ in 0 ..< 20 {
+            door.pinch(by: 1, at: center)
+        }
         XCTAssertEqual(door.magnification, 8, accuracy: 0.001, "the ceiling holds")
-        for _ in 0..<40 { door.pinch(by: -0.5, at: center) }
+        for _ in 0 ..< 40 {
+            door.pinch(by: -0.5, at: center)
+        }
         XCTAssertEqual(door.magnification, fitted * 0.5, accuracy: 0.001, "the floor holds")
         door.smartZoom(at: center)
         XCTAssertEqual(door.magnification, fitted, accuracy: 0.001, "a smart zoom comes home")
@@ -113,7 +118,9 @@ final class ImageDoorScenarioTests: XCTestCase {
         XCTAssertEqual(door.magnification, fitted * ImageDoor.zoomStep, accuracy: 0.001, "= zooms in")
         stage.press("=", shift: true)
         XCTAssertEqual(door.magnification, fitted * ImageDoor.zoomStep * ImageDoor.zoomStep, accuracy: 0.001)
-        for _ in 0..<4 { stage.press("=") }
+        for _ in 0 ..< 4 {
+            stage.press("=")
+        }
         let before = door.visibleOrigin
         stage.press("l")
         let after = door.visibleOrigin
@@ -123,18 +130,24 @@ final class ImageDoorScenarioTests: XCTestCase {
         XCTAssertEqual(door.visibleOrigin.x - after.x,
                        ImageDoor.moveStep * ImageDoor.fastMultiplier / door.magnification, accuracy: 0.5,
                        "shift is scroll mode's stride")
-        for _ in 0..<4 { stage.press("h") }
+        for _ in 0 ..< 4 {
+            stage.press("h")
+        }
         XCTAssertEqual(door.visibleOrigin.x, before.x, accuracy: 0.5, "four strides right, four back")
         let mid = door.visibleOrigin
         stage.press("j")
         XCTAssertLessThan(door.visibleOrigin.y, mid.y, "j brings what is below into view")
         stage.press("k")
         XCTAssertEqual(door.visibleOrigin.y, mid.y, accuracy: 0.5)
-        for _ in 0..<4 { stage.press("-") }
+        for _ in 0 ..< 4 {
+            stage.press("-")
+        }
         stage.press("-")
         stage.press("-")
         XCTAssertEqual(door.magnification, fitted, accuracy: 0.001, "- zooms back out")
-        for _ in 0..<12 { stage.press("-") }
+        for _ in 0 ..< 12 {
+            stage.press("-")
+        }
         XCTAssertEqual(door.magnification, fitted * 0.5, accuracy: 0.001, "the floor holds")
         XCTAssertEqual(stage.engine.grammarState, .pasteImage(searching: false))
         stage.press("escape")
@@ -214,7 +227,9 @@ final class ImageDoorScenarioTests: XCTestCase {
         openPanel(stage)
         stage.press("s")
         let offered = Clipboard.imageFileName(for: clip)
-        for _ in 0..<3 { stage.press("delete") }
+        for _ in 0 ..< 3 {
+            stage.press("delete")
+        }
         type(stage, "jpg")
         XCTAssertEqual(stage.engine.strip.shownSave?.name, String(offered.dropLast(3)) + "jpg")
         stage.press("return")

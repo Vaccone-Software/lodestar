@@ -25,7 +25,9 @@ final class EditorMarks: EditorMarksDrawing {
 
     func show(_ rects: [CGRect], over window: CGRect) {
         guard !rects.isEmpty, let primary = Screens.primary else { hide(); return }
-        if panel.isVisible, rects == shown, canvas.window == panel, panel.frame == appKit(window, primary) { return }
+        if panel.isVisible, rects == shown, canvas.window == panel, panel.frame == appKit(window, primary) {
+            return
+        }
         shown = rects
         let frame = appKit(window, primary)
         panel.setFrame(frame, display: false)
@@ -34,7 +36,9 @@ final class EditorMarks: EditorMarksDrawing {
             return (x: rect.minX - frame.minX, width: rect.width, y: y)
         }
         canvas.needsDisplay = true
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
     }
 
     func hide() {
@@ -49,8 +53,11 @@ final class EditorMarks: EditorMarksDrawing {
 
     private final class Canvas: NSView {
         var lines: [(x: CGFloat, width: CGFloat, y: CGFloat)] = []
-        override var isOpaque: Bool { false }
-        override func draw(_ dirtyRect: NSRect) {
+        override var isOpaque: Bool {
+            false
+        }
+
+        override func draw(_: NSRect) {
             BarTheme.accent.setStroke()
             for line in lines {
                 let path = NSBezierPath()

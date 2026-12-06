@@ -27,8 +27,9 @@ public enum IntentPass {
 
     private static let gate = NSRegularExpression.constant(
         #"\b(um+|uh+|hmm+|er|wait|no|actually|sorry|mean|meant|scratch|rather|never mind|instead|"#
-        + #"dot|slash|underscore|dash|hyphen|capital|first|third|firstly|secondly)\b|"#
-        + #"\b(\w+)\W+\2\b|(?:(?<![\w'’])[A-Za-z]\b[ ,.]+){2,}"#, options: [.caseInsensitive])
+            + #"dot|slash|underscore|dash|hyphen|capital|first|third|firstly|secondly)\b|"#
+            + #"\b(\w+)\W+\2\b|(?:(?<![\w'’])[A-Za-z]\b[ ,.]+){2,}"#, options: [.caseInsensitive],
+    )
 
     public static func prompt(names: [String]) -> Prompt {
         var instructions = rules
@@ -40,7 +41,8 @@ public enum IntentPass {
     }
 
     public static func judge(said: String, answer: String, names: [String] = [])
-        -> (text: String?, verdict: IntentChecker.Verdict?) {
+        -> (text: String?, verdict: IntentChecker.Verdict?)
+    {
         var text = answer
         if text.trimmingCharacters(in: .whitespaces).hasPrefix("<think>") {
             guard let end = text.range(of: "</think>") else { return (nil, nil) }
@@ -68,20 +70,25 @@ public enum IntentPass {
             return String(token).trimmingCharacters(in: inside.inverted)
                 .trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?"))
         }
-        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        func key(_ s: String) -> String {
+            s.lowercased().filter { $0.isLetter || $0.isNumber }
+        }
         let saidWords = said.split(whereSeparator: \.isWhitespace).map(bare)
         let meantWords = meant.split(whereSeparator: \.isWhitespace).map(bare)
         func shaped(_ w: String) -> Bool {
             guard w.contains(where: \.isLetter) else { return false }
-            if w.dropFirst().contains(where: \.isUppercase) || w.contains(where: \.isNumber) { return true }
+            if w.dropFirst().contains(where: \.isUppercase) || w.contains(where: \.isNumber) {
+                return true
+            }
             return w.split(whereSeparator: { "/_.".contains($0) }).filter { $0.count >= 2 }.count >= 2
         }
         var kept: [String] = saidWords.filter(shaped)
         for name in names {
             let parts = name.split(separator: " ").map(String.init)
             guard !parts.isEmpty, parts.count <= 3 else { continue }
-            for i in 0...max(0, saidWords.count - parts.count) where i + parts.count <= saidWords.count
-                && Array(saidWords[i..<(i + parts.count)]) == parts {
+            for i in 0 ... max(0, saidWords.count - parts.count) where i + parts.count <= saidWords.count
+                && Array(saidWords[i ..< (i + parts.count)]) == parts
+            {
                 kept.append(name)
             }
         }
@@ -91,13 +98,17 @@ public enum IntentPass {
             let parts = name.split(separator: " ").count
             for i in meantWords.indices {
                 var joined = ""
-                for n in 1...3 where i + n <= meantWords.count {
+                for n in 1 ... 3 where i + n <= meantWords.count {
                     joined += key(meantWords[i + n - 1])
                     if joined == k {
-                        let written = meantWords[i..<(i + n)].joined(separator: " ")
-                        if n != parts || written != name { return name }
+                        let written = meantWords[i ..< (i + n)].joined(separator: " ")
+                        if n != parts || written != name {
+                            return name
+                        }
                     }
-                    if joined.count >= k.count { break }
+                    if joined.count >= k.count {
+                        break
+                    }
                 }
             }
         }
@@ -107,7 +118,9 @@ public enum IntentPass {
     static func newNumbers(said: String, meant: String) -> Bool {
         func numbers(_ s: String) -> [String: Int] {
             var out: [String: Int] = [:]
-            for run in s.split(whereSeparator: { !$0.isNumber }) { out[String(run), default: 0] += 1 }
+            for run in s.split(whereSeparator: { !$0.isNumber }) {
+                out[String(run), default: 0] += 1
+            }
             return out
         }
         let unlisted = meant.components(separatedBy: "\n").map { line -> String in

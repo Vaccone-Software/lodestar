@@ -1,8 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DraftPointerTests: XCTestCase {
-    private func buffer(_ text: String) -> Draft.Buffer { Draft.Buffer(text: text) }
+    private func buffer(_ text: String) -> Draft.Buffer {
+        Draft.Buffer(text: text)
+    }
 
     private func word(_ text: String, at index: Int) -> String {
         let b = buffer(text)
@@ -51,15 +53,15 @@ final class DraftPointerTests: XCTestCase {
     }
 
     func testThereIsNoWordOnAnEmptyLineOrAnEmptyText() {
-        XCTAssertEqual(Draft.Pointer.wordRange(at: 4, in: buffer("one\n\ntwo")), 4..<4)
-        XCTAssertEqual(Draft.Pointer.wordRange(at: 0, in: buffer("")), 0..<0)
-        XCTAssertEqual(Draft.Pointer.wordRange(at: 4, in: buffer("one\n")), 4..<4, "after a final newline")
-        XCTAssertEqual(Draft.Pointer.wordRange(at: 0, in: buffer("\nx")), 0..<0, "a newline with nothing before it")
+        XCTAssertEqual(Draft.Pointer.wordRange(at: 4, in: buffer("one\n\ntwo")), 4 ..< 4)
+        XCTAssertEqual(Draft.Pointer.wordRange(at: 0, in: buffer("")), 0 ..< 0)
+        XCTAssertEqual(Draft.Pointer.wordRange(at: 4, in: buffer("one\n")), 4 ..< 4, "after a final newline")
+        XCTAssertEqual(Draft.Pointer.wordRange(at: 0, in: buffer("\nx")), 0 ..< 0, "a newline with nothing before it")
     }
 
     func testAnIndexOutOfRangeIsClampedNotTrapped() {
         XCTAssertEqual(word("one two", at: 99), "two")
-        XCTAssertEqual(Draft.Pointer.wordRange(at: -3, in: buffer("one two")), 0..<3)
+        XCTAssertEqual(Draft.Pointer.wordRange(at: -3, in: buffer("one two")), 0 ..< 3)
     }
 
     func testALineTakesItsNewlineAndTheLastHasNone() {
@@ -75,7 +77,7 @@ final class DraftPointerTests: XCTestCase {
 
     func testAnEmptyLineIsItsNewlineAndTheLineAfterAFinalNewlineIsNothing() {
         XCTAssertEqual(line("a\n\nb", at: 2), "\n")
-        XCTAssertEqual(Draft.Pointer.lineRange(at: 2, in: buffer("a\n")), 2..<2)
+        XCTAssertEqual(Draft.Pointer.lineRange(at: 2, in: buffer("a\n")), 2 ..< 2)
     }
 
     func testTheGrainsComeFromTheClickCount() {
@@ -92,15 +94,15 @@ final class DraftPointerTests: XCTestCase {
 
     func testAPressByCharacterIsThePointItself() {
         let b = buffer("hello world")
-        XCTAssertEqual(Draft.Pointer.range(at: hit(3, insertion: 4), grain: .character, in: b), 4..<4,
+        XCTAssertEqual(Draft.Pointer.range(at: hit(3, insertion: 4), grain: .character, in: b), 4 ..< 4,
                        "the insertion point nearest the pointer, not the character under it")
-        XCTAssertEqual(Draft.Pointer.range(at: hit(3, insertion: 4), grain: .word, in: b), 0..<5,
+        XCTAssertEqual(Draft.Pointer.range(at: hit(3, insertion: 4), grain: .word, in: b), 0 ..< 5,
                        "while the word is the one under it")
     }
 
     func testADragByCharacterRunsFromThePressToThePointer() {
         let b = buffer("hello world")
-        let press = 4..<4
+        let press = 4 ..< 4
         var s = Draft.Pointer.selection(press: press, to: hit(8), grain: .character, in: b)
         XCTAssertEqual(s.anchor, 4); XCTAssertEqual(s.head, 8)
         s = Draft.Pointer.selection(press: press, to: hit(1), grain: .character, in: b)
@@ -111,9 +113,9 @@ final class DraftPointerTests: XCTestCase {
 
     func testADragByWordKeepsThePressedWordWholeEitherWay() {
         let b = buffer("one two three four")
-        let press = 4..<7
+        let press = 4 ..< 7
         var s = Draft.Pointer.selection(press: press, to: hit(14), grain: .word, in: b)
-        XCTAssertEqual(b.slice(s.anchor..<s.head), "two three four")
+        XCTAssertEqual(b.slice(s.anchor ..< s.head), "two three four")
         XCTAssertEqual(s.head, 18, "the head is the end that moves")
         s = Draft.Pointer.selection(press: press, to: hit(0), grain: .word, in: b)
         XCTAssertEqual(s.anchor, 7, "backwards the anchor is the pressed word's far end")
@@ -126,23 +128,23 @@ final class DraftPointerTests: XCTestCase {
         let b = buffer("one\ntwo\nthree\nfour")
         let press = Draft.Pointer.lineRange(at: 5, in: b)
         var s = Draft.Pointer.selection(press: press, to: hit(15), grain: .line, in: b)
-        XCTAssertEqual(b.slice(s.anchor..<s.head), "two\nthree\nfour")
+        XCTAssertEqual(b.slice(s.anchor ..< s.head), "two\nthree\nfour")
         s = Draft.Pointer.selection(press: press, to: hit(1), grain: .line, in: b)
-        XCTAssertEqual(b.slice(min(s.anchor, s.head)..<max(s.anchor, s.head)), "one\ntwo\n")
+        XCTAssertEqual(b.slice(min(s.anchor, s.head) ..< max(s.anchor, s.head)), "one\ntwo\n")
         XCTAssertEqual(s.head, 0)
     }
 
     func testSelectingByEndsKeepsTheAnchorAndMovesTheCursor() {
         var b = buffer("hello world")
         b.select(anchor: 6, cursor: 2)
-        XCTAssertEqual(b.selection, 2..<6)
+        XCTAssertEqual(b.selection, 2 ..< 6)
         XCTAssertEqual(b.cursor, 2)
         XCTAssertEqual(b.anchor, 6)
         b.select(anchor: 3, cursor: 3)
         XCTAssertNil(b.selection)
         XCTAssertNil(b.anchor, "ends that meet are no selection, not a hidden one")
         b.select(anchor: -4, cursor: 99)
-        XCTAssertEqual(b.selection, 0..<11, "clamped to the text")
+        XCTAssertEqual(b.selection, 0 ..< 11, "clamped to the text")
     }
 
     func testVisualSpanIsInclusiveOfTheCursorsCharacter() {

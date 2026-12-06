@@ -8,7 +8,8 @@ public enum Shadow {
     }
 
     public static func evaluate(events: [ObservationEvent], refitEvery: Int = 100)
-        -> [Score] {
+        -> [Score]
+    {
         struct Running {
             var moments = Observations.Moments()
         }
@@ -33,7 +34,8 @@ public enum Shadow {
             guard let chain = event.chain, let gaps = event.gaps else { continue }
             let key = Observations.key(chain)
             for (pos, gap) in gaps.enumerated()
-                where gap > 0 && gap <= Observations.recallCeiling {
+                where gap > 0 && gap <= Observations.recallCeiling
+            {
                 let value = log(gap)
                 if global.n >= 20 {
                     let running = baseline[key]?.moments
@@ -75,7 +77,8 @@ public enum Shadow {
     }
 
     public static func geometryEarnedInfluence(_ scores: [Score],
-                                               minimumPredictions: Int = 200) -> Bool {
+                                               minimumPredictions: Int = 200) -> Bool
+    {
         guard let baseline = scores.first(where: { $0.model == "baseline" }),
               let geometry = scores.first(where: { $0.model == "geometry" }),
               geometry.predictions >= minimumPredictions else { return false }

@@ -17,8 +17,8 @@ enum PoolWatch {
 
     private static let state = Mutex(State())
     private static let queue = DispatchQueue(label: "lodestar.tests.pool-watch", qos: .userInteractive)
-    nonisolated(unsafe) private static var timer: DispatchSourceTimer?
-    nonisolated(unsafe) private static var observer: Observer?
+    private nonisolated(unsafe) static var timer: DispatchSourceTimer?
+    private nonisolated(unsafe) static var observer: Observer?
 
     static func install() {
         queue.async {
@@ -41,18 +41,21 @@ enum PoolWatch {
         let now = Date()
         for (name, priority) in priorities {
             let starved: (since: Date, test: String)? = state.withLock { state in
-                guard let asked = state.askedAt[name] else { return nil }
-                guard now.timeIntervalSince(asked) >= patience, !state.sampled else { return nil }
+                guard let asked = state.askedAt[name], now.timeIntervalSince(asked) >= patience, !state.sampled else { return nil }
                 state.sampled = true
                 return (asked, state.running)
             }
-            if let starved { sample(priority: name, since: starved.since, test: starved.test) }
+            if let starved {
+                sample(priority: name, since: starved.since, test: starved.test)
+            }
             let ask = state.withLock { state -> Bool in
                 guard state.askedAt[name] == nil else { return false }
                 state.askedAt[name] = now
                 return true
             }
-            if ask { Task(priority: priority) { state.withLock { $0.askedAt[name] = nil } } }
+            if ask {
+                Task(priority: priority) { state.withLock { $0.askedAt[name] = nil } }
+            }
         }
     }
 

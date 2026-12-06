@@ -1,17 +1,20 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class KeyboardAttributionTests: XCTestCase {
     private let builtIn = DeviceRoster.Device(
         id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad", transport: "SPI",
-        builtIn: true, keyboardType: 91)
+        builtIn: true, keyboardType: 91,
+    )
     private let kinesis = DeviceRoster.Device(
         id: "7504:24926:bb", name: "Adv360 Pro", transport: "Bluetooth Low Energy",
-        builtIn: false, keyboardType: 40)
+        builtIn: false, keyboardType: 40,
+    )
     private let keychron = DeviceRoster.Device(
         id: "13364:2064:cc", name: "Keychron Q1 Max", transport: "Bluetooth Low Energy",
-        builtIn: false, keyboardType: 40)
+        builtIn: false, keyboardType: 40,
+    )
 
     private func charge(_ devices: [DeviceRoster.Device], lid: Bool?, type: Int) -> Int {
         DeviceRoster.attribute(devices, lidClosed: lid, keyboardType: type)
@@ -70,15 +73,20 @@ final class RosterMembershipTests: XCTestCase {
 final class ExactKeyboardAttributionTests: XCTestCase {
     private let builtIn = DeviceRoster.Device(
         id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad", transport: "SPI",
-        builtIn: true, keyboardType: 91)
+        builtIn: true, keyboardType: 91,
+    )
     private let kinesis = DeviceRoster.Device(
         id: "7504:24926:bb", name: "Adv360 Pro", transport: "Bluetooth Low Energy",
-        builtIn: false, keyboardType: 40)
+        builtIn: false, keyboardType: 40,
+    )
     private let keychron = DeviceRoster.Device(
         id: "13364:2064:cc", name: "Keychron Q1 Max", transport: "Bluetooth Low Energy",
-        builtIn: false, keyboardType: 40)
+        builtIn: false, keyboardType: 40,
+    )
 
-    private var three: [DeviceRoster.Device] { [builtIn, kinesis, keychron] }
+    private var three: [DeviceRoster.Device] {
+        [builtIn, kinesis, keychron]
+    }
 
     func testAnExactMatchDecidesWhatTheRosterCouldNot() {
         XCTAssertEqual(DeviceRoster.charge(three, exact: nil, lidClosed: true, keyboardType: 40), 0)

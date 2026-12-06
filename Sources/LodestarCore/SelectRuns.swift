@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 
 public enum SelectRuns {
     public struct Leaf: Equatable {
@@ -130,7 +130,8 @@ public enum SelectRuns {
                 blocks[index].fragments.append(Fragment(
                     leaf: leaf.id,
                     range: NSRange(location: start, length: nsText.length),
-                    localRange: NSRange(location: 0, length: nsText.length)))
+                    localRange: NSRange(location: 0, length: nsText.length),
+                ))
                 blocks[index].lastMinY = frame.minY
             } else {
                 blocks.append(Block(
@@ -138,10 +139,12 @@ public enum SelectRuns {
                     fragments: [Fragment(
                         leaf: leaf.id,
                         range: NSRange(location: 0, length: nsText.length),
-                        localRange: NSRange(location: 0, length: nsText.length))],
+                        localRange: NSRange(location: 0, length: nsText.length),
+                    )],
                     utf16Length: nsText.length,
                     lineFrame: frame,
-                    lastMinY: frame.minY))
+                    lastMinY: frame.minY,
+                ))
             }
         }
         return blocks.map { Run(text: $0.text, fragments: $0.fragments) }

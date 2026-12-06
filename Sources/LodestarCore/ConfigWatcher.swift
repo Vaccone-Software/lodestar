@@ -1,8 +1,8 @@
 import Foundation
-import Synchronization
 import StoicJSON
 import StoicSettings
 import StoicStore
+import Synchronization
 
 // stoic:allow(unchecked-sendable): an immutable `let` box whose value every use site calls (or reads through) only on the main queue, inside `DispatchQueue.main.async` or a `queue` that is main in the app, so the value is never used on two threads at once
 struct MainQueueOnly<T>: @unchecked Sendable {
@@ -11,7 +11,9 @@ struct MainQueueOnly<T>: @unchecked Sendable {
 
 struct WeakRef<T: AnyObject> {
     weak var object: T?
-    init(_ object: T) { self.object = object }
+    init(_ object: T) {
+        self.object = object
+    }
 }
 
 public final class ConfigWatcher: Sendable {
@@ -24,10 +26,12 @@ public final class ConfigWatcher: Sendable {
         var watch: SettingsWatch?
         var tasks: [Task<Void, Never>] = []
     }
+
     private let state = Mutex(Running())
 
     public init(store: ConfigStore.Store, debounce: Duration = .milliseconds(300),
-                queue: DispatchQueue = .main, arrived: @escaping () -> Void) {
+                queue: DispatchQueue = .main, arrived: @escaping () -> Void)
+    {
         self.store = store
         self.debounce = debounce
         self.queue = queue
@@ -45,8 +49,8 @@ public final class ConfigWatcher: Sendable {
             for await change in changes {
                 guard let self else { return }
                 switch change.cause {
-                case .reload: self.notify()
-                case .update: self.ledger.ownUpdate(change)
+                case .reload: notify()
+                case .update: ledger.ownUpdate(change)
                 case .reset: break
                 }
             }
@@ -54,7 +58,7 @@ public final class ConfigWatcher: Sendable {
         let problemTask = Task { [weak self] in
             for await _ in problems {
                 guard let self else { return }
-                self.notify()
+                notify()
             }
         }
         state.withLock { $0 = Running(watch: started, tasks: [changesTask, problemTask]) }
@@ -66,7 +70,9 @@ public final class ConfigWatcher: Sendable {
             return running
         }
         ending.watch?.stop()
-        for task in ending.tasks { task.cancel() }
+        for task in ending.tasks {
+            task.cancel()
+        }
     }
 
     public func didApply(_ snapshot: ConfigStore.Snapshot) {
@@ -84,12 +90,15 @@ public final class ConfigWatcher: Sendable {
     }
 }
 
-extension ConfigWatcher {
-    public static func reloadThenApply(_ store: ConfigStore.Store?, on queue: DispatchQueue = .main,
-                                       apply: @escaping () -> Void) {
+public extension ConfigWatcher {
+    static func reloadThenApply(_ store: ConfigStore.Store?, on queue: DispatchQueue = .main,
+                                apply: @escaping () -> Void)
+    {
         let handler = MainQueueOnly(value: apply)
         DispatchQueue.global(qos: .userInitiated).async {
-            if let store { Log.attempt("config-watch: could not read the file after a change") { try store.reload() } }
+            if let store {
+                Log.attempt("config-watch: could not read the file after a change") { try store.reload() }
+            }
             queue.async { handler.value() }
         }
     }

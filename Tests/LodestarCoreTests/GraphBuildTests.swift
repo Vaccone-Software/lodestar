@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class GraphBuildTests: XCTestCase {
     private func build(_ json: String) throws -> (GraphNode, [String]) {
@@ -11,8 +11,9 @@ final class GraphBuildTests: XCTestCase {
     }
 
     private func assertLeaf(_ node: GraphNode, _ letters: [String], app: String,
-                            file: StaticString = #filePath, line: UInt = #line) {
-        guard case .leaf(.app(let name)) = node.resolve(letters), name == app else {
+                            file: StaticString = #filePath, line: UInt = #line)
+    {
+        guard case let .leaf(.app(name)) = node.resolve(letters), name == app else {
             return XCTFail("expected leaf \(app) at \(letters)", file: file, line: line)
         }
     }
@@ -145,8 +146,9 @@ final class GraphBuildTests: XCTestCase {
     func testBrowserProfileParsesFromTheReferenceAlone() throws {
         let (node, problems) = try build(#"{"graph": {"p": "brave:Personal"}}"#)
         XCTAssertTrue(problems.isEmpty, "\(problems)")
-        guard case .leaf(let target) = node.resolve(["p"]),
-              target == .browserProfile(BrowserProfile(browser: .brave, display: "Personal")) else {
+        guard case let .leaf(target) = node.resolve(["p"]),
+              target == .browserProfile(BrowserProfile(browser: .brave, display: "Personal"))
+        else {
             return XCTFail("expected the referenced profile")
         }
         XCTAssertEqual(target.label, "Brave (Personal)")
@@ -161,9 +163,9 @@ final class GraphBuildTests: XCTestCase {
         }}
         """)
         XCTAssertTrue(problems.isEmpty, "\(problems)")
-        guard case .leaf(let chrome) = node.resolve(["w"]) else { return XCTFail() }
+        guard case let .leaf(chrome) = node.resolve(["w"]) else { return XCTFail() }
         XCTAssertEqual(chrome.label, "Chrome (Work)")
-        guard case .leaf(let edge) = node.resolve(["s"]) else { return XCTFail() }
+        guard case let .leaf(edge) = node.resolve(["s"]) else { return XCTFail() }
         XCTAssertEqual(edge.label, "Edge (School)")
     }
 
@@ -210,7 +212,9 @@ final class GraphBuildTests: XCTestCase {
         }}
         """)
         let first = node.leaves().map(\.chain)
-        for _ in 0..<20 { XCTAssertEqual(node.leaves().map(\.chain), first) }
+        for _ in 0 ..< 20 {
+            XCTAssertEqual(node.leaves().map(\.chain), first)
+        }
         XCTAssertEqual(first, [["a", "q"], ["b", "q"]])
     }
 
@@ -243,8 +247,9 @@ final class GraphBuildTests: XCTestCase {
         guard case .app("Brave Browser") = bindings[0].target else {
             return XCTFail("the bare app is the inherit binding")
         }
-        guard case .browserProfile(let personal) = bindings[1].target,
-              personal == BrowserProfile(browser: .brave, display: "Personal") else {
+        guard case let .browserProfile(personal) = bindings[1].target,
+              personal == BrowserProfile(browser: .brave, display: "Personal")
+        else {
             return XCTFail("profile bindings travel whole")
         }
         let chrome = node.chains(toBrowser: .chrome, appNamed: "Google Chrome")

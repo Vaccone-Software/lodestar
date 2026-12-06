@@ -36,13 +36,14 @@ public struct Overhead: Equatable {
     public let channels: [Channel]
 
     static func activeDays(_ stamps: [Date]) -> Int {
-        Set(stamps.map { Int($0.timeIntervalSince1970 / 86_400) }).count
+        Set(stamps.map { Int($0.timeIntervalSince1970 / 86400) }).count
     }
 
     public static func compute(events: [ObservationEvent], latency: LatencyModel?,
                                health: Health.Summary?, clicks: Health.Clicks?,
-                               days: Int = 28, now: Date = Moment.now.date) -> Overhead {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                               days: Int = 28, now: Date = Moment.now.date) -> Overhead
+    {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let window = events.filter { $0.t >= cutoff }
         let interKey = health?.interKeyMean
         let keyedFloor = interKey.map { floorKeystrokes * $0 }
@@ -77,7 +78,8 @@ public struct Overhead: Equatable {
                 actsPerDay: Double(navActs) / Double(navDays),
                 actualSecondsPerDay: navSeconds / Double(navDays),
                 floorSecondsPerDay: Double(navActs) * triggerFloor / Double(navDays),
-                measured: true))
+                measured: true,
+            ))
         }
 
         if let keyedFloor {
@@ -97,7 +99,8 @@ public struct Overhead: Equatable {
                     actsPerDay: Double(sessions) / Double(selectDays),
                     actualSecondsPerDay: seconds / Double(selectDays),
                     floorSecondsPerDay: Double(sessions) * keyedFloor / Double(selectDays),
-                    measured: true))
+                    measured: true,
+                ))
             }
         }
 
@@ -119,7 +122,8 @@ public struct Overhead: Equatable {
                     actualSecondsPerDay: seconds / Double(pasteDays),
                     floorSecondsPerDay: Double(pastes) * pasteFloorKeystrokes * interKey
                         / Double(pasteDays),
-                    measured: true))
+                    measured: true,
+                ))
             }
         }
 
@@ -144,7 +148,8 @@ public struct Overhead: Equatable {
                 actualSecondsPerDay: speakSeconds / Double(draftDays),
                 floorSecondsPerDay: Double(landedWords) / draftFloorWordsPerSecond
                     / Double(draftDays),
-                measured: true))
+                measured: true,
+            ))
         }
 
         if let health, let interKey, health.keys > 0, health.days > 0 {
@@ -155,7 +160,8 @@ public struct Overhead: Equatable {
                 actsPerDay: Double(health.keys) / healthDays,
                 actualSecondsPerDay: Double(health.keys) * interKey / healthDays,
                 floorSecondsPerDay: Double(useful) * interKey / healthDays,
-                measured: false))
+                measured: false,
+            ))
         }
 
         if let clicks, let keyedFloor, clicks.clicks > 0, clicks.days > 0 {
@@ -176,14 +182,16 @@ public struct Overhead: Equatable {
                 actsPerDay: Double(clicks.clicks) / clickDays,
                 actualSecondsPerDay: actual / clickDays,
                 floorSecondsPerDay: Double(clicks.clicks) * keyedFloor / clickDays,
-                measured: timed * 2 >= clicks.clicks))
+                measured: timed * 2 >= clicks.clicks,
+            ))
         }
 
         return Overhead(channels: channels)
     }
 
     public static func pointingBacklog(clicks: Health.Clicks, limit: Int = 6)
-        -> [PoolEntry] {
+        -> [PoolEntry]
+    {
         guard clicks.clicks > 0, clicks.days > 0 else { return [] }
         let tripShare = clicks.tripShare ?? 0
         let perClick = tripShare * (homingSeconds + pointSeconds + pressSeconds)
@@ -195,7 +203,8 @@ public struct Overhead: Equatable {
                 entries.append(PoolEntry(
                     app: app, role: role,
                     clicksPerDay: Double(count) / days,
-                    secondsPerDay: Double(count) * perClick / days))
+                    secondsPerDay: Double(count) * perClick / days,
+                ))
             }
         }
         return entries
@@ -205,6 +214,6 @@ public struct Overhead: Equatable {
                         && ($0.app, $0.role) < ($1.app, $1.role))
             }
             .prefix(limit)
-            .map { $0 }
+            .map(\.self)
     }
 }

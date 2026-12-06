@@ -21,24 +21,26 @@ func runSmoke(_ args: inout [String]) {
             var seen: [String: [Double]] = [:]
             var sent: [String: Int] = [:]
         }
+
         let counts = Mutex(Counts())
     }
     let meter = Meter()
-    let tag: Int64 = 0x5A0_000
+    let tag: Int64 = 0x5A0000
     let types: [CGEventType] = [.mouseMoved, .scrollWheel, .otherMouseDown, .otherMouseUp, .keyDown, .keyUp]
     let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
     guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
                                       eventsOfInterest: mask, callback: { _, _, event, info in
-        let meter = Unmanaged<Meter>.fromOpaque(info!).takeUnretainedValue()
-        let mark = event.getIntegerValueField(.eventSourceUserData)
-        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        meter.counts.withLock {
-            if let (at, kind) = $0.posted.removeValue(forKey: mark) {
-                $0.seen[kind, default: []].append(Double(now - at) / 1e6)
-            }
-        }
-        return Unmanaged.passUnretained(event)
-    }, userInfo: Unmanaged.passUnretained(meter).toOpaque()) else {
+                                          let meter = Unmanaged<Meter>.fromOpaque(info!).takeUnretainedValue()
+                                          let mark = event.getIntegerValueField(.eventSourceUserData)
+                                          let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                                          meter.counts.withLock {
+                                              if let (at, kind) = $0.posted.removeValue(forKey: mark) {
+                                                  $0.seen[kind, default: []].append(Double(now - at) / 1e6)
+                                              }
+                                          }
+                                          return Unmanaged.passUnretained(event)
+                                      }, userInfo: Unmanaged.passUnretained(meter).toOpaque())
+    else {
         print("smoke: ✕ could not install a listening tap (is this terminal trusted for accessibility?)")
         exit(2)
     }
@@ -63,9 +65,13 @@ func runSmoke(_ args: inout [String]) {
         let here = CGEvent(source: nil)?.location ?? .zero
         switch round % 4 {
         case 0:
-            if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: here, mouseButton: .left) { post(e, "move") }
+            if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: here, mouseButton: .left) {
+                post(e, "move")
+            }
         case 1:
-            if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0) { post(e, "scroll") }
+            if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0) {
+                post(e, "scroll")
+            }
         case 2:
             for type in [CGEventType.otherMouseDown, .otherMouseUp] {
                 if let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: here, mouseButton: .center) {
@@ -75,7 +81,9 @@ func runSmoke(_ args: inout [String]) {
             }
         default:
             for down in [true, false] {
-                if let e = CGEvent(keyboardEventSource: nil, virtualKey: f20, keyDown: down) { post(e, "key") }
+                if let e = CGEvent(keyboardEventSource: nil, virtualKey: f20, keyDown: down) {
+                    post(e, "key")
+                }
             }
         }
         round += 1
@@ -97,7 +105,9 @@ func runSmoke(_ args: inout [String]) {
         guard !v.isEmpty else { print("smoke: ✕ \(kind): none of \(posted) arrived"); failed = true; continue }
         let p99 = v[min(v.count - 1, Int(Double(v.count) * 0.99))]
         let ok = p99 <= ceilingMs && v.count == posted
-        if !ok { failed = true }
+        if !ok {
+            failed = true
+        }
         print(String(format: "smoke: %@ %@ %d of %d arrived p50=%.1fms p99=%.1fms max=%.1fms",
                      ok ? "✓" : "✕", kind, v.count, posted, v[v.count / 2], p99, v.last!))
     }

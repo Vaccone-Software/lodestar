@@ -15,7 +15,8 @@ final class FrontmostApp {
     private init() {
         current = NSWorkspace.shared.frontmostApplication.map(Self.app)
         activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
+        ) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             self?.current = Self.app(app)
         }

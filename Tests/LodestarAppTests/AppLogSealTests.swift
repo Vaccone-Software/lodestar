@@ -1,6 +1,6 @@
-import XCTest
-@testable import LodestarCore
 @testable import lodestar
+@testable import LodestarCore
+import XCTest
 
 final class AppLogSealTests: XCTestCase {
     func testTestsNeverWriteTheLiveLog() {

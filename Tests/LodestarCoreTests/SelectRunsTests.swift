@@ -1,9 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SelectRunsTests: XCTestCase {
     private func leaf(_ id: Int, _ text: String, x: CGFloat, y: CGFloat,
-                      w: CGFloat, h: CGFloat = 16) -> SelectRuns.Leaf {
+                      w: CGFloat, h: CGFloat = 16) -> SelectRuns.Leaf
+    {
         SelectRuns.Leaf(id: id, text: text, frame: CGRect(x: x, y: y, width: w, height: h))
     }
 
@@ -59,8 +60,8 @@ final class SelectRunsTests: XCTestCase {
         XCTAssertEqual(runs[0].fragments.map(\.leaf), [0, 2, 4])
         XCTAssertEqual(runs[1].text,
                        "The sensor is the screen itself.\n"
-                       + "Trees build lazily and un-build after idle.\n"
-                       + "Pixels have none of those properties.")
+                           + "Trees build lazily and un-build after idle.\n"
+                           + "Pixels have none of those properties.")
         XCTAssertEqual(runs[1].fragments.map(\.leaf), [1, 3, 5])
     }
 

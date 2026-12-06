@@ -17,7 +17,9 @@ public struct SealedValueFile: Sendable {
         self.fileSystem = fileSystem
     }
 
-    private var context: SealContext { SealContext(Self.purpose, name) }
+    private var context: SealContext {
+        SealContext(Self.purpose, name)
+    }
 
     public enum Contents: Equatable {
         case absent
@@ -26,7 +28,11 @@ public struct SealedValueFile: Sendable {
         case unreadable(String)
 
         public var bytes: [UInt8]? {
-            if case .value(let bytes, _) = self { bytes } else { nil }
+            if case let .value(bytes, _) = self {
+                bytes
+            } else {
+                nil
+            }
         }
 
         public var blocksWriting: Bool {
@@ -49,14 +55,16 @@ public struct SealedValueFile: Sendable {
         guard Sealing.isSealed(bytes) else { return .value(bytes, sealed: false) }
         guard let keyring = ring.existing() else { return .unavailable }
         func open() -> Result<[UInt8], SealError> {
-            do { return .success(try Sealing.open(bytes, context: context, keyring: keyring)) } catch { return .failure(error) }
+            do { return try .success(Sealing.open(bytes, context: context, keyring: keyring)) } catch { return .failure(error) }
         }
         var opened = open()
-        if case .failure(.unknownKey) = opened, (try? keyring.reload()) != nil { opened = open() }
+        if case .failure(.unknownKey) = opened, (try? keyring.reload()) != nil {
+            opened = open()
+        }
         switch opened {
-        case .success(let plain):
+        case let .success(plain):
             return .value(plain, sealed: true)
-        case .failure(let error):
+        case let .failure(error):
             SealedFailures.note(file: name, why: "\(error)")
             return .unreadable("\(error)")
         }
@@ -74,7 +82,7 @@ public struct SealedValueFile: Sendable {
         let sealed = SealedFile(keyring: keyring, fileSystem: fileSystem)
         do {
             try DurableFile.acceptingUnknownDurability(of: name) {
-                do { try sealed.write(bytes, to: url.path, context: context) } catch SealedStoreError.store(let error) { throw error }
+                do { try sealed.write(bytes, to: url.path, context: context) } catch let SealedStoreError.store(error) { throw error }
             }
             return .written
         } catch {
@@ -97,7 +105,9 @@ public struct SealedValueFile: Sendable {
         } catch {
             return .failed("\(error)")
         }
-        if Sealing.isSealed(plain) { return .nothing }
+        if Sealing.isSealed(plain) {
+            return .nothing
+        }
         guard let keyring = ring.keyring() else { return .paused }
         let staged = url.path + ".sealing"
         let stagedURL = URL(fileURLWithPath: staged)

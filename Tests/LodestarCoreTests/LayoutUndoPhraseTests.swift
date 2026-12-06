@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LayoutUndoPhraseTests: XCTestCase {
     private let display = CGRect(x: 0, y: 0, width: 1600, height: 900)
@@ -13,11 +13,14 @@ final class LayoutUndoPhraseTests: XCTestCase {
             ordered: { [Displays.DisplayInfo(id: 1, bounds: self.display)] },
             visibleFrame: { _ in self.display },
             displayContaining: { _ in Displays.DisplayInfo(id: 1, bounds: self.display) },
-            uuid: { _ in "uuid" })
+            uuid: { _ in "uuid" },
+        )
         layout = LayoutController(model: model, parking: ParkingLot(mover: mover, bounds: { [self.display] }),
                                   mover: mover, displays: oracle)
         layout.reconcileDisplays()
-        for id in 10...60 { model.addWindow(CGWindowID(id)) }
+        for id in 10 ... 60 {
+            model.addWindow(CGWindowID(id))
+        }
     }
 
     private var phrase = 0
@@ -55,7 +58,9 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAJoiningLetterRefusedAtTheCapFoldsNothingIntoTheNextGesture() {
         layout.replace(with: 10, on: 1)
-        for id in 11..<(10 + CGWindowID(LayoutController.maxWindows)) { layout.add(id, on: 1) }
+        for id in 11 ..< (10 + CGWindowID(LayoutController.maxWindows)) {
+            layout.add(id, on: 1)
+        }
         XCTAssertEqual(layout.members(on: 1).count, LayoutController.maxWindows)
         let full = layout.members(on: 1)
 
@@ -162,7 +167,9 @@ final class LayoutUndoPhraseTests: XCTestCase {
 
     func testAtTheCapOfTwentyStepsAJoiningLetterStillFoldsNothingIntoAnotherGesturesStep() {
         layout.replace(with: 10, on: 1)
-        for _ in 0..<25 { layout.flipOrientation(on: 1) }
+        for _ in 0 ..< 25 {
+            layout.flipOrientation(on: 1)
+        }
         letter { layout.add(20, on: 1) }
         layout.flipOrientation(on: 1)
         let flipped = layout.orientation(on: 1)
@@ -196,28 +203,41 @@ final class LayoutUndoPhraseTests: XCTestCase {
 private final class PhraseFakeWindows: WindowQuerying {
     var windows: [CGWindowID: WindowModel.Window] = [:]
     var focusedWindow: WindowModel.Window?
-    func window(_ id: CGWindowID) -> WindowModel.Window? { windows[id] }
-    func refreshFrames(_ ids: [CGWindowID], completion: @escaping () -> Void) { completion() }
+    func window(_ id: CGWindowID) -> WindowModel.Window? {
+        windows[id]
+    }
+
+    func refreshFrames(_: [CGWindowID], completion: @escaping () -> Void) {
+        completion()
+    }
+
     func addWindow(_ id: CGWindowID,
-                   frame: CGRect = CGRect(x: 50, y: 50, width: 800, height: 600)) {
+                   frame: CGRect = CGRect(x: 50, y: 50, width: 800, height: 600))
+    {
         windows[id] = WindowModel.Window(
             id: id, element: AXUIElementCreateApplication(1), pid: 1,
             appName: "App\(id)", bundleID: "app.\(id)", title: "W\(id)",
             frame: frame, isMinimized: false, isAlive: true,
-            lastFocused: nil, deadAt: nil)
+            lastFocused: nil, deadAt: nil,
+        )
     }
 }
 
 private final class PhraseFakeMover: WindowMoving, @unchecked Sendable {
     let model: PhraseFakeWindows
-    init(model: PhraseFakeWindows) { self.model = model }
+    init(model: PhraseFakeWindows) {
+        self.model = model
+    }
+
     func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool {
         model.windows[window.id]?.frame = frame
         return true
     }
+
     func setPosition(_ window: WindowModel.Window, _ point: CGPoint) -> Bool {
         model.windows[window.id]?.frame.origin = point
         return true
     }
-    func raise(_ window: WindowModel.Window) {}
+
+    func raise(_: WindowModel.Window) {}
 }

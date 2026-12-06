@@ -1,21 +1,43 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MockPage: NSView {
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 
     let night: Bool
     private(set) var targets: [CGRect] = []
 
-    private var ground: NSColor { night ? NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1) : .white }
-    private var panel: NSColor { night ? NSColor(srgbRed: 0.09, green: 0.11, blue: 0.14, alpha: 1) : NSColor(srgbRed: 0.97, green: 0.98, blue: 0.98, alpha: 1) }
-    private var rule: NSColor { night ? NSColor(srgbRed: 0.19, green: 0.21, blue: 0.24, alpha: 1) : NSColor(srgbRed: 0.82, green: 0.84, blue: 0.87, alpha: 1) }
-    private var text: NSColor { night ? NSColor(srgbRed: 0.90, green: 0.93, blue: 0.95, alpha: 1) : NSColor(srgbRed: 0.12, green: 0.14, blue: 0.16, alpha: 1) }
-    private var quiet: NSColor { night ? NSColor(srgbRed: 0.55, green: 0.58, blue: 0.62, alpha: 1) : NSColor(srgbRed: 0.40, green: 0.44, blue: 0.48, alpha: 1) }
-    private var link: NSColor { night ? NSColor(srgbRed: 0.27, green: 0.58, blue: 0.97, alpha: 1) : NSColor(srgbRed: 0.04, green: 0.41, blue: 0.85, alpha: 1) }
-    private var fill: NSColor { night ? NSColor(srgbRed: 0.14, green: 0.45, blue: 0.27, alpha: 1) : NSColor(srgbRed: 0.10, green: 0.50, blue: 0.22, alpha: 1) }
+    private var ground: NSColor {
+        night ? NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1) : .white
+    }
+
+    private var panel: NSColor {
+        night ? NSColor(srgbRed: 0.09, green: 0.11, blue: 0.14, alpha: 1) : NSColor(srgbRed: 0.97, green: 0.98, blue: 0.98, alpha: 1)
+    }
+
+    private var rule: NSColor {
+        night ? NSColor(srgbRed: 0.19, green: 0.21, blue: 0.24, alpha: 1) : NSColor(srgbRed: 0.82, green: 0.84, blue: 0.87, alpha: 1)
+    }
+
+    private var text: NSColor {
+        night ? NSColor(srgbRed: 0.90, green: 0.93, blue: 0.95, alpha: 1) : NSColor(srgbRed: 0.12, green: 0.14, blue: 0.16, alpha: 1)
+    }
+
+    private var quiet: NSColor {
+        night ? NSColor(srgbRed: 0.55, green: 0.58, blue: 0.62, alpha: 1) : NSColor(srgbRed: 0.40, green: 0.44, blue: 0.48, alpha: 1)
+    }
+
+    private var link: NSColor {
+        night ? NSColor(srgbRed: 0.27, green: 0.58, blue: 0.97, alpha: 1) : NSColor(srgbRed: 0.04, green: 0.41, blue: 0.85, alpha: 1)
+    }
+
+    private var fill: NSColor {
+        night ? NSColor(srgbRed: 0.14, green: 0.45, blue: 0.27, alpha: 1) : NSColor(srgbRed: 0.10, green: 0.50, blue: 0.22, alpha: 1)
+    }
 
     init(size: NSSize, night: Bool) {
         self.night = night
@@ -23,9 +45,13 @@ final class MockPage: NSView {
         layoutTargets()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    private func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: size, weight: weight) }
+    private func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
+        .systemFont(ofSize: size, weight: weight)
+    }
 
     private var drawing = false
 
@@ -34,7 +60,7 @@ final class MockPage: NSView {
         paint(drawing: false)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         paint(drawing: true)
     }
 
@@ -83,7 +109,9 @@ final class MockPage: NSView {
             button(NSRect(x: fx, y: 142, width: w, height: 30), name + "  ▾", filled: false)
             fx += w + 8
         }
-        if drawing { rule.setFill(); NSRect(x: 256, y: 182, width: 744, height: 1).fill() }
+        if drawing {
+            rule.setFill(); NSRect(x: 256, y: 182, width: 744, height: 1).fill()
+        }
 
         let rows: [(String, String, String?)] = [
             ("Fix the retry loop when the queue drains", "#412 opened 2 days ago by mara", "bug"),
@@ -116,7 +144,9 @@ final class MockPage: NSView {
             let beforeWidth = measure(before, 13)
             _ = item(before, at: NSPoint(x: 256, y: y + 32), size: 13, color: quiet)
             _ = item(name, at: NSPoint(x: 256 + beforeWidth, y: y + 32), size: 13, color: link, target: true)
-            if drawing { rule.setFill(); NSRect(x: 256, y: y + 52, width: 744, height: 1).fill() }
+            if drawing {
+                rule.setFill(); NSRect(x: 256, y: y + 52, width: 744, height: 1).fill()
+            }
         }
 
         for (index, name) in ["Assignees", "Labels", "Projects", "Milestone"].enumerated() {
@@ -134,22 +164,29 @@ final class MockPage: NSView {
         ceil((string as NSString).size(withAttributes: [.font: font(size, weight)]).width)
     }
 
-    private func record(_ rect: CGRect) { if !drawing { targets.append(rect) } }
+    private func record(_ rect: CGRect) {
+        if !drawing {
+            targets.append(rect)
+        }
+    }
 
     @discardableResult
     private func item(_ string: String, at point: NSPoint, size: CGFloat, color: NSColor,
-                      weight: NSFont.Weight = .regular, target: Bool = false) -> NSRect {
+                      weight: NSFont.Weight = .regular, target: Bool = false) -> NSRect
+    {
         let width = measure(string, size, weight)
         let height = ceil(size * 1.3)
         if drawing {
             (string as NSString).draw(at: point, withAttributes: [.font: font(size, weight), .foregroundColor: color])
         }
         let frame = NSRect(x: point.x, y: point.y, width: width, height: height)
-        if target { record(frame) }
+        if target {
+            record(frame)
+        }
         return frame
     }
 
-    private func box(_ rect: NSRect, _ label: String, radius: CGFloat, text color: NSColor, border: Bool) {
+    private func box(_ rect: NSRect, _ label: String, radius: CGFloat, text color: NSColor, border _: Bool) {
         if drawing {
             let path = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
             ground.setFill(); path.fill()
@@ -163,7 +200,9 @@ final class MockPage: NSView {
         if drawing {
             let path = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
             (filled ? fill : panel).setFill(); path.fill()
-            if !filled { rule.setStroke(); path.stroke() }
+            if !filled {
+                rule.setStroke(); path.stroke()
+            }
             let size = (label as NSString).size(withAttributes: [.font: font(13, .semibold)])
             label.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
                        withAttributes: [.font: font(13, .semibold), .foregroundColor: filled ? NSColor.white : text])
@@ -177,7 +216,9 @@ final class MockPage: NSView {
         if drawing {
             label.draw(at: NSPoint(x: rect.minX + 12, y: rect.minY + 6),
                        withAttributes: [.font: font(14, selected ? .semibold : .regular), .foregroundColor: selected ? text : quiet])
-            if selected { link.setFill(); NSRect(x: rect.minX, y: rect.maxY + 6, width: rect.width, height: 2).fill() }
+            if selected {
+                link.setFill(); NSRect(x: rect.minX, y: rect.maxY + 6, width: rect.width, height: 2).fill()
+            }
         }
         record(rect)
         return rect
@@ -187,14 +228,18 @@ final class MockPage: NSView {
 enum GalleryHints {
     static let size = NSSize(width: 1280, height: 760)
 
-    static func labels(_ count: Int) -> [String] { HintLabels.labels(count: count, alphabet: HintLabels.homeRow) }
+    static func labels(_ count: Int) -> [String] {
+        HintLabels.labels(count: count, alphabet: HintLabels.homeRow)
+    }
 
     static func screen(night: Bool, typed: String) -> (NSView, [AnyObject]) {
         let page = MockPage(size: size, night: night)
         let rects = page.targets
         let ordered = rects.enumerated().sorted {
             let a = $0.element, b = $1.element
-            if abs(a.minY - b.minY) > 10 { return a.minY < b.minY }
+            if abs(a.minY - b.minY) > 10 {
+                return a.minY < b.minY
+            }
             return a.minX < b.minX
         }.map(\.element)
         let names = labels(ordered.count)
@@ -202,9 +247,12 @@ enum GalleryHints {
         let overlay = NSView(frame: page.bounds)
         let made = SelectOverlay.compose(
             chips: chips, anchor: [], typed: typed, bounds: page.bounds, look: overlay,
-            local: { NSRect(x: $0.minX, y: size.height - $0.maxY, width: $0.width, height: $0.height) })
+            local: { NSRect(x: $0.minX, y: size.height - $0.maxY, width: $0.width, height: $0.height) },
+        )
         let marks = made.marks
-        for view in made.underlays + marks { overlay.addSubview(view) }
+        for view in made.underlays + marks {
+            overlay.addSubview(view)
+        }
         let host = NSView(frame: page.bounds)
         host.addSubview(page)
         host.addSubview(overlay)

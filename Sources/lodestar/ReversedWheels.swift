@@ -5,7 +5,8 @@ final class ReversedWheels {
     let tap: MouseScrollTap
     private lazy var listener = WheelListener(
         report: { [weak self] id, stamp in self?.tap.hear(device: id, stamp: stamp) },
-        described: { [weak self] id, name in self?.described(device: id, name: name) })
+        described: { [weak self] id, name in self?.described(device: id, name: name) },
+    )
 
     var changed: () -> Void = {}
     var canListen: () -> Bool = TestRun.active ? { false } : { Permissions.canListenToKeyboards }
@@ -64,7 +65,9 @@ final class ReversedWheels {
         let changed = reversed != ticked
         ticked = reversed
         hasAppSource = reversed.keys.contains { WheelSource.bundleID(of: $0) != nil }
-        if changed { rescan() }
+        if changed {
+            rescan()
+        }
         publish()
         refreshPermission()
     }
@@ -79,17 +82,23 @@ final class ReversedWheels {
         tap.rearm()
         refreshPermission()
         apply()
-        if wasLit { changed() }
+        if wasLit {
+            changed()
+        }
     }
 
-    var lit: Set<String> { heardLock.withLock { burst.lit } }
+    var lit: Set<String> {
+        heardLock.withLock { burst.lit }
+    }
 
     func reconcile() {
         refreshPermission()
     }
 
     func sources() -> [SettingsModel.Wheel] {
-        if listenGranted != true { refreshPermission() }
+        if listenGranted != true {
+            refreshPermission()
+        }
         let here = Set(attached())
         let live = Set(running.values)
         let (devices, apps) = heardLock.withLock {
@@ -137,7 +146,9 @@ final class ReversedWheels {
             queue.async { request() }
         }
         apply()
-        if before != granted { changed() }
+        if before != granted {
+            changed()
+        }
     }
 
     func drainForTesting() {
@@ -156,7 +167,9 @@ final class ReversedWheels {
         queue.async { [weak self] in
             var found: [pid_t: String] = [:]
             for app in NSWorkspace.shared.runningApplications {
-                if let bundle = app.bundleIdentifier, apps.contains(bundle) { found[app.processIdentifier] = bundle }
+                if let bundle = app.bundleIdentifier, apps.contains(bundle) {
+                    found[app.processIdentifier] = bundle
+                }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -208,7 +221,9 @@ final class ReversedWheels {
             DispatchQueue.main.async { [weak self] in self?.heard(app: found.0, bundleID: found.1, name: found.2) }
         }
         let lit = heardLock.withLock { showing && began.map { burst.began($0) }.contains(true) }
-        if isNew || lit { DispatchQueue.main.async { [weak self] in self?.changed() } }
+        if isNew || lit {
+            DispatchQueue.main.async { [weak self] in self?.changed() }
+        }
         scheduleSettle()
     }
 
@@ -229,7 +244,9 @@ final class ReversedWheels {
         let (ended, pids, again) = heardLock.withLock { () -> ([String], Set<Int64>, Bool) in
             var last = seen.devices
             for (pid, at) in seen.pids {
-                if let id = pidSources[pid] { last[id] = max(last[id] ?? 0, at) }
+                if let id = pidSources[pid] {
+                    last[id] = max(last[id] ?? 0, at)
+                }
             }
             let ended = burst.settle(lastScroll: last, now: now)
             settling = false
@@ -240,7 +257,9 @@ final class ReversedWheels {
             tap.rearm(pids: pids, devices: Set(ended))
             DispatchQueue.main.async { [weak self] in self?.changed() }
         }
-        if again { scheduleSettle() }
+        if again {
+            scheduleSettle()
+        }
     }
 
     func pidSourceForTesting(_ pid: Int64, _ id: String) {
@@ -251,6 +270,8 @@ final class ReversedWheels {
         let isNew = heardLock.withLock { heardApps.updateValue(name, forKey: WheelSource.app(bundleID: bundleID)) == nil }
         running[pid] = bundleID
         publish()
-        if isNew { changed() }
+        if isNew {
+            changed()
+        }
     }
 }

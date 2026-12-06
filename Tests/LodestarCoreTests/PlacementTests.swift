@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PlacementTests: XCTestCase {
     func testBesideAlwaysArranges() {
@@ -41,5 +41,4 @@ final class PlacementTests: XCTestCase {
         XCTAssertNil(Placement.reorder([10, 20, 30], move: 10, toDigit: 5), "out of range")
         XCTAssertNil(Placement.reorder([10, 20, 30], move: 30, toDigit: 9), "already last")
     }
-
 }

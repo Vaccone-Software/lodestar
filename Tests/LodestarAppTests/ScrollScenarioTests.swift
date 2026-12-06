@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ScrollScenarioTests: XCTestCase {
     private func enterScroll(_ stage: Stage, file: StaticString = #filePath, line: UInt = #line) {
@@ -116,25 +116,25 @@ final class ScrollScenarioTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(record?.seconds ?? -1, 0)
     }
 
-    func testEntryWearsTheStandingPill() {
+    func testEntryWearsTheStandingPill() throws {
         let stage = Stage()
         enterScroll(stage)
         let state = stage.engine.pill.state
         XCTAssertEqual(state?.mode, .scroll)
         XCTAssertEqual(state?.listening, false)
         XCTAssertNil(state?.text)
-        XCTAssertEqual(ModePill.layout(for: state!).first, .symbol(.scroll))
-        XCTAssertFalse(ModePill.layout(for: state!).contains(.caret), "scroll is not listening")
+        XCTAssertEqual(try ModePill.layout(for: XCTUnwrap(state)).first, .symbol(.scroll))
+        XCTAssertFalse(try ModePill.layout(for: XCTUnwrap(state)).contains(.caret), "scroll is not listening")
     }
 
-    func testALandedAimFoldsThePillToTheWord() {
+    func testALandedAimFoldsThePillToTheWord() throws {
         let stage = Stage()
         enterScroll(stage)
         stage.scroller.aimed(at: CGPoint(x: 300, y: 400), label: "Threads")
         let state = stage.engine.pill.state
         XCTAssertEqual(state?.text, "Threads")
-        XCTAssertEqual(ModePill.layout(for: state!),
-                       [.symbol(.scroll), .text("Threads"), state?.icon == nil ? .appWord(state!.app) : .appIcon])
+        XCTAssertEqual(try ModePill.layout(for: XCTUnwrap(state)),
+                       try [.symbol(.scroll), .text("Threads"), state?.icon == nil ? .appWord(XCTUnwrap(state?.app)) : .appIcon])
     }
 
     func testLeavingHidesThePill() {

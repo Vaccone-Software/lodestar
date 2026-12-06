@@ -5,23 +5,27 @@ import PDFKit
 import Quartz
 import UniformTypeIdentifiers
 
-// The door activates Lodestar: macOS delivers a pinch only to the active application.
+/// The door activates Lodestar: macOS delivers a pinch only to the active application.
 final class ImageDoor {
     enum Content: Equatable {
         case image, pdf, preview
 
         static func of(_ type: UTType?) -> Content {
             guard let type else { return .preview }
-            if type.conforms(to: .pdf) { return .pdf }
-            if type.conforms(to: .image) { return .image }
+            if type.conforms(to: .pdf) {
+                return .pdf
+            }
+            if type.conforms(to: .image) {
+                return .image
+            }
             return .preview
         }
 
         var logName: String {
             switch self {
-            case .image: return "image"
-            case .pdf: return "pdf"
-            case .preview: return "preview"
+            case .image: "image"
+            case .pdf: "pdf"
+            case .preview: "preview"
             }
         }
     }
@@ -49,14 +53,19 @@ final class ImageDoor {
     static let zoomStep: CGFloat = 1.25
     static let pageMargin = Grid.group
     static let pageFill: CGFloat = 0.94
-    static let pdfScales: ClosedRange<CGFloat> = 0.1...maxMagnification
+    static let pdfScales: ClosedRange<CGFloat> = 0.1 ... maxMagnification
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
     private(set) var shownImageSize: NSSize?
     private(set) var shownMagnification: CGFloat?
     private(set) var shownCaption: String?
     private(set) var shownContent: Content?
-    var magnification: CGFloat { scroll.magnification }
+    var magnification: CGFloat {
+        scroll.magnification
+    }
 
     init() {
         panel = KeyablePanel(contentRect: BarTheme.unplaced,
@@ -106,7 +115,9 @@ final class ImageDoor {
 
     static func footer(_ content: Content, saves: Bool) -> [Keycaps.Gesture] {
         let back = Keycaps.Gesture(["esc"], "back")
-        if content == .preview { return [back] }
+        if content == .preview {
+            return [back]
+        }
         let moving: [Keycaps.Gesture] = [
             .init(["H", "J", "K", "L"], "move"), .init(["⇧"], "faster"), .init(["+", "−"], "zoom"),
         ]
@@ -117,7 +128,7 @@ final class ImageDoor {
         guard var width = properties[kCGImagePropertyPixelWidth] as? Int,
               var height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else { return nil }
-        if let turn = properties[kCGImagePropertyOrientation] as? Int, (5...8).contains(turn) {
+        if let turn = properties[kCGImagePropertyOrientation] as? Int, (5 ... 8).contains(turn) {
             swap(&width, &height)
         }
         return CGSize(width: width, height: height)
@@ -169,7 +180,7 @@ final class ImageDoor {
 
     static func pageScale(page: CGSize, room: CGSize) -> CGFloat {
         guard page.width > 0, page.height > 0, room.width > 0, room.height > 0 else { return 1 }
-        return min(room.height * Self.pageFill / page.height, room.width / page.width)
+        return min(room.height * pageFill / page.height, room.width / page.width)
     }
 
     func show(preview url: URL, caption text: String) {
@@ -230,7 +241,8 @@ final class ImageDoor {
     }
 
     private func present(_ content: Content, saves: Bool, caption text: String,
-                         body: (CGSize) -> Void) {
+                         body: (CGSize) -> Void)
+    {
         let screen = ActivePolicy.presentationFrame
         let frame = screen.insetBy(dx: Self.margin, dy: Self.margin)
         let room = CGSize(width: frame.width - Self.pad * 2,
@@ -271,7 +283,11 @@ final class ImageDoor {
         panel.makeKeyAndOrderFront(nil)
         CATransaction.commit()
         NSAnimationContext.endGrouping()
-        if content == .image { watchGestures() } else { stopWatching() }
+        if content == .image {
+            watchGestures()
+        } else {
+            stopWatching()
+        }
     }
 
     private func clearRoom() {
@@ -305,15 +321,17 @@ extension ImageDoor {
         let gestures: NSEvent.EventTypeMask = [.magnify, .smartMagnify]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: gestures.union(.scrollWheel),
                                                           handler: { [weak self] event in
-            self?.gesture(event)
-        }) {
+                                                              self?.gesture(event)
+                                                          })
+        {
             monitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: gestures,
                                                         handler: { [weak self] event in
-            guard let self, self.gesture(event) else { return event }
-            return nil
-        }) {
+                                                            guard let self, self.gesture(event) else { return event }
+                                                            return nil
+                                                        })
+        {
             monitors.append(local)
         }
     }
@@ -367,7 +385,8 @@ extension ImageDoor {
     }
 
     static func zoomed(_ current: CGFloat, by factor: CGFloat,
-                       floor: CGFloat, ceiling: CGFloat) -> CGFloat {
+                       floor: CGFloat, ceiling: CGFloat) -> CGFloat
+    {
         min(ceiling, max(floor, current * (1 + factor)))
     }
 
@@ -394,7 +413,9 @@ extension ImageDoor {
     func zoom(in zoomIn: Bool) {
         switch shownContent {
         case .pdf:
-            if let view = pdfView { Self.zoom(view, in: zoomIn) }
+            if let view = pdfView {
+                Self.zoom(view, in: zoomIn)
+            }
             return
         case .preview: return
         case .image, nil: break
@@ -413,7 +434,7 @@ extension ImageDoor {
         let perPoint = clipView.frame.width > 0 ? clipView.bounds.width / clipView.frame.width : 1
         let stride = moveStep * (fast ? fastMultiplier : 1) * perPoint
         guard let origin = slid(clipView.bounds.origin, key, stride: stride,
-                                     flipped: document.isFlipped) else { return }
+                                flipped: document.isFlipped) else { return }
         let bounds = clipView.constrainBoundsRect(NSRect(origin: origin, size: clipView.bounds.size))
         clipView.scroll(to: bounds.origin)
         scroller.reflectScrolledClipView(clipView)
@@ -439,14 +460,20 @@ extension ImageDoor {
     }
 
     static func firstScroller(in view: NSView) -> NSScrollView? {
-        if let scroller = view as? NSScrollView { return scroller }
+        if let scroller = view as? NSScrollView {
+            return scroller
+        }
         for child in view.subviews {
-            if let found = firstScroller(in: child) { return found }
+            if let found = firstScroller(in: child) {
+                return found
+            }
         }
         return nil
     }
 
-    var visibleOrigin: NSPoint { clip.bounds.origin }
+    var visibleOrigin: NSPoint {
+        clip.bounds.origin
+    }
 
     private func documentPoint(at screenPoint: NSPoint) -> NSPoint {
         let inWindow = panel.convertPoint(fromScreen: screenPoint)

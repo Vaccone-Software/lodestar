@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsArmedRowTests: XCTestCase {
     private struct Written: Equatable {
@@ -15,8 +15,12 @@ final class SettingsArmedRowTests: XCTestCase {
         let settings = SettingsController()
         settings.apply = { path, value in written(Written(path: path, value: value)); return nil }
         settings.applyEntries = { removals, sets in
-            for path in removals { written(Written(path: path.joined(separator: "."), value: nil)) }
-            for (path, value) in sets { written(Written(path: path.joined(separator: "."), value: value)) }
+            for path in removals {
+                written(Written(path: path.joined(separator: "."), value: nil))
+            }
+            for (path, value) in sets {
+                written(Written(path: path.joined(separator: "."), value: value))
+            }
             return nil
         }
         return settings
@@ -34,7 +38,9 @@ final class SettingsArmedRowTests: XCTestCase {
 
     private func click(_ view: NSView) throws {
         var top = view
-        while let up = top.superview { top = up }
+        while let up = top.superview {
+            top = up
+        }
         top.frame = NSRect(x: 0, y: 0, width: 1000, height: 680)
         top.layoutSubtreeIfNeeded()
         let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
@@ -60,7 +66,7 @@ final class SettingsArmedRowTests: XCTestCase {
         }, "\(name) is on the overview")
         let gesture = try XCTUnwrap(tile.gestureRecognizers.first as? NSClickGestureRecognizer)
         let target = try XCTUnwrap(gesture.target as? NSObject)
-        _ = target.perform(try XCTUnwrap(gesture.action), with: gesture)
+        _ = try target.perform(XCTUnwrap(gesture.action), with: gesture)
     }
 
     func testTheLandedRowIsWorkedByReturn() throws {
@@ -164,7 +170,8 @@ final class SettingsArmedRowTests: XCTestCase {
     private let tool = SettingsModel.Wheel(id: "app:com.example.mousetool", name: "Mouse Tool", present: true)
 
     private func input(heard: @escaping () -> [SettingsModel.Wheel],
-                       _ written: @escaping (Written) -> Void) -> SettingsController {
+                       _ written: @escaping (Written) -> Void) -> SettingsController
+    {
         let settings = window(written)
         settings.heardWheels = heard
         settings.machineState = {

@@ -11,35 +11,37 @@ public struct ProfileResolution: Equatable {
 
         public var label: String {
             switch self {
-            case .chosen: return "chosen"
-            case .pinned: return "pinned"
-            case .route: return "route"
-            case .defaultProfile: return "default"
-            case .recent: return "last used"
-            case .none: return "inferred"
+            case .chosen: "chosen"
+            case .pinned: "pinned"
+            case .route: "route"
+            case .defaultProfile: "default"
+            case .recent: "last used"
+            case .none: "inferred"
             }
         }
 
         public var isInferred: Bool {
             switch self {
-            case .chosen, .pinned, .route: return false
-            case .defaultProfile, .recent, .none: return true
+            case .chosen, .pinned, .route: false
+            case .defaultProfile, .recent, .none: true
             }
         }
 
         public var phrase: String {
             switch self {
-            case .chosen: return "chosen for this open"
-            case .pinned: return "pinned"
-            case .route(let pattern): return "matched \(pattern)"
-            case .defaultProfile: return "your default"
-            case .recent: return "last used"
-            case .none: return "default"
+            case .chosen: "chosen for this open"
+            case .pinned: "pinned"
+            case let .route(pattern): "matched \(pattern)"
+            case .defaultProfile: "your default"
+            case .recent: "last used"
+            case .none: "default"
             }
         }
 
         public var routePattern: String? {
-            if case .route(let pattern) = self { return pattern }
+            if case let .route(pattern) = self {
+                return pattern
+            }
             return nil
         }
     }
@@ -59,8 +61,8 @@ public enum WebDestination: Equatable {
 
     public var label: String {
         switch self {
-        case .profile(let resolution): return resolution.profile.display
-        case .app(_, let name): return name
+        case let .profile(resolution): resolution.profile.display
+        case let .app(_, name): name
         }
     }
 }
@@ -78,7 +80,8 @@ public struct WebContext {
 
     public init(links: [Config.WebLink] = [], routes: [String: String] = [:],
                 profiles: [String: BrowserProfile] = [:], defaultBrowser: DefaultBrowser = .unset,
-                mostRecent: BrowserProfile? = nil, handlesClicks: Bool = false) {
+                mostRecent: BrowserProfile? = nil, handlesClicks: Bool = false)
+    {
         self.links = links
         self.routes = routes
         self.profiles = profiles
@@ -93,7 +96,9 @@ public struct WebContext {
                   mostRecent: mostRecent, handlesClicks: config.webHandleClicks)
     }
 
-    public var profileKeys: [String] { profiles.keys.sorted() }
+    public var profileKeys: [String] {
+        profiles.keys.sorted()
+    }
 
     public func destination(pinned: String?, routedOn text: String) -> WebDestination {
         let resolved = resolve(pinned: pinned, routedOn: text)
@@ -104,7 +109,7 @@ public struct WebContext {
             break
         }
         switch defaultBrowser {
-        case .app(let bundleID):
+        case let .app(bundleID):
             return .app(bundleID: bundleID, name: appName(bundleID))
         case .browser(let browser, nil) where unreadable.contains(browser):
             return .app(bundleID: browser.bundleID, name: browser.label)
@@ -114,7 +119,9 @@ public struct WebContext {
     }
 
     public func appName(_ bundleID: String) -> String {
-        if let browser = Browser(bundleID: bundleID) { return browser.label }
+        if let browser = Browser(bundleID: bundleID) {
+            return browser.label
+        }
         return installed.first { $0.bundleID == bundleID }?.name ?? bundleID
     }
 
@@ -123,7 +130,8 @@ public struct WebContext {
             return ProfileResolution(profile: profile, source: .pinned)
         }
         if let pattern = WebRouting.routePattern(text, routes: routes),
-           let key = routes[pattern], let profile = profiles[key] {
+           let key = routes[pattern], let profile = profiles[key]
+        {
             return ProfileResolution(profile: profile, source: .route(pattern))
         }
         if let key = defaultBrowser.profileKey, let profile = profiles[key] {

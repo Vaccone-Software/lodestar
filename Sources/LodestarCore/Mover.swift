@@ -35,7 +35,8 @@ public struct DisplayOracle: Sendable {
     public init(ordered: @escaping @Sendable () -> [Displays.DisplayInfo],
                 visibleFrame: @escaping @Sendable (CGRect) -> CGRect,
                 displayContaining: @escaping @Sendable (CGRect) -> Displays.DisplayInfo?,
-                uuid: @escaping @Sendable (CGDirectDisplayID) -> String?) {
+                uuid: @escaping @Sendable (CGDirectDisplayID) -> String?)
+    {
         self.ordered = ordered
         self.visibleFrame = visibleFrame
         self.displayContaining = displayContaining
@@ -46,7 +47,7 @@ public struct DisplayOracle: Sendable {
         ordered: Displays.ordered,
         visibleFrame: Displays.visibleFrame(containing:),
         displayContaining: Displays.display(containing:),
-        uuid: Displays.uuid(for:)
+        uuid: Displays.uuid(for:),
     )
 }
 

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class RoadsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)

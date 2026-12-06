@@ -24,7 +24,9 @@ public enum DayFile {
 
     public static func encode(_ header: Header) -> Data {
         var data = Data(header.magic.prefix(4))
-        while data.count < 4 { data.append(0) }
+        while data.count < 4 {
+            data.append(0)
+        }
         data.append(le(header.version))
         data.append(le(header.recordSize))
         data.append(le(header.tzOffset))
@@ -46,7 +48,7 @@ public enum DayFile {
     public static func readHeader(_ data: Data) -> Header? {
         guard data.count >= legacyHeaderSize else { return nil }
         let bytes = [UInt8](data.prefix(fixedHeaderSize))
-        let magic = Array(bytes[0..<4])
+        let magic = Array(bytes[0 ..< 4])
         let version = readLE(bytes, 4, UInt16.self)
         let recordSize = readLE(bytes, 6, UInt16.self)
         let tz = readLE(bytes, 8, Int32.self)
@@ -63,7 +65,7 @@ public enum DayFile {
         let appVersion = string(bytes, 32, 12)
         let rosterLength = Int(readLE(bytes, 44, UInt32.self))
         guard fixedHeaderSize + rosterLength <= bodyOffset else { return nil }
-        let rosterBytes = data.subdata(in: fixedHeaderSize..<(fixedHeaderSize + rosterLength))
+        let rosterBytes = data.subdata(in: fixedHeaderSize ..< (fixedHeaderSize + rosterLength))
         let roster = String(decoding: rosterBytes, as: UTF8.self)
             .split(separator: ",").map(String.init)
         return Header(magic: magic, version: version, recordSize: recordSize, tzOffset: tz,
@@ -83,7 +85,8 @@ public enum DayFile {
     }
 
     public static func url(prefix: String, day: String, segment: Int = 0,
-                           in directory: URL, compressed: Bool = false) -> URL {
+                           in directory: URL, compressed: Bool = false) -> URL
+    {
         let name = segment == 0 ? "\(prefix)-\(day).bin" : "\(prefix)-\(day).\(segment).bin"
         return directory.appendingPathComponent(name + (compressed ? ".z" : ""))
     }
@@ -96,7 +99,8 @@ public enum DayFile {
     }
 
     public static func segments(prefix: String, in directory: URL,
-                                fileSystem: any FileSystem = PosixFileSystem()) -> [Segment] {
+                                fileSystem: any FileSystem = PosixFileSystem()) -> [Segment]
+    {
         let names = (try? fileSystem.list(directory: directory.path)) ?? []
         var out: [Segment] = []
         for name in names {
@@ -108,7 +112,9 @@ public enum DayFile {
                 rest = String(rest.dropLast(6))
             } else if rest.hasSuffix(".bin") {
                 rest = String(rest.dropLast(4))
-            } else { continue }
+            } else {
+                continue
+            }
             let parts = rest.split(separator: ".", maxSplits: 1).map(String.init)
             guard let day = parts.first, day.count == 10 else { continue }
             let index = parts.count == 2 ? (Int(parts[1]) ?? -1) : 0
@@ -120,10 +126,13 @@ public enum DayFile {
     }
 
     public static func days(prefix: String, in directory: URL, compressed: Bool? = nil,
-                            fileSystem: any FileSystem = PosixFileSystem()) -> [String] {
+                            fileSystem: any FileSystem = PosixFileSystem()) -> [String]
+    {
         var days: Set<String> = []
         for segment in segments(prefix: prefix, in: directory, fileSystem: fileSystem) {
-            if let compressed, segment.compressed != compressed { continue }
+            if let compressed, segment.compressed != compressed {
+                continue
+            }
             days.insert(segment.day)
         }
         return days.sorted()
@@ -131,7 +140,7 @@ public enum DayFile {
 
     public static func countingDay(of date: Date, calendar: Calendar, startHour: Int = dayStartHour) -> Date {
         guard calendar.component(.hour, from: date) < startHour else { return date }
-        return calendar.date(byAdding: .day, value: -1, to: date) ?? date.addingTimeInterval(-86_400)
+        return calendar.date(byAdding: .day, value: -1, to: date) ?? date.addingTimeInterval(-86400)
     }
 
     public static func day(of date: Date, calendar: Calendar) -> String {
@@ -150,15 +159,17 @@ public enum DayFile {
         return calendar.date(from: components)
     }
 
-    static func le<T: FixedWidthInteger>(_ value: T) -> Data { Data(leBytes(value)) }
+    static func le(_ value: some FixedWidthInteger) -> Data {
+        Data(leBytes(value))
+    }
 
     static func leBytes<T: FixedWidthInteger>(_ value: T) -> [UInt8] {
-        (0..<MemoryLayout<T>.size).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+        (0 ..< MemoryLayout<T>.size).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
     static func readLE<T: FixedWidthInteger>(_ bytes: [UInt8], _ offset: Int, _: T.Type) -> T {
         var value: T = 0
-        for i in 0..<MemoryLayout<T>.size where offset + i < bytes.count {
+        for i in 0 ..< MemoryLayout<T>.size where offset + i < bytes.count {
             value |= T(bytes[offset + i]) << (8 * i)
         }
         return value
@@ -171,7 +182,7 @@ public enum DayFile {
     }
 
     static func string(_ bytes: [UInt8], _ offset: Int, _ width: Int) -> String {
-        let slice = bytes[offset..<min(bytes.count, offset + width)].prefix { $0 != 0 }
+        let slice = bytes[offset ..< min(bytes.count, offset + width)].prefix { $0 != 0 }
         return String(decoding: slice, as: UTF8.self)
     }
 }

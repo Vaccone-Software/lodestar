@@ -25,12 +25,29 @@ final class InputMenu {
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
-    var isVisible: Bool { panel.isVisible }
-    var titles: [String] { rows.map(\.choice.title) }
-    var currentTitle: String? { rows.first(where: \.current)?.choice.title }
-    var slabTitle: String? { rows.first(where: \.chosen)?.choice.title }
-    var slabRows: [SlabRow] { rows }
-    var frame: NSRect { SoftShadow.inset(panel.frame) }
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
+    var titles: [String] {
+        rows.map(\.choice.title)
+    }
+
+    var currentTitle: String? {
+        rows.first(where: \.current)?.choice.title
+    }
+
+    var slabTitle: String? {
+        rows.first(where: \.chosen)?.choice.title
+    }
+
+    var slabRows: [SlabRow] {
+        rows
+    }
+
+    var frame: NSRect {
+        SoftShadow.inset(panel.frame)
+    }
 
     func present(_ choices: [Choice], chosen: Int, beside glass: NSRect) {
         rows.forEach { $0.removeFromSuperview() }
@@ -48,7 +65,9 @@ final class InputMenu {
 
         let visible = ActivePolicy.presentationFrame
         var card = NSRect(x: glass.maxX + Self.gap, y: glass.minY, width: width, height: height)
-        if card.maxX > visible.maxX - Grid.close { card.origin.x = glass.minX - width - Self.gap }
+        if card.maxX > visible.maxX - Grid.close {
+            card.origin.x = glass.minX - width - Self.gap
+        }
         if card.minX < visible.minX + Grid.close {
             card.origin = NSPoint(x: glass.maxX - width, y: glass.maxY + Self.gap)
         }
@@ -83,12 +102,18 @@ final class InputMenu {
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
             self?.hide()
-        }) { monitors.append(global) }
+        }) {
+            monitors.append(global)
+        }
         if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
             guard let self else { return event }
-            if event.window !== self.panel, event.window !== self.owner { self.hide() }
+            if event.window !== self.panel, event.window !== self.owner {
+                self.hide()
+            }
             return event
-        }) { monitors.append(local) }
+        }) {
+            monitors.append(local)
+        }
     }
 }
 
@@ -110,7 +135,9 @@ final class InputMenuRow: ListLine {
         setAccessibilitySelected(current)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -120,15 +147,32 @@ final class InputMenuRow: ListLine {
                                        owner: self))
     }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseEntered(with event: NSEvent) { choose(true) }
-    override func mouseExited(with event: NSEvent) { choose(false) }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        choose(true)
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        choose(false)
+    }
+
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onPick?() }
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onPick?()
+        }
     }
-    override func accessibilityPerformPress() -> Bool { onPick?(); return true }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPick?(); return true
+    }
 }
 
 final class InputButton: NSView {
@@ -161,7 +205,9 @@ final class InputButton: NSView {
         toolTip = "The microphone the draft listens to"
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     var naturalWidth: CGFloat {
         let text = label.sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
@@ -198,13 +244,30 @@ final class InputButton: NSView {
         chevron.contentTintColor = label.textColor
     }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseEntered(with event: NSEvent) { lit(true) }
-    override func mouseExited(with event: NSEvent) { lit(false) }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
     }
-    override func accessibilityPerformPress() -> Bool { onClick?(); return true }
+
+    override func mouseEntered(with _: NSEvent) {
+        lit(true)
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        lit(false)
+    }
+
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseDown(with _: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onClick?()
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick?(); return true
+    }
 }

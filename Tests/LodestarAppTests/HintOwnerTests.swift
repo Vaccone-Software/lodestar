@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class HintOwnerTests: XCTestCase {
     private func target(_ rect: CGRect, viaAction: Bool = false) -> HintTargets.Target {

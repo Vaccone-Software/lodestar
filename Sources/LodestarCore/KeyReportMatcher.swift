@@ -14,11 +14,11 @@ public struct KeyReportMatcher {
 
         var name: String {
             switch self {
-            case .device: return "exact"
-            case .unmapped: return "unmapped"
-            case .missing: return "missing"
-            case .ambiguous: return "ambiguous"
-            case .virtual: return "virtual"
+            case .device: "exact"
+            case .unmapped: "unmapped"
+            case .missing: "missing"
+            case .ambiguous: "ambiguous"
+            case .virtual: "virtual"
             }
         }
     }
@@ -35,11 +35,13 @@ public struct KeyReportMatcher {
     public init() {}
 
     public mutating func report(usage: UInt32, device: String, virtual: Bool, stamp: Double) {
-        guard (0x04...0xE7).contains(usage) else { return }
+        guard (0x04 ... 0xE7).contains(usage) else { return }
         var list = reports[usage] ?? []
         list.removeAll { stamp - $0.stamp > Self.retention * 1e9 }
         list.append(Report(device: device, virtual: virtual, stamp: stamp))
-        if list.count > Self.perUsage { list.removeFirst(list.count - Self.perUsage) }
+        if list.count > Self.perUsage {
+            list.removeFirst(list.count - Self.perUsage)
+        }
         reports[usage] = list
     }
 
@@ -49,14 +51,18 @@ public struct KeyReportMatcher {
         return result
     }
 
-    public mutating func resetOutcomes() { outcomes = [:] }
+    public mutating func resetOutcomes() {
+        outcomes = [:]
+    }
 
     private mutating func matched(keycode: Int64, stamp: Double?) -> Match {
         guard let usage = Self.usage(forKeycode: keycode) else { return .unmapped }
         guard let stamp, let list = reports[usage] else { return .missing }
         let near = list.indices.filter { abs(list[$0].stamp - stamp) <= Self.tolerance * 1e9 }
         guard !near.isEmpty else { return .missing }
-        if near.contains(where: { list[$0].virtual }) { return .virtual }
+        if near.contains(where: { list[$0].virtual }) {
+            return .virtual
+        }
         let devices = Set(near.map { list[$0].device })
         guard devices.count == 1, let device = devices.first else { return .ambiguous }
         let closest = near.min { abs(list[$0].stamp - stamp) < abs(list[$1].stamp - stamp) }!
@@ -64,7 +70,9 @@ public struct KeyReportMatcher {
         return .device(device)
     }
 
-    static func usage(forKeycode keycode: Int64) -> UInt32? { usages[keycode] }
+    static func usage(forKeycode keycode: Int64) -> UInt32? {
+        usages[keycode]
+    }
 
     private static let usages: [Int64: UInt32] = [
         0: 0x04, 11: 0x05, 8: 0x06, 2: 0x07, 14: 0x08, 3: 0x09, 5: 0x0A, 4: 0x0B, 34: 0x0C, 38: 0x0D,

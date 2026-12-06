@@ -6,19 +6,19 @@ public enum EyeComfort {
     public static let lateEvening = 0.88
     public static let bedtime = 0.80
 
-    public static let firstEase: TimeInterval = 3_600
-    public static let secondEase: TimeInterval = 7_200
-    public static let bedtimeEase: TimeInterval = 5_400
-    public static let morningEase: TimeInterval = 7_200
+    public static let firstEase: TimeInterval = 3600
+    public static let secondEase: TimeInterval = 7200
+    public static let bedtimeEase: TimeInterval = 5400
+    public static let morningEase: TimeInterval = 7200
 
     public static let beat: TimeInterval = 300
 
-    public static let bedtimeAfterSunset: TimeInterval = 4 * 3_600
-    public static let earliestBedtime: TimeInterval = 21.5 * 3_600
-    public static let latestBedtime: TimeInterval = 24.5 * 3_600
+    public static let bedtimeAfterSunset: TimeInterval = 4 * 3600
+    public static let earliestBedtime: TimeInterval = 21.5 * 3600
+    public static let latestBedtime: TimeInterval = 24.5 * 3600
 
-    public static let polarSunrise: TimeInterval = 7 * 3_600
-    public static let polarSunset: TimeInterval = 21 * 3_600
+    public static let polarSunrise: TimeInterval = 7 * 3600
+    public static let polarSunset: TimeInterval = 21 * 3600
 
     public struct Times: Equatable, Sendable {
         public var sunrise: Date
@@ -32,18 +32,18 @@ public enum EyeComfort {
         let midnight = calendar.startOfDay(for: date)
         func wall(_ seconds: TimeInterval) -> Date {
             var parts = calendar.dateComponents([.year, .month, .day], from: midnight)
-            parts.hour = Int(seconds / 3_600)
-            parts.minute = Int(seconds.truncatingRemainder(dividingBy: 3_600) / 60)
+            parts.hour = Int(seconds / 3600)
+            parts.minute = Int(seconds.truncatingRemainder(dividingBy: 3600) / 60)
             return calendar.date(from: parts) ?? midnight.addingTimeInterval(seconds)
         }
         func sinceMidnight(_ instant: Date) -> TimeInterval {
             let clock = calendar.dateComponents([.hour, .minute, .second], from: instant)
             let days = calendar.dateComponents([.day], from: midnight, to: calendar.startOfDay(for: instant)).day ?? 0
-            return TimeInterval(days * 86_400 + (clock.hour ?? 0) * 3_600 + (clock.minute ?? 0) * 60 + (clock.second ?? 0))
+            return TimeInterval(days * 86400 + (clock.hour ?? 0) * 3600 + (clock.minute ?? 0) * 60 + (clock.second ?? 0))
         }
         let sunrise: Date, sunset: Date
         switch Sun.day(containing: date, at: place, in: zone) {
-        case .rises(let up, let down): (sunrise, sunset) = (up, down)
+        case let .rises(up, down): (sunrise, sunset) = (up, down)
         case .polarDay, .polarNight: (sunrise, sunset) = (wall(polarSunrise), wall(polarSunset))
         }
         let after = sinceMidnight(sunset) + bedtimeAfterSunset
@@ -55,7 +55,7 @@ public enum EyeComfort {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         func day(_ offset: Int) -> Times {
-            let moved = calendar.date(byAdding: .day, value: offset, to: date) ?? date.addingTimeInterval(Double(offset) * 86_400)
+            let moved = calendar.date(byAdding: .day, value: offset, to: date) ?? date.addingTimeInterval(Double(offset) * 86400)
             return times(onDayOf: moved, at: place, in: zone)
         }
         let yesterday = day(-1), today = day(0), tomorrow = day(1)
@@ -79,10 +79,18 @@ public enum EyeComfort {
     public static func level(secondsAfterSunset t: TimeInterval, secondsToBedtime: TimeInterval) -> Double {
         let lateStart = firstEase + secondEase
         let deepStart = max(secondsToBedtime, lateStart)
-        if t <= 0 { return full }
-        if t < firstEase { return full + (evening - full) * smooth(t / firstEase) }
-        if t < lateStart { return evening + (lateEvening - evening) * smooth((t - firstEase) / secondEase) }
-        if t < deepStart { return lateEvening }
+        if t <= 0 {
+            return full
+        }
+        if t < firstEase {
+            return full + (evening - full) * smooth(t / firstEase)
+        }
+        if t < lateStart {
+            return evening + (lateEvening - evening) * smooth((t - firstEase) / secondEase)
+        }
+        if t < deepStart {
+            return lateEvening
+        }
         if t < deepStart + bedtimeEase {
             return lateEvening + (bedtime - lateEvening) * smooth((t - deepStart) / bedtimeEase)
         }
@@ -123,7 +131,8 @@ public enum EyeComfort {
             ground: ground, pane: pane, key: key, side: side, ink: ink, quietInk: quiet,
             slab: look.slab, slabSide: look.slabSide, hairlineAlpha: look.hairlineAlpha, orange: orange,
             wellDrop: look.wellDrop, wellStopsAtGround: look.wellStopsAtGround, wellEdgeAlpha: look.wellEdgeAlpha,
-            isDark: false, well: well, letterOnOrange: key)
+            isDark: false, well: well, letterOnOrange: key,
+        )
     }
 
     private static func darkLook(_ look: Palette.Steps, level: Double) -> Palette.Steps {
@@ -136,7 +145,8 @@ public enum EyeComfort {
             slab: look.slab.scaled(luminanceBy: level), slabSide: look.slabSide.scaled(luminanceBy: level),
             hairlineAlpha: look.hairlineAlpha, orange: orange, wellDrop: look.wellDrop,
             wellStopsAtGround: look.wellStopsAtGround, wellEdgeAlpha: look.wellEdgeAlpha, isDark: true,
-            well: look.well)
+            well: look.well,
+        )
     }
 
     static func contrast(_ a: Readability.RGB, _ b: Readability.RGB) -> Double {
@@ -148,21 +158,33 @@ public enum EyeComfort {
     }
 
     private static func largestFactor(where holds: (Double) -> Bool) -> Double {
-        if holds(1) { return 1 }
+        if holds(1) {
+            return 1
+        }
         var low = 0.0, high = 1.0
-        for _ in 0..<48 {
+        for _ in 0 ..< 48 {
             let mid = (low + high) / 2
-            if holds(mid) { low = mid } else { high = mid }
+            if holds(mid) {
+                low = mid
+            } else {
+                high = mid
+            }
         }
         return low
     }
 
     private static func smallestFactor(where holds: (Double) -> Bool) -> Double {
-        if !holds(1) { return 1 }
+        if !holds(1) {
+            return 1
+        }
         var low = 0.0, high = 1.0
-        for _ in 0..<48 {
+        for _ in 0 ..< 48 {
             let mid = (low + high) / 2
-            if holds(mid) { high = mid } else { low = mid }
+            if holds(mid) {
+                high = mid
+            } else {
+                low = mid
+            }
         }
         return high
     }
@@ -173,13 +195,15 @@ public enum EyeComfort {
     }
 
     static func dimmed(_ ink: Readability.RGB, to level: Double, over surfaces: [Readability.RGB],
-                       floor: Double) -> Readability.RGB {
+                       floor: Double) -> Readability.RGB
+    {
         let lowest = smallestFactor { holds(ink.scaled(luminanceBy: $0), over: surfaces, floor: floor) }
         return ink.scaled(luminanceBy: max(level, lowest))
     }
 
     static func calmed(_ base: Readability.RGB, by calm: Double, text pane: Readability.RGB,
-                       letter: Readability.RGB) -> Readability.RGB {
+                       letter: Readability.RGB) -> Readability.RGB
+    {
         let lab = base.oklab
         let lightness = lab.L, chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
         let hue = atan2(lab.b, lab.a)
@@ -197,11 +221,17 @@ public enum EyeComfort {
                 let b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
                 return [r, g, b].allSatisfy { $0 >= -1e-6 && $0 <= 1 + 1e-6 }
             }
-            if inGamut(wanted) { return make(wanted) }
+            if inGamut(wanted) {
+                return make(wanted)
+            }
             var low = 0.0, high = wanted
-            for _ in 0..<40 {
+            for _ in 0 ..< 40 {
                 let mid = (low + high) / 2
-                if inGamut(mid) { low = mid } else { high = mid }
+                if inGamut(mid) {
+                    low = mid
+                } else {
+                    high = mid
+                }
             }
             return make(low)
         }

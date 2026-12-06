@@ -13,7 +13,9 @@ enum Motion {
     static let placeRiseDrop: CGFloat = 3
     static let longest: TimeInterval = 0.15
 
-    static var reduced: Bool { Accessibility.reduceMotion() }
+    static var reduced: Bool {
+        Accessibility.reduceMotion()
+    }
 
     struct Allowed {
         let what: String
@@ -49,5 +51,7 @@ enum Motion {
         "cubic-bezier(" + curvePoints.map { String(format: "%g", Double($0)) }.joined(separator: ", ") + ")"
     }
 
-    static func milliseconds(_ seconds: TimeInterval) -> String { "\(Int((seconds * 1000).rounded())) ms" }
+    static func milliseconds(_ seconds: TimeInterval) -> String {
+        "\(Int((seconds * 1000).rounded())) ms"
+    }
 }

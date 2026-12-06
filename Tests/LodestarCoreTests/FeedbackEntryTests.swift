@@ -1,10 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class FeedbackEntryTests: XCTestCase {
     private func roundTrip(_ feedback: Feedback) throws -> FeedbackEntry {
         let codec = FeedbackEntry.codec
-        return try codec.decode(try codec.encode(FeedbackEntry(feedback)))
+        return try codec.decode(codec.encode(FeedbackEntry(feedback)))
     }
 
     func testANoteReadsBackAsWrittenWithEveryField() throws {
@@ -41,7 +41,8 @@ final class FeedbackEntryTests: XCTestCase {
 
     func testBytesThatAreNotANoteDoNotRead() {
         for bad in ["", "{", "[]", #"{"schema":1}"#, #"{"schema":0,"feedback":{"message":"hi","replyTo":"","version":"1","macos":"2"}}"#,
-                    #"{"schema":1,"feedback":{"replyTo":""}}"#] {
+                    #"{"schema":1,"feedback":{"replyTo":""}}"#]
+        {
             XCTAssertThrowsError(try FeedbackEntry.codec.decode(Array(bad.utf8)), bad)
         }
     }

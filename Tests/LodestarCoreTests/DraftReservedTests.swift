@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DraftReservedTests: XCTestCase {
     func testTheWordsPastTheReservedOnesAreTheRemainder() throws {
@@ -38,30 +38,32 @@ final class DraftReservedTests: XCTestCase {
         XCTAssertEqual(rest.start, 1.2)
     }
 
-    private func chars(_ text: String) -> [Character] { Array(text) }
+    private func chars(_ text: String) -> [Character] {
+        Array(text)
+    }
 
     func testAnEditAfterTheReservationLeavesItsEndWhereItWas() {
-        let end = Draft.Reserved.end(of: 0..<11, was: chars("hello world"), now: chars("hello world, ok"))
+        let end = Draft.Reserved.end(of: 0 ..< 11, was: chars("hello world"), now: chars("hello world, ok"))
         XCTAssertEqual(end, 11)
     }
 
     func testAnEditBeforeItMovesTheEnd() {
-        let end = Draft.Reserved.end(of: 4..<15, was: chars("ok: hello world"), now: chars("hello world"))
+        let end = Draft.Reserved.end(of: 4 ..< 15, was: chars("ok: hello world"), now: chars("hello world"))
         XCTAssertEqual(end, 11)
     }
 
     func testDeletingTheLastWordsPutsTheEndWhereTheyWere() {
-        let end = Draft.Reserved.end(of: 0..<11, was: chars("hello world"), now: chars("hello "))
+        let end = Draft.Reserved.end(of: 0 ..< 11, was: chars("hello world"), now: chars("hello "))
         XCTAssertEqual(end, 6)
     }
 
     func testAnEditInsideTheReservationMovesItsEndByTheChange() {
-        let end = Draft.Reserved.end(of: 0..<11, was: chars("hello world"), now: chars("hello there world"))
+        let end = Draft.Reserved.end(of: 0 ..< 11, was: chars("hello world"), now: chars("hello there world"))
         XCTAssertEqual(end, 17)
     }
 
     func testAnEditThatSpansTheEndEndsWhereTheEditEnds() {
-        let end = Draft.Reserved.end(of: 0..<11, was: chars("hello world abc"), now: chars("hello wor, xyz abc"))
+        let end = Draft.Reserved.end(of: 0 ..< 11, was: chars("hello world abc"), now: chars("hello wor, xyz abc"))
         XCTAssertEqual(end, 14)
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorLensStaleRangeTests: XCTestCase {
     private final class TextLens: EditorLens {
@@ -20,7 +20,8 @@ final class EditorLensStaleRangeTests: XCTestCase {
                 let range = ns.range(of: original)
                 return EditorController.Mark(
                     issue: EditorIssue(range: range, original: original, replacement: replacement, kind: .spelling),
-                    rect: CGRect(x: 10 + 40 * CGFloat(range.location), y: 300, width: 50, height: 18))
+                    rect: CGRect(x: 10 + 40 * CGFloat(range.location), y: 300, width: 50, height: 18),
+                )
             }
         }
 
@@ -33,17 +34,31 @@ final class EditorLensStaleRangeTests: XCTestCase {
             }
             text = (text as NSString).replacingCharacters(in: issue.range, with: issue.replacement)
             applied.append(issue)
-            if deferred { waiting.append { completion(true) } } else { completion(true) }
+            if deferred {
+                waiting.append { completion(true) }
+            } else {
+                completion(true)
+            }
         }
+
         func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
             var landed = 0
             for mark in EditorController.fixOrder(marks.map(\.issue)).compactMap({ i in marks.first { $0.issue == i } }) {
-                fix(mark) { if $0 { landed += 1 } }
+                fix(mark) {
+                    if $0 {
+                        landed += 1
+                    }
+                }
             }
-            if deferred { waiting.append { completion(landed) } } else { completion(landed) }
+            if deferred {
+                waiting.append { completion(landed) }
+            } else {
+                completion(landed)
+            }
         }
-        func ignore(_ mark: EditorController.Mark) {}
-        func learn(_ mark: EditorController.Mark) {}
+
+        func ignore(_: EditorController.Mark) {}
+        func learn(_: EditorController.Mark) {}
     }
 
     private func stand(_ stage: Stage) {
@@ -51,7 +66,8 @@ final class EditorLensStaleRangeTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: 1, appName: "Slack",
             bundleID: "com.tinyspeck.slackmacgap", title: "editor",
             frame: CGRect(x: 0, y: 0, width: 900, height: 700),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
     }
 
     private func stage(_ lens: TextLens) -> Stage {
@@ -130,7 +146,8 @@ final class EditorLensStaleRangeTests: XCTestCase {
         let text = "this this is recieve"
         let doubled = EditorController.Mark(
             issue: EditorIssue(range: NSRange(location: 0, length: 5), original: "this ", replacement: "", kind: .grammar),
-            rect: CGRect(x: 10, y: 300, width: 50, height: 18))
+            rect: CGRect(x: 10, y: 300, width: 50, height: 18),
+        )
         let lens = TextLens(text, [("recieve", "receive")])
         lens.lensMarks.insert(doubled, at: 0)
         let stage = stage(lens)
@@ -163,36 +180,45 @@ final class EditorFixSettlingTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: 1, appName: "Slack",
             bundleID: "com.tinyspeck.slackmacgap", title: "editor",
             frame: CGRect(x: 0, y: 0, width: 900, height: 700),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
     }
 
     private final class SlowLens: EditorLens {
         var enabled = true
         var lensMarks: [EditorController.Mark]
         var landing: [() -> Void] = []
-        init(_ marks: [EditorController.Mark]) { lensMarks = marks }
-        func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
+        init(_ marks: [EditorController.Mark]) {
+            lensMarks = marks
+        }
+
+        func fix(_: EditorController.Mark, completion: @escaping (Bool) -> Void) {
             landing.append { completion(true) }
         }
+
         func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
             landing.append { completion(marks.count) }
         }
-        func ignore(_ mark: EditorController.Mark) {}
-        func learn(_ mark: EditorController.Mark) {}
+
+        func ignore(_: EditorController.Mark) {}
+        func learn(_: EditorController.Mark) {}
     }
 
     private final class App {
         var log: [(keys: [SelectController.HeldKey], paced: Bool)] = []
         var landedBefore: [Bool] = []
-        var keys: [SelectController.HeldKey] { log.flatMap(\.keys) }
+        var keys: [SelectController.HeldKey] {
+            log.flatMap(\.keys)
+        }
     }
 
     private func lens(count: Int) -> SlowLens {
-        SlowLens((0..<count).map { i in
+        SlowLens((0 ..< count).map { i in
             EditorController.Mark(
                 issue: EditorIssue(range: NSRange(location: 10 * i, length: 4), original: "wrd\(i)",
                                    replacement: "word\(i)", kind: .spelling),
-                rect: CGRect(x: 10 + 60 * CGFloat(i), y: 300, width: 50, height: 18))
+                rect: CGRect(x: 10 + 60 * CGFloat(i), y: 300, width: 50, height: 18),
+            )
         })
     }
 
@@ -229,7 +255,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("h")
             stage.press("i", shift: true)
             stage.press("space")
@@ -249,7 +275,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, _) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("h")
             lens.landing.forEach { $0() }
             XCTAssertFalse(stage.engine.stateDescription.contains("hints"))
@@ -261,7 +287,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             XCTAssertTrue(stage.engine.stateDescription.contains("hints"), "the fix is landing")
             XCTAssertNil(stage.engine.select.pill?.state?.offer, "and the pill offers no way back")
             lens.landing.forEach { $0() }
@@ -275,7 +301,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("h")
             stage.press("i")
             XCTAssertFalse(stage.press("a", command: true), "the ⌘ key goes to the app")
@@ -291,7 +317,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("h")
             XCTAssertFalse(stage.press("left"))
             XCTAssertEqual(app.keys, [.text("h")])
@@ -337,8 +363,10 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
-            for _ in 0..<SelectController.heldCapacity { stage.press("x") }
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            for _ in 0 ..< SelectController.heldCapacity {
+                stage.press("x")
+            }
             XCTAssertTrue(app.keys.isEmpty)
             XCTAssertFalse(stage.press("y"), "the thirty-third key ends the hold and goes on")
             XCTAssertEqual(app.keys, [.text(String(repeating: "x", count: SelectController.heldCapacity))])
@@ -349,7 +377,7 @@ final class EditorFixSettlingTests: XCTestCase {
         let (stage, lens, app) = rig(marks: 1)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
-            stage.press(try XCTUnwrap(stage.engine.select.shownChips.first?.label))
+            try stage.press(XCTUnwrap(stage.engine.select.shownChips.first?.label))
             stage.press("h")
             stage.press("i")
             stage.pump(until: { !app.keys.isEmpty }, within: SelectController.settleLimit + 2)

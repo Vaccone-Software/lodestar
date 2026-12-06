@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class VimExerciseTests: XCTestCase {
     private static let corpus = [
@@ -18,14 +18,14 @@ final class VimExerciseTests: XCTestCase {
 
     private static let printables: [Character] =
         Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-        + Array("$^;,~%.!@#&*()[]{}<>/?'\"-_=+|\\` ")
+            + Array("$^;,~%.!@#&*()[]{}<>/?'\"-_=+|\\` ")
 
     private static let singles: [Vim.Key] =
         printables.map { .char($0) } + [.escape, .delete, .left, .right, .up, .down,
                                         .control("r"), .control("d"), .control("u"), .control("o")]
 
     private func check(_ buffer: Draft.Buffer, _ context: String) {
-        XCTAssertTrue((0...buffer.count).contains(buffer.cursor),
+        XCTAssertTrue((0 ... buffer.count).contains(buffer.cursor),
                       "cursor \(buffer.cursor) outside 0...\(buffer.count) after \(context)")
     }
 
@@ -92,18 +92,18 @@ final class VimExerciseTests: XCTestCase {
     }
 
     func testSeededKeyStorms() {
-        var state: UInt64 = 0x5DEECE66D
+        var state: UInt64 = 0x5_DEEC_E66D
         func next(_ bound: Int) -> Int {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Int(state >> 33) % bound
         }
         for text in Self.corpus {
             var (vim, buffer) = fresh(text, cursor: 0)
             vim.visualLine = { buffer, index, down in
                 let landed = down ? index + 8 : index - 8
-                return (0...buffer.count).contains(landed) ? landed : nil
+                return (0 ... buffer.count).contains(landed) ? landed : nil
             }
-            for turn in 0..<2000 {
+            for turn in 0 ..< 2000 {
                 let key = Self.singles[next(Self.singles.count)]
                 _ = vim.key(key, buffer: &buffer, pasteboard: { turn % 3 == 0 ? "clip" : nil })
                 if case .insert = vim.mode {

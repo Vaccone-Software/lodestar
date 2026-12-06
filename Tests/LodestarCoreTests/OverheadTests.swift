@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class OverheadTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -19,7 +19,7 @@ final class OverheadTests: XCTestCase {
 
     private func latencyAtThirdOfASecond() -> LatencyModel? {
         var samples: [LatencyModel.Sample] = []
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             samples.append(.init(address: "g", chain: ["g"], pos: 0,
                                  log: log(0.3) + (i.isMultiple(of: 2) ? 0.02 : -0.02)))
         }
@@ -28,7 +28,7 @@ final class OverheadTests: XCTestCase {
 
     func testNavigationRatioFromMeasuredGaps() {
         var events: [ObservationEvent] = []
-        for i in 0..<10 {
+        for i in 0 ..< 10 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 60),
                                          kind: .chain)
             event.chain = ["b", "x"]
@@ -37,7 +37,7 @@ final class OverheadTests: XCTestCase {
         }
         let overhead = Overhead.compute(events: events, latency: latencyAtThirdOfASecond(),
                                         health: nil, clicks: nil,
-                                        now: start.addingTimeInterval(86_400))
+                                        now: start.addingTimeInterval(86400))
         guard let nav = overhead.channels.first(where: { $0.name == "navigation" }) else {
             return XCTFail("ten timed chains are a navigation channel")
         }
@@ -85,7 +85,7 @@ final class OverheadTests: XCTestCase {
 
     func testSelectRatioFromMeasuredSessions() {
         var events: [ObservationEvent] = [pulse(keys: 1000, backspaces: 0)]
-        for i in 0..<5 {
+        for i in 0 ..< 5 {
             var event = ObservationEvent(t: start.addingTimeInterval(Double(i) * 60),
                                          kind: .select)
             event.app = "brave"
@@ -117,7 +117,8 @@ final class OverheadTests: XCTestCase {
         slackClicks.roles = ["textfield": 20]
         let now = start.addingTimeInterval(3600)
         guard let clicks = Health.clicks(events: [braveClicks, slackClicks],
-                                         days: 28, now: now) else {
+                                         days: 28, now: now)
+        else {
             return XCTFail("two click pulses are a pool")
         }
         let pool = Overhead.pointingBacklog(clicks: clicks)

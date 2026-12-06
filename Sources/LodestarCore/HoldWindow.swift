@@ -13,16 +13,26 @@ public struct HoldWindow: Equatable {
 
     public init() {}
 
-    public var isOpen: Bool { start != nil }
-    public var openedAt: Date? { start }
-    public var count: Int { presses.count }
+    public var isOpen: Bool {
+        start != nil
+    }
+
+    public var openedAt: Date? {
+        start
+    }
+
+    public var count: Int {
+        presses.count
+    }
 
     public mutating func add(_ press: KeyPress) -> WindowStats? {
         var closed: WindowStats?
         if let start, press.down.timeIntervalSince(start) >= Self.length {
             closed = close()
         }
-        if start == nil { start = press.down }
+        if start == nil {
+            start = press.down
+        }
         presses.append(press)
         return closed
     }
@@ -55,14 +65,28 @@ public struct HoldWindow: Equatable {
             if press.kind == .modifier {
                 modifiers += 1
                 struck += press.struck
-                if let hold = press.hold, hold > 0 { modifierHold.add(hold) }
+                if let hold = press.hold, hold > 0 {
+                    modifierHold.add(hold)
+                }
             }
-            if press.shift { stats.shift += 1 }
-            if press.chord { stats.chord += 1 }
-            if press.gesture { stats.gesture += 1 }
-            if press.lens { stats.lens += 1 }
-            if press.repeated { stats.repeated += 1 }
-            if press.hold == nil { stats.unseen += 1 }
+            if press.shift {
+                stats.shift += 1
+            }
+            if press.chord {
+                stats.chord += 1
+            }
+            if press.gesture {
+                stats.gesture += 1
+            }
+            if press.lens {
+                stats.lens += 1
+            }
+            if press.repeated {
+                stats.repeated += 1
+            }
+            if press.hold == nil {
+                stats.unseen += 1
+            }
             stats.keyboardTypes[String(press.keyboardType), default: 0] += 1
         }
         stats.fingers = fingers
@@ -75,7 +99,9 @@ public struct HoldWindow: Equatable {
         stats.typing = typing.count
         stats.valid = typing.count >= minimum
         let holds = typing.map { $0.hold! }
-        for h in holds { stats.hold.add(h) }
+        for h in holds {
+            stats.hold.add(h)
+        }
         let sorted = holds.sorted()
         stats.holdQ = [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95].map { quantile(sorted, $0) }
         stats.holdCDF = [0.125, 0.25, 0.375, 0.5].map { edge in sorted.filter { $0 < edge }.count }
@@ -87,12 +113,18 @@ public struct HoldWindow: Equatable {
         for hand in [Keys.Hand.left, .right] {
             let side = typing.filter { $0.hand == hand }.map { $0.hold! }.sorted()
             var stat = WindowStats.Side()
-            for h in side { stat.hold.add(h) }
+            for h in side {
+                stat.hold.add(h)
+            }
             stat.q = [0.25, 0.5, 0.75].map { quantile(side, $0) }
-            if hand == .left { stats.left = stat } else { stats.right = stat }
+            if hand == .left {
+                stats.left = stat
+            } else {
+                stats.right = stat
+            }
         }
         var fluctuations: [Double] = []
-        for i in 1..<max(1, typing.count) {
+        for i in 1 ..< max(1, typing.count) {
             let a = typing[i - 1], b = typing[i]
             let latency = b.down.timeIntervalSince(a.down)
             guard latency > 0, latency <= pairGap else { continue }
@@ -101,7 +133,9 @@ public struct HoldWindow: Equatable {
             stats.flight.add(flight)
             let overlap = max(0, -flight)
             stats.overlap.add(overlap)
-            if overlap > 0 { stats.overlapN += 1 }
+            if overlap > 0 {
+                stats.overlapN += 1
+            }
             let d = log(b.hold! / a.hold!)
             stats.fluct.add(d)
             fluctuations.append(d)
@@ -155,7 +189,9 @@ public struct Moments: Codable, Equatable, Sendable {
         sumQuad += other.sumQuad
     }
 
-    public var mean: Double? { n > 0 ? sum / Double(n) : nil }
+    public var mean: Double? {
+        n > 0 ? sum / Double(n) : nil
+    }
 
     public var sd: Double? {
         guard n > 1, let mean else { return nil }
@@ -251,7 +287,9 @@ public struct WindowStats: Codable, Equatable, Sendable {
     public var tz: Int?
     public var boutSeconds: Double?
 
-    public init(start: Date) { self.start = start }
+    public init(start: Date) {
+        self.start = start
+    }
 
     public var vIQR: Double? {
         guard holdQ.count == 7 else { return nil }
@@ -259,7 +297,9 @@ public struct WindowStats: Codable, Equatable, Sendable {
         return q3 > q1 ? (q2 - q1) / (q3 - q1) : nil
     }
 
-    public var vOut: Double? { typing > 0 ? Double(outliers) / Double(typing) : nil }
+    public var vOut: Double? {
+        typing > 0 ? Double(outliers) / Double(typing) : nil
+    }
 
     public var vHist: [Double]? {
         guard holdCDF.count == 4, typing > 0 else { return nil }
@@ -293,8 +333,8 @@ public enum WindowSummary {
     }
 
     public static func report(events: [ObservationEvent], days: Int, now: Date = Moment.now.date) -> Report? {
-        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        let windows = events.filter { $0.kind == .window && $0.t >= cutoff }.compactMap { $0.window }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86400)
+        let windows = events.filter { $0.kind == .window && $0.t >= cutoff }.compactMap(\.window)
         guard !windows.isEmpty else { return nil }
         var report = Report()
         report.windows = windows.count
@@ -302,8 +342,12 @@ public enum WindowSummary {
         report.valid = valid.count
         var apps: Set<String> = []
         for w in windows {
-            for id in w.keyboards ?? [] { report.keyboards.insert(id) }
-            if let app = w.app { apps.insert(app) }
+            for id in w.keyboards ?? [] {
+                report.keyboards.insert(id)
+            }
+            if let app = w.app {
+                apps.insert(app)
+            }
         }
         report.apps = apps.count
         guard !valid.isEmpty else { return report }
@@ -311,19 +355,21 @@ public enum WindowSummary {
             guard !values.isEmpty else { return nil }
             return HoldWindow.quantile(values.sorted(), 0.5)
         }
-        let holdSDs = valid.compactMap { $0.hold.sd }
+        let holdSDs = valid.compactMap(\.hold.sd)
         report.holdSDMedian = median(holdSDs)
         var spread = Moments()
-        for sd in holdSDs { spread.add(sd) }
+        for sd in holdSDs {
+            spread.add(sd)
+        }
         report.holdSDSpread = spread.sd
         report.holdMedian = median(valid.compactMap { $0.holdQ.count == 7 ? $0.holdQ[3] : nil })
-        report.fluctSDMedian = median(valid.compactMap { $0.fluct.sd })
-        report.vIQRMedian = median(valid.compactMap { $0.vIQR })
-        report.vOutMedian = median(valid.compactMap { $0.vOut })
+        report.fluctSDMedian = median(valid.compactMap(\.fluct.sd))
+        report.vIQRMedian = median(valid.compactMap(\.vIQR))
+        report.vOutMedian = median(valid.compactMap(\.vOut))
         let pairs = valid.reduce(0) { $0 + $1.latency.n }
         let rolled = valid.reduce(0) { $0 + $1.overlapN }
         report.overlapShare = pairs > 0 ? Double(rolled) / Double(pairs) : nil
-        report.asymmetryMedian = median(valid.compactMap { $0.asymmetry })
+        report.asymmetryMedian = median(valid.compactMap(\.asymmetry))
         return report
     }
 }

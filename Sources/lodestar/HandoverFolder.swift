@@ -20,7 +20,9 @@ struct HandoverFolder {
         switch owned() {
         case true?:
             var info = stat()
-            if lstat(url.path, &info) == 0, info.st_mode & 0o077 != 0 { chmod(url.path, 0o700) }
+            if lstat(url.path, &info) == 0, info.st_mode & 0o077 != 0 {
+                chmod(url.path, 0o700)
+            }
             return url
         case false?:
             return nil
@@ -46,7 +48,8 @@ struct HandoverFolder {
             rmdir(url.path)
         }
         for name in (try? fm.contentsOfDirectory(atPath: parent.path)) ?? []
-        where name.hasPrefix(Clipboard.handoverPrefix) && name.hasSuffix(".\(Clipboard.pasteableImageExtension)") {
+            where name.hasPrefix(Clipboard.handoverPrefix) && name.hasSuffix(".\(Clipboard.pasteableImageExtension)")
+        {
             let file = parent.appendingPathComponent(name)
             var info = stat()
             if lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid() {

@@ -14,14 +14,20 @@ public struct EditorReadCost {
     private var app: String?
     private var samples: [Double] = []
 
-    public init(batch: Int = 200) { self.batch = batch }
+    public init(batch: Int = 200) {
+        self.batch = batch
+    }
 
     public mutating func add(app: String, ms: Double) -> Summary? {
         var done: Summary?
-        if let current = self.app, current != app { done = flush() }
+        if let current = self.app, current != app {
+            done = flush()
+        }
         self.app = app
         samples.append(ms)
-        if samples.count >= batch { done = flush() }
+        if samples.count >= batch {
+            done = flush()
+        }
         return done
     }
 

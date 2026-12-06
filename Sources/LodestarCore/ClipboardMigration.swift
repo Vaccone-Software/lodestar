@@ -20,7 +20,7 @@ enum ClipboardV1Reader {
         switch ClipboardV1.read(url) {
         case .missing: return .absent
         case .unreadable: return .unreadable
-        case .bytes(let data):
+        case let .bytes(data):
             guard let decoded = try? JSONDecoder().decode(ClipboardV1.Index.self, from: data) else { return .undecodable }
             return .found(Snapshot(digest: ClipboardV1.digest(of: data), clips: decoded.clips))
         }
@@ -72,7 +72,8 @@ struct ImportStats: Sendable {
 
 enum ClipboardMigration {
     static func migrate(_ clipboard: SealedClipboard, v1 snapshot: ClipboardV1Reader.Snapshot, keyring: Keyring)
-        -> Result<MigrationReport, MigrationFailure> {
+        -> Result<MigrationReport, MigrationFailure>
+    {
         let started = ContinuousClock.now
         let root = clipboard.root
         let fileSystem = clipboard.fileSystem
@@ -112,7 +113,9 @@ enum ClipboardMigration {
             guard let folded = state.snapshot() else { throw MigrationFailure(words: "the index could not be encoded") }
             try journal.compact(snapshot: folded, rotatingKey: false)
             try journal.close()
-            for directory in [staging.items, staging.thumbs, staging.base] { try fileSystem.syncDirectory(directory.path) }
+            for directory in [staging.items, staging.thumbs, staging.base] {
+                try fileSystem.syncDirectory(directory.path)
+            }
             if clipboard.files.base.path != staging.base.path, !clipboard.hasSealedData() {
                 Log.attemptUnlessAbsent("clipboard migration: could not remove the empty v2 folder that is in the way of the rename") {
                     try fileSystem.removeTree(clipboard.files.base.path)
@@ -138,7 +141,8 @@ enum ClipboardMigration {
     }
 
     static func merge(_ clipboard: SealedClipboard, v1 snapshot: ClipboardV1Reader.Snapshot, into state: inout ClipboardIndexState)
-        -> Result<MigrationReport, MigrationFailure> {
+        -> Result<MigrationReport, MigrationFailure>
+    {
         let started = ContinuousClock.now
         var report = MigrationReport(kind: .merged)
         var leave: Set<String> = []
@@ -173,7 +177,7 @@ enum ClipboardMigration {
                     displaced.append(existing.storage)
                     report.replaced += 1
                 } else if let slot = clip.pinnedSlot {
-                    if (1...Clipboard.pinSlots).contains(slot), !taken.contains(slot) {
+                    if (1 ... Clipboard.pinSlots).contains(slot), !taken.contains(slot) {
                         taken.insert(slot)
                     } else {
                         entry.clip.pinnedSlot = nil
@@ -194,10 +198,12 @@ enum ClipboardMigration {
         switch clipboard.append(ops) {
         case .appended: break
         case .closed: return .failure(MigrationFailure(words: "the sealed history is not open"))
-        case .failed(let why): return .failure(MigrationFailure(words: why))
+        case let .failed(why): return .failure(MigrationFailure(words: why))
         }
         clipboard.files.remove(storages: displaced)
-        if !displaced.isEmpty { clipboard.compact(rotatingKey: true) }
+        if !displaced.isEmpty {
+            clipboard.compact(rotatingKey: true)
+        }
         finish(clipboard, leave: leave, report: &report)
         report.seconds = started.secondsElapsed
         Log.info("clipboard: merged the older build's history — \(report.words)")
@@ -205,7 +211,8 @@ enum ClipboardMigration {
     }
 
     private static func importAll(_ clips: [Clipboard.Clip], from root: URL, into files: ClipboardFiles,
-                                  report: inout MigrationReport, leave: inout Set<String>) throws -> [ClipEntry] {
+                                  report: inout MigrationReport, leave: inout Set<String>) throws -> [ClipEntry]
+    {
         struct Shared {
             var entries: [ClipEntry?]
             var failure: (any Error)?
@@ -225,7 +232,7 @@ enum ClipboardMigration {
                 }
                 guard let index else { return }
                 var local = ImportStats()
-                for position in (index * chunk)..<min(clips.count, (index + 1) * chunk) {
+                for position in (index * chunk) ..< min(clips.count, (index + 1) * chunk) {
                     do {
                         let entry = try importClip(clips[position], from: root, into: files, stats: &local)
                         shared.withLock { $0.entries[position] = entry }
@@ -245,24 +252,29 @@ enum ClipboardMigration {
             }
         }
         let result = shared.withLock { $0 }
-        if let failure = result.failure { throw failure }
+        if let failure = result.failure {
+            throw failure
+        }
         report.bytes += result.stats.bytes
         report.missingFiles += result.stats.missing
         report.unreadableFiles += result.stats.unreadable
         leave.formUnion(result.stats.leave)
-        return result.entries.compactMap { $0 }
+        return result.entries.compactMap(\.self)
     }
 
     private static func importClip(_ clip: Clipboard.Clip, from root: URL, into files: ClipboardFiles,
-                                   stats: inout ImportStats) throws -> ClipEntry {
+                                   stats: inout ImportStats) throws -> ClipEntry
+    {
         var items: [ClipboardContent.Item] = []
         func read(_ url: URL, expected: Bool = true) -> Data? {
             switch ClipboardV1.read(url) {
-            case .bytes(let data):
+            case let .bytes(data):
                 stats.bytes += Int64(data.count)
                 return data
             case .missing:
-                if expected { stats.missing += 1 }
+                if expected {
+                    stats.missing += 1
+                }
                 return nil
             case .unreadable:
                 stats.unreadable += 1
@@ -282,7 +294,7 @@ enum ClipboardMigration {
         }
         var thumbnail: Data?
         switch ClipboardV1.read(ClipboardV1.thumbFile(root, id: clip.id)) {
-        case .bytes(let data): thumbnail = data
+        case let .bytes(data): thumbnail = data
         case .missing: break
         case .unreadable:
             stats.unreadable += 1
@@ -292,7 +304,7 @@ enum ClipboardMigration {
         let storage = ClipboardSealed.newStorage()
         let key = SealingKey.generate()
         try files.writeBlob(storage: storage, key: key, items: items)
-        guard case .items(let back) = files.readBlob(storage: storage, key: key), ClipboardContent.sameBytes(back, items) else {
+        guard case let .items(back) = files.readBlob(storage: storage, key: key), ClipboardContent.sameBytes(back, items) else {
             throw MigrationFailure(words: "a sealed clip did not read back as it was")
         }
         if let thumbnail {
@@ -311,15 +323,23 @@ enum ClipboardMigration {
         for folder in [ClipboardV1.items(root), ClipboardV1.thumbs(root)] {
             for name in RecordFiles.names(in: folder.path, fileSystem: fileSystem) {
                 let path = folder.appendingPathComponent(name).path
-                if leave.contains(path) { continue }
-                if (try? fileSystem.removeTree(path)) != nil { removed += 1 }
+                if leave.contains(path) {
+                    continue
+                }
+                if (try? fileSystem.removeTree(path)) != nil {
+                    removed += 1
+                }
             }
             rmdir(folder.path)
         }
         for name in RecordFiles.names(in: root.path, fileSystem: fileSystem) where name.hasPrefix("index.json.corrupt-") {
-            if (try? fileSystem.removeTree(root.appendingPathComponent(name).path)) != nil { removed += 1 }
+            if (try? fileSystem.removeTree(root.appendingPathComponent(name).path)) != nil {
+                removed += 1
+            }
         }
-        if (try? fileSystem.remove(ClipboardV1.indexFile(root).path)) != nil { removed += 1 }
+        if (try? fileSystem.remove(ClipboardV1.indexFile(root).path)) != nil {
+            removed += 1
+        }
         Log.attempt("clipboard migration: could not sync the clipboard folder after removing the old files") {
             try fileSystem.syncDirectory(root.path)
         }

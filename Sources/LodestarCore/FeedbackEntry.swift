@@ -8,7 +8,7 @@ public struct FeedbackEntry: Codable, Equatable, Sendable {
     public var feedback: Feedback
 
     public init(_ feedback: Feedback) {
-        self.schema = Self.schema
+        schema = Self.schema
         self.feedback = feedback
     }
 
@@ -20,7 +20,7 @@ public struct FeedbackEntry: Codable, Equatable, Sendable {
         encode: { entry in
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            return [UInt8](try encoder.encode(entry))
+            return try [UInt8](encoder.encode(entry))
         },
         decode: { bytes in
             let entry = try JSONDecoder().decode(FeedbackEntry.self, from: Data(bytes))
@@ -28,5 +28,6 @@ public struct FeedbackEntry: Codable, Equatable, Sendable {
                 throw Unreadable(why: "schema \(entry.schema) is older than the first")
             }
             return entry
-        })
+        },
+    )
 }

@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeyReportMatcherTests: XCTestCase {
     private let base = 9_000_000_000_000.0

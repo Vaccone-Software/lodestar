@@ -4,7 +4,7 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-// Volume-up is swallowed: the keys step from the system's own count, which setting the volume does not move.
+/// Volume-up is swallowed: the keys step from the system's own count, which setting the volume does not move.
 final class LoudAudioGuard: Sendable {
     private struct Held {
         var device: AudioObjectID
@@ -63,7 +63,9 @@ final class LoudAudioGuard: Sendable {
     func apply(_ level: LoudAudio.Level) {
         let was = state.withLock { s in
             defer { s.level = level }
-            if s.level != level { s.noticed = false }
+            if s.level != level {
+                s.noticed = false
+            }
             return s.level
         }
         guard was != level else { return }
@@ -119,7 +121,7 @@ final class LoudAudioGuard: Sendable {
                 s.processList = nil
                 s.callers = []
             }
-            return Array(s.callListeners.values) + [s.processList].compactMap { $0 }
+            return Array(s.callListeners.values) + [s.processList].compactMap(\.self)
         }
         listeners.forEach(remove)
     }
@@ -158,7 +160,8 @@ final class LoudAudioGuard: Sendable {
             return bluetooth ? LoudAudio.bluetoothDecibels(scalar) : Self.decibels(device, first, scalar: scalar)
         }
         guard let first = elements.first,
-              let ceiling = LoudAudio.ceilingScalar(ceilingDecibels, decibels: decibels) else {
+              let ceiling = LoudAudio.ceilingScalar(ceilingDecibels, decibels: decibels)
+        else {
             release(reason: "no volume curve")
             settleLater(curve: elements.first.map { Self.curveText(device, $0) } ?? "none")
             return
@@ -213,7 +216,9 @@ final class LoudAudioGuard: Sendable {
             Log.info("loud-audio", ["unsettled": "gave up", "curve-db": curve])
             return
         }
-        if attempt == 0 { Log.info("loud-audio", ["unsettled": "volume curve", "curve-db": curve]) }
+        if attempt == 0 {
+            Log.info("loud-audio", ["unsettled": "volume curve", "curve-db": curve])
+        }
         refreshLater(after: Self.settleDelays[attempt])
     }
 
@@ -237,7 +242,11 @@ final class LoudAudioGuard: Sendable {
         guard old != device else { return }
         state.withLock { $0.settling = 0 }
         listeners.forEach(remove)
-        state.withLock { if $0.held?.device == old { $0.held = nil } }
+        state.withLock {
+            if $0.held?.device == old {
+                $0.held = nil
+            }
+        }
         guard device != 0 else { return }
         let layout = [
             Self.address(kAudioDevicePropertyDataSource, Self.output),
@@ -269,7 +278,11 @@ final class LoudAudioGuard: Sendable {
             var value = held.ceiling
             var address = Self.address(kAudioDevicePropertyVolumeScalar, Self.output, element)
             let status = AudioObjectSetPropertyData(held.device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
-            if status == noErr { moved = true } else { Log.error("loud-audio", ["put-back": "failed", "status": status]) }
+            if status == noErr {
+                moved = true
+            } else {
+                Log.error("loud-audio", ["put-back": "failed", "status": status])
+            }
         }
         if moved {
             state.withLock { s in
@@ -293,7 +306,9 @@ final class LoudAudioGuard: Sendable {
         }
         listeners.forEach(remove)
         stopTap()
-        if held != nil { Log.info("loud-audio", ["released": reason, "put-back": putBack]) }
+        if held != nil {
+            Log.info("loud-audio", ["released": reason, "put-back": putBack])
+        }
     }
 
     private static func isHoldListener(_ listener: Listener) -> Bool {
@@ -308,9 +323,15 @@ final class LoudAudioGuard: Sendable {
             var value = held.ceiling
             var address = Self.address(kAudioDevicePropertyVolumeScalar, Self.output, element)
             let status = AudioObjectSetPropertyData(held.device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
-            if status == noErr { raised = true } else { Log.error("loud-audio", ["raise": "failed", "status": status]) }
+            if status == noErr {
+                raised = true
+            } else {
+                Log.error("loud-audio", ["raise": "failed", "status": status])
+            }
         }
-        if raised { state.withLock { $0.held?.volume = held.ceiling } }
+        if raised {
+            state.withLock { $0.held?.volume = held.ceiling }
+        }
         for element in Set([kAudioObjectPropertyElementMain] + held.elements) {
             var address = Self.address(kAudioDevicePropertyMute, Self.output, element)
             guard Self.read(held.device, address, UInt32(0)) == 1 else { continue }
@@ -321,7 +342,8 @@ final class LoudAudioGuard: Sendable {
     }
 
     private func listen(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress,
-                        _ action: @escaping @Sendable () -> Void) -> Listener? {
+                        _ action: @escaping @Sendable () -> Void) -> Listener?
+    {
         var address = address
         let block: AudioObjectPropertyListenerBlock = { _, _ in action() }
         guard AudioObjectAddPropertyListenerBlock(object, &address, queue, block) == noErr else { return nil }
@@ -335,11 +357,14 @@ final class LoudAudioGuard: Sendable {
 
     func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let port = state.withLock({ $0.tap }) { CGEvent.tapEnable(tap: port, enable: true) }
+            if let port = state.withLock({ $0.tap }) {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
             return Unmanaged.passUnretained(event)
         }
         guard type.rawValue == Self.systemDefined, let key = NSEvent(cgEvent: event),
-              LoudAudio.isVolumeUp(subtype: Int(key.subtype.rawValue), data1: key.data1) else {
+              LoudAudio.isVolumeUp(subtype: Int(key.subtype.rawValue), data1: key.data1)
+        else {
             return Unmanaged.passUnretained(event)
         }
         let fine = event.flags.contains(.maskAlternate) && event.flags.contains(.maskShift)
@@ -372,7 +397,9 @@ final class LoudAudioGuard: Sendable {
         }
     }
 
-    var isTapping: Bool { state.withLock { $0.tap != nil } }
+    var isTapping: Bool {
+        state.withLock { $0.tap != nil }
+    }
 
     private func startTap() {
         let mine = state.withLock { s -> Int? in
@@ -392,14 +419,14 @@ final class LoudAudioGuard: Sendable {
             guard let tap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                 eventsOfInterest: CGEventMask(1) << CGEventMask(Self.systemDefined),
-                callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque()
+                callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque(),
             ) else {
                 Log.error("loud-audio", ["tap": "not made"])
                 return
             }
             let loop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
-            let current = self.state.withLock { s -> Bool in
+            let current = state.withLock { s -> Bool in
                 guard s.generation == mine else { return false }
                 s.tap = tap
                 s.loop = loop
@@ -432,7 +459,9 @@ final class LoudAudioGuard: Sendable {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
         }
-        if let loop { CFRunLoopStop(loop) }
+        if let loop {
+            CFRunLoopStop(loop)
+        }
     }
 
     // NX_SYSDEFINED: the event type media keys arrive as.
@@ -443,12 +472,14 @@ final class LoudAudioGuard: Sendable {
 
     private static func address(_ selector: AudioObjectPropertySelector,
                                 _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
-                                _ element: UInt32 = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress {
+                                _ element: UInt32 = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress
+    {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
     private static func read<T: BitwiseCopyable>(_ id: AudioObjectID, _ address: AudioObjectPropertyAddress,
-                                                 _ initial: T) -> T? {
+                                                 _ initial: T) -> T?
+    {
         var address = address
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)
@@ -465,7 +496,9 @@ final class LoudAudioGuard: Sendable {
     private static func volumeElements(_ device: AudioObjectID) -> [UInt32] {
         let main = address(kAudioDevicePropertyVolumeScalar, output, kAudioObjectPropertyElementMain)
         var probe = main
-        if AudioObjectHasProperty(device, &probe) { return [kAudioObjectPropertyElementMain] }
+        if AudioObjectHasProperty(device, &probe) {
+            return [kAudioObjectPropertyElementMain]
+        }
         return [1, 2].filter { element in
             var channel = address(kAudioDevicePropertyVolumeScalar, output, element)
             return AudioObjectHasProperty(device, &channel)
@@ -498,7 +531,7 @@ final class LoudAudioGuard: Sendable {
         return ends.joined(separator: "…")
     }
 
-    // Not kAudioDevicePropertyVolumeDecibels, which misreads Bluetooth headsets (−75 on a −40…0 range).
+    /// Not kAudioDevicePropertyVolumeDecibels, which misreads Bluetooth headsets (−75 on a −40…0 range).
     private static func decibels(_ device: AudioObjectID, _ element: UInt32, scalar: Float32) -> Float32? {
         read(device, address(kAudioDevicePropertyVolumeScalarToDecibels, output, element), scalar)
     }

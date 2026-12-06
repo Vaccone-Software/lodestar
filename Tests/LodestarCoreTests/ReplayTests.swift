@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ReplayTests: XCTestCase {
     private struct Subject {
@@ -19,7 +19,9 @@ final class ReplayTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: dir.path) else {
             struct Missing: Error, CustomStringConvertible {
                 let path: String
-                var description: String { "LODESTAR_DATASETS is \(path), and the neuroQWERTY dataset is not there" }
+                var description: String {
+                    "LODESTAR_DATASETS is \(path), and the neuroQWERTY dataset is not there"
+                }
             }
             throw Missing(path: path)
         }
@@ -58,8 +60,8 @@ final class ReplayTests: XCTestCase {
         for line in text.split(whereSeparator: \.isNewline) {
             let cells = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
             guard cells.count == 4, let hold = Double(cells[1]), let release = Double(cells[2]),
-                  let press = Double(cells[3]) else { continue }
-            guard press > 0, release > 0, hold >= 0, hold < 5, press >= lastPress else { continue }
+                  let press = Double(cells[3]),
+                  press > 0, release > 0, hold >= 0, hold < 5, press >= lastPress else { continue }
             lastPress = press
             let key = cells[0].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
             let (hand, kind) = classify(key)
@@ -81,19 +83,30 @@ final class ReplayTests: XCTestCase {
         guard key.count > 1, let first = key.first, first.isLetter else { return false }
         return ["tilde", "acute", "grave", "cedilla", "diaeresis", "circumflex", "ring"].contains { key.hasSuffix($0) }
     }
+
     private static let leftLetters: Set<Character> = Set("qwertasdfgzxcvb12345")
     private static let rightLetters: Set<Character> = Set("yuiophjklnm67890")
 
     private static func classify(_ key: String) -> (Keys.Hand, Keys.Kind) {
-        if key == "space" || key == " " { return (.thumb, .space) }
+        if key == "space" || key == " " {
+            return (.thumb, .space)
+        }
         if key.count == 1, let c = key.lowercased().first {
             let hand: Keys.Hand = leftLetters.contains(c) ? .left : rightLetters.contains(c) ? .right : .other
-            if c.isLetter { return (hand, .letter) }
-            if c.isNumber { return (hand, .digit) }
+            if c.isLetter {
+                return (hand, .letter)
+            }
+            if c.isNumber {
+                return (hand, .digit)
+            }
             return (.other, .punctuation)
         }
-        if punctuationNames.contains(key) { return (.other, .punctuation) }
-        if accentedLetter(key) { return (.other, .letter) }
+        if punctuationNames.contains(key) {
+            return (.other, .punctuation)
+        }
+        if accentedLetter(key) {
+            return (.other, .letter)
+        }
         switch key {
         case "BackSpace": return (.other, .backspace)
         case "Return", "KP_Enter": return (.other, .enter)
@@ -105,13 +118,17 @@ final class ReplayTests: XCTestCase {
     }
 
     static func auc(_ scores: [(score: Double, positive: Bool)]) -> Double? {
-        let positives = scores.filter { $0.positive }.map { $0.score }
-        let negatives = scores.filter { !$0.positive }.map { $0.score }
+        let positives = scores.filter(\.positive).map(\.score)
+        let negatives = scores.filter { !$0.positive }.map(\.score)
         guard !positives.isEmpty, !negatives.isEmpty else { return nil }
         var wins = 0.0
         for p in positives {
             for n in negatives {
-                if p > n { wins += 1 } else if p == n { wins += 0.5 }
+                if p > n {
+                    wins += 1
+                } else if p == n {
+                    wins += 0.5
+                }
             }
         }
         return wins / Double(positives.count * negatives.count)
@@ -154,18 +171,26 @@ final class ReplayTests: XCTestCase {
                 var window = HoldWindow()
                 var stats: [WindowStats] = []
                 for press in session {
-                    if let closed = window.add(press) { stats.append(closed) }
+                    if let closed = window.add(press) {
+                        stats.append(closed)
+                    }
                 }
-                if let closed = window.close() { stats.append(closed) }
+                if let closed = window.close() {
+                    stats.append(closed)
+                }
                 windows += stats.count
                 let good = stats.filter(\.valid)
                 valid += good.count
-                fluctSDs.append(contentsOf: good.compactMap { $0.fluct.sd })
+                fluctSDs.append(contentsOf: good.compactMap(\.fluct.sd))
                 medians.append(contentsOf: good.map { $0.holdQ[3] })
                 let typing = session.filter { $0.isTyping && ($0.hold ?? 0) > 0 && ($0.hold ?? 9) <= HoldWindow.holdCeiling }
                 var m = Moments()
-                for i in 1..<max(1, typing.count) { m.add(log(typing[i].hold! / typing[i - 1].hold!)) }
-                if let sd = m.sd { sessionSDs.append(sd) }
+                for i in 1 ..< max(1, typing.count) {
+                    try m.add(log(XCTUnwrap(typing[i].hold) / XCTUnwrap(typing[i - 1].hold)))
+                }
+                if let sd = m.sd {
+                    sessionSDs.append(sd)
+                }
             }
             guard !fluctSDs.isEmpty, !sessionSDs.isEmpty else { continue }
             let w = fluctSDs.reduce(0, +) / Double(fluctSDs.count)

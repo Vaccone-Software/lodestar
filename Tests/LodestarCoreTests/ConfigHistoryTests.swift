@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ConfigHistoryTests: XCTestCase {
     func testChangesAreLeavesNotStamps() {
@@ -26,7 +26,7 @@ final class ConfigHistoryTests: XCTestCase {
         let after: [String: ConfigValue] = ["health": .table(["hand": .string("left"), "exact-keyboards": .bool(true)])]
         XCTAssertEqual(ConfigHistory.changes(from: before, to: after).map(\.path), [["health", "exact-keyboards"]])
         let added = ConfigHistory.changes(from: [:], to: ["health": .table(["born": .string("1990"),
-                                                                             "exact-keyboards": .bool(true)])])
+                                                                            "exact-keyboards": .bool(true)])])
         XCTAssertEqual(added.map(\.path), [["health"]])
         XCTAssertEqual(added[0].new, .table(["exact-keyboards": .bool(true)]))
         XCTAssertTrue(ConfigHistory.changes(from: [:], to: ["health": .table(["born": .string("1990")])]).isEmpty)
@@ -45,9 +45,13 @@ final class ConfigHistoryTests: XCTestCase {
         var text = ""
         for entry in lines {
             var object: [String: Any] = ["t": entry.at.timeIntervalSince1970, "g": entry.group, "p": entry.path, "s": entry.source]
-            if let new = entry.new { object["n"] = Json.emitFragment(new) }
-            if let old = entry.old { object["o"] = Json.emitFragment(old) }
-            text += String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self) + "\n"
+            if let new = entry.new {
+                object["n"] = Json.emitFragment(new)
+            }
+            if let old = entry.old {
+                object["o"] = Json.emitFragment(old)
+            }
+            try text += String(decoding: JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self) + "\n"
         }
         try text.write(to: file, atomically: true, encoding: .utf8)
         XCTAssertEqual(ConfigHistory.scrubPersonal(in: file), 2)
@@ -67,7 +71,7 @@ final class ConfigHistoryTests: XCTestCase {
         XCTAssertEqual(made.value(at: ["draft", "words", "Kindora"]), .bool(true), "tables made on the way")
     }
 
-    func testTheFileRoundTripsAndKeepsItsBound() throws {
+    func testTheFileRoundTripsAndKeepsItsBound() {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("history-\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: file) }
         let at = Date(timeIntervalSince1970: 1_790_000_000)
@@ -80,7 +84,7 @@ final class ConfigHistoryTests: XCTestCase {
         XCTAssertEqual(read[0].old, .int(1800))
         XCTAssertNil(read[1].old)
         XCTAssertEqual(read[1].id, "1-1")
-        for group in 2...(ConfigHistory.keep * 2 + 1) {
+        for group in 2 ... (ConfigHistory.keep * 2 + 1) {
             ConfigHistory.append([ConfigHistory.Entry(group: group, index: 0, at: at, path: ["a"], old: nil,
                                                       new: .int(group), source: "The file")], to: file)
         }
@@ -137,7 +141,7 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         return store
     }
 
-    private func entries(count: Int, file: URL? = nil) -> [ConfigHistory.Entry] {
+    private func entries(count: Int, file _: URL? = nil) -> [ConfigHistory.Entry] {
         let deadline = Date().addingTimeInterval(5)
         var read = ConfigHistory.read(from: history)
         while read.count < count, Date() < deadline {
@@ -166,7 +170,7 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         let read = entries(count: 7)
         XCTAssertEqual(read.map(\.source), ["Settings", "Lodestar", "The coach", "The editor", "Undo", "Redo", "The file"])
         XCTAssertEqual(read.map(\.path), [["scroll"], ["scroll", "speed"], ["graph"], ["draft"],
-                                         ["scroll", "speed"], ["scroll", "speed"], ["web"]])
+                                          ["scroll", "speed"], ["scroll", "speed"], ["web"]])
         XCTAssertEqual(read[0].old, nil, "1800 is the default, so the section was not in the file")
         XCTAssertEqual(read[0].new, .table(["speed": .int(2200)]))
         XCTAssertEqual(read[1].old, .int(2200))
@@ -177,12 +181,12 @@ final class ConfigHistoryRecorderTests: XCTestCase {
     func testARunOfWritesKeepsEachOnesSource() throws {
         try #"{"graph": {"seed": "X"}}"#.write(to: file, atomically: true, encoding: .utf8)
         _ = try record()
-        for n in 0..<10 {
+        for n in 0 ..< 10 {
             try set(["graph", "k\(n)"], .string("A"), source: "writer-\(n)")
         }
         let read = entries(count: 10)
-        XCTAssertEqual(read.map(\.source), (0..<10).map { "writer-\($0)" })
-        XCTAssertEqual(read.map(\.path), (0..<10).map { ["graph", "k\($0)"] })
+        XCTAssertEqual(read.map(\.source), (0 ..< 10).map { "writer-\($0)" })
+        XCTAssertEqual(read.map(\.path), (0 ..< 10).map { ["graph", "k\($0)"] })
         XCTAssertEqual(Set(read.map(\.group)).count, 10, "ten groups, even inside one millisecond")
     }
 
@@ -243,7 +247,9 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         self.recorder = recorder
         try set(["scroll", "speed"], .int(2200), source: "Settings")
         let deadline = Date().addingTimeInterval(5)
-        while told.isEmpty, Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        while told.isEmpty, Date() < deadline {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+        }
         XCTAssertEqual(told.count, 1)
         XCTAssertEqual(told.first?.0, "Settings")
         XCTAssertEqual(told.first?.1, 1)
@@ -261,7 +267,7 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         }
         let afterEdit = try Data(contentsOf: file)
         var read = entries(count: 3)
-        let group = read.last!.group
+        let group = try XCTUnwrap(read.last?.group)
         let edited = read.filter { $0.group == group }
         XCTAssertEqual(edited.count, 2, "two leaves, one group")
 
@@ -292,14 +298,14 @@ final class ConfigHistoryRecorderTests: XCTestCase {
         _ = try record()
         try set(["scroll", "speed"], .int(2400), source: "Settings")
         read = entries(count: 4)
-        let line = try String(contentsOf: history, encoding: .utf8).split(separator: "\n").last!
-        let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
+        let line = try XCTUnwrap(try String(contentsOf: history, encoding: .utf8).split(separator: "\n").last)
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
         XCTAssertEqual(Set(object.keys), ["t", "g", "p", "s", "o", "n"])
         XCTAssertEqual(object["o"] as? String, "2200")
         XCTAssertEqual(object["p"] as? [String], ["scroll", "speed"])
         XCTAssertEqual(object["s"] as? String, "Settings")
         XCTAssertEqual(object["n"] as? String, "2400")
-        XCTAssertTrue((object["g"] as? Int ?? 0) > 1790000001000, "a new group is after the old ones")
+        XCTAssertTrue((object["g"] as? Int ?? 0) > 1_790_000_001_000, "a new group is after the old ones")
     }
 
     func testANumberThatIsTheSameNumberIsNotAChange() {
@@ -311,7 +317,8 @@ final class ConfigHistoryRecorderTests: XCTestCase {
     func testAChangeOfKindAndAWholeSectionAreOneChangeEach() {
         let changes = ConfigHistory.changes(
             from: ["a": .string("x"), "web": .table(["links": .table(["m": .table(["url": .string("u")])])])],
-            to: ["a": .table(["b": .bool(true)]), "web": .table([:])])
+            to: ["a": .table(["b": .bool(true)]), "web": .table([:])],
+        )
         XCTAssertEqual(changes.map(\.path), [["a"], ["web", "links"]])
         XCTAssertEqual(changes[0].new, .table(["b": .bool(true)]))
         XCTAssertEqual(changes[1].old, .table(["m": .table(["url": .string("u")])]))

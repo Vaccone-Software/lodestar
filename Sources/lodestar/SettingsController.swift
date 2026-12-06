@@ -6,7 +6,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     var dismissSheet: () -> Bool = { false }
 
     var config = Config() {
-        didSet { if panel.isVisible { render() } }
+        didSet {
+            if panel.isVisible {
+                render()
+            }
+        }
     }
 
     var apply: ((String, ConfigValue) -> String?)?
@@ -24,6 +28,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         SystemEvents.activateLodestar()
         return panel.runModal() == .OK ? panel.url : nil
     }
+
     var calendarChoices: () -> [String] = { [] }
     var appDisplayName: (String) -> String? = { _ in nil }
     var appIcon: (String) -> NSImage? = { _ in nil }
@@ -40,31 +45,51 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+    )
     private let root = NSView()
 
     private var sections: [SettingsModel.Section] = []
     private var nav = SettingsModel.Navigation()
     private func send(_ event: SettingsModel.NavigationEvent) {
-        if case .to(let next, _) = SettingsModel.transition(from: nav, on: event) { nav = next }
+        if case let .to(next, _) = SettingsModel.transition(from: nav, on: event) {
+            nav = next
+        }
     }
-    private var place: Int? { nav.place }
+
+    private var place: Int? {
+        nav.place
+    }
+
     private var pageReturn: Int? {
-        if case .page(_, let returnTo) = nav.location { return returnTo }
+        if case let .page(_, returnTo) = nav.location {
+            return returnTo
+        }
         return nil
     }
+
     private var armedAction: Int? {
-        if case .armed(let action) = nav.focus { return action }
+        if case let .armed(action) = nav.focus {
+            return action
+        }
         return nil
     }
+
     private var landed: (place: Int?, page: String?, row: Int)?
     private var landedRow: Int? {
         guard let landed, landed.place == place, landed.page == openPage else { return nil }
         return landed.row
     }
+
     private var suggestion: SettingsModel.Hit?
-    private var asking: Bool { nav.asking }
-    private var layer: SettingsModel.Layer { nav.layer }
+    private var asking: Bool {
+        nav.asking
+    }
+
+    private var layer: SettingsModel.Layer {
+        nav.layer
+    }
+
     private var labeled: [String: Int] = [:]
     private var rowViews: [Int: NSView] = [:]
     private var fields: [Int: NSTextField] = [:]
@@ -81,27 +106,38 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private var addInputs: [String: NSControl] = [:]
     private var addBars: [NSView] = []
     private var inlineEdit: (kind: SettingsModel.TableKind, key: String)? {
-        if case .inline(let kind, let key) = nav.focus { return (kind, key) }
+        if case let .inline(kind, key) = nav.focus {
+            return (kind, key)
+        }
         return nil
     }
+
     private func editing(_ kind: SettingsModel.TableKind) -> String? {
         inlineEdit.flatMap { $0.kind == kind ? $0.key : nil }
     }
+
     private var listFocus: (row: Int, entry: Int)? {
-        if case .list(let row, let entry) = nav.focus { return (row, entry) }
+        if case let .list(row, entry) = nav.focus {
+            return (row, entry)
+        }
         return nil
     }
+
     private struct ArmedRow: Equatable {
         var place: Int?
         var page: String?
         var row: Int
         var path: String
     }
+
     private var armedRow: ArmedRow?
     private var profilePairs: [String: ProfilePair] = [:]
     private var lastRenderedPane: Int? = -1
     private var pages: [SettingsModel.Section] = []
-    private var openPage: String? { nav.page }
+    private var openPage: String? {
+        nav.page
+    }
+
     private var selectedKeyboard: String?
     private var lastRenderedPage: String?
     private var deviceWatch = KeyboardWatch()
@@ -113,6 +149,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private var current: SettingsModel.Section {
         openPage.flatMap { name in pages.first { $0.name == name } } ?? sections[place ?? 0]
     }
+
     private var doctorCache: (machine: SettingsModel.MachineState,
                               problems: [String], at: AnyClock.Instant)?
     private weak var paneScroll: NSScrollView?
@@ -148,11 +185,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         _ = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
         panel.onKeyDown = { [weak self] event in
             guard let self, let key = Keys.name(for: Int64(event.keyCode)) else { return false }
-            return self.handle(key: key, event: event)
+            return handle(key: key, event: event)
         }
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     private var clickMonitor: Any?
 
@@ -161,25 +200,31 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) {
             [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            self.clearLanding()
-            guard !self.panel.isKeyWindow else { return event }
+            clearLanding()
+            guard !panel.isKeyWindow else { return event }
             SystemEvents.activateLodestar()
-            self.panel.makeKeyAndOrderFront(nil)
+            panel.makeKeyAndOrderFront(nil)
             return event
         }
     }
 
     private func unwatchClicks() {
-        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+        }
         clickMonitor = nil
     }
 
     func toggle(place name: String? = nil) {
-        if isVisible { close(); return }
+        if isVisible {
+            close(); return
+        }
         open(place: name.flatMap { SettingsModel.placeIndex($0) })
     }
 
-    func open(atPane index: Int) { open(place: index) }
+    func open(atPane index: Int) {
+        open(place: index)
+    }
 
     func open(place index: Int? = nil) {
         send(.open(place: index.map { max(0, min($0, SettingsModel.paneKeys.count - 1)) }))
@@ -188,8 +233,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         render()
         let visible = ActivePolicy.presentationFrame
         panel.setPaneFrame(NSRect(x: visible.midX - Self.width / 2,
-                              y: visible.midY - Self.height / 2 + Grid.section,
-                              width: Self.width, height: Self.height), display: true)
+                                  y: visible.midY - Self.height / 2 + Grid.section,
+                                  width: Self.width, height: Self.height), display: true)
         SystemEvents.activateLodestar()
         watchClicks()
         panel.makeKeyAndOrderFront(nil)
@@ -207,7 +252,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func watchedDevices() -> [String]? {
-        if openPage == SettingsModel.keyboardsPage { return attachedKeyboards().map(\.id) }
+        if openPage == SettingsModel.keyboardsPage {
+            return attachedKeyboards().map(\.id)
+        }
         return miceOnScreen ? heardWheels().map { "\($0.id) \($0.present)" }.sorted() : nil
     }
 
@@ -229,7 +276,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             stopDeviceWatch()
             return
         }
-        if deviceWatch.shouldRedraw(ids) { render() }
+        if deviceWatch.shouldRedraw(ids) {
+            render()
+        }
     }
 
     private func stopDeviceWatch() {
@@ -252,25 +301,37 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func inEditingContext() -> Bool {
-        if let field = activeField(), field !== searchField { return true }
+        if let field = activeField(), field !== searchField {
+            return true
+        }
         guard let responder = panel.firstResponder as? NSView else { return false }
         if addInputs.values.contains(where: { responder === $0
-            || responder.isDescendant(of: $0) }) { return true }
+                || responder.isDescendant(of: $0)
+        }) {
+            return true
+        }
         return addBars.contains { responder.isDescendant(of: $0) }
     }
 
     private var shiftHeld = false
 
     private func handle(key: String, event: NSEvent) -> Bool {
-        if key != "return" { clearLanding() }
+        if key != "return" {
+            clearLanding()
+        }
         if event.modifierFlags.contains(.command) {
             guard key == "z", !inEditingContext(), layer != .searching else { return false }
-            if event.modifierFlags.contains(.shift) { _ = redo() } else if !undo() { NSSound.beep() }
+            if event.modifierFlags.contains(.shift) {
+                _ = redo()
+            } else if !undo() {
+                NSSound.beep()
+            }
             return true
         }
         shiftHeld = event.modifierFlags.contains(.shift)
         if let control = panel.firstResponder as? NSControl,
-           control.window === panel, !(control is NSTextField) {
+           control.window === panel, !(control is NSTextField)
+        {
             let inBar = addBars.contains { control.isDescendant(of: $0) }
             switch key {
             case "space", "return":
@@ -287,7 +348,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 }
                 return true
             default:
-                if inBar { return false }
+                if inBar {
+                    return false
+                }
             }
         }
         if inEditingContext() {
@@ -299,7 +362,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             }
             return false
         }
-        if key == "tab" { return false }
+        if key == "tab" {
+            return false
+        }
         switch layer {
         case .browsing:
             return browsingKey(key)
@@ -312,11 +377,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func browsingKey(_ key: String) -> Bool {
-        if listFocus != nil { return listKey(key) }
+        if listFocus != nil {
+            return listKey(key)
+        }
         if let armed = armedAction {
             send(.browse)
             if place != nil || openPage != nil, current.rows.indices.contains(armed),
-               current.rows[armed].letter == key, let action = current.rows[armed].action {
+               current.rows[armed].letter == key, let action = current.rows[armed].action
+            {
                 perform(action.id)
                 render()
                 return true
@@ -326,14 +394,19 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if key == "return", let armed = armedRow {
             armedRow = nil
             if armed.place == place, armed.page == openPage,
-               current.rows.indices.contains(armed.row), current.rows[armed.row].path == armed.path {
+               current.rows.indices.contains(armed.row), current.rows[armed.row].path == armed.path
+            {
                 activate(row: armed.row)
                 return true
             }
         }
-        if key != "return" { armedRow = nil }
+        if key != "return" {
+            armedRow = nil
+        }
         if key == "escape" {
-            if dismissSheet() { return true }
+            if dismissSheet() {
+                return true
+            }
             if openPage != nil {
                 backPressed()
             } else if place != nil {
@@ -348,7 +421,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             hits = []
             hitSelection = 0
             render()
-            if let searchField { panel.makeFirstResponder(searchField) }
+            if let searchField {
+                panel.makeFirstResponder(searchField)
+            }
             return true
         }
         if let index = paneAddress(key) {
@@ -384,7 +459,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func listKey(_ key: String) -> Bool {
         guard let focus = listFocus, current.rows.indices.contains(focus.row),
-              case .table(let kind, let entries) = current.rows[focus.row].control
+              case let .table(kind, entries) = current.rows[focus.row].control
         else { send(.browse); return true }
         switch key {
         case "escape":
@@ -412,7 +487,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 panel.makeFirstResponder(input)
             }
         default:
-            if let index = paneAddress(key) { go(to: index) }
+            if let index = paneAddress(key) {
+                go(to: index)
+            }
         }
         return true
     }
@@ -452,7 +529,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private var shownHits: [SettingsModel.Hit] {
         var list = hits
-        if let suggestion { list.removeAll { $0 == suggestion }; list.insert(suggestion, at: 0) }
+        if let suggestion {
+            list.removeAll { $0 == suggestion }; list.insert(suggestion, at: 0)
+        }
         return Array(list.prefix(12))
     }
 
@@ -477,22 +556,24 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         send(.ask)
         renderHits()
         ask(query, sections) { [weak self] name in
-            guard let self, self.layer == .searching, self.searchField?.stringValue == query else { return }
-            self.send(.answered)
-            if let name, let hit = SettingsModel.hit(forName: name, in: self.sections) {
-                self.suggestion = hit
+            guard let self, layer == .searching, searchField?.stringValue == query else { return }
+            send(.answered)
+            if let name, let hit = SettingsModel.hit(forName: name, in: sections) {
+                suggestion = hit
             }
-            self.hitSelection = 0
-            self.renderHits()
+            hitSelection = 0
+            renderHits()
         }
     }
 
     private func activate(row index: Int) {
         guard current.rows.indices.contains(index) else { return }
         let row = current.rows[index]
-        if row.dimmed { return }
+        if row.dimmed {
+            return
+        }
         switch row.control {
-        case .toggle(let value):
+        case let .toggle(value):
             toggle(row, to: !value)
         case .choice:
             popups[index]?.performClick(nil)
@@ -501,16 +582,16 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 send(.edit)
                 panel.makeFirstResponder(field)
             }
-        case .table(let kind, let entries):
+        case let .table(kind, entries):
             if !entries.isEmpty {
                 send(.focusList(row: index, entry: 0))
                 render()
             } else if let input = addInputs[addKey(kind)] {
                 panel.makeFirstResponder(input)
             }
-        case .page(let name):
+        case let .page(name):
             open(page: name)
-        case .folder(let value):
+        case let .folder(value):
             chooseFolder(for: row.path, from: value)
         case .selector:
             popups[index]?.performClick(nil)
@@ -525,8 +606,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    func control(_ control: NSControl, textView: NSTextView,
-                 doCommandBy commandSelector: Selector) -> Bool {
+    func control(_ control: NSControl, textView _: NSTextView,
+                 doCommandBy commandSelector: Selector) -> Bool
+    {
         guard commandSelector == #selector(NSResponder.insertNewline(_:)),
               let field = control as? NSTextField, field !== searchField else { return false }
         commit(field)
@@ -543,8 +625,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
               let row = sections.lazy.flatMap(\.rows).first(where: { $0.path == path })
         else { return }
         switch row.control {
-        case .number(let value, _, _, _): field.stringValue = String(value)
-        case .text(let value, _): field.stringValue = value
+        case let .number(value, _, _, _): field.stringValue = String(value)
+        case let .text(value, _): field.stringValue = value
         default: break
         }
     }
@@ -558,7 +640,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
               let row = sections.lazy.flatMap(\.rows).first(where: { $0.path == path })
         else { return }
         switch row.control {
-        case .number(_, let low, let high, _):
+        case let .number(_, low, high, _):
             let clamped = max(low, min(high, Int(field.integerValue)))
             write(row.path, .int(clamped))
         case .text:
@@ -598,14 +680,18 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         go(to: index)
     }
 
-    @objc private func overviewPressed() { showOverview() }
+    @objc private func overviewPressed() {
+        showOverview()
+    }
 
     @objc private func searchPressed() {
         send(.search)
         hits = []
         hitSelection = 0
         render()
-        if let searchField { panel.makeFirstResponder(searchField) }
+        if let searchField {
+            panel.makeFirstResponder(searchField)
+        }
     }
 
     @objc private func actionPressed(_ sender: NSButton) {
@@ -616,7 +702,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             render()
             return
         }
-        if armedAction != nil { send(.browse) }
+        if armedAction != nil {
+            send(.browse)
+        }
         perform(action.id)
         render()
     }
@@ -630,7 +718,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     @objc private func folderPressed(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue,
               let row = current.rows.first(where: { $0.path == path }),
-              case .folder(let value) = row.control else { return }
+              case let .folder(value) = row.control else { return }
         chooseFolder(for: path, from: value)
     }
 
@@ -662,7 +750,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     @objc private func togglePressed(_ sender: AccentSwitch) {
         guard let index = owningRow(of: sender) else { return }
         let row = current.rows[index]
-        if case .toggle(let value) = row.control, !row.dimmed {
+        if case let .toggle(value) = row.control, !row.dimmed {
             toggle(row, to: !value)
         } else {
             render()
@@ -672,7 +760,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     @objc private func choicePressed(_ sender: NSPopUpButton) {
         guard let index = owningRow(of: sender) else { return }
         let row = current.rows[index]
-        guard case .choice(let options, _, _) = row.control,
+        guard case let .choice(options, _, _) = row.control,
               options.indices.contains(sender.indexOfSelectedItem) else { return }
         let chosen = options[sender.indexOfSelectedItem]
         if row.path.hasPrefix("health.keyboards.") {
@@ -694,7 +782,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     @objc private func selectorPressed(_ sender: NSPopUpButton) {
         guard let index = owningRow(of: sender) else { return }
         let row = current.rows[index]
-        guard case .selector(let options, _, _) = row.control,
+        guard case let .selector(options, _, _) = row.control,
               options.indices.contains(sender.indexOfSelectedItem) else { return }
         selectedKeyboard = options[sender.indexOfSelectedItem]
         render()
@@ -728,20 +816,21 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func entryPath(_ kind: SettingsModel.TableKind, _ key: String) -> [String] {
         switch kind {
-        case .links: return ["web", "links", key]
-        case .routes: return ["web", "routes", key]
-        case .calendars: return ["meetings", "calendars", key]
-        case .excludeApps: return ["clipboard", "exclude-apps", key]
-        case .excludePatterns: return ["clipboard", "exclude", key]
-        case .draftWords: return ["draft", "words", key]
-        case .keyRemaps: return ["keys", key]
-        case .editorSkipApps: return ["editor", "skip-apps", key]
-        case .letters: return ["graph"] + key.split(separator: " ").map(String.init)
+        case .links: ["web", "links", key]
+        case .routes: ["web", "routes", key]
+        case .calendars: ["meetings", "calendars", key]
+        case .excludeApps: ["clipboard", "exclude-apps", key]
+        case .excludePatterns: ["clipboard", "exclude", key]
+        case .draftWords: ["draft", "words", key]
+        case .keyRemaps: ["keys", key]
+        case .editorSkipApps: ["editor", "skip-apps", key]
+        case .letters: ["graph"] + key.split(separator: " ").map(String.init)
         }
     }
 
     private func writeEntries(remove removals: [[String]] = [],
-                              set sets: [([String], ConfigValue)] = []) {
+                              set sets: [([String], ConfigValue)] = [])
+    {
         guard !removals.isEmpty || !sets.isEmpty else { return }
         if let problem = applyEntries?(removals, sets) {
             Log.error("settings", ["write": "entries", "problem": problem])
@@ -788,7 +877,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 DispatchQueue.main.async { [weak self] in self?.render() }
             }
         }
-        if let landed, landed.place != place || landed.page != openPage { self.landed = nil }
+        if let landed, landed.place != place || landed.page != openPage {
+            self.landed = nil
+        }
         let keepScroll = lastRenderedPane == place && lastRenderedPage == openPage
         let offset = paneScroll?.contentView.bounds.origin
         lastRenderedPane = place
@@ -815,10 +906,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         switches = [:]
         // End editing before removing views, or the field editor keeps drawing ghost text.
         if let responder = panel.firstResponder as? NSView,
-           responder !== root, responder.isDescendant(of: root) {
+           responder !== root, responder.isDescendant(of: root)
+        {
             panel.makeFirstResponder(nil)
         }
-        for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in root.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
         rowViews = [:]
         fields = [:]
         popups = [:]
@@ -831,15 +925,16 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         placeViews = []
         paneScroll = nil
         inTrack = []
-        for view in root.subviews where view.identifier?.rawValue == "settings.content" { view.removeFromSuperview() }
+        for view in root.subviews where view.identifier?.rawValue == "settings.content" {
+            view.removeFromSuperview()
+        }
 
-        let content: NSView
-        if layer == .searching {
-            content = buildSearchPane()
+        let content: NSView = if layer == .searching {
+            buildSearchPane()
         } else if place == nil && openPage == nil {
-            content = buildOverview()
+            buildOverview()
         } else {
-            content = buildPlacePage()
+            buildPlacePage()
         }
         content.identifier = NSUserInterfaceItemIdentifier("settings.content")
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -851,7 +946,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.margin),
         ])
         root.layoutSubtreeIfNeeded()
-        for field in inTrack where field.frame.width > 0 { field.preferredMaxLayoutWidth = field.frame.width }
+        for field in inTrack where field.frame.width > 0 {
+            field.preferredMaxLayoutWidth = field.frame.width
+        }
         root.layoutSubtreeIfNeeded()
         if keepScroll, let offset, let paneScroll {
             paneScroll.contentView.scroll(to: offset)
@@ -869,10 +966,18 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private final class KeyPopUp: NSPopUpButton, NSMenuDelegate, CeramicDepth {
         private let standing = Standing(rest: Ceramic.Side.control, drawsBody: true)
-        private var pressing = false { didSet { tint() } }
+        private var pressing = false {
+            didSet { tint() }
+        }
+
         private var installed = false
-        var depth: Ceramic.Depth { .standsUp(side: standing.side) }
-        var drawnSide: CGFloat { standing.visibleSide }
+        var depth: Ceramic.Depth {
+            .standsUp(side: standing.side)
+        }
+
+        var drawnSide: CGFloat {
+            standing.visibleSide
+        }
 
         private let chevron = NSImageView()
         private static let chevronImage: NSImage? = NSImage.glyph(.choose, size: BarTheme.glyph) { BarTheme.secondaryColor }
@@ -913,8 +1018,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             NSGraphicsContext.current?.cgContext.restoreGState()
         }
 
-        override var acceptsFirstResponder: Bool { true }
-        override var canBecomeKeyView: Bool { true }
+        override var acceptsFirstResponder: Bool {
+            true
+        }
+
+        override var canBecomeKeyView: Bool {
+            true
+        }
+
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .pointingHand)
         }
@@ -939,13 +1050,20 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             ink()
         }
 
-        var quiet = false { didSet { if quiet != oldValue { ink() } } }
+        var quiet = false {
+            didSet {
+                if quiet != oldValue {
+                    ink()
+                }
+            }
+        }
 
         private func ink() {
             for item in itemArray where !item.isSeparatorItem {
                 let color = quiet || !item.isEnabled ? BarTheme.secondaryColor : BarTheme.ink
                 item.attributedTitle = NSAttributedString(
-                    string: item.title, attributes: BarTheme.attributes(typeStyle?.role ?? .control, color: color))
+                    string: item.title, attributes: BarTheme.attributes(typeStyle?.role ?? .control, color: color),
+                )
             }
             followLook()
         }
@@ -997,7 +1115,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            if let tracking { removeTrackingArea(tracking) }
+            if let tracking {
+                removeTrackingArea(tracking)
+            }
             guard onHover != nil else { return }
             let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                       owner: self, userInfo: nil)
@@ -1005,8 +1125,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             tracking = area
         }
 
-        override func mouseEntered(with event: NSEvent) { onHover?(true) }
-        override func mouseExited(with event: NSEvent) { onHover?(false) }
+        override func mouseEntered(with _: NSEvent) {
+            onHover?(true)
+        }
+
+        override func mouseExited(with _: NSEvent) {
+            onHover?(false)
+        }
     }
 
     private final class HitRow: ListRow {
@@ -1076,7 +1201,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         head.spacing = Grid.close
         head.addArrangedSubview(Keycaps.cap(SettingsModel.paneKey(index, count: sections.count) ?? ""))
         head.addArrangedSubview(label(section.name, role: .label, color: BarTheme.ink))
-        if section.attention { head.addArrangedSubview(Self.dot()) }
+        if section.attention {
+            head.addArrangedSubview(Self.dot())
+        }
         tile.addArrangedSubview(LegendRow(head))
         tile.addArrangedSubview(label(section.status, role: .meta,
                                       color: BarTheme.secondaryColor))
@@ -1086,11 +1213,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         tile.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(placeClicked(_:))))
         tile.onHover = { [weak self, weak tile] inside in
             guard let self, let tile else { return }
-            self.hoveredPlace?.removeFromSuperview()
-            self.hoveredPlace = nil
+            hoveredPlace?.removeFromSuperview()
+            hoveredPlace = nil
             guard inside else { return }
-            let step = self.raise(tile, sides: 0, ends: Self.placeSlabReach)
-            self.hoveredPlace = step
+            let step = raise(tile, sides: 0, ends: Self.placeSlabReach)
+            hoveredPlace = step
             Self.rise(step, in: tile)
         }
         return tile
@@ -1128,8 +1255,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         var groups: [(name: String, rows: [Int])] = []
         for (index, row) in section.rows.enumerated() {
             let name = row.group ?? section.name
-            if groups.last?.name == name { groups[groups.count - 1].rows.append(index) }
-            else { groups.append((name, [index])) }
+            if groups.last?.name == name {
+                groups[groups.count - 1].rows.append(index)
+            } else {
+                groups.append((name, [index]))
+            }
         }
         let scrollWidth = Self.contentWidth - Self.leftColumn - Grid.column
         let cardWidth = scrollWidth - Grid.close * 2
@@ -1160,9 +1290,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 card.widthAnchor.constraint(equalToConstant: cardWidth),
             ])
             for (position, index) in group.rows.enumerated() {
-                if position > 0 { rowsStack.addArrangedSubview(Self.hairline(width: rowsWidth)) }
+                if position > 0 {
+                    rowsStack.addArrangedSubview(Self.hairline(width: rowsWidth))
+                }
                 let row = section.rows[index]
-                if let letter = row.letter { labeled[letter] = index }
+                if let letter = row.letter {
+                    labeled[letter] = index
+                }
                 let line = buildRow(row, index: index, width: rowsWidth, letterWidth: letterWidth)
                 let view = NSView()
                 view.translatesAutoresizingMaskIntoConstraints = false
@@ -1176,16 +1310,20 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 view.identifier = NSUserInterfaceItemIdentifier("settings.row")
                 rowViews[index] = view
                 rowsStack.addArrangedSubview(view)
-                if index == landedRow { addLanding(to: view) }
-                if lit.contains(row.path) { raise(view, sides: 0, ends: 0) }
+                if index == landedRow {
+                    addLanding(to: view)
+                }
+                if lit.contains(row.path) {
+                    raise(view, sides: 0, ends: 0)
+                }
                 if index == highlightRow {
                     highlightRow = nil
                     let control = row.control
                     switch control {
                     case .number, .text:
                         DispatchQueue.main.async { [weak self] in
-                            guard let self, let field = self.fields[index] else { return }
-                            self.panel.makeFirstResponder(field)
+                            guard let self, let field = fields[index] else { return }
+                            panel.makeFirstResponder(field)
                         }
                     case .toggle, .choice, .folder:
                         armedRow = ArmedRow(place: place, page: openPage, row: index, path: row.path)
@@ -1231,7 +1369,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let backRow = Keycaps.line([
             .init(["esc"], backTo, action: { [weak self] in
                 guard let self else { return }
-                if self.openPage == nil { self.overviewPressed() } else { self.backPressed() }
+                if openPage == nil {
+                    overviewPressed()
+                } else {
+                    backPressed()
+                }
             }),
         ])
         column.addArrangedSubview(backRow)
@@ -1302,7 +1444,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         titleRow.spacing = Grid.close
         let title = label(row.title, role: .label, color: quiet ? BarTheme.secondaryColor : BarTheme.ink)
         titleRow.addArrangedSubview(title)
-        if !row.keycaps.isEmpty { titleRow.addArrangedSubview(KeyStrokes(row.keycaps, quiet: quiet)) }
+        if !row.keycaps.isEmpty {
+            titleRow.addArrangedSubview(KeyStrokes(row.keycaps, quiet: quiet))
+        }
         text.addArrangedSubview(titleRow)
         let armed = armedAction == index
         if let detail = armed ? row.action?.confirm : row.detail, !detail.isEmpty {
@@ -1341,7 +1485,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             text.addArrangedSubview(stack)
             presetRow = stack
         }
-        if case .table(let kind, let entries) = row.control {
+        if case let .table(kind, entries) = row.control {
             text.setCustomSpacing(Grid.close, after: text.arrangedSubviews.last!)
             text.addArrangedSubview(buildTable(kind: kind, entries: entries, paneRow: index))
         }
@@ -1357,7 +1501,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             default:
                 break
             }
-            if case .table = row.control {} else { trailing.append(Self.dot()) }
+            if case .table = row.control {} else {
+                trailing.append(Self.dot())
+            }
         }
         var readout: (column: NSView, first: NSView)?
         if let action = row.action {
@@ -1367,7 +1513,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 RoomButton(title: armed ? "Confirm" : action.label, target: self, action: #selector(actionPressed(_:)))
             }
             button.destructive = armed
-            if case .readout(let value, _) = row.control, !value.isEmpty {
+            if case let .readout(value, _) = row.control, !value.isEmpty {
                 let control = buildControl(row, index: index)
                 readout = (control as? NSStackView)?.arrangedSubviews.first.map { (control, $0) }
                 trailing.append(control)
@@ -1424,14 +1570,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         constraints.append(text.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor, constant: -padding))
         NSLayoutConstraint.activate(constraints)
         line.setAccessibilityElement(true)
-        line.setAccessibilityLabel([row.title, row.detail].compactMap { $0 }.joined(separator: ". "))
+        line.setAccessibilityLabel([row.title, row.detail].compactMap(\.self).joined(separator: ". "))
         line.setAccessibilityHelp(row.letter.map { "Press \($0)" })
         return line
     }
 
     private func buildControl(_ row: SettingsModel.Row, index: Int) -> NSView {
         switch row.control {
-        case .toggle(let value):
+        case let .toggle(value):
             let toggle: AccentSwitch
             if let kept = recycledSwitches[row.path] {
                 kept.removeFromSuperview()
@@ -1446,7 +1592,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             toggle.target = self
             toggle.action = #selector(togglePressed(_:))
             return toggle
-        case .choice(let options, let labels, let current):
+        case let .choice(options, labels, current):
             let popup = KeyPopUp()
             popup.addItems(withTitles: labels)
             if let at = options.firstIndex(of: current) {
@@ -1458,7 +1604,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             popup.action = #selector(choicePressed(_:))
             popups[index] = popup
             return popup
-        case .number(let value, _, _, let unit):
+        case let .number(value, _, _, unit):
             let holder = NSStackView()
             holder.orientation = .horizontal
             holder.alignment = .centerY
@@ -1472,7 +1618,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                                                 color: BarTheme.secondaryColor))
             }
             return holder
-        case .text(let value, let placeholder):
+        case let .text(value, placeholder):
             let width = row.path == "web.search-url" ? BarTheme.Field.wide
                 : row.path == "health.born" ? BarTheme.Field.number : BarTheme.Field.regular
             let field = editableField(value, width: width, quiet: row.dimmed)
@@ -1480,7 +1626,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             field.setPlaceholder(placeholder)
             fields[index] = field
             return field
-        case .readout(let value, let sub):
+        case let .readout(value, sub):
             let column = NSStackView()
             column.orientation = .vertical
             column.alignment = .trailing
@@ -1500,11 +1646,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             return column
         case .table:
             return NSView()
-        case .page(let name):
+        case let .page(name):
             let open = RoomButton(title: "Open", target: self, action: #selector(pagePressed(_:)))
             open.identifier = NSUserInterfaceItemIdentifier(name)
             return open
-        case .folder(let value):
+        case let .folder(value):
             let holder = NSStackView()
             holder.orientation = .horizontal
             holder.alignment = .centerY
@@ -1517,7 +1663,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             choose.identifier = NSUserInterfaceItemIdentifier(row.path)
             holder.addArrangedSubview(choose)
             return holder
-        case .selector(let options, let labels, let current):
+        case let .selector(options, labels, current):
             let popup = KeyPopUp()
             popup.addItems(withTitles: labels)
             if let at = options.firstIndex(of: current) {
@@ -1531,11 +1677,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    private func addKey(_ kind: SettingsModel.TableKind) -> String { "\(kind)" }
+    private func addKey(_ kind: SettingsModel.TableKind) -> String {
+        "\(kind)"
+    }
 
     private func buildTable(kind: SettingsModel.TableKind,
                             entries: [SettingsModel.TableEntry],
-                            paneRow: Int) -> NSView {
+                            paneRow: Int) -> NSView
+    {
         let column = NSStackView()
         column.orientation = .vertical
         column.alignment = .leading
@@ -1562,7 +1711,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             var display = entry.display
             let sub = entry.sub
             if kind == .excludeApps || kind == .editorSkipApps {
-                if let name = appDisplayName(entry.key) { display = name }
+                if let name = appDisplayName(entry.key) {
+                    display = name
+                }
                 let icon = NSImageView(image: appIcon(entry.key) ?? NSImage())
                 icon.translatesAutoresizingMaskIntoConstraints = false
                 NSLayoutConstraint.activate([
@@ -1581,12 +1732,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 row.addArrangedSubview(detail)
             }
             if kind == .links || kind == .routes {
-                for target in [name, subLabel].compactMap({ $0 }) {
+                for target in [name, subLabel].compactMap(\.self) {
                     let click = NSClickGestureRecognizer(
-                        target: self, action: #selector(entryClicked(_:)))
+                        target: self, action: #selector(entryClicked(_:)),
+                    )
                     target.addGestureRecognizer(click)
                     target.identifier = NSUserInterfaceItemIdentifier(
-                        "\(addKey(kind))|\(entry.key)")
+                        "\(addKey(kind))|\(entry.key)",
+                    )
                 }
             }
             let button = RoomButton(glyph: .remove, named: "Remove", target: self,
@@ -1632,10 +1785,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let parts = id.split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return }
         let kind: SettingsModel.TableKind? = ["links": .links, "routes": .routes][parts[0]]
-        if let kind { beginInlineEdit(kind: kind, key: parts[1]) }
+        if let kind {
+            beginInlineEdit(kind: kind, key: parts[1])
+        }
     }
 
-    @objc private func cancelInlinePressed(_ sender: NSButton) {
+    @objc private func cancelInlinePressed(_: NSButton) {
         send(.browse)
         render()
     }
@@ -1651,7 +1806,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             "draftWords": .draftWords,
             "editorSkipApps": .editorSkipApps,
         ][parts[0]]
-        if let kind { removeEntry(kind: kind, key: parts[1]) }
+        if let kind {
+            removeEntry(kind: kind, key: parts[1])
+        }
     }
 
     static func makePopUp(width: CGFloat = BarTheme.Field.profile) -> NSPopUpButton {
@@ -1791,18 +1948,24 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 profileKey = token
             }
             let replacing = editing(.links)
-            if inlineEdit != nil { send(.browse) }
+            if inlineEdit != nil {
+                send(.browse)
+            }
             writeEntries(
                 remove: replacing.flatMap { $0 == name ? nil : [entryPath(.links, $0)] } ?? [],
-                set: [(entryPath(.links, name), linkValue(url: url, profile: profileKey))])
+                set: [(entryPath(.links, name), linkValue(url: url, profile: profileKey))],
+            )
         case "routes":
             let pattern = fieldText("routes").lowercased()
             guard !pattern.isEmpty, let profile = chosenToken("routes.profile") else { return }
             let original = editing(.routes)
-            if inlineEdit != nil { send(.browse) }
+            if inlineEdit != nil {
+                send(.browse)
+            }
             writeEntries(
                 remove: original.flatMap { $0 == pattern ? nil : [entryPath(.routes, $0)] } ?? [],
-                set: [(entryPath(.routes, pattern), .string(reference(profile)))])
+                set: [(entryPath(.routes, pattern), .string(reference(profile)))],
+            )
         case "calendars":
             let calendar = popupChoice("calendars")
             guard calendar != "none found", !calendar.isEmpty,
@@ -1904,7 +2067,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func renderHits() {
         guard let hitsStack else { return }
-        for view in hitsStack.arrangedSubviews { view.removeFromSuperview() }
+        for view in hitsStack.arrangedSubviews {
+            view.removeFromSuperview()
+        }
         let width = Self.contentWidth
         for (index, hit) in shownHits.enumerated() {
             let selected = index == hitSelection
@@ -1989,7 +2154,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
                 let path = NSBezierPath()
                 for (i, point) in face.points.enumerated() {
                     let p = NSPoint(x: center.x + point.x * radius, y: center.y - point.y * radius)
-                    if i == 0 { path.move(to: p) } else { path.line(to: p) }
+                    if i == 0 {
+                        path.move(to: p)
+                    } else {
+                        path.line(to: p)
+                    }
                 }
                 path.close()
                 color.setFill(); color.setStroke()
@@ -2007,14 +2176,18 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private static func file(_ name: String) -> NSImage? {
-        if let url = Bundle.main.url(forResource: name, withExtension: "png") { return NSImage(contentsOf: url) }
-        #if DEBUG
-        let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("packaging")
-        for folder in ["places", "doors"] {
-            let url = packaging.appendingPathComponent(folder).appendingPathComponent("\(name).png")
-            if let image = NSImage(contentsOf: url) { return image }
+        if let url = Bundle.main.url(forResource: name, withExtension: "png") {
+            return NSImage(contentsOf: url)
         }
+        #if DEBUG
+            let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("packaging")
+            for folder in ["places", "doors"] {
+                let url = packaging.appendingPathComponent(folder).appendingPathComponent("\(name).png")
+                if let image = NSImage(contentsOf: url) {
+                    return image
+                }
+            }
         #endif
         return nil
     }
@@ -2063,7 +2236,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func label(_ text: String, role: BarTheme.Role,
-                       color: NSColor) -> NSTextField {
+                       color: NSColor) -> NSTextField
+    {
         let field = NSTextField(labelWithString: text)
         field.setRole(role)
         field.textColor = color
@@ -2072,51 +2246,55 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     #if DEBUG
-    static func preview(_ index: Int) -> SettingsController {
-        let controller = SettingsController()
-        let (config, _) = Config.load()
-        controller.config = config
-        controller.machineState = {
-            var detected: [SettingsModel.DetectedProfile] = []
-            for browser in Browser.allCases {
-                for name in BrowserProfiles.displayNames(for: browser) {
-                    detected.append(SettingsModel.DetectedProfile(
-                        browser: browser.rawValue, browserLabel: browser.label, name: name))
+        static func preview(_ index: Int) -> SettingsController {
+            let controller = SettingsController()
+            let (config, _) = Config.load()
+            controller.config = config
+            controller.machineState = {
+                var detected: [SettingsModel.DetectedProfile] = []
+                for browser in Browser.allCases {
+                    for name in BrowserProfiles.displayNames(for: browser) {
+                        detected.append(SettingsModel.DetectedProfile(
+                            browser: browser.rawValue, browserLabel: browser.label, name: name,
+                        ))
+                    }
+                }
+                var state = SettingsModel.MachineState(accessibility: "Granted", screenRecording: "Not asked yet",
+                                                       calendars: "Granted", browserRole: "Brave holds the role.",
+                                                       detectedProfiles: detected)
+                state.browserAccess = BrowserProfiles.access()
+                state.isDark = Tone.systemDark
+                return state
+            }
+            controller.nav = SettingsModel.Navigation(location: index < 0 ? .overview : .place(index))
+            DispatchQueue.main.async {
+                controller.open(place: index < 0 ? nil : index)
+                let env = ProcessInfo.processInfo.environment
+                if let query = env["LODESTAR_SETTINGS_SEARCH"] {
+                    controller.searchPressed()
+                    controller.searchField?.stringValue = query
+                    controller.hits = SettingsModel.search(query, in: controller.sections)
+                    controller.hitSelection = 0
+                    controller.renderHits()
+                }
+                if let land = env["LODESTAR_SETTINGS_LAND"], let place = Int(land.prefix(1)),
+                   controller.sections.indices.contains(place),
+                   let row = controller.sections[place].rows.firstIndex(where: { $0.letter == String(land.suffix(1)) })
+                {
+                    let section = controller.sections[place]
+                    controller.land(on: SettingsModel.Hit(section: place, row: row, title: section.rows[row].title,
+                                                          sectionName: section.name, address: land))
                 }
             }
-            var state = SettingsModel.MachineState(accessibility: "Granted", screenRecording: "Not asked yet",
-                         calendars: "Granted", browserRole: "Brave holds the role.",
-                         detectedProfiles: detected)
-            state.browserAccess = BrowserProfiles.access()
-            state.isDark = Tone.systemDark
-            return state
+            return controller
         }
-        controller.nav = SettingsModel.Navigation(location: index < 0 ? .overview : .place(index))
-        DispatchQueue.main.async {
-            controller.open(place: index < 0 ? nil : index)
-            let env = ProcessInfo.processInfo.environment
-            if let query = env["LODESTAR_SETTINGS_SEARCH"] {
-                controller.searchPressed()
-                controller.searchField?.stringValue = query
-                controller.hits = SettingsModel.search(query, in: controller.sections)
-                controller.hitSelection = 0
-                controller.renderHits()
-            }
-            if let land = env["LODESTAR_SETTINGS_LAND"], let place = Int(land.prefix(1)),
-               controller.sections.indices.contains(place),
-               let row = controller.sections[place].rows.firstIndex(where: { $0.letter == String(land.suffix(1)) }) {
-                let section = controller.sections[place]
-                controller.land(on: SettingsModel.Hit(section: place, row: row, title: section.rows[row].title,
-                                                      sectionName: section.name, address: land))
-            }
-        }
-        return controller
-    }
     #endif
 }
 
 private final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 
     static func wrapping(_ stack: NSStackView, width: CGFloat) -> FlippedView {
         let view = FlippedView()
@@ -2135,7 +2313,10 @@ private final class FlippedView: NSView {
 
 extension SettingsController {
     @discardableResult
-    func pressForTesting(_ key: String) -> Bool { browsingKey(key) }
+    func pressForTesting(_ key: String) -> Bool {
+        browsingKey(key)
+    }
+
     @discardableResult
     func keyForTesting(_ key: String) -> Bool {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
@@ -2143,42 +2324,82 @@ extension SettingsController {
                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
         return handle(key: key, event: event)
     }
+
     func landForTesting(place: Int, row: Int) {
         land(on: SettingsModel.Hit(section: place, row: row, title: "", sectionName: "", address: ""))
     }
-    var landingForTesting: Int? { landing?.superview == nil ? nil : landedRow }
-    var inListForTesting: Bool { listFocus != nil }
+
+    var landingForTesting: Int? {
+        landing?.superview == nil ? nil : landedRow
+    }
+
+    var inListForTesting: Bool {
+        listFocus != nil
+    }
+
     func typeSearchForTesting(_ query: String) {
         guard let searchField else { return }
         searchField.stringValue = query
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: searchField))
     }
-    var placeForTesting: Int? { place }
-    var pageForTesting: String? { openPage }
 
-    func removeEntryForTesting(kind: SettingsModel.TableKind, key: String) { removeEntry(kind: kind, key: key) }
-    func addInputForTesting(_ key: String) -> NSControl? { addInputs[key] }
-    func addForTesting(_ id: String) { performAdd(id) }
-    func openForTesting(place name: String?) { open(place: name.flatMap { SettingsModel.placeIndex($0) }) }
-    func openForTesting(page name: String) { open(page: name) }
+    var placeForTesting: Int? {
+        place
+    }
 
-    func switchView(for path: String) -> AccentSwitch? { switches[path] }
-    var sectionsForTesting: [SettingsModel.Section] { sections }
+    var pageForTesting: String? {
+        openPage
+    }
+
+    func removeEntryForTesting(kind: SettingsModel.TableKind, key: String) {
+        removeEntry(kind: kind, key: key)
+    }
+
+    func addInputForTesting(_ key: String) -> NSControl? {
+        addInputs[key]
+    }
+
+    func addForTesting(_ id: String) {
+        performAdd(id)
+    }
+
+    func openForTesting(place name: String?) {
+        open(place: name.flatMap { SettingsModel.placeIndex($0) })
+    }
+
+    func openForTesting(page name: String) {
+        open(page: name)
+    }
+
+    func switchView(for path: String) -> AccentSwitch? {
+        switches[path]
+    }
+
+    var sectionsForTesting: [SettingsModel.Section] {
+        sections
+    }
+
     var choicesForTesting: [(path: String, options: [String], popup: NSPopUpButton)] {
         popups.sorted { $0.key < $1.key }.compactMap { index, popup in
             guard current.rows.indices.contains(index),
-                  case .choice(let options, _, _) = current.rows[index].control else { return nil }
+                  case let .choice(options, _, _) = current.rows[index].control else { return nil }
             return (current.rows[index].path, options, popup)
         }
     }
+
     func settingRowForTesting(_ row: SettingsModel.Row, index: Int = 0, width: CGFloat, letterWidth: CGFloat) -> NSView {
         buildRow(row, index: index, width: width, letterWidth: letterWidth)
     }
-    func rerender() { render() }
+
+    func rerender() {
+        render()
+    }
+
     func renderForTesting(place index: Int?) {
         nav.location = index.map { .place($0) } ?? .overview
         render()
     }
+
     func searchForTesting(_ query: String) {
         searchPressed()
         searchField?.stringValue = query
@@ -2187,9 +2408,19 @@ extension SettingsController {
         hitSelection = 0
         renderHits()
     }
-    var shownTextsForTesting: [String] { Self.views(in: root, of: NSTextField.self).map(\.stringValue) }
-    func viewsForTesting<T: NSView>(of kind: T.Type) -> [T] { Self.views(in: root, of: kind) }
-    var searchRowsForTesting: [NSView] { hitsStack?.arrangedSubviews ?? [] }
+
+    var shownTextsForTesting: [String] {
+        Self.views(in: root, of: NSTextField.self).map(\.stringValue)
+    }
+
+    func viewsForTesting<T: NSView>(of kind: T.Type) -> [T] {
+        Self.views(in: root, of: kind)
+    }
+
+    var searchRowsForTesting: [NSView] {
+        hitsStack?.arrangedSubviews ?? []
+    }
+
     private static func views<T: NSView>(in view: NSView, of kind: T.Type) -> [T] {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(in: $0, of: kind) }
     }
@@ -2209,7 +2440,9 @@ final class LandingStep: SlabRow {
         reservesTop = true
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func viewDidMoveToSuperview() {
         held?.active = false
@@ -2259,7 +2492,9 @@ final class ProfilePair: NSObject {
         return shelves.indices.contains(index) ? index : nil
     }
 
-    @objc private func browserChanged() { fillProfiles() }
+    @objc private func browserChanged() {
+        fillProfiles()
+    }
 
     private func fillProfiles() {
         profilePopup.removeAllItems()

@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 @MainActor final class AmbientWindowTests: XCTestCase {
     private let clock = TestClock()
@@ -11,9 +11,12 @@ import XCTest
     }
 
     private func eventually(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                            _ condition: () -> Bool) async {
+                            _ condition: () -> Bool) async
+    {
         let until = Date().addingTimeInterval(EditorRig.patience)
-        while !condition(), Date() < until { try? await Task.sleep(for: .milliseconds(2)) }
+        while !condition(), Date() < until {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 

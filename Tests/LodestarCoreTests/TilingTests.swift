@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class TilingTests: XCTestCase {
     let bounds = CGRect(x: 0, y: 30, width: 3008, height: 1662)
@@ -8,30 +8,32 @@ final class TilingTests: XCTestCase {
         XCTAssertEqual(Tiling.frames(count: 1, in: bounds, orientation: .horizontal), [bounds])
     }
 
-    func testHorizontalSplitCoversAxisExactly() {
-        for count in 2...10 {
+    func testHorizontalSplitCoversAxisExactly() throws {
+        for count in 2 ... 10 {
             let frames = Tiling.frames(count: count, in: bounds, orientation: .horizontal)
             XCTAssertEqual(frames.count, count)
             XCTAssertEqual(frames.first?.minX, bounds.minX)
-            XCTAssertEqual(frames.last!.maxX, bounds.maxX, accuracy: 1.0, "count \(count)")
+            XCTAssertEqual(try XCTUnwrap(frames.last?.maxX), bounds.maxX, accuracy: 1.0, "count \(count)")
             for frame in frames {
                 XCTAssertEqual(frame.minY, bounds.minY)
                 XCTAssertEqual(frame.height, bounds.height)
             }
             let widths = frames.map(\.width)
-            XCTAssertLessThanOrEqual(widths.max()! - widths.min()!, 1, "equal-sized within a pixel")
+            XCTAssertLessThanOrEqual(try XCTUnwrap(widths.max()) - XCTUnwrap(widths.min()), 1, "equal-sized within a pixel")
         }
     }
 
-    func testVerticalSplitCoversAxisExactly() {
+    func testVerticalSplitCoversAxisExactly() throws {
         let frames = Tiling.frames(count: 3, in: bounds, orientation: .vertical)
-        XCTAssertEqual(frames.last!.maxY, bounds.maxY, accuracy: 1.0)
-        for frame in frames { XCTAssertEqual(frame.width, bounds.width) }
+        XCTAssertEqual(try XCTUnwrap(frames.last?.maxY), bounds.maxY, accuracy: 1.0)
+        for frame in frames {
+            XCTAssertEqual(frame.width, bounds.width)
+        }
     }
 
     func testAdjacentFramesDoNotOverlap() {
         let frames = Tiling.frames(count: 4, in: bounds, orientation: .horizontal)
-        for i in 1..<frames.count {
+        for i in 1 ..< frames.count {
             XCTAssertEqual(frames[i].minX, frames[i - 1].maxX, accuracy: 0.5)
         }
     }

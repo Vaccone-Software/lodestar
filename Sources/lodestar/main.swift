@@ -1,19 +1,22 @@
 import AppKit
 import LodestarCore
-import StoicProcess
+import LodestarEars
 import Stoic
 import StoicFoundation
+import StoicProcess
 import StoicStore
-import LodestarEars
 import StoicTime
 import Synchronization
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    static var menuHeader: String { "Lodestar \(Lodestar.version)" }
+    static var menuHeader: String {
+        "Lodestar \(Lodestar.version)"
+    }
 
     private static let sealedVault: Vault = {
         do { return try Vault.system() } catch { fatalError("\(error)") }
     }()
+
     private let vault = AppDelegate.sealedVault
 
     private var config = Config()
@@ -79,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } ?? 0
     }
 
-    func application(_ application: NSApplication, open urls: [URL]) {
+    func application(_: NSApplication, open urls: [URL]) {
         guard let clickHandler else {
             pendingClicks.append(contentsOf: urls)
             return
@@ -96,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func beginLaunchGuard() {
         Log.attempt("launch: could not make the data folder") {
             try FileManager.default.createDirectory(
-                at: Paths.data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                at: Paths.data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700],
+            )
         }
         let guardian = RunMarker.launchGuard(in: Paths.data, build: Lodestar.version)
         launchGuard = guardian
@@ -104,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guardian.markStable(after: RunMarker.stableAfter)
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_: Notification) {
         Log.info("Lodestar \(Lodestar.version) starting (pid \(ProcessInfo.processInfo.processIdentifier))")
         launchStages.enter("takeover")
         takeOverPidFile()
@@ -117,10 +121,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         launchStages.enter("run marker")
         crashedLastRun = Self.uncleanExitMarkerStands()
-        if crashedLastRun { Log.error("the previous run ended uncleanly — recovering") }
+        if crashedLastRun {
+            Log.error("the previous run ended uncleanly — recovering")
+        }
         Log.attempt("launch: could not write the run marker") {
             try RunMarker.alive(pid: ProcessInfo.processInfo.processIdentifier).write(
-                to: Self.runMarker, atomically: true, encoding: .utf8)
+                to: Self.runMarker, atomically: true, encoding: .utf8,
+            )
         }
         NSSetUncaughtExceptionHandler { exception in
             Log.error("uncaught-exception", [
@@ -162,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loudAudio.configure(level: loaded.reduceLoudAudio)
         NotificationCenter.default.addObserver(
             forName: NSTextInputContext.keyboardSelectionDidChangeNotification,
-            object: nil, queue: .main
+            object: nil, queue: .main,
         ) { _ in
             KeyboardLayout.install()
         }
@@ -187,9 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             health.forgetBuffered()
             observationStore.clearHealth()
         }
-        if clears.logbook { observationStore.clearLogbook() }
+        if clears.logbook {
+            observationStore.clearLogbook()
+        }
         let loadsView = !clears.logbook
-        if loadsView { observationStore.expectLoad() }
+        if loadsView {
+            observationStore.expectLoad()
+        }
         DispatchQueue.global(qos: .utility).async { [weak self, vault, observationStore, health] in
             vault.settle()
             let person = PersonFile(ring: vault.ring(.health)).read()
@@ -211,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
+            forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main,
         ) { [weak self] _ in self?.keychainMayHaveUnlocked() }
         layout.onMoves = { [weak self] seconds, members in
             guard members > 0 else { return }
@@ -242,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prewarmer.runningApps = { [weak self] in
             guard let self else { return [:] }
             var apps: [String: pid_t] = [:]
-            for window in self.model.windows.values where window.isAlive {
+            for window in model.windows.values where window.isAlive {
                 apps[window.appName.lowercased()] = window.pid
             }
             return apps
@@ -259,7 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         searcher.graphChains = { [weak self] name in self?.graphChains(for: name) ?? [] }
         searcher.browserBindings = { [weak self] browser, name in
             guard let self else { return [] }
-            return self.config.graph.chains(toBrowser: browser, appNamed: name) { alias in
+            return config.graph.chains(toBrowser: browser, appNamed: name) { alias in
                 self.appIndex.entry(named: alias)?.bundleID == browser.bundleID
             }
         }
@@ -267,12 +278,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // No optional chaining with ??: these closures return nil on success.
         searcher.addToGraph = { [weak self] letters, entry, profile in
             guard let self else { return "lodestar is shutting down" }
-            guard let profile else { return self.addAppToGraph(letters, entry: entry) }
-            return self.addTargetToGraph(letters, target: profile.reference)
+            guard let profile else { return addAppToGraph(letters, entry: entry) }
+            return addTargetToGraph(letters, target: profile.reference)
         }
         searcher.removeFromGraph = { [weak self] letters in
             guard let self else { return "lodestar is shutting down" }
-            return self.removeChainFromGraph(letters)
+            return removeChainFromGraph(letters)
         }
         clipboardController = ClipboardController(store: ClipboardStore(vault: vault))
         if !TestRun.active {
@@ -305,19 +316,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // No optional chaining with ??: this closure returns nil on success.
         webBar.addLink = { [weak self] name, url, profileKey in
             guard let self else { return "lodestar is shutting down" }
-            return self.addWebLink(name: name, url: url, profileKey: profileKey)
+            return addWebLink(name: name, url: url, profileKey: profileKey)
         }
         webBar.removeLink = { [weak self] name in
             guard let self else { return "lodestar is shutting down" }
-            return self.removeWebLink(name: name)
+            return removeWebLink(name: name)
         }
         webBar.addRoute = { [weak self] pattern, profileKey in
             guard let self else { return "lodestar is shutting down" }
-            return self.addWebRoute(pattern: pattern, profileKey: profileKey)
+            return addWebRoute(pattern: pattern, profileKey: profileKey)
         }
         webBar.removeRoute = { [weak self] pattern in
             guard let self else { return "lodestar is shutting down" }
-            return self.removeWebRoute(pattern: pattern)
+            return removeWebRoute(pattern: pattern)
         }
         let selectController = SelectController(model: model)
         selectController.flash = { [weak self] text in self?.hud.flash(text) }
@@ -329,16 +340,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         editorController = editor
         editorConsent.present = { [weak self] sentence, detail, rows in
             guard let self else { return }
-            if self.hud.owner == .coach { self.hud.hide() }
-            self.hud.showVoice(sentence: sentence, detail: detail, rows: rows, owner: .coach, tag: EditorConsent.tag)
+            if hud.owner == .coach {
+                hud.hide()
+            }
+            hud.showVoice(sentence: sentence, detail: detail, rows: rows, owner: .coach, tag: EditorConsent.tag)
         }
         editorConsent.isShowing = { [weak self] in self?.hud.voiceTag == EditorConsent.tag }
         editorConsent.clear = { [weak self] in self?.hud.hide() }
         editorConsent.accepted = { [weak self] in
             guard let self else { return }
-            self.store.setEditorConsent(Moment.now.date)
+            store.setEditorConsent(Moment.now.date)
             Log.info("editor", ["consent": "accepted"])
-            self.applyEditor(self.config)
+            applyEditor(config)
         }
         editorConsent.declined = { [weak self] in
             Log.info("editor", ["consent": "declined"])
@@ -346,16 +359,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         draftConsent.present = { [weak self] sentence, detail, rows in
             guard let self else { return }
-            if self.hud.owner == .coach { self.hud.hide() }
-            self.hud.showVoice(sentence: sentence, detail: detail, rows: rows, owner: .coach, tag: EditorConsent.draftTag)
+            if hud.owner == .coach {
+                hud.hide()
+            }
+            hud.showVoice(sentence: sentence, detail: detail, rows: rows, owner: .coach, tag: EditorConsent.draftTag)
         }
         draftConsent.isShowing = { [weak self] in self?.hud.voiceTag == EditorConsent.draftTag }
         draftConsent.clear = { [weak self] in self?.hud.hide() }
         draftConsent.accepted = { [weak self] in
             guard let self else { return }
-            self.store.setDraftModelsConsent(Moment.now.date)
+            store.setDraftModelsConsent(Moment.now.date)
             Log.info("draft", ["models": "accepted"])
-            self.earHost.fetchNow()
+            earHost.fetchNow()
         }
         draftConsent.declined = { [weak self] in
             Log.info("draft", ["models": "declined"])
@@ -363,16 +378,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         editorDownload.changed = { [weak self] in
             guard let self else { return }
-            if case .downloading = self.editorDownload.state,
-               self.lastSettingsProgress.map({ $0.secondsElapsed < 2 }) ?? false { return }
-            self.lastSettingsProgress = ContinuousClock.now
-            self.settings.machineStateChanged()
+            if case .downloading = editorDownload.state,
+               lastSettingsProgress.map({ $0.secondsElapsed < 2 }) ?? false
+            {
+                return
+            }
+            lastSettingsProgress = ContinuousClock.now
+            settings.machineStateChanged()
         }
         editorDownload.finished = { [weak self] engine in
             EditorModels.removeAll(except: engine,
-                                   alsoKeeping: Set([self?.earHost.wantedCleanup?.manifest.folder].compactMap { $0 }))
+                                   alsoKeeping: Set([self?.earHost.wantedCleanup?.manifest.folder].compactMap(\.self)))
             self?.editorController?.refreshModel()
-            if let self { self.applyEditor(self.config) }
+            if let self {
+                applyEditor(config)
+            }
             self?.hud.flash("✓ The \(engine.name) model is ready\nGrammar is marked as you type")
         }
         let scroller = ScrollController(model: model)
@@ -391,23 +411,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draft.onNamesUsed = { [weak self] terms in self?.recentWords.touch(terms) }
         draft.onListen = { [weak self, weak draft] in
             guard let self, let draft else { return }
-            draft.ear = self.earHost.ear
-            draft.backgroundEar = self.earHost.backgroundEar
-            self.refreshToldWords()
-            self.earHost.warm()
+            draft.ear = earHost.ear
+            draft.backgroundEar = earHost.backgroundEar
+            refreshToldWords()
+            earHost.warm()
         }
         draft.onClosed = { [weak self] in
             guard let self else { return }
-            self.earHost.rest()
-            self.askDraftConsentWhenClear(after: 1)
+            earHost.rest()
+            askDraftConsentWhenClear(after: 1)
         }
         earHost.mayFetch = { [weak self] in self?.store.draftModelsConsented ?? false }
         earHost.loaded = { [weak draft] in draft?.earLoaded() }
         draft.journal = DictationJournal.forThisBuild()
         earHost.editorFetching = { [weak self] in self?.editorDownload.engine.flatMap(EditorManifest.forEngine) }
         earHost.sharesEditor = { [weak self] model in
-            guard let self, self.config.editorEnabled, self.store.editorConsented else { return false }
-            return self.editorController?.engine == model.editorEngine
+            guard let self, config.editorEnabled, store.editorConsented else { return false }
+            return editorController?.engine == model.editorEngine
         }
         earHost.prepareShared = { [weak self] in
             guard let proofreader = self?.editorController?.proofreader else { return }
@@ -415,11 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         earHost.cleanupChanged = { [weak self] in
             guard let self else { return }
-            self.wireIntent(self.config)
-            self.pruneModels()
-            self.settings.machineStateChanged()
+            wireIntent(config)
+            pruneModels()
+            settings.machineStateChanged()
         }
-        earHost.ready = { [weak self] tier in
+        earHost.ready = { [weak self] _ in
             self?.hud.flash("✓ Dictation's models are ready\nIt now hears each phrase again")
         }
         draft.editingStyle = config.draftEditingStyle
@@ -453,9 +473,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stashKeyMayHaveReturned = { stashQueue.async { stash.keyMayHaveReturned() } }
         stashQueue.async {
             let found = stash.recover()
-            if found != .unavailable { stash.clear() }
+            if found != .unavailable {
+                stash.clear()
+            }
             switch found {
-            case .text(let stranded):
+            case let .text(stranded):
                 restoreStranded(stranded)
             case .unavailable:
                 Log.warning("draft: words were in flight and are sealed; the keychain did not open, so they are kept until it does")
@@ -466,14 +488,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draft.chooseInput = { [weak self] name in
             guard let self else { return }
             let flash = name.map { "✓ microphone: \($0)" } ?? "✓ microphone: system default"
-            if let problem = self.rewriteConfig(flash: flash, logged: "draft.input") { tree in
+            if let problem = rewriteConfig(flash: flash, logged: "draft.input") { tree in
                 guard let updated = Json.setting(tree, path: ["draft", "input"],
-                                                 to: .string(name ?? "")) else {
+                                                 to: .string(name ?? ""))
+                else {
                     throw Config.EditError.unparsed("draft.input")
                 }
                 return updated
             } {
-                self.hud.flash("✕ \(problem)")
+                hud.flash("✕ \(problem)")
             }
         }
         if AVCaptureDevicePermission.granted {
@@ -533,7 +556,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return HealthMonitor.WindowContext(
                 app: front?.localizedName,
                 category: front.map(AppCategories.of),
-                dictation: draft?.isOpen ?? false)
+                dictation: draft?.isOpen ?? false,
+            )
         }
         health.setEnabled(loaded.observationsHealth)
         health.setFingerMap(loaded.fingerMap)
@@ -543,50 +567,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         coach.enabled = loaded.coachEnabled && loaded.logbookEnabled
         coach.contextInputs = { [weak self] in
             guard let self else { return nil }
-            let identityToKey = Dictionary(self.config.browserProfiles.map {
+            let identityToKey = Dictionary(config.browserProfiles.map {
                 ($0.value.reference, $0.value.reference)
             }, uniquingKeysWith: { first, _ in first })
-            return (observations: self.observationStore.observations,
-                    leaves: self.config.graph.leaves().map {
+            return (observations: observationStore.observations,
+                    leaves: config.graph.leaves().map {
                         Advisor.Leaf(chain: $0.chain, label: $0.target.label,
                                      value: $0.target.configValue)
                     },
-                    webRoutes: self.config.webRoutes,
+                    webRoutes: config.webRoutes,
                     profileKeys: identityToKey,
-                    meetingsEnabled: self.config.meetingsEnabled,
-                    breathPaths: self.store.state.breaths.map(\.path),
-                    breaths: self.store.state.breaths.map {
+                    meetingsEnabled: config.meetingsEnabled,
+                    breathPaths: store.state.breaths.map(\.path),
+                    breaths: store.state.breaths.map {
                         Advisor.Breath(path: $0.path,
-                                               apps: $0.members.map(\.appName))
+                                       apps: $0.members.map(\.appName))
                     })
         }
         coach.applyEdit = { [weak self] edit in
             guard let self else { return "lodestar is shutting down" }
             let coach = "The coach"
             switch edit {
-            case .bindTarget(let chain, let target):
-                return self.addTargetToGraph(chain, target: target, source: coach)
-            case .removeChain(let chain):
-                return self.removeChainFromGraph(chain, source: coach)
-            case .supersede(let old, let new, let target):
-                return self.supersedeInGraph(old: old, new: new, target: target, source: coach)
-            case .addRoute(let pattern, let profileKey):
-                return self.addWebRoute(pattern: pattern, profileKey: profileKey, source: coach)
+            case let .bindTarget(chain, target):
+                return addTargetToGraph(chain, target: target, source: coach)
+            case let .removeChain(chain):
+                return removeChainFromGraph(chain, source: coach)
+            case let .supersede(old, new, target):
+                return supersedeInGraph(old: old, new: new, target: target, source: coach)
+            case let .addRoute(pattern, profileKey):
+                return addWebRoute(pattern: pattern, profileKey: profileKey, source: coach)
             case .enableMeetings:
-                return self.setMeetingsEnabled(true, source: coach)
-            case .composeBreath(let apps, let path):
-                return self.actions.composeBreath(apps: apps, path: path)
-            case .closeRoad(let app, let chain):
+                return setMeetingsEnabled(true, source: coach)
+            case let .composeBreath(apps, path):
+                return actions.composeBreath(apps: apps, path: path)
+            case let .closeRoad(app, chain):
                 let keys = (["lode"] + chain).map { "[\($0)]" }.joined()
-                self.hud.flash("✓ The launcher asks twice for \(app)\nUntil \(keys) is in your hands")
+                hud.flash("✓ The launcher asks twice for \(app)\nUntil \(keys) is in your hands")
                 return nil
             }
         }
         hud.appIcon = { [weak self] name in self?.actions.icon(forAppNamed: name) }
         SurfaceWiring.wire(engine: engine, hud: hud, coach: coach, voices: [
             Voice(assent: { [weak self] in
-                      guard let self, self.walk.cardVisible else { return false }
-                      self.walk.assent()
+                      guard let self, walk.cardVisible else { return false }
+                      walk.assent()
                       return true
                   },
                   dismiss: { [weak self] in self?.walk.pass() ?? false }),
@@ -604,31 +628,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         coach.suppressed = { [weak self] in
             guard let self else { return false }
-            return self.walk.isUp || self.meetings.chipVisible || self.linkChip.isUp
-                || self.presenting.isOn
+            return walk.isUp || meetings.chipVisible || linkChip.isUp
+                || presenting.isOn
         }
         meetings.suppressed = { [weak self] in self?.walk.isUp ?? false }
         linkChip.suppressed = { [weak self] in
             guard let self else { return false }
-            return self.walk.isUp || self.meetings.chipVisible || self.presenting.isOn
+            return walk.isUp || meetings.chipVisible || presenting.isOn
         }
         presenting.meetingInProgress = { [weak self] in self?.meetings.inProgress ?? false }
         wireStand()
         wireSecureInput()
         presenting.onChange = { [weak self] on in
             guard on, let self else { return }
-            self.coach.surfaceClaimed()
-            self.linkChip.hide()
+            coach.surfaceClaimed()
+            linkChip.hide()
         }
         presenting.start()
         linkChip.onShown = { [weak self] in self?.coach.surfaceClaimed() }
         actions.onLinkHeld = { [weak self] target in
             guard let self else { return }
-            self.linkChip.summon = { [weak self] in
+            linkChip.summon = { [weak self] in
                 self?.actions?.summon(target, beside: false, via: .other)
             }
-            self.linkChip.show(destination: target.label,
-                               icon: self.icon(for: target))
+            linkChip.show(destination: target.label,
+                          icon: icon(for: target))
         }
         actions.onLinkSpent = { [weak self] in self?.linkChip.hide() }
         actions.onOpening = { [weak self] name, icon in
@@ -645,23 +669,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         actions.coachWebOpen = { [weak self] host in self?.coach.noteWebOpen(host: host) }
         coach.scheduleRefresh(after: 120)
         #if DEBUG
-        armCoachDemoIfRequested()
+            armCoachDemoIfRequested()
         #endif
 
         control.handle = { [weak self] arguments in
-            guard let self, self.actions != nil else {
+            guard let self, actions != nil else {
                 return ["ok": false, "error": "lodestar is still starting up"]
             }
-            return ControlVerbs(actions: self.actions, appIndex: self.appIndex,
-                                model: self.model, layout: self.layout,
-                                parking: self.parking,
+            return ControlVerbs(actions: actions, appIndex: appIndex,
+                                model: model, layout: layout,
+                                parking: parking,
                                 config: { self.config },
                                 mostRecentProfile: { self.mostRecentBrowserProfile() },
                                 presenting: { self.presenting.isOn },
                                 draft: { self.draftController }).run(arguments)
         }
         control.handleLater = { [weak self] arguments, reply in
-            guard case .success(.transcribe(let path, let names)) = ControlParse.parse(arguments) else { return false }
+            guard case let .success(.transcribe(path, names)) = ControlParse.parse(arguments) else { return false }
             guard let self else { reply(["ok": false, "error": "lodestar is still starting up"]); return true }
             let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
             let samples: [Float]
@@ -669,13 +693,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 reply(["ok": false, "error": "\(error)"])
                 return true
             }
-            let context = Transcribe.names(names, dictation: self.toldWords(self.config))
+            let context = Transcribe.names(names, dictation: toldWords(config))
             let began = ContinuousClock.now
-            self.earHost.hear(samples, context: context) { result in
+            earHost.hear(samples, context: context) { result in
                 switch result {
-                case .success(let heard):
+                case let .success(heard):
                     reply(Transcribe.answer(heard.heard, ear: heard.ear, seconds: began.secondsElapsed))
-                case .failure(let error):
+                case let .failure(error):
                     reply(["ok": false, "error": "\(error)"])
                 }
             }
@@ -687,12 +711,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         layout.reconcileDisplays()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil, queue: .main
+            object: nil, queue: .main,
         ) { [weak self] _ in
             guard let self else { return }
-            self.displayReconcile.settle(for: self, after: .seconds(1)) { $0.layout.reconcileDisplays() }
+            displayReconcile.settle(for: self, after: .seconds(1)) { $0.layout.reconcileDisplays() }
         }
-        if config.showMenuBar { createStatusItem() }
+        if config.showMenuBar {
+            createStatusItem()
+        }
         watchAppIcon()
         actions.revealLodestar = { [weak self] in self?.revealMenuBar() }
         engine.onExcludeApp = { [weak self] bundleID in self?.excludeAppFromClipboard(bundleID) }
@@ -708,14 +734,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.channel = config.channel
         updater.engineQuiet = { [weak self] in
             guard let self else { return false }
-            return self.engine.isQuiet && !self.presenting.isOn
+            return engine.isQuiet && !presenting.isOn
         }
         updater.lastActivity = { [weak self] in
             guard let self else { return Moment.now.date }
             let idle = CGEventSource.secondsSinceLastEventType(
-                .hidSystemState, eventType: CGEventType(rawValue: ~0)!)
-            return Updater.lastSignOfLife(engineActivity: self.engine.lastActivityAt,
-                                          humanInput: self.engine.lastHumanInputAt,
+                .hidSystemState, eventType: CGEventType(rawValue: ~0)!,
+            )
+            return Updater.lastSignOfLife(engineActivity: engine.lastActivityAt,
+                                          humanInput: engine.lastHumanInputAt,
                                           systemIdleSeconds: idle, now: Moment.now.date)
         }
         updater.flash = { [weak self] text in self?.hud.flash(text) }
@@ -748,7 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for problem in allProblems {
             Log.error("config", ["problem": problem])
         }
-        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap({ $0 }) {
+        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap(\.self) {
             Log.warning("boot", ["warning": warning])
         }
 
@@ -764,13 +791,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             trustPoll = onMain(every: .seconds(2.5), label: "accessibility.trust") { [weak self] in
                 guard let self else { return true }
                 guard Permissions.isTrusted else { return false }
-                self.trustPoll = nil
+                trustPoll = nil
                 Log.info("accessibility granted — waking up")
-                self.model.stop()
-                self.model.start()
-                self.reversedWheels.reconcile()
-                if self.engine.start() {
-                    self.flashReady("\(self.model.windows.count) windows tracked")
+                model.stop()
+                model.start()
+                reversedWheels.reconcile()
+                if engine.start() {
+                    flashReady("\(model.windows.count) windows tracked")
                 }
                 return true
             }
@@ -783,7 +810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         launchStages.finish()
         stateWarningFlashed = store.bootWarning
-        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap({ $0 }) {
+        for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap(\.self) {
             onMain(after: .seconds(3)) { [hud] in
                 hud?.flash("⚠ \(warning)")
             }
@@ -793,12 +820,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
+    func applicationWillTerminate(_: Notification) {
         if let text = try? String(contentsOf: Self.runMarker, encoding: .utf8),
-           RunMarker.pid(in: text) == ProcessInfo.processInfo.processIdentifier {
+           RunMarker.pid(in: text) == ProcessInfo.processInfo.processIdentifier
+        {
             Log.attempt("quit: could not mark the run as quitting") {
                 try RunMarker.quitting(pid: ProcessInfo.processInfo.processIdentifier).write(
-                    to: Self.runMarker, atomically: true, encoding: .utf8)
+                    to: Self.runMarker, atomically: true, encoding: .utf8,
+                )
             }
         }
         draftController?.cancel(reason: "quit")
@@ -822,16 +851,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let restoreStarted = ContinuousClock.now
         actions?.restoreAllParked()
         Log.info("terminating: restored", ["ms": Int(restoreStarted.secondsElapsed * 1000)])
-        if !Self.purged.withLock({ $0 }) { store?.save() }
+        if !Self.purged.withLock({ $0 }) {
+            store?.save()
+        }
         if let text = try? String(contentsOf: Self.pidFile, encoding: .utf8),
            Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))
-               == ProcessInfo.processInfo.processIdentifier {
+           == ProcessInfo.processInfo.processIdentifier
+        {
             Log.attemptUnlessAbsent("quit: could not remove the pid file") {
                 try FileManager.default.removeItem(at: Self.pidFile)
             }
         }
         if let text = try? String(contentsOf: Self.runMarker, encoding: .utf8),
-           RunMarker.pid(in: text) == ProcessInfo.processInfo.processIdentifier {
+           RunMarker.pid(in: text) == ProcessInfo.processInfo.processIdentifier
+        {
             Log.attemptUnlessAbsent("quit: could not remove the run marker") {
                 try FileManager.default.removeItem(at: Self.runMarker)
             }
@@ -847,29 +880,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     #if DEBUG
-    private func armCoachDemoIfRequested() {
-        let flag = Paths.data.appendingPathComponent("coach.demo-request")
-        guard FileManager.default.fileExists(atPath: flag.path) else { return }
-        Log.attemptUnlessAbsent("coach: could not remove the demo request") { try FileManager.default.removeItem(at: flag) }
-        let taken = Set(config.graph.leaves().compactMap { $0.chain.first })
-        let free = "abcdefghijklmnopqrstuvwxyz".map(String.init).filter { !taken.contains($0) }
-        for name in ["Calculator", "Preview", "Notes", "Music", "FaceTime"] {
-            guard let entry = appIndex.entry(named: name) else { continue }
-            let letters = name.lowercased().filter(\.isLetter).map(String.init)
-            guard let slot = letters.first(where: { !taken.contains($0) }) ?? free.first
-            else { continue }
-            let rec = Recommendation(
-                kind: .bind, target: entry.name.lowercased(),
-                detail: "a rehearsal · this is how a real finding will arrive",
-                secondsPerWeek: 42, probability: 0.97,
-                evidence: ["synthetic, for the dress rehearsal"],
-                edit: .bindTarget(chain: [slot], target: entry.name))
-            coach.armDemo(rec)
-            Log.info("coach", ["demo": "armed", "slot": slot, "app": entry.name])
-            return
+        private func armCoachDemoIfRequested() {
+            let flag = Paths.data.appendingPathComponent("coach.demo-request")
+            guard FileManager.default.fileExists(atPath: flag.path) else { return }
+            Log.attemptUnlessAbsent("coach: could not remove the demo request") { try FileManager.default.removeItem(at: flag) }
+            let taken = Set(config.graph.leaves().compactMap(\.chain.first))
+            let free = "abcdefghijklmnopqrstuvwxyz".map(String.init).filter { !taken.contains($0) }
+            for name in ["Calculator", "Preview", "Notes", "Music", "FaceTime"] {
+                guard let entry = appIndex.entry(named: name) else { continue }
+                let letters = name.lowercased().filter(\.isLetter).map(String.init)
+                guard let slot = letters.first(where: { !taken.contains($0) }) ?? free.first
+                else { continue }
+                let rec = Recommendation(
+                    kind: .bind, target: entry.name.lowercased(),
+                    detail: "a rehearsal · this is how a real finding will arrive",
+                    secondsPerWeek: 42, probability: 0.97,
+                    evidence: ["synthetic, for the dress rehearsal"],
+                    edit: .bindTarget(chain: [slot], target: entry.name),
+                )
+                coach.armDemo(rec)
+                Log.info("coach", ["demo": "armed", "slot": slot, "app": entry.name])
+                return
+            }
+            Log.error("coach: demo requested but no candidate app was installed")
         }
-        Log.error("coach: demo requested but no candidate app was installed")
-    }
     #endif
 
     @objc private func sendFeedback() {
@@ -905,7 +939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    func menuNeedsUpdate(_: NSMenu) {
         guard let coachItem = coachSuggestionItem else { return }
         if let headline = coach?.parkedHeadline {
             coachItem.isHidden = false
@@ -925,7 +959,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Ceramic.followSystemAppearance()
         refreshAppIcon()
         iconObservers.append(DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main,
         ) { [weak self] _ in
             onMain(after: .milliseconds(300)) { [weak self] in
                 Ceramic.followSystemAppearance()
@@ -940,7 +974,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.info("uninstall", ["from": "menu", "purge": purge])
             self?.watchdog.stop()
             let plan = UninstallPlan.live(purge: purge)
-            if purge { Self.purged.withLock { $0 = true } }
+            if purge {
+                Self.purged.withLock { $0 = true }
+            }
             var problems: [String] = []
             for step in plan.steps {
                 Log.info("uninstall", ["step": step.name])
@@ -969,8 +1005,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let lines = plan.steps.map { "• \($0.name)" }
         let kept = plan.kept.isEmpty ? []
             : ["", "Everything Lodestar has kept stays, so a reinstall finds it: settings, "
-               + "breaths, clipboard, observations, the health record and downloaded models, "
-               + "with the keys in your login keychain that open the sealed ones."]
+                + "breaths, clipboard, observations, the health record and downloaded models, "
+                + "with the keys in your login keychain that open the sealed ones."]
         return (lines + kept + ["", UninstallPlan.closing]).joined(separator: "\n")
     }
 
@@ -991,7 +1027,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hud.flash("☰ Menu bar shown")
             menuBarHideTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { [weak self] _ in
                 guard let self, !self.config.showMenuBar else { return }
-                self.removeStatusItem()
+                removeStatusItem()
             }
         }
         onMain(after: .milliseconds(150)) { [weak self] in
@@ -1011,10 +1047,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuildGraphAddresses() {
         var map: [String: [String]] = [:]
         for (chain, target) in config.graph.leaves() {
-            let key: String
-            switch target {
-            case .app(let name): key = name.lowercased()
-            case .browserProfile(let profile): key = profile.browser.appName.lowercased()
+            let key: String = switch target {
+            case let .app(name): name.lowercased()
+            case let .browserProfile(profile): profile.browser.appName.lowercased()
             }
             if map[key].map({ $0.count > chain.count }) ?? true {
                 map[key] = chain
@@ -1050,31 +1085,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         walk.lessonCompleted = { [weak self] lesson in
             guard let self else { return }
-            self.store.setCurriculumRecord(
-                Curriculum.completed(self.store.curriculumRecords[lesson], at: Moment.now.date), for: lesson)
+            store.setCurriculumRecord(
+                Curriculum.completed(store.curriculumRecords[lesson], at: Moment.now.date), for: lesson,
+            )
         }
         walk.lessonPassed = { [weak self] lesson in self?.billLesson(lesson) }
         coach.lessonDue = { [weak self] in
-            guard let self, self.store.isKnown else { return nil }
-            let record = self.observationStore.observations
+            guard let self, store.isKnown else { return nil }
+            let record = observationStore.observations
             var settled: Set<Curriculum.Lesson> = []
-            if self.store.walkDoor == .switcher { settled.insert(.launcher) }
-            if self.config.editorEnabled { settled.insert(.editor) }
+            if store.walkDoor == .switcher {
+                settled.insert(.launcher)
+            }
+            if config.editorEnabled {
+                settled.insert(.editor)
+            }
             let lastCoachOffer = record.ledger.map(\.lastOfferedAt)
                 .filter { $0 != .distantPast }.max()
             return Curriculum.next(now: Moment.now.date, since: record.since,
                                    verbsLastUsed: record.verbsLastUsed ?? [:],
-                                   records: self.store.curriculumRecords,
-                                   walkDone: self.store.walkCompletedVersion != nil,
+                                   records: store.curriculumRecords,
+                                   walkDone: store.walkCompletedVersion != nil,
                                    settled: settled, lastCoachOffer: lastCoachOffer)
         }
         coach.showLesson = { [weak self] lesson in
             guard let self else { return }
-            self.lessonAwaitingBill = lesson
-            self.walk.showLesson(lesson)
+            lessonAwaitingBill = lesson
+            walk.showLesson(lesson)
             onMain(after: .seconds(Coach.seenSeconds)) { [weak self] in
-                guard let self, self.walk.showingLesson == lesson else { return }
-                self.billLesson(lesson)
+                guard let self, walk.showingLesson == lesson else { return }
+                billLesson(lesson)
             }
         }
 
@@ -1099,9 +1139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         meetings.resolveWeb = { [weak self] url in
             guard let self else { return nil }
-            let context = BrowserProfiles.withBrowsers(WebContext(config: self.config,
-                                                                  mostRecent: self.mostRecentBrowserProfile()))
-            guard case .profile(let resolution) = context.destination(pinned: nil, routedOn: url) else { return nil }
+            let context = BrowserProfiles.withBrowsers(WebContext(config: config,
+                                                                  mostRecent: mostRecentBrowserProfile()))
+            guard case let .profile(resolution) = context.destination(pinned: nil, routedOn: url) else { return nil }
             return (resolution.profile, resolution.source.label)
         }
         meetings.setEnabled = { [weak self] enabled in self?.setMeetingsEnabled(enabled) }
@@ -1112,9 +1152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setMeetingsEnabled(_ enabled: Bool, source: String = "Lodestar") -> String? {
         rewriteConfig(flash: enabled ? "✓ meetings on" : "✓ meetings off",
-                      logged: "meetings.enabled \(enabled)", source: source) { tree in
+                      logged: "meetings.enabled \(enabled)", source: source)
+        { tree in
             guard let updated = Json.setting(tree, path: ["meetings", "enabled"],
-                                             to: .bool(enabled)) else {
+                                             to: .bool(enabled))
+            else {
                 throw Config.EditError.unparsed("meetings.enabled")
             }
             return updated
@@ -1125,12 +1167,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let keeper = PersonKeeper(ring: vault.ring(.health))
         keeper.changed = { [weak self] in
             guard let self else { return }
-            self.settings.config = self.config
+            settings.config = config
         }
         keeper.flash = { [weak self] line in self?.hud.flash(line) }
         keeper.stripConfig = { [weak self] in
             guard let self else { return "lodestar is shutting down" }
-            return self.rewriteConfig(flash: "", logged: "health: the facts about you moved to the sealed record") { tree in
+            return rewriteConfig(flash: "", logged: "health: the facts about you moved to the sealed record") { tree in
                 Person.configPaths.reduce(tree) { ConfigHistory.applying(nil, at: $1, to: $0) }
             }
         }
@@ -1158,17 +1200,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.apply = { [weak self] dottedPath, value in
             guard let self else { return "lodestar is shutting down" }
             if Person.paths.contains(dottedPath) {
-                return self.personKeeper.set(dottedPath, to: value, healthOn: self.config.observationsHealth)
+                return personKeeper.set(dottedPath, to: value, healthOn: config.observationsHealth)
             }
             if dottedPath == "web.clicks.enabled", let wanted = value.bool,
-               wanted != self.holdsBrowserRole() {
-                wanted ? self.becomeDefaultBrowser() : self.standDownAsBrowser()
-                self.settings.config = self.config
+               wanted != holdsBrowserRole()
+            {
+                wanted ? becomeDefaultBrowser() : standDownAsBrowser()
+                settings.config = config
                 return nil
             }
             let path = dottedPath.split(separator: ".").map(String.init)
-            return self.rewriteConfig(flash: "✓ \(dottedPath)",
-                                      logged: "settings \(dottedPath)", source: "Settings") { tree in
+            return rewriteConfig(flash: "✓ \(dottedPath)",
+                                 logged: "settings \(dottedPath)", source: "Settings")
+            { tree in
                 guard let updated = Json.setting(tree, path: path, to: value) else {
                     throw Config.EditError.unparsed(dottedPath)
                 }
@@ -1180,10 +1224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let tables = Set((removals + sets.map(\.0)).map {
                 $0.dropLast().joined(separator: ".")
             }).sorted().joined(separator: " ")
-            return self.rewriteConfig(flash: "✓ \(tables)",
-                                      logged: "settings \(tables)", source: "Settings") { tree in
+            return rewriteConfig(flash: "✓ \(tables)",
+                                 logged: "settings \(tables)", source: "Settings")
+            { tree in
                 var out = tree
-                for path in removals { out = Json.removingEntry(out, path: path) }
+                for path in removals {
+                    out = Json.removingEntry(out, path: path)
+                }
                 for (path, value) in sets {
                     guard let updated = Json.settingEntry(out, path: path, to: value) else {
                         throw Config.EditError.unparsed(path.dropLast().joined(separator: "."))
@@ -1195,8 +1242,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings.editLetters = { [weak self] remove, add in
             guard let self else { return "lodestar is shutting down" }
-            if let remove { return self.removeChainFromGraph(remove) }
-            if let add { return self.addTargetToGraph(add.letters, target: add.app) }
+            if let remove {
+                return removeChainFromGraph(remove)
+            }
+            if let add {
+                return addTargetToGraph(add.letters, target: add.app)
+            }
             return nil
         }
         settings.machineState = { [weak self] in
@@ -1206,7 +1257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             state.healthWarning = Retention.healthWarning(in: Paths.data,
                                                           bound: self?.config.healthBytes ?? Retention.healthBytes)
             switch self?.vault.ring(.health).availability {
-            case .paused(let why):
+            case let .paused(why):
                 state.healthKeyProblem = "Paused for this launch: \(why.words). Nothing is read, written or deleted; Lodestar tries again at the next launch"
             case .keyLost:
                 state.healthKeyProblem = "The key that opens the health record is gone. Nothing is being recorded, and nothing has been deleted"
@@ -1227,10 +1278,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ? "Granted" : "Not asked yet"
             state.calendars = {
                 switch self?.meetings.authorization {
-                case .some(let status):
-                    if #available(macOS 14.0, *), status == .fullAccess { return "Granted" }
-                    if status == .authorized { return "Granted" }
-                    if status == .notDetermined { return "Not asked yet" }
+                case let .some(status):
+                    if #available(macOS 14.0, *), status == .fullAccess {
+                        return "Granted"
+                    }
+                    if status == .authorized {
+                        return "Granted"
+                    }
+                    if status == .notDetermined {
+                        return "Not asked yet"
+                    }
                     return "Denied"
                 case nil: return "unknown"
                 }
@@ -1238,17 +1295,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             state.browserRole = (self?.holdsBrowserRole() ?? false)
                 ? "Lodestar holds the role now." : "Your browser holds the role."
             state.foundBrowsers = InstalledBrowsers.shared.browsers
-            if case .app(let bundleID)? = self?.config.webDefault {
+            if case let .app(bundleID)? = self?.config.webDefault {
                 state.defaultAppName = state.foundBrowsers.first { $0.bundleID == bundleID }?.name
                     ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-                        .map { FileManager.default.displayName(atPath: $0.path)
-                            .replacingOccurrences(of: ".app", with: "") }
+                    .map { FileManager.default.displayName(atPath: $0.path)
+                        .replacingOccurrences(of: ".app", with: "")
+                    }
             }
             var detected: [SettingsModel.DetectedProfile] = []
             for browser in Browser.allCases {
                 for name in BrowserProfiles.displayNames(for: browser) {
                     detected.append(SettingsModel.DetectedProfile(
-                        browser: browser.rawValue, browserLabel: browser.label, name: name))
+                        browser: browser.rawValue, browserLabel: browser.label, name: name,
+                    ))
                 }
             }
             state.detectedProfiles = detected
@@ -1271,7 +1330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.miceShowing = { [weak self] showing in self?.reversedWheels.setDiscovering(showing) }
         reversedWheels.changed = { [weak self] in
             guard let self else { return }
-            self.settings.config = self.config
+            settings.config = config
         }
         settings.problems = {
             let (loaded, loadProblems) = Config.load()
@@ -1303,8 +1362,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine.onOpenSettings = { [weak self] place in self?.settings.toggle(place: place) }
         engine.chipScope = { [weak self] in
             guard let self else { return nil }
-            if self.meetings.chipVisible { return "Routing" }
-            if self.coach?.chipVisible == true { return "Wellbeing" }
+            if meetings.chipVisible {
+                return "Routing"
+            }
+            if coach?.chipVisible == true {
+                return "Wellbeing"
+            }
             return nil
         }
         settings.perform = { [weak self] action in self?.performSettingsAction(action) }
@@ -1321,9 +1384,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func wireStand() {
         stand.enabled = { [weak self] in self?.config.standEnabled ?? false }
         stand.quiet = { [weak self] in
-            guard let self, let coach = self.coach, let hud = self.hud else { return false }
+            guard let self, let coach, let hud else { return false }
             return coach.engineQuiet() && !coach.suppressed() && !coach.chipVisible
-                && hud.owner == .none && !self.presenting.isOn && !CameraProbe.anyCameraRunning()
+                && hud.owner == .none && !presenting.isOn && !CameraProbe.anyCameraRunning()
         }
         stand.draftOpen = { [weak self] in self?.draftController?.isOpen ?? false }
         stand.lastKeyAt = { [weak self] in self?.engine?.lastHumanInputAt ?? .distantPast }
@@ -1341,12 +1404,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func wireSecureInput() {
         secureInput.show = { [weak self] holder, onClick in
             guard let self else { return }
-            if hud.owner != SurfaceOwner.none { hud.hide() }
+            if hud.owner != SurfaceOwner.none {
+                hud.hide()
+            }
             heldKey.show(holder, onClick: onClick)
         }
         secureInput.hide = { [weak self] keysBack in
             guard let self, heldKey.standing else { return }
-            if keysBack, hud.owner == SurfaceOwner.none { heldKey.keysBack() } else { heldKey.hide() }
+            if keysBack, hud.owner == SurfaceOwner.none {
+                heldKey.keysBack()
+            } else {
+                heldKey.hide()
+            }
         }
         secureInput.start()
     }
@@ -1356,17 +1425,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func configHistoryRecorded(_ recorded: ConfigHistoryRecorder.Recorded) {
-        if recorded.source == "Settings" { redoGroups = [] }
+        if recorded.source == "Settings" {
+            redoGroups = []
+        }
     }
 
     private func revertConfig(_ entries: [ConfigHistory.Entry],
                               to side: KeyPath<ConfigHistory.Entry, ConfigValue?>,
-                              flash: String, source: String) -> Bool {
+                              flash: String, source: String) -> Bool
+    {
         let side: ConfigHistory.Side = side == \ConfigHistory.Entry.old ? .old : .new
         let problem = rewriteConfig(flash: flash, logged: "history", source: source) { tree in
             ConfigHistory.restoring(entries, to: side, in: tree)
         }
-        if let problem { hud.flash("✕ \(problem)") }
+        if let problem {
+            hud.flash("✕ \(problem)")
+        }
         return problem == nil
     }
 
@@ -1383,9 +1457,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func redoSettingsChange() -> Bool {
-        guard let group = redoGroups.popLast(), let first = group.first else { return false }
-        guard revertConfig(group, to: \.new, flash: "↻ \(SettingsModel.historyTitle(first.path)) again",
-                           source: "Redo") else { return false }
+        guard let group = redoGroups.popLast(), let first = group.first, revertConfig(group, to: \.new, flash: "↻ \(SettingsModel.historyTitle(first.path)) again",
+                                                                                      source: "Redo") else { return false }
         undoneGroups.remove(first.group)
         return true
     }
@@ -1454,7 +1527,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 health.resume()
             }
             let migrated = (observationStore?.migrateLegacy() ?? RecordMigration()) + health.migrateLegacy()
-            if migrated.files > 0 { Log.info("sealed: migration pass", ["sealed": migrated.files, "bytes": migrated.bytes]) }
+            if migrated.files > 0 {
+                Log.info("sealed: migration pass", ["sealed": migrated.files, "bytes": migrated.bytes])
+            }
             _ = self
         }
     }
@@ -1504,7 +1579,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openWalkDoor(_ door: Walk.Door) {
         guard door == .write else { return }
-        if !store.editorConsented { store.setEditorConsent(Moment.now.date) }
+        if !store.editorConsented {
+            store.setEditorConsent(Moment.now.date)
+        }
         guard !config.editorEnabled else { return }
         let noModel = config.editorModel.isEmpty
         if let problem = rewriteConfig(flash: "", logged: "editor.enabled", edit: { tree in
@@ -1512,7 +1589,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 throw Config.EditError.unparsed("editor.enabled")
             }
             if noModel,
-               let spelling = Json.setting(updated, path: ["editor", "model"], to: .string(EditorEngine.spelling.rawValue)) {
+               let spelling = Json.setting(updated, path: ["editor", "model"], to: .string(EditorEngine.spelling.rawValue))
+            {
                 updated = spelling
             }
             return updated
@@ -1583,10 +1661,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func icon(for target: GraphTarget) -> NSImage? {
         switch target {
-        case .app(let name):
-            return actions?.icon(forAppNamed: name)
-        case .browserProfile(let profile):
-            return actions?.icon(forAppNamed: profile.browser.appName)
+        case let .app(name):
+            actions?.icon(forAppNamed: name)
+        case let .browserProfile(profile):
+            actions?.icon(forAppNamed: profile.browser.appName)
         }
     }
 
@@ -1605,8 +1683,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             && NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved) != nil
         if !onFile {
             Log.error("click", ["browser": saved.isEmpty
-                                    ? "none on file, falling back to discovery"
-                                    : "not installed: \(saved)"])
+                    ? "none on file, falling back to discovery"
+                    : "not installed: \(saved)"])
             hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Routing")
         }
     }
@@ -1621,7 +1699,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handler(forScheme scheme: String) -> String? {
         guard let probe = URL(string: "\(scheme)://example.com"),
-              let application = NSWorkspace.shared.urlForApplication(toOpen: probe) else {
+              let application = NSWorkspace.shared.urlForApplication(toOpen: probe)
+        else {
             return nil
         }
         return Bundle(url: application)?.bundleIdentifier
@@ -1663,7 +1742,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try Config.edit { tree in
                 guard let updated = Json.setting(tree, path: ["web", "default"],
-                                                 to: .string(written)) else {
+                                                 to: .string(written))
+                else {
                     throw Config.EditError.unparsed("web is not a section")
                 }
                 return updated
@@ -1679,7 +1759,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var guessed = false
         if browser.isEmpty {
             guard let discovered = ClickHandler.discoverBrowser(),
-                  let bundleID = Bundle(url: discovered)?.bundleIdentifier else {
+                  let bundleID = Bundle(url: discovered)?.bundleIdentifier
+            else {
                 hud.flash("⚠ Lodestar holds your links but has no browser to send them to\nChoose one in Settings, under Routing")
                 Log.error("click", ["adopt": "no browser to hand off to"])
                 return
@@ -1704,7 +1785,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openDefaultBrowserSettings() {
         let pane = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
-        if let pane { SystemEvents.open(pane) }
+        if let pane {
+            SystemEvents.open(pane)
+        }
         hud.flash("⚠ Choose Lodestar as your default browser\nThen links follow your rules")
     }
 
@@ -1714,7 +1797,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.setActivationPolicy(.regular)
         SystemEvents.activateLodestar()
         NSWorkspace.shared.setDefaultApplication(
-            at: Bundle.main.bundleURL, toOpenURLsWithScheme: "https"
+            at: Bundle.main.bundleURL, toOpenURLsWithScheme: "https",
         ) { [weak self] error in
             DispatchQueue.main.async {
                 NSApp.setActivationPolicy(policy)
@@ -1735,9 +1818,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 // Ask http's own handler: probing https right after the claim already answers us.
                 if let http = self.handler(forScheme: "http"),
-                   http != Lodestar.bundleID {
+                   http != Lodestar.bundleID
+                {
                     NSWorkspace.shared.setDefaultApplication(
-                        at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http"
+                        at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http",
                     ) { _ in }
                 }
                 let previous = self.config.webDefault.bundleID
@@ -1755,12 +1839,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let name = saved.isEmpty ? "your browser" : Self.shortBrowserName(saved)
         Log.info("default-browser", ["stood-down-to": saved.isEmpty ? "-" : saved])
         guard !saved.isEmpty,
-              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved) else {
+              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: saved)
+        else {
             openDefaultBrowserSettings()
             return
         }
         NSWorkspace.shared.setDefaultApplication(at: application,
-                                                 toOpenURLsWithScheme: "https") { [weak self] error in
+                                                 toOpenURLsWithScheme: "https")
+        { [weak self] error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if error != nil {
@@ -1781,12 +1867,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try Config.edit { tree in
                 guard var updated = Json.setting(tree, path: ["web", "clicks", "enabled"],
-                                                 to: .bool(enabled)) else {
+                                                 to: .bool(enabled))
+                else {
                     throw Config.EditError.unparsed("web.clicks is not a section")
                 }
                 if !written.isEmpty {
                     guard let withDefault = Json.setting(updated, path: ["web", "default"],
-                                                         to: .string(written)) else {
+                                                         to: .string(written))
+                    else {
                         throw Config.EditError.unparsed("web is not a section")
                     }
                     updated = withDefault
@@ -1809,14 +1897,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Config.reservedTopLevel.contains(first) {
             return "\(first) is reserved for a fixed verb"
         }
-        for depth in 1...letters.count {
-            let prefix = Array(letters[0..<depth])
+        for depth in 1 ... letters.count {
+            let prefix = Array(letters[0 ..< depth])
             let shown = prefix.joined(separator: " ")
             switch config.graph.resolve(prefix) {
-            case .leaf(let target):
+            case let .leaf(target):
                 return "lode \(shown) is \(target.label)"
             case .deeper:
-                if depth == letters.count { return "lode \(shown) leads deeper, add a letter" }
+                if depth == letters.count {
+                    return "lode \(shown) leads deeper, add a letter"
+                }
             case .miss:
                 return nil
             }
@@ -1829,7 +1919,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try Config.edit { tree in
                 guard let updated = Json.setting(tree,
                                                  path: ["clipboard", "exclude-apps", bundleID.lowercased()],
-                                                 to: .bool(true)) else {
+                                                 to: .bool(true))
+                else {
                     throw Config.EditError.unparsed("clipboard.exclude-apps is not a section")
                 }
                 return updated
@@ -1864,9 +1955,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func addTargetToGraph(_ letters: [String], target: String, source: String = "Lodestar") -> String? {
         switch resolveGraphTarget(target) {
-        case .problem(let problem): return problem
-        case .ok(let value, let label):
-            if let problem = chainProblem(letters) { return problem }
+        case let .problem(problem): return problem
+        case let .ok(value, label):
+            if let problem = chainProblem(letters) {
+                return problem
+            }
             let shown = letters.joined(separator: " ")
             return rewriteConfig(flash: "✓ lode \(shown) → \(label)", source: source) {
                 try GraphJsonEditor.addingPath(letters, target: value, in: $0)
@@ -1875,7 +1968,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func addAppToGraph(_ letters: [String], entry: AppIndex.Entry) -> String? {
-        if let problem = chainProblem(letters) { return problem }
+        if let problem = chainProblem(letters) {
+            return problem
+        }
         let shown = letters.joined(separator: " ")
         return rewriteConfig(flash: "✓ lode \(shown) → \(entry.name)") {
             try GraphJsonEditor.addingPath(letters, target: entry.name, in: $0)
@@ -1885,10 +1980,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func supersedeInGraph(old: [String], new: [String], target: String, source: String = "Lodestar") -> String? {
         let value: String, label: String
         switch resolveGraphTarget(target) {
-        case .problem(let problem): return problem
-        case .ok(let resolved, let name): (value, label) = (resolved, name)
+        case let .problem(problem): return problem
+        case let .ok(resolved, name): (value, label) = (resolved, name)
         }
-        if let problem = chainProblem(new) { return problem }
+        if let problem = chainProblem(new) {
+            return problem
+        }
         let from = old.joined(separator: " ")
         let to = new.joined(separator: " ")
         return rewriteConfig(flash: "✓ lode \(from) → lode \(to) · \(label)", source: source) {
@@ -1924,11 +2021,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func addWebRoute(pattern: String, profileKey: String, source: String = "Lodestar") -> String? {
         let key = WebJsonEditor.normalizePattern(pattern)
         if let problem = WebJsonEditor.patternProblem(key, profileKey: profileKey,
-                                                      existing: config.webRoutes) {
+                                                      existing: config.webRoutes)
+        {
             return problem
         }
         return rewriteConfig(flash: "✓ \(key) → \(profileKey)",
-                             logged: "route → \(profileKey)", source: source) {
+                             logged: "route → \(profileKey)", source: source)
+        {
             try WebJsonEditor.addingRoute(pattern: key, profileKey: profileKey, in: $0)
         }
     }
@@ -1941,7 +2040,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func rewriteConfig(flash: String, logged: String? = nil, source: String = "Lodestar",
-                               edit: ([String: ConfigValue]) throws -> [String: ConfigValue]) -> String? {
+                               edit: ([String: ConfigValue]) throws -> [String: ConfigValue]) -> String?
+    {
         do {
             try Config.edit(source: source, edit)
         } catch {
@@ -1956,7 +2056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let engine = EditorEngine.resolved(config.editorModel)
         if !config.editorModel.isEmpty, engine.rawValue != config.editorModel {
             Log.info("editor", ["model": config.editorModel, "unavailable": EditorEngine(rawValue: config.editorModel)
-                                    .flatMap { EditorEngine.unavailable($0) } ?? "unknown", "using": engine.rawValue])
+                    .flatMap { EditorEngine.unavailable($0) } ?? "unknown", "using": engine.rawValue])
         }
         let consented = store.editorConsented
         if !store.isKnown {
@@ -1981,7 +2081,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         editorAnnounced = true
         if let previous = editorController?.engine, previous != engine, EditorManifest.forEngine(engine) == nil {
             let removed = EditorModels.removeAll(except: engine,
-                                                 alsoKeeping: Set([earHost.wantedCleanup?.manifest.folder].compactMap { $0 }))
+                                                 alsoKeeping: Set([earHost.wantedCleanup?.manifest.folder].compactMap(\.self)))
             if let (gone, gb) = removed.first {
                 hud.flash(String(format: "✓ removed the %@ model's %.1f GB", gone.name, gb))
             }
@@ -2029,19 +2129,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func pruneModels() {
         let speak = earHost.wantedCleanup?.manifest.folder
         guard editorDownload.model == nil else { return }
-        EditorModels.removeAll(except: EditorEngine.resolved(config.editorModel), alsoKeeping: Set([speak].compactMap { $0 }))
+        EditorModels.removeAll(except: EditorEngine.resolved(config.editorModel), alsoKeeping: Set([speak].compactMap(\.self)))
     }
 
     private func askEditorConsentWhenClear(after seconds: TimeInterval) {
         onMain(after: .seconds(seconds)) { [weak self] in
-            guard let self, self.store.isKnown, self.config.editorEnabled, !self.store.editorConsented,
+            guard let self, store.isKnown, config.editorEnabled, !self.store.editorConsented,
                   !self.editorConsent.isShowing() else { return }
-            guard self.hud.owner == .none else {
-                self.askEditorConsentWhenClear(after: 30)
+            guard hud.owner == .none else {
+                askEditorConsentWhenClear(after: 30)
                 return
             }
-            self.editorConsent.ask(detail: self.editorDetail(EditorEngine.resolved(self.config.editorModel)))
-            self.askEditorConsentWhenClear(after: 30)
+            editorConsent.ask(detail: editorDetail(EditorEngine.resolved(config.editorModel)))
+            askEditorConsentWhenClear(after: 30)
         }
     }
 
@@ -2061,7 +2161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func editorModelsLine() -> String {
-        if let fetching = editorDownload.status { return "Its model is on its way: \(fetching.lowercased())" }
+        if let fetching = editorDownload.status {
+            return "Its model is on its way: \(fetching.lowercased())"
+        }
         let engine = editorController?.engine ?? EditorEngine.resolved(config.editorModel)
         switch engine {
         case .spelling: return "It uses the Mac's spell checker, with nothing to download"
@@ -2089,14 +2191,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func askDraftConsentWhenClear(after seconds: TimeInterval) {
         onMain(after: .seconds(seconds)) { [weak self] in
-            guard let self, self.store.isKnown, !self.store.draftModelsConsented, self.config.draftModel.isEmpty,
-                  self.earHost.needsDownload, !self.draftConsent.isShowing(),
-                  self.draftController?.isOpen != true else { return }
-            guard self.hud.owner == .none else {
-                self.askDraftConsentWhenClear(after: 30)
+            guard let self, store.isKnown, !self.store.draftModelsConsented, config.draftModel.isEmpty,
+                  earHost.needsDownload, !self.draftConsent.isShowing(),
+                  draftController?.isOpen != true else { return }
+            guard hud.owner == .none else {
+                askDraftConsentWhenClear(after: 30)
                 return
             }
-            self.draftConsent.ask(detail: "About \(self.earHost.downloadSize), downloaded once in the background")
+            draftConsent.ask(detail: "About \(earHost.downloadSize), downloaded once in the background")
         }
     }
 
@@ -2169,14 +2271,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         health.setEnabled(loaded.observationsHealth)
         health.setFingerMap(loaded.fingerMap)
         if let clears = observationStore?.consumeClearRequest(), clears.logbook || clears.health {
-            if clears.logbook { observationStore?.clearLogbook() }
+            if clears.logbook {
+                observationStore?.clearLogbook()
+            }
             if clears.health {
                 forgetPerson()
                 health.forgetBuffered()
                 observationStore?.clearHealth()
             }
             hud.flash(clears.logbook && clears.health ? "⌂ logbook and health cleared"
-                      : clears.logbook ? "⌂ logbook cleared" : "⌂ health cleared")
+                : clears.logbook ? "⌂ logbook cleared" : "⌂ health cleared")
         }
         coach?.enabled = loaded.coachEnabled && loaded.logbookEnabled
         meetings.config = loaded
@@ -2185,7 +2289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         movePersonOutOfConfig()
         coach?.scheduleRefresh(after: 2)
         #if DEBUG
-        armCoachDemoIfRequested()
+            armCoachDemoIfRequested()
         #endif
         rebuildGraphAddresses()
         ConfigDoctor.emitSchema()
@@ -2197,7 +2301,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if menuBarHideTimer == nil {
             removeStatusItem()
         }
-        for problem in problems { Log.error("config", ["problem": problem]) }
+        for problem in problems {
+            Log.error("config", ["problem": problem])
+        }
         if let broken = snapshot?.problem {
             let name = Config.file.lastPathComponent
             switch broken {
@@ -2208,11 +2314,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 hud.flash("⚠ The config file cannot be read\nFix it and save again")
             }
         } else if problems.isEmpty {
-            if !successFlash.isEmpty { hud.flash(successFlash) }
+            if !successFlash.isEmpty {
+                hud.flash(successFlash)
+            }
         } else {
             hud.flash("⚠ \(problems[0])" + (problems.count > 1 ? "\n\(problems.count - 1) more, listed by lodestar check" : ""))
         }
-        if let snapshot { configWatcher?.didApply(snapshot) }
+        if let snapshot {
+            configWatcher?.didApply(snapshot)
+        }
         Log.info("config-reload", [
             "graph": graphAddressByApp.count, "links": loaded.webLinks.count,
             "routes": loaded.webRoutes.count, "profiles": loaded.browserProfiles.count,
@@ -2285,7 +2395,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard Updater.isInstalled(bundlePath: bundlePath,
-                                  home: Paths.userHome.path) else {
+                                  home: Paths.userHome.path)
+        else {
             Log.info("login-item", ["skipped": "not installed in an Applications folder"])
             return
         }
@@ -2295,10 +2406,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch CLILink.maintain(link: link, target: bundlePath + "/Contents/MacOS/lodestar") {
             case .current: break
             case .created: Log.info("login-item", ["cli-link": "created", "path": link])
-            case .replaced(let was): Log.info("login-item", ["cli-link": "replaced", "path": link, "was": was])
-            case .leftAlone(let why):
+            case let .replaced(was): Log.info("login-item", ["cli-link": "replaced", "path": link, "was": was])
+            case let .leftAlone(why):
                 Log.warning("login-item", ["cli-link": "left alone, it is not Lodestar's", "path": link, "why": why])
-            case .failed(let why): Log.error("login-item", ["cli-link": "failed", "path": link, "why": why])
+            case let .failed(why): Log.error("login-item", ["cli-link": "failed", "path": link, "why": why])
             }
             break
         }
@@ -2308,7 +2419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if config.startAtLogin {
             let job = LoginAgent.job(binary: "\(bundlePath)/Contents/MacOS/lodestar")
             guard let plist = try? PropertyListSerialization.data(
-                fromPropertyList: job, format: .xml, options: 0
+                fromPropertyList: job, format: .xml, options: 0,
             ) else {
                 Log.error("login-item", ["error": "could not build the job description"])
                 return
@@ -2325,7 +2436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             readoptIfUnsupervised(agent: agent, definitionChanged: rewritten)
-        } else if !config.startAtLogin && exists {
+        } else if !config.startAtLogin, exists {
             do {
                 try FileManager.default.removeItem(at: agent)
                 Log.info("login-item", ["action": "removed"])
@@ -2339,11 +2450,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let command = Command("/bin/launchctl", ["list", UninstallPlan.agentLabel],
                               environment: Programs.environment, errors: .discard)
         switch Programs.runBlocking(command, timeout: Self.launchctlDeadline) {
-        case .failure(let error):
+        case let .failure(error):
             return .unknown("launchctl could not be run: \(error)")
-        case .success(let result) where result.timedOut:
+        case let .success(result) where result.timedOut:
             return .unknown("launchctl did not answer in \(Self.launchctlDeadline)")
-        case .success(let result):
+        case let .success(result):
             guard let exit = result.exit else { return .unknown("launchctl could not be stopped") }
             return LoginAgent.state(exitStatus: exit.status, output: result.outputText)
         }
@@ -2356,14 +2467,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch LoginAgent.readoption(state: agentJobState(), definitionChanged: definitionChanged, me: me) {
         case .nothing:
             return
-        case .unreadable(let why):
+        case let .unreadable(why):
             Log.error("login-item", ["launchd": "could not be read, so nothing was changed", "why": why])
             return
-        case .reload(let pid):
+        case let .reload(pid):
             Log.info("login-item", ["action": "loading the new definition", "agent-pid": pid])
             reloadAgent(agent)
             return
-        case .kickstart(let pid):
+        case let .kickstart(pid):
             Log.info("login-item", ["action": "readopting", "agent-pid": pid])
             handingOverToLaunchd = runLaunchctl(["kickstart", "gui/\(getuid())/com.vaccone.lodestar"])
         case .bootstrap:
@@ -2384,8 +2495,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DetachedProcess.onFailure(of: helper) { [weak self] exit in
             guard let self else { return }
             Log.error("login-item", ["handover": "failed, staying resident", "exit": "\(exit)"])
-            self.handingOverToLaunchd = false
-            self.updater.acknowledgeBoot()
+            handingOverToLaunchd = false
+            updater.acknowledgeBoot()
         }
     }
 
@@ -2455,7 +2566,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sorted { ($0.lastFocused ?? .distantPast, $0.id) > ($1.lastFocused ?? .distantPast, $1.id) }
         for window in windows {
             for profile in config.browserProfiles.values
-            where profile.browser.bundleID == window.bundleID && BrowserProfiles.matches(window, profile) {
+                where profile.browser.bundleID == window.bundleID && BrowserProfiles.matches(window, profile)
+            {
                 return profile
             }
         }
@@ -2582,17 +2694,21 @@ func printUsage() {
 if !cliArguments.isEmpty {
     Log.stdoutEnabled = false
 }
+
 // Parentage, not TTY: piped shells and agents have no TTY either.
 if cliArguments.isEmpty && getppid() != 1 {
     printUsage()
     exit(0)
 }
+
 if cliArguments.first == "config" {
     runConfigVerb(Array(cliArguments.dropFirst()))
 }
+
 if let first = cliArguments.first, ControlClient.verbs.contains(first) {
     ControlClient.run(Array(cliArguments))
 }
+
 if Array(cliArguments.prefix(2)) == ["editor", "check"] {
     Log.stdoutEnabled = false
     let done = DispatchSemaphore(value: 0)
@@ -2605,28 +2721,35 @@ if Array(cliArguments.prefix(2)) == ["editor", "check"] {
     done.wait()
     exit(code.withLock { $0 })
 }
+
 if cliArguments.first == "health" {
     runHealthVerb(Array(cliArguments))
 }
+
 if cliArguments.contains("--check") || cliArguments.contains("check") {
     runConfigCheck(json: cliArguments.contains("--json"))
 }
+
 if cliArguments.contains("diagnose") {
     runDiagnose()
 }
+
 if cliArguments.contains("reload") {
     runReload()
 }
+
 if cliArguments.contains("schema") {
     print(ConfigFile.jsonSchemaText())
     exit(0)
 }
+
 if cliArguments.contains("observations") {
     runObservations(clear: cliArguments.contains("clear"),
                     logbookOnly: cliArguments.contains("--logbook"),
                     healthOnly: cliArguments.contains("--health"),
                     engine: cliArguments.contains("engine"))
 }
+
 if cliArguments.contains("clipboard") {
     if cliArguments.contains("clear") {
         Log.stdoutEnabled = false
@@ -2635,7 +2758,7 @@ if cliArguments.contains("clipboard") {
             exit(69)
         }
         switch ClipboardStore.clearOnDisk(vault: vault) {
-        case .refused(let why):
+        case let .refused(why):
             print("✕ the clipboard history is sealed and its key is unavailable (\(why)) — nothing was cleared. Try again when the keychain is unlocked.")
             exit(69)
         case .clearedKeyKept:
@@ -2652,64 +2775,71 @@ if cliArguments.contains("clipboard") {
     print("usage: lodestar clipboard clear")
     exit(64)
 }
+
 if cliArguments.contains("config-path") {
     print(Config.file.path)
     exit(0)
 }
+
 if cliArguments.contains("apps") {
     runApps()
 }
+
 if cliArguments.contains("reset-config") {
     runResetConfig()
 }
+
 if cliArguments.contains("uninstall") {
     runUninstall(dryRun: cliArguments.contains("--dry-run"),
                  purge: cliArguments.contains("--purge"))
 }
+
 if cliArguments.contains("--self-test") {
     Log.stdoutEnabled = true
     exit(SelfTest.run() ? 0 : 1)
 }
+
 if cliArguments.contains("--help") || cliArguments.contains("help") || cliArguments.contains("-h") {
     Log.stdoutEnabled = true
     printUsage()
     exit(0)
 }
+
 #if DEBUG
-if cliArguments.contains("__split-preview") {
-    if #available(macOS 26.0, *) {
-        StripPreview.stageOnly()
-        DispatchQueue.main.async { SplitPreview.run() }
-        NSApplication.shared.setActivationPolicy(.accessory)
-        NSApplication.shared.run()
-    }
-    exit(0)
-}
-
-if let i = cliArguments.firstIndex(of: "__strip-preview") {
-    StripPreview.run(cliArguments.indices.contains(i + 1) ? (Int(cliArguments[i + 1]) ?? 1) : 1)
-}
-
-if cliArguments.contains("__bring-read") {
-    let reader = BringReader()
-    let started = ContinuousClock.now
-    var printed = 0
-    reader.onUpdate = {
-        let windows = reader.windows
-        for window in windows.dropFirst(printed) {
-            print(String(format: "%5d ms  rank %2d  %@  lines=%d", Int(started.secondsElapsed * 1000),
-                         window.source.rank, window.source.app, window.lines.count))
+    if cliArguments.contains("__split-preview") {
+        if #available(macOS 26.0, *) {
+            StripPreview.stageOnly()
+            DispatchQueue.main.async { SplitPreview.run() }
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.run()
         }
-        printed = windows.count
-        if !reader.reading {
-            print("done: \(windows.count) windows, \(windows.reduce(0) { $0 + $1.lines.count }) lines, "
-                  + "\(Int(started.secondsElapsed * 1000)) ms")
-            exit(0)
-        }
+        exit(0)
     }
-    reader.start(front: NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
-    RunLoop.main.run()
-}
+
+    if let i = cliArguments.firstIndex(of: "__strip-preview") {
+        StripPreview.run(cliArguments.indices.contains(i + 1) ? (Int(cliArguments[i + 1]) ?? 1) : 1)
+    }
+
+    if cliArguments.contains("__bring-read") {
+        let reader = BringReader()
+        let started = ContinuousClock.now
+        var printed = 0
+        reader.onUpdate = {
+            let windows = reader.windows
+            for window in windows.dropFirst(printed) {
+                print(String(format: "%5d ms  rank %2d  %@  lines=%d", Int(started.secondsElapsed * 1000),
+                             window.source.rank, window.source.app, window.lines.count))
+            }
+            printed = windows.count
+            if !reader.reading {
+                print("done: \(windows.count) windows, \(windows.reduce(0) { $0 + $1.lines.count }) lines, "
+                    + "\(Int(started.secondsElapsed * 1000)) ms")
+                exit(0)
+            }
+        }
+        reader.start(front: NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+        RunLoop.main.run()
+    }
 #endif
 
 if let stray = cliArguments.first(where: { !$0.hasPrefix("-NS") && !$0.hasPrefix("-psn") && !$0.hasPrefix("-App") }) {

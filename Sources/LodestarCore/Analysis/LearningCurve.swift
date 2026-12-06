@@ -12,7 +12,9 @@ public struct LearningCurve: Equatable {
             var k = latest + 1
             while k < latest + 500 {
                 let excess = exp(asymptote + scale * exp(-alpha * Double(k))) - exp(asymptote)
-                if excess < 0.001 { break }
+                if excess < 0.001 {
+                    break
+                }
                 total += excess
                 k += 1
             }
@@ -21,9 +23,11 @@ public struct LearningCurve: Equatable {
 
         public func totalSeconds(alpha: Double) -> Double {
             var total = 0.0
-            for k in 1...500 {
+            for k in 1 ... 500 {
                 let excess = exp(asymptote + scale * exp(-alpha * Double(k))) - exp(asymptote)
-                if excess < 0.001 { break }
+                if excess < 0.001 {
+                    break
+                }
                 total += excess
             }
             return max(0, total)
@@ -36,7 +40,8 @@ public struct LearningCurve: Equatable {
     static let alphaGrid: [Double] = [0.02, 0.05, 0.08, 0.12, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0]
 
     public static func fit(observations: Observations, minimumSamples: Int = 6)
-        -> LearningCurve? {
+        -> LearningCurve?
+    {
         var series: [String: [(n: Double, y: Double)]] = [:]
         for (address, record) in observations.addresses {
             let points = (record.first + record.recent)
@@ -44,11 +49,14 @@ public struct LearningCurve: Equatable {
             var seen = Set<Int>()
             var unique: [(Double, Double)] = []
             for point in points.sorted(by: { $0.ordinal < $1.ordinal })
-                where !seen.contains(point.ordinal) {
+                where !seen.contains(point.ordinal)
+            {
                 seen.insert(point.ordinal)
                 unique.append((Double(point.ordinal), point.log))
             }
-            if unique.count >= minimumSamples { series[address] = unique }
+            if unique.count >= minimumSamples {
+                series[address] = unique
+            }
         }
         guard !series.isEmpty else { return nil }
 

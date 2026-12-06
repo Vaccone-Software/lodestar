@@ -3,7 +3,9 @@ import Foundation
 public enum Paths {
     private static let home = TestRun.active ? TestRun.home : FileManager.default.homeDirectoryForCurrentUser
 
-    public static var userHome: URL { home }
+    public static var userHome: URL {
+        home
+    }
 
     public static let config = home.appendingPathComponent(".config/lodestar", isDirectory: true)
 
@@ -13,7 +15,7 @@ public enum Paths {
 
     public static let feedbackOutbox = data.appendingPathComponent("feedback-outbox", isDirectory: true)
 
-    // Stays in ~/.config: the previous release's update watchdog polls this exact path.
+    /// Stays in ~/.config: the previous release's update watchdog polls this exact path.
     public static let pidFile = config.appendingPathComponent("lodestar.pid")
 
     public static let lockFile = data.appendingPathComponent("lodestar.lock")
@@ -27,7 +29,7 @@ public enum Paths {
         Log.attempt("paths: could not make the data folder") {
             try fm.createDirectory(
                 at: data, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
+                attributes: [.posixPermissions: 0o700],
             )
         }
         // createDirectory leaves an existing directory's mode alone, so the mode is set every launch.
@@ -45,7 +47,9 @@ public enum Paths {
                 let item = data.appendingPathComponent(name)
                 var isDirectory: ObjCBool = false
                 guard fm.fileExists(atPath: item.path, isDirectory: &isDirectory) else { continue }
-                if isBehavioral(name) { excludeFromBackup(item) }
+                if isBehavioral(name) {
+                    excludeFromBackup(item)
+                }
                 guard !isDirectory.boolValue else { continue }
                 restrict(item)
             }
@@ -65,11 +69,14 @@ public enum Paths {
     }
 
     public static func isBehavioral(_ name: String) -> Bool {
-        if name == "clipboard" { return true }
+        if name == "clipboard" {
+            return true
+        }
         for prefix in ["events", "observations", "lodestar.log", "state.json", "state.sealed", "rollups.json",
                        "draft-in-flight", "feedback-outbox", "logbook-unreadable", "state-unreadable",
                        "releases"]
-        where name == prefix || name.hasPrefix(prefix + ".") || name.hasPrefix(prefix + "-") {
+            where name == prefix || name.hasPrefix(prefix + ".") || name.hasPrefix(prefix + "-")
+        {
             return true
         }
         return false
@@ -92,7 +99,8 @@ public enum Paths {
         prepare()
         let fm = FileManager.default
         for name in ["state.json", "state.json.bak", "lodestar.log",
-                     "lodestar.log.1", "lodestar.log.2"] {
+                     "lodestar.log.1", "lodestar.log.2"]
+        {
             let old = config.appendingPathComponent(name)
             let new = data.appendingPathComponent(name)
             guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { continue }

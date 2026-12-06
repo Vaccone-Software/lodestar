@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SlabTests: XCTestCase {
     override func tearDown() {
@@ -30,34 +30,48 @@ final class SlabTests: XCTestCase {
         for slab in slabs {
             rects.append(rendered(slab, in: root))
             walk(content(of: slab)) { view in
-                if let field = view as? NSTextField { rects.append(self.rendered(field, in: root)) }
+                if let field = view as? NSTextField {
+                    rects.append(self.rendered(field, in: root))
+                }
             }
         }
         return GalleryRegion.render(root, covering: rects, name: name)
     }
 
-    private func contrast(_ a: RGB, _ b: RGB) -> Double { Readability.contrast(a.luminance, b.luminance) }
+    private func contrast(_ a: RGB, _ b: RGB) -> Double {
+        Readability.contrast(a.luminance, b.luminance)
+    }
 
     private func walk(_ view: NSView, _ visit: (NSView) -> Void) {
         visit(view)
-        for sub in view.subviews { walk(sub, visit) }
+        for sub in view.subviews {
+            walk(sub, visit)
+        }
     }
 
     private func slabs(in root: NSView) -> [NSView] {
         var out: [NSView] = []
         walk(root) { view in
-            if let surface = view as? SlabSurface, surface.isSlab, !view.isHidden { out.append(view) }
+            if let surface = view as? SlabSurface, surface.isSlab, !view.isHidden {
+                out.append(view)
+            }
         }
         return out
     }
 
-    private func content(of slab: NSView) -> NSView { slab is LandingStep ? (slab.superview ?? slab) : slab }
+    private func content(of slab: NSView) -> NSView {
+        slab is LandingStep ? (slab.superview ?? slab) : slab
+    }
 
     private func shown(_ view: NSView, below top: NSView) -> Bool {
         var up: NSView? = view
         while let v = up {
-            if v.isHidden { return false }
-            if v === top { return true }
+            if v.isHidden {
+                return false
+            }
+            if v === top {
+                return true
+            }
             up = v.superview
         }
         return true
@@ -78,7 +92,9 @@ final class SlabTests: XCTestCase {
         return rect
     }
 
-    private func steps(night: Bool) -> Palette.Steps { EyeComfortState.shared.steps(dark: night) }
+    private func steps(night: Bool) -> Palette.Steps {
+        EyeComfortState.shared.steps(dark: night)
+    }
 
     private func stepSet(_ look: Palette.Steps) -> [RGB] {
         [look.ground, look.pane, look.key, look.side, look.ink, look.quietInk, look.orange, look.well, look.letterOnOrange]
@@ -91,7 +107,9 @@ final class SlabTests: XCTestCase {
     private func isInsideContent(_ view: NSView, below top: NSView) -> Bool {
         var up = view.superview
         while let v = up, v !== top {
-            if isContent(v) { return true }
+            if isContent(v) {
+                return true
+            }
             up = v.superview
         }
         return false
@@ -114,7 +132,7 @@ final class SlabTests: XCTestCase {
         }
     }
 
-    func testEveryChosenThingIsTheSlabAndMeetsTheFloorsInBothLooksAtEveryHour() throws {
+    func testEveryChosenThingIsTheSlabAndMeetsTheFloorsInBothLooksAtEveryHour() {
         var checkedSurfaces = Set<String>(), words = 0, slabCount = 0, litKeys = 0
         var wrong: [String] = []
         for picture in GallerySweep.pictures(eyeComfort: true) {
@@ -122,10 +140,12 @@ final class SlabTests: XCTestCase {
             let night = look == .night
             let name = shot.name(in: look)
             let found = slabs(in: root)
-            if let expected = expectedSlabs(shot) {
-                if found.count != expected { wrong.append("\(name): \(found.count) slabs, expected \(expected)") }
+            if let expected = expectedSlabs(shot), found.count != expected {
+                wrong.append("\(name): \(found.count) slabs, expected \(expected)")
             }
-            if shot.surface != "foundation" && found.count > 1 { wrong.append("\(name): one slab per surface, found \(found.count)") }
+            if shot.surface != "foundation" && found.count > 1 {
+                wrong.append("\(name): one slab per surface, found \(found.count)")
+            }
             guard !found.isEmpty else { continue }
             let region = region(for: found, in: root, named: name)
             let host = steps(night: night), inside = steps(night: !night)
@@ -140,8 +160,12 @@ final class SlabTests: XCTestCase {
                 do {
                     let x = frame.minX + 3, y = frame.minY + (frame.height - side) / 2
                     if let face = pixel(region, x: x, y: y) {
-                        if !near(face, host.slab) { wrong.append("\(name): the face of \(type(of: slab)) is not the slab step") }
-                    } else { wrong.append("\(name): no face under \(type(of: slab))") }
+                        if !near(face, host.slab) {
+                            wrong.append("\(name): the face of \(type(of: slab)) is not the slab step")
+                        }
+                    } else {
+                        wrong.append("\(name): no face under \(type(of: slab))")
+                    }
                     XCTAssertEqual(side, (slab as? SlabRow)?.pressed == true ? Ceramic.Side.pressed : Ceramic.Side.row,
                                    "\(name): a slab stands on 4 points, 1 pressed")
                     let sx = frame.midX
@@ -161,59 +185,70 @@ final class SlabTests: XCTestCase {
                 let held = content(of: slab)
                 walk(held) { view in
                     guard self.shown(view, below: held), !self.isContent(view), !self.isInsideContent(view, below: held) else { return }
-                    if view !== held, BarTheme.isNight(view.effectiveAppearance) == night, !(view is PictureView) {
-                        if !(slab is LandingStep && view === slab) {
-                            wrong.append("\(name): a \(type(of: view)) inside the slab is in the surrounding look")
-                        }
+                    if view !== held, BarTheme.isNight(view.effectiveAppearance) == night, !(view is PictureView), !(slab is LandingStep && view === slab) {
+                        wrong.append("\(name): a \(type(of: view)) inside the slab is in the surrounding look")
                     }
-                    if let field = view as? NSTextField, !field.stringValue.isEmpty {
-                        if let ink = self.rgb(Ceramic.resolved(field.textColor ?? NSColor.clear, in: field)) {
-                            if hostOnly.contains(where: { self.near($0, ink, 0.004) }) {
-                                wrong.append("\(name): \"\(field.stringValue.prefix(20))\" keeps the surrounding look's ink")
-                            }
-                            let floor: Double? = self.near(ink, inside.ink, 0.004) ? EyeComfort.inkFloor
-                                : (self.near(ink, inside.quietInk, 0.004) ? EyeComfort.quietInkFloor : nil)
-                            if let floor, !field.isEditable {
-                                let area = self.rendered(field, in: root)
-                                var best = 1.0
-                                var py = area.minY
-                                while py < area.maxY {
-                                    var px = area.minX
-                                    while px < area.maxX {
-                                        if let p = self.pixel(region, x: px, y: py) { best = max(best, self.contrast(p, host.slab)) }
-                                        px += 0.5
+                    if let field = view as? NSTextField, !field.stringValue.isEmpty, let ink = self.rgb(Ceramic.resolved(field.textColor ?? NSColor.clear, in: field)) {
+                        if hostOnly.contains(where: { self.near($0, ink, 0.004) }) {
+                            wrong.append("\(name): \"\(field.stringValue.prefix(20))\" keeps the surrounding look's ink")
+                        }
+                        let floor: Double? = self.near(ink, inside.ink, 0.004) ? EyeComfort.inkFloor
+                            : (self.near(ink, inside.quietInk, 0.004) ? EyeComfort.quietInkFloor : nil)
+                        if let floor, !field.isEditable {
+                            let area = self.rendered(field, in: root)
+                            var best = 1.0
+                            var py = area.minY
+                            while py < area.maxY {
+                                var px = area.minX
+                                while px < area.maxX {
+                                    if let p = self.pixel(region, x: px, y: py) {
+                                        best = max(best, self.contrast(p, host.slab))
                                     }
-                                    py += 0.5
+                                    px += 0.5
                                 }
-                                words += 1
-                                if best < floor { wrong.append("\(name): \"\(field.stringValue.prefix(20))\" reaches \(String(format: "%.2f", best)), under \(floor)") }
+                                py += 0.5
+                            }
+                            words += 1
+                            if best < floor {
+                                wrong.append("\(name): \"\(field.stringValue.prefix(20))\" reaches \(String(format: "%.2f", best)), under \(floor)")
                             }
                         }
                     }
                     func inspect(_ layer: CALayer) {
                         var colours = [layer.backgroundColor, layer.borderColor]
-                        if let shape = layer as? CAShapeLayer { colours += [shape.fillColor, shape.strokeColor] }
+                        if let shape = layer as? CAShapeLayer {
+                            colours += [shape.fillColor, shape.strokeColor]
+                        }
                         for case let colour? in colours {
                             if let c = self.rgb(colour), hostOnly.contains(where: { self.near($0, c, 0.004) }),
-                               !innerSet.contains(where: { self.near($0, c, 0.004) }) {
+                               !innerSet.contains(where: { self.near($0, c, 0.004) })
+                            {
                                 wrong.append("\(name): a \(type(of: view)) layer keeps the surrounding look's colour")
                             }
                         }
                     }
                     if let layer = view.layer {
                         inspect(layer)
-                        for sub in layer.sublayers ?? [] where !(sub.delegate is NSView) { inspect(sub) }
+                        for sub in layer.sublayers ?? [] where !(sub.delegate is NSView) {
+                            inspect(sub)
+                        }
                     }
                 }
                 var lit: [Key] = []
-                walk(held) { if let key = $0 as? Key, key.lit, self.shown(key, below: held) { lit.append(key) } }
+                walk(held) {
+                    if let key = $0 as? Key, key.lit, self.shown(key, below: held) {
+                        lit.append(key)
+                    }
+                }
                 litKeys += lit.count
-                if lit.count > 1 { wrong.append("\(name): \(lit.count) lit keys on one slab: \(lit.map(\.legend))") }
+                if lit.count > 1 {
+                    wrong.append("\(name): \(lit.count) lit keys on one slab: \(lit.map(\.legend))")
+                }
                 if let key = lit.first {
                     if !(slab is ObjectSurface) && !["⏎", "lode"].contains(key.legend) {
                         wrong.append("\(name): the lit key is \(key.legend), which does not act")
                     }
-                    if let face = self.rgb(key.standing.faceColor), !self.near(face, inside.orange, 0.004) {
+                    if let face = rgb(key.standing.faceColor), !self.near(face, inside.orange, 0.004) {
                         wrong.append("\(name): the lit key is not the slab look's orange")
                     }
                 }
@@ -231,9 +266,9 @@ final class SlabTests: XCTestCase {
     private func inkSpan(in rect: NSRect, of region: GalleryRegion, over slab: RGB) -> (top: CGFloat, bottom: CGFloat)? {
         let scale = region.scale
         var rows: [(y: Int, strength: Double)] = []
-        for py in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+        for py in Int(rect.minY * scale) ..< Int(rect.maxY * scale) {
             var strongest = 0.0
-            for px in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+            for px in Int(rect.minX * scale) ..< Int(rect.maxX * scale) {
                 guard let c = region.srgb(x: px, y: py) else { continue }
                 let d = max(abs(Double(c.redComponent) - slab.red), abs(Double(c.greenComponent) - slab.green),
                             abs(Double(c.blueComponent) - slab.blue))
@@ -247,7 +282,7 @@ final class SlabTests: XCTestCase {
         return (CGFloat(first.y) / scale, CGFloat(last.y + 1) / scale)
     }
 
-    func testASingleLineOfWordsIsCentredOnTheFaceOfItsSlab() throws {
+    func testASingleLineOfWordsIsCentredOnTheFaceOfItsSlab() {
         var wrong: [String] = []
         var measured = 0
         var surfaces = Set<String>()
@@ -266,7 +301,8 @@ final class SlabTests: XCTestCase {
                 var fields: [NSTextField] = []
                 walk(content(of: slab)) { view in
                     if let f = view as? NSTextField, !f.stringValue.isEmpty, self.shown(f, below: content(of: slab)),
-                       !f.isEditable, !self.isContent(f) {
+                       !f.isEditable, !self.isContent(f)
+                    {
                         fields.append(f)
                     }
                 }
@@ -364,10 +400,12 @@ final class SlabTests: XCTestCase {
         }
     }
 
-    func testAPressedSlabsContentLiesLowerWithTheFace() throws {
+    func testAPressedSlabsContentLiesLowerWithTheFace() {
         GalleryLook.day.apply()
         let (row, window) = chosenRow()
-        func rest() -> CGFloat { row.layer?.sublayerTransform.m42 ?? 0 }
+        func rest() -> CGFloat {
+            row.layer?.sublayerTransform.m42 ?? 0
+        }
         let before = rest()
         row.press(true)
         XCTAssertEqual(before - rest(), 3, accuracy: 0.001, "what stands on the face moves down with it")
@@ -437,8 +475,12 @@ final class SlabTests: XCTestCase {
             var chosen: [String] = [], lit: [String] = []
             for (clip, view) in strip.shownCards {
                 guard let surface = view as? ObjectSurface else { continue }
-                if surface.chosen { chosen.append(clip) }
-                for case let key as Key in surface.subviews where key.lit { lit.append(clip) }
+                if surface.chosen {
+                    chosen.append(clip)
+                }
+                for case let key as Key in surface.subviews where key.lit {
+                    lit.append(clip)
+                }
             }
             _ = id
             return (chosen.sorted(), lit.sorted())
@@ -472,7 +514,8 @@ final class SlabTests: XCTestCase {
                     let cell = NSTextFieldCell(textCell: "")
                     cell.attributedStringValue = NSAttributedString(
                         string: field.stringValue,
-                        attributes: BarTheme.attributes(style.role, tabular: style.tabular, in: field.effectiveAppearance))
+                        attributes: BarTheme.attributes(style.role, tabular: style.tabular, in: field.effectiveAppearance),
+                    )
                     if field.frame.width < ceil(cell.cellSize.width) - 0.5 {
                         XCTAssertGreaterThan(field.frame.maxX + Grid.group, slab.bounds.width - 40,
                                              "\(state): \"\(field.stringValue)\" is cut short with room to spare")
@@ -492,11 +535,13 @@ final class SlabTests: XCTestCase {
         row.choose(true)
         XCTAssertNotNil(row.appearance)
         XCTAssertEqual(row.drawnSide, 4)
-        for layer in row.layer?.sublayers ?? [] { XCTAssertNil(layer.animationKeys(), "nothing slides or fades") }
+        for layer in row.layer?.sublayers ?? [] {
+            XCTAssertNil(layer.animationKeys(), "nothing slides or fades")
+        }
         _ = window
     }
 
-    func testASlabFollowsItsHostWhenTheLookTurns() throws {
+    func testASlabFollowsItsHostWhenTheLookTurns() {
         GalleryLook.day.apply()
         let (row, window) = chosenRow()
         XCTAssertEqual(row.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]), .darkAqua)
@@ -507,8 +552,8 @@ final class SlabTests: XCTestCase {
     }
 
     private func code(_ files: [URL]) throws -> [(name: String, lines: [String])] {
-        try files.map { ($0.lastPathComponent, DesignDriftTests.code(try String(contentsOf: $0, encoding: .utf8))
-            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)) }
+        try files.map { try ($0.lastPathComponent, DesignDriftTests.code(String(contentsOf: $0, encoding: .utf8))
+                .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)) }
     }
 
     private static let notAChosenThing: Set<String> = [
@@ -530,8 +575,12 @@ final class SlabTests: XCTestCase {
         var found: [String] = []
         for (file, lines) in sources where !Self.notAChosenThing.contains(file) {
             for (number, line) in lines.enumerated() {
-                if line.contains("slabFill") || line.contains("slabSideFill") { continue }
-                if line.contains("selectedTextAttributes") { continue }
+                if line.contains("slabFill") || line.contains("slabSideFill") {
+                    continue
+                }
+                if line.contains("selectedTextAttributes") {
+                    continue
+                }
                 for (what, pattern) in patterns where line.range(of: pattern, options: .regularExpression) != nil {
                     found.append("\(file):\(number + 1): \(what): \(line.trimmingCharacters(in: .whitespaces))")
                 }
@@ -547,17 +596,21 @@ final class SlabTests: XCTestCase {
     }
 
     func testTheSlabGuardCatchesWhatItNames() {
-        func offends(_ line: String) -> Bool { !driftOffenders(in: [("Surface.swift", [line])]).isEmpty }
+        func offends(_ line: String) -> Bool {
+            !driftOffenders(in: [("Surface.swift", [line])]).isEmpty
+        }
         for line in ["row.layer?.backgroundColor = chosen ? BarTheme.faceFill : nil",
                      "let fill = selected ? BarTheme.inkAt(0.12) : .clear",
                      "label.font = isSelected ? bold : regular",
                      "for strokes in keys { strokes.lit = selectedState }",
                      "view.layer?.borderColor = selected ? accent : edge",
-                     "final class Row: RaisedRow {}", "let step = BarTheme.raised"] {
+                     "final class Row: RaisedRow {}", "let step = BarTheme.raised"]
+        {
             XCTAssertTrue(offends(line), "the guard misses: \(line)")
         }
         for line in ["standing.paint(in: self, face: chosen ? BarTheme.slabFill : BarTheme.faceFill)",
-                     "let enter = Key(\"⏎\"); enter.lit = true", "label.textColor = BarTheme.ink"] {
+                     "let enter = Key(\"⏎\"); enter.lit = true", "label.textColor = BarTheme.ink"]
+        {
             XCTAssertFalse(offends(line), "the guard flags what the slab does: \(line)")
         }
     }

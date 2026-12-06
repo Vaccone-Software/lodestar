@@ -1,17 +1,21 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardBenchTests: XCTestCase {
     private var root: URL!
     private var lines: [String] = []
 
     override func tearDown() {
-        if let root { try? FileManager.default.removeItem(at: root) }
+        if let root {
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
-    private static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
+    private static func now() -> Double {
+        Double(DispatchTime.now().uptimeNanoseconds) / 1e6
+    }
 
     private static func cpu() -> Double {
         var spec = timespec()
@@ -33,14 +37,18 @@ final class ClipboardBenchTests: XCTestCase {
         return took.wall
     }
 
-    private static func median(_ samples: [Double]) -> Double { samples.sorted()[samples.count / 2] }
+    private static func median(_ samples: [Double]) -> Double {
+        samples.sorted()[samples.count / 2]
+    }
 
     private func report(_ name: String, _ samples: [Double], cpu explicit: [Double]? = nil, note: String = "") {
         let sorted = samples.sorted()
         let median = sorted[sorted.count / 2]
         let p95 = sorted[min(sorted.count - 1, Int((Double(sorted.count) * 0.95).rounded(.up)) - 1)]
         var cpu = explicit ?? (cpuSamples.count == samples.count ? cpuSamples : nil)
-        if cpu?.isEmpty == true { cpu = nil }
+        if cpu?.isEmpty == true {
+            cpu = nil
+        }
         cpuSamples.removeAll()
         let line = "BENCH " + name.padding(toLength: 52, withPad: " ", startingAt: 0)
             + String(format: "median %9.3f ms   p95 %9.3f ms", median, p95)
@@ -65,7 +73,11 @@ final class ClipboardBenchTests: XCTestCase {
             z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
             return z ^ (z >> 31)
         }
-        mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
+
+        mutating func unit() -> Double {
+            Double(next() >> 11) / Double(1 << 53)
+        }
+
         mutating func normal() -> Double {
             let a = max(unit(), 1e-12), b = unit()
             return (-2 * log(a)).squareRoot() * cos(2 * .pi * b)
@@ -85,7 +97,7 @@ final class ClipboardBenchTests: XCTestCase {
         var out = ""
         while out.count < length {
             if rng.unit() < 0.2 {
-                out += String((0..<Int(6 + rng.unit() * 10)).map { _ in
+                out += String((0 ..< Int(6 + rng.unit() * 10)).map { _ in
                     "abcdefghijklmnopqrstuvwxyz0123456789".randomElement(using: &rng)!
                 })
             } else {
@@ -109,18 +121,22 @@ final class ClipboardBenchTests: XCTestCase {
     private static func png(width: Int, height: Int, seed: UInt64 = 7) -> Data {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         var rng = SplitMix(state: seed)
-        for y in 0..<height {
-            for x in 0..<width {
+        for y in 0 ..< height {
+            for x in 0 ..< width {
                 let i = (y * width + x) * 4
                 pixels[i] = UInt8((x * 255 / width + Int(seed)) % 256)
                 pixels[i + 1] = UInt8(y * 255 / height)
                 pixels[i + 2] = UInt8(truncatingIfNeeded: (x / 8) ^ (y / 8)) &* 5
             }
         }
-        for _ in 0..<400 {
+        for _ in 0 ..< 400 {
             let (x0, y0) = (Int(rng.next() % UInt64(width - 60)), Int(rng.next() % UInt64(height - 20)))
             let shade = UInt8(truncatingIfNeeded: rng.next())
-            for y in y0..<y0 + 14 { for x in x0..<x0 + 50 { pixels[(y * width + x) * 4 + 2] = shade } }
+            for y in y0 ..< y0 + 14 {
+                for x in x0 ..< x0 + 50 {
+                    pixels[(y * width + x) * 4 + 2] = shade
+                }
+            }
         }
         let provider = CGDataProvider(data: Data(pixels) as CFData)!
         let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
@@ -141,12 +157,12 @@ final class ClipboardBenchTests: XCTestCase {
     private func seedV1(imageKilobytes: Int) throws {
         var rng = SplitMix(state: 20_261_017)
         // Distinct thumbnails: the system caches decoded images, so identical bytes would make every decode after the first free.
-        let thumbnails = (0..<24).map { ClipboardStore.thumbnail(from: Self.png(width: 1440, height: 900, seed: UInt64($0 + 7)))! }
-        let blob = Data((0..<imageKilobytes * 1024).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
+        let thumbnails = (0 ..< 24).map { ClipboardStore.thumbnail(from: Self.png(width: 1440, height: 900, seed: UInt64($0 + 7)))! }
+        let blob = Data((0 ..< imageKilobytes * 1024).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
         let imageEvery = 4200 / 400
         let now = Date()
         var clips: [Clipboard.Clip] = []
-        for n in 0..<4200 {
+        for n in 0 ..< 4200 {
             let app = Self.apps[Int(rng.next() % UInt64(Self.apps.count))]
             let host = rng.unit() < 0.25 ? ["github.com", "stackoverflow.com", "docs.swift.org", "linear.app"]
                 .randomElement(using: &rng) : nil
@@ -164,19 +180,21 @@ final class ClipboardBenchTests: XCTestCase {
             } else {
                 let length = max(1, Int(80 * exp(1.25 * rng.normal())))
                 let long = rng.unit() < 0.03
-                let body = Self.text(length: long ? 5_000 + Int(rng.unit() * 55_000) : min(length, 2_000),
+                let body = Self.text(length: long ? 5000 + Int(rng.unit() * 55000) : min(length, 2000),
                                      &rng, lines: rng.unit() < 0.3)
                 let id = ClipboardStore.identity(for: Data("text \(n) \(body.prefix(20))".utf8))
                 let rich: [(type: String, data: Data)] = rng.unit() < 0.25
-                    ? [("public.html", Data(("<meta charset='utf-8'><span>" + body.prefix(1_500) + "</span>").utf8)),
-                       ("public.rtf", Data(("{\\rtf1\\ansi " + body.prefix(1_000) + "}").utf8))]
+                    ? [("public.html", Data(("<meta charset='utf-8'><span>" + body.prefix(1500) + "</span>").utf8)),
+                       ("public.rtf", Data(("{\\rtf1\\ansi " + body.prefix(1000) + "}").utf8))]
                     : []
                 let counted = Clipboard.counts(of: body)
                 var clip = Clipboard.Clip(id: id, kind: .text, created: created, sourceBundleID: app.0, sourceAppName: app.1,
                                           preview: Clipboard.preview(of: body), bytes: body.utf8.count + rich.reduce(0) { $0 + $1.data.count },
                                           nativeTypes: rich.map(\.type), sourceHost: host,
                                           lines: counted.lines, characters: counted.characters)
-                if textIDs.count > 0, [100, 200, 300].contains(textIDs.count) { clip.pinnedSlot = textIDs.count / 100 }
+                if textIDs.count > 0, [100, 200, 300].contains(textIDs.count) {
+                    clip.pinnedSlot = textIDs.count / 100
+                }
                 try ClipboardV1.write(clip, items: [.init(plain: Data(body.utf8), natives: rich)], to: root)
                 clips.append(clip)
                 textIDs.append(id)
@@ -197,7 +215,9 @@ final class ClipboardBenchTests: XCTestCase {
         }
         let reps = environment["LODESTAR_CLIPBOARD_BENCH_REPS"].flatMap(Int.init) ?? 15
         let only = environment["LODESTAR_CLIPBOARD_BENCH_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
-        func wanted(_ section: String) -> Bool { only?.contains(section) ?? true }
+        func wanted(_ section: String) -> Bool {
+            only?.contains(section) ?? true
+        }
         var load = [Double](repeating: 0, count: 3)
         getloadavg(&load, 3)
         note("machine load average at the start: \(load.map { String(format: "%.1f", $0) }.joined(separator: " "))")
@@ -210,8 +230,8 @@ final class ClipboardBenchTests: XCTestCase {
         let v1Files = (try? FileManager.default.contentsOfDirectory(atPath: ClipboardV1.items(root).path))?.count ?? 0
         let v1Bytes = directoryBytes(ClipboardV1.items(root)), v1Thumbs = directoryBytes(ClipboardV1.thumbs(root))
         note("v1 history: \(imageIDs.count + textIDs.count) clips, index \(String(format: "%.2f", Double(v1Index) / 1e6)) MB, "
-             + "\(v1Files) files in items/ (\(v1Bytes / 1_000_000) MB), \(v1Thumbs / 1_000_000) MB of thumbnails; "
-             + "seeded in \(Int(seeding)) ms; reps \(reps)")
+            + "\(v1Files) files in items/ (\(v1Bytes / 1_000_000) MB), \(v1Thumbs / 1_000_000) MB of thumbnails; "
+            + "seeded in \(Int(seeding)) ms; reps \(reps)")
 
         let vault = SealedFixture.vault(root)
         var store: ClipboardStore!
@@ -223,17 +243,17 @@ final class ClipboardBenchTests: XCTestCase {
         let sealedItems = directoryBytes(SealedFixture.v2(root).appendingPathComponent("items"))
         let sealedThumbs = directoryBytes(SealedFixture.v2(root).appendingPathComponent("thumbs"))
         note(String(format: "migration v1 -> v2: store init on the main thread %.3f ms; sealed, verified and v1 removed in %.2f s "
-                    + "(%d MB of blobs, %d MB of thumbnails sealed)", initTook.wall, migration / 1000, sealedItems / 1_000_000, sealedThumbs / 1_000_000))
+                + "(%d MB of blobs, %d MB of thumbnails sealed)", initTook.wall, migration / 1000, sealedItems / 1_000_000, sealedThumbs / 1_000_000))
         let journalSize = (try? FileManager.default.attributesOfItem(atPath: SealedFixture.v2(root).appendingPathComponent("index.sj.snapshot").path)[.size] as? Int) ?? 0
         note("v2 history: \(store.clips.count) clips, snapshot \(String(format: "%.2f", Double(journalSize) / 1e6)) MB, "
-             + "\(sealedItems / 1_000_000) MB in items/")
+            + "\(sealedItems / 1_000_000) MB in items/")
         let logBefore = (try? FileManager.default.attributesOfItem(atPath: SealedFixture.v2(root).appendingPathComponent("index.sj").path)[.size] as? Int) ?? 0
         _ = logBefore
         store.readText = { _ in nil }
 
         if wanted("history") {
             var mainStart: [Double] = [], mainCPU: [Double] = [], published: [Double] = []
-            for _ in 0..<reps {
+            for _ in 0 ..< reps {
                 store.flushIO()
                 var fresh: ClipboardStore!
                 let started = Self.now()
@@ -247,16 +267,16 @@ final class ClipboardBenchTests: XCTestCase {
             report("history: open, store init on the main thread", mainStart, cpu: mainCPU)
             report("history: open, until published (read + decrypt + decode, off main)", published)
 
-            report("index: one record, main thread hands over", (0..<reps).map { _ in milliseconds { store.name(textIDs[5], "x"); store.saveNow() } })
+            report("index: one record, main thread hands over", (0 ..< reps).map { _ in milliseconds { store.name(textIDs[5], "x"); store.saveNow() } })
             store.flushIO()
             report("index: one record, end to end (seal + append + full sync)",
-                   (0..<reps).map { _ in milliseconds { store.name(textIDs[5], nil); store.saveNow(); store.flushIO() } })
+                   (0 ..< reps).map { _ in milliseconds { store.name(textIDs[5], nil); store.saveNow(); store.flushIO() } })
             report("index: fold the log (replay, snapshot, rotate the key)",
-                   (0..<min(reps, 5)).map { _ in milliseconds { XCTAssertTrue(store.compactAndWait()) } })
+                   (0 ..< min(reps, 5)).map { _ in milliseconds { XCTAssertTrue(store.compactAndWait()) } })
 
             let all = store.clips
             var folding: [Double] = []
-            for _ in 0..<min(reps, 7) {
+            for _ in 0 ..< min(reps, 7) {
                 let index = ClipboardSearchIndex()
                 folding.append(milliseconds { _ = Clipboard.search(all, query: "de", index: index) })
             }
@@ -264,21 +284,21 @@ final class ClipboardBenchTests: XCTestCase {
             let index = ClipboardSearchIndex()
             _ = Clipboard.search(all, query: "de", index: index)
             var keystrokes: [Double] = []
-            for _ in 0..<reps {
+            for _ in 0 ..< reps {
                 for typed in ["d", "de", "dep", "depl", "deplo", "deploy"] {
                     keystrokes.append(milliseconds { _ = Clipboard.search(all, query: typed, index: index) })
                 }
             }
             report("search: one keystroke, warm index (d … deploy)", keystrokes)
             report("search: keystroke \"deploy\" with a source filter",
-                   (0..<reps).map { _ in milliseconds {
+                   (0 ..< reps).map { _ in milliseconds {
                        let pool = all.filter { $0.sourceAppName == "Safari" }
                        _ = Clipboard.search(pool, query: "deploy", index: index)
                    } })
 
             var afterChange: [Double] = [], afterChangeCPU: [Double] = []
             var unchanged: [Double] = [], unchangedCPU: [Double] = []
-            for _ in 0..<reps {
+            for _ in 0 ..< reps {
                 store.name(textIDs[5], nil)
                 let first = timed { Self.renderPasses(store) }
                 let again = timed { Self.renderPasses(store) }
@@ -292,17 +312,19 @@ final class ClipboardBenchTests: XCTestCase {
             note("thumbnail files: \(directoryBytes(root.appendingPathComponent("thumbs")) / max(1, imageIDs.count) / 1024) KB each on average")
             var lookups: [Double] = [], lookupsCPU: [Double] = [], fills: [Double] = []
             var drawings: [Double] = [], drawingsCPU: [Double] = []
-            for _ in 0..<reps {
+            for _ in 0 ..< reps {
                 let fresh = SealedFixture.clipboardStore(root)
                 let asked = timed { _ = twelve.map { fresh.thumbnail(for: $0) } }
                 lookups.append(asked.wall); lookupsCPU.append(asked.cpu)
                 let started = Self.now()
-                while twelve.contains(where: { fresh.thumbnail(for: $0) == nil }), Self.now() - started < 5_000 {
+                while twelve.contains(where: { fresh.thumbnail(for: $0) == nil }), Self.now() - started < 5000 {
                     RunLoop.main.run(until: Date().addingTimeInterval(0.001))
                 }
                 fills.append(Self.now() - started)
                 let shown = twelve.compactMap { fresh.thumbnail(for: $0) }
-                let drawn = timed { for image in shown { _ = image.cgImage(forProposedRect: nil, context: nil, hints: nil) } }
+                let drawn = timed { for image in shown {
+                    _ = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                } }
                 drawings.append(drawn.wall); drawingsCPU.append(drawn.cpu)
                 fresh.close()
             }
@@ -311,9 +333,15 @@ final class ClipboardBenchTests: XCTestCase {
             report("thumbnails: first draw of 12 (decode if not yet)", drawings, cpu: drawingsCPU)
         }
 
-        if wanted("capture") { try capture(store: store, reps: reps) }
-        if wanted("paste") { try paste(store: store, reps: reps) }
-        if wanted("delete") { try deleting(store: store, reps: reps) }
+        if wanted("capture") {
+            try capture(store: store, reps: reps)
+        }
+        if wanted("paste") {
+            try paste(store: store, reps: reps)
+        }
+        if wanted("delete") {
+            try deleting(store: store, reps: reps)
+        }
 
         if let out = environment["LODESTAR_CLIPBOARD_BENCH_OUT"] {
             try lines.joined(separator: "\n").appending("\n").write(toFile: out, atomically: true, encoding: .utf8)
@@ -333,15 +361,19 @@ final class ClipboardBenchTests: XCTestCase {
         controller.pasteboard = board
         var serial = 0
         func copy(_ label: String, repetitions: Int, patterns: [String] = [],
-                  _ make: (Int) -> [(NSPasteboard.PasteboardType, Data)]) {
+                  _ make: (Int) -> [(NSPasteboard.PasteboardType, Data)])
+        {
             controller.excludedPatterns = patterns
             var main: [Double] = [], mainCPU: [Double] = [], endToEnd: [Double] = []
-            for _ in 0..<repetitions {
+            for _ in 0 ..< repetitions {
                 serial += 1
                 board.clearContents()
                 for (type, data) in make(serial) {
-                    if type == .string { board.setString(String(decoding: data, as: UTF8.self), forType: .string) }
-                    else { board.setData(data, forType: type) }
+                    if type == .string {
+                        board.setString(String(decoding: data, as: UTF8.self), forType: .string)
+                    } else {
+                        board.setData(data, forType: type)
+                    }
                 }
                 let before = store.clips.count
                 let started = Self.now()
@@ -350,7 +382,9 @@ final class ClipboardBenchTests: XCTestCase {
                 mainCPU.append(took.cpu)
                 store.flushIO()
                 endToEnd.append(Self.now() - started)
-                if store.clips.count != before + 1 { note("  (a copy of \(label) did not become a card)") }
+                if store.clips.count != before + 1 {
+                    note("  (a copy of \(label) did not become a card)")
+                }
                 RunLoop.main.run(until: Date().addingTimeInterval(label.hasPrefix("image") ? 2.5 : 0.01))
             }
             report("capture: \(label), main thread", main, cpu: mainCPU)
@@ -363,11 +397,11 @@ final class ClipboardBenchTests: XCTestCase {
         }
         copy("a 300-char text", repetitions: reps * 2) { n in [(.string, Data("copy \(n) ".utf8) + utf8(300))] }
         copy("a 300-char text with html and rtf", repetitions: reps) { n in
-            [(.string, Data("copy \(n) ".utf8) + utf8(300)), (.html, utf8(2_000)), (.rtf, utf8(1_500))]
+            [(.string, Data("copy \(n) ".utf8) + utf8(300)), (.html, utf8(2000)), (.rtf, utf8(1500))]
         }
         let big = utf8(1_000_000)
         copy("a 1 MB text", repetitions: reps) { n in [(.string, Data("copy \(n) ".utf8) + big)] }
-        let huge = (0..<19).reduce(into: Data()) { out, _ in out.append(big) }
+        let huge = (0 ..< 19).reduce(into: Data()) { out, _ in out.append(big) }
         copy("a 19 MB text", repetitions: 5) { n in [(.string, Data("copy \(n) ".utf8) + huge)] }
         copy("a 19 MB text, one exclude pattern set", repetitions: 5, patterns: ["hunter2"]) { n in
             [(.string, Data("copy \(n) ".utf8) + huge)]
@@ -381,36 +415,36 @@ final class ClipboardBenchTests: XCTestCase {
         let data19 = Data("copy ".utf8) + huge
         let text19 = String(decoding: data19, as: UTF8.self)
         func parts(_ what: String, _ text: String, _ data: Data, repetitions: Int) {
-            report("capture parts: SHA-256 of \(what)", (0..<repetitions).map { _ in milliseconds { _ = ClipboardStore.identity(for: data) } })
-            report("capture parts: Data(text.utf8) of \(what)", (0..<repetitions).map { _ in milliseconds { _ = Data(text.utf8) } })
-            report("capture parts: isOwnHandoverPath of \(what)", (0..<repetitions).map { _ in milliseconds {
+            report("capture parts: SHA-256 of \(what)", (0 ..< repetitions).map { _ in milliseconds { _ = ClipboardStore.identity(for: data) } })
+            report("capture parts: Data(text.utf8) of \(what)", (0 ..< repetitions).map { _ in milliseconds { _ = Data(text.utf8) } })
+            report("capture parts: isOwnHandoverPath of \(what)", (0 ..< repetitions).map { _ in milliseconds {
                 _ = Clipboard.isOwnHandoverPath(text, temporaryDirectory: NSTemporaryDirectory())
             } })
             for patterns in [[], ["hunter2"]] {
-                report("capture parts: refusal, \(patterns.count) pattern(s), \(what)", (0..<repetitions).map { _ in milliseconds {
+                report("capture parts: refusal, \(patterns.count) pattern(s), \(what)", (0 ..< repetitions).map { _ in milliseconds {
                     _ = Clipboard.refusal(types: ["public.utf8-plain-text"], sourceBundleID: nil, text: text,
                                           bytes: data.count, excludedApps: [], excludedPatterns: patterns,
                                           maxItemBytes: 20_000_000)
                 } })
             }
-            report("capture parts: preview of \(what)", (0..<repetitions).map { _ in milliseconds { _ = Clipboard.preview(of: text) } })
-            report("capture parts: counts of \(what)", (0..<repetitions).map { _ in milliseconds { _ = Clipboard.counts(of: text) } })
+            report("capture parts: preview of \(what)", (0 ..< repetitions).map { _ in milliseconds { _ = Clipboard.preview(of: text) } })
+            report("capture parts: counts of \(what)", (0 ..< repetitions).map { _ in milliseconds { _ = Clipboard.counts(of: text) } })
         }
         parts("19 MB ASCII", text19, data19, repetitions: 5)
         let accented = String(repeating: "café ünïcode 日本語 text, with some more words and a line\r\nof its own. ", count: 19_000_000 / 80)
         parts("19 MB with accents and CRLF", accented, Data(accented.utf8), repetitions: 3)
         let data1 = Data("copy ".utf8) + big
-        report("capture parts: SHA-256 of 1 MB", (0..<reps).map { _ in milliseconds { _ = ClipboardStore.identity(for: data1) } })
+        report("capture parts: SHA-256 of 1 MB", (0 ..< reps).map { _ in milliseconds { _ = ClipboardStore.identity(for: data1) } })
         board.clearContents()
         board.setString(text19, forType: .string)
-        report("capture parts: pasteboard string read, 19 MB", (0..<5).map { _ in milliseconds { _ = board.string(forType: .string) } })
-        report("capture parts: pasteboardItems + string read, 19 MB", (0..<5).map { _ in milliseconds {
+        report("capture parts: pasteboard string read, 19 MB", (0 ..< 5).map { _ in milliseconds { _ = board.string(forType: .string) } })
+        report("capture parts: pasteboardItems + string read, 19 MB", (0 ..< 5).map { _ in milliseconds {
             _ = board.pasteboardItems?.first?.string(forType: .string)
         } })
 
         var recordSamples: [Double] = [], recordCPU: [Double] = []
         var trimSamples: [Double] = [], trimCPU: [Double] = []
-        for n in 0..<reps * 2 {
+        for n in 0 ..< reps * 2 {
             let body = "recorded \(n) " + Self.text(length: 200, &rng, lines: false)
             let data = Data(body.utf8)
             let id = ClipboardStore.identity(for: data)
@@ -419,7 +453,7 @@ final class ClipboardBenchTests: XCTestCase {
                              imageData: nil, preview: body, sourceBundleID: "com.apple.Safari",
                              sourceAppName: "Safari", lines: 1, characters: body.count)
             }
-            let trimmed = timed { store.trim(maxBytes: 500_000_000, maxItems: 10_000) }
+            let trimmed = timed { store.trim(maxBytes: 500_000_000, maxItems: 10000) }
             recordSamples.append(recorded.wall); recordCPU.append(recorded.cpu)
             trimSamples.append(trimmed.wall); trimCPU.append(trimmed.cpu)
             store.flushIO()
@@ -436,7 +470,7 @@ final class ClipboardBenchTests: XCTestCase {
         controller.postPaste = {}
         controller.secureInput = { false }
         let megabyte = Data(Self.text(length: 1_000_000, &rng, lines: true).utf8)
-        let png = Data((0..<1_000_000).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
+        let png = Data((0 ..< 1_000_000).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
         func seeded(_ id: String, kind: Clipboard.Kind, plain: Data?, native: Data?) -> Clipboard.Clip {
             store.record(id: id, kind: kind,
                          items: [.init(plain: plain, natives: native.map { [("public.png", $0)] } ?? [])],
@@ -447,10 +481,10 @@ final class ClipboardBenchTests: XCTestCase {
         }
         let text = seeded("bench-1mb-text", kind: .text, plain: megabyte, native: nil)
         let image = seeded("bench-1mb-image", kind: .image, plain: nil, native: png)
-        report("paste: read a 1 MB text clip off disk (itemData)", (0..<reps).map { _ in milliseconds { _ = store.itemData(text) } })
-        report("paste: read a 1 MB image clip off disk (itemData)", (0..<reps).map { _ in milliseconds { _ = store.itemData(image) } })
-        report("paste: a 1 MB text clip, read + board write", (0..<reps).map { _ in milliseconds { controller.paste(text, action: .plain) } })
-        report("paste: a 1 MB image clip, read + board write", (0..<reps).map { _ in milliseconds { controller.paste(image, action: .plain) } })
+        report("paste: read a 1 MB text clip off disk (itemData)", (0 ..< reps).map { _ in milliseconds { _ = store.itemData(text) } })
+        report("paste: read a 1 MB image clip off disk (itemData)", (0 ..< reps).map { _ in milliseconds { _ = store.itemData(image) } })
+        report("paste: a 1 MB text clip, read + board write", (0 ..< reps).map { _ in milliseconds { controller.paste(text, action: .plain) } })
+        report("paste: a 1 MB image clip, read + board write", (0 ..< reps).map { _ in milliseconds { controller.paste(image, action: .plain) } })
     }
 
     private func deleting(store: ClipboardStore, reps: Int) throws {
@@ -477,8 +511,8 @@ final class ClipboardBenchTests: XCTestCase {
         report("delete: made real (fold + key rotation), off the main thread", folds)
 
         var trimMain: [Double] = [], trimMainCPU: [Double] = [], trimEnd: [Double] = []
-        for round in 0..<min(reps, 10) {
-            for n in 0..<50 {
+        for round in 0 ..< min(reps, 10) {
+            for n in 0 ..< 50 {
                 let body = "to be trimmed \(round) \(n)"
                 let data = Data(body.utf8)
                 store.record(id: ClipboardStore.identity(for: data), kind: .text,

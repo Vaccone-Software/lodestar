@@ -22,11 +22,13 @@ enum FileSense {
         get { seams.withLock { $0.deadline } }
         set { seams.withLock { $0.deadline = newValue } }
     }
+
     private struct Seams {
         var deadline: TimeInterval = 2
         var backstop: TimeInterval = 1
         var clock: AnyClock?
     }
+
     private static let seams = Mutex(Seams())
 
     static let side = 480
@@ -55,7 +57,8 @@ enum FileSense {
         var fact = read.fact
         fact.site = withDeadline(deadline, label: Read.facts) { site(of: url) }
         if !read.dataless, let type = read.type, !read.isFolder,
-           let described = withDeadline(deadline, label: Read.facts, { detail(of: url, type: type) }) {
+           let described = withDeadline(deadline, label: Read.facts, { detail(of: url, type: type) })
+        {
             fact.detail = described.detail
             fact.title = described.title
         }
@@ -94,7 +97,8 @@ enum FileSense {
                                       type: type?.identifier)
         if isFolder {
             fact.items = (try? FileManager.default.contentsOfDirectory(
-                at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles))?.count
+                at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles,
+            ))?.count
         } else {
             fact.bytes = values?.fileSize
         }
@@ -103,7 +107,9 @@ enum FileSense {
     }
 
     static func isDataless(_ url: URL, _ status: URLUbiquitousItemDownloadingStatus?) -> Bool {
-        if let status, status != .current { return true }
+        if let status, status != .current {
+            return true
+        }
         var info = stat()
         guard stat(url.path, &info) == 0 else { return false }
         return info.st_flags & 0x4000_0000 != 0 // SF_DATALESS
@@ -121,7 +127,9 @@ enum FileSense {
                   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                   var width = properties[kCGImagePropertyPixelWidth] as? Int,
                   var height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
-            if let turn = properties[kCGImagePropertyOrientation] as? Int, (5...8).contains(turn) { swap(&width, &height) }
+            if let turn = properties[kCGImagePropertyOrientation] as? Int, (5 ... 8).contains(turn) {
+                swap(&width, &height)
+            }
             return (Clipboard.dimensionsDetail(width: width, height: height), nil)
         }
         if type.conforms(to: .audiovisualContent) {
@@ -140,7 +148,8 @@ enum FileSense {
     static func picture(of url: URL) -> Picture? {
         if !dataless(url, nil),
            let image = withAsyncDeadline(deadline, label: Read.picture, { [thumbnailer] in await thumbnailer(url) }),
-           let png = png(image) {
+           let png = png(image)
+        {
             return Picture(png: png, pictured: true)
         }
         guard let icon = icon(of: url), let png = png(icon) else { return nil }
@@ -156,15 +165,19 @@ enum FileSense {
                     answer(representation?.cgImage)
                 }
             },
-            cancel: { QLThumbnailGenerator.shared.cancel(request) })
+            cancel: { QLThumbnailGenerator.shared.cancel(request) },
+        )
     }
 
     static func awaiting<T: Sendable>(start: (@escaping @Sendable (T?) -> Void) -> Void,
-                                      cancel: @escaping @Sendable () -> Void) async -> T? {
+                                      cancel: @escaping @Sendable () -> Void) async -> T?
+    {
         let pending = Pending<T>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                if pending.wait(continuation) { start { pending.answer($0) } }
+                if pending.wait(continuation) {
+                    start { pending.answer($0) }
+                }
             }
         } onCancel: {
             cancel()
@@ -178,11 +191,14 @@ enum FileSense {
             var answered = false
             var early: T?
         }
+
         private let state = Mutex(State())
 
         func wait(_ continuation: CheckedContinuation<T?, Never>) -> Bool {
             let early: T?? = state.withLock { state in
-                if state.answered { return .some(state.early) }
+                if state.answered {
+                    return .some(state.early)
+                }
                 state.continuation = continuation
                 return nil
             }
@@ -225,13 +241,15 @@ enum FileSense {
     }
 
     static func withDeadline<T: Sendable>(_ seconds: TimeInterval, label: String, limit: Int = slots,
-                                          _ work: @escaping @Sendable () -> T?) -> T? {
+                                          _ work: @escaping @Sendable () -> T?) -> T?
+    {
         BoundedCall.blocking(seconds, label: label, limit: limit, clock: clock, backstop: backstop,
                              start: start, work)
     }
 
     static func withAsyncDeadline<T: Sendable>(_ seconds: TimeInterval, label: String, limit: Int = slots,
-                                               _ work: @escaping @concurrent @Sendable () async -> T?) -> T? {
+                                               _ work: @escaping @concurrent @Sendable () async -> T?) -> T?
+    {
         BoundedCall.awaiting(seconds, label: label, limit: limit, clock: clock, backstop: backstop,
                              start: start, work)
     }

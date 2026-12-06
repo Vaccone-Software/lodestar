@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SelectCoreTests: XCTestCase {
     private func core(_ texts: [String], alphabet: String = "asdfghjkl") -> SelectCore {
@@ -15,13 +15,15 @@ final class SelectCoreTests: XCTestCase {
     }
 
     private func pieces(_ effect: SelectCore.Effect) -> [SelectCore.Match]? {
-        guard case .selected(let pieces) = effect else { return nil }
+        guard case let .selected(pieces) = effect else { return nil }
         return pieces
     }
 
     func testLowercaseSearchesCaseInsensitively() {
         var c = core(["The Invoice total· the INVOICE again"])
-        for ch in "invoice" { _ = c.key(String(ch), shift: false) }
+        for ch in "invoice" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.query, "invoice")
         XCTAssertEqual(c.matches.count, 2, "case is folded; both invoices found")
         XCTAssertEqual(c.labels.count, 2)
@@ -29,19 +31,27 @@ final class SelectCoreTests: XCTestCase {
 
     func testConfusionFoldFindsTheMisreadTheRecognizerStored() {
         var c = core(["deploy STAGING-7f3a9cle done", "va1ue 0lder l0gin"])
-        for ch in "9c1e" { _ = c.key(String(ch), shift: false) }
+        for ch in "9c1e" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.count, 1, "typed 1 finds the stored l")
         c = core(["va1ue 0lder l0gin"])
-        for ch in "value" { _ = c.key(String(ch), shift: false) }
+        for ch in "value" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.count, 1, "typed l finds the stored 1")
         c = core(["va1ue 0lder l0gin"])
-        for ch in "older" { _ = c.key(String(ch), shift: false) }
+        for ch in "older" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.count, 1, "typed o finds the stored 0")
     }
 
     func testConfusionFoldKeepsRangesHonestInTheOriginal() {
         var c = core(["pay va1ue now"])
-        for ch in "value" { _ = c.key(String(ch), shift: false) }
+        for ch in "value" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let match = c.matches.first else { return XCTFail("no match") }
         let original = "pay va1ue now" as NSString
         XCTAssertEqual(original.substring(with: match.range), "va1ue",
@@ -59,13 +69,17 @@ final class SelectCoreTests: XCTestCase {
 
     func testSpaceSearchesAcrossWords() {
         var c = core(["one two· one three"])
-        for key in ["o", "n", "e", "space", "t"] { _ = c.key(key, shift: false) }
+        for key in ["o", "n", "e", "space", "t"] {
+            _ = c.key(key, shift: false)
+        }
         XCTAssertEqual(c.matches.count, 2, "phrases are addresses too")
     }
 
     func testMatchesSpanElementsInReadingOrder() {
         var c = core(["alpha beta", "beta gamma"])
-        for ch in "beta" { _ = c.key(String(ch), shift: false) }
+        for ch in "beta" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.map(\.element), [0, 1])
     }
 
@@ -81,9 +95,13 @@ final class SelectCoreTests: XCTestCase {
     func testTheChipWindowSlidesToTheAnchor() {
         let text = Array(repeating: "xy", count: 40).joined(separator: " ") + " target"
         var c = core([text])
-        for ch in "target" { _ = c.key(String(ch), shift: false) }
+        for ch in "target" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.key("a", shift: true), .anchored)
-        for ch in "xy" { _ = c.key(String(ch), shift: false) }
+        for ch in "xy" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.count, SelectCore.displayCap)
         XCTAssertEqual(c.totalMatches, 40, "and the band still counts them all")
         XCTAssertEqual(c.matches.first?.range.location, 30, "the eleventh xy, not the first")
@@ -93,7 +111,9 @@ final class SelectCoreTests: XCTestCase {
     func testWithNoAnchorTheChipsStartAtTheTop() {
         let text = Array(repeating: "xy", count: 40).joined(separator: " ")
         var c = core([text])
-        for ch in "xy" { _ = c.key(String(ch), shift: false) }
+        for ch in "xy" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.first?.range.location, 0, "stage one reads from the top")
     }
 
@@ -106,10 +126,14 @@ final class SelectCoreTests: XCTestCase {
 
     func testCapitalAnchorsThenSecondCapitalSelects() {
         var c = core(["the quick brown fox jumps"])
-        for ch in "quick" { _ = c.key(String(ch), shift: false) }
+        for ch in "quick" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.key("a", shift: true), .anchored, "first capital = start")
         XCTAssertEqual(c.query, "", "the query resets for the far end")
-        for ch in "fox" { _ = c.key(String(ch), shift: false) }
+        for ch in "fox" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)), span.count == 1 else {
             return XCTFail("second capital must select")
         }
@@ -119,9 +143,13 @@ final class SelectCoreTests: XCTestCase {
 
     func testBackwardAnchorsNormalizeBecauseDirectionDoesNotExist() {
         var c = core(["the quick brown fox jumps"])
-        for ch in "fox" { _ = c.key(String(ch), shift: false) }
+        for ch in "fox" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "quick" { _ = c.key(String(ch), shift: false) }
+        for ch in "quick" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)), span.count == 1 else {
             return XCTFail()
         }
@@ -131,18 +159,26 @@ final class SelectCoreTests: XCTestCase {
 
     func testStageTwoStillSearchesEverything() {
         var c = core(["alpha beta", "beta gamma"])
-        for ch in "gamma" { _ = c.key(String(ch), shift: false) }
+        for ch in "gamma" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "beta" { _ = c.key(String(ch), shift: false) }
+        for ch in "beta" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.matches.map(\.element), [0, 1],
                        "both elements answer; a span may cross them")
     }
 
     func testASpanAcrossElementsTakesTailWholesAndHead() {
         var c = core(["first line here", "middle line", "last line there"])
-        for ch in "here" { _ = c.key(String(ch), shift: false) }
+        for ch in "here" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "last" { _ = c.key(String(ch), shift: false) }
+        for ch in "last" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1, 2],
                        "everything between, in document order")
@@ -156,9 +192,13 @@ final class SelectCoreTests: XCTestCase {
 
     func testACrossElementSpanNormalizesLikeAnyOther() {
         var c = core(["first line here", "last line there"])
-        for ch in "there" { _ = c.key(String(ch), shift: false) }
+        for ch in "there" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "first" { _ = c.key(String(ch), shift: false) }
+        for ch in "first" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1], "document order, not typing order")
         XCTAssertEqual(span[0].range, NSRange(location: 0, length: 15))
@@ -172,9 +212,13 @@ final class SelectCoreTests: XCTestCase {
             ("sidebar item", CGRect(x: 0, y: 50, width: 200, height: 20)),
             ("card two body there", content.offsetBy(dx: 0, dy: 100)),
         ])
-        for ch in "here" { _ = c.key(String(ch), shift: false) }
+        for ch in "here" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "there" { _ = c.key(String(ch), shift: false) }
+        for ch in "there" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 2], "the column's own cards, nothing beside")
     }
@@ -186,9 +230,13 @@ final class SelectCoreTests: XCTestCase {
             ("sidebar next", CGRect(x: 0, y: 50, width: 200, height: 20)),
             ("card two body there", CGRect(x: 400, y: 100, width: 500, height: 40)),
         ])
-        for ch in "here" { _ = c.key(String(ch), shift: false) }
+        for ch in "here" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "there" { _ = c.key(String(ch), shift: false) }
+        for ch in "there" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1, 2, 3])
     }
@@ -200,25 +248,35 @@ final class SelectCoreTests: XCTestCase {
             ("Section two", CGRect(x: 0, y: 50, width: 900, height: 30)),
             ("card two body there", content.offsetBy(dx: 0, dy: 100)),
         ])
-        for ch in "here" { _ = c.key(String(ch), shift: false) }
+        for ch in "here" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "there" { _ = c.key(String(ch), shift: false) }
+        for ch in "there" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 1, 2])
     }
 
     func testEmptyElementsBetweenAreNotPieces() {
         var c = core(["alpha here", "", "omega there"])
-        for ch in "here" { _ = c.key(String(ch), shift: false) }
+        for ch in "here" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "omega" { _ = c.key(String(ch), shift: false) }
+        for ch in "omega" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)) else { return XCTFail() }
         XCTAssertEqual(span.map(\.element), [0, 2], "nothing has no rectangle to draw")
     }
 
     func testTheAnchorIsTheWholeWordFromTheMomentItLands() {
         var c = core(["the quick brown fox jumps"])
-        for ch in "ui" { _ = c.key(String(ch), shift: false) }
+        for ch in "ui" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.key("a", shift: true), .anchored)
         XCTAssertEqual(c.anchor?.range, NSRange(location: 4, length: 5), "'quick', whole")
     }
@@ -267,7 +325,9 @@ final class SelectCoreTests: XCTestCase {
 
     func testCapitalMatchingNothingIsDropped() {
         var c = core(["only one match"])
-        for ch in "only" { _ = c.key(String(ch), shift: false) }
+        for ch in "only" {
+            _ = c.key(String(ch), shift: false)
+        }
         XCTAssertEqual(c.labels, ["a"])
         XCTAssertEqual(c.key("z", shift: true), .none, "not a label — ignored, not typed")
         XCTAssertEqual(c.query, "only", "and the query is untouched")
@@ -275,9 +335,13 @@ final class SelectCoreTests: XCTestCase {
 
     func testTheSpanSnapsToWordBoundaries() {
         var c = core(["the quick brown fox jumps"])
-        for ch in "uick" { _ = c.key(String(ch), shift: false) }
+        for ch in "uick" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "fo" { _ = c.key(String(ch), shift: false) }
+        for ch in "fo" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)), span.count == 1 else {
             return XCTFail()
         }
@@ -287,9 +351,13 @@ final class SelectCoreTests: XCTestCase {
 
     func testWordSnapTreatsATokenAsOneWord() {
         var c = core(["see github.com/lodestar for more"])
-        for ch in "hub" { _ = c.key(String(ch), shift: false) }
+        for ch in "hub" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "hub" { _ = c.key(String(ch), shift: false) }
+        for ch in "hub" {
+            _ = c.key(String(ch), shift: false)
+        }
         guard let span = pieces(c.key("a", shift: true)), span.count == 1 else {
             return XCTFail()
         }
@@ -299,9 +367,13 @@ final class SelectCoreTests: XCTestCase {
 
     func testBackspaceWalksAllTheWayBack() {
         var c = core(["alpha beta"])
-        for ch in "beta" { _ = c.key(String(ch), shift: false) }
+        for ch in "beta" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.key("a", shift: true)
-        for ch in "al" { _ = c.key(String(ch), shift: false) }
+        for ch in "al" {
+            _ = c.key(String(ch), shift: false)
+        }
         _ = c.backspace()
         _ = c.backspace()
         XCTAssertEqual(c.query, "")
@@ -482,8 +554,9 @@ final class SelectCopyTrimTests: XCTestCase {
                        "a flavor this does not know counts as rich")
         XCTAssertTrue(SelectCore.appCopyStands(
             app: truth, truth: truth,
-            flavors: plain + ["org.nspasteboard.source", "NSStringPboardType", "public.utf16-external-plain-text"]),
-                      "markers and other spellings of the same string are not content")
+            flavors: plain + ["org.nspasteboard.source", "NSStringPboardType", "public.utf16-external-plain-text"],
+        ),
+        "markers and other spellings of the same string are not content")
         XCTAssertTrue(SelectCore.appCopyStands(app: truth, truth: truth, flavors: []))
     }
 }

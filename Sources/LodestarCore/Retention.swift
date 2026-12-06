@@ -10,8 +10,14 @@ public enum Retention {
     public struct Usage: Equatable {
         public var bytes: Int64
         public var bound: Int64
-        public var fraction: Double { bound > 0 ? Double(bytes) / Double(bound) : 0 }
-        public var nearBound: Bool { fraction >= Retention.warnFraction }
+        public var fraction: Double {
+            bound > 0 ? Double(bytes) / Double(bound) : 0
+        }
+
+        public var nearBound: Bool {
+            fraction >= Retention.warnFraction
+        }
+
         public init(bytes: Int64, bound: Int64) {
             self.bytes = bytes
             self.bound = bound
@@ -22,8 +28,12 @@ public enum Retention {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         let bytes = names
             .filter { name in
-                if name == "\(base).jsonl" { return true }
-                if name.hasPrefix("\(base).") { return RecordFiles.isJournalFile(name) }
+                if name == "\(base).jsonl" {
+                    return true
+                }
+                if name.hasPrefix("\(base).") {
+                    return RecordFiles.isJournalFile(name)
+                }
                 return name.hasPrefix("\(base)-") && (name.hasSuffix(".jsonl") || RecordFiles.isJournalFile(name))
             }
             .reduce(Int64(0)) { $0 + size(directory.appendingPathComponent($1)) }

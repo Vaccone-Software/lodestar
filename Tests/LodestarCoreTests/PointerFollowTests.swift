@@ -1,10 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PointerFollowTests: XCTestCase {
     private let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
     private let monitor = CGRect(x: 1512, y: -400, width: 2560, height: 1440)
-    private var both: [CGRect] { [laptop, monitor] }
+    private var both: [CGRect] {
+        [laptop, monitor]
+    }
 
     func testAWindowOnTheOtherDisplayTakesThePointerToItsMiddle() {
         let window = CGRect(x: 1512, y: -400, width: 1280, height: 1440)

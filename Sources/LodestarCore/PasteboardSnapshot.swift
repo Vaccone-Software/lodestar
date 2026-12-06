@@ -34,7 +34,8 @@ public struct PasteboardSnapshot: Codable, Sendable, Equatable {
     public var declaredSource: String?
 
     public init(changeCount: Int, items: [Item], refusal: String? = nil, sourceURL: String? = nil,
-                declaredSource: String? = nil) {
+                declaredSource: String? = nil)
+    {
         self.changeCount = changeCount
         self.items = items
         self.refusal = refusal
@@ -61,7 +62,8 @@ public enum PasteboardRead {
     public static let serviceName = "com.vaccone.lodestar.clipboard-reader"
 
     public static func snapshot(of board: NSPasteboard, sourceBundleID: String?,
-                                excludedApps: Set<String>) -> PasteboardSnapshot {
+                                excludedApps: Set<String>) -> PasteboardSnapshot
+    {
         let changeCount = board.changeCount
         guard let boardItems = board.pasteboardItems, !boardItems.isEmpty else {
             return PasteboardSnapshot(changeCount: changeCount, items: [])
@@ -69,11 +71,11 @@ public enum PasteboardRead {
         let types = boardItems.map { $0.types.map(\.rawValue) }
         let declared = types[0].contains(PasteboardSnapshot.declaredSourceType)
             ? boardItems[0].string(forType: NSPasteboard.PasteboardType(PasteboardSnapshot.declaredSourceType))
-                .map { String($0.prefix(200)) }
+            .map { String($0.prefix(200)) }
             : nil
         if let refusal = Clipboard.refusalBeforeReading(
-            types: types.flatMap { $0 }, sourceBundleID: sourceBundleID, declaredSource: declared,
-            excludedApps: excludedApps, itemCount: boardItems.count
+            types: types.flatMap(\.self), sourceBundleID: sourceBundleID, declaredSource: declared,
+            excludedApps: excludedApps, itemCount: boardItems.count,
         ) {
             return PasteboardSnapshot(changeCount: changeCount,
                                       items: types.map { PasteboardSnapshot.Item(types: $0) },
@@ -96,16 +98,17 @@ public enum PasteboardRead {
     }
 }
 
-extension Backend {
-    public static let clipboardReader = Backend.system("clipboard.reader")
+public extension Backend {
+    static let clipboardReader = Backend.system("clipboard.reader")
 }
 
 public enum PasteboardReaderAPI {
     public static let read = XPCMethod<PasteboardReadRequest, PasteboardSnapshot, Never>(
-        Backend.clipboardReader.readOnly("read", length: .long), ifStuck: .endService(after: .zero))
+        Backend.clipboardReader.readOnly("read", length: .long), ifStuck: .endService(after: .zero),
+    )
 }
 
-// Under XPCHost.run (dispatchMain) main-queue blocks run off the main thread; only one-queue serialization matters.
+/// Under XPCHost.run (dispatchMain) main-queue blocks run off the main thread; only one-queue serialization matters.
 public final class PasteboardReaderService: Sendable {
     public typealias Reader = @Sendable (PasteboardReadRequest) -> PasteboardSnapshot
 

@@ -9,15 +9,22 @@ enum AlertSound {
         Paths.userHome
             .appendingPathComponent("Library/Sounds", isDirectory: true)
     }
-    static var installed: URL { directory.appendingPathComponent("\(name).aiff") }
+
+    static var installed: URL {
+        directory.appendingPathComponent("\(name).aiff")
+    }
 
     static var bundled: URL? {
-        if let url = Bundle.main.url(forResource: name, withExtension: "aiff") { return url }
+        if let url = Bundle.main.url(forResource: name, withExtension: "aiff") {
+            return url
+        }
         #if DEBUG
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let dev = root.appendingPathComponent("packaging/\(name).aiff")
-        if FileManager.default.fileExists(atPath: dev.path) { return dev }
+            let root = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            let dev = root.appendingPathComponent("packaging/\(name).aiff")
+            if FileManager.default.fileExists(atPath: dev.path) {
+                return dev
+            }
         #endif
         return nil
     }
@@ -27,7 +34,9 @@ enum AlertSound {
         let fm = FileManager.default
         let target = directory.appendingPathComponent(source.lastPathComponent)
         guard let fresh = try? Data(contentsOf: source) else { return "unreadable" }
-        if let current = try? Data(contentsOf: target), current == fresh { return "current" }
+        if let current = try? Data(contentsOf: target), current == fresh {
+            return "current"
+        }
         let existed = fm.fileExists(atPath: target.path)
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -65,7 +74,9 @@ enum AlertSound {
     }
 
     static func remove() {
-        if isSelected(installed, selection: currentSelection()) { resetSelection() }
+        if isSelected(installed, selection: currentSelection()) {
+            resetSelection()
+        }
         Log.attemptUnlessAbsent("alert-sound: could not remove the installed sound") {
             try FileManager.default.removeItem(at: installed)
         }

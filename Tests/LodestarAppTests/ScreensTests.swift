@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ScreensTests: XCTestCase {
     private static let allowed: [String: String] = [
@@ -23,9 +23,12 @@ final class ScreensTests: XCTestCase {
             guard url.pathExtension == "swift" else { continue }
             let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
             for (number, line) in lines.enumerated()
-            where line.contains("NSScreen") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                where line.contains("NSScreen") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+            {
                 seen.insert(url.lastPathComponent)
-                if Self.allowed[url.lastPathComponent] == nil { offenders.append("\(url.lastPathComponent):\(number + 1)") }
+                if Self.allowed[url.lastPathComponent] == nil {
+                    offenders.append("\(url.lastPathComponent):\(number + 1)")
+                }
             }
         }
         XCTAssertEqual(offenders, [], "read the screens through Screens, which is the stand-in under a test run")

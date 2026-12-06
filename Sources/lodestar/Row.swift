@@ -32,13 +32,21 @@ final class RowDot: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: BarTheme.dotDiameter, height: BarTheme.dotDiameter) }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: BarTheme.dotDiameter, height: BarTheme.dotDiameter)
+    }
 
-    var fill: NSColor { tone == .ink ? BarTheme.ink : BarTheme.secondaryColor }
+    var fill: NSColor {
+        tone == .ink ? BarTheme.ink : BarTheme.secondaryColor
+    }
 
-    override var wantsUpdateLayer: Bool { true }
+    override var wantsUpdateLayer: Bool {
+        true
+    }
 
     override func updateLayer() {
         layer?.backgroundColor = Ceramic.resolved(fill, in: self)
@@ -68,14 +76,18 @@ final class DotColumn: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     var marked: Bool {
         get { !dot.isHidden }
         set { dot.isHidden = !newValue }
     }
 
-    var mark: RowDot { dot }
+    var mark: RowDot {
+        dot
+    }
 }
 
 final class KeyWords: NSView {
@@ -85,7 +97,8 @@ final class KeyWords: NSView {
     private let truncates: Bool
 
     init(_ text: String, role: BarTheme.Role = .meta, color: NSColor = BarTheme.secondaryColor,
-         truncates: Bool = true) {
+         truncates: Bool = true)
+    {
         self.truncates = truncates
         self.role = role
         label = NSTextField(labelWithString: text)
@@ -100,7 +113,9 @@ final class KeyWords: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     var stringValue: String {
         get { label.stringValue }
@@ -132,19 +147,25 @@ final class KeyWords: NSView {
 
     var column: (() -> CGFloat)? {
         didSet {
-            if column == nil { setWrapping(false) }
+            if column == nil {
+                setWrapping(false)
+            }
             invalidateIntrinsicContentSize()
             needsLayout = true
         }
     }
 
-    private var wrapWidth: CGFloat? { column?() }
+    private var wrapWidth: CGFloat? {
+        column?()
+    }
 
     var naturalWidth: CGFloat {
         let wasWrapping = label.cell?.wraps ?? false
         setWrapping(false)
         let width = label.intrinsicContentSize.width
-        if wasWrapping, let limit = wrapWidth, width > limit { setWrapping(true, within: limit) }
+        if wasWrapping, let limit = wrapWidth, width > limit {
+            setWrapping(true, within: limit)
+        }
         return width
     }
 
@@ -164,7 +185,9 @@ final class KeyWords: NSView {
         }
     }
 
-    private var firstLineFromTop: CGFloat { size.faceHeight - (baseline - size.side) }
+    private var firstLineFromTop: CGFloat {
+        size.faceHeight - (baseline - size.side)
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -189,7 +212,9 @@ final class KeyWords: NSView {
     }
 
     private func place() {
-        if label.cell?.wraps == true, label.lineBreakMode == .byWordWrapping { return placeWrapped() }
+        if label.cell?.wraps == true, label.lineBreakMode == .byWordWrapping {
+            return placeWrapped()
+        }
         let frame = label.frame(forAlignmentRect: NSRect(x: 0, y: 0, width: bounds.width, height: label.intrinsicContentSize.height))
         let scale = window?.backingScaleFactor ?? 2
         let y = ((baseline - label.baselineOffsetFromBottom) * scale).rounded() / scale
@@ -205,7 +230,9 @@ final class KeyWords: NSView {
         label.frame = NSRect(x: frame.minX, y: y, width: frame.width, height: frame.height)
     }
 
-    var drawnBaseline: CGFloat { label.frame.minY + label.baselineOffsetFromBottom }
+    var drawnBaseline: CGFloat {
+        label.frame.minY + label.baselineOffsetFromBottom
+    }
 }
 
 final class LegendRow: NSView {
@@ -230,9 +257,13 @@ final class LegendRow: NSView {
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override func accessibilityLabel() -> String? { line.accessibilityLabel() }
+    override func accessibilityLabel() -> String? {
+        line.accessibilityLabel()
+    }
 }
 
 class ListRow: SlabRow {
@@ -299,7 +330,9 @@ class ListRow: SlabRow {
         refreshTrailing()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func setLead(_ view: NSView?) {
         lead?.removeFromSuperview()
@@ -319,8 +352,12 @@ class ListRow: SlabRow {
     }
 
     func setTrailing(_ views: [NSView]) {
-        for view in trailing.arrangedSubviews { trailing.removeArrangedSubview(view); view.removeFromSuperview() }
-        for view in views { trailing.addArrangedSubview(view) }
+        for view in trailing.arrangedSubviews {
+            trailing.removeArrangedSubview(view); view.removeFromSuperview()
+        }
+        for view in views {
+            trailing.addArrangedSubview(view)
+        }
         refreshTrailing()
     }
 
@@ -333,7 +370,9 @@ class ListRow: SlabRow {
     var detailText: String {
         get { detail.stringValue }
         set {
-            if detail.stringValue != newValue { detail.stringValue = newValue }
+            if detail.stringValue != newValue {
+                detail.stringValue = newValue
+            }
             detail.isHidden = newValue.isEmpty
         }
     }
@@ -356,7 +395,9 @@ enum RowIcon {
         let stack = NSStackView()
         stack.orientation = .horizontal
         stack.spacing = -BarTheme.titleIconOverlap
-        for image in images.prefix(2) { stack.addArrangedSubview(view(image, size: BarTheme.titleIconSize)) }
+        for image in images.prefix(2) {
+            stack.addArrangedSubview(view(image, size: BarTheme.titleIconSize))
+        }
         stack.translatesAutoresizingMaskIntoConstraints = false
         return stack
     }
@@ -401,7 +442,9 @@ class ListLine: SlabRow {
         refreshTrailing()
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     func setLead(_ view: NSView?) {
         lead?.removeFromSuperview()
@@ -422,8 +465,12 @@ class ListLine: SlabRow {
     }
 
     func setTrailing(_ views: [NSView]) {
-        for view in trailing.arrangedSubviews { trailing.removeArrangedSubview(view); view.removeFromSuperview() }
-        for view in views { trailing.addArrangedSubview(view) }
+        for view in trailing.arrangedSubviews {
+            trailing.removeArrangedSubview(view); view.removeFromSuperview()
+        }
+        for view in views {
+            trailing.addArrangedSubview(view)
+        }
         refreshTrailing()
     }
 

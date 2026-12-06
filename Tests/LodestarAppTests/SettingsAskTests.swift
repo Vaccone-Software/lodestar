@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class SettingsAskTests: XCTestCase {
     private struct Refused: Error {}
@@ -14,7 +14,9 @@ final class SettingsAskTests: XCTestCase {
                 return "Scroll speed"
             }
         }
-        for _ in 0..<2000 where clock.sleeperCount == 0 { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0 ..< 2000 where clock.sleeperCount == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         XCTAssertEqual(clock.sleeperCount, 1, "the question is open, with its deadline")
         await clock.advance(by: SettingsAsk.deadline)
         let answer = await asking.value

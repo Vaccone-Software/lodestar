@@ -10,11 +10,15 @@ public enum DraftVocabulary {
         var seen = Set<String>()
         for word in recent where known.contains(word) && seen.insert(word).inserted {
             chosen.append(word)
-            if chosen.count == cap { return chosen }
+            if chosen.count == cap {
+                return chosen
+            }
         }
         for word in words where seen.insert(word).inserted {
             chosen.append(word)
-            if chosen.count == cap { break }
+            if chosen.count == cap {
+                break
+            }
         }
         return chosen
     }
@@ -31,6 +35,8 @@ public struct RecentWords: Equatable, Sendable {
         var seen = Set<String>()
         let fresh = words.reversed().filter { seen.insert($0).inserted }
         order = fresh + order.filter { !seen.contains($0) }
-        if order.count > Self.kept { order.removeLast(order.count - Self.kept) }
+        if order.count > Self.kept {
+            order.removeLast(order.count - Self.kept)
+        }
     }
 }

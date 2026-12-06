@@ -4,7 +4,9 @@ public enum Orientation: String, Codable, Sendable {
     case horizontal
     case vertical
 
-    public var flipped: Orientation { self == .horizontal ? .vertical : .horizontal }
+    public var flipped: Orientation {
+        self == .horizontal ? .vertical : .horizontal
+    }
 
     public static func natural(for bounds: CGRect) -> Orientation {
         bounds.height > bounds.width ? .vertical : .horizontal
@@ -21,7 +23,7 @@ public enum Tiling {
         var remainder = usable - base * CGFloat(count)
         var frames: [CGRect] = []
         var cursor = orientation == .horizontal ? bounds.minX : bounds.minY
-        for _ in 0..<count {
+        for _ in 0 ..< count {
             let extra: CGFloat = remainder >= 1 ? 1 : 0
             remainder -= extra
             let span = base + extra
@@ -35,7 +37,8 @@ public enum Tiling {
     }
 
     public static func indexOrder(_ entries: [(id: CGWindowID, frame: CGRect)],
-                                  orientation: Orientation) -> [CGWindowID] {
+                                  orientation: Orientation) -> [CGWindowID]
+    {
         func key(_ frame: CGRect) -> (CGFloat, CGFloat) {
             orientation == .horizontal
                 ? (frame.midX.rounded(), frame.midY.rounded())
@@ -45,11 +48,17 @@ public enum Tiling {
     }
 
     public static func settledOrigin(of achieved: CGRect, in slice: CGRect,
-                                     tolerance: CGFloat = 6) -> CGPoint? {
+                                     tolerance: CGFloat = 6) -> CGPoint?
+    {
         func coordinate(span: CGFloat, want: CGFloat, current: CGFloat,
-                        edge: CGFloat, middle: CGFloat) -> CGFloat {
-            if span < want - tolerance { return (middle - span / 2).rounded() }
-            if span > want + tolerance { return current }
+                        edge: CGFloat, middle: CGFloat) -> CGFloat
+        {
+            if span < want - tolerance {
+                return (middle - span / 2).rounded()
+            }
+            if span > want + tolerance {
+                return current
+            }
             return abs(current - edge) > tolerance ? edge : current
         }
         let x = coordinate(span: achieved.width, want: slice.width, current: achieved.minX,

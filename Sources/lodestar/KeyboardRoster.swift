@@ -5,14 +5,14 @@ import LodestarCore
 import Stoic
 import StoicTime
 
-// The HID manager is only enumerated: opening it would ask the person for Input Monitoring.
+/// The HID manager is only enumerated: opening it would ask the person for Input Monitoring.
 class DeviceRoster {
     struct Device: Equatable {
         let id: String
         let name: String
         let transport: String
         let builtIn: Bool
-        var keyboardType: Int? = nil
+        var keyboardType: Int?
         var reportInterval: ReportInterval = .unknown
     }
 
@@ -39,7 +39,9 @@ class DeviceRoster {
     func current(now: Date = Moment.now.date) -> [Device] {
         lock.lock()
         defer { lock.unlock() }
-        if now.timeIntervalSince(cachedAt) < Self.cacheSeconds { return cached }
+        if now.timeIntervalSince(cachedAt) < Self.cacheSeconds {
+            return cached
+        }
         return reload(now: now)
     }
 
@@ -49,7 +51,7 @@ class DeviceRoster {
         return reload(now: now)
     }
 
-    // A manager not scheduled on a run loop keeps the device list it was made with, so each read makes one.
+    /// A manager not scheduled on a run loop keeps the device list it was made with, so each read makes one.
     private func reload(now: Date) -> [Device] {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatchingMultiple(manager, matching)
@@ -66,14 +68,17 @@ class DeviceRoster {
         return cached
     }
 
-    var ids: [String] { current().map { $0.id } }
+    var ids: [String] {
+        current().map(\.id)
+    }
 
     var reportIntervals: [String: ReportInterval] {
         Dictionary(current().map { ($0.id, $0.reportInterval) }, uniquingKeysWith: { first, _ in first })
     }
 
     static func attribute(_ devices: [Device], lidClosed: Bool?, builtIn: Bool? = nil,
-                          keyboardType: Int = 0) -> Int {
+                          keyboardType: Int = 0) -> Int
+    {
         let typed = devices.contains { $0.keyboardType != nil }
         if keyboardType != 0, typed {
             var candidates = devices.enumerated().filter { $0.element.keyboardType == keyboardType }
@@ -82,10 +87,12 @@ class DeviceRoster {
             }
             return candidates.count == 1 ? candidates[0].offset + 1 : 0
         }
-        if devices.count == 1 { return 1 }
+        if devices.count == 1 {
+            return 1
+        }
         let wantExternal = builtIn == false || (builtIn == nil && lidClosed == true)
         if builtIn == true {
-            let builtIns = devices.enumerated().filter { $0.element.builtIn }
+            let builtIns = devices.enumerated().filter(\.element.builtIn)
             return builtIns.count == 1 ? builtIns[0].offset + 1 : 0
         }
         if wantExternal {
@@ -96,15 +103,18 @@ class DeviceRoster {
     }
 
     static func charge(_ devices: [Device], exact: KeyReportMatcher.Match?, lidClosed: Bool?,
-                       keyboardType: Int) -> Int {
-        if case .device(let id)? = exact, let index = devices.firstIndex(where: { $0.id == id }) {
+                       keyboardType: Int) -> Int
+    {
+        if case let .device(id)? = exact, let index = devices.firstIndex(where: { $0.id == id }) {
             return index + 1
         }
         return attribute(devices, lidClosed: lidClosed, keyboardType: keyboardType)
     }
 
     static func describe(_ device: IOHIDDevice) -> Device {
-        func property(_ key: String) -> Any? { IOHIDDeviceGetProperty(device, key as CFString) }
+        func property(_ key: String) -> Any? {
+            IOHIDDeviceGetProperty(device, key as CFString)
+        }
         let vendor = property(kIOHIDVendorIDKey) as? Int ?? 0
         let product = property(kIOHIDProductIDKey) as? Int ?? 0
         let serial = property(kIOHIDSerialNumberKey) as? String
@@ -118,33 +128,41 @@ class DeviceRoster {
             transport: property(kIOHIDTransportKey) as? String ?? "unknown",
             builtIn: (property(kIOHIDBuiltInKey) as? Bool) ?? ((property(kIOHIDBuiltInKey) as? Int) == 1),
             keyboardType: subinterface(of: device),
-            reportInterval: ReportInterval(registry: property(kIOHIDReportIntervalKey) as? Int))
+            reportInterval: ReportInterval(registry: property(kIOHIDReportIntervalKey) as? Int),
+        )
     }
 
     static func isVirtual(_ device: IOHIDDevice) -> Bool {
-        func property(_ key: String) -> Any? { IOHIDDeviceGetProperty(device, key as CFString) }
+        func property(_ key: String) -> Any? {
+            IOHIDDeviceGetProperty(device, key as CFString)
+        }
         return isVirtual(transport: property(kIOHIDTransportKey) as? String,
                          product: property(kIOHIDProductKey) as? String,
                          flagged: (property("VirtualDevice") as? Bool) ?? (property("HIDVirtualDevice") as? Bool) ?? false)
     }
 
     static func isVirtual(transport: String?, product: String?, flagged: Bool) -> Bool {
-        if flagged { return true }
+        if flagged {
+            return true
+        }
         let words = [transport, product].compactMap { $0?.lowercased() }
         return words.contains { $0.contains("virtual") || $0.contains("karabiner") }
     }
 
-    // The keyboard type is on the event service below the device, not on the device itself.
+    /// The keyboard type is on the event service below the device, not on the device itself.
     static func subinterface(of device: IOHIDDevice) -> Int? {
         let found = IORegistryEntrySearchCFProperty(
             IOHIDDeviceGetService(device), kIOServicePlane, "HIDEventServiceProperties" as CFString,
-            kCFAllocatorDefault, IOOptionBits(kIORegistryIterateRecursively))
+            kCFAllocatorDefault, IOOptionBits(kIORegistryIterateRecursively),
+        )
         return ((found as? [String: Any])?["HIDSubinterfaceID"] as? Int).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 
 final class KeyboardRoster: DeviceRoster {
-    init() { super.init(usages: [kHIDUsage_GD_Keyboard], foreign: [kHIDUsage_GD_Mouse, kHIDUsage_GD_Pointer]) }
+    init() {
+        super.init(usages: [kHIDUsage_GD_Keyboard], foreign: [kHIDUsage_GD_Mouse, kHIDUsage_GD_Pointer])
+    }
 }
 
 final class PointerRoster: DeviceRoster {

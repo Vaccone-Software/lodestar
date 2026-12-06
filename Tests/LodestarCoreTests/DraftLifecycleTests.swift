@@ -1,7 +1,7 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class DraftLifecycleTests: XCTestCase {
     typealias Life = Draft.Lifecycle
@@ -28,7 +28,7 @@ final class DraftLifecycleTests: XCTestCase {
 
     private func mic(of state: Life.State) -> Mic? {
         switch state {
-        case .open(_, _, let mic), .landing(_, _, let mic): mic
+        case let .open(_, _, mic), let .landing(_, _, mic): mic
         case .closed: nil
         }
     }
@@ -36,13 +36,16 @@ final class DraftLifecycleTests: XCTestCase {
     private func wait(of state: Life.State) -> StateTimeout<Life.Event>? {
         switch state {
         case .closed: nil
-        case .open(_, _, let mic): Life.wait(of: mic)
-        case .landing(let stage, let draft, _):
+        case let .open(_, _, mic): Life.wait(of: mic)
+        case let .landing(stage, draft, _):
             Life.seconds(of: stage).map { StateTimeout(after: Life.duration($0), send: .timedOut(stage, draft: draft)) }
         }
     }
 
-    private var micBound: Duration { Life.duration(Life.listenSeconds + Life.retrySeconds.max()!) }
+    private var micBound: Duration {
+        Life.duration(Life.listenSeconds + Life.retrySeconds.max()!)
+    }
+
     private var landingBound: Duration {
         Life.duration(Life.stopSeconds + Life.earSeconds + Life.intentSeconds + Life.probeSeconds)
     }
@@ -50,9 +53,9 @@ final class DraftLifecycleTests: XCTestCase {
     private func alone(from state: Life.State) -> (rest: Life.State, spent: Duration)? {
         var state = state
         var spent = Duration.zero
-        for _ in 0..<16 {
+        for _ in 0 ..< 16 {
             guard let wait = wait(of: state) else { return (state, spent) }
-            guard case .to(let next, _) = Life.transition(from: state, on: wait.event) else { return nil }
+            guard case let .to(next, _) = Life.transition(from: state, on: wait.event) else { return nil }
             spent += wait.after
             state = next
         }
@@ -60,12 +63,16 @@ final class DraftLifecycleTests: XCTestCase {
     }
 
     private func ignored(_ transition: Transition<Life.State, Life.Event>) -> Bool {
-        if case .ignore = transition { return true }
+        if case .ignore = transition {
+            return true
+        }
         return false
     }
 
     private func isFailure(_ event: Life.Event) -> Bool {
-        if case .said(let said, _) = event { return said == .failed || said == .wedged || said == .refused }
+        if case let .said(said, _) = event {
+            return said == .failed || said == .wedged || said == .refused
+        }
         return false
     }
 
@@ -100,14 +107,18 @@ final class DraftLifecycleTests: XCTestCase {
 
         for state in graph.states {
             guard let mic = mic(of: state) else { continue }
-            XCTAssertTrue((0...Life.retrySeconds.count).contains(mic.attempt), "\(state)")
+            XCTAssertTrue((0 ... Life.retrySeconds.count).contains(mic.attempt), "\(state)")
             switch mic {
-            case .failed(_, let attempt), .resting(_, let attempt): XCTAssertGreaterThan(attempt, 0, "\(state)")
-            case .listening(let take): XCTAssertTrue(take.listened && take.owes, "\(state)")
+            case let .failed(_, attempt), let .resting(_, attempt): XCTAssertGreaterThan(attempt, 0, "\(state)")
+            case let .listening(take): XCTAssertTrue(take.listened && take.owes, "\(state)")
             default: break
             }
-            if let take = mic.take, take.heard || take.listened { XCTAssertTrue(take.owes, "\(state)") }
-            if let take = mic.take, take.silent { XCTAssertTrue(take.listened && !take.heard, "\(state)") }
+            if let take = mic.take, take.heard || take.listened {
+                XCTAssertTrue(take.owes, "\(state)")
+            }
+            if let take = mic.take, take.silent {
+                XCTAssertTrue(take.listened && !take.heard, "\(state)")
+            }
         }
 
         for edge in graph.edges {
@@ -115,11 +126,12 @@ final class DraftLifecycleTests: XCTestCase {
         }
         for state in graph.states {
             for event in all {
-                guard case .to(let next, _) = Life.transition(from: state, on: event) else { continue }
+                guard case let .to(next, _) = Life.transition(from: state, on: event) else { continue }
                 let at = "\(state) --\(event)--> \(next)"
                 guard Life.keepsWait(from: state, to: next, on: event) else {
-                    if case .open(_, _, let was) = state, case .open(_, _, let now) = next,
-                       Life.wait(of: was) != nil, Life.wait(of: now) != nil {
+                    if case let .open(_, _, was) = state, case let .open(_, _, now) = next,
+                       Life.wait(of: was) != nil, Life.wait(of: now) != nil
+                    {
                         switch event {
                         case .alive, .delivered: XCTFail("\(at) puts its wait off")
                         default: break
@@ -133,7 +145,7 @@ final class DraftLifecycleTests: XCTestCase {
         }
         for state in graph.states {
             guard let wait = wait(of: state) else { continue }
-            guard case .to(let next, _) = Life.transition(from: state, on: wait.event) else {
+            guard case let .to(next, _) = Life.transition(from: state, on: wait.event) else {
                 XCTFail("\(state): its wait \(wait.event) does not move it"); continue
             }
             XCTAssertNotEqual(next, state, "\(state)")
@@ -141,10 +153,10 @@ final class DraftLifecycleTests: XCTestCase {
         for state in graph.states {
             guard let (rest, spent) = alone(from: state) else { XCTFail("\(state): its waits never end"); continue }
             switch rest {
-            case .landing(let stage, _, _):
+            case let .landing(stage, _, _):
                 XCTAssertEqual(stage, .closing, "\(state)")
                 XCTAssertLessThanOrEqual(spent, landingBound, "\(state)")
-            case .open(_, _, let mic):
+            case let .open(_, _, mic):
                 XCTAssertNil(Life.wait(of: mic), "\(state)")
                 XCTAssertLessThanOrEqual(spent, micBound, "\(state)")
             case .closed:
@@ -154,25 +166,39 @@ final class DraftLifecycleTests: XCTestCase {
 
         for state in graph.states {
             for event in all {
-                guard case .to(let next, _) = Life.transition(from: state, on: event) else { continue }
+                guard case let .to(next, _) = Life.transition(from: state, on: event) else { continue }
                 let at = "\(state) --\(event)--> \(next)"
-                if case .commit(1) = event { XCTFail(at) }
-                if case .end(1) = event { XCTFail(at) }
-                if case .stopped(1) = event { XCTFail(at) }
-                if case .landNow(1) = event { XCTFail(at) }
-                if case .landing(.closing, _, _) = state { XCTAssertEqual(next, .closed, "the last stage waits for nothing but the panel") }
-                if case .landing(_, _, let before) = state, case .landing(_, _, let after) = next {
+                if case .commit(1) = event {
+                    XCTFail(at)
+                }
+                if case .end(1) = event {
+                    XCTFail(at)
+                }
+                if case .stopped(1) = event {
+                    XCTFail(at)
+                }
+                if case .landNow(1) = event {
+                    XCTFail(at)
+                }
+                if case .landing(.closing, _, _) = state {
+                    XCTAssertEqual(next, .closed, "the last stage waits for nothing but the panel")
+                }
+                if case let .landing(_, _, before) = state, case let .landing(_, _, after) = next {
                     XCTAssertEqual(before, after, at)
                 }
-                guard case .open(_, _, let before) = state, case .open(_, _, let after) = next,
+                guard case let .open(_, _, before) = state, case let .open(_, _, after) = next,
                       let sent = Life.sessionOf(event) else { continue }
                 if case .asked = event {
                     XCTAssertFalse(before.started, at)
-                    if case .restarting = before { XCTFail(at) }
+                    if case .restarting = before {
+                        XCTFail(at)
+                    }
                 } else {
                     XCTAssertEqual(sent, before.take?.session, at)
                 }
-                if isFailure(event), case .listening = after { XCTFail(at) }
+                if isFailure(event), case .listening = after {
+                    XCTFail(at)
+                }
             }
         }
 
@@ -181,7 +207,8 @@ final class DraftLifecycleTests: XCTestCase {
             let restarting = Life.State.open(door, draft: 0, mic: mic)
             XCTAssertTrue(graph.edges.contains { $0.to == restarting && $0.timeout == Life.duration(Life.stopSeconds) })
             XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.event == "restarted(session: 5)"
-                && $0.to == .open(door, draft: 0, mic: .off(last: spoken, attempt: 0)) })
+                    && $0.to == .open(door, draft: 0, mic: .off(last: spoken, attempt: 0))
+            })
             XCTAssertFalse(graph.edges.contains { $0.from == restarting && $0.event == "restarted(session: 6)" })
             XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.to == .landing(.stopping, draft: 0, mic: mic) })
             XCTAssertTrue(graph.edges.contains { $0.from == restarting && $0.to == .landing(.closing, draft: 0, mic: mic) })
@@ -201,8 +228,9 @@ final class DraftLifecycleTests: XCTestCase {
         XCTAssertEqual(Life.wait(of: .listening(listening))?.event, .unheard(session: 1))
         XCTAssertEqual(Life.retrySeconds, [1, 2, 4, 5])
         let take = Take(session: 1)
-        guard case .to(_, let timeout) = Life.transition(from: .open(.speak, draft: 0, mic: .asking(take, attempt: 0)),
-                                                         on: .restart(session: 1, evenMuted: false)) else {
+        guard case let .to(_, timeout) = Life.transition(from: .open(.speak, draft: 0, mic: .asking(take, attempt: 0)),
+                                                         on: .restart(session: 1, evenMuted: false))
+        else {
             return XCTFail("a restart moves the mic")
         }
         XCTAssertEqual(timeout?.after, Life.duration(Life.stopSeconds), "a restart waits for its stop as long as ⏎ does")
@@ -215,7 +243,7 @@ final class DraftLifecycleTests: XCTestCase {
         var state = Life.State.open(.speak, draft: 0, mic: .off(last: nil, attempt: 0))
         var session = 0
         func send(_ event: Life.Event) -> StateTimeout<Life.Event>? {
-            guard case .to(let next, let timeout) = Life.transition(from: state, on: event) else {
+            guard case let .to(next, timeout) = Life.transition(from: state, on: event) else {
                 XCTFail("\(state) ignored \(event)"); return nil
             }
             state = next
@@ -231,7 +259,7 @@ final class DraftLifecycleTests: XCTestCase {
             _ = send(.restarted(session: session))
             return wait.after
         }
-        XCTAssertEqual((0..<7).compactMap { _ in failOnce() }, [1, 2, 4, 5, 5, 5, 5].map { Duration.seconds($0) })
+        XCTAssertEqual((0 ..< 7).compactMap { _ in failOnce() }, [1, 2, 4, 5, 5, 5, 5].map { Duration.seconds($0) })
         session += 1
         _ = send(.asked(session: session))
         _ = send(.said(.listening, session: session))
@@ -247,14 +275,14 @@ final class DraftLifecycleTests: XCTestCase {
         let failed = Life.State.open(.speak, draft: 0, mic: .failed(Take(session: 1), attempt: 1))
         for state in [asking, failed] {
             for event in [Life.Event.alive(session: 1), .delivered(session: 1)] {
-                guard case .to(let next, _) = Life.transition(from: state, on: event) else {
+                guard case let .to(next, _) = Life.transition(from: state, on: event) else {
                     XCTFail("\(state) --\(event)--> marks the take"); continue
                 }
                 XCTAssertTrue(Life.keepsWait(from: state, to: next, on: event), "\(state) --\(event)-->")
             }
         }
         let listening = Life.State.open(.speak, draft: 0, mic: .listening(Take(session: 1, owes: true, listened: true)))
-        guard case .to(let again, let timeout) = Life.transition(from: listening, on: .said(.listening, session: 1)) else {
+        guard case let .to(again, timeout) = Life.transition(from: listening, on: .said(.listening, session: 1)) else {
             return XCTFail("a new input listening starts the silence wait over")
         }
         XCTAssertEqual(again, listening)
@@ -274,7 +302,8 @@ final class DraftLifecycleTests: XCTestCase {
         for mic in mics {
             let state = Life.State.open(.speak, draft: 0, mic: mic)
             for event in Life.Said.allCases.map({ Life.Event.said($0, session: 1) })
-                + [.alive(session: 1), .delivered(session: 1), .unanswered(session: 1), .unheard(session: 1)] {
+                + [.alive(session: 1), .delivered(session: 1), .unanswered(session: 1), .unheard(session: 1)]
+            {
                 XCTAssertTrue(ignored(Life.transition(from: state, on: event)), "\(mic) --\(event)-->")
             }
         }
@@ -311,11 +340,11 @@ final class DraftLifecycleTests: XCTestCase {
 
     private func stamp(of event: Life.Event) -> Int? {
         switch event {
-        case .opened(_, let draft), .commit(let draft), .end(let draft), .stopped(let draft), .earsHeard(let draft),
-             .intentAnswered(let draft), .probed(_, let draft), .landNow(let draft), .timedOut(_, let draft):
-            return draft
+        case let .opened(_, draft), let .commit(draft), let .end(draft), let .stopped(draft), let .earsHeard(draft),
+             let .intentAnswered(draft), let .probed(_, draft), let .landNow(draft), let .timedOut(_, draft):
+            draft
         default:
-            return nil
+            nil
         }
     }
 
@@ -326,13 +355,13 @@ final class DraftLifecycleTests: XCTestCase {
         case .intentAnswered: [.intent]
         case .probed: [.probing]
         case .landNow: [.stopping, .ears, .intent]
-        case .timedOut(let stage, _): [stage]
+        case let .timedOut(stage, _): [stage]
         default: []
         }
     }
 
     func testADraftLandsOnceAndNeverWaitsWithoutABound() {
-        for seed in [3, 17, 256, 8_191, 65_537] as [UInt64] {
+        for seed in [3, 17, 256, 8191, 65537] as [UInt64] {
             var random = SeededRandom(seed)
             var state = Life.State.closed
             var armed: StateTimeout<Life.Event>?
@@ -341,41 +370,46 @@ final class DraftLifecycleTests: XCTestCase {
             var highest = 0
             var landings: [Int: Int] = [:]
             var failures = 0
-            for step in 0..<8_000 {
-                let event: Life.Event
-                if case .landing(.closing, _, _) = state {
-                    event = .closed
+            for step in 0 ..< 8000 {
+                let event: Life.Event = if case .landing(.closing, _, _) = state {
+                    .closed
                 } else if let due = armed, random.below(3) == 0 {
-                    event = due.event
+                    due.event
                 } else {
-                    event = anyEvent(&random, draft: draft, session: session)
+                    anyEvent(&random, draft: draft, session: session)
                 }
                 let before = state
                 switch Life.transition(from: state, on: event) {
-                case .to(let next, let timeout):
+                case let .to(next, timeout):
                     XCTAssertEqual(timeout?.after, wait(of: next)?.after, "seed \(seed) step \(step)")
-                    if !Life.keepsWait(from: state, to: next, on: event) { armed = timeout }
+                    if !Life.keepsWait(from: state, to: next, on: event) {
+                        armed = timeout
+                    }
                     state = next
                 case .stay, .ignore:
                     break
-                case .invalid(let reason):
+                case let .invalid(reason):
                     XCTFail("seed \(seed) step \(step): \(reason)")
                 }
                 let at = "seed \(seed) step \(step): \(before) --\(event)-->"
-                if case .asked(let asked) = event, state != before { session = asked }
-                if case .open(_, let mine, let was) = before, event != .closed {
+                if case let .asked(asked) = event, state != before {
+                    session = asked
+                }
+                if case let .open(_, mine, was) = before, event != .closed {
                     if let stamped = stamp(of: event), stamped != mine {
                         XCTAssertEqual(state, before, "\(at) another draft's ending moved an open draft")
                     }
-                    if case .open(_, _, let now) = state {
+                    if case let .open(_, _, now) = state {
                         if let sent = Life.sessionOf(event), sent != was.take?.session, event != .asked(session: sent) {
                             XCTAssertEqual(now, was, "\(at) another session's event moved the mic")
                         }
                         if isFailure(event), Life.sessionOf(event) == was.take?.session, was.started {
                             failures += 1
-                            if case .listening = now { XCTFail("\(at) a session that failed is listening") }
+                            if case .listening = now {
+                                XCTFail("\(at) a session that failed is listening")
+                            }
                         }
-                        if case .alive(let sent) = event, sent == was.take?.session, was.started {
+                        if case let .alive(sent) = event, sent == was.take?.session, was.started {
                             XCTAssertEqual(now.take?.silent, false, "\(at) a session that heard a signal is said silent")
                         }
                         if let old = was.take, let new = now.take, old.session == new.session {
@@ -385,7 +419,7 @@ final class DraftLifecycleTests: XCTestCase {
                         }
                     }
                 }
-                if case .landing(let stage, let mine, let was) = before, event != .closed {
+                if case let .landing(stage, mine, was) = before, event != .closed {
                     if let stamped = stamp(of: event), stamped != mine {
                         XCTAssertEqual(state, before, "\(at) another draft's answer moved a landing")
                     }
@@ -394,10 +428,14 @@ final class DraftLifecycleTests: XCTestCase {
                     }
                     XCTAssertEqual(mic(of: state), was, "\(at) a landing's mic moved")
                 }
-                if case .landing(.closing, let mine, _) = state, before != state { landings[mine, default: 0] += 1 }
-                if state == .closed, before != .closed { draft += 1 }
+                if case let .landing(.closing, mine, _) = state, before != state {
+                    landings[mine, default: 0] += 1
+                }
+                if state == .closed, before != .closed {
+                    draft += 1
+                }
                 switch state {
-                case .open(_, let mine, _), .landing(_, let mine, _):
+                case let .open(_, mine, _), let .landing(_, mine, _):
                     XCTAssertGreaterThanOrEqual(mine, highest, "\(at) a draft number went backwards")
                     XCTAssertEqual(mine, draft, at)
                     highest = mine
@@ -409,16 +447,16 @@ final class DraftLifecycleTests: XCTestCase {
                 var alone = state
                 var waits = armed
                 var spent = Duration.zero
-                while let wait = waits, case .to(let next, let timeout) = Life.transition(from: alone, on: wait.event) {
+                while let wait = waits, case let .to(next, timeout) = Life.transition(from: alone, on: wait.event) {
                     spent += wait.after
                     alone = next
                     waits = timeout
                 }
                 switch alone {
-                case .landing(let stage, _, _):
+                case let .landing(stage, _, _):
                     XCTAssertEqual(stage, .closing, "\(at) a landing waits for ever at \(stage)")
                     XCTAssertLessThanOrEqual(spent, landingBound, at)
-                case .open(_, _, let mic):
+                case let .open(_, _, mic):
                     switch mic {
                     case .asking, .failed, .resting, .restarting: XCTFail("\(at) the mic waits for ever: \(mic)")
                     default: break

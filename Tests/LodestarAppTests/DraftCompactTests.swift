@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftCompactTests: XCTestCase {
     private var panel: DraftPanel!
@@ -22,7 +22,8 @@ final class DraftCompactTests: XCTestCase {
     }
 
     private func view(_ text: String, speech: SpeechState = .listening(input: "Mic"),
-                      micOn: Bool = true, normal: Bool = false) -> DraftView {
+                      micOn: Bool = true, normal: Bool = false) -> DraftView
+    {
         var buffer = Draft.Buffer(text: text)
         buffer.setCursor(buffer.count)
         var view = DraftView(buffer: buffer, mode: normal ? .normal : .insert, editor: normal ? .normal : .insert,
@@ -107,7 +108,7 @@ final class DraftCompactTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(panel.textFrame.minY, panel.keysFrame.maxY)
     }
 
-    func testALineOfProseHoldsTheReadingMeasure() {
+    func testALineOfProseHoldsTheReadingMeasure() throws {
         let prose = Array(repeating: "The flex container has a gap of twelve but the cards still touch, so something is overriding it.",
                           count: 4).joined(separator: " ")
         for style in [Draft.EditingStyle.standard, .vim] {
@@ -115,10 +116,10 @@ final class DraftCompactTests: XCTestCase {
             shown.style = style
             panel.show(shown)
             XCTAssertEqual(panel.frame.width, DraftPanel.readingWidth(for: shown.role), accuracy: 0.5)
-            let layout = panel.textView.layoutManager!
+            let layout = try XCTUnwrap(panel.textView.layoutManager)
             var range = NSRange()
             layout.lineFragmentRect(forGlyphAt: 0, effectiveRange: &range)
-            XCTAssertTrue((55...75).contains(range.length), "\(style): \(range.length) characters on the first line")
+            XCTAssertTrue((55 ... 75).contains(range.length), "\(style): \(range.length) characters on the first line")
         }
     }
 

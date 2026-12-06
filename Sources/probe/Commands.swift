@@ -18,7 +18,7 @@ func requireTrust() {
 func value(of flag: String, in args: inout [String]) -> String? {
     guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
     let flagValue = args[index + 1]
-    args.removeSubrange(index...(index + 1))
+    args.removeSubrange(index ... (index + 1))
     return flagValue
 }
 
@@ -61,21 +61,25 @@ func findApps(matching query: String) -> [NSRunningApplication] {
 func findWindow(id: CGWindowID) -> (AXApplication, AXWindow)? {
     for app in AXApplication.visibleApps() {
         guard let windows = app.windows() else { continue }
-        if let window = windows.first(where: { $0.id == id }) { return (app, window) }
+        if let window = windows.first(where: { $0.id == id }) {
+            return (app, window)
+        }
     }
     return nil
 }
 
-// Some apps apply AX position changes asynchronously.
+/// Some apps apply AX position changes asynchronously.
 func settlePosition(_ window: AXWindow, expecting point: CGPoint, timeout: TimeInterval = 1.5) -> CGPoint? {
     let deadline = ContinuousClock.now + .seconds(timeout)
     var last: CGPoint?
     while ContinuousClock.now < deadline {
         if let position = window.position {
             last = position
-            if near(position, point) { return position }
+            if near(position, point) {
+                return position
+            }
         }
-        usleep(50_000)
+        usleep(50000)
     }
     return last
 }
@@ -97,7 +101,7 @@ func runCheck(_ args: inout [String]) {
     }
 }
 
-func runDisplays(_ args: inout [String]) {
+func runDisplays(_: inout [String]) {
     let bounds = Displays.allBounds()
     guard !bounds.isEmpty else { fail("no active displays reported") }
     for (index, rect) in bounds.enumerated() {
@@ -119,7 +123,7 @@ func runCG(_ args: inout [String]) {
     print("\(rows.count) windows from the window server (no Accessibility needed for this view)")
 }
 
-func runList(_ args: inout [String]) {
+func runList(_: inout [String]) {
     requireTrust()
     let cgRecords = CGWindows.list(onScreenOnly: false)
     let cgIDs = Set(cgRecords.map(\.id))
@@ -137,14 +141,22 @@ func runList(_ args: inout [String]) {
             continue
         }
         let unbridgedCount = app.unbridgedWindowCount()
-        if unbridgedCount > 0 { unbridgedByApp[app.name] = unbridgedCount }
+        if unbridgedCount > 0 {
+            unbridgedByApp[app.name] = unbridgedCount
+        }
         totalWindows += unbridgedCount
         for window in windows {
             totalWindows += 1
             bridged += 1
             var flags: [String] = []
-            if cgIDs.contains(window.id) { crossChecked += 1 } else { flags.append("not-in-cg-list") }
-            if window.isMinimized { flags.append("minimized") }
+            if cgIDs.contains(window.id) {
+                crossChecked += 1
+            } else {
+                flags.append("not-in-cg-list")
+            }
+            if window.isMinimized {
+                flags.append("minimized")
+            }
             let frame = window.frame.map(fmt) ?? "?"
             print(pad(String(window.id), 8) + pad(clip(app.name, 20), 22)
                 + pad(clip(window.title ?? "", 40), 42) + pad(frame, 26)
@@ -234,7 +246,8 @@ func runPark(_ args: inout [String]) {
 func runMove(_ args: inout [String]) {
     requireTrust()
     guard args.count >= 3, let wid = CGWindowID(args[0]),
-          let x = Double(args[1]), let y = Double(args[2]) else {
+          let x = Double(args[1]), let y = Double(args[2])
+    else {
         fail("usage: probe move <windowID> <x> <y> [<w> <h>]")
     }
     guard let (_, window) = findWindow(id: wid) else { fail("no window with id \(wid)") }
@@ -265,7 +278,9 @@ func runWatch(_ args: inout [String]) {
     }
 
     let start = ContinuousClock.now
-    func stamp() -> String { String(format: "[%6.1fs]", start.secondsElapsed) }
+    func stamp() -> String {
+        String(format: "[%6.1fs]", start.secondsElapsed)
+    }
 
     var present = snapshot()
     if findApps(matching: query).isEmpty {
@@ -318,7 +333,7 @@ func runWatch(_ args: inout [String]) {
         print("invisible to AX enumeration, so only a cached element can address them: the resolver")
         print("must be a cached model, not a re-enumerator.")
     }
-    if churnedWindows == 0 && departed.isEmpty && revealed == 0 {
+    if churnedWindows == 0, departed.isEmpty, revealed == 0 {
         print("VERDICT: no churn observed — close and reopen a window during the watch to get a signal.")
     }
 }
@@ -326,8 +341,8 @@ func runWatch(_ args: inout [String]) {
 func runSelection(_ args: inout [String]) {
     requireTrust()
     let write = args.contains("--write")
-    let textRoles: Set<String> = ["AXTextArea", "AXTextField", "AXStaticText",
-                                  "AXWebArea", "AXComboBox", "AXSearchField"]
+    let textRoles: Set = ["AXTextArea", "AXTextField", "AXStaticText",
+                          "AXWebArea", "AXComboBox", "AXSearchField"]
 
     func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
         var flag: DarwinBoolean = false
@@ -341,7 +356,7 @@ func runSelection(_ args: inout [String]) {
         guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
         var out: CFTypeRef?
         guard AXUIElementCopyParameterizedAttributeValue(
-            element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out
+            element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out,
         ) == .success, let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
         guard AXValueGetValue(raw as! AXValue, .cgRect, &rect) else { return nil }
@@ -367,7 +382,7 @@ func runSelection(_ args: inout [String]) {
                 print(String(format: "%-20@ %-13@ %6d %9@ %7@ %7d",
                              app as NSString, role as NSString, chars,
                              (settable(element, kAXSelectedTextRangeAttribute as String)
-                                ? "YES" : "no") as NSString,
+                                 ? "YES" : "no") as NSString,
                              ((box?.width ?? 0) > 0 ? "YES" : "no") as NSString,
                              ((names as? [String])?.count ?? 0)))
             }
@@ -379,7 +394,8 @@ func runSelection(_ args: inout [String]) {
     }
 
     for running in NSWorkspace.shared.runningApplications
-    where running.activationPolicy == .regular {
+        where running.activationPolicy == .regular
+    {
         let app = AXUIElementCreateApplication(running.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
         // Chromium and Electron build no AX tree until AXManualAccessibility is set, and need a moment after.
@@ -406,18 +422,21 @@ func runSelection(_ args: inout [String]) {
     var range = CFRange(location: 0, length: 5)
     guard let parameter = AXValueCreate(.cfRange, &range) else { return }
     let error = AXUIElementSetAttributeValue(
-        focused, kAXSelectedTextRangeAttribute as CFString, parameter)
+        focused, kAXSelectedTextRangeAttribute as CFString, parameter,
+    )
     let selected = AX.string(focused, kAXSelectedTextAttribute as String)
     print("\(front.localizedName ?? "?") \(role): set 0..<5 -> AXError \(error.rawValue), "
-          + "selection now \(selected.map { "\"\($0)\"" } ?? "nil")")
-    if let box = bounds(focused, 0, 5) { print("bounds of 0..<5: \(box)") }
+        + "selection now \(selected.map { "\"\($0)\"" } ?? "nil")")
+    if let box = bounds(focused, 0, 5) {
+        print("bounds of 0..<5: \(box)")
+    }
 }
 
 func runHarvest(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Brave Browser"
-    let textRoles: Set<String> = ["AXTextArea", "AXTextField", "AXStaticText",
-                                  "AXWebArea", "AXComboBox", "AXSearchField"]
+    let textRoles: Set = ["AXTextArea", "AXTextField", "AXStaticText",
+                          "AXWebArea", "AXComboBox", "AXSearchField"]
 
     guard let running = NSWorkspace.shared.runningApplications.first(where: {
         ($0.localizedName ?? "").localizedCaseInsensitiveContains(appName)
@@ -437,14 +456,18 @@ func runHarvest(_ args: inout [String]) {
     usleep(UInt32(settle * 1_000_000))
     let windowIndex = value(of: "--window", in: &args).flatMap(Int.init) ?? 0
     guard let windows = AX.elements(app, kAXWindowsAttribute as String),
-          windows.indices.contains(windowIndex) else {
+          windows.indices.contains(windowIndex)
+    else {
         print("no window at index \(windowIndex)")
         return
     }
     let window = windows[windowIndex]
-    if let title = AX.string(window, kAXTitleAttribute as String) { print("window: \(title.prefix(60))") }
+    if let title = AX.string(window, kAXTitleAttribute as String) {
+        print("window: \(title.prefix(60))")
+    }
     guard let position = AX.point(window, kAXPositionAttribute as String),
-          let size = AX.size(window, kAXSizeAttribute as String) else {
+          let size = AX.size(window, kAXSizeAttribute as String)
+    else {
         print("window has no frame")
         return
     }
@@ -453,14 +476,19 @@ func runHarvest(_ args: inout [String]) {
 
     var probeElement = window
     if let children = AX.elements(window, kAXChildrenAttribute as String),
-       let first = children.first { probeElement = first }
+       let first = children.first
+    {
+        probeElement = first
+    }
     var t0 = ContinuousClock.now
-    for _ in 0..<200 { _ = AX.string(probeElement, kAXRoleAttribute as String) }
+    for _ in 0 ..< 200 {
+        _ = AX.string(probeElement, kAXRoleAttribute as String)
+    }
     let singleMs = t0.secondsElapsed * 1000 / 200
     let batchAttributes = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute,
                            kAXChildrenAttribute] as CFArray
     t0 = ContinuousClock.now
-    for _ in 0..<200 {
+    for _ in 0 ..< 200 {
         var values: CFArray?
         _ = AXUIElementCopyMultipleAttributeValues(probeElement, batchAttributes,
                                                    AXCopyMultipleAttributeOptions(rawValue: 0),
@@ -482,30 +510,38 @@ func runHarvest(_ args: inout [String]) {
     let began = ContinuousClock.now
 
     func walk(_ element: AXUIElement, depth: Int) {
-        if ContinuousClock.now >= deadline { deadlineHit = true; return }
-        if visited >= 60_000 { budgetHit = true; return }
+        if ContinuousClock.now >= deadline {
+            deadlineHit = true; return
+        }
+        if visited >= 60000 {
+            budgetHit = true; return
+        }
         visited += 1
         maxDepthSeen = max(maxDepthSeen, depth)
 
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(
             element, batchAttributes, AXCopyMultipleAttributeOptions(rawValue: 0),
-            &values) == .success, let array = values as? [CFTypeRef], array.count == 4
+            &values,
+        ) == .success, let array = values as? [CFTypeRef], array.count == 4
         else { return }
 
         let role = array[0] as? String
         var frame: CGRect?
         if CFGetTypeID(array[1]) == AXValueGetTypeID(),
-           CFGetTypeID(array[2]) == AXValueGetTypeID() {
+           CFGetTypeID(array[2]) == AXValueGetTypeID()
+        {
             var point = CGPoint.zero
             var sz = CGSize.zero
             if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz) {
+               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz)
+            {
                 frame = CGRect(origin: point, size: sz)
             }
         }
         if let frame, frame.width > 1, frame.height > 1,
-           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8)) {
+           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8))
+        {
             pruned += 1
             return
         }
@@ -517,22 +553,27 @@ func runHarvest(_ args: inout [String]) {
            let frame, frame.width >= 4, frame.height >= 4,
            frame.intersects(windowFrame),
            let text = AX.string(element, kAXValueAttribute as String),
-           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
             leaves += 1
             leafChars += (text as NSString).length
             byDepth[depth, default: 0] += 1
-            if dump && leaves <= 25 {
+            if dump, leaves <= 25 {
                 var range = CFRange(location: 0, length: min(2, (text as NSString).length))
                 var boundsOK = false
                 var rect = CGRect.zero
                 if let parameter = AXValueCreate(.cfRange, &range) {
                     var out: CFTypeRef?
                     if AXUIElementCopyParameterizedAttributeValue(
-                        element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                        parameter, &out) == .success,
-                        let raw = out, CFGetTypeID(raw) == AXValueGetTypeID(),
-                        AXValueGetValue(raw as! AXValue, .cgRect, &rect),
-                        rect.width > 0 { boundsOK = true }
+                           element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                           parameter, &out,
+                       ) == .success,
+                       let raw = out, CFGetTypeID(raw) == AXValueGetTypeID(),
+                       AXValueGetValue(raw as! AXValue, .cgRect, &rect),
+                       rect.width > 0
+                    {
+                        boundsOK = true
+                    }
                 }
                 if leaves == 1 {
                     var names: CFArray?
@@ -554,7 +595,7 @@ func runHarvest(_ args: inout [String]) {
     print(String(format: "visited %d nodes in %.2fs (%.0f nodes/s) · pruned %d subtrees",
                  visited, elapsed, Double(visited) / max(elapsed, 0.001), pruned))
     print("text leaves \(leaves) · \(leafChars) chars · max depth \(maxDepthSeen)"
-          + (deadlineHit ? " · DEADLINE HIT" : "") + (budgetHit ? " · BUDGET HIT" : ""))
+        + (deadlineHit ? " · DEADLINE HIT" : "") + (budgetHit ? " · BUDGET HIT" : ""))
     if !byDepth.isEmpty {
         let spread = byDepth.sorted { $0.key < $1.key }
             .map { "d\($0.key):\($0.value)" }.joined(separator: " ")
@@ -614,8 +655,8 @@ func runSelectPipe(_ args: inout [String]) {
     requireTrust()
     let appName = args.first ?? "Slack"
     let windowIndex = value(of: "--window", in: &args).flatMap(Int.init) ?? 0
-    let textRoles: Set<String> = ["AXTextArea", "AXTextField", "AXStaticText",
-                                  "AXComboBox", "AXSearchField"]
+    let textRoles: Set = ["AXTextArea", "AXTextField", "AXStaticText",
+                          "AXComboBox", "AXSearchField"]
     guard let running = NSWorkspace.shared.runningApplications.first(where: {
         ($0.localizedName ?? "").localizedCaseInsensitiveContains(appName)
     }) else { print("\(appName): app not running"); return }
@@ -624,13 +665,15 @@ func runSelectPipe(_ args: inout [String]) {
     AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     usleep(300_000)
     guard let windows = AX.elements(app, kAXWindowsAttribute as String),
-          windows.indices.contains(windowIndex) else {
+          windows.indices.contains(windowIndex)
+    else {
         print("\(appName): no window \(windowIndex)")
         return
     }
     let window = windows[windowIndex]
     guard let position = AX.point(window, kAXPositionAttribute as String),
-          let size = AX.size(window, kAXSizeAttribute as String) else {
+          let size = AX.size(window, kAXSizeAttribute as String)
+    else {
         print("\(appName): no frame")
         return
     }
@@ -644,42 +687,52 @@ func runSelectPipe(_ args: inout [String]) {
                  kAXChildrenAttribute] as CFArray
 
     func walk(_ element: AXUIElement, depth: Int) {
-        guard depth < 50, visited < 40_000, ContinuousClock.now < deadline else { return }
+        guard depth < 50, visited < 40000, ContinuousClock.now < deadline else { return }
         visited += 1
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(
             element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
-            &values) == .success, let array = values as? [CFTypeRef], array.count == 4
+            &values,
+        ) == .success, let array = values as? [CFTypeRef], array.count == 4
         else { return }
         let role = array[0] as? String
         var frame: CGRect?
         if CFGetTypeID(array[1]) == AXValueGetTypeID(), CFGetTypeID(array[2]) == AXValueGetTypeID() {
             var point = CGPoint.zero; var sz = CGSize.zero
             if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz) {
+               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz)
+            {
                 frame = CGRect(origin: point, size: sz)
             }
         }
         if let frame, frame.width > 1, frame.height > 1,
-           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8)) { return }
+           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8))
+        {
+            return
+        }
         if let role, textRoles.contains(role), let frame,
            frame.width >= 4, frame.height >= 4, frame.intersects(windowFrame),
            let text = AX.string(element, kAXValueAttribute as String),
-           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
             var flag: DarwinBoolean = false
             _ = AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &flag)
             found.append(Leaf(element: element, frame: frame, text: text, settable: flag.boolValue))
         }
         guard CFGetTypeID(array[3]) == CFArrayGetTypeID(),
               let children = array[3] as? [AXUIElement] else { return }
-        for child in children { walk(child, depth: depth + 1) }
+        for child in children {
+            walk(child, depth: depth + 1)
+        }
     }
     let began = ContinuousClock.now
     walk(window, depth: 0)
     var leaves = found
     leaves.sort { a, b in
         let dy = a.frame.minY - b.frame.minY
-        if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+        if abs(dy) > SelectRuns.lineTolerance {
+            return dy < 0
+        }
         return a.frame.minX < b.frame.minX
     }
     let readOnly = leaves.enumerated().filter { !$0.element.settable }
@@ -689,7 +742,7 @@ func runSelectPipe(_ args: inout [String]) {
     let handles = Dictionary(uniqueKeysWithValues: readOnly.map { ($0.offset, $0.element.element) })
     let harvestMs = Int(began.secondsElapsed * 1000)
     print("\(running.localizedName ?? appName): \(leaves.count) leaves → \(runs.count) runs"
-          + " + \(leaves.count - readOnly.count) editable · \(visited) nodes · \(harvestMs)ms")
+        + " + \(leaves.count - readOnly.count) editable · \(visited) nodes · \(harvestMs)ms")
 
     var elements = runs.enumerated().map { SelectCore.Element(id: $0.offset, text: $0.element.text) }
     for (extra, leaf) in leaves.enumerated() where leaf.settable {
@@ -705,7 +758,9 @@ func runSelectPipe(_ args: inout [String]) {
         var core = SelectCore(elements: elements, alphabet: "asdfghjkl")
         core.seed(query: String(word.prefix(4)).lowercased())
         let hits = core.matches.filter { $0.element == runIndex }
-        if hits.isEmpty { continue }
+        if hits.isEmpty {
+            continue
+        }
         matched += 1
         var anyGeometry = false
         for hit in hits.prefix(2) {
@@ -717,9 +772,11 @@ func runSelectPipe(_ args: inout [String]) {
                 guard let parameter = AXValueCreate(.cfRange, &cfRange) else { continue }
                 var out: CFTypeRef?
                 if AXUIElementCopyParameterizedAttributeValue(
-                    element, kAXBoundsForRangeParameterizedAttribute as CFString,
-                    parameter, &out) == .success,
-                   let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() {
+                       element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                       parameter, &out,
+                   ) == .success,
+                   let raw = out, CFGetTypeID(raw) == AXValueGetTypeID()
+                {
                     var rect = CGRect.zero
                     if AXValueGetValue(raw as! AXValue, .cgRect, &rect), rect.width > 0 {
                         boundsOK += 1
@@ -728,12 +785,14 @@ func runSelectPipe(_ args: inout [String]) {
                 }
             }
         }
-        if anyGeometry { withGeometry += 1 } else {
+        if anyGeometry {
+            withGeometry += 1
+        } else {
             geometryMisses.append(String(word.prefix(18)))
         }
     }
     print("  queries: \(sampled) sampled · \(matched) matched · \(withGeometry) with geometry"
-          + " · bounds \(boundsOK)/\(boundsCalls)")
+        + " · bounds \(boundsOK)/\(boundsCalls)")
     if !geometryMisses.isEmpty {
         print("  geometry misses: \(geometryMisses.prefix(6).joined(separator: " · "))")
     }
@@ -753,7 +812,8 @@ func runOCRLive(_ args: inout [String]) {
     guard let cg else { print("no on-screen window"); return }
     let began = ContinuousClock.now
     guard let image = WindowCapture.image(.null, .optionIncludingWindow, cg.id,
-                                              [.boundsIgnoreFraming, .bestResolution]) else {
+                                          [.boundsIgnoreFraming, .bestResolution])
+    else {
         print("capture failed")
         return
     }
@@ -782,7 +842,8 @@ func runSelectSense(_ args: inout [String]) {
         $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height
     }) else { print("\(appName): no on-screen window"); return }
     guard let image = WindowCapture.image(.null, .optionIncludingWindow, cg.id,
-                                              [.boundsIgnoreFraming, .bestResolution]) else {
+                                          [.boundsIgnoreFraming, .bestResolution])
+    else {
         print("capture failed")
         return
     }
@@ -798,6 +859,7 @@ func runSelectSense(_ args: inout [String]) {
                 SelectCore.Element(id: $0.offset, text: $0.element.run.text, frame: $0.element.frame)
             }
         }
+
         func rects(_ match: SelectCore.Match) -> [CGRect] {
             let unit = units[match.element]
             return unit.run.slices(of: match.range).flatMap {
@@ -811,7 +873,9 @@ func runSelectSense(_ args: inout [String]) {
         }
         func reading(_ a: CGRect, _ b: CGRect) -> Bool {
             let dy = a.minY - b.minY
-            if abs(dy) > SelectRuns.lineTolerance { return dy < 0 }
+            if abs(dy) > SelectRuns.lineTolerance {
+                return dy < 0
+            }
             return a.minX < b.minX
         }
         leaves.sort { reading($0.frame, $1.frame) }
@@ -839,7 +903,7 @@ func runSelectSense(_ args: inout [String]) {
     if listUnits {
         for (index, unit) in accurate.units.enumerated() {
             print("  \(pad(String(index), 3)) \(fmt(unit.frame)) lines=\(unit.lines.count)"
-                  + " '\(clip(unit.run.text.replacingOccurrences(of: "\n", with: "⏎"), 70))'")
+                + " '\(clip(unit.run.text.replacingOccurrences(of: "\n", with: "⏎"), 70))'")
         }
     }
 
@@ -884,11 +948,15 @@ func runSelectSense(_ args: inout [String]) {
                 case .selected:
                     verdict = .span
                 case .updated:
-                    if verdict == .right, !core.query.isEmpty { verdict = .leak }
+                    if verdict == .right, !core.query.isEmpty {
+                        verdict = .leak
+                    }
                 case .none:
                     break
                 }
-                if verdict == .span { break }
+                if verdict == .span {
+                    break
+                }
             }
             tally[verdict, default: 0] += 1
             if verdict == .wrong || verdict == .span, samples[verdict, default: []].count < 6 {
@@ -900,12 +968,16 @@ func runSelectSense(_ args: inout [String]) {
             let count = tally[verdict] ?? 0
             let share = words.isEmpty ? 0 : 100 * count / words.count
             var line = "    \(pad("\(count) (\(share)%)", 11)) \(verdict.rawValue)"
-            if let sample = samples[verdict], !sample.isEmpty { line += "  e.g. \(sample.joined(separator: ", "))" }
+            if let sample = samples[verdict], !sample.isEmpty {
+                line += "  e.g. \(sample.joined(separator: ", "))"
+            }
             print(line)
         }
         let histogram = firedAfter.sorted { $0.key < $1.key }
             .map { "\($0.key)\($0.key == 6 ? "+" : ""):\($0.value)" }.joined(separator: " ")
-        if !histogram.isEmpty { print("    fired after N characters — \(histogram)") }
+        if !histogram.isEmpty {
+            print("    fired after N characters — \(histogram)")
+        }
         var singles: [String: Int] = [:]
         for unit in world.units {
             for token in unit.run.text.split(whereSeparator: { $0.isWhitespace }) where token.count == 1 {
@@ -930,7 +1002,8 @@ func runPressables(_ args: inout [String]) {
     var focused: AXUIElement?
     var value: CFTypeRef?
     if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
-       let candidate = value, CFGetTypeID(candidate) == AXUIElementGetTypeID() {
+       let candidate = value, CFGetTypeID(candidate) == AXUIElementGetTypeID()
+    {
         focused = (candidate as! AXUIElement)
     }
     var named: AXUIElement?
@@ -939,25 +1012,29 @@ func runPressables(_ args: inout [String]) {
         named = AX.elements(app, kAXWindowsAttribute as String)?.first {
             (AX.string($0, kAXTitleAttribute as String) ?? "").lowercased().contains(wanted)
         }
-        if named == nil { print("no window matching '\(wanted)'"); return }
+        if named == nil {
+            print("no window matching '\(wanted)'"); return
+        }
     }
     guard let window = named ?? focused ?? AX.elements(app, kAXWindowsAttribute as String)?.first,
           let position = AX.point(window, kAXPositionAttribute as String),
-          let size = AX.size(window, kAXSizeAttribute as String) else {
+          let size = AX.size(window, kAXSizeAttribute as String)
+    else {
         print("\(appName): no window frame")
         return
     }
     let windowFrame = CGRect(origin: position, size: size)
     let windowArea = max(windowFrame.width * windowFrame.height, 1)
-    let pressableRoles: Set<String> = [
+    let pressableRoles: Set = [
         "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
         "AXMenuButton", "AXComboBox", "AXDisclosureTriangle", "AXMenuItem",
         "AXSegment", "AXSwitch", "AXToggle",
     ]
-    let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField"]
+    let textRoles: Set = ["AXTextField", "AXTextArea", "AXSearchField"]
     var actionShareCap = 0.05
     if let index = args.firstIndex(of: "--cap"), index + 1 < args.count,
-       let percent = Double(args[index + 1]) {
+       let percent = Double(args[index + 1])
+    {
         actionShareCap = percent / 100
     }
 
@@ -989,22 +1066,28 @@ func runPressables(_ args: inout [String]) {
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(
             element, batch, AXCopyMultipleAttributeOptions(rawValue: 0),
-            &values) == .success, let array = values as? [CFTypeRef], array.count == 4
+            &values,
+        ) == .success, let array = values as? [CFTypeRef], array.count == 4
         else { return false }
         var frame: CGRect?
         if CFGetTypeID(array[1]) == AXValueGetTypeID(), CFGetTypeID(array[2]) == AXValueGetTypeID() {
             var point = CGPoint.zero, sz = CGSize.zero
             if AXValueGetValue(array[1] as! AXValue, .cgPoint, &point),
-               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz) {
+               AXValueGetValue(array[2] as! AXValue, .cgSize, &sz)
+            {
                 frame = CGRect(origin: point, size: sz)
             }
         }
         if let frame, frame.width > 1, frame.height > 1,
-           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8)) { pruned += 1; return false }
+           !frame.intersects(windowFrame.insetBy(dx: -8, dy: -8))
+        {
+            pruned += 1; return false
+        }
         var yielded = false
         var pending: (role: String, frame: CGRect)?
         if let role = array[0] as? String, let frame,
-           frame.width >= 5, frame.height >= 5, frame.intersects(windowFrame) {
+           frame.width >= 5, frame.height >= 5, frame.intersects(windowFrame)
+        {
             var tally = byRole[role] ?? Tally()
             tally.total += 1
             byRole[role] = tally
@@ -1021,7 +1104,9 @@ func runPressables(_ args: inout [String]) {
         }
         let mark = found.count
         if CFGetTypeID(array[3]) == CFArrayGetTypeID(), let children = array[3] as? [AXUIElement] {
-            for child in children { walk(child, depth: depth + 1) }
+            for child in children {
+                walk(child, depth: depth + 1)
+            }
         }
         if let pending {
             if found.count == mark {
@@ -1043,27 +1128,32 @@ func runPressables(_ args: inout [String]) {
     let alphabet = "asdfghjklqwertyuiopzxcvbnm"
     let chips = HintLabels.chipped(
         unreachable: found.map { $0.viaAction || textRoles.contains($0.role) },
-        alphabet: alphabet)
+        alphabet: alphabet,
+    )
     let labels = HintLabels.labels(count: chips.count, alphabet: alphabet)
     print("\(running.localizedName ?? appName): \(visited) nodes · \(pruned) subtrees pruned"
-          + " off-window · \(actionAsks) asked for actions · \(ms)ms")
+        + " off-window · \(actionAsks) asked for actions · \(ms)ms")
     print("  \(pad("role", 22)) \(pad("seen", 6)) \(pad("kept", 6))")
     var keptByRole: [String: Int] = [:]
-    for target in found { keptByRole[target.role, default: 0] += 1 }
+    for target in found {
+        keptByRole[target.role, default: 0] += 1
+    }
     for (role, tally) in byRole.sorted(by: { ($0.value.press, $0.value.total) > ($1.value.press, $1.value.total) })
-    where keptByRole[role] != nil {
+        where keptByRole[role] != nil
+    {
         print("  \(pad(role, 22)) \(pad(String(tally.total), 6)) \(pad(String(keptByRole[role] ?? 0), 6))"
-              + " \(pressableRoles.contains(role) || textRoles.contains(role) ? "by role" : "by action")")
+            + " \(pressableRoles.contains(role) || textRoles.contains(role) ? "by role" : "by action")")
     }
     print("  harvest: \(found.count) targets · \(found.count - byAction) by role · \(byAction)"
-          + " by action (\(suppressed) suppressed as wrappers)")
+        + " by action (\(suppressed) suppressed as wrappers)")
     print("  chips drawn: \(chips.count)"
-          + " · labels \(labels.first.map { "\($0)…" } ?? "none")"
-          + " \(labels.allSatisfy { $0.count == 1 } ? "single letters" : "pairs")")
+        + " · labels \(labels.first.map { "\($0)…" } ?? "none")"
+        + " \(labels.allSatisfy { $0.count == 1 } ? "single letters" : "pairs")")
     if args.contains("--words") {
         let display = Displays.display(containing: windowFrame)?.bounds ?? windowFrame
         if let image = WindowCapture.image(display, .optionOnScreenOnly,
-                                               kCGNullWindowID, [.bestResolution]) {
+                                           kCGNullWindowID, [.bestResolution])
+        {
             let began = ContinuousClock.now
             let lines = OCRSense.recognize(image: image, windowFrame: display)
             let words = lines.map(\.frame)
@@ -1077,20 +1167,23 @@ func runPressables(_ args: inout [String]) {
                     $0.viaAction || textRoles.contains($0.role)
                         || !HintLabels.paintsWord(target: $0.frame, words: words)
                 },
-                alphabet: alphabet).count
+                alphabet: alphabet,
+            ).count
             print("  words: \(lines.count) read in \(ocrMs)ms · \(wordless.count) of"
-                  + " \(found.count) targets paint none")
+                + " \(found.count) targets paint none")
             print("  chips: \(chips.count) by the found-how rule · \(chipsThen) by the painted-word rule")
             var wordlessByRole: [String: Int] = [:]
-            for target in wordless { wordlessByRole[target.role, default: 0] += 1 }
+            for target in wordless {
+                wordlessByRole[target.role, default: 0] += 1
+            }
             for (role, count) in wordlessByRole.sorted(by: { $0.value > $1.value }) {
                 print("    \(pad(role, 20)) \(count) wordless")
             }
             if args.contains("--dump") {
                 for target in wordless {
                     print("  wordless \(target.role) \(Int(target.frame.minX))"
-                          + " \(Int(target.frame.minY)) \(Int(target.frame.width))"
-                          + " \(Int(target.frame.height))")
+                        + " \(Int(target.frame.minY)) \(Int(target.frame.width))"
+                        + " \(Int(target.frame.height))")
                 }
             }
         } else {
@@ -1099,12 +1192,12 @@ func runPressables(_ args: inout [String]) {
     }
     if args.contains("--dump") {
         print("  window \"\(AX.string(window, kAXTitleAttribute as String) ?? "?")\""
-              + " \(Int(windowFrame.minX)) \(Int(windowFrame.minY))"
-              + " \(Int(windowFrame.width)) \(Int(windowFrame.height))")
+            + " \(Int(windowFrame.minX)) \(Int(windowFrame.minY))"
+            + " \(Int(windowFrame.width)) \(Int(windowFrame.height))")
         for target in found {
             print("  target \(target.role) \(target.viaAction ? "action" : "role")"
-                  + " \(Int(target.frame.minX)) \(Int(target.frame.minY))"
-                  + " \(Int(target.frame.width)) \(Int(target.frame.height))")
+                + " \(Int(target.frame.minX)) \(Int(target.frame.minY))"
+                + " \(Int(target.frame.width)) \(Int(target.frame.height))")
         }
     }
 }
@@ -1141,7 +1234,9 @@ func runTabs(_ args: inout [String]) {
             print(String(repeating: "  ", count: depth) + "\(role)\(subrole.isEmpty ? "" : "/" + subrole) '\(described)' \(isTab ? "value=\(value.map(String.init) ?? "?")" : "") @\(frame)  \(title.prefix(50))")
         }
         guard let children = AX.elements(element, kAXChildrenAttribute as String) else { return }
-        for child in children { walk(child, depth: depth + 1, inGroup: inGroup || isGroup) }
+        for child in children {
+            walk(child, depth: depth + 1, inGroup: inGroup || isGroup)
+        }
     }
     for (i, window) in windows.prefix(2).enumerated() {
         print("== \(app.name) window \(i): \((AX.string(window, kAXTitleAttribute as String) ?? "").prefix(60))")
@@ -1150,7 +1245,7 @@ func runTabs(_ args: inout [String]) {
     print("\(found) tab-like elements, \(visited) nodes visited")
 }
 
-func runBadges(_ args: inout [String]) {
+func runBadges(_: inout [String]) {
     requireTrust()
     guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
         print("no Dock"); return
@@ -1163,7 +1258,9 @@ func runBadges(_ args: inout [String]) {
             badged += 1
             print("\(AX.string(element, kAXTitleAttribute as String) ?? "?"): \(label)")
         }
-        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] { walk(child, depth: depth + 1) }
+        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
+            walk(child, depth: depth + 1)
+        }
     }
     walk(root, depth: 0)
     print("\(badged) badged tiles")
@@ -1183,7 +1280,9 @@ func runFind(_ args: inout [String]) {
         print("\(app.name): no AX windows"); return
     }
     var visited = 0, hits = 0
-    func text(_ e: AXUIElement, _ attr: String) -> String { AX.string(e, attr) ?? "" }
+    func text(_ e: AXUIElement, _ attr: String) -> String {
+        AX.string(e, attr) ?? ""
+    }
     func walk(_ element: AXUIElement, depth: Int, path: [String]) {
         visited += 1
         guard depth < 40, visited < 20000 else { return }
@@ -1208,7 +1307,9 @@ func runFind(_ args: inout [String]) {
             walk(child, depth: depth + 1, path: path + [role])
         }
     }
-    for window in windows.prefix(2) { walk(window, depth: 0, path: []) }
+    for window in windows.prefix(2) {
+        walk(window, depth: 0, path: [])
+    }
     print("\(hits) hits, \(visited) nodes")
 }
 
@@ -1224,26 +1325,39 @@ func runPress(_ args: inout [String]) {
     AXUIElementSetAttributeValue(app.element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     usleep(300_000)
     guard let windows = AX.elements(app.element, kAXWindowsAttribute as String), !windows.isEmpty else { return }
-    func text(_ e: AXUIElement, _ attr: String) -> String { AX.string(e, attr) ?? "" }
+    func text(_ e: AXUIElement, _ attr: String) -> String {
+        AX.string(e, attr) ?? ""
+    }
     var candidates: [AXUIElement] = []
     var popups = 0
     func walk(_ element: AXUIElement, depth: Int, counting: Bool) {
         guard depth < 40 else { return }
         let role = text(element, kAXRoleAttribute as String)
         let sub = text(element, kAXSubroleAttribute as String)
-        if counting, ["AXSheet", "AXPopover", "AXMenu"].contains(role) || sub == "AXApplicationDialog" || sub == "AXDialog" { popups += 1 }
+        if counting, ["AXSheet", "AXPopover", "AXMenu"].contains(role) || sub == "AXApplicationDialog" || sub == "AXDialog" {
+            popups += 1
+        }
         if !counting, text(element, kAXTitleAttribute as String).lowercased() == wanted,
-           AX.bool(element, kAXEnabledAttribute as String) ?? true { candidates.append(element) }
-        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] { walk(child, depth: depth + 1, counting: counting) }
+           AX.bool(element, kAXEnabledAttribute as String) ?? true
+        {
+            candidates.append(element)
+        }
+        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
+            walk(child, depth: depth + 1, counting: counting)
+        }
     }
     func census() -> (popups: Int, windows: Int, focused: String) {
         popups = 0
         let ws = AX.elements(app.element, kAXWindowsAttribute as String) ?? []
-        for w in ws { walk(w, depth: 0, counting: true) }
+        for w in ws {
+            walk(w, depth: 0, counting: true)
+        }
         let f = AX.element(app.element, kAXFocusedUIElementAttribute as String)
         return (popups, ws.count, f.map { text($0, kAXRoleAttribute as String) + " '" + text($0, kAXTitleAttribute as String).prefix(30) + "'" } ?? "none")
     }
-    for w in windows.prefix(2) { walk(w, depth: 0, counting: false) }
+    for w in windows.prefix(2) {
+        walk(w, depth: 0, counting: false)
+    }
     print("candidates titled '\(wanted)': \(candidates.count)")
     guard candidates.indices.contains(nth) else { print("no candidate \(nth)"); return }
     let target = candidates[nth]
@@ -1255,7 +1369,7 @@ func runPress(_ args: inout [String]) {
         let origin = AX.point(target, kAXPositionAttribute as String) ?? .zero
         let size = AX.size(target, kAXSizeAttribute as String) ?? .zero
         let point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
-        for (type, pause) in [(CGEventType.mouseMoved, 60_000), (.leftMouseDown, 40_000), (.leftMouseUp, 0)] as [(CGEventType, UInt32)] {
+        for (type, pause) in [(CGEventType.mouseMoved, 60000), (.leftMouseDown, 40000), (.leftMouseUp, 0)] as [(CGEventType, UInt32)] {
             CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
             usleep(pause)
         }
@@ -1280,7 +1394,7 @@ func runKey(_ args: inout [String]) {
     let pid = app.pid
     for down in [true, false] {
         CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.postToPid(pid)
-        usleep(30_000)
+        usleep(30000)
     }
     print("sent \(args[1]) to \(app.name) (pid \(pid))")
 }
@@ -1306,7 +1420,8 @@ func runOwners(_ args: inout [String]) {
         let acts = names as? [String] ?? []
         if acts.contains(kAXPressAction as String),
            let o = AX.point(element, kAXPositionAttribute as String),
-           let sz = AX.size(element, kAXSizeAttribute as String) {
+           let sz = AX.size(element, kAXSizeAttribute as String)
+        {
             order += 1
             let frame = CGRect(origin: o, size: sz)
             if frame.contains(point) {
@@ -1316,7 +1431,11 @@ func runOwners(_ args: inout [String]) {
                              sz.width * sz.height, o.x, o.y, sz.width, sz.height, String(title.prefix(30)) as NSString))
             }
         }
-        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] { walk(child, depth: depth + 1) }
+        for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
+            walk(child, depth: depth + 1)
+        }
     }
-    for w in windows.prefix(1) { walk(w, depth: 0) }
+    for w in windows.prefix(1) {
+        walk(w, depth: 0)
+    }
 }

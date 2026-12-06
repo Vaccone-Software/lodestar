@@ -18,7 +18,8 @@ public enum Sweep {
     public static func windows(claimed: Set<CGWindowID>, summoned: CGWindowID,
                                members: Set<CGWindowID>, parked: Set<CGWindowID>,
                                display: CGRect,
-                               among candidates: [Candidate]) -> [CGWindowID] {
+                               among candidates: [Candidate]) -> [CGWindowID]
+    {
         candidates.filter { window in
             window.id != summoned
                 && claimed.contains(window.id)

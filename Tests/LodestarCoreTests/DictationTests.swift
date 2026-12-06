@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DictationTests: XCTestCase {
     private static let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -8,6 +8,7 @@ final class DictationTests: XCTestCase {
         let text = (try? String(contentsOf: packaging.appendingPathComponent("cmudict.dict"), encoding: .utf8)) ?? ""
         return Pronouncer(cmu: text)
     }()
+
     private let ordinary: (String) -> Bool = { CommonWords.isCommon($0) }
 
     private func matcher(_ words: [String]) -> NameMatcher {
@@ -56,7 +57,8 @@ final class DictationTests: XCTestCase {
         for (before, incoming) in [("I called her.", "She never picked up."),
                                    ("That is what we are looking at.", "But the logs say otherwise."),
                                    ("Nobody asked what it was about.", "I'm sure of that."),
-                                   ("Tell me who it is for.", "However, I can wait.")] {
+                                   ("Tell me who it is for.", "However, I can wait.")]
+        {
             let joined = join(before, incoming)
             XCTAssertEqual(joined.before, before, before)
             XCTAssertEqual(joined.incoming, incoming, before)
@@ -325,7 +327,8 @@ final class CodeNamesTests: XCTestCase {
         let names = index(["isRunning", "setUp", "WindowModel", "HintLabels", "Draft"])
         let common: (String) -> Bool = { CommonWords.isCommon($0) }
         for text in ["back off when Raycast is running", "set up the board", "the window model is stale",
-                     "the hint labels overlap", "send the draft"] {
+                     "the hint labels overlap", "send the draft"]
+        {
             XCTAssertEqual(names.apply(text, isCommon: common).text, text, text)
         }
     }
@@ -334,7 +337,9 @@ final class CodeNamesTests: XCTestCase {
 final class RestyleKeyTests: XCTestCase {
     private func keys(_ vim: inout Vim, _ buffer: inout Draft.Buffer, _ text: String) -> [Vim.Effect] {
         var effects: [Vim.Effect] = []
-        for c in text { effects += vim.key(.char(c), buffer: &buffer, pasteboard: { nil }) }
+        for c in text {
+            effects += vim.key(.char(c), buffer: &buffer, pasteboard: { nil })
+        }
         return effects
     }
 

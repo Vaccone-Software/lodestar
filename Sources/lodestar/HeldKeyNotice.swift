@@ -25,8 +25,13 @@ final class HeldKeyNotice {
         root.setAccessibilityRole(.button)
     }
 
-    var isUp: Bool { panel.isVisible }
-    var standing: Bool { isUp && onClick != nil }
+    var isUp: Bool {
+        panel.isVisible
+    }
+
+    var standing: Bool {
+        isUp && onClick != nil
+    }
 
     func show(_ holder: SecureInputNotice.Holder, onClick: @escaping () -> Void) {
         cancelLeave()

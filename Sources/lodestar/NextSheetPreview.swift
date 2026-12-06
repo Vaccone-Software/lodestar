@@ -1,126 +1,128 @@
 #if DEBUG
-import AppKit
-import LodestarCore
+    import AppKit
+    import LodestarCore
 
-enum NextSheet {
-    private static var held: [AnyObject] = []
+    enum NextSheet {
+        private static var held: [AnyObject] = []
 
-    private static func env(_ key: String, _ fallback: String) -> String {
-        ProcessInfo.processInfo.environment[key] ?? fallback
-    }
+        private static func env(_ key: String, _ fallback: String) -> String {
+            ProcessInfo.processInfo.environment[key] ?? fallback
+        }
 
-    private static func icon(_ path: String) -> NSImage? {
-        FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
-    }
+        private static func icon(_ path: String) -> NSImage? {
+            FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
+        }
 
-    static func run(_ variant: Int) {
-        switch variant {
-        case 100: openingPill()
-        case 101: meeting()
-        case 102: accessibility()
-        case 103: lesson()
-        case 104: chainGuide()
-        case 105: askBar(sheet: false)
-        case 106: askBar(sheet: true)
-        case 107: pillSheet()
-        default: break
+        static func run(_ variant: Int) {
+            switch variant {
+            case 100: openingPill()
+            case 101: meeting()
+            case 102: accessibility()
+            case 103: lesson()
+            case 104: chainGuide()
+            case 105: askBar(sheet: false)
+            case 106: askBar(sheet: true)
+            case 107: pillSheet()
+            default: break
+            }
+        }
+
+        private static func openingPill() {
+            let pill = ModePill()
+            if env("OPEN", "slack") == "profile" {
+                pill.show(.init(mode: .opening, app: "Brave · Work",
+                                icon: icon("/Applications/Brave Browser.app"), listening: false, text: nil))
+            } else {
+                pill.show(.init(mode: .opening, app: "Slack",
+                                icon: icon("/Applications/Slack.app"), listening: false, text: nil))
+            }
+            held.append(pill)
+        }
+
+        private static func meeting() {
+            let offset: TimeInterval = switch env("MEETING", "minutes") {
+            case "seconds": 45
+            case "now": 0
+            case "ago": -3 * 60
+            default: 4 * 60
+            }
+            held.append(MeetingController.preview(0, startingIn: offset))
+        }
+
+        private static func accessibility() {
+            let hud = HUD()
+            hud.showVoice(sentence: AppDelegate.accessibilityNote, detail: AppDelegate.accessibilityDetail,
+                          rows: [], owner: .flash)
+            held.append(hud)
+        }
+
+        private static func lesson() {
+            let which = env("LESSON", "scroll")
+            let lessons = Curriculum.order.map(\.lesson)
+            let index = which == "done" ? 10 + lessons.count : 10 + (lessons.firstIndex { $0.rawValue == which } ?? 0)
+            held.append(WalkController.preview(index))
+        }
+
+        private static func chainGuide() {
+            let hud = HUD()
+            switch env("CHAIN", "root") {
+            case "deeper":
+                hud.showGuide(keys: ["lode", "D"], rows: [
+                    GuideRow(key: "G", label: "Ghostty", icon: icon("/Applications/Ghostty.app")),
+                    GuideRow(key: "X", label: "Xcode", icon: icon("/Applications/Xcode.app")),
+                    GuideRow(key: "F", label: "Figma", icon: icon("/Applications/Figma.app")),
+                ])
+            case "breath":
+                hud.showGuide(mark: BarTheme.breathGlyph, keys: ["lode", "'"], rows: [
+                    GuideRow(key: "'", label: "Update the latest breath"),
+                    GuideRow(key: "W", label: "Ghostty · Brave"),
+                    GuideRow(key: "R", label: "Xcode · Ghostty · Slack"),
+                ])
+            default:
+                hud.showGuide(keys: ["lode"], rows: [
+                    GuideRow(key: "W", label: "Safari", icon: icon("/Applications/Safari.app")),
+                    GuideRow(key: "E", label: "Mail", icon: icon("/System/Applications/Mail.app")),
+                    GuideRow(key: "N", label: "Notes", icon: icon("/System/Applications/Notes.app")),
+                    GuideRow(key: "D", label: "→ development"),
+                ])
+            }
+            held.append(hud)
+        }
+
+        private static func askBar(sheet: Bool) {
+            let json = """
+            { "web": { "links": { "docs": { "url": "developer.apple.com/documentation" } },
+                       "routes": { "github.com": "brave:Default" }, "default": "brave:Default" } }
+            """
+            var problems: [String] = []
+            let tree = (try? Json.parse(json)) ?? [:]
+            let config = Config.build(from: tree, problems: &problems)
+            let bar = WebBarController.preview(query: env("ASK", "github.com/vaccone-software"), config: config)
+            held.append(bar)
+            guard sheet else { return }
+            let delay: TimeInterval = env("ANIMATE", "") == "1" ? 1.5 : 0
+            onMain(after: .seconds(delay)) {
+                bar.toggleKeys(HotkeyEngine.askSections)
+            }
+        }
+
+        private static func pillSheet() {
+            let pill = ModePill()
+            pill.show(.init(mode: .scroll, app: "Slack", icon: icon("/Applications/Slack.app"),
+                            listening: false, text: nil))
+            held.append(pill)
+            let sections = [CheatSheet.Section(header: "Scroll", rows: [
+                GuideRow(key: "J K", label: "Down · up"),
+                GuideRow(key: "D U", label: "Half a page down · up"),
+                GuideRow(key: "G G", label: "Top"),
+                GuideRow(key: "⇧G", label: "Bottom"),
+                GuideRow(key: "/", label: "Scroll where a word is"),
+                GuideRow(key: "esc", label: "Leave"),
+            ]), HotkeyEngine.everywhereSection]
+            let delay: TimeInterval = env("ANIMATE", "") == "1" ? 1.5 : 0
+            onMain(after: .seconds(delay)) {
+                pill.toggleKeys(sections)
+            }
         }
     }
-
-    private static func openingPill() {
-        let pill = ModePill()
-        if env("OPEN", "slack") == "profile" {
-            pill.show(.init(mode: .opening, app: "Brave · Work",
-                            icon: icon("/Applications/Brave Browser.app"), listening: false, text: nil))
-        } else {
-            pill.show(.init(mode: .opening, app: "Slack",
-                            icon: icon("/Applications/Slack.app"), listening: false, text: nil))
-        }
-        held.append(pill)
-    }
-
-    private static func meeting() {
-        let offset: TimeInterval
-        switch env("MEETING", "minutes") {
-        case "seconds": offset = 45
-        case "now": offset = 0
-        case "ago": offset = -3 * 60
-        default: offset = 4 * 60
-        }
-        held.append(MeetingController.preview(0, startingIn: offset))
-    }
-
-    private static func accessibility() {
-        let hud = HUD()
-        hud.showVoice(sentence: AppDelegate.accessibilityNote, detail: AppDelegate.accessibilityDetail,
-                      rows: [], owner: .flash)
-        held.append(hud)
-    }
-
-    private static func lesson() {
-        let which = env("LESSON", "scroll")
-        let lessons = Curriculum.order.map(\.lesson)
-        let index = which == "done" ? 10 + lessons.count : 10 + (lessons.firstIndex { $0.rawValue == which } ?? 0)
-        held.append(WalkController.preview(index))
-    }
-
-    private static func chainGuide() {
-        let hud = HUD()
-        switch env("CHAIN", "root") {
-        case "deeper":
-            hud.showGuide(keys: ["lode", "D"], rows: [
-                GuideRow(key: "G", label: "Ghostty", icon: icon("/Applications/Ghostty.app")),
-                GuideRow(key: "X", label: "Xcode", icon: icon("/Applications/Xcode.app")),
-                GuideRow(key: "F", label: "Figma", icon: icon("/Applications/Figma.app"))])
-        case "breath":
-            hud.showGuide(mark: BarTheme.breathGlyph, keys: ["lode", "'"], rows: [
-                GuideRow(key: "'", label: "Update the latest breath"),
-                GuideRow(key: "W", label: "Ghostty · Brave"),
-                GuideRow(key: "R", label: "Xcode · Ghostty · Slack")])
-        default:
-            hud.showGuide(keys: ["lode"], rows: [
-                GuideRow(key: "W", label: "Safari", icon: icon("/Applications/Safari.app")),
-                GuideRow(key: "E", label: "Mail", icon: icon("/System/Applications/Mail.app")),
-                GuideRow(key: "N", label: "Notes", icon: icon("/System/Applications/Notes.app")),
-                GuideRow(key: "D", label: "→ development")])
-        }
-        held.append(hud)
-    }
-
-    private static func askBar(sheet: Bool) {
-        let json = """
-        { "web": { "links": { "docs": { "url": "developer.apple.com/documentation" } },
-                   "routes": { "github.com": "brave:Default" }, "default": "brave:Default" } }
-        """
-        var problems: [String] = []
-        let tree = (try? Json.parse(json)) ?? [:]
-        let config = Config.build(from: tree, problems: &problems)
-        let bar = WebBarController.preview(query: env("ASK", "github.com/vaccone-software"), config: config)
-        held.append(bar)
-        guard sheet else { return }
-        let delay: TimeInterval = env("ANIMATE", "") == "1" ? 1.5 : 0
-        onMain(after: .seconds(delay)) {
-            bar.toggleKeys(HotkeyEngine.askSections)
-        }
-    }
-
-    private static func pillSheet() {
-        let pill = ModePill()
-        pill.show(.init(mode: .scroll, app: "Slack", icon: icon("/Applications/Slack.app"),
-                        listening: false, text: nil))
-        held.append(pill)
-        let sections = [CheatSheet.Section(header: "Scroll", rows: [
-            GuideRow(key: "J K", label: "Down · up"),
-            GuideRow(key: "D U", label: "Half a page down · up"),
-            GuideRow(key: "G G", label: "Top"),
-            GuideRow(key: "⇧G", label: "Bottom"),
-            GuideRow(key: "/", label: "Scroll where a word is"),
-            GuideRow(key: "esc", label: "Leave"),
-        ]), HotkeyEngine.everywhereSection]
-        let delay: TimeInterval = env("ANIMATE", "") == "1" ? 1.5 : 0
-        onMain(after: .seconds(delay)) {
-            pill.toggleKeys(sections)
-        }
-    }
-}
 #endif

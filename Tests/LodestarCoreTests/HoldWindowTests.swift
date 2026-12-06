@@ -1,19 +1,22 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class HoldWindowTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func press(_ seconds: Double, hold: Double? = 0.1, hand: Keys.Hand = .left,
                        kind: Keys.Kind = .letter, chord: Bool = false, gesture: Bool = false,
-                       repeated: Bool = false) -> KeyPress {
+                       repeated: Bool = false) -> KeyPress
+    {
         KeyPress(down: start.addingTimeInterval(seconds), hold: hold, hand: hand, kind: kind,
                  chord: chord, gesture: gesture, repeated: repeated)
     }
 
     func testModifierPressesAreCountedWithTheirHoldAndChordSize() {
-        var presses = (0..<30).map { press(Double($0) * 0.2) }
-        for i in presses.indices { presses[i].finger = i % 2 == 0 ? .index : .pinky }
+        var presses = (0 ..< 30).map { press(Double($0) * 0.2) }
+        for i in presses.indices {
+            presses[i].finger = i % 2 == 0 ? .index : .pinky
+        }
         var control = press(0.05, hold: 1.5, kind: .modifier)
         control.modifiers = .control
         control.struck = 6
@@ -82,13 +85,17 @@ final class HoldWindowTests: XCTestCase {
 
     func testValidityIsThePublishedFloor() {
         var window = HoldWindow()
-        for i in 0..<29 { _ = window.add(press(Double(i) * 0.2)) }
+        for i in 0 ..< 29 {
+            _ = window.add(press(Double(i) * 0.2))
+        }
         XCTAssertEqual(window.close()?.valid, false)
-        for i in 0..<30 { _ = window.add(press(Double(i) * 0.2)) }
+        for i in 0 ..< 30 {
+            _ = window.add(press(Double(i) * 0.2))
+        }
         XCTAssertEqual(window.close()?.valid, true)
     }
 
-    func testOnlyTheTypingHabitEntersTheMoments() {
+    func testOnlyTheTypingHabitEntersTheMoments() throws {
         var window = HoldWindow()
         _ = window.add(press(0, hold: 0.1))
         _ = window.add(press(0.2, hold: 0.5, chord: true))
@@ -98,11 +105,11 @@ final class HoldWindowTests: XCTestCase {
         _ = window.add(press(1.0, hold: nil))
         _ = window.add(press(1.2, hold: 2.0))
         _ = window.add(press(1.4, hold: 0.1))
-        let stats = window.close()!
+        let stats = try XCTUnwrap(window.close())
         XCTAssertEqual(stats.presses, 8)
         XCTAssertEqual(stats.typing, 2)
         XCTAssertEqual(stats.hold.n, 2)
-        XCTAssertEqual(stats.hold.mean!, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(stats.hold.mean), 0.1, accuracy: 1e-9)
         XCTAssertEqual(stats.chord, 1)
         XCTAssertEqual(stats.gesture, 1)
         XCTAssertEqual(stats.repeated, 1)
@@ -111,36 +118,40 @@ final class HoldWindowTests: XCTestCase {
         XCTAssertEqual(stats.kinds[Int(Keys.Kind.letter.rawValue)], 7)
     }
 
-    func testQuantilesAndTheDistributionFunctionAreExact() {
+    func testQuantilesAndTheDistributionFunctionAreExact() throws {
         var window = HoldWindow()
-        for i in 1...10 { _ = window.add(press(Double(i) * 0.3, hold: Double(i) * 0.05)) }
-        let stats = window.close()!
+        for i in 1 ... 10 {
+            _ = window.add(press(Double(i) * 0.3, hold: Double(i) * 0.05))
+        }
+        let stats = try XCTUnwrap(window.close())
         XCTAssertEqual(stats.holdQ.count, 7)
         XCTAssertEqual(stats.holdQ[3], 0.275, accuracy: 1e-9)
         XCTAssertEqual(stats.holdQ[2], 0.1625, accuracy: 1e-9)
         XCTAssertEqual(stats.holdQ[4], 0.3875, accuracy: 1e-9)
         XCTAssertEqual(stats.holdCDF, [2, 4, 7, 9])
-        XCTAssertEqual(stats.vIQR!, (0.275 - 0.1625) / (0.3875 - 0.1625), accuracy: 1e-9)
-        XCTAssertEqual(stats.vHist!.reduce(0, +), 0.9, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(stats.vIQR), (0.275 - 0.1625) / (0.3875 - 0.1625), accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(stats.vHist?.reduce(0, +)), 0.9, accuracy: 1e-9)
         XCTAssertEqual(stats.outliers, 0)
     }
 
-    func testAnOutlierIsCountedByTheInterquartileRule() {
+    func testAnOutlierIsCountedByTheInterquartileRule() throws {
         var window = HoldWindow()
-        for i in 0..<20 { _ = window.add(press(Double(i) * 0.3, hold: 0.1)) }
+        for i in 0 ..< 20 {
+            _ = window.add(press(Double(i) * 0.3, hold: 0.1))
+        }
         _ = window.add(press(6.3, hold: 0.9))
-        let stats = window.close()!
+        let stats = try XCTUnwrap(window.close())
         XCTAssertEqual(stats.outliers, 1)
-        XCTAssertEqual(stats.vOut!, 1.0 / 21.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(stats.vOut), 1.0 / 21.0, accuracy: 1e-9)
     }
 
-    func testPairsCarryFlightOverlapLatencyAndTheLogFluctuation() {
+    func testPairsCarryFlightOverlapLatencyAndTheLogFluctuation() throws {
         var window = HoldWindow()
         _ = window.add(press(0, hold: 0.10))
         _ = window.add(press(0.15, hold: 0.20))
         _ = window.add(press(0.25, hold: 0.10))
         _ = window.add(press(5.0, hold: 0.10))
-        let stats = window.close()!
+        let stats = try XCTUnwrap(window.close())
         XCTAssertEqual(stats.latency.n, 2)
         XCTAssertEqual(stats.flight.n, 2)
         XCTAssertEqual(stats.flight.sum, 0.05 - 0.10, accuracy: 1e-6)
@@ -151,7 +162,7 @@ final class HoldWindowTests: XCTestCase {
         XCTAssertEqual(stats.fluctQ.count, 3)
     }
 
-    func testPairsAreSplitByHandAndDirection() {
+    func testPairsAreSplitByHandAndDirection() throws {
         var window = HoldWindow()
         _ = window.add(press(0.0, hand: .left))
         _ = window.add(press(0.2, hand: .left))
@@ -160,7 +171,7 @@ final class HoldWindowTests: XCTestCase {
         _ = window.add(press(0.8, hand: .left))
         _ = window.add(press(1.0, hand: .thumb, kind: .space))
         _ = window.add(press(1.2, hand: .left))
-        let stats = window.close()!
+        let stats = try XCTUnwrap(window.close())
         XCTAssertEqual(stats.ll.n, 1)
         XCTAssertEqual(stats.lr.n, 1)
         XCTAssertEqual(stats.rr.n, 1)
@@ -169,25 +180,31 @@ final class HoldWindowTests: XCTestCase {
         XCTAssertEqual(stats.left.hold.n, 4)
         XCTAssertEqual(stats.right.hold.n, 2)
         XCTAssertEqual(stats.left.q.count, 3)
-        XCTAssertEqual(stats.asymmetry!, 0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(stats.asymmetry), 0, accuracy: 1e-9)
     }
 
-    func testMomentsReadBackSkewAndKurtosis() {
+    func testMomentsReadBackSkewAndKurtosis() throws {
         var m = Moments()
-        for x in [1.0, 2.0, 3.0, 4.0, 5.0] { m.add(x) }
-        XCTAssertEqual(m.mean!, 3, accuracy: 1e-12)
-        XCTAssertEqual(m.sd!, 2.5.squareRoot(), accuracy: 1e-12)
-        XCTAssertEqual(m.skewness!, 0, accuracy: 1e-12)
-        XCTAssertEqual(m.kurtosis!, -1.3, accuracy: 1e-12)
+        for x in [1.0, 2.0, 3.0, 4.0, 5.0] {
+            m.add(x)
+        }
+        XCTAssertEqual(try XCTUnwrap(m.mean), 3, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(m.sd), 2.5.squareRoot(), accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(m.skewness), 0, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(m.kurtosis), -1.3, accuracy: 1e-12)
         var skewed = Moments()
-        for x in [1.0, 1.0, 1.0, 1.0, 10.0] { skewed.add(x) }
-        XCTAssertGreaterThan(skewed.skewness!, 1)
+        for x in [1.0, 1.0, 1.0, 1.0, 10.0] {
+            skewed.add(x)
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(skewed.skewness), 1)
     }
 
     func testAWindowSurvivesTheRingAsJSON() throws {
         var window = HoldWindow()
-        for i in 0..<40 { _ = window.add(press(Double(i) * 0.2, hand: i % 2 == 0 ? .left : .right)) }
-        var stats = window.close()!
+        for i in 0 ..< 40 {
+            _ = window.add(press(Double(i) * 0.2, hand: i % 2 == 0 ? .left : .right))
+        }
+        var stats = try XCTUnwrap(window.close())
         stats.app = "Ghostty"
         stats.keyboards = ["13364:2064:abcd1234"]
         var event = ObservationEvent(t: start, kind: .window)
@@ -198,12 +215,12 @@ final class HoldWindowTests: XCTestCase {
         XCTAssertEqual(back.window, stats)
     }
 
-    func testTheRollupKeepsTheSpreadOfTheSpread() {
+    func testTheRollupKeepsTheSpreadOfTheSpread() throws {
         var events: [ObservationEvent] = []
-        for w in 0..<3 {
+        for w in 0 ..< 3 {
             var window = HoldWindow()
             let base = Double(w) * 100
-            for i in 0..<40 {
+            for i in 0 ..< 40 {
                 let hold = w == 1 ? (i % 2 == 0 ? 0.05 : 0.25) : 0.1
                 _ = window.add(press(base + Double(i) * 0.2, hold: hold))
             }
@@ -211,9 +228,9 @@ final class HoldWindowTests: XCTestCase {
             event.window = window.close()
             events.append(event)
         }
-        let months = Rollup.build(events: events, now: start.addingTimeInterval(40 * 86_400))
-        let month = months.values.first!
-        let folded = month.health.windows!
+        let months = Rollup.build(events: events, now: start.addingTimeInterval(40 * 86400))
+        let month = try XCTUnwrap(months.values.first)
+        let folded = try XCTUnwrap(month.health.windows)
         XCTAssertEqual(folded.windows, 3)
         XCTAssertEqual(folded.valid, 3)
         XCTAssertEqual(folded.holdSD.n, 3)

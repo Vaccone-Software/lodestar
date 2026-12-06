@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreRecopyTests: XCTestCase {
     private var directory: URL!
@@ -18,7 +18,9 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func blob(_ id: String) -> URL { store.blobURL(for: id)! }
+    private func blob(_ id: String) -> URL {
+        store.blobURL(for: id)!
+    }
 
     private func modified(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
@@ -41,7 +43,9 @@ final class ClipboardStoreRecopyTests: XCTestCase {
 
     private func wait(_ what: String, timeout: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -95,7 +99,7 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         let id = copyImage(shot, app: "Safari")
         wait("the caption arrives") { store.clips.first?.preview.contains("build failed") == true }
         wait("the thumbnail is made") { store.thumbURL(for: id).flatMap { modified($0) } != nil }
-        let thumb = store.thumbURL(for: id)!
+        let thumb = try XCTUnwrap(store.thumbURL(for: id))
         try age(thumb)
         try age(blob(id))
 
@@ -128,7 +132,7 @@ final class ClipboardStoreRecopyTests: XCTestCase {
         }
         store.readText = { _ in nil }
         copy()
-        let thumb = store.thumbURL(for: id)!
+        let thumb = try XCTUnwrap(store.thumbURL(for: id))
         XCTAssertTrue(FileManager.default.fileExists(atPath: thumb.path))
         try FileManager.default.removeItem(at: thumb)
         copy()

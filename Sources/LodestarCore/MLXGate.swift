@@ -30,12 +30,18 @@ public final class MLXGate: Sendable {
 
     public init() {}
 
-    public var isHeld: Bool { state.withLock { $0.holder != nil } }
+    public var isHeld: Bool {
+        state.withLock { $0.holder != nil }
+    }
 
-    public var waiting: Int { state.withLock { $0.queue.count } }
+    public var waiting: Int {
+        state.withLock { $0.queue.count }
+    }
 
     public func acquire(within wait: Duration? = nil) async -> Permit? {
-        if !Task.isCancelled, let permit = takeIfFree() { return permit }
+        if !Task.isCancelled, let permit = takeIfFree() {
+            return permit
+        }
         let id = state.withLock { state -> UInt64 in
             state.nextID += 1
             state.pending.insert(state.nextID)
@@ -78,11 +84,14 @@ public final class MLXGate: Sendable {
             guard state.holder == permit.id else { return nil }
             return handOver(&state)
         }
-        if let (waiter, granted) = next { waiter.resume(granted) }
+        if let (waiter, granted) = next {
+            waiter.resume(granted)
+        }
     }
 
     public func run<T: Sendable>(within wait: Duration? = nil,
-                                 _ work: @Sendable () async throws -> T) async rethrows -> T? {
+                                 _ work: @Sendable () async throws -> T) async rethrows -> T?
+    {
         guard let permit = await acquire(within: wait) else { return nil }
         defer { release(permit) }
         return try await work()

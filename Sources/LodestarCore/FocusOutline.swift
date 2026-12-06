@@ -4,11 +4,12 @@ public enum FocusOutline {
     public static let tolerance: CGFloat = 2
 
     public static func frame(focused: WindowModel.Window?, members: [CGWindowID],
-                             placed: CGRect?, stack: [CGWindowRecord]) -> CGRect? {
+                             placed: CGRect?, stack: [CGWindowRecord]) -> CGRect?
+    {
         guard let focused, focused.isAlive, !focused.isMinimized,
               members.count >= 2, members.contains(focused.id),
-              let placed, stands(focused.frame, at: placed) else { return nil }
-        guard let index = stack.firstIndex(where: { $0.id == focused.id }) else { return nil }
+              let placed, stands(focused.frame, at: placed),
+              let index = stack.firstIndex(where: { $0.id == focused.id }) else { return nil }
         let inner = focused.frame.insetBy(dx: tolerance, dy: tolerance)
         let covered = stack[..<index].contains { record in
             record.layer == 0 && record.pid != focused.pid && record.bounds.intersects(inner)

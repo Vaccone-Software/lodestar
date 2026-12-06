@@ -10,8 +10,8 @@ public struct Feedback: Equatable, Codable, Sendable {
 
     public static let attemptTimeout = Duration.seconds(20)
 
-    public static let messageLimit = 10_000
-    public static let diagnosticsLimit = 60_000
+    public static let messageLimit = 10000
+    public static let diagnosticsLimit = 60000
 
     public var message: String
     public var replyTo: String
@@ -20,7 +20,8 @@ public struct Feedback: Equatable, Codable, Sendable {
     public var diagnostics: String?
 
     public init(message: String, replyTo: String = "", version: String = Lodestar.version,
-                macos: String = Feedback.macosVersion, diagnostics: String? = nil) {
+                macos: String = Feedback.macosVersion, diagnostics: String? = nil)
+    {
         self.message = message
         self.replyTo = replyTo
         self.version = version
@@ -40,19 +41,25 @@ public struct Feedback: Equatable, Codable, Sendable {
 
         public var sentence: String {
             switch self {
-            case .empty: return "Write a few words first."
-            case .tooLong: return "That is longer than a note can be. Trim it a little."
-            case .replyAddress: return "That reply address does not look like an email address."
+            case .empty: "Write a few words first."
+            case .tooLong: "That is longer than a note can be. Trim it a little."
+            case .replyAddress: "That reply address does not look like an email address."
             }
         }
     }
 
     public var problem: Problem? {
         let body = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        if body.isEmpty { return .empty }
-        if body.count > Self.messageLimit { return .tooLong }
+        if body.isEmpty {
+            return .empty
+        }
+        if body.count > Self.messageLimit {
+            return .tooLong
+        }
         let reply = replyTo.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !reply.isEmpty, !Self.looksLikeAddress(reply) { return .replyAddress }
+        if !reply.isEmpty, !Self.looksLikeAddress(reply) {
+            return .replyAddress
+        }
         return nil
     }
 
@@ -67,7 +74,9 @@ public struct Feedback: Equatable, Codable, Sendable {
             "macos": macos,
         ]
         let reply = replyTo.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !reply.isEmpty { object["replyTo"] = reply }
+        if !reply.isEmpty {
+            object["replyTo"] = reply
+        }
         if let diagnostics, !diagnostics.isEmpty {
             object["diagnostics"] = String(diagnostics.suffix(Self.diagnosticsLimit))
         }

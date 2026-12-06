@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class LaunchStagesTests: XCTestCase {
     private let clock = TestClock()

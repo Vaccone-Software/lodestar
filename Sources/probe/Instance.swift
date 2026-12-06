@@ -52,10 +52,13 @@ func runCopy(_ arguments: inout [String]) {
     let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     source.setEventHandler {
         say("TERMED \(me)")
-        if ignoreTerm { return }
+        if ignoreTerm {
+            return
+        }
         after(.seconds(quitSeconds), on: .global()) {
             if let text = try? String(contentsOf: pidFile, encoding: .utf8),
-               Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) == me {
+               Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) == me
+            {
                 do {
                     try FileManager.default.removeItem(at: pidFile)
                 } catch {
@@ -81,7 +84,8 @@ func runStranger(_ arguments: inout [String]) {
     after(.seconds(maxSeconds), on: .global()) { exit(3) }
     var sources: [DispatchSourceSignal] = []
     for (name, number) in [("TERM", SIGTERM), ("HUP", SIGHUP), ("INT", SIGINT), ("USR1", SIGUSR1), ("USR2", SIGUSR2),
-                           ("QUIT", SIGQUIT), ("ALRM", SIGALRM)] {
+                           ("QUIT", SIGQUIT), ("ALRM", SIGALRM)]
+    {
         signal(number, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
         source.setEventHandler {
@@ -108,10 +112,13 @@ func runStranger(_ arguments: inout [String]) {
 private func olderBuildTakeOver(pidFile: URL, selfPid: Int32, wait: Double) {
     if let text = try? String(contentsOf: pidFile, encoding: .utf8),
        let oldPid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-       oldPid != selfPid, kill(oldPid, 0) == 0 {
+       oldPid != selfPid, kill(oldPid, 0) == 0
+    {
         kill(oldPid, SIGTERM)
         let deadline = ContinuousClock.now + .seconds(wait)
-        while kill(oldPid, 0) == 0, ContinuousClock.now < deadline { usleep(25_000) }
+        while kill(oldPid, 0) == 0, ContinuousClock.now < deadline {
+            usleep(25000)
+        }
     }
     do {
         try "\(selfPid)".write(to: pidFile, atomically: true, encoding: .utf8)

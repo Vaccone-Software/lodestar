@@ -1,23 +1,26 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorFieldGateTests: XCTestCase {
     private func facts(_ role: String, subrole: String = "", roleDescription: String = "", description: String = "",
                        title: String = "", placeholder: String = "", bundle: String? = "com.apple.TextEdit",
-                       insideWebArea: Bool = false) -> EditorFieldFacts {
+                       insideWebArea: Bool = false) -> EditorFieldFacts
+    {
         EditorFieldFacts(role: role, subrole: subrole, roleDescription: roleDescription, description: description,
                          title: title, placeholder: placeholder, bundleID: bundle, valueSettable: true,
                          rangeSettable: true, insideWebArea: insideWebArea)
     }
 
     private func refused(_ facts: EditorFieldFacts, _ reason: EditorFieldGate.Reason,
-                         _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+                         _ what: String, file: StaticString = #filePath, line: UInt = #line)
+    {
         XCTAssertEqual(EditorFieldGate.verdict(facts), .refused(reason), what, file: file, line: line)
     }
 
     private func read(_ facts: EditorFieldFacts, _ what: String,
-                      file: StaticString = #filePath, line: UInt = #line) {
+                      file: StaticString = #filePath, line: UInt = #line)
+    {
         XCTAssertEqual(EditorFieldGate.verdict(facts), .read, what, file: file, line: line)
     }
 
@@ -59,7 +62,8 @@ final class EditorFieldGateTests: XCTestCase {
 
     func testABrowsersOwnAddressBarIsNeverRead() {
         for bundle in ["com.brave.Browser", "com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox",
-                       "company.thebrowser.Browser"] {
+                       "company.thebrowser.Browser"]
+        {
             let bar = facts("AXTextField", bundle: bundle, insideWebArea: false)
             XCTAssertTrue(bar.asksWhereItStands, bundle)
             refused(bar, .addressBar, "\(bundle): a single line outside every page")
@@ -166,7 +170,7 @@ final class EditorPlaceMemoryTests: XCTestCase {
     func testOnlyTheLastFewAreKept() {
         var memory = PlaceMemory()
         var walks = 0
-        for pid in 0...PlaceMemory.capacity {
+        for pid in 0 ... PlaceMemory.capacity {
             _ = memory.answer(for: AXUIElementCreateApplication(pid_t(2000 + pid))) { walks += 1; return true }
         }
         _ = memory.answer(for: AXUIElementCreateApplication(2000)) { walks += 1; return true }

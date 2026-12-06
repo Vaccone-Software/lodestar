@@ -1,9 +1,9 @@
 import AppKit
+@testable import lodestar
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class SelectSessionTests: XCTestCase {
     private var stage: Stage!
@@ -15,7 +15,8 @@ final class SelectSessionTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: 1, appName: "Brave Browser",
             bundleID: "com.brave.Browser", title: "page",
             frame: CGRect(x: 0, y: 0, width: 1600, height: 1000),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
         stage.engine.select.sensing = { _ in nil }
         stage.engine.select.harvesting = { _, _, completion in completion([]) }
         stage.engine.select.copyOnComplete = false
@@ -31,7 +32,8 @@ final class SelectSessionTests: XCTestCase {
     }
 
     private func settle(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                        until condition: () -> Bool) {
+                        until condition: () -> Bool)
+    {
         let deadline = Date().addingTimeInterval(60)
         while !condition() {
             guard Date() < deadline else { XCTFail("never settled: \(what)", file: file, line: line); return }
@@ -45,7 +47,7 @@ final class SelectSessionTests: XCTestCase {
         let select = stage.engine.select
         select.observations = store
         XCTAssertTrue(select.enter(door: .click, sticky: true))
-        for fired in 1...3 {
+        for fired in 1 ... 3 {
             select.rescanClick()
             settle("rescan \(fired)") { store.observations.verbs["hints"] == fired + 1 }
         }
@@ -60,6 +62,7 @@ final class SelectSessionTests: XCTestCase {
         @MainActor func read() async -> [SelectController.Found]? {
             await withCheckedContinuation { asked.append($0) }
         }
+
         func answer(_ index: Int, _ text: String) {
             asked[index].resume(returning: [(element: AXUIElementCreateSystemWide(),
                                              frame: CGRect(x: 20, y: 20, width: 200, height: 20),
@@ -68,7 +71,8 @@ final class SelectSessionTests: XCTestCase {
     }
 
     private func settleReadingNothing(_ what: String, file: StaticString = #filePath, line: UInt = #line,
-                                      until condition: () -> Bool) {
+                                      until condition: () -> Bool)
+    {
         settle(what, file: file, line: line) {
             XCTAssertEqual(stage.engine.select.world, .none, "words landed while waiting for \(what)", file: file, line: line)
             return condition()
@@ -158,9 +162,16 @@ final class SelectSessionTests: XCTestCase {
         func read(_ rects: [CGRect], _ answer: @escaping @Sendable ([String]) -> Void) {
             count += 1
             let lines = rects.map { _ in count == 1 ? "hello" : "jello" }
-            if count == 1, holdsFirst { held = { answer(lines) } } else { answer(lines) }
+            if count == 1, holdsFirst {
+                held = { answer(lines) }
+            } else {
+                answer(lines)
+            }
         }
-        func release() { held?(); held = nil }
+
+        func release() {
+            held?(); held = nil
+        }
     }
 
     private func holdCopied(_ reading: Reading) {
@@ -177,7 +188,7 @@ final class SelectSessionTests: XCTestCase {
         select.exit()
     }
 
-    func testCommandCOnAStandingHighlightServesTheCorrectedText() throws {
+    func testCommandCOnAStandingHighlightServesTheCorrectedText() {
         let reading = Reading()
         let board = SystemEvents.pasteboard
         holdCopied(reading)
@@ -187,7 +198,7 @@ final class SelectSessionTests: XCTestCase {
         XCTAssertEqual(reading.count, 1, "the settled copy is served as it is, never read again")
     }
 
-    func testCommandCWhileTheCopyIsStillReadingLetsThatReadingFinishIt() throws {
+    func testCommandCWhileTheCopyIsStillReadingLetsThatReadingFinishIt() {
         let reading = Reading()
         reading.holdsFirst = true
         let board = SystemEvents.pasteboard

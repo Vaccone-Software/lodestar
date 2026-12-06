@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class HealthTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -52,7 +52,7 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(pulse.flush(now: start.addingTimeInterval(1)), "a posted click is not the hands being present")
     }
 
-    func testSummaryCarriesTheNewColumns() {
+    func testSummaryCarriesTheNewColumns() throws {
         var a = ObservationEvent(t: start, kind: .pulse)
         a.keys = 10
         a.scrolls = 4
@@ -64,11 +64,11 @@ final class HealthTests: XCTestCase {
         a.fixSumSq = 0.34
         var b = a
         b.t = start.addingTimeInterval(900)
-        let summary = Health.summary(events: [a, b], days: 1, now: start.addingTimeInterval(1000))!
+        let summary = try XCTUnwrap(Health.summary(events: [a, b], days: 1, now: start.addingTimeInterval(1000)))
         XCTAssertEqual(summary.fixN, 4)
-        XCTAssertEqual(summary.fixMean!, 0.4, accuracy: 1e-9)
-        XCTAssertEqual(summary.scrollPreciseShare!, 0.75, accuracy: 1e-9)
-        XCTAssertEqual(summary.scrollMomentumShare!, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(summary.fixMean), 0.4, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(summary.scrollPreciseShare), 0.75, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(summary.scrollMomentumShare), 0.25, accuracy: 1e-9)
         XCTAssertEqual(summary.clicksPosted, 10)
     }
 
@@ -76,7 +76,7 @@ final class HealthTests: XCTestCase {
         var pulse = HealthPulse()
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         _ = pulse.key(at: start, backspace: false)
-        for i in 1...40 {
+        for i in 1 ... 40 {
             _ = pulse.key(at: start.addingTimeInterval(Double(i) * 0.03),
                           backspace: false, autorepeat: true)
         }
@@ -90,7 +90,7 @@ final class HealthTests: XCTestCase {
     func testHoldTimesAreMomentsAndShape() throws {
         var pulse = HealthPulse()
         _ = pulse.key(at: start, backspace: false)
-        for i in 0..<10 {
+        for i in 0 ..< 10 {
             _ = pulse.hold(0.09, at: start.addingTimeInterval(Double(i) * 0.2))
         }
         let event = pulse.flush(now: start.addingTimeInterval(5))
@@ -232,7 +232,8 @@ final class HealthTests: XCTestCase {
 
     private func pulseEvent(at t: Date, keys: Int = 100, backspaces: Int = 3,
                             clicks: Int = 10, scrolls: Int = 5,
-                            active: Int = 12) -> ObservationEvent {
+                            active: Int = 12) -> ObservationEvent
+    {
         var event = ObservationEvent(t: t, kind: .pulse)
         event.keys = keys
         event.backspaces = backspaces
@@ -248,7 +249,7 @@ final class HealthTests: XCTestCase {
     func testSummaryAggregatesAndDerives() {
         let events = [pulseEvent(at: start), pulseEvent(at: start.addingTimeInterval(900))]
         let summary = Health.summary(events: events, days: 28,
-                                     now: start.addingTimeInterval(86_400))
+                                     now: start.addingTimeInterval(86400))
         XCTAssertEqual(summary?.keys, 200)
         XCTAssertEqual(summary?.correctionRate ?? 0, 0.03, accuracy: 0.001)
         XCTAssertEqual(summary?.pointerShare ?? 0, 30.0 / 230.0, accuracy: 0.001)
@@ -263,12 +264,12 @@ final class HealthTests: XCTestCase {
             pulseEvent(at: start.addingTimeInterval(3 * 3600), active: 8),
         ]
         let summary = Health.summary(events: events, days: 28,
-                                     now: start.addingTimeInterval(86_400))
+                                     now: start.addingTimeInterval(86400))
         XCTAssertEqual(summary?.longestStretchMinutes, 22)
     }
 
     func testSummaryIgnoresWhatIsOutsideTheWindow() {
-        let events = [pulseEvent(at: start.addingTimeInterval(-40 * 86_400))]
+        let events = [pulseEvent(at: start.addingTimeInterval(-40 * 86400))]
         XCTAssertNil(Health.summary(events: events, days: 28,
                                     now: start))
     }
@@ -285,7 +286,7 @@ final class HealthTests: XCTestCase {
         let directory = scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+                                     log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         store.setHealthEnabled(false)
         store.healthPulse(pulseEvent(at: start))
         XCTAssertTrue(store.healthLog.readAll().isEmpty,
@@ -300,7 +301,7 @@ final class HealthTests: XCTestCase {
         let directory = scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
-            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+                                     log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
         store.latency(surface: "scroll-panes", seconds: 1.4, at: start)
         store.latency(surface: "", seconds: 1, at: start)
         store.latency(surface: "retile", seconds: 0, at: start)
@@ -341,18 +342,18 @@ final class ClickPulseTests: XCTestCase {
         XCTAssertEqual(pulse.flush().first?.clicks, 1, "the roller's click opened the new window")
     }
 
-    func testCapsFoldTheTailIntoOther() {
+    func testCapsFoldTheTailIntoOther() throws {
         var pulse = ClickPulse()
-        for i in 0..<(ClickPulse.appCap + 3) {
+        for i in 0 ..< (ClickPulse.appCap + 3) {
             _ = pulse.click(app: "app\(i)", role: "AXRole\(i)", trip: false, at: start)
         }
-        for i in 0..<(ClickPulse.roleCap + 3) {
+        for i in 0 ..< (ClickPulse.roleCap + 3) {
             _ = pulse.click(app: "app0", role: "AXRole\(i)", trip: false, at: start)
         }
         let events = pulse.flush(now: start)
         XCTAssertEqual(events.count, ClickPulse.appCap + 1)
         XCTAssertEqual(events.first { $0.app == ClickPulse.other }?.clicks, 3)
-        let app0 = events.first { $0.app == "app0" }!
+        let app0 = try XCTUnwrap(events.first { $0.app == "app0" })
         XCTAssertEqual(app0.roles?.count, ClickPulse.roleCap + 1)
         XCTAssertEqual(app0.roles?[ClickPulse.other], 3)
     }
@@ -375,7 +376,7 @@ final class ClickPulseTests: XCTestCase {
         XCTAssertEqual(clicks?.days, 1)
         XCTAssertEqual(clicks?.ranked.map(\.app), ["brave", "ghostty"])
         XCTAssertEqual(clicks?.tripShare ?? 0, 2.0 / 3.0, accuracy: 0.001)
-        XCTAssertNil(Health.clicks(events: events, days: 28, now: start.addingTimeInterval(40 * 86_400)),
+        XCTAssertNil(Health.clicks(events: events, days: 28, now: start.addingTimeInterval(40 * 86400)),
                      "outside the window there is nothing to show")
     }
 
@@ -387,9 +388,13 @@ final class ClickPulseTests: XCTestCase {
             t = t.addingTimeInterval(0.2)
         }
         key(false); key(true); key(false)
-        for _ in 0..<3 { key(true) }
+        for _ in 0 ..< 3 {
+            key(true)
+        }
         key(false)
-        for _ in 0..<6 { key(true) }
+        for _ in 0 ..< 6 {
+            key(true)
+        }
         let event = pulse.flush(now: t)
         XCTAssertEqual(event?.bsRuns, [1, 1, 1])
         XCTAssertEqual(event?.bsRunKeys, [1, 3, 6])

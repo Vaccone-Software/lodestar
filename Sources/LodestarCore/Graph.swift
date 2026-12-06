@@ -6,16 +6,16 @@ public enum GraphTarget: Equatable {
 
     public var label: String {
         switch self {
-        case .app(let name): return name
-        case .browserProfile(let profile):
-            return "\(profile.browser.label) (\(profile.display))"
+        case let .app(name): name
+        case let .browserProfile(profile):
+            "\(profile.browser.label) (\(profile.display))"
         }
     }
 
     public var configValue: String {
         switch self {
-        case .app(let name): return name
-        case .browserProfile(let profile): return profile.reference
+        case let .app(name): name
+        case let .browserProfile(profile): profile.reference
         }
     }
 }
@@ -27,7 +27,8 @@ public final class GraphNode {
     public var target: GraphTarget?
 
     public static func build(from table: [String: ConfigValue], path: String,
-                             problems: inout [String]) -> GraphNode {
+                             problems: inout [String]) -> GraphNode
+    {
         let node = GraphNode()
         let ordered = table.keys.sorted { ($0.count, $0) < ($1.count, $1) }
         for key in ordered {
@@ -39,7 +40,7 @@ public final class GraphNode {
             }
             if lowered.count == 1 {
                 switch value {
-                case .string(let raw):
+                case let .string(raw):
                     let child = GraphNode()
                     child.target = parseTarget(raw, at: path + lowered, problems: &problems)
                     if child.target == nil {
@@ -50,7 +51,7 @@ public final class GraphNode {
                         continue
                     }
                     node.children[lowered] = child
-                case .table(let sub):
+                case let .table(sub):
                     if node.children[lowered] != nil {
                         problems.append("graph '\(path)\(lowered)' is bound twice — keeping the first")
                         continue
@@ -63,7 +64,7 @@ public final class GraphNode {
                 }
                 continue
             }
-            guard case .string(let raw) = value else {
+            guard case let .string(raw) = value else {
                 problems.append("graph '\(path)\(lowered)' — multi-letter keys take a target, not a table")
                 continue
             }
@@ -84,7 +85,9 @@ public final class GraphNode {
                 }
                 cursor = next
             }
-            if blocked { continue }
+            if blocked {
+                continue
+            }
             let last = String(lowered.last!)
             if cursor.children[last] != nil {
                 problems.append("graph '\(path)\(lowered)' is already bound by an earlier entry — ignored")
@@ -110,7 +113,8 @@ public final class GraphNode {
     }
 
     private static func parseTarget(_ raw: String, at path: String,
-                                    problems: inout [String]) -> GraphTarget? {
+                                    problems: inout [String]) -> GraphTarget?
+    {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             problems.append("graph '\(path)' has an empty target — ignored")
@@ -120,7 +124,8 @@ public final class GraphNode {
             return .browserProfile(profile)
         }
         for browser in Browser.allCases
-        where trimmed.lowercased().hasPrefix("\(browser.rawValue):") {
+            where trimmed.lowercased().hasPrefix("\(browser.rawValue):")
+        {
             problems.append("graph '\(path)' names \(browser.label) but no profile — write \(browser.rawValue):Name")
             return nil
         }
@@ -147,8 +152,12 @@ public final class GraphNode {
             guard let next = node.children[letter.lowercased()] else { return .miss }
             node = next
         }
-        if let target = node.target, node.children.isEmpty { return .leaf(target) }
-        if node.children.isEmpty { return .miss }
+        if let target = node.target, node.children.isEmpty {
+            return .leaf(target)
+        }
+        if node.children.isEmpty {
+            return .miss
+        }
         return .deeper(node)
     }
 
@@ -172,21 +181,26 @@ public final class GraphNode {
     public func chains(toAppNamed name: String) -> [[String]] {
         let lowered = name.lowercased()
         return leaves()
-            .filter { if case .app(let app) = $0.target { return app.lowercased() == lowered }; return false }
+            .filter {
+                if case let .app(app) = $0.target {
+                    return app.lowercased() == lowered
+                }; return false
+            }
             .map(\.chain)
             .sorted { ($0.count, $0.joined()) < ($1.count, $1.joined()) }
     }
 
     public func chains(toBrowser browser: Browser, appNamed name: String,
                        aliasResolves: (String) -> Bool = { _ in false })
-        -> [(chain: [String], target: GraphTarget)] {
+        -> [(chain: [String], target: GraphTarget)]
+    {
         let lowered = name.lowercased()
         return leaves()
             .filter {
                 switch $0.target {
-                case .app(let app):
-                    return app.lowercased() == lowered || aliasResolves(app)
-                case .browserProfile(let profile): return profile.browser == browser
+                case let .app(app):
+                    app.lowercased() == lowered || aliasResolves(app)
+                case let .browserProfile(profile): profile.browser == browser
                 }
             }
             .sorted { ($0.chain.count, $0.chain.joined()) < ($1.chain.count, $1.chain.joined()) }

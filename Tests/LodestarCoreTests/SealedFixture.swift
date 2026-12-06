@@ -1,15 +1,17 @@
 import Foundation
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import Synchronization
-@testable import LodestarCore
 
 enum SealedFixture {
     private static let vaults = Mutex<[String: Vault]>([:])
 
     static func vault(_ directory: URL) -> Vault {
         vaults.withLock { table in
-            if let known = table[directory.path] { return known }
+            if let known = table[directory.path] {
+                return known
+            }
             let made = Vault(custody: InMemoryKeyCustody(), directory: directory)
             table[directory.path] = made
             return made
@@ -24,7 +26,9 @@ enum SealedFixture {
 
     static func stateStore(_ file: URL, vault custom: Vault? = nil, load: Bool = true) -> StateStore {
         let store = StateStore(file: file, vault: custom ?? vault(file.deletingLastPathComponent()))
-        if load { store.load() }
+        if load {
+            store.load()
+        }
         return store
     }
 
@@ -41,7 +45,9 @@ enum SealedFixture {
 }
 
 extension SealedFixture {
-    static func sealedState(_ file: URL) -> URL { file.deletingPathExtension().appendingPathExtension("sealed") }
+    static func sealedState(_ file: URL) -> URL {
+        file.deletingPathExtension().appendingPathExtension("sealed")
+    }
 
     static func openedState(_ url: URL, ring: Vault.Ring? = nil) -> [UInt8]? {
         let ring = ring ?? vault(url.deletingLastPathComponent()).ring(.state)
@@ -55,17 +61,31 @@ final class LockedCustody: KeyCustody {
 
     init(copying custody: InMemoryKeyCustody) {
         var items: [String: [UInt8]] = [:]
-        for name in custody.names { items[name] = custody.contents(of: name) }
+        for name in custody.names {
+            items[name] = custody.contents(of: name)
+        }
         base = InMemoryKeyCustody(items)
     }
 
-    func unlock() { locked.withLock { $0 = false } }
-
-    private func check() throws(CustodyError) {
-        if locked.withLock({ $0 }) { throw .unavailable(.locked) }
+    func unlock() {
+        locked.withLock { $0 = false }
     }
 
-    func load(name: String) throws(CustodyError) -> [UInt8]? { try check(); return try base.load(name: name) }
-    func store(_ bytes: [UInt8], name: String) throws(CustodyError) { try check(); try base.store(bytes, name: name) }
-    func delete(name: String) throws(CustodyError) { try check(); try base.delete(name: name) }
+    private func check() throws(CustodyError) {
+        if locked.withLock({ $0 }) {
+            throw .unavailable(.locked)
+        }
+    }
+
+    func load(name: String) throws(CustodyError) -> [UInt8]? {
+        try check(); return try base.load(name: name)
+    }
+
+    func store(_ bytes: [UInt8], name: String) throws(CustodyError) {
+        try check(); try base.store(bytes, name: name)
+    }
+
+    func delete(name: String) throws(CustodyError) {
+        try check(); try base.delete(name: name)
+    }
 }

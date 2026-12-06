@@ -1,9 +1,9 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class DraftVocabularyTests: XCTestCase {
     private func words(_ count: Int) -> [String] {
-        (0..<count).map { String(format: "word%02d", $0) }
+        (0 ..< count).map { String(format: "word%02d", $0) }
     }
 
     func testAShortListIsToldAsItIs() {
@@ -35,7 +35,7 @@ final class DraftVocabularyTests: XCTestCase {
 
     func testMoreRecentWordsThanTheCapKeepTheMostRecent() {
         let list = words(60)
-        let recent = (0..<45).map { "word\(String(format: "%02d", 59 - $0))" }
+        let recent = (0 ..< 45).map { "word\(String(format: "%02d", 59 - $0))" }
         let told = DraftVocabulary.told(list, recent: recent)
         XCTAssertEqual(told, Array(recent.prefix(30)))
     }
@@ -54,7 +54,9 @@ final class DraftVocabularyTests: XCTestCase {
 
     func testRecentWordsAreBounded() {
         var recent = RecentWords()
-        for index in 0..<(RecentWords.kept + 50) { recent.touch(["w\(index)"]) }
+        for index in 0 ..< (RecentWords.kept + 50) {
+            recent.touch(["w\(index)"])
+        }
         XCTAssertEqual(recent.order.count, RecentWords.kept)
         XCTAssertEqual(recent.order.first, "w\(RecentWords.kept + 49)")
     }

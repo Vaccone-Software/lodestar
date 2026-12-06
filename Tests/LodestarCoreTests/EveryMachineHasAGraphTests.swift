@@ -13,7 +13,7 @@ final class EveryMachineHasAGraphTests: XCTestCase {
             throw CocoaError(.fileReadNoSuchFile)
         }
         return try walker.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }.map {
-            ($0.path, try String(contentsOf: $0, encoding: .utf8))
+            try ($0.path, String(contentsOf: $0, encoding: .utf8))
         }
     }
 
@@ -22,7 +22,8 @@ final class EveryMachineHasAGraphTests: XCTestCase {
     }
 
     private static let declaration = regex(
-        #"^(\s*)(?:@\w+\s+)*(?:(?:public|internal|private|fileprivate|final|indirect)\s+)*(enum|struct|class|actor|extension)\s+([A-Za-z_][\w.]*)(.*)$"#)
+        #"^(\s*)(?:@\w+\s+)*(?:(?:public|internal|private|fileprivate|final|indirect)\s+)*(enum|struct|class|actor|extension)\s+([A-Za-z_][\w.]*)(.*)$"#,
+    )
     private static let lifecycle = regex(#"^\s*(?:<[^{]*?>)?\s*:[^{]*\bLifecycle\b"#)
     private static let transition = regex(#"^(\s*).*\bstatic\s+func\s+transition\s*(?:<[^()]*>)?\s*\("#)
     private static let alias = regex(#"^\s*((?:private|fileprivate)\s+)?.*\btypealias\s+([A-Za-z_]\w*)\s*(?:<[^=]*>)?\s*=\s*StateMachine\b"#)
@@ -34,7 +35,7 @@ final class EveryMachineHasAGraphTests: XCTestCase {
     private static func groups(_ regex: NSRegularExpression, in line: String) -> [String]? {
         let range = NSRange(line.startIndex..., in: line)
         guard let match = regex.firstMatch(in: line, range: range) else { return nil }
-        return (1..<match.numberOfRanges).map { index in
+        return (1 ..< match.numberOfRanges).map { index in
             Range(match.range(at: index), in: line).map { String(line[$0]) } ?? ""
         }
     }
@@ -59,7 +60,9 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                     out.removeLast()
                     break
                 }
-                if character == "\"" { inString = true }
+                if character == "\"" {
+                    inString = true
+                }
                 out.append(character)
             }
             previous = character
@@ -71,7 +74,11 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         var inLiteral = false
         return text.components(separatedBy: "\n").map { line in
             let fences = line.components(separatedBy: "\"\"\"").count - 1
-            defer { if fences % 2 == 1 { inLiteral.toggle() } }
+            defer {
+                if fences % 2 == 1 {
+                    inLiteral.toggle()
+                }
+            }
             return inLiteral ? "" : line
         }
     }
@@ -85,40 +92,54 @@ final class EveryMachineHasAGraphTests: XCTestCase {
         var index = open
         var end = text.count
         while index < text.count {
-            if text[index] == "(" { depth += 1 }
+            if text[index] == "(" {
+                depth += 1
+            }
             if text[index] == ")" {
                 depth -= 1
-                if depth == 0 { end = index + 1; break }
+                if depth == 0 {
+                    end = index + 1; break
+                }
             }
             index += 1
         }
         var after = end
-        while after < text.count, text[after].isWhitespace { after += 1 }
+        while after < text.count, text[after].isWhitespace {
+            after += 1
+        }
         if after < text.count, text[after] == "{" {
             depth = 0
             index = after
             while index < text.count {
-                if text[index] == "{" { depth += 1 }
+                if text[index] == "{" {
+                    depth += 1
+                }
                 if text[index] == "}" {
                     depth -= 1
-                    if depth == 0 { end = index + 1; break }
+                    if depth == 0 {
+                        end = index + 1; break
+                    }
                 }
                 index += 1
             }
         }
-        return String(text[open..<min(end, text.count)])
+        return String(text[open ..< min(end, text.count)])
     }
 
     static func scan(_ files: [File]) -> (machines: [String: String], unnamed: [String]) {
         var found: [String: String] = [:]
         var unnamed: [String] = []
         let coded = files.map { ($0, Self.lines($0.text).map(code)) }
-        var shared: Set<String> = ["StateMachine"]
+        var shared: Set = ["StateMachine"]
         var own: [String: Set<String>] = [:]
         for (file, lines) in coded {
             for line in lines where line.contains("typealias") {
                 guard let parts = groups(alias, in: line) else { continue }
-                if parts[0].isEmpty { shared.insert(parts[1]) } else { own[file.path, default: []].insert(parts[1]) }
+                if parts[0].isEmpty {
+                    shared.insert(parts[1])
+                } else {
+                    own[file.path, default: []].insert(parts[1])
+                }
             }
         }
         for (file, lines) in coded {
@@ -132,10 +153,13 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                     let outer = parts[1] == "extension" ? nil : enclosing.last?.name
                     let name = outer.map { "\($0).\(parts[2])" } ?? parts[2]
                     enclosing.append((indent, name))
-                    if groups(lifecycle, in: parts[3]) != nil { found[name] = place(file, number) }
+                    if groups(lifecycle, in: parts[3]) != nil {
+                        found[name] = place(file, number)
+                    }
                 }
                 if line.contains("transition"), let parts = groups(transition, in: line),
-                   let owner = enclosing.last(where: { $0.indent < parts[0].count }) {
+                   let owner = enclosing.last(where: { $0.indent < parts[0].count })
+                {
                     found[owner.name] = place(file, number)
                 }
             }
@@ -159,13 +183,19 @@ final class EveryMachineHasAGraphTests: XCTestCase {
             }
         }
         let names = Array(found.keys)
-        for name in names where names.contains(where: { $0.hasSuffix("." + name) }) { found[name] = nil }
+        for name in names where names.contains(where: { $0.hasSuffix("." + name) }) {
+            found[name] = nil
+        }
         return (found, unnamed)
     }
 
-    static func machines(in files: [File]) -> [String: String] { scan(files).machines }
+    static func machines(in files: [File]) -> [String: String] {
+        scan(files).machines
+    }
 
-    static func unnamed(in files: [File]) -> [String] { scan(files).unnamed }
+    static func unnamed(in files: [File]) -> [String] {
+        scan(files).unnamed
+    }
 
     static func vouchedFor(_ marker: String, among machines: [String]) -> [String] {
         machines.filter { $0 == marker || $0.hasSuffix("." + marker) }.sorted()
@@ -182,7 +212,9 @@ final class EveryMachineHasAGraphTests: XCTestCase {
             var pending: (name: String, start: Int)?
             var depth = 0
             for (index, line) in lines.enumerated() {
-                if let name = groups(function, in: line)?.first { pending = (name, index) }
+                if let name = groups(function, in: line)?.first {
+                    pending = (name, index)
+                }
                 for character in line {
                     if character == "{" {
                         if let function = pending {
@@ -194,7 +226,7 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                         depth -= 1
                         if let last = open.last, last.depth == depth {
                             open.removeLast()
-                            bodies.append((last.name, last.start...index))
+                            bodies.append((last.name, last.start ... index))
                         }
                     }
                 }
@@ -204,7 +236,8 @@ final class EveryMachineHasAGraphTests: XCTestCase {
                 let place = "\((file.path as NSString).lastPathComponent):\(number + 1)"
                 let innermost = bodies.filter { $0.lines.contains(number) }.min { $0.lines.count < $1.lines.count }
                 guard let body = innermost, body.name.hasPrefix("test"),
-                      body.lines.contains(where: { lines[$0].contains("explore(") }) else {
+                      body.lines.contains(where: { lines[$0].contains("explore(") })
+                else {
                     misplaced.append("\(name) (\(place))")
                     continue
                 }
@@ -215,19 +248,25 @@ final class EveryMachineHasAGraphTests: XCTestCase {
     }
 
     func testEveryDeclaredMachineHasATestThatExploresItsGraph() throws {
-        let (machines, unnamed) = Self.scan(try swiftFiles(in: "Sources"))
+        let (machines, unnamed) = try Self.scan(swiftFiles(in: "Sources"))
         XCTAssertGreaterThanOrEqual(machines.count, 4, "the search found \(machines.keys.sorted()): it is looking in the wrong place")
         for place in unnamed {
             XCTFail("\(place) builds a StateMachine from a closure that names no type's transition: declare "
                 + "`static func transition(from:on:)` on a type, pass `transition: ThatType.transition`, and explore it")
         }
-        let (markers, misplaced) = Self.explored(in: try swiftFiles(in: "Tests"))
+        let (markers, misplaced) = try Self.explored(in: swiftFiles(in: "Tests"))
         var vouched: Set<String> = []
         for marker in markers.sorted() {
             let named = Self.vouchedFor(marker, among: Array(machines.keys))
-            if named.isEmpty { XCTFail("`// graph: \(marker)` names no machine in Sources") }
-            if named.count > 1 { XCTFail("`// graph: \(marker)` could be any of \(named): write it in full") }
-            if named.count == 1 { vouched.formUnion(named) }
+            if named.isEmpty {
+                XCTFail("`// graph: \(marker)` names no machine in Sources")
+            }
+            if named.count > 1 {
+                XCTFail("`// graph: \(marker)` could be any of \(named): write it in full")
+            }
+            if named.count == 1 {
+                vouched.formUnion(named)
+            }
         }
         for (name, place) in machines.sorted(by: { $0.key < $1.key }) where !vouched.contains(name) {
             XCTFail("\(name) (\(place)) is a state machine with no test that explores its graph: write a test function "

@@ -10,16 +10,19 @@ enum ConfigDoctor {
         var problems: [String] = []
         if config.meetingsEnabled {
             let status = EKEventStore.authorizationStatus(for: .event)
-            let granted: Bool
-            if #available(macOS 14.0, *) { granted = status == .fullAccess }
-            else { granted = status == .authorized }
+            let granted: Bool = if #available(macOS 14.0, *) {
+                status == .fullAccess
+            } else {
+                status == .authorized
+            }
             if !granted, status != .notDetermined {
                 problems.append("meetings.enabled is true but calendar access is denied "
                     + "— allow Lodestar under Privacy & Security → Calendars")
             }
         }
-        if case .app(let bundleID) = config.webDefault,
-           NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) == nil {
+        if case let .app(bundleID) = config.webDefault,
+           NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) == nil
+        {
             problems.append("web.default: \(bundleID) is not on this Mac. Choose a default browser in Settings, Routing")
         }
         for (path, key) in profileReferences(config).sorted(by: { $0.0 < $1.0 }) {
@@ -33,7 +36,7 @@ enum ConfigDoctor {
             case .notSeen:
                 problems.append("\(path): Lodestar has not seen Safari's profiles yet. Open Safari once")
                 continue
-            case .unreadable(let reason):
+            case let .unreadable(reason):
                 problems.append("\(path): Lodestar could not read \(browser.label)'s profiles (\(reason))")
                 continue
             case .profiles, .notInstalled:
@@ -64,7 +67,7 @@ enum ConfigDoctor {
             references.append(("meetings.calendars.\(calendar)", key))
         }
         for (path, target) in graphTargets(config.graph, prefix: "") {
-            if case .browserProfile(let profile) = target {
+            if case let .browserProfile(profile) = target {
                 references.append(("graph.\(path)", profile.canonical))
             }
         }
@@ -95,7 +98,9 @@ enum ConfigDoctor {
 
     private static func appLeaves(_ node: GraphNode, prefix: String) -> [(String, String)] {
         graphTargets(node, prefix: prefix).compactMap { path, target in
-            if case .app(let name) = target { return (path, name) }
+            if case let .app(name) = target {
+                return (path, name)
+            }
             return nil
         }
     }
@@ -183,7 +188,7 @@ func diagnoseReport() -> String {
     let sealedVault = try? Vault.system()
     if let sealedVault {
         switch StateStore.read(vault: sealedVault) {
-        case .state(let state, let sealed):
+        case let .state(state, sealed):
             lines.append("state: \(state.breaths.count) breaths, \(state.parked.count) parked, version \(state.version.map(String.init) ?? "unversioned")"
                 + (sealed ? "" : " (not sealed yet: it is sealed when Lodestar next runs)"))
         case .absent:
@@ -239,7 +244,7 @@ func runResetConfig() -> Never {
             print("backed up \(Config.file.lastPathComponent) → \(kept.lastPathComponent)")
         }
     } catch let error as Config.ResetError {
-        if case .writeFailed(_, let kept?) = error {
+        if case let .writeFailed(_, kept?) = error {
             print("backed up \(Config.file.lastPathComponent) → \(kept.lastPathComponent)")
         }
         print("✕ \(error)")
@@ -263,8 +268,12 @@ func runUninstall(dryRun: Bool, purge: Bool) -> Never {
         : "keeping \(plan.kept.map(\.path).joined(separator: " and ")) and their keys in your login keychain: your config, breaths and clipboard survive a reinstall (lodestar uninstall --purge removes them)"
     if dryRun {
         print("uninstall would:")
-        for step in plan.steps { print("  • \(step.name)") }
-        if let keptNote { print("  (\(keptNote))") }
+        for step in plan.steps {
+            print("  • \(step.name)")
+        }
+        if let keptNote {
+            print("  (\(keptNote))")
+        }
         exit(0)
     }
     var problems: [String] = []
@@ -275,7 +284,9 @@ func runUninstall(dryRun: Bool, purge: Bool) -> Never {
             problems.append(problem)
         }
     }
-    if let keptNote { print(keptNote) }
+    if let keptNote {
+        print(keptNote)
+    }
     if !problems.isEmpty {
         print("✕ Lodestar uninstalled, but \(problems.count == 1 ? "one step" : "\(problems.count) steps") did not finish (above). \(UninstallPlan.closing)")
         exit(1)
@@ -352,17 +363,19 @@ func runConfigVerb(_ arguments: [String]) -> Never {
                 exit(64)
             }
             switch Json.removing(current, path: path) {
-            case .removed(let next):
+            case let .removed(next):
                 updated = next
             case .absent:
                 print("✓ \(arguments[1]) is already the default")
                 exit(0)
-            case .blocked(let prefix):
+            case let .blocked(prefix):
                 print("✕ \(arguments[1]) is not reachable — a value sits at \(prefix)")
                 exit(1)
             }
             transform = { fresh in
-                if case .removed(let next) = Json.removing(fresh, path: path) { return next }
+                if case let .removed(next) = Json.removing(fresh, path: path) {
+                    return next
+                }
                 return fresh
             }
         }
@@ -370,7 +383,9 @@ func runConfigVerb(_ arguments: [String]) -> Never {
         let after = ConfigFile.problems(in: updated)
         let introduced = after.filter { !before.contains($0) }
         guard introduced.isEmpty else {
-            for problem in introduced { print("✕ \(problem)") }
+            for problem in introduced {
+                print("✕ \(problem)")
+            }
             print("nothing written")
             exit(1)
         }
@@ -420,12 +435,15 @@ func runReload() -> Never {
         exit(0)
     }
     print("⚠ reloaded (pid \(pid)) with problems:")
-    for problem in problems { print("• \(problem)") }
+    for problem in problems {
+        print("• \(problem)")
+    }
     exit(1)
 }
 
 func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = false,
-                     engine: Bool) -> Never {
+                     engine: Bool) -> Never
+{
     Log.stdoutEnabled = false
     guard let vault = try? Vault.system() else {
         print("✕ the keychain is not available to this process")
@@ -435,8 +453,12 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     if clear {
         let logbook = !healthOnly
         let health = !logbookOnly
-        if logbook { store.clearLogbook() }
-        if health { store.clearHealth() }
+        if logbook {
+            store.clearLogbook()
+        }
+        if health {
+            store.clearHealth()
+        }
         store.requestClear(logbook: logbook, health: health)
         if let pid = runningLodestar() {
             kill(pid, SIGUSR2)
@@ -452,7 +474,7 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     let events = store.allEvents()
     let (config, _) = Config.load()
 
-    if case .paused(let why) = vault.ring(.logbook).availability {
+    if case let .paused(why) = vault.ring(.logbook).availability {
         print("the logbook is sealed and its key is unavailable (\(why.words)) — nothing was read. Try again when the keychain is unlocked.")
         exit(69)
     }
@@ -478,7 +500,7 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         }, uniquingKeysWith: { first, _ in first }),
         meetingsEnabled: config.meetingsEnabled,
         breathPaths: breathPaths,
-        breaths: breaths
+        breaths: breaths,
     )
 
     if engine {
@@ -490,7 +512,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         + " · nothing here leaves this machine")
     do {
         if let archive = Rollup.load(file: store.rollupFile, ring: vault.ring(.logbook)).archive,
-           !archive.months.isEmpty {
+           !archive.months.isEmpty
+        {
             let keys = archive.months.keys.sorted()
             print("archive · \(keys.count) month\(keys.count == 1 ? "" : "s")"
                 + " (\(keys.first!) … \(keys.last!)) · \(store.rollupFile.lastPathComponent)"
@@ -505,7 +528,9 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     func pad(_ text: String, _ width: Int) -> String {
         text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
     }
-    func seconds(_ value: TimeInterval) -> String { String(format: "%.2fs", value) }
+    func seconds(_ value: TimeInterval) -> String {
+        String(format: "%.2fs", value)
+    }
     func clockTime(_ hours: Double) -> String {
         let wrapped = hours.truncatingRemainder(dividingBy: 24)
         let normalized = wrapped < 0 ? wrapped + 24 : wrapped
@@ -531,11 +556,14 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
                 columns.append(pad("", 10))
             }
             var notes: [String] = []
-            if let record, record.abandons > 0 { notes.append("\(record.abandons) abandoned") }
+            if let record, record.abandons > 0 {
+                notes.append("\(record.abandons) abandoned")
+            }
             if let record, record.wrongKeys > 0 {
                 var note = "\(record.wrongKeys) wrong keys"
                 if let (letter, count) = record.confusion.max(by: { $0.value < $1.value }),
-                   count > 1 {
+                   count > 1
+                {
                     note += " (mostly \(letter))"
                 }
                 notes.append(note)
@@ -611,10 +639,13 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     if !o.selects.isEmpty {
         print("select")
         for (name, record) in o.selects.sorted(by: { $0.value.completed + $0.value.abandoned
-            > $1.value.completed + $1.value.abandoned }).prefix(10) {
+                > $1.value.completed + $1.value.abandoned
+        }).prefix(10) {
             var line = pad("  " + name, 26)
             line += pad("\(record.completed) selected", 14)
-            if record.abandoned > 0 { line += pad("\(record.abandoned) abandoned", 14) }
+            if record.abandoned > 0 {
+                line += pad("\(record.abandoned) abandoned", 14)
+            }
             if let off = record.pointerOffAbandoned, off > 0 {
                 line += pad("\(off) pointer elsewhere", 22)
             }
@@ -628,15 +659,17 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         print("")
     }
 
-    let editorCutoff = Moment.now.date.addingTimeInterval(-28 * 86_400)
+    let editorCutoff = Moment.now.date.addingTimeInterval(-28 * 86400)
     let edits = events.filter { $0.kind == .editor && $0.t >= editorCutoff }
     if !edits.isEmpty {
         print("editor")
-        for line in EditorRecord(events: edits).report() { print(line) }
+        for line in EditorRecord(events: edits).report() {
+            print(line)
+        }
         print("")
     }
 
-    let cutoff = Moment.now.date.addingTimeInterval(-28 * 86_400)
+    let cutoff = Moment.now.date.addingTimeInterval(-28 * 86400)
     let drafts = events.filter { $0.kind == .draft && $0.t >= cutoff && $0.action != "empty" }
     if !drafts.isEmpty {
         let calendar = Calendar.device
@@ -651,8 +684,12 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         line += pad(String(format: "%.1f/day", Double(drafts.count) / Double(days)), 10)
         line += pad("\(spoke) spoken · \(drafts.count - spoke) edited", 24)
         line += pad("\(pasted) pasted", 12)
-        if copied > 0 { line += pad("\(copied) copied", 11) }
-        if cancelled > 0 { line += pad("\(cancelled) cancelled", 14) }
+        if copied > 0 {
+            line += pad("\(copied) copied", 11)
+        }
+        if cancelled > 0 {
+            line += pad("\(cancelled) cancelled", 14)
+        }
         print(line)
         var detail = pad("", 10)
         detail += pad(String(format: "%.0f words/day", Double(words) / Double(days)), 16)
@@ -736,15 +773,23 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         let waits = [median(keep.abandonedSeconds, "open when left"),
                      median(keep.pastedSeconds, "open when pasted"),
                      median(keep.pastedFirstKey, "to the first key")].filter { !$0.isEmpty }
-        if !waits.isEmpty { print(pad("  median", 10) + waits.joined(separator: " · ")) }
+        if !waits.isEmpty {
+            print(pad("  median", 10) + waits.joined(separator: " · "))
+        }
         if keep.searches > 0 {
             var search = "\(keep.searchPasted) pasted · \(keep.searchLeft) left"
-            if keep.searchActed > 0 { search += " · \(keep.searchActed) acted" }
-            if let matches = keep.medianMatches { search += String(format: " · median %.0f matches", matches) }
+            if keep.searchActed > 0 {
+                search += " · \(keep.searchActed) acted"
+            }
+            if let matches = keep.medianMatches {
+                search += String(format: " · median %.0f matches", matches)
+            }
             if keep.depthOnShow + keep.depthBeyond > 0 {
                 search += " · \(keep.depthBeyond) of \(keep.depthOnShow + keep.depthBeyond) pastes"
                     + " from beyond the \(Clipboard.recentLabels.count) on show"
-                if let depth = keep.medianDepth { search += String(format: " (median depth %.0f)", depth) }
+                if let depth = keep.medianDepth {
+                    search += String(format: " (median depth %.0f)", depth)
+                }
             }
             print(pad("  search", 10) + search)
         }
@@ -761,8 +806,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         var input = pad("  input", 10)
         let keysPerDay = Double(health.keys) / Double(max(1, health.days))
         input += pad(keysPerDay >= 1000
-                     ? String(format: "%.1fk keys/day", keysPerDay / 1000)
-                     : String(format: "%.0f keys/day", keysPerDay), 16)
+            ? String(format: "%.1fk keys/day", keysPerDay / 1000)
+            : String(format: "%.0f keys/day", keysPerDay), 16)
         if let rate = health.correctionRate {
             input += pad(String(format: "%.1f%% corrections", rate * 100), 20)
         }
@@ -771,7 +816,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         }
         print(input)
         if health.backspaceRunKeys.reduce(0, +) > 0,
-           let typo = health.typoShare, let revision = health.revisionShare {
+           let typo = health.typoShare, let revision = health.revisionShare
+        {
             var runs = pad("  backspace", 10)
             runs += pad(String(format: "%.0f%% single", typo * 100), 16)
             runs += pad(String(format: "%.0f%% in runs of 2 to 4", max(0, 1 - typo - revision) * 100), 26)
@@ -791,7 +837,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             print(pad("  blind", 10) + blind)
         }
         if let peak = health.hourMinutes.enumerated().max(by: { $0.element < $1.element }),
-           peak.element > 0 {
+           peak.element > 0
+        {
             let late = health.hourMinutes[23] + health.hourMinutes[0]
                 + health.hourMinutes[1] + health.hourMinutes[2]
             let total = max(1, health.activeMinutes)
@@ -849,11 +896,21 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         if let voice = VoiceStats.summary(events: events, days: 28) {
             var line = pad("  voice", 10)
             line += pad("\(voice.drafts) draft\(voice.drafts == 1 ? "" : "s")", 20)
-            if let f0 = voice.f0 { line += pad(String(format: "pitch %.0fHz", f0), 15) }
-            if let jitter = voice.jitter { line += pad(String(format: "jitter %.1f%%", jitter * 100), 14) }
-            if let shimmer = voice.shimmer { line += pad(String(format: "shimmer %.1f%%", shimmer * 100), 15) }
-            if let hnr = voice.hnr { line += pad(String(format: "hnr %.0fdB", hnr), 10) }
-            if let rate = voice.rate { line += String(format: "%.1f words/s", rate) }
+            if let f0 = voice.f0 {
+                line += pad(String(format: "pitch %.0fHz", f0), 15)
+            }
+            if let jitter = voice.jitter {
+                line += pad(String(format: "jitter %.1f%%", jitter * 100), 14)
+            }
+            if let shimmer = voice.shimmer {
+                line += pad(String(format: "shimmer %.1f%%", shimmer * 100), 15)
+            }
+            if let hnr = voice.hnr {
+                line += pad(String(format: "hnr %.0fdB", hnr), 10)
+            }
+            if let rate = voice.rate {
+                line += String(format: "%.1f words/s", rate)
+            }
             print(line)
         }
         var quality = pad("  quality", 10)
@@ -863,7 +920,9 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         if let late = health.jitterMean {
             quality += pad(String(format: "tap late %.1fms", late * 1000), 16)
         }
-        if health.tapResets > 0 { quality += pad("resets \(health.tapResets)", 11) }
+        if health.tapResets > 0 {
+            quality += pad("resets \(health.tapResets)", 11)
+        }
         if !health.keyboards.isEmpty {
             quality += "keyboard\(health.keyboards.count == 1 ? "" : "s") \(health.keyboards.count)"
         }
@@ -906,7 +965,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         }
         if let cycle = Circadian.profile(events: events, days: 28), cycle.days >= 2 {
             if let stability = cycle.interdailyStability,
-               let fragmentation = cycle.intradailyVariability {
+               let fragmentation = cycle.intradailyVariability
+            {
                 var line = pad("  cycle", 10)
                 line += pad(String(format: "day-to-day %.2f", stability), 18)
                 line += pad(String(format: "broken up %.2f", fragmentation), 18)
@@ -916,13 +976,21 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
                 print(line)
             }
             var clock = pad("  clock", 10)
-            if let onset = cycle.onsetHour { clock += pad("up \(clockTime(onset))", 12) }
-            if let offset = cycle.offsetHour { clock += pad("down \(clockTime(offset))", 14) }
-            if let mid = cycle.midpointHour { clock += pad("centre \(clockTime(mid))", 16) }
+            if let onset = cycle.onsetHour {
+                clock += pad("up \(clockTime(onset))", 12)
+            }
+            if let offset = cycle.offsetHour {
+                clock += pad("down \(clockTime(offset))", 14)
+            }
+            if let mid = cycle.midpointHour {
+                clock += pad("centre \(clockTime(mid))", 16)
+            }
             if let jetlag = cycle.socialJetlagHours {
                 clock += String(format: "weekend shift %.1fh", jetlag)
             }
-            if clock.trimmingCharacters(in: .whitespaces) != "clock" { print(clock) }
+            if clock.trimmingCharacters(in: .whitespaces) != "clock" {
+                print(clock)
+            }
         }
         if let clicks = Health.clicks(events: events, days: 28), clicks.clicks > 0 {
             var line = pad("  clicks", 10)
@@ -943,7 +1011,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             print(line)
             let pointer = clicks.pointer
             if let point = pointer.pointMean, let travel = pointer.travelMean,
-               let settle = pointer.settleMean {
+               let settle = pointer.settleMean
+            {
                 var reach = pad("  reach", 10)
                 reach += pad(String(format: "point %.2fs", point), 13)
                 reach += pad(String(format: "travel %.2f · settle %.2f", travel, settle), 28)
@@ -991,7 +1060,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     let overheadHealth = Health.summary(events: events, days: 28)
     let overheadClicks = Health.clicks(events: events, days: 28)
     let overheadLatency = LatencyModel.fit(
-        samples: LatencyModel.samples(from: context.events))
+        samples: LatencyModel.samples(from: context.events),
+    )
     let overhead = Overhead.compute(events: events, latency: overheadLatency,
                                     health: overheadHealth, clicks: overheadClicks)
     if !overhead.channels.isEmpty {
@@ -1075,7 +1145,8 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
     if !o.ledger.isEmpty || !recommendations.isEmpty {
         print("coach")
         for entry in o.ledger.sorted(by: { $0.lastOfferedWeek > $1.lastOfferedWeek })
-            .prefix(10) {
+            .prefix(10)
+        {
             var line = pad("  \(entry.kind) \(entry.target)", 34) + pad(entry.status.word, 10)
             line += pad("\(entry.offers) offer\(entry.offers == 1 ? "" : "s")", 10)
             let ignores = entry.ignores ?? 0
@@ -1088,9 +1159,13 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
             print(line)
         }
         func relative(_ interval: TimeInterval) -> String {
-            if interval < 3600 { return "\(max(1, Int(interval / 60)))m" }
-            if interval < 86_400 { return "\(Int(interval / 3600))h" }
-            return "\(Int(interval / 86_400))d"
+            if interval < 3600 {
+                return "\(max(1, Int(interval / 60)))m"
+            }
+            if interval < 86400 {
+                return "\(Int(interval / 3600))h"
+            }
+            return "\(Int(interval / 86400))d"
         }
         var pacing: [String] = []
         if let spoke = o.ledger.map(\.lastOfferedAt).filter({ $0 != .distantPast }).max() {
@@ -1100,11 +1175,12 @@ func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = 
         }
         if let standing = Coach.standingOffer(observations: o,
                                               recommendations: recommendations,
-                                              now: Moment.now.date) {
+                                              now: Moment.now.date)
+        {
             pacing.append("standing: \(Coach.chip(for: standing, observations: o).headline)")
             let wait = Coach.showingWait(observations: o, rec: standing, now: Moment.now.date)
             pacing.append(wait > 0 ? "may show in \(relative(wait)) at the earliest"
-                                   : "free to show at the next quiet boundary")
+                : "free to show at the next quiet boundary")
         } else if Coach.slotBusy(observations: o, now: Moment.now.date) {
             pacing.append("nothing standing · a habit is still being learned")
         } else {
@@ -1258,7 +1334,9 @@ func runObservationsEngine(_ context: Advisor.Context) -> Never {
         print(String(format: "  [%@] %@", rec.kind.rawValue, rec.detail))
         print(String(format: "        ≈%.0fs/week · p %.2f", rec.secondsPerWeek,
                      rec.probability))
-        for line in rec.evidence { print("        · " + line) }
+        for line in rec.evidence {
+            print("        · " + line)
+        }
     }
     print("")
     exit(0)

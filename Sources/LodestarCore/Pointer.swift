@@ -22,7 +22,8 @@ public struct PointerTracker: Equatable {
 
         public init(travel: Double = 0, settle: Double = 0, homing: Double? = nil,
                     path: Double = 0, displacement: Double = 0, stationary: Bool = false,
-                    kin: Kinematics? = nil, motion: ReachMotion? = nil) {
+                    kin: Kinematics? = nil, motion: ReachMotion? = nil)
+        {
             self.travel = travel
             self.settle = settle
             self.homing = homing
@@ -120,7 +121,9 @@ public struct PointerTracker: Equatable {
 
     public mutating func closeRested(now: Date, all: Bool = false) {
         if let open = reach, all || now.timeIntervalSince(open.last) > Self.settleCeiling {
-            if open.motion.count > 0 { ended.append(Run(motion: open.motion, held: false, last: open.current)) }
+            if open.motion.count > 0 {
+                ended.append(Run(motion: open.motion, held: false, last: open.current))
+            }
             reach = nil
         }
         if all, let held = pressed, dragMotion.count > 0 {
@@ -148,7 +151,8 @@ public struct PointerTracker: Equatable {
             dragMotion.reset()
         }
         guard let open = reach, movedSincePress,
-              now.timeIntervalSince(open.last) <= Self.settleCeiling else {
+              now.timeIntervalSince(open.last) <= Self.settleCeiling
+        else {
             if let open = reach, open.motion.count > 0 {
                 ended.append(Run(motion: open.motion, held: false, last: open.current))
             }
@@ -208,7 +212,9 @@ public struct PointerMoments: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public var isEmpty: Bool { self == PointerMoments() }
+    public var isEmpty: Bool {
+        self == PointerMoments()
+    }
 
     public mutating func add(_ click: PointerTracker.Click) {
         if click.stationary {
@@ -271,13 +277,39 @@ public struct PointerMoments: Codable, Equatable, Sendable {
         }
     }
 
-    public var pointMean: Double? { n > 0 ? (travelSum + settleSum) / Double(n) : nil }
-    public var travelMean: Double? { n > 0 ? travelSum / Double(n) : nil }
-    public var settleMean: Double? { n > 0 ? settleSum / Double(n) : nil }
-    public var homingMean: Double? { homingN > 0 ? homingSum / Double(homingN) : nil }
-    public var pressMean: Double? { pressN > 0 ? pressSum / Double(pressN) : nil }
-    public var returnMean: Double? { returnN > 0 ? returnSum / Double(returnN) : nil }
-    public var dragMean: Double? { dragN > 0 ? dragSum / Double(dragN) : nil }
-    public var pathMean: Double? { n > 0 ? pathSum / Double(n) : nil }
-    public var efficiency: Double? { pathSum > 0 ? displacementSum / pathSum : nil }
+    public var pointMean: Double? {
+        n > 0 ? (travelSum + settleSum) / Double(n) : nil
+    }
+
+    public var travelMean: Double? {
+        n > 0 ? travelSum / Double(n) : nil
+    }
+
+    public var settleMean: Double? {
+        n > 0 ? settleSum / Double(n) : nil
+    }
+
+    public var homingMean: Double? {
+        homingN > 0 ? homingSum / Double(homingN) : nil
+    }
+
+    public var pressMean: Double? {
+        pressN > 0 ? pressSum / Double(pressN) : nil
+    }
+
+    public var returnMean: Double? {
+        returnN > 0 ? returnSum / Double(returnN) : nil
+    }
+
+    public var dragMean: Double? {
+        dragN > 0 ? dragSum / Double(dragN) : nil
+    }
+
+    public var pathMean: Double? {
+        n > 0 ? pathSum / Double(n) : nil
+    }
+
+    public var efficiency: Double? {
+        pathSum > 0 ? displacementSum / pathSum : nil
+    }
 }

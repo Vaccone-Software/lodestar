@@ -34,8 +34,13 @@ public enum BreathVerb: Equatable {
 
 public struct ControlError: Error, Equatable, CustomStringConvertible {
     public let message: String
-    public init(_ message: String) { self.message = message }
-    public var description: String { message }
+    public init(_ message: String) {
+        self.message = message
+    }
+
+    public var description: String {
+        message
+    }
 }
 
 public enum ControlParse {
@@ -63,7 +68,7 @@ public enum ControlParse {
             if let flag = args.firstIndex(of: "--profile") {
                 guard flag + 1 < args.count else { return .failure(ControlError("--profile needs a value")) }
                 profile = args[flag + 1]
-                args.removeSubrange(flag...(flag + 1))
+                args.removeSubrange(flag ... (flag + 1))
             }
             guard let url = args.first(where: { !$0.hasPrefix("--") }) else {
                 return .failure(ControlError("web needs a url"))
@@ -143,7 +148,7 @@ public enum ControlParse {
                     return .failure(ControlError("--name needs a term"))
                 }
                 names.append(args[flag + 1])
-                args.removeSubrange(flag...(flag + 1))
+                args.removeSubrange(flag ... (flag + 1))
             }
             if let unknown = args.first(where: { $0.hasPrefix("--") }) {
                 return .failure(ControlError("unknown option \(unknown)"))

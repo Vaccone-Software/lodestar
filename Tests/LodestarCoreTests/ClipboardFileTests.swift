@@ -1,11 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardFileTests: XCTestCase {
     private let file = [Clipboard.fileURLType, "public.utf8-plain-text"]
 
     private func fact(_ name: String, folder: String = "Documents", kind: String = "PDF document",
-                      bytes: Int? = 1_000_000, items: Int? = nil, detail: String? = nil) -> Clipboard.FileFact {
+                      bytes: Int? = 1_000_000, items: Int? = nil, detail: String? = nil) -> Clipboard.FileFact
+    {
         Clipboard.FileFact(name: name, folder: folder, kind: kind, type: "com.adobe.pdf",
                            bytes: bytes, items: items, detail: detail)
     }
@@ -34,7 +35,8 @@ final class ClipboardFileTests: XCTestCase {
                                              type: "public.jpeg")], id: "p", preview: "IMG_2041.jpeg")
         let clips = [report, photo]
         for (query, found) in [("downloads", "r"), ("pdf", "r"), ("github", "r"), ("quarterly", "r"),
-                               ("photo", "p"), ("jpeg", "p"), ("pictures", "p")] {
+                               ("photo", "p"), ("jpeg", "p"), ("pictures", "p")]
+        {
             XCTAssertEqual(Clipboard.search(clips, query: query).map(\.id), [found], query)
         }
         XCTAssertEqual(Clipboard.search(clips, query: "secret").map(\.id), [], "never what is inside a file")
@@ -114,8 +116,12 @@ final class ClipboardFileTests: XCTestCase {
         let original = documents.appendingPathComponent("report.pdf")
         try Data("x".utf8).write(to: original)
         let bookmark = try XCTUnwrap(Clipboard.bookmark(for: original))
-        func place() -> Clipboard.FilePlace { Clipboard.place(bookmark: bookmark, address: nil).place }
-        func standard(_ place: Clipboard.FilePlace) -> String? { place.url?.resolvingSymlinksInPath().path }
+        func place() -> Clipboard.FilePlace {
+            Clipboard.place(bookmark: bookmark, address: nil).place
+        }
+        func standard(_ place: Clipboard.FilePlace) -> String? {
+            place.url?.resolvingSymlinksInPath().path
+        }
 
         XCTAssertEqual(standard(place()), original.resolvingSymlinksInPath().path, "where it was copied")
 
@@ -193,7 +199,7 @@ final class ClipboardFileTests: XCTestCase {
 
     func testTheKindsAreWrittenAsTheyAlwaysWereAndFileJoinsThem() throws {
         XCTAssertEqual([Clipboard.Kind.text, .image, .file].map(\.rawValue), ["text", "image", "file"])
-        let written = String(decoding: try JSONEncoder().encode([Clipboard.Kind.file, .text, .image]), as: UTF8.self)
+        let written = try String(decoding: JSONEncoder().encode([Clipboard.Kind.file, .text, .image]), as: UTF8.self)
         XCTAssertEqual(written, #"["file","text","image"]"#)
         XCTAssertEqual(try JSONDecoder().decode([Clipboard.Kind].self, from: Data(written.utf8)), [.file, .text, .image])
     }
@@ -202,7 +208,7 @@ final class ClipboardFileTests: XCTestCase {
         let legacy = #"{"bytes":12,"created":760000,"id":"abc","kind":"text","nativeTypes":["public.file-url"],"preview":"/a/b"}"#
         let clip = try JSONDecoder().decode(Clipboard.Clip.self, from: Data(legacy.utf8))
         XCTAssertNil(clip.fileFacts)
-        XCTAssertFalse(String(decoding: try JSONEncoder().encode(clip), as: UTF8.self).contains("fileFacts"),
+        XCTAssertFalse(try String(decoding: JSONEncoder().encode(clip), as: UTF8.self).contains("fileFacts"),
                        "a clip with no facts writes no key for them")
     }
 
@@ -257,7 +263,7 @@ final class ClipboardFileTests: XCTestCase {
         XCTAssertEqual(Clipboard.fileURL(from: Data(" file:///a/b \n".utf8))?.path, "/a/b")
         XCTAssertNil(Clipboard.fileURL(from: Data("https://example.com/a.pdf".utf8)), "an address that is not a file")
         XCTAssertNil(Clipboard.fileURL(from: Data("/Users/x/a.pdf".utf8)), "a bare path is not a file URL")
-        XCTAssertNil(Clipboard.fileURL(from: Data([0xff, 0xfe])), "bytes that are not text")
+        XCTAssertNil(Clipboard.fileURL(from: Data([0xFF, 0xFE])), "bytes that are not text")
         XCTAssertNil(Clipboard.fileURL(from: Data()))
     }
 
@@ -404,7 +410,7 @@ final class ClipboardFileTests: XCTestCase {
     func testAFileClipIsNotTextToEditOrToCount() {
         var clip = files([fact("a.pdf")])
         clip.lines = 400
-        clip.characters = 90_000
+        clip.characters = 90000
         XCTAssertFalse(clip.isEditable, "a file is not text to open in the draft")
         XCTAssertNil(Clipboard.lengthBadge(for: clip), "and has no length badge, whatever was counted")
         XCTAssertNil(clip.color)

@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeyGateTests: XCTestCase {
     private let a: Int64 = 0

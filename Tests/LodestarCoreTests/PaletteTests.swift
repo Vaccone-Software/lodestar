@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PaletteTests: XCTestCase {
     private func contrast(_ a: Readability.RGB, _ b: Readability.RGB) -> Double {
@@ -40,14 +40,14 @@ final class PaletteTests: XCTestCase {
                 [\.ground, \.pane, \.key, \.side, \.ink, \.quietInk, \.slab, \.slabSide]
             for path in neutrals {
                 let step = steps[keyPath: path]
-                XCTAssertTrue((53...78).contains(step.hue.rounded()), "\(name): hue \(step.hue)")
+                XCTAssertTrue((53 ... 78).contains(step.hue.rounded()), "\(name): hue \(step.hue)")
                 XCTAssertLessThan(step.chroma, 0.025, "\(name): chroma \(step.chroma)")
                 XCTAssertLessThanOrEqual(abs(step.hue - other[keyPath: path].hue), 25, "\(name): about 20 degrees, ink is 22.6")
             }
         }
     }
 
-    func testEveryPairHoldsItsMeasuredContrastAndFloor() {
+    func testEveryPairHoldsItsMeasuredContrastAndFloor() throws {
         let table: [String: (clay: Double, espresso: Double)] = [
             "ink on ground": (13.97, 16.12), "ink on pane": (15.41, 14.73), "ink on key": (16.62, 12.63),
             "quiet ink on ground": (5.44, 7.33), "quiet ink on pane": (6.00, 6.70), "quiet ink on key": (6.47, 5.75),
@@ -69,16 +69,17 @@ final class PaletteTests: XCTestCase {
             ]
             for (pair, expected) in table {
                 let want = name == "clay" ? expected.clay : expected.espresso
-                XCTAssertEqual(measured[pair]!, want, accuracy: 0.05, "\(name): \(pair)")
+                XCTAssertEqual(try XCTUnwrap(measured[pair]), want, accuracy: 0.05, "\(name): \(pair)")
             }
-            XCTAssertGreaterThanOrEqual(measured["ink on ground"]!, 7, "\(name)")
-            XCTAssertGreaterThanOrEqual(measured["ink on pane"]!, 7, "\(name)")
-            XCTAssertGreaterThanOrEqual(measured["ink on key"]!, 7, "\(name)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(measured["ink on ground"]), 7, "\(name)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(measured["ink on pane"]), 7, "\(name)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(measured["ink on key"]), 7, "\(name)")
             for pair in ["quiet ink on ground", "quiet ink on pane", "quiet ink on key", "orange on pane",
-                         "orange on key", "other look's ink on slab", "other look's quiet on slab"] {
-                XCTAssertGreaterThanOrEqual(measured[pair]!, 4.5, "\(name): \(pair)")
+                         "orange on key", "other look's ink on slab", "other look's quiet on slab"]
+            {
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(measured[pair]), 4.5, "\(name): \(pair)")
             }
-            XCTAssertGreaterThanOrEqual(measured["orange on slab"]!, 3, "\(name): a fill that carries meaning")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(measured["orange on slab"]), 3, "\(name): a fill that carries meaning")
         }
     }
 

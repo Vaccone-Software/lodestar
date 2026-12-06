@@ -11,7 +11,8 @@ public final class DictationJournal: @unchecked Sendable {
     private var events: [[String: Any]] = []
 
     public static func forThisBuild(bundle: Bundle = .main,
-                                    environment: [String: String] = ProcessInfo.processInfo.environment) -> DictationJournal? {
+                                    environment: [String: String] = ProcessInfo.processInfo.environment) -> DictationJournal?
+    {
         if let days = environment["LODESTAR_JOURNAL_DAYS"].flatMap(Int.init) {
             return days > 0 ? DictationJournal(days: days) : nil
         }
@@ -67,7 +68,9 @@ public final class DictationJournal: @unchecked Sendable {
 
     private func add(_ event: [String: Any]) {
         lock.lock()
-        if current != nil { events.append(event) }
+        if current != nil {
+            events.append(event)
+        }
         lock.unlock()
     }
 
@@ -92,7 +95,7 @@ public final class DictationJournal: @unchecked Sendable {
     public func prune(now: Date) {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return }
-        let oldest = Self.day(now.addingTimeInterval(-Double(max(0, days)) * 86_400))
+        let oldest = Self.day(now.addingTimeInterval(-Double(max(0, days)) * 86400))
         for name in names where name.hasSuffix(".jsonl") && String(name.dropLast(6)) < oldest {
             Log.attemptUnlessAbsent("dictation journal: could not remove an old day") {
                 try fm.removeItem(at: folder.appendingPathComponent(name))

@@ -1,7 +1,7 @@
 import CoreGraphics
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class PointerAttributionTests: XCTestCase {
     private let trackpad = DeviceRoster.Device(id: "1452:834:aa", name: "Apple Internal Keyboard / Trackpad",

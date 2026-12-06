@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import StoicJSON
 import XCTest
-@testable import LodestarCore
 
 final class ConfigCoverageTests: XCTestCase {
     struct Probe {
@@ -59,7 +59,9 @@ final class ConfigCoverageTests: XCTestCase {
 
         Probe(path: ["keys", "50"], value: .string("-")) { $0.keyOverrides[50] == "-" },
         Probe(path: ["graph", "s"], value: .string("Slack")) {
-            if case .leaf(.app("Slack")) = $0.graph.resolve(["s"]) { return true }
+            if case .leaf(.app("Slack")) = $0.graph.resolve(["s"]) {
+                return true
+            }
             return false
         },
 
@@ -87,7 +89,8 @@ final class ConfigCoverageTests: XCTestCase {
             $0.webLinks.contains { $0.name == "gh" && $0.profileKey == "brave:work" }
         },
         Probe(path: ["web", "clicks", "enabled"], value: .bool(true),
-              context: ["web": .table(["default": .string("brave")])]) {
+              context: ["web": .table(["default": .string("brave")])])
+        {
             $0.webHandleClicks
         },
         Probe(path: ["editor", "enabled"], value: .bool(true)) { $0.editorEnabled },
@@ -144,7 +147,8 @@ final class ConfigCoverageTests: XCTestCase {
                         ["hints", "rescan-delay"], ["app", "auto-reload"], ["gestures", "tabs"],
                         ["gestures", "back-forward"], ["gestures", "cheat-sheet"],
                         ["appearance", "background"], ["appearance", "accent"], ["web", "clicks", "trace"],
-                        ["select", "commit-on-unique"], ["guide", "fade"]] {
+                        ["select", "commit-on-unique"], ["guide", "fade"]]
+        {
             var problems: [String] = []
             _ = Config.build(from: Self.tree(retired, .string("x")), problems: &problems)
             XCTAssertEqual(problems, [], "\(retired.joined(separator: ".")) was reported after its retirement")
@@ -232,7 +236,9 @@ final class ConfigCoverageTests: XCTestCase {
 
     private static func tree(_ path: [String], _ value: ConfigValue) -> [String: ConfigValue] {
         var node = value
-        for key in path.dropFirst().reversed() { node = .table([key: node]) }
+        for key in path.dropFirst().reversed() {
+            node = .table([key: node])
+        }
         return [path[0]: node]
     }
 }

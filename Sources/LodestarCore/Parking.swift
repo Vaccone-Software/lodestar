@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 
-// AppKit clamps a fully off-screen frame, so a parked window keeps a 1pt sliver at its display's corner.
+/// AppKit clamps a fully off-screen frame, so a parked window keeps a 1pt sliver at its display's corner.
 public final class ParkingLot {
     public private(set) var spots: [CGWindowID: CGRect] = [:]
 
@@ -11,7 +11,8 @@ public final class ParkingLot {
     private let moveQueue: DispatchQueue?
 
     public init(mover: WindowMoving = AXMover(), bounds: @escaping () -> [CGRect] = Displays.allBounds,
-                moveQueue: DispatchQueue? = nil) {
+                moveQueue: DispatchQueue? = nil)
+    {
         self.moveQueue = moveQueue
         self.mover = mover
         self.bounds = bounds
@@ -21,7 +22,9 @@ public final class ParkingLot {
         CGPoint(x: display.maxX - 1, y: display.maxY - 30)
     }
 
-    public func isParked(_ id: CGWindowID) -> Bool { spots[id] != nil }
+    public func isParked(_ id: CGWindowID) -> Bool {
+        spots[id] != nil
+    }
 
     @discardableResult
     public func park(_ window: WindowModel.Window) -> Bool {
@@ -30,7 +33,8 @@ public final class ParkingLot {
         let allBounds = bounds()
         // With no display attached (around sleep) the union is CGRect.null, and AX accepts the (inf, inf) it yields.
         guard let display = allBounds.first(where: { $0.intersects(window.frame) })
-                ?? allBounds.first else {
+            ?? allBounds.first
+        else {
             Log.error("park: no display to park onto", ["window": window.id])
             return false
         }
@@ -40,10 +44,12 @@ public final class ParkingLot {
         spots[window.id] = original
         let id = window.id
         let ok = write({ [mover] in mover.setPosition(window, target) }) { [weak self] in
-            guard let self, self.spots[id] == original else { return }
-            self.spots.removeValue(forKey: id)
+            guard let self, spots[id] == original else { return }
+            spots.removeValue(forKey: id)
         }
-        if !ok { spots.removeValue(forKey: id) }
+        if !ok {
+            spots.removeValue(forKey: id)
+        }
         return ok
     }
 
@@ -51,7 +57,9 @@ public final class ParkingLot {
         guard let moveQueue else { return work() }
         let failed = MainQueueOnly(value: onFailure)
         moveQueue.async {
-            if !work() { DispatchQueue.main.async { failed.value() } }
+            if !work() {
+                DispatchQueue.main.async { failed.value() }
+            }
         }
         return true
     }
@@ -79,11 +87,15 @@ public final class ParkingLot {
         let live = allBounds.first { $0.intersects(frame) }
         let degenerate = frame.width < 8 || frame.height < 8
 
-        if live != nil, !degenerate { return frame }
+        if live != nil, !degenerate {
+            return frame
+        }
 
         guard let home = live ?? allBounds.first else { return frame }
         var out = frame
-        if degenerate { out.size = CGSize(width: 320, height: 240) }
+        if degenerate {
+            out.size = CGSize(width: 320, height: 240)
+        }
         out.size.width = min(out.width, home.width)
         out.size.height = min(out.height, home.height)
         out.origin.x = min(max(out.minX, home.minX), home.maxX - out.width)
@@ -99,7 +111,9 @@ public final class ParkingLot {
         spots.removeValue(forKey: id)
     }
 
-    public func snapshot() -> [CGWindowID: CGRect] { spots }
+    public func snapshot() -> [CGWindowID: CGRect] {
+        spots
+    }
 
     public func adopt(_ state: [CGWindowID: CGRect]) {
         spots.merge(state) { current, _ in current }

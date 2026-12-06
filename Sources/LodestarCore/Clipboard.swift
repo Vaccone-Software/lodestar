@@ -38,7 +38,8 @@ public enum Clipboard {
                     nativeTypes: [String] = [], otherItemTypes: [[String]] = [],
                     pinnedSlot: Int? = nil, sourceHost: String? = nil,
                     lines: Int? = nil, characters: Int? = nil, keptName: String? = nil,
-                    fileFacts: [FileFact]? = nil, fileBookmarks: [Data?]? = nil) {
+                    fileFacts: [FileFact]? = nil, fileBookmarks: [Data?]? = nil)
+        {
             self.id = id
             self.kind = kind
             self.created = created
@@ -57,14 +58,30 @@ public enum Clipboard {
             self.fileBookmarks = fileBookmarks
         }
 
-        public var isPinned: Bool { pinnedSlot != nil }
-        public var itemTypes: [[String]] { [nativeTypes] + (otherItemTypes ?? []) }
-        public var itemCount: Int { 1 + (otherItemTypes?.count ?? 0) }
+        public var isPinned: Bool {
+            pinnedSlot != nil
+        }
+
+        public var itemTypes: [[String]] {
+            [nativeTypes] + (otherItemTypes ?? [])
+        }
+
+        public var itemCount: Int {
+            1 + (otherItemTypes?.count ?? 0)
+        }
+
         public var pastesAsFiles: Bool {
             kind == .file || (kind == .text && itemTypes.allSatisfy { $0.contains(Clipboard.fileURLType) })
         }
-        public var hasNativeForm: Bool { itemTypes.contains { !$0.isEmpty } }
-        public var itemsLabel: String? { Clipboard.itemsLabel(itemTypes: itemTypes) }
+
+        public var hasNativeForm: Bool {
+            itemTypes.contains { !$0.isEmpty }
+        }
+
+        public var itemsLabel: String? {
+            Clipboard.itemsLabel(itemTypes: itemTypes)
+        }
+
         public var isEditable: Bool {
             kind == .text && itemCount == 1 && !nativeTypes.contains(Clipboard.fileURLType)
         }
@@ -72,7 +89,9 @@ public enum Clipboard {
 
     public static func counts(of text: String) -> (lines: Int, characters: Int) {
         var lines = 1
-        for character in text where character == "\n" { lines += 1 }
+        for character in text where character == "\n" {
+            lines += 1
+        }
         return (lines, text.count)
     }
 
@@ -80,9 +99,10 @@ public enum Clipboard {
     public static let cardLines = 5
 
     public static func lengthBadge(lines: Int?, characters: Int?) -> String? {
-        guard let lines, let characters else { return nil }
-        guard lines > cardLines || characters > cardCharacters else { return nil }
-        if lines > 1 { return "\(lines) lines" }
+        guard let lines, let characters, lines > cardLines || characters > cardCharacters else { return nil }
+        if lines > 1 {
+            return "\(lines) lines"
+        }
         return "\(compact(characters)) chars"
     }
 
@@ -97,7 +117,9 @@ public enum Clipboard {
     }
 
     static func compact(_ n: Int) -> String {
-        if n < 1000 { return "\(n)" }
+        if n < 1000 {
+            return "\(n)"
+        }
         if n < 100_000 {
             let tenths = (Double(n) / 100).rounded() / 10
             return tenths == tenths.rounded() ? "\(Int(tenths))k" : String(format: "%.1fk", tenths)
@@ -115,7 +137,7 @@ public enum Clipboard {
         return out
     }
 
-    // The nspasteboard.org markers and the older ones that page lists; a copy carrying any is refused before reading.
+    /// The nspasteboard.org markers and the older ones that page lists; a copy carrying any is refused before reading.
     public static let refusedTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
         "org.nspasteboard.TransientType",
@@ -127,7 +149,7 @@ public enum Clipboard {
         "net.antelle.keeweb",
     ]
 
-    // Older and store bundle ids are listed on purpose: an id that is wrong or retired only fails to match.
+    /// Older and store bundle ids are listed on purpose: an id that is wrong or retired only fails to match.
     public static let passwordApps: Set<String> = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.agilebits.onepassword-osx",
         "com.1password.safari",
@@ -163,17 +185,21 @@ public enum Clipboard {
                                             sourceBundleID: String?,
                                             declaredSource: String? = nil,
                                             excludedApps: Set<String>,
-                                            itemCount: Int = 1) -> Refusal? {
+                                            itemCount: Int = 1) -> Refusal?
+    {
         if let concealed = types.first(where: { refusedTypes.contains($0) }) {
             return .concealed(concealed)
         }
         for source in [sourceBundleID, declaredSource] {
             if let bundleID = source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-               excludedApps.contains(bundleID) || passwordApps.contains(bundleID) {
+               excludedApps.contains(bundleID) || passwordApps.contains(bundleID)
+            {
                 return .excludedApp(bundleID)
             }
         }
-        if itemCount > maxItemsPerClip { return .tooManyItems(itemCount) }
+        if itemCount > maxItemsPerClip {
+            return .tooManyItems(itemCount)
+        }
         return nil
     }
 
@@ -184,16 +210,21 @@ public enum Clipboard {
                                bytes: Int,
                                excludedApps: Set<String>,
                                excludedPatterns: [String],
-                               maxItemBytes: Int) -> Refusal? {
+                               maxItemBytes: Int) -> Refusal?
+    {
         if let early = refusalBeforeReading(types: types, sourceBundleID: sourceBundleID,
-                                            declaredSource: declaredSource, excludedApps: excludedApps) {
+                                            declaredSource: declaredSource, excludedApps: excludedApps)
+        {
             return early
         }
         if let text, !excludedPatterns.isEmpty,
-           let pattern = firstExcludedPattern(in: text, of: excludedPatterns) {
+           let pattern = firstExcludedPattern(in: text, of: excludedPatterns)
+        {
             return .excludedPattern(pattern)
         }
-        if bytes > maxItemBytes { return .tooLarge(bytes) }
+        if bytes > maxItemBytes {
+            return .tooLarge(bytes)
+        }
         if let text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, bytes == 0 {
             return .empty
         }
@@ -216,7 +247,7 @@ public enum Clipboard {
         return patterns.first { haystack.contains($0.lowercased()) }
     }
 
-    static let fastSearchFloor = 65_536
+    static let fastSearchFloor = 65536
 
     private static func foldedASCII(_ text: String) -> [UInt8]? {
         var bytes = Array(text.utf8)
@@ -224,7 +255,11 @@ public enum Clipboard {
         bytes.withUnsafeMutableBufferPointer { buffer in
             for i in buffer.indices {
                 let byte = buffer[i]
-                if byte &- 0x41 < 26 { buffer[i] = byte | 0x20 } else if byte >= 0x80 { ascii = false; return }
+                if byte &- 0x41 < 26 {
+                    buffer[i] = byte | 0x20
+                } else if byte >= 0x80 {
+                    ascii = false; return
+                }
             }
         }
         return ascii ? bytes : nil
@@ -242,7 +277,9 @@ public enum Clipboard {
         guard let string,
               let url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)),
               var host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        if host.hasPrefix("www.") { host.removeFirst(4) }
+        if host.hasPrefix("www.") {
+            host.removeFirst(4)
+        }
         return host.isEmpty ? nil : host
     }
 
@@ -323,29 +360,41 @@ public enum Clipboard {
             guard edge.contains(scalars[before]) else { break }
             end = before
         }
-        let kept = scalars[start..<end]
+        let kept = scalars[start ..< end]
         var count = limit * 4 + 8
         while true {
             let cut = kept.index(kept.startIndex, offsetBy: count, limitedBy: kept.endIndex) ?? kept.endIndex
-            let folded = String(kept[kept.startIndex..<cut]).replacingOccurrences(of: "\r\n", with: "\n")
-            if cut == kept.endIndex || folded.count >= limit + 2 { return String(folded.prefix(limit)) }
+            let folded = String(kept[kept.startIndex ..< cut]).replacingOccurrences(of: "\r\n", with: "\n")
+            if cut == kept.endIndex || folded.count >= limit + 2 {
+                return String(folded.prefix(limit))
+            }
             count *= 2
         }
     }
 
     public static func droppingLastWord(_ query: String) -> String {
         var remaining = Substring(query)
-        while let last = remaining.last, last.isWhitespace { remaining = remaining.dropLast() }
-        while let last = remaining.last, !last.isWhitespace { remaining = remaining.dropLast() }
+        while let last = remaining.last, last.isWhitespace {
+            remaining = remaining.dropLast()
+        }
+        while let last = remaining.last, !last.isWhitespace {
+            remaining = remaining.dropLast()
+        }
         return String(remaining)
     }
 
     public static func age(of clip: Clip, now: Date = Moment.now.date) -> String {
         let seconds = max(0, now.timeIntervalSince(clip.created))
-        if seconds < 45 { return "just now" }
-        if seconds < 3600 { return "\(Int(seconds / 60))m ago" }
-        if seconds < 86_400 { return "\(Int(seconds / 3600))h ago" }
-        return "\(Int(seconds / 86_400))d ago"
+        if seconds < 45 {
+            return "just now"
+        }
+        if seconds < 3600 {
+            return "\(Int(seconds / 60))m ago"
+        }
+        if seconds < 86400 {
+            return "\(Int(seconds / 3600))h ago"
+        }
+        return "\(Int(seconds / 86400))d ago"
     }
 
     public static let recentLabels = Array("jkl;fdsa").map(String.init)
@@ -353,7 +402,7 @@ public enum Clipboard {
     public static let pinSlots = 4
 
     public static func nextFreeSlot(taken: Set<Int>, slots: Int = pinSlots) -> Int? {
-        (1...slots).reversed().first { !taken.contains($0) }
+        (1 ... slots).reversed().first { !taken.contains($0) }
     }
 
     public static func settlingSlots(_ clips: [Clip], slots: Int = pinSlots) -> [Clip] {
@@ -362,13 +411,19 @@ public enum Clipboard {
         var homeless: [Int] = []
         for index in out.indices {
             guard let slot = out[index].pinnedSlot else { continue }
-            if (1...slots).contains(slot), taken.insert(slot).inserted { continue }
+            if (1 ... slots).contains(slot), taken.insert(slot).inserted {
+                continue
+            }
             homeless.append(index)
         }
         for index in homeless {
             let slot = nextFreeSlot(taken: taken, slots: slots)
             out[index].pinnedSlot = slot
-            if let slot { taken.insert(slot) } else { out[index].keptName = nil }
+            if let slot {
+                taken.insert(slot)
+            } else {
+                out[index].keptName = nil
+            }
         }
         return out
     }
@@ -392,16 +447,22 @@ public enum Clipboard {
         var text = raw
         if let first = ClipSecret.spans(in: raw).first {
             text = (raw as NSString).substring(to: first.range.location)
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Secret" }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "Secret"
+            }
         }
         let words = text.split(whereSeparator: { $0.isWhitespace })
         var name = ""
         for word in words {
             let next = name.isEmpty ? String(word) : name + " " + word
-            if next.count > limit { break }
+            if next.count > limit {
+                break
+            }
             name = next
         }
-        if name.isEmpty, let first = words.first { name = String(first.prefix(limit)) }
+        if name.isEmpty, let first = words.first {
+            name = String(first.prefix(limit))
+        }
         return name.isEmpty ? "Keepsake" : name
     }
 
@@ -411,7 +472,8 @@ public enum Clipboard {
 
     public static func trim(_ clips: [Clip],
                             maxBytes: Int,
-                            maxItems: Int) -> [String] {
+                            maxItems: Int) -> [String]
+    {
         let pinned = clips.filter(\.isPinned)
         var loose = clips.filter { !$0.isPinned }.sorted { $0.created > $1.created }
 
@@ -461,7 +523,9 @@ public enum Clipboard {
     public static func sourceCounts(_ clips: [Clip]) -> [String: Int] {
         var counts: [String: Int] = [:]
         for clip in clips where !clip.isPinned {
-            if let name = clip.sourceAppName { counts[name, default: 0] += 1 }
+            if let name = clip.sourceAppName {
+                counts[name, default: 0] += 1
+            }
         }
         return counts
     }
@@ -469,7 +533,9 @@ public enum Clipboard {
     public static func relevance(of preview: String, to needle: String) -> Double? {
         guard !needle.isEmpty else { return 0 }
         let ascii = isASCII(needle)
-        if ascii, !containsInOrder(needle, in: preview) { return nil }
+        if ascii, !containsInOrder(needle, in: preview) {
+            return nil
+        }
         if let position = literalPosition(of: needle, in: preview) {
             return 1000 - Double(min(position, 800)) * 0.5
         }
@@ -493,7 +559,9 @@ public enum Clipboard {
             let folded = (byte >= 65 && byte <= 90) ? byte + 32 : byte
             if folded == n[matched] {
                 matched += 1
-                if matched == n.count { return true }
+                if matched == n.count {
+                    return true
+                }
             }
         }
         return false
@@ -520,7 +588,8 @@ public enum Clipboard {
     static let fileRelevance = hostRelevance
 
     public static func search(_ clips: [Clip], query: String,
-                              index: ClipboardSearchIndex = ClipboardSearchIndex()) -> [Clip] {
+                              index: ClipboardSearchIndex = ClipboardSearchIndex()) -> [Clip]
+    {
         index.search(clips, query: query)
     }
 }
@@ -531,10 +600,10 @@ public extension Clipboard {
 
         public static func forExtension(_ ext: String) -> ImageFormat? {
             switch ext.lowercased() {
-            case "png": return .png
-            case "jpg", "jpeg": return .jpeg
-            case "tif", "tiff": return .tiff
-            default: return nil
+            case "png": .png
+            case "jpg", "jpeg": .jpeg
+            case "tif", "tiff": .tiff
+            default: nil
             }
         }
     }
@@ -553,28 +622,38 @@ public extension Clipboard {
     }
 
     static func saveDestination(typed: String, offered: String, folder: String,
-                                home: String) -> String {
+                                home: String) -> String
+    {
         var name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { name = offered }
-        if name.hasSuffix("/") { name += offered }
+        if name.isEmpty {
+            name = offered
+        }
+        if name.hasSuffix("/") {
+            name += offered
+        }
         let expanded = expandingHome(name, home: home)
-        let path: String
-        if expanded.hasPrefix("/") {
-            path = expanded
+        let path: String = if expanded.hasPrefix("/") {
+            expanded
         } else {
-            path = expandingHome(folder, home: home) + "/" + expanded
+            expandingHome(folder, home: home) + "/" + expanded
         }
         var parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         if let last = parts.last {
             let ext = (last as NSString).pathExtension
-            if ImageFormat.forExtension(ext) == nil { parts[parts.count - 1] = last + ".png" }
+            if ImageFormat.forExtension(ext) == nil {
+                parts[parts.count - 1] = last + ".png"
+            }
         }
         return "/" + parts.joined(separator: "/")
     }
 
     static func expandingHome(_ path: String, home: String) -> String {
-        if path == "~" { return home }
-        if path.hasPrefix("~/") { return home + path.dropFirst() }
+        if path == "~" {
+            return home
+        }
+        if path.hasPrefix("~/") {
+            return home + path.dropFirst()
+        }
         return path
     }
 
@@ -584,15 +663,20 @@ public extension Clipboard {
 
     static func folderName(of path: String, home: String) -> String {
         let folder = (path as NSString).deletingLastPathComponent
-        if folder == home { return "home" }
+        if folder == home {
+            return "home"
+        }
         return (folder as NSString).lastPathComponent
     }
 }
 
 public extension Clipboard {
     static func reading(of clip: Clip, units: ClipQuantity.System,
-                        now: Date = Moment.now.date, paths: [URL]? = nil) -> String? {
-        if clip.pastesAsFiles { return paths.flatMap { $0.isEmpty ? nil : quotedPaths($0) } }
+                        now: Date = Moment.now.date, paths: [URL]? = nil) -> String?
+    {
+        if clip.pastesAsFiles {
+            return paths.flatMap { $0.isEmpty ? nil : quotedPaths($0) }
+        }
         return readingOfText(clip, units: units, now: now)
     }
 
@@ -606,10 +690,18 @@ public extension Clipboard {
     }
 
     private static func readingOfText(_ clip: Clip, units: ClipQuantity.System, now: Date) -> String? {
-        if let color = clip.color { return color.name }
-        if let time = clip.time { return time.note(now: now).local }
-        if let read = clip.quantity?.note(into: units) { return read.exact ?? read.voice }
-        if let sum = clip.sum { return sum.voice() }
+        if let color = clip.color {
+            return color.name
+        }
+        if let time = clip.time {
+            return time.note(now: now).local
+        }
+        if let read = clip.quantity?.note(into: units) {
+            return read.exact ?? read.voice
+        }
+        if let sum = clip.sum {
+            return sum.voice()
+        }
         return nil
     }
 

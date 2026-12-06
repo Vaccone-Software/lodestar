@@ -1,8 +1,8 @@
 import CoreGraphics
 import Stoic
 
-extension WindowModel {
-    public enum Focus: Hashable, Sendable {
+public extension WindowModel {
+    enum Focus: Hashable, Sendable {
         case unknown(pid: pid_t?)
         case known(CGWindowID, pid: pid_t)
 
@@ -14,35 +14,37 @@ extension WindowModel {
         }
 
         public var id: CGWindowID? {
-            if case .known(let id, _) = self { return id }
+            if case let .known(id, _) = self {
+                return id
+            }
             return nil
         }
 
         public static func admits(_ event: Event, front: pid_t?) -> Bool {
             switch event {
-            case .focused(_, let pid), .namesNone(let pid):
-                return front == pid
+            case let .focused(_, pid), let .namesNone(pid):
+                front == pid
             case .activated, .buried:
-                return true
+                true
             }
         }
 
         public static func transition(from state: Focus, on event: Event) -> Transition<Focus, Event> {
             switch (state, event) {
-            case (.known(_, let pid), .activated(let front)) where pid == front:
-                return .stay
-            case (.unknown(let pid), .activated(let front)) where pid == front:
-                return .stay
-            case (_, .activated(let front)):
-                return .to(.unknown(pid: front))
-            case (_, .focused(let id, let pid)):
-                return state == .known(id, pid: pid) ? .stay : .to(.known(id, pid: pid))
-            case (_, .namesNone(let pid)):
-                return state == .unknown(pid: pid) ? .stay : .to(.unknown(pid: pid))
-            case (.known(let focused, let pid), .buried(let id)) where focused == id:
-                return .to(.unknown(pid: pid))
+            case let (.known(_, pid), .activated(front)) where pid == front:
+                .stay
+            case let (.unknown(pid), .activated(front)) where pid == front:
+                .stay
+            case let (_, .activated(front)):
+                .to(.unknown(pid: front))
+            case let (_, .focused(id, pid)):
+                state == .known(id, pid: pid) ? .stay : .to(.known(id, pid: pid))
+            case let (_, .namesNone(pid)):
+                state == .unknown(pid: pid) ? .stay : .to(.unknown(pid: pid))
+            case let (.known(focused, pid), .buried(id)) where focused == id:
+                .to(.unknown(pid: pid))
             case (_, .buried):
-                return .stay
+                .stay
             }
         }
     }

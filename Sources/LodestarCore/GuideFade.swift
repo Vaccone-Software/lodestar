@@ -6,7 +6,7 @@ public struct GuideFade: Equatable {
     public static let maxSeconds: TimeInterval = 2.0
     public static let minimumDelay: TimeInterval = 0.2
     public static let stumbleHold: TimeInterval = 3600
-    public static let decayHorizon: TimeInterval = 28 * 86_400
+    public static let decayHorizon: TimeInterval = 28 * 86400
 
     private var stumbles: [String: Date] = [:]
 
@@ -21,9 +21,10 @@ public struct GuideFade: Equatable {
     }
 
     public func delay(prefix: [String], leaves: [[String]],
-                      observations: Observations, now: Date = Moment.now.date) -> TimeInterval {
+                      observations: Observations, now: Date = Moment.now.date) -> TimeInterval
+    {
         guard !prefix.isEmpty, !leaves.isEmpty else { return 0 }
-        for depth in 0...prefix.count {
+        for depth in 0 ... prefix.count {
             let key = Observations.key(Array(prefix.prefix(depth)))
             if let at = stumbles[key], now.timeIntervalSince(at) < Self.stumbleHold {
                 return 0

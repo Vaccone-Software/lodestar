@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class TypeRolesTests: XCTestCase {
     override func tearDown() {
@@ -12,7 +12,9 @@ final class TypeRolesTests: XCTestCase {
     private static let dayWeights: Set<String> = ["regular", "medium", "semibold"]
     private static let heavier = ["regular": "medium", "medium": "semibold", "semibold": "bold"]
 
-    private func weight(_ font: NSFont) -> String { GalleryFoundations.weightName(font) }
+    private func weight(_ font: NSFont) -> String {
+        GalleryFoundations.weightName(font)
+    }
 
     func testEveryRoleIsTheSansOnTheScaleInTheThreeWeights() {
         XCTAssertEqual(BarTheme.Role.allCases.count, 18, "the contract's table")
@@ -56,7 +58,7 @@ final class TypeRolesTests: XCTestCase {
             (.label, 16, "medium"), (.control, 16, "regular"), (.heading, 13, "semibold"),
             (.key, 13, "semibold"), (.draft, 16, "regular"), (.draftMarked, 16, "semibold"),
         ]
-        XCTAssertEqual(Set(table.map { $0.0 }), Set(BarTheme.Role.allCases), "every role is in the table")
+        XCTAssertEqual(Set(table.map(\.0)), Set(BarTheme.Role.allCases), "every role is in the table")
         for (role, size, name) in table {
             let font = role.font(night: false)
             XCTAssertEqual(font.pointSize, size, role.rawValue)
@@ -68,8 +70,9 @@ final class TypeRolesTests: XCTestCase {
         let regex = try NSRegularExpression(pattern: #"static\s+(?:let|var|func)\s+(\w+)[^\n]*NSFont"#)
         var names: [String] = []
         for file in ["Ceramic.swift", "ModePill.swift"] {
-            let text = DesignDriftTests.code(try String(
-                contentsOf: DesignDriftTests.appSources.appendingPathComponent(file), encoding: .utf8))
+            let text = try DesignDriftTests.code(String(
+                contentsOf: DesignDriftTests.appSources.appendingPathComponent(file), encoding: .utf8,
+            ))
             for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
                 names.append((text as NSString).substring(with: match.range(at: 1)))
             }
@@ -77,13 +80,13 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertEqual(names, [])
     }
 
-    func testNightIsOneStepHeavierAtTheSameSize() {
+    func testNightIsOneStepHeavierAtTheSameSize() throws {
         for role in BarTheme.Role.allCases {
             let day = role.font(night: false), night = role.font(night: true)
             XCTAssertEqual(night.pointSize, day.pointSize, "size never changes with the look: \(role.rawValue)")
             XCTAssertEqual(weight(night), Self.heavier[weight(day)], "\(role.rawValue): \(weight(day)) to \(weight(night))")
-            XCTAssertEqual(role.font(in: NSAppearance(named: .aqua)!), day)
-            XCTAssertEqual(role.font(in: NSAppearance(named: .darkAqua)!), night)
+            XCTAssertEqual(try role.font(in: XCTUnwrap(NSAppearance(named: .aqua))), day)
+            XCTAssertEqual(try role.font(in: XCTUnwrap(NSAppearance(named: .darkAqua))), night)
         }
     }
 
@@ -103,7 +106,8 @@ final class TypeRolesTests: XCTestCase {
         popup.addItems(withTitles: ["One", "Two"])
         popup.setRole(role)
         let attributed = NSTextField(labelWithAttributedString: NSAttributedString(
-            string: "Attributed", attributes: BarTheme.attributes(role)))
+            string: "Attributed", attributes: BarTheme.attributes(role),
+        ))
         attributed.followLook()
         return [
             ("label", label, { label.font }), ("wrapping label", wrapping, { wrapping.font }),
@@ -115,13 +119,17 @@ final class TypeRolesTests: XCTestCase {
         ]
     }
 
-    private func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
+    private func allViews(_ view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap(allViews)
+    }
 
     func testAWindowOnScreenTakesTheLooksWeightWhenItChanges() {
         for role in BarTheme.Role.allCases {
             let items = specimens(role)
             let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
-            for item in items where item.view.superview == nil { content.addSubview(item.view) }
+            for item in items where item.view.superview == nil {
+                content.addSubview(item.view)
+            }
             let window = NSWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = content
@@ -152,19 +160,25 @@ final class TypeRolesTests: XCTestCase {
         let role = BarTheme.Role.body
         let items = specimens(role)
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
-        for item in items where item.view.superview == nil { content.addSubview(item.view) }
+        for item in items where item.view.superview == nil {
+            content.addSubview(item.view)
+        }
         let window = NSWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = content
         GalleryHost.settle(window)
-        for item in items { XCTAssertEqual(item.font(), role.font(night: false), "\(item.name) by day") }
+        for item in items {
+            XCTAssertEqual(item.font(), role.font(night: false), "\(item.name) by day")
+        }
         GalleryLook.night.apply()
         GalleryHost.settle(window)
-        for item in items { XCTAssertEqual(item.font(), role.font(night: true), "\(item.name) when the Mac turned") }
+        for item in items {
+            XCTAssertEqual(item.font(), role.font(night: true), "\(item.name) when the Mac turned")
+        }
         window.close()
     }
 
-    func testRealSurfacesTakeNightsWeightWithoutBeingBuiltAgain() throws {
+    func testRealSurfacesTakeNightsWeightWithoutBeingBuiltAgain() {
         setOverride(\ActivePolicy.Type.frameOverride, to: Stage.screen)
         GalleryLook.day.apply()
         let panel = DraftPanel()
@@ -190,7 +204,7 @@ final class TypeRolesTests: XCTestCase {
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        GalleryHost.settle { [window, panel.textView.window].compactMap { $0 } }
+        GalleryHost.settle { [window, panel.textView.window].compactMap(\.self) }
         func markFont() -> NSFont? {
             (allViews(mark).compactMap { $0 as? Key }.first)?.legendFont
         }
@@ -199,7 +213,7 @@ final class TypeRolesTests: XCTestCase {
                        BarTheme.Role.control.font(night: false))
 
         GalleryLook.night.apply()
-        GalleryHost.settle { [window, panel.textView.window].compactMap { $0 } }
+        GalleryHost.settle { [window, panel.textView.window].compactMap(\.self) }
         XCTAssertEqual(fonts().plain, BarTheme.Role.draft.font(night: true), "the draft's text")
         XCTAssertEqual(fonts().marked, BarTheme.Role.draftMarked.font(night: true), "its lit letters")
         XCTAssertEqual(markFont(), BarTheme.Role.largeFigure.font(night: true), "a key mark")
@@ -208,12 +222,12 @@ final class TypeRolesTests: XCTestCase {
         window.close()
     }
 
-    func testASettingsPageIsLabelsInMediumUnderOneRoomTitle() throws {
+    func testASettingsPageIsLabelsInMediumUnderOneRoomTitle() {
         var seen: Set<BarTheme.Role> = []
         for picture in GallerySweep.pictures(looks: [.day], where: { $0.surface == "settings" }) {
             let shot = picture.shot, view = picture.root
             for word in words(in: view) {
-                for style in word.styles.compactMap({ $0 }) {
+                for style in word.styles.compactMap(\.self) {
                     seen.insert(style.role)
                     XCTAssertLessThanOrEqual(style.role.weight.rawValue, BarTheme.Role.roomTitle.weight.rawValue,
                                              "\(shot.name(in: .day)): \"\(word.text.prefix(24))\" is \(style.role)")
@@ -230,7 +244,7 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertEqual(BarTheme.Role.heading.size, 13)
     }
 
-    func testABarsFieldIs23AndARoomsFieldIsBody() throws {
+    func testABarsFieldIs23AndARoomsFieldIsBody() {
         var bars = 0, rooms = 0
         for picture in GallerySweep.pictures(looks: [.day], where: {
             ["launcher", "ask", "commands", "settings", "feedback"].contains($0.surface)
@@ -251,14 +265,16 @@ final class TypeRolesTests: XCTestCase {
         XCTAssertGreaterThan(rooms, 0)
     }
 
-    func testNoTextOnAnySurfaceIsTracked() throws {
+    func testNoTextOnAnySurfaceIsTracked() {
         for picture in GallerySweep.pictures(looks: [.day]) {
             let shot = picture.shot, view = picture.root
             for field in allViews(view).compactMap({ $0 as? NSTextField }) where field.attributedStringValue.length > 0 {
                 var tracked = false
                 let text = field.attributedStringValue
                 text.enumerateAttribute(.kern, in: NSRange(location: 0, length: text.length)) { value, _, _ in
-                    if let value = value as? CGFloat, value != 0 { tracked = true }
+                    if let value = value as? CGFloat, value != 0 {
+                        tracked = true
+                    }
                 }
                 XCTAssertFalse(tracked, "\(shot.name(in: .day)): \"\(text.string.prefix(20))\" is tracked")
             }
@@ -324,7 +340,8 @@ final class TypeRolesTests: XCTestCase {
                 }
                 return
             } else if let textView = view as? NSTextView, !textView.isFieldEditor, let storage = textView.textStorage,
-                      storage.length > 0 {
+                      storage.length > 0
+            {
                 let found = styles(in: storage)
                 out.append(Word(kind: "text view", text: storage.string, fonts: found.fonts, styles: found.styles, editable: false, appearance: view.effectiveAppearance))
             }
@@ -340,9 +357,9 @@ final class TypeRolesTests: XCTestCase {
         }
     }
 
-    func testEveryWordOnEverySurfaceIsARoleInTheLookItIsDrawnIn() throws {
+    func testEveryWordOnEverySurfaceIsARoleInTheLookItIsDrawnIn() {
         var unnamed: [String] = [], wrong: [String] = []
-        surfaces { shot, look, words, appearance in
+        surfaces { shot, look, words, _ in
             for word in words {
                 let name = "\(shot.name(in: look)): \(word.kind) \"\(word.text.prefix(30))\""
                 if word.styles.isEmpty || word.styles.contains(where: { $0 == nil }) {
@@ -361,7 +378,7 @@ final class TypeRolesTests: XCTestCase {
         GallerySweep.expectNone(wrong, "every word is drawn in its role, in the look it is in")
     }
 
-    func testANumberThatChangesInPlaceIsInTabularFigures() throws {
+    func testANumberThatChangesInPlaceIsInTabularFigures() {
         var loose: [String] = [], seen = 0
         surfaces { shot, look, words, _ in
             for word in words where !word.editable {
@@ -391,13 +408,16 @@ final class TypeRolesTests: XCTestCase {
         for shot in GalleryShots.all where ["meeting", "keep"].contains(shot.surface) && shot.looks.contains(.day) {
             let (view, keep) = try shot.build(.day)
             for word in words(in: view) where !word.text.isEmpty && word.text.allSatisfy(\.isNumber)
-                && !word.styles.contains(where: { $0?.role == .key }) {
-                numbers[shot.surface, default: []] += word.fonts.compactMap { $0 }
+                && !word.styles.contains(where: { $0?.role == .key })
+            {
+                numbers[shot.surface, default: []] += word.fonts.compactMap(\.self)
             }
             _ = keep
         }
         XCTAssertFalse(numbers["meeting", default: []].isEmpty, "the countdown is drawn")
         XCTAssertFalse(numbers["keep", default: []].isEmpty, "a count is drawn")
-        for font in numbers.values.flatMap({ $0 }) { XCTAssertTrue(GalleryFoundations.isTabular(font), font.fontName) }
+        for font in numbers.values.flatMap(\.self) {
+            XCTAssertTrue(GalleryFoundations.isTabular(font), font.fontName)
+        }
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MotionTests: XCTestCase {
     private var frameOverride: NSRect?
@@ -22,31 +22,43 @@ final class MotionTests: XCTestCase {
     static func animations(in view: NSView?) -> [String] {
         var found: [String] = []
         func walk(_ layer: CALayer, _ path: String) {
-            for key in layer.animationKeys() ?? [] { found.append("\(path).\(key)") }
-            for (index, sub) in (layer.sublayers ?? []).enumerated() { walk(sub, "\(path)/\(index)") }
+            for key in layer.animationKeys() ?? [] {
+                found.append("\(path).\(key)")
+            }
+            for (index, sub) in (layer.sublayers ?? []).enumerated() {
+                walk(sub, "\(path)/\(index)")
+            }
         }
         func visit(_ view: NSView) {
-            if let layer = view.layer { walk(layer, String(describing: type(of: view))) }
+            if let layer = view.layer {
+                walk(layer, String(describing: type(of: view)))
+            }
             view.subviews.forEach(visit)
         }
-        if let view { visit(view) }
+        if let view {
+            visit(view)
+        }
         return found
     }
 
     static func dimmed(in view: NSView?) -> [String] {
         var found: [String] = []
         func visit(_ view: NSView) {
-            if !view.isHidden, view.alphaValue < 1 { found.append(String(describing: type(of: view))) }
+            if !view.isHidden, view.alphaValue < 1 {
+                found.append(String(describing: type(of: view)))
+            }
             view.subviews.forEach(visit)
         }
-        if let view { visit(view) }
+        if let view {
+            visit(view)
+        }
         return found
     }
 
     private func controlPoints(_ function: CAMediaTimingFunction?) -> [Float] {
         guard let function else { return [] }
         var out: [Float] = []
-        for index in 1...2 {
+        for index in 1 ... 2 {
             var point: [Float] = [0, 0]
             function.getControlPoint(at: index, values: &point)
             out += point
@@ -85,10 +97,14 @@ final class MotionTests: XCTestCase {
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if MaterialTests.isDebugOnly(raw) { continue }
+            if MaterialTests.isDebugOnly(raw) {
+                continue
+            }
             let text = DesignDriftTests.code(raw)
             let name = file.lastPathComponent
-            for hit in try offenders(in: text) { found.append("\(name): \(hit)") }
+            for hit in try offenders(in: text) {
+                found.append("\(name): \(hit)")
+            }
             let basics = text.components(separatedBy: "CABasicAnimation(").count - 1
             if basics != Self.basicAnimations[name, default: 0] {
                 found.append("\(name): \(basics) basic animations, \(Self.basicAnimations[name, default: 0]) allowed")
@@ -103,12 +119,14 @@ final class MotionTests: XCTestCase {
                        "context.timingFunction = x; view.animator().alphaValue = 1",
                        "let t = CATransition()", "CAKeyframeAnimation(keyPath: \"position\")",
                        "CASpringAnimation(keyPath: \"position\")", "CATransaction.setAnimationDuration(0.35)",
-                       "columns.alphaValue = 0", "view.alphaValue = shown", "line.alphaValue = 0.45"] {
+                       "columns.alphaValue = 0", "view.alphaValue = shown", "line.alphaValue = 0.45"]
+        {
             XCTAssertFalse(try offenders(in: sample).isEmpty, "the guard misses: \(sample)")
         }
         for sample in ["NSAnimationContext.current.duration = 0\n", "NSAnimationContext.current.duration = 0.0;",
                        "CATransaction.setDisableActions(true)",
-                       "panel.setFrame(frame, display: true)"] {
+                       "panel.setFrame(frame, display: true)"]
+        {
             XCTAssertEqual(try offenders(in: sample), [], "the guard flags what is allowed: \(sample)")
         }
     }
@@ -189,7 +207,7 @@ final class MotionTests: XCTestCase {
         _ = window
     }
 
-    func testReduceMotionMakesTheKnobJump() throws {
+    func testReduceMotionMakesTheKnobJump() {
         Accessibility.reduceMotion = { true }
         let (window, toggle) = hosted()
         _ = toggle.accessibilityPerformPress()
@@ -214,9 +232,10 @@ final class MotionTests: XCTestCase {
     }
 
     private func holdsAKeysSheetAtOnce(_ make: () -> (panel: () -> NSPanel?, toggle: ([CheatSheet.Section]) -> Void,
-                                                        shown: () -> Bool),
+                                                      shown: () -> Bool),
                                        sections: [CheatSheet.Section], _ name: String,
-                                       file: StaticString = #filePath, line: UInt = #line) {
+                                       file: StaticString = #filePath, line: UInt = #line)
+    {
         let (panelOf, toggle, shown) = make()
         guard let panel = panelOf() else { return XCTFail("\(name) made no panel", file: file, line: line) }
         panel.orderFrontRegardless()
@@ -242,7 +261,7 @@ final class MotionTests: XCTestCase {
         panel.orderOut(nil)
     }
 
-    func testTheLaunchersKeysSheetIsInstant() throws {
+    func testTheLaunchersKeysSheetIsInstant() {
         let world = GalleryWorld()
         var made: SearcherController?
         var panels: [NSWindow] = []
@@ -254,7 +273,7 @@ final class MotionTests: XCTestCase {
         _ = (made, world)
     }
 
-    func testTheCommandsBarsKeysSheetIsInstant() throws {
+    func testTheCommandsBarsKeysSheetIsInstant() {
         var made: CommandsBarController?
         var panels: [NSWindow] = []
         holdsAKeysSheetAtOnce({
@@ -265,7 +284,7 @@ final class MotionTests: XCTestCase {
         _ = made
     }
 
-    func testTheWebBarsKeysSheetIsInstant() throws {
+    func testTheWebBarsKeysSheetIsInstant() {
         var made: WebBarController?
         var panels: [NSWindow] = []
         holdsAKeysSheetAtOnce({

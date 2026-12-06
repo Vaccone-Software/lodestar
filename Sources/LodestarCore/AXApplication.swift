@@ -6,13 +6,21 @@ public struct AXApplication {
     public let element: AXUIElement
 
     public init(_ app: NSRunningApplication) {
-        self.runningApplication = app
-        self.element = AXUIElementCreateApplication(app.processIdentifier)
+        runningApplication = app
+        element = AXUIElementCreateApplication(app.processIdentifier)
     }
 
-    public var pid: pid_t { runningApplication.processIdentifier }
-    public var bundleID: String? { runningApplication.bundleIdentifier }
-    public var name: String { runningApplication.localizedName ?? "pid \(pid)" }
+    public var pid: pid_t {
+        runningApplication.processIdentifier
+    }
+
+    public var bundleID: String? {
+        runningApplication.bundleIdentifier
+    }
+
+    public var name: String {
+        runningApplication.localizedName ?? "pid \(pid)"
+    }
 
     public func windows() -> [AXWindow]? {
         guard let elements = AX.elements(element, kAXWindowsAttribute) else { return nil }

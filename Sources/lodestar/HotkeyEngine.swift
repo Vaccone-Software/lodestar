@@ -69,13 +69,24 @@ final class HotkeyEngine {
 
     private static func modifiers(of flags: CGEventFlags) -> Keys.Modifiers {
         var set: Keys.Modifiers = []
-        if flags.contains(.maskCommand) { set.insert(.command) }
-        if flags.contains(.maskShift) { set.insert(.shift) }
-        if flags.contains(.maskAlternate) { set.insert(.option) }
-        if flags.contains(.maskControl) { set.insert(.control) }
-        if flags.contains(.maskSecondaryFn) { set.insert(.fn) }
+        if flags.contains(.maskCommand) {
+            set.insert(.command)
+        }
+        if flags.contains(.maskShift) {
+            set.insert(.shift)
+        }
+        if flags.contains(.maskAlternate) {
+            set.insert(.option)
+        }
+        if flags.contains(.maskControl) {
+            set.insert(.control)
+        }
+        if flags.contains(.maskSecondaryFn) {
+            set.insert(.fn)
+        }
         return set
     }
+
     private var pressedAt: [Int64: Press] = [:]
 
     private var core = EngineCore()
@@ -113,6 +124,7 @@ final class HotkeyEngine {
     var config: Config {
         didSet { applyGrammarConfig(); applyStripConfig() }
     }
+
     private let actions: EngineActions
     private let hud: HUD
     private let searcher: SearcherSurface
@@ -126,7 +138,10 @@ final class HotkeyEngine {
     private let searchIndex = ClipboardSearchIndex()
     private var stripMemo: (generation: Int, source: String?, query: String?, clips: [Clipboard.Clip])?
     private(set) var stripSearches = 0
-    var grammarState: EngineCore.State { core.state }
+    var grammarState: EngineCore.State {
+        core.state
+    }
+
     private var pasteQuery: String?
     private struct StripSession {
         var openedAt: Date
@@ -139,6 +154,7 @@ final class HotkeyEngine {
         var depth: Int?
         var handedToBringAt: Date?
     }
+
     private var stripSession: StripSession?
     private var stripClosing: String?
     private struct StripWatch {
@@ -147,6 +163,7 @@ final class HotkeyEngine {
         var until: Date
         var expiry: DispatchWorkItem
     }
+
     private struct StripRecord {
         var app: String
         var action: String
@@ -163,6 +180,7 @@ final class HotkeyEngine {
         var closed: String?
         var at: Date
     }
+
     private var stripWatch: StripWatch?
     static let watchSecondsAfterNothing: TimeInterval = 10
     static let watchSecondsAfterPaste: TimeInterval = 5
@@ -183,17 +201,23 @@ final class HotkeyEngine {
         var placed = true
         var keepsakesBefore: [String: (slot: Int, name: String?)] = [:]
     }
+
     private var naming: Naming?
     private var heldOverStrip: ClipboardStrip.Held = .none
     private var carriedIntoKeep: CGEventFlags = []
 
     private func keepReads(_ flags: CGEventFlags) -> CGEventFlags {
         guard !carriedIntoKeep.isEmpty else { return flags }
-        if core.isIdle { carriedIntoKeep = []; return flags }
-        if case .pasteDoor = core.state { return flags }
+        if core.isIdle {
+            carriedIntoKeep = []; return flags
+        }
+        if case .pasteDoor = core.state {
+            return flags
+        }
         carriedIntoKeep.formIntersection(flags)
         return flags.subtracting(carriedIntoKeep)
     }
+
     let bringReader = BringReader()
     private var bringQuery = ""
     private var bringSource: String?
@@ -224,7 +248,8 @@ final class HotkeyEngine {
          scroller: ScrollController,
          select: SelectController, clipboard: ClipboardController,
          draft: DraftController,
-         clock: Clock = .live) {
+         clock: Clock = .live)
+    {
         self.clock = clock
         self.draft = draft
         self.config = config
@@ -240,7 +265,7 @@ final class HotkeyEngine {
         clipboard.history.removalsHeld = { [weak self] in self?.stripIsUp ?? false }
         draft.onActivity = { [weak self] in
             guard let self else { return }
-            self.lastActivityAt = self.clock.now()
+            lastActivityAt = self.clock.now()
         }
         draft.replaceClip = { [weak self] clip, text in self?.clipboard.replaceText(of: clip, with: text) }
         draft.fileClip = { [weak self] clip, text in self?.clipboard.fileEdit(of: clip, text: text) }
@@ -251,15 +276,15 @@ final class HotkeyEngine {
         }
         scroller.onAimed = { [weak self] in
             guard let self, case .scroll = self.core.state else { return }
-            self.showScrollPill()
+            showScrollPill()
         }
         select.onAimLanded = { [weak self] in
             guard let self else { return }
-            _ = self.apply(self.core.aimLanded(), event: nil)
+            _ = apply(core.aimLanded(), event: nil)
         }
         select.onLensDone = { [weak self] in
             guard let self else { return }
-            _ = self.apply(self.core.lensDone(), event: nil)
+            _ = apply(core.lensDone(), event: nil)
         }
         applyGrammarConfig()
         applyStripConfig()
@@ -277,7 +302,9 @@ final class HotkeyEngine {
         searcher.isVisible || webBar.isVisible || commandsBar.isVisible
     }
 
-    private var anyBarVisible: Bool { anyKeyBarVisible || draft.isOpen }
+    private var anyBarVisible: Bool {
+        anyKeyBarVisible || draft.isOpen
+    }
 
     private func hideBars() {
         searcher.hide()
@@ -293,7 +320,7 @@ final class HotkeyEngine {
         observeQuiet()
         let keyTap = KeyTap(quiet: keyQuiet) { [weak self] type, event in
             guard let self else { return Unmanaged.passUnretained(event) }
-            return self.handle(type: type, event: event)
+            return handle(type: type, event: event)
         }
         guard let tap = keyTap.start(mask: CGEventMask(mask)) else {
             keyTap.stop()
@@ -303,14 +330,14 @@ final class HotkeyEngine {
         self.keyTap = keyTap
         self.tap = tap
         scroller.onPanesDiscovered = { [weak self] in
-            guard let self, self.core.state == .scroll else { return }
-            self.showScrollPill()
+            guard let self, core.state == .scroll else { return }
+            showScrollPill()
         }
         Log.info("hotkeys: tap active (trigger: \(config.trigger.rawValue), sticky chains, peek)")
         return true
     }
 
-    // macOS sends no notice when an Accessibility revoke and re-grant kills the tap, so it is polled.
+    /// macOS sends no notice when an Accessibility revoke and re-grant kills the tap, so it is polled.
     private func startTapWatchdog() {
         tapWatchdog?.invalidate()
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
@@ -392,7 +419,9 @@ final class HotkeyEngine {
     }
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .keyDown { Attention.key() }
+        if type == .keyDown {
+            Attention.key()
+        }
         let verdict = route(type: type, event: event)
         if type == .keyDown, verdict == nil {
             pressedAt[event.getIntegerValueField(.keyboardEventKeycode)]?.swallowed = true
@@ -406,7 +435,7 @@ final class HotkeyEngine {
                                trigger: coreTrigger, keepsShortcut: config.clipboardEnabled))
     }
 
-    // Surfaces also open from the menu, the control socket and timers, so the reading is refreshed every turn of main.
+    /// Surfaces also open from the menu, the control socket and timers, so the reading is refreshed every turn of main.
     private func observeQuiet() {
         guard quietObserver == nil else { return }
         let activities = CFRunLoopActivity.beforeTimers.rawValue | CFRunLoopActivity.beforeSources.rawValue
@@ -474,7 +503,9 @@ final class HotkeyEngine {
         lastEventSourceStateID = event.getIntegerValueField(.eventSourceStateID)
         lastEventPostingPID = event.getIntegerValueField(.eventSourceUnixProcessID)
         actingInputWasHuman = lastInputWasHuman
-        if actingInputWasHuman { lastHumanInputAt = clock.now() }
+        if actingInputWasHuman {
+            lastHumanInputAt = clock.now()
+        }
         let at = EventTime.date(of: event) ?? clock.now()
         let stamp = EventTime.monotonic(of: event)
         if type == .flagsChanged {
@@ -483,12 +514,17 @@ final class HotkeyEngine {
                                                 at: clock.now().timeIntervalSinceReferenceDate)
             if doubled {
                 disarm()
-                if actingInputWasHuman { onLodeDoubleTap?() }
+                if actingInputWasHuman {
+                    onLodeDoubleTap?()
+                }
             } else if coachTaps.justTapped, config.lodeTap, core.isIdle, !anyBarVisible,
-                      actingInputWasHuman {
+                      actingInputWasHuman
+            {
                 arm()
             }
-            if actingInputWasHuman { noteModifier(event, at: at, stamp: stamp) }
+            if actingInputWasHuman {
+                noteModifier(event, at: at, stamp: stamp)
+            }
             handleFlagsChanged(event)
             return Unmanaged.passUnretained(event)
         }
@@ -496,9 +532,13 @@ final class HotkeyEngine {
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
             if let press = pressedAt.removeValue(forKey: keycode), actingInputWasHuman {
                 let hold = press.hold(until: at, stamp: stamp)
-                if !press.repeated { onHumanKeyHold?(hold) }
+                if !press.repeated {
+                    onHumanKeyHold?(hold)
+                }
                 emitPress(press, keycode: keycode, hold: hold)
-                if event.timestamp != 0 { onStampJitter?(clock.now().timeIntervalSince(at)) }
+                if event.timestamp != 0 {
+                    onStampJitter?(clock.now().timeIntervalSince(at))
+                }
             }
             guard let key = Keys.name(for: keycode) else { return Unmanaged.passUnretained(event) }
             return dispatch(core.keyUp(key: key), event: event)
@@ -506,15 +546,20 @@ final class HotkeyEngine {
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
 
         let armed = armedAt != nil
-        if armed { disarm() }
+        if armed {
+            disarm()
+        }
         core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
-        if isPeeking { chainSawPeek = true }
+        if isPeeking {
+            chainSawPeek = true
+        }
 
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
         let named = Keys.name(for: keycode)
         if stripWatch != nil, actingInputWasHuman,
-           event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+           event.getIntegerValueField(.keyboardEventAutorepeat) == 0
+        {
             watchHand(keycode: keycode, flags: event.flags,
                       lode: armed || classify(event.flags).held)
         }
@@ -531,7 +576,8 @@ final class HotkeyEngine {
                     shift: event.flags.contains(.maskShift),
                     chord: !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty,
                     lens: core.state != .idle,
-                    keyboardType: Int(event.getIntegerValueField(.keyboardEventKeyboardType)))
+                    keyboardType: Int(event.getIntegerValueField(.keyboardEventKeyboardType)),
+                )
                 press.modifiers = Self.modifiers(of: event.flags)
                 press.armed = armed
                 pressedAt[keycode] = press
@@ -548,14 +594,17 @@ final class HotkeyEngine {
         // Ask coachDelete before cancelPeek: the teardown retires the chip, and lode ⌫ then reaches the app as ⌘⌫.
         var dismissedChip = false
         if classify(event.flags).held, named == "delete", core.isIdle,
-           event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+           event.getIntegerValueField(.keyboardEventAutorepeat) == 0
+        {
             dismissedChip = coachDelete?() == true
             if !dismissedChip {
                 Log.info("lode-delete", ["acted": false, "reason": "nothing standing"])
             }
         }
         cancelPeek(hideGuide: isPeeking)
-        if dismissedChip { return nil }
+        if dismissedChip {
+            return nil
+        }
 
         guard let key = named else {
             _ = select.ghostHandleKey(key: "", held: false, flags: event.flags)
@@ -565,7 +614,9 @@ final class HotkeyEngine {
         let (physicallyHeld, _) = classify(event.flags)
         let shift = keepFlags.contains(.maskShift)
         let held = physicallyHeld || armed
-        if armed, key == "escape" { return nil }
+        if armed, key == "escape" {
+            return nil
+        }
 
         if !held, key == "tab", event.flags.contains(.maskCommand) {
             roads?.cmdTabbed(at: clock.now())
@@ -584,7 +635,8 @@ final class HotkeyEngine {
         }
 
         if !held, key == "v", config.clipboardEnabled,
-           event.flags.contains(.maskShift), event.flags.contains(.maskCommand) {
+           event.flags.contains(.maskShift), event.flags.contains(.maskCommand)
+        {
             lastActivityAt = clock.now()
             clipboard.capture()
             stripClosing = "toggle"
@@ -612,8 +664,11 @@ final class HotkeyEngine {
             return nil
         }
         if draft.isOpen, !held, !anyKeyBarVisible, !cheat.isVisible,
-           core.isIdle || core.isChain {
-            if !core.isIdle { _ = apply(core.reset(), event: nil); hud.hide(.guide) }
+           core.isIdle || core.isChain
+        {
+            if !core.isIdle {
+                _ = apply(core.reset(), event: nil); hud.hide(.guide)
+            }
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, draft.justOpened(clock.now()) {
                 return nil
             }
@@ -629,7 +684,9 @@ final class HotkeyEngine {
         let effectiveShift = core.isIdle ? shift : chainShift(keepFlags)
         if held || !core.isIdle {
             lastActivityAt = clock.now()
-            if actingInputWasHuman { onHumanGesture?() }
+            if actingInputWasHuman {
+                onHumanGesture?()
+            }
         }
 
         select.keyFlags = keepFlags
@@ -642,34 +699,38 @@ final class HotkeyEngine {
                                    control: keepFlags.contains(.maskControl), world: self)
         let arrived = clock.now()
         let verdict = dispatch(effects, event: event)
-        if armed, !physicallyHeld { core.lode(held: false) }
+        if armed, !physicallyHeld {
+            core.lode(held: false)
+        }
         observeChain(effects, key: key, at: arrived)
         return verdict
     }
 
     private static func verb(for effect: EngineEffect) -> String? {
         switch effect {
-        case .showSearcher, .openWindowChooser: return "launcher"
-        case .showWebBar: return "web"
-        case .showCommandsBar: return "menu"
-        case .showDraft: return "draft"
-        case .enterPaste: return "clipboard"
-        case .enterScroll: return "scroll"
-        case .toggleCheat: return "cheat"
-        case .summonGraph: return "graph"
-        case .indexJump, .reorder: return "index"
-        case .maximizeFocused: return "maximize"
-        case .flipOrientation: return "orientation"
-        case .undoLayout, .redoLayout: return "undo"
-        case .moveDisplay: return "displays"
-        default: return nil
+        case .showSearcher, .openWindowChooser: "launcher"
+        case .showWebBar: "web"
+        case .showCommandsBar: "menu"
+        case .showDraft: "draft"
+        case .enterPaste: "clipboard"
+        case .enterScroll: "scroll"
+        case .toggleCheat: "cheat"
+        case .summonGraph: "graph"
+        case .indexJump, .reorder: "index"
+        case .maximizeFocused: "maximize"
+        case .flipOrientation: "orientation"
+        case .undoLayout, .redoLayout: "undo"
+        case .moveDisplay: "displays"
+        default: nil
         }
     }
 
     private func observeChain(_ effects: [EngineEffect], key: String, at now: Date) {
         guard let observations else { return }
         let completed = effects.contains {
-            if case .summonGraph = $0 { return true }
+            if case .summonGraph = $0 {
+                return true
+            }
             return false
         }
         for effect in effects {
@@ -677,7 +738,7 @@ final class HotkeyEngine {
                 observations.verbUsed(verb, at: now)
             }
             switch effect {
-            case .summonGraph(let letters, _, _):
+            case let .summonGraph(letters, _, _):
                 chainStamps.append(now)
                 var gaps: [TimeInterval] = []
                 for (index, stamp) in chainStamps.enumerated() where index > 0 {
@@ -691,7 +752,7 @@ final class HotkeyEngine {
                 chainStamps = []
                 chainLetters = []
                 chainSawPeek = false
-            case .showGuide(let kind, let letters, _, let note):
+            case let .showGuide(kind, letters, _, note):
                 guard kind == .graph else { continue }
                 if note != nil {
                     observations.wrongKey(after: chainLetters, pressed: key, at: now)
@@ -705,22 +766,24 @@ final class HotkeyEngine {
                     observations.chainAbandoned(chainLetters, hover: hover, at: now)
                     guideFade.stumbled(prefix: chainLetters, at: now)
                 }
-                if !completed { chainStamps = []; chainLetters = []; chainSawPeek = false }
+                if !completed {
+                    chainStamps = []; chainLetters = []; chainSawPeek = false
+                }
             default:
                 continue
             }
         }
     }
 
-    // An AX call can block for its whole messaging timeout, and this tap runs on main: window moves wait a turn.
-    // Effects that post ⌘V stay synchronous: a run-loop source and a dispatched block have no order.
+    /// An AX call can block for its whole messaging timeout, and this tap runs on main: window moves wait a turn.
+    /// Effects that post ⌘V stay synchronous: a run-loop source and a dispatched block have no order.
     private static func mutatesWindows(_ effect: EngineEffect) -> Bool {
         switch effect {
         case .summonGraph, .maximizeFocused, .indexJump, .reorder,
              .moveDisplay, .flipOrientation, .undoLayout, .redoLayout:
-            return true
+            true
         default:
-            return false
+            false
         }
     }
 
@@ -754,13 +817,27 @@ final class HotkeyEngine {
     }
 
     private var settingsScope: String? {
-        if draft.isOpen { return "Speak" }
-        if strip.isVisible { return "Keep" }
-        if case .hints = core.state, select.door == .editor { return "Write" }
-        if let chip = chipScope() { return chip }
-        if webBar.isVisible { return "Routing" }
-        if searcher.isVisible { return "Switch" }
-        if commandsBar.isVisible { return "Operate" }
+        if draft.isOpen {
+            return "Speak"
+        }
+        if strip.isVisible {
+            return "Keep"
+        }
+        if case .hints = core.state, select.door == .editor {
+            return "Write"
+        }
+        if let chip = chipScope() {
+            return chip
+        }
+        if webBar.isVisible {
+            return "Routing"
+        }
+        if searcher.isVisible {
+            return "Switch"
+        }
+        if commandsBar.isVisible {
+            return "Operate"
+        }
         return nil
     }
 
@@ -773,7 +850,8 @@ final class HotkeyEngine {
         let now = clock.now()
         var ended = now
         if session.outcome?.row == "bring", session.outcome?.action == "acted",
-           let turned = session.handedToBringAt {
+           let turned = session.handedToBringAt
+        {
             ended = turned
         }
         let action = session.outcome?.action ?? "abandoned"
@@ -787,7 +865,8 @@ final class HotkeyEngine {
             matches: session.matches, visible: session.visible,
             recents: session.recents, depth: session.depth,
             closed: action == "pasted" || action == "acted" ? nil : (closing ?? "other"),
-            at: now)
+            at: now,
+        )
         endStripWatch(after: nil)
         let pasted = action == "pasted"
         let seconds = pasted ? Self.watchSecondsAfterPaste : Self.watchSecondsAfterNothing
@@ -807,24 +886,36 @@ final class HotkeyEngine {
             rank: record.rank, typed: record.typed, seconds: record.seconds,
             firstKey: record.firstKey, matches: record.matches, visible: record.visible,
             recents: record.recents, depth: record.depth,
-            closed: record.closed, after: after, at: record.at)
+            closed: record.closed, after: after, at: record.at,
+        )
     }
 
-    func settleStripWatch() { endStripWatch(after: nil) }
+    func settleStripWatch() {
+        endStripWatch(after: nil)
+    }
 
     static func nextWord(key: String?, flags: CGEventFlags, lode: Bool,
-                         pasted: Bool, keepOpens: Bool) -> String {
+                         pasted: Bool, keepOpens: Bool) -> String
+    {
         guard !lode, let key else { return "typed" }
         let held = flags.intersection([.maskShift, .maskCommand, .maskAlternate, .maskControl])
         let command: CGEventFlags = .maskCommand
         switch key {
         case "v":
-            if held == command || held == [.maskCommand, .maskShift, .maskAlternate] { return "paste" }
-            if held == [.maskCommand, .maskShift], keepOpens { return "reopen" }
+            if held == command || held == [.maskCommand, .maskShift, .maskAlternate] {
+                return "paste"
+            }
+            if held == [.maskCommand, .maskShift], keepOpens {
+                return "reopen"
+            }
         case "c", "x":
-            if held == command { return "copy" }
+            if held == command {
+                return "copy"
+            }
         case "z":
-            if held == command, pasted { return "undo" }
+            if held == command, pasted {
+                return "undo"
+            }
         default:
             break
         }
@@ -836,7 +927,8 @@ final class HotkeyEngine {
         guard clock.now() < watch.until else { endStripWatch(after: nil); return }
         endStripWatch(after: Self.nextWord(
             key: Keys.name(for: keycode), flags: flags, lode: lode,
-            pasted: watch.pasted, keepOpens: config.clipboardEnabled))
+            pasted: watch.pasted, keepOpens: config.clipboardEnabled,
+        ))
     }
 
     private func apply(_ effects: [EngineEffect], event: CGEvent?) -> Unmanaged<CGEvent>? {
@@ -851,14 +943,18 @@ final class HotkeyEngine {
         let scopeAtKey = settingsScope
         var pass = false
         for effect in effects {
-            if effect.claimsSurface { onSurfaceClaimed?() }
+            if effect.claimsSurface {
+                onSurfaceClaimed?()
+            }
             switch effect {
             case .passThrough:
                 pass = true
             case .enterPaste:
                 if returningToKeep {
                     returningToKeep = false
-                    if stripSession == nil { stripSession = StripSession(openedAt: clock.now()) }
+                    if stripSession == nil {
+                        stripSession = StripSession(openedAt: clock.now())
+                    }
                     renderStrip()
                     break
                 }
@@ -894,7 +990,7 @@ final class HotkeyEngine {
                     strip.hide()
                 }
                 clipboard.history.pruneGoneFilesSoon()
-            case .bringType(let text):
+            case let .bringType(text):
                 bringQuery += text
                 renderBring()
             case .bringPaste:
@@ -902,28 +998,28 @@ final class HotkeyEngine {
                 guard !pasted.isEmpty else { break }
                 bringQuery += pasted
                 renderBring()
-            case .bringDelete(let scope):
+            case let .bringDelete(scope):
                 switch scope {
                 case .character: bringQuery = String(bringQuery.dropLast())
                 case .word: bringQuery = Clipboard.droppingLastWord(bringQuery)
                 case .all: bringQuery = ""
                 }
                 renderBring()
-            case .bringPick(let label, let line):
+            case let .bringPick(label, line):
                 let index = ClipboardStrip.labels.firstIndex(of: label) ?? 0
                 landBring(strip.shownBring.indices.contains(index) ? strip.shownBring[index] : nil,
                           line: line, rank: index)
-            case .bringCommit(let line):
+            case let .bringCommit(line):
                 landBring(strip.shownBring.first, line: line, rank: 0)
             case .bringSourceShow:
                 bringSourceTyped = ""
                 bringSourceSelection = 0
                 renderBring()
-            case .bringSourceType(let text):
+            case let .bringSourceType(text):
                 bringSourceTyped = (bringSourceTyped ?? "") + text
                 bringSourceSelection = 0
                 renderBring()
-            case .bringSourceDelete(let scope):
+            case let .bringSourceDelete(scope):
                 let typed = bringSourceTyped ?? ""
                 switch scope {
                 case .character: bringSourceTyped = String(typed.dropLast())
@@ -932,7 +1028,7 @@ final class HotkeyEngine {
                 }
                 bringSourceSelection = 0
                 renderBring()
-            case .bringSourceMove(let delta):
+            case let .bringSourceMove(delta):
                 bringSourceSelection = max(0, min(bringSourceRows().count - 1, bringSourceSelection + delta))
                 renderBring()
             case .bringSourcePick:
@@ -959,13 +1055,15 @@ final class HotkeyEngine {
                 bringSource = nil
                 bringSourceTyped = nil
                 heldOverStrip = .none
-                if case .paste = core.state { returningToKeep = true } else {
+                if case .paste = core.state {
+                    returningToKeep = true
+                } else {
                     recordStripSession()
                     carriedIntoKeep = []
                     stopWatchingClicks()
                     strip.hide()
                 }
-            case .pasteRecent(let label, let action):
+            case let .pasteRecent(label, action):
                 noteStripKey()
                 let index = ClipboardStrip.labels.firstIndex(of: label)
                 let clip = index.flatMap { index in
@@ -973,7 +1071,7 @@ final class HotkeyEngine {
                 }
                 actOnClip(clip, action: action,
                           source: pasteQuery == nil ? "label" : "search", rank: index)
-            case .pastePinned(let slot, let action):
+            case let .pastePinned(slot, action):
                 noteStripKey()
                 actOnClip(strip.shownPins[slot], action: action, source: "pin", rank: slot)
             case .pasteSearchBegin:
@@ -985,7 +1083,7 @@ final class HotkeyEngine {
                 pasteQuery = nil
                 pasteSource = nil
                 renderStrip()
-            case .pasteSearchType(let text):
+            case let .pasteSearchType(text):
                 noteStripKey()
                 stripSession?.typed += text.count
                 pasteQuery = (pasteQuery ?? "") + text
@@ -994,7 +1092,8 @@ final class HotkeyEngine {
             case .pasteSearchPaste:
                 noteStripKey()
                 let pasted = Clipboard.pastedQuery(
-                    SystemEvents.pasteboard.string(forType: .string) ?? "")
+                    SystemEvents.pasteboard.string(forType: .string) ?? "",
+                )
                 guard !pasted.isEmpty else { break }
                 stripSession?.typed += pasted.count
                 pasteQuery = (pasteQuery ?? "") + pasted
@@ -1002,7 +1101,7 @@ final class HotkeyEngine {
                 renderStrip()
             case .selectPaste:
                 select.paste(SystemEvents.pasteboard.string(forType: .string) ?? "")
-            case .pasteSearchDelete(let scope):
+            case let .pasteSearchDelete(scope):
                 noteStripKey()
                 let query = pasteQuery ?? ""
                 switch scope {
@@ -1012,11 +1111,11 @@ final class HotkeyEngine {
                 }
                 pasteSelection = 0
                 renderStrip()
-            case .pasteSearchMove(let delta):
+            case let .pasteSearchMove(delta):
                 noteStripKey()
                 pasteSelection = max(0, min(strip.shownRecents.count - 1, pasteSelection + delta))
                 renderStrip()
-            case .pasteSearchCommit(let action):
+            case let .pasteSearchCommit(action):
                 noteStripKey()
                 let target = strip.shownRecents.indices.contains(pasteSelection)
                     ? strip.shownRecents[pasteSelection] : nil
@@ -1026,31 +1125,37 @@ final class HotkeyEngine {
                 showClipPanel()
             case .pastePanelDismiss:
                 panelClip = nil
-                if case .paste = core.state { renderStrip() }
-            case .pastePanelAct(let panelAction):
+                if case .paste = core.state {
+                    renderStrip()
+                }
+            case let .pastePanelAct(panelAction):
                 performPanel(panelAction)
-            case .pasteDoorClose(let reason):
+            case let .pasteDoorClose(reason):
                 draft.cancel(reason: reason)
             case .pasteImageShow:
                 noteStripKey()
-                if let clip = panelClip { openImageDoor(clip) } else { imageDoorClosed() }
-            case .pasteImageClose(let reason):
+                if let clip = panelClip {
+                    openImageDoor(clip)
+                } else {
+                    imageDoorClosed()
+                }
+            case let .pasteImageClose(reason):
                 closeImageDoor(reason: reason)
-            case .pasteImageMove(let key, let fast):
+            case let .pasteImageMove(key, fast):
                 imageDoor.move(key, fast: fast)
-            case .pasteImageZoom(let zoomIn):
+            case let .pasteImageZoom(zoomIn):
                 imageDoor.zoom(in: zoomIn)
             case .pasteSourceShow:
                 noteStripKey()
                 sourceTyped = ""
                 sourceSelection = 0
                 renderStrip()
-            case .pasteSourceType(let text):
+            case let .pasteSourceType(text):
                 noteStripKey()
                 sourceTyped = (sourceTyped ?? "") + text
                 sourceSelection = 0
                 renderStrip()
-            case .pasteSourceDelete(let scope):
+            case let .pasteSourceDelete(scope):
                 noteStripKey()
                 let typed = sourceTyped ?? ""
                 switch scope {
@@ -1060,7 +1165,7 @@ final class HotkeyEngine {
                 }
                 sourceSelection = 0
                 renderStrip()
-            case .pasteSourceMove(let delta):
+            case let .pasteSourceMove(delta):
                 noteStripKey()
                 let count = sourceRows().count
                 sourceSelection = max(0, min(count - 1, sourceSelection + delta))
@@ -1073,15 +1178,19 @@ final class HotkeyEngine {
                     pasteSource = chosen == Self.allApps ? nil : chosen
                 }
                 sourceTyped = nil
-                if pasteQuery == nil { pasteQuery = "" }
+                if pasteQuery == nil {
+                    pasteQuery = ""
+                }
                 pasteSelection = 0
                 renderStrip()
             case .pasteSourceClose:
                 sourceTyped = nil
-                if case .paste = core.state { renderStrip() }
-            case .pasteNameBegin(let fresh):
+                if case .paste = core.state {
+                    renderStrip()
+                }
+            case let .pasteNameBegin(fresh):
                 beginNaming(fresh: fresh)
-            case .pasteNameType(let text):
+            case let .pasteNameType(text):
                 noteStripKey()
                 guard var current = naming else { break }
                 current.text = current.selected ? text : current.text + text
@@ -1097,7 +1206,7 @@ final class HotkeyEngine {
                 current.selected = false
                 naming = current
                 renderStrip()
-            case .pasteNameDelete(let scope):
+            case let .pasteNameDelete(scope):
                 noteStripKey()
                 guard var current = naming else { break }
                 switch scope {
@@ -1108,7 +1217,7 @@ final class HotkeyEngine {
                 current.selected = false
                 naming = current
                 renderStrip()
-            case .pasteNameMove(let slot):
+            case let .pasteNameMove(slot):
                 noteStripKey()
                 guard var current = naming else { break }
                 if current.placed {
@@ -1125,7 +1234,7 @@ final class HotkeyEngine {
                 cancelNaming()
             case .pasteSaveBegin:
                 beginSave()
-            case .pasteSaveType(let text):
+            case let .pasteSaveType(text):
                 noteStripKey()
                 stripSession?.typed += text.count
                 saveName += text
@@ -1133,12 +1242,13 @@ final class HotkeyEngine {
             case .pasteSavePaste:
                 noteStripKey()
                 let pasted = Clipboard.pastedQuery(
-                    SystemEvents.pasteboard.string(forType: .string) ?? "")
+                    SystemEvents.pasteboard.string(forType: .string) ?? "",
+                )
                 guard !pasted.isEmpty else { break }
                 stripSession?.typed += pasted.count
                 saveName += pasted
                 renderStrip()
-            case .pasteSaveDelete(let scope):
+            case let .pasteSaveDelete(scope):
                 noteStripKey()
                 switch scope {
                 case .character: saveName = String(saveName.dropLast())
@@ -1181,41 +1291,41 @@ final class HotkeyEngine {
             case .showCommandsBar:
                 commandsBar.show()
                 walkSignal?(.commandsOpened)
-            case .showDraft(let door):
+            case let .showDraft(door):
                 draft.open(door: door)
                 walkSignal?(.draftOpened)
-            case .draftPosture(let door):
+            case let .draftPosture(door):
                 draft.posture(door: door)
             case .openWindowChooser:
                 if let app = actions.focusedAppInfo() {
                     searcher.showWindowChooser(pid: app.pid, appName: app.name)
                 }
-            case .maximizeFocused(let beside):
+            case let .maximizeFocused(beside):
                 actions.maximizeFocused(beside: beside)
             case .enterScroll:
                 runPendingEntry()
                 watchScrollInterrupts()
             case .scrollGuide:
                 showScrollPill()
-            case .scrollExit(let reason):
+            case let .scrollExit(reason):
                 select.clearAimMark()
                 stopWatchingScrollInterrupts()
                 scroller.exit(reason: reason)
                 pill.hide()
                 walkSignal?(.scrollEnded)
-            case .scrollDirectionDown(let key, let fast):
+            case let .scrollDirectionDown(key, fast):
                 scroller.directionKeyDown(key, fast: fast)
-            case .scrollDirectionUp(let key):
+            case let .scrollDirectionUp(key):
                 scroller.directionKeyUp(key)
-            case .scrollHalfPage(let down):
+            case let .scrollHalfPage(down):
                 scroller.page(down: down, fraction: 0.5)
-            case .scrollFullPage(let down):
+            case let .scrollFullPage(down):
                 scroller.page(down: down, fraction: 1)
             case .scrollTapG:
                 scroller.tapG()
             case .scrollToBottom:
                 scroller.toEnd(bottom: true)
-            case .scrollToSide(let left):
+            case let .scrollToSide(left):
                 scroller.toSide(left: left)
             case .scrollCancelPendingG:
                 scroller.cancelPendingG()
@@ -1227,14 +1337,14 @@ final class HotkeyEngine {
                 actions.undoLayout()
             case .redoLayout:
                 actions.redoLayout()
-            case .indexJump(let digit):
+            case let .indexJump(digit):
                 actions.indexJump(digit)
-            case .reorder(let digit):
+            case let .reorder(digit):
                 actions.reorderFocused(toDigit: digit)
-            case .moveDisplay(let direction, let beside):
+            case let .moveDisplay(direction, beside):
                 actions.moveFocusedDisplay(direction: direction, beside: beside)
-            case .summonGraph(let letters, let beside, let phrase):
-                if case .leaf(let target) = config.graph.resolve(letters) {
+            case let .summonGraph(letters, beside, phrase):
+                if case let .leaf(target) = config.graph.resolve(letters) {
                     if phrase.joins {
                         observations?.verbUsed("chord", at: clock.now())
                         Log.info("chord", ["letters": letters.joined()])
@@ -1242,9 +1352,9 @@ final class HotkeyEngine {
                     actions.summon(target, beside: beside, via: .graph, phrase: phrase)
                     walkSignal?(.graphSummon)
                 }
-            case .flash(let text):
+            case let .flash(text):
                 hud.flash(text)
-            case .showGuide(let kind, let letters, let deleting, let note):
+            case let .showGuide(kind, letters, deleting, note):
                 guideWork?.cancel()
                 guideWork = nil
                 if note != nil, kind == .graph {
@@ -1257,11 +1367,11 @@ final class HotkeyEngine {
                 } else {
                     let work = DispatchWorkItem { [weak self] in
                         guard let self else { return }
-                        self.guideWork = nil
-                        guard case .chain(let k, let l, let d) = self.core.state,
+                        guideWork = nil
+                        guard case let .chain(k, l, d) = core.state,
                               k == kind, l == letters, d == deleting else { return }
-                        self.showGuide(kind: kind, letters: letters,
-                                       deleting: deleting, note: note)
+                        showGuide(kind: kind, letters: letters,
+                                  deleting: deleting, note: note)
                     }
                     guideWork = work
                     clock.after(delay, work)
@@ -1281,7 +1391,9 @@ final class HotkeyEngine {
         let freshHold = LodePhase.isFreshHold(from: core.lode, held: held,
                                               shiftChanged: Keys.modifier(for: keycode) == .shift)
         core.lode(held: held)
-        if freshHold { disarm() }
+        if freshHold {
+            disarm()
+        }
         if case .scroll = core.state {
             scroller.shiftChanged(event.flags.contains(.maskShift))
         }
@@ -1304,8 +1416,11 @@ final class HotkeyEngine {
             }
         }
         guard core.isIdle else {
-            let chaining: Bool
-            if case .chain = core.state { chaining = true } else { chaining = false }
+            let chaining = if case .chain = core.state {
+                true
+            } else {
+                false
+            }
             if freshHold, !chaining {
                 chainStamps = []
                 chainLetters = []
@@ -1321,12 +1436,12 @@ final class HotkeyEngine {
             }
             guard peekWork == nil, !isPeeking, !anyBarVisible else { return }
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.core.isIdle, !self.anyBarVisible else { return }
-                self.isPeeking = true
-                self.lastActivityAt = self.clock.now()
-                self.onSurfaceClaimed?()
-                self.hud.showGuide(keys: ["lode"], rows: self.actions.graphGuideRows(self.config.graph))
-                self.badges.show(self.actions.indexBadgeItems())
+                guard let self, core.isIdle, !self.anyBarVisible else { return }
+                isPeeking = true
+                lastActivityAt = clock.now()
+                onSurfaceClaimed?()
+                hud.showGuide(keys: ["lode"], rows: actions.graphGuideRows(config.graph))
+                badges.show(actions.indexBadgeItems())
             }
             peekWork = work
             clock.after(0.45, work)
@@ -1341,7 +1456,9 @@ final class HotkeyEngine {
         if isPeeking {
             isPeeking = false
             badges.hide()
-            if hideGuide { hud.hide(.guide) }
+            if hideGuide {
+                hud.hide(.guide)
+            }
         }
     }
 
@@ -1366,7 +1483,7 @@ final class HotkeyEngine {
     private func watchScrollInterrupts() {
         if scrollClickMonitor == nil {
             scrollClickMonitor = NSEvent.addGlobalMonitorForEvents(
-                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
             ) { [weak self] _ in
                 DispatchQueue.main.async { self?.pointerInterrupted(.click) }
             }
@@ -1376,7 +1493,7 @@ final class HotkeyEngine {
                 [weak self] event in
                 guard let cg = event.cgEvent, Coach.isHumanOrigin(
                     sourceStateID: cg.getIntegerValueField(.eventSourceStateID),
-                    postingPID: cg.getIntegerValueField(.eventSourceUnixProcessID)
+                    postingPID: cg.getIntegerValueField(.eventSourceUnixProcessID),
                 ) else { return }
                 DispatchQueue.main.async { self?.pointerInterrupted(.wheel) }
             }
@@ -1384,8 +1501,12 @@ final class HotkeyEngine {
     }
 
     private func stopWatchingScrollInterrupts() {
-        if let scrollClickMonitor { NSEvent.removeMonitor(scrollClickMonitor) }
-        if let scrollWheelMonitor { NSEvent.removeMonitor(scrollWheelMonitor) }
+        if let scrollClickMonitor {
+            NSEvent.removeMonitor(scrollClickMonitor)
+        }
+        if let scrollWheelMonitor {
+            NSEvent.removeMonitor(scrollWheelMonitor)
+        }
         scrollClickMonitor = nil
         scrollWheelMonitor = nil
     }
@@ -1432,7 +1553,7 @@ final class HotkeyEngine {
                 GuideRow(key: "?", label: "This sheet"),
                 leaving,
             ])]
-        case .paste(let searching) where !searching:
+        case let .paste(searching) where !searching:
             return [.init(header: "Keep", rows: [
                 GuideRow(key: "⏎", label: "Paste the lit card, the latest"),
                 GuideRow(key: "J…A", label: "Paste the card over that key · ⇧ as copied · ⌃ its reading"),
@@ -1480,10 +1601,11 @@ final class HotkeyEngine {
     }
 
     private func guideDelay(kind: ChainKind, letters: [String],
-                            deleting: Bool, note: String?) -> TimeInterval {
+                            deleting: Bool, note: String?) -> TimeInterval
+    {
         guard kind == .graph, note == nil, !deleting, config.guideFade,
-              hud.owner != .guide, let observations else { return 0 }
-        guard case .deeper(let node) = config.graph.resolve(letters) else { return 0 }
+              hud.owner != .guide, let observations,
+              case let .deeper(node) = config.graph.resolve(letters) else { return 0 }
         let leaves = node.leaves().map { letters + $0.chain }
         return guideFade.delay(prefix: letters, leaves: leaves,
                                observations: observations.observations, now: clock.now())
@@ -1494,7 +1616,7 @@ final class HotkeyEngine {
         switch kind {
         case .graph:
             var rows: [GuideRow] = []
-            if case .deeper(let node) = config.graph.resolve(letters) {
+            if case let .deeper(node) = config.graph.resolve(letters) {
                 rows = actions.graphGuideRows(node)
             } else if letters.isEmpty {
                 rows = actions.graphGuideRows(config.graph)
@@ -1502,7 +1624,7 @@ final class HotkeyEngine {
             hud.showGuide(keys: ["lode"] + typed, rows: rows, footer: note)
         case .breath:
             var rows = actions.breathGuide(prefix: letters.joined())
-            if letters.isEmpty && !deleting {
+            if letters.isEmpty, !deleting {
                 rows.insert(GuideRow(key: "'", label: "Update the latest breath"), at: 0)
             }
             let keys = ["lode", "'"] + (deleting ? ["⌫"] : []) + typed
@@ -1516,7 +1638,8 @@ final class HotkeyEngine {
             .map(\.name))
         let dormant = observations.map {
             Dictionary(uniqueKeysWithValues: Advisor.dormantGestures(
-                $0.observations, disabled: disabled, now: clock.now()).map { ($0.name, $0.days) })
+                $0.observations, disabled: disabled, now: clock.now(),
+            ).map { ($0.name, $0.days) })
         } ?? [:]
         func row(_ key: String, _ label: String, gesture: String? = nil) -> GuideRow {
             guard let gesture, let days = dormant[gesture] else { return GuideRow(key: key, label: label) }
@@ -1559,10 +1682,18 @@ final class HotkeyEngine {
         if draft.isOpen {
             return Self.draftSections(style: draft.sessionStyle, editor: draft.vim.mode, card: draft.editingClip != nil)
         }
-        if settingsUp() { return Self.settingsSections }
-        if searcher.isVisible { return Self.launcherSections }
-        if webBar.isVisible { return Self.askSections }
-        if commandsBar.isVisible { return Self.commandsSections }
+        if settingsUp() {
+            return Self.settingsSections
+        }
+        if searcher.isVisible {
+            return Self.launcherSections
+        }
+        if webBar.isVisible {
+            return Self.askSections
+        }
+        if commandsBar.isVisible {
+            return Self.commandsSections
+        }
         return cheatSections(for: core.state)
     }
 
@@ -1585,7 +1716,9 @@ final class HotkeyEngine {
     private func dismissKeys() {
         cheat.hide()
         draft.hideKeys()
-        for bar in [searcher, webBar, commandsBar] as [BarSurface] { bar.hideKeys() }
+        for bar in [searcher, webBar, commandsBar] as [BarSurface] {
+            bar.hideKeys()
+        }
         pill.hideKeys()
     }
 
@@ -1604,7 +1737,7 @@ final class HotkeyEngine {
                     GuideRow(keys: ["lode", "."], label: "Turn dictation on"),
                     GuideRow(keys: ["lode", "⇧."], label: "Turn dictation off"),
                 ] + (style == .standard && !card
-                     ? [GuideRow(key: "⇧← ⇧→", label: "Select, then speak to replace it")] : [])),
+                    ? [GuideRow(key: "⇧← ⇧→", label: "Select, then speak to replace it")] : [])),
             ]
         case .normal:
             return [
@@ -1661,7 +1794,8 @@ final class HotkeyEngine {
             GuideRow(key: "/", label: "Search every setting"),
             GuideRow(key: "⏎", label: "Commit an edit"),
             GuideRow(key: "esc", label: "Back one level: a page, a place, then closed"),
-        ]), everywhereSection]
+        ]), everywhereSection,
+    ]
 
     static let launcherSections: [CheatSheet.Section] = [
         .init(header: "Launcher", rows: [
@@ -1671,7 +1805,8 @@ final class HotkeyEngine {
             GuideRow(key: "⌘K", label: "Bind the app to a key"),
             GuideRow(key: "⌫", label: "Back up"),
             GuideRow(key: "esc", label: "Close"),
-        ]), everywhereSection]
+        ]), everywhereSection,
+    ]
 
     static let askSections: [CheatSheet.Section] = [
         .init(header: "Ask", rows: [
@@ -1679,13 +1814,15 @@ final class HotkeyEngine {
             GuideRow(key: "⇧⏎", label: "Open beside"),
             GuideRow(key: "⌘K", label: "Open somewhere else once, link, or route"),
             GuideRow(key: "esc", label: "Close"),
-        ]), everywhereSection]
+        ]), everywhereSection,
+    ]
 
     static let commandsSections: [CheatSheet.Section] = [
         .init(header: "Commands", rows: [
             GuideRow(key: "⏎", label: "Run"),
             GuideRow(key: "esc", label: "Close"),
-        ]), everywhereSection]
+        ]), everywhereSection,
+    ]
 
     func dismissSheet() -> Bool {
         guard cheatVisible else { return false }
@@ -1695,33 +1832,33 @@ final class HotkeyEngine {
 
     var stateDescription: String {
         switch core.state {
-        case .idle: return "idle\(isPeeking ? "+peek" : "")"
-        case .chain(let kind, let letters, let deleting):
-            return "chain(\(kind), '\(letters.joined())'\(deleting ? ", deleting" : ""))"
+        case .idle: "idle\(isPeeking ? "+peek" : "")"
+        case let .chain(kind, letters, deleting):
+            "chain(\(kind), '\(letters.joined())'\(deleting ? ", deleting" : ""))"
         case .scroll:
-            return "scroll"
+            "scroll"
         case .scrollAim:
-            return "scroll+aim"
-        case .hints(let sticky):
-            return "hints\(sticky ? "(sticky)" : "")"
+            "scroll+aim"
+        case let .hints(sticky):
+            "hints\(sticky ? "(sticky)" : "")"
         case .select:
-            return "select"
-        case .paste(let searching):
-            return "paste\(searching ? "(searching)" : "")"
+            "select"
+        case let .paste(searching):
+            "paste\(searching ? "(searching)" : "")"
         case .pastePanel:
-            return "paste(panel)"
+            "paste(panel)"
         case .pasteDoor:
-            return "paste(door)"
+            "paste(door)"
         case .pasteImage:
-            return "paste(image)"
+            "paste(image)"
         case .pasteSave:
-            return "paste(save)"
+            "paste(save)"
         case .pasteSource:
-            return "paste(source)"
+            "paste(source)"
         case .pasteName:
-            return "paste(name)"
-        case .bring(let listing):
-            return listing ? "bring(listing)" : "bring"
+            "paste(name)"
+        case let .bring(listing):
+            listing ? "bring(listing)" : "bring"
         }
     }
 }
@@ -1729,9 +1866,9 @@ final class HotkeyEngine {
 extension HotkeyEngine: EngineWorld {
     func resolveGraph(_ letters: [String]) -> GraphResolution {
         switch config.graph.resolve(letters) {
-        case .leaf: return .leaf
-        case .deeper: return .deeper
-        case .miss: return .miss
+        case .leaf: .leaf
+        case .deeper: .deeper
+        case .miss: .miss
         }
     }
 
@@ -1739,10 +1876,21 @@ extension HotkeyEngine: EngineWorld {
         observations.map { Coach.supersededBy(observations: $0.observations, letters: letters) } ?? nil
     }
 
-    func breathGo(_ letters: [String]) -> ChainStep { actions.breathChain(letters) }
-    func breathBind(_ letters: [String]) -> ChainStep { actions.bindBreath(letters) }
-    func breathDelete(_ letters: [String]) -> ChainStep { actions.deleteBreathStep(letters) }
-    func breathUpdateLatest() -> ChainStep { actions.updateLatestBreath() }
+    func breathGo(_ letters: [String]) -> ChainStep {
+        actions.breathChain(letters)
+    }
+
+    func breathBind(_ letters: [String]) -> ChainStep {
+        actions.bindBreath(letters)
+    }
+
+    func breathDelete(_ letters: [String]) -> ChainStep {
+        actions.deleteBreathStep(letters)
+    }
+
+    func breathUpdateLatest() -> ChainStep {
+        actions.updateLatestBreath()
+    }
 
     private func refreshStripIfOpen() {
         switch core.state {
@@ -1757,16 +1905,15 @@ extension HotkeyEngine: EngineWorld {
         let recents = stripClips(history)
         pasteSelection = max(0, min(pasteSelection, max(0, min(recents.count, ClipboardStrip.labels.count) - 1)))
 
-        let band: ClipboardStrip.Band
-        if let clip = panelClip {
-            band = .actions(Self.panelActions(for: clip, finderInFront: Self.finderInFront))
+        let band: ClipboardStrip.Band = if let clip = panelClip {
+            .actions(Self.panelActions(for: clip, finderInFront: Self.finderInFront))
         } else if let clip = saveClip {
-            band = .save(name: saveName, offered: clipboard.offeredImageName(for: clip),
-                         folder: clipboard.saveFolder)
+            .save(name: saveName, offered: clipboard.offeredImageName(for: clip),
+                  folder: clipboard.saveFolder)
         } else if let query = pasteQuery {
-            band = .search(query)
+            .search(query)
         } else {
-            band = .none
+            .none
         }
         let menu = sourceTyped.map { _ in
             ClipboardStrip.SourceMenu(typed: sourceTyped ?? "",
@@ -1784,14 +1931,19 @@ extension HotkeyEngine: EngineWorld {
                    pinsHidden: doorClip != nil, held: heldOverStrip,
                    source: pasteSource, matches: pasteQuery == nil ? nil : recents.count,
                    sourceMenu: menu, naming: named)
-        if pasteQuery != nil { stripSession?.matches = recents.count }
+        if pasteQuery != nil {
+            stripSession?.matches = recents.count
+        }
         stripSession?.visible = strip.shownRecents.count
         stripSession?.recents = history.recents.count
     }
 
     private func stripClips(_ history: ClipboardStore) -> [Clipboard.Clip] {
         if let memo = stripMemo, memo.generation == history.generation,
-           memo.source == pasteSource, memo.query == pasteQuery { return memo.clips }
+           memo.source == pasteSource, memo.query == pasteQuery
+        {
+            return memo.clips
+        }
         stripSearches += 1
         let clips: [Clipboard.Clip]
         if let query = pasteQuery {
@@ -1809,8 +1961,8 @@ extension HotkeyEngine: EngineWorld {
 
     static func isKeepState(_ state: EngineCore.State) -> Bool {
         switch state {
-        case .paste, .pastePanel, .pasteName, .pasteSource: return true
-        default: return false
+        case .paste, .pastePanel, .pasteName, .pasteSource: true
+        default: false
         }
     }
 
@@ -1825,16 +1977,18 @@ extension HotkeyEngine: EngineWorld {
         bringSource = nil
         bringSourceTyped = nil
         bringOpenedAt = ContinuousClock.now
-        if carryingQuery { strip.hide() }
+        if carryingQuery {
+            strip.hide()
+        }
         if bringWindows == nil {
             bringReader.onUpdate = { [weak self] in
                 guard let self, !self.bringRedrawPending else { return }
-                self.bringRedrawPending = true
+                bringRedrawPending = true
                 onMain(after: .milliseconds(60)) { [weak self] in
                     guard let self else { return }
-                    self.bringRedrawPending = false
-                    guard case .bring = self.core.state else { return }
-                    self.renderBring()
+                    bringRedrawPending = false
+                    guard case .bring = core.state else { return }
+                    renderBring()
                 }
             }
             bringReader.start(front: bringTarget, excluded: clipboard.excludedApps,
@@ -1845,12 +1999,16 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    private var bringRead: [BringReader.Window] { bringWindows?() ?? bringReader.windows }
+    private var bringRead: [BringReader.Window] {
+        bringWindows?() ?? bringReader.windows
+    }
 
     private func bringCorpus() -> (sources: [Bring.Source], lines: [Bring.Line]) {
         let windows = bringRead
         let key = "\(windows.count)|\(bringSource ?? "")"
-        if let index = bringIndex, index.key == key { return (index.sources, index.lines) }
+        if let index = bringIndex, index.key == key {
+            return (index.sources, index.lines)
+        }
         var sources: [Bring.Source] = []
         var lines: [Bring.Line] = []
         for window in windows where bringSource == nil || window.source.app == bringSource {
@@ -1878,11 +2036,14 @@ extension HotkeyEngine: EngineWorld {
         let typed = (bringSourceTyped ?? "").trimmingCharacters(in: .whitespaces).lowercased()
         guard !typed.isEmpty else { return rows }
         return rows.filter { $0.name.lowercased().hasPrefix(typed)
-            || $0.name.lowercased().split(separator: " ").contains { $0.hasPrefix(typed) } }
+            || $0.name.lowercased().split(separator: " ").contains { $0.hasPrefix(typed) }
+        }
     }
 
     private func renderBring(opening: Bool = false) {
-        if !opening { guard case .bring = core.state else { return } }
+        if !opening {
+            guard case .bring = core.state else { return }
+        }
         let corpus = bringCorpus()
         let key = "\(bringRead.count)|\(bringSource ?? "")|\(bringQuery)"
         let found: (matches: [Bring.Match], total: Int)
@@ -1980,25 +2141,31 @@ extension HotkeyEngine: EngineWorld {
         naming = nil
         guard current.placed else {
             hud.flash("✕ Nothing kept, all four places are full")
-            if case .paste = core.state { renderStrip() }
+            if case .paste = core.state {
+                renderStrip()
+            }
             return
         }
         clipboard.history.name(current.id, current.text)
-        if case .paste = core.state { renderStrip() }
+        if case .paste = core.state {
+            renderStrip()
+        }
     }
 
     private func cancelNaming() {
         guard let current = naming else { return }
         naming = nil
         clipboard.history.restoreKeepsakes(current.keepsakesBefore)
-        if case .paste = core.state { renderStrip() }
+        if case .paste = core.state {
+            renderStrip()
+        }
     }
 
     static func panelActions(for clip: Clipboard.Clip, finderInFront: Bool = false) -> [ClipboardStrip.Action] {
         var actions = [ClipboardStrip.Action(
             key: "k",
             label: clip.isPinned ? "Let go" : "Keep",
-            symbol: clip.isPinned ? .unpin : .pin
+            symbol: clip.isPinned ? .unpin : .pin,
         )]
         if clip.isPinned {
             actions.append(.init(key: "r", label: "Rename", symbol: .rename))
@@ -2045,15 +2212,14 @@ extension HotkeyEngine: EngineWorld {
 
     private func performPanel(_ action: PanelAction) {
         guard let clip = panelClip else { return }
-        let verb: String
-        switch action {
-        case .pin: verb = clip.isPinned ? "unpin" : "pin"
-        case .delete: verb = "delete"
-        case .excludeApp: verb = "exclude"
-        case .edit: verb = "edit"
-        case .reveal: verb = "reveal"
-        case .open: verb = "open"
-        case .moveHere: verb = "move"
+        let verb: String = switch action {
+        case .pin: clip.isPinned ? "unpin" : "pin"
+        case .delete: "delete"
+        case .excludeApp: "exclude"
+        case .edit: "edit"
+        case .reveal: "reveal"
+        case .open: "open"
+        case .moveHere: "move"
         }
         let named = stripSession?.outcome
         stripSession?.outcome = ("acted", named?.source, verb, named?.rank)
@@ -2097,11 +2263,15 @@ extension HotkeyEngine: EngineWorld {
     private func clipDoorClosed() {
         doorClip = nil
         core.doorClosed()
-        if case .paste = core.state { renderStrip() }
+        if case .paste = core.state {
+            renderStrip()
+        }
     }
 
     private func openImageDoor(_ clip: Clipboard.Clip) {
-        if clip.pastesAsFiles { return openFileDoor(clip) }
+        if clip.pastesAsFiles {
+            return openFileDoor(clip)
+        }
         panelClip = nil
         guard let (data, pixels) = clipboard.imageBytes(of: clip) else {
             hud.flash("✕ That image cannot be opened")
@@ -2114,14 +2284,14 @@ extension HotkeyEngine: EngineWorld {
         let caption = [
             "\(Int(pixels.width))×\(Int(pixels.height))",
             clip.sourceAppName, clip.sourceHost, Clipboard.age(of: clip, now: clock.now()),
-        ].compactMap { $0 }.joined(separator: " · ")
+        ].compactMap(\.self).joined(separator: " · ")
         OffTap.run { [weak self] in
-            guard let self, self.imageDoorClip?.id == clip.id else { return }
+            guard let self, imageDoorClip?.id == clip.id else { return }
             guard let image = NSImage(data: data) else {
-                self.hud.flash("✕ That image cannot be opened")
-                self.imageDoorClosed(); return
+                hud.flash("✕ That image cannot be opened")
+                imageDoorClosed(); return
             }
-            self.imageDoor.show(image: image, pixels: pixels, caption: caption)
+            imageDoor.show(image: image, pixels: pixels, caption: caption)
             Log.info("strip", ["door": "image", "width": Int(pixels.width),
                                "height": Int(pixels.height)])
         }
@@ -2135,16 +2305,16 @@ extension HotkeyEngine: EngineWorld {
         strip.hide()
         let caption = Clipboard.fileDoorCaption(of: clip)
         OffTap.run { [weak self] in
-            guard let self, self.imageDoorClip?.id == clip.id else { return }
-            guard let places = self.clipboard.places(of: clip) else {
-                self.hud.flash("✕ That disk did not answer in time")
-                self.imageDoorClosed(); return
+            guard let self, imageDoorClip?.id == clip.id else { return }
+            guard let places = clipboard.places(of: clip) else {
+                hud.flash("✕ That disk did not answer in time")
+                imageDoorClosed(); return
             }
             guard let url = places.first?.url else {
-                self.hud.flash(ClipboardController.unreachable(places, count: 1))
-                self.imageDoorClosed(); return
+                hud.flash(ClipboardController.unreachable(places, count: 1))
+                imageDoorClosed(); return
             }
-            let shown = self.imageDoor.show(file: url, kind: clip.fileFacts?.first?.type, caption: caption)
+            let shown = imageDoor.show(file: url, kind: clip.fileFacts?.first?.type, caption: caption)
             Log.info("strip", ["door": "file", "kind": shown.logName])
         }
     }
@@ -2152,7 +2322,9 @@ extension HotkeyEngine: EngineWorld {
     private func imageDoorClosed() {
         imageDoorClip = nil
         core.doorClosed()
-        if case .paste = core.state { renderStrip() }
+        if case .paste = core.state {
+            renderStrip()
+        }
     }
 
     private func closeImageDoor(reason: String) {
@@ -2170,7 +2342,9 @@ extension HotkeyEngine: EngineWorld {
     private func beginSave() {
         guard let clip = panelClip ?? imageDoorClip ?? saveClip else {
             core.doorClosed()
-            if case .paste = core.state { renderStrip() }
+            if case .paste = core.state {
+                renderStrip()
+            }
             return
         }
         noteStripKey()
@@ -2194,13 +2368,20 @@ extension HotkeyEngine: EngineWorld {
     private func endSave() {
         saveClip = nil
         saveName = ""
-        if case .paste = core.state { renderStrip() }
+        if case .paste = core.state {
+            renderStrip()
+        }
     }
 
     private func actOnClip(_ clip: Clipboard.Clip?, action: PasteAction,
-                           source: String, rank: Int?) {
+                           source: String, rank: Int?)
+    {
         guard let clip else {
-            if action == .panel { core.dismissPastePanel() } else { strip.hide() }
+            if action == .panel {
+                core.dismissPastePanel()
+            } else {
+                strip.hide()
+            }
             return
         }
         switch action {
@@ -2232,12 +2413,14 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    var historyNotice: String? { clipboard.history.statusLine }
+    var historyNotice: String? {
+        clipboard.history.statusLine
+    }
 
     private var stripIsUp: Bool {
         switch core.state {
-        case .paste, .pastePanel, .pasteDoor, .pasteImage, .pasteSave, .pasteSource, .pasteName, .bring: return true
-        default: return false
+        case .paste, .pastePanel, .pasteDoor, .pasteImage, .pasteSave, .pasteSource, .pasteName, .bring: true
+        default: false
         }
     }
 
@@ -2253,25 +2436,48 @@ extension HotkeyEngine: EngineWorld {
     }
 
     func pasteCardExists(address: String) -> Bool {
-        if let slot = Int(address) { return strip.shownPins[slot] != nil }
+        if let slot = Int(address) {
+            return strip.shownPins[slot] != nil
+        }
         guard let index = ClipboardStrip.labels.firstIndex(of: address) else { return false }
         return strip.shownRecents.indices.contains(index)
     }
 
-    func pastePanelIsImage() -> Bool { panelClip?.kind == .image }
-    func pastePanelIsKept() -> Bool { panelClip?.isPinned == true }
-    func pastePanelIsFiles() -> Bool { panelClip?.pastesAsFiles == true }
-    func pastePanelOpens() -> Bool { pastePanelIsFiles() && panelClip?.itemCount == 1 }
-    func pasteDoorIsFile() -> Bool { imageDoorClip?.pastesAsFiles == true }
-    func pastePanelMovesHere() -> Bool { pastePanelIsFiles() && Self.finderInFront }
+    func pastePanelIsImage() -> Bool {
+        panelClip?.kind == .image
+    }
+
+    func pastePanelIsKept() -> Bool {
+        panelClip?.isPinned == true
+    }
+
+    func pastePanelIsFiles() -> Bool {
+        panelClip?.pastesAsFiles == true
+    }
+
+    func pastePanelOpens() -> Bool {
+        pastePanelIsFiles() && panelClip?.itemCount == 1
+    }
+
+    func pasteDoorIsFile() -> Bool {
+        imageDoorClip?.pastesAsFiles == true
+    }
+
+    func pastePanelMovesHere() -> Bool {
+        pastePanelIsFiles() && Self.finderInFront
+    }
 
     static var finderInFront: Bool {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     }
 
-    func pasteQueryIsEmpty() -> Bool { (pasteQuery ?? "").isEmpty }
+    func pasteQueryIsEmpty() -> Bool {
+        (pasteQuery ?? "").isEmpty
+    }
 
-    func pasteBestMatchExists() -> Bool { strip.shownRecents.indices.contains(pasteSelection) }
+    func pasteBestMatchExists() -> Bool {
+        strip.shownRecents.indices.contains(pasteSelection)
+    }
 
     func bringCardExists(_ label: String) -> Bool {
         guard let index = ClipboardStrip.labels.firstIndex(of: label) else { return false }
@@ -2292,7 +2498,7 @@ extension HotkeyEngine: EngineWorld {
     private func watchClicks() {
         guard clickMonitor == nil else { return }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
         ) { [weak self] _ in
             DispatchQueue.main.async { self?.clickedAway() }
         }
@@ -2305,7 +2511,9 @@ extension HotkeyEngine: EngineWorld {
     }
 
     private func stopWatchingClicks() {
-        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+        }
         clickMonitor = nil
     }
 
@@ -2313,8 +2521,8 @@ extension HotkeyEngine: EngineWorld {
         guard let opening = select.opening(door: .click, sticky: sticky) else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
-            self.select.letters = KeyboardLayout.chipAlphabet()
-            self.select.start(opening)
+            select.letters = KeyboardLayout.chipAlphabet()
+            select.start(opening)
         }
         return true
     }
@@ -2331,7 +2539,9 @@ extension HotkeyEngine: EngineWorld {
         draft.isOpen ? (draftEditor ?? appEditor ?? select.editor) : (appEditor ?? select.editor)
     }
 
-    var editorActive: Bool { currentEditor?.enabled == true }
+    var editorActive: Bool {
+        currentEditor?.enabled == true
+    }
 
     func enterEditor() -> Bool {
         guard let opening = select.opening(door: .editor, sticky: true, editor: currentEditor) else {
@@ -2339,8 +2549,8 @@ extension HotkeyEngine: EngineWorld {
         }
         pendingEntry = { [weak self] in
             guard let self else { return }
-            self.select.letters = KeyboardLayout.chipAlphabet()
-            self.select.start(opening)
+            select.letters = KeyboardLayout.chipAlphabet()
+            select.start(opening)
         }
         return true
     }
@@ -2349,9 +2559,9 @@ extension HotkeyEngine: EngineWorld {
         guard let opening = select.opening() else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
-            self.select.letters = KeyboardLayout.chipAlphabet()
-            self.select.commitOnUnique = self.config.selectCommitOnUnique
-            self.select.start(opening)
+            select.letters = KeyboardLayout.chipAlphabet()
+            select.commitOnUnique = config.selectCommitOnUnique
+            select.start(opening)
         }
         return true
     }
@@ -2360,7 +2570,9 @@ extension HotkeyEngine: EngineWorld {
         select.copySelection()
     }
 
-    var selectEscapeCopies: Bool { select.escapeCopies }
+    var selectEscapeCopies: Bool {
+        select.escapeCopies
+    }
 
     func selectEscapeCopy() {
         select.copyOnEscape()
@@ -2374,8 +2586,8 @@ extension HotkeyEngine: EngineWorld {
         guard let opening = scroller.opening() else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
-            self.scroller.speed = self.config.scrollSpeed
-            self.scroller.start(opening)
+            scroller.speed = config.scrollSpeed
+            scroller.start(opening)
         }
         return true
     }
@@ -2384,21 +2596,36 @@ extension HotkeyEngine: EngineWorld {
         guard let opening = select.opening(door: .aim) else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
-            self.select.letters = KeyboardLayout.chipAlphabet()
-            self.select.commitOnUnique = self.config.selectCommitOnUnique
-            self.select.start(opening)
-            self.scroller.noteAimOpened()
+            select.letters = KeyboardLayout.chipAlphabet()
+            select.commitOnUnique = config.selectCommitOnUnique
+            select.start(opening)
+            scroller.noteAimOpened()
         }
         return true
     }
 
-    var searcherVisible: Bool { searcher.isVisible }
-    var webBarVisible: Bool { webBar.isVisible }
-    var commandsBarVisible: Bool { commandsBar.isVisible }
+    var searcherVisible: Bool {
+        searcher.isVisible
+    }
+
+    var webBarVisible: Bool {
+        webBar.isVisible
+    }
+
+    var commandsBarVisible: Bool {
+        commandsBar.isVisible
+    }
+
     var cheatVisible: Bool {
         cheat.isVisible || pill.keysShown
             || ([searcher, webBar, commandsBar] as [BarSurface]).contains { $0.keysShown }
     }
-    var hasFocusedApp: Bool { actions.focusedAppInfo() != nil }
-    var draftVisible: Bool { draft.isOpen }
+
+    var hasFocusedApp: Bool {
+        actions.focusedAppInfo() != nil
+    }
+
+    var draftVisible: Bool {
+        draft.isOpen
+    }
 }

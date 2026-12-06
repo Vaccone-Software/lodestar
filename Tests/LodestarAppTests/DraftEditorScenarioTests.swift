@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftEditorScenarioTests: XCTestCase {
     private func stage() -> (Stage, DraftEditor, FakeProofreader, [String]) {
@@ -61,7 +61,7 @@ final class DraftEditorScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "We need to recieve the the files.", "⌘Z takes the fix back")
     }
 
-    func testReturnInTheLensFixesEveryMarkAndOneCommandZTakesThemBack() throws {
+    func testReturnInTheLensFixesEveryMarkAndOneCommandZTakesThemBack() {
         let (stage, _, _, _) = stage()
         stage.lode(".")
         stage.speech.settle("We need to recieve the the files.")
@@ -108,7 +108,9 @@ final class DraftEditorScenarioTests: XCTestCase {
         stage.lode(".")
         stage.speech.settle("Their going to push it.")
         let deadline = Date().addingTimeInterval(3)
-        while !marked(stage).contains("Their"), Date() < deadline { Stage.pump() }
+        while !marked(stage).contains("Their"), Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertEqual(reader.asked, ["Their going to push it."])
         XCTAssertEqual(marked(stage), ["Their"])
     }
@@ -119,7 +121,9 @@ final class DraftEditorScenarioTests: XCTestCase {
         stage.lode(".")
         stage.speech.settle("Their going to recieve it.")
         XCTAssertTrue(stage.draft.editorMarks.isEmpty)
-        for _ in 0..<5 { Stage.pump() }
+        for _ in 0 ..< 5 {
+            Stage.pump()
+        }
         XCTAssertTrue(reader.asked.isEmpty)
     }
 }

@@ -6,7 +6,8 @@ public enum EditorSpelling {
     private static let tag = NSSpellChecker.uniqueSpellDocumentTag()
 
     public static func issues(in text: String, caret: Int?, language: String,
-                              guards: EditorGuards, protected: [NSRange]) -> [EditorIssue] {
+                              guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]
+    {
         let checker = NSSpellChecker.shared
         checker.setIgnoredWords(ignorable(guards.vocabulary), inSpellDocumentWithTag: tag)
         let ns = text as NSString
@@ -19,18 +20,29 @@ public enum EditorSpelling {
             guard range.location != NSNotFound, range.length > 0 else { break }
             start = range.location + range.length
             let word = ns.substring(with: range)
-            if let caret, caret >= range.location, caret <= range.location + range.length { continue }
-            if protected.contains(where: { NSIntersectionRange($0, range).length > 0 }) { continue }
-            if skips(word) || opens(at: range.location, in: ns) { continue }
+            if let caret, caret >= range.location, caret <= range.location + range.length {
+                continue
+            }
+            if protected.contains(where: { NSIntersectionRange($0, range).length > 0 }) {
+                continue
+            }
+            if skips(word) || opens(at: range.location, in: ns) {
+                continue
+            }
             let sentenceStart = sentences.contains { sentence in
                 NSLocationInRange(range.location, sentence)
                     && !ns.substring(with: NSRange(location: sentence.location, length: range.location - sentence.location))
-                        .contains(where: \.isLetter)
+                    .contains(where: \.isLetter)
             }
-            if EditorDiff.isName(word, first: sentenceStart) { continue }
+            if EditorDiff.isName(word, first: sentenceStart) {
+                continue
+            }
             if word.first?.isUppercase == true,
                let line = sentences.first(where: { NSLocationInRange(range.location, $0) }),
-               ns.substring(with: line).split(whereSeparator: \.isWhitespace).count <= 2 { continue }
+               ns.substring(with: line).split(whereSeparator: \.isWhitespace).count <= 2
+            {
+                continue
+            }
             let correction = checker.correction(forWordRange: range, in: text, language: language,
                                                 inSpellDocumentWithTag: tag)
             let guesses = checker.guesses(forWordRange: range, in: text, language: language,
@@ -55,26 +67,40 @@ public enum EditorSpelling {
     static func fix(for word: String, correction: String?, guesses: [String]) -> String? {
         guard let best = correction ?? guesses.first, best != word else { return nil }
         let letters = folded(word)
-        if ([best] + guesses).contains(where: { folded($0) == letters }) { return nil }
-        if best.first?.isUppercase == true, word.first?.isUppercase != true { return nil }
+        if ([best] + guesses).contains(where: { folded($0) == letters }) {
+            return nil
+        }
+        if best.first?.isUppercase == true, word.first?.isUppercase != true {
+            return nil
+        }
         let distance = EditorSpelling.distance(Array(word.lowercased()), Array(best.lowercased()))
         return distance <= allowance(forLength: word.count) ? best : nil
     }
 
-    static func allowance(forLength length: Int) -> Int { min(2, max(1, length / 3)) }
+    static func allowance(forLength length: Int) -> Int {
+        min(2, max(1, length / 3))
+    }
 
     static func folded(_ word: String) -> String {
         word.lowercased().filter { $0 != "'" && $0 != "\u{2019}" }
     }
 
     static func distance(_ a: [Character], _ b: [Character]) -> Int {
-        if a.isEmpty { return b.count }
-        if b.isEmpty { return a.count }
+        if a.isEmpty {
+            return b.count
+        }
+        if b.isEmpty {
+            return a.count
+        }
         var rows = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { rows[i][0] = i }
-        for j in 0...b.count { rows[0][j] = j }
-        for i in 1...a.count {
-            for j in 1...b.count {
+        for i in 0 ... a.count {
+            rows[i][0] = i
+        }
+        for j in 0 ... b.count {
+            rows[0][j] = j
+        }
+        for i in 1 ... a.count {
+            for j in 1 ... b.count {
                 let cost = a[i - 1] == b[j - 1] ? 0 : 1
                 rows[i][j] = min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost)
                 if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
@@ -89,7 +115,9 @@ public enum EditorSpelling {
         var words = vocabulary
         for entry in vocabulary {
             let parts = entry.split(whereSeparator: \.isWhitespace)
-            if parts.count > 1 { words.formUnion(parts.map(String.init)) }
+            if parts.count > 1 {
+                words.formUnion(parts.map(String.init))
+            }
         }
         return Array(words)
     }
@@ -110,11 +138,21 @@ public enum EditorSpelling {
     ]
 
     static func skips(_ word: String) -> Bool {
-        if word.count < 2 { return true }
-        if !word.lowercased().contains(where: { "aeiou".contains($0) }) { return true }
-        if casual.contains(word.lowercased()) { return true }
-        if word.contains(where: \.isNumber) { return true }
-        if word == word.uppercased(), word.contains(where: \.isLetter) { return true }
+        if word.count < 2 {
+            return true
+        }
+        if !word.lowercased().contains(where: { "aeiou".contains($0) }) {
+            return true
+        }
+        if casual.contains(word.lowercased()) {
+            return true
+        }
+        if word.contains(where: \.isNumber) {
+            return true
+        }
+        if word == word.uppercased(), word.contains(where: \.isLetter) {
+            return true
+        }
         let inner = word.dropFirst()
         return inner.contains(where: \.isUppercase)
     }
@@ -132,7 +170,9 @@ public final class EditorSession {
     private var dismissedOnce: Set<String> = []
     private var dismissedOrder: [String] = []
 
-    public init(now: @escaping () -> Date = { Moment.now.date }) { self.now = now }
+    public init(now: @escaping () -> Date = { Moment.now.date }) {
+        self.now = now
+    }
 
     public func record(sentence: String, corrected: String?) {
         if answers[sentence] == nil {
@@ -156,20 +196,30 @@ public final class EditorSession {
         return failed.retryAt <= now()
     }
 
-    public func hasAnswer(for sentence: String) -> Bool { answers[sentence] != nil }
+    public func hasAnswer(for sentence: String) -> Bool {
+        answers[sentence] != nil
+    }
 
     public func sentencesToCheck(text: String, caret: Int?, paused: Bool) -> [String] {
         let ns = text as NSString
         let protected = EditorText.protectedRanges(in: text)
         let wanted: [(sentence: String, range: NSRange)] = EditorText.sentences(in: text).compactMap { range in
             let sentence = ns.substring(with: range)
-            if EditorText.isForeign(sentence) { return nil }
+            if EditorText.isForeign(sentence) {
+                return nil
+            }
             guard wantsAnswer(sentence), sentence.split(whereSeparator: \.isWhitespace).count >= 2 else { return nil }
-            if protected.contains(where: { NSIntersectionRange($0, range).length == range.length }) { return nil }
+            if protected.contains(where: { NSIntersectionRange($0, range).length == range.length }) {
+                return nil
+            }
             guard let caret else { return (sentence, range) }
             let end = range.location + range.length
-            if caret < range.location || caret > end { return (sentence, range) }
-            if paused { return (sentence, range) }
+            if caret < range.location || caret > end {
+                return (sentence, range)
+            }
+            if paused {
+                return (sentence, range)
+            }
             let last = ns.character(at: end - 1)
             let finished = [".", "!", "?"].contains(Character(UnicodeScalar(last) ?? " "))
             return finished && caret >= end ? (sentence, range) : nil
@@ -181,7 +231,9 @@ public final class EditorSession {
     static func nearestFirst<T>(_ items: [(sentence: T, range: NSRange)], caret: Int) -> [(sentence: T, range: NSRange)] {
         func distance(_ range: NSRange) -> (Int, Int) {
             let end = range.location + range.length
-            if caret >= range.location && caret <= end { return (0, 0) }
+            if caret >= range.location, caret <= end {
+                return (0, 0)
+            }
             return caret > end ? (caret - end, 0) : (range.location - caret, 1)
         }
         return items.enumerated().sorted { a, b in
@@ -207,13 +259,16 @@ public final class EditorSession {
             let sentence = ns.substring(with: range)
             var found: [EditorIssue] = []
             if let answer = answers[sentence], let corrected = answer,
-               EditorDiff.isReading(text: ns, sentence: range, corrected: corrected) {
+               EditorDiff.isReading(text: ns, sentence: range, corrected: corrected)
+            {
                 read.append(range)
                 for var issue in EditorDiff.issues(text: ns, sentence: range, corrected: corrected,
-                                                   guards: guards, protected: protected) {
+                                                   guards: guards, protected: protected)
+                {
                     if issue.original.split(whereSeparator: \.isWhitespace).count == 1,
                        issue.replacement.split(whereSeparator: \.isWhitespace).count == 1,
-                       EditorSpelling.isMisspelled(issue.original, language: language) {
+                       EditorSpelling.isMisspelled(issue.original, language: language)
+                    {
                         issue.kind = .spelling
                     }
                     found.append(issue)
@@ -222,10 +277,14 @@ public final class EditorSession {
             } else if let last = readings[position], last.sentence != sentence {
                 let carried = Self.carry(last, into: sentence)
                 found = carried.issues.map { $0.shifted(by: range.location) }
-                if carried.read > 0 { read.append(NSRange(location: range.location, length: carried.read)) }
+                if carried.read > 0 {
+                    read.append(NSRange(location: range.location, length: carried.read))
+                }
             }
             for issue in found {
-                if Self.unfinished(issue, caret: caret) { continue }
+                if Self.unfinished(issue, caret: caret) {
+                    continue
+                }
                 if !dismissedOnce.contains(Self.onceKey(text: ns, sentences: sentences, at: position, issue: issue)) {
                     modelIssues.append(issue)
                 }
@@ -263,23 +322,31 @@ public final class EditorSession {
 
     private func remember(_ reading: Reading, at position: Int) {
         readings[position] = reading
-        if readings.count > capacity, let far = readings.keys.max() { readings[far] = nil }
+        if readings.count > capacity, let far = readings.keys.max() {
+            readings[far] = nil
+        }
     }
 
     static func carry(_ last: Reading, into sentence: String) -> (issues: [EditorIssue], read: Int) {
         let old = Array(last.sentence.utf16), new = Array(sentence.utf16)
         var shared = 0
-        while shared < old.count, shared < new.count, old[shared] == new[shared] { shared += 1 }
+        while shared < old.count, shared < new.count, old[shared] == new[shared] {
+            shared += 1
+        }
         func wordy(_ unit: UInt16) -> Bool {
             guard let scalar = UnicodeScalar(unit) else { return true }
             return CharacterSet.alphanumerics.contains(scalar) || scalar == "'" || scalar == "\u{2019}"
         }
         func boundary(_ k: Int) -> Bool {
-            if k == 0 || !wordy(new[k - 1]) { return true }
+            if k == 0 || !wordy(new[k - 1]) {
+                return true
+            }
             return (k == old.count || !wordy(old[k])) && (k == new.count || !wordy(new[k]))
         }
         var read = shared
-        while read > 0, !boundary(read) { read -= 1 }
+        while read > 0, !boundary(read) {
+            read -= 1
+        }
         let issues = last.issues.filter { $0.range.location + $0.range.length <= read }
         return (issues, read)
     }
@@ -291,7 +358,9 @@ public final class EditorSession {
         let key = Self.onceKey(text: ns, sentences: sentences, at: position, issue: issue)
         if dismissedOnce.insert(key).inserted {
             dismissedOrder.append(key)
-            if dismissedOrder.count > capacity { dismissedOnce.remove(dismissedOrder.removeFirst()) }
+            if dismissedOrder.count > capacity {
+                dismissedOnce.remove(dismissedOrder.removeFirst())
+            }
         }
     }
 

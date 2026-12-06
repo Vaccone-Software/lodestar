@@ -18,18 +18,22 @@ public enum FlashLine {
         var run: [String] = []
         func flushWords() {
             let trimmed = words.trimmingCharacters(in: .whitespaces)
-            if !trimmed.isEmpty { parts.append(.words(trimmed)) }
+            if !trimmed.isEmpty {
+                parts.append(.words(trimmed))
+            }
             words = ""
         }
         func flushRun() {
-            if !run.isEmpty { parts.append(.keys(run)) }
+            if !run.isEmpty {
+                parts.append(.keys(run))
+            }
             run = []
         }
         var index = line.startIndex
         while index < line.endIndex {
             let character = line[index]
             if character == "[", let close = closing(in: line, after: index) {
-                let key = String(line[line.index(after: index)..<close])
+                let key = String(line[line.index(after: index) ..< close])
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty {
                     flushRun()
                     flushWords()
@@ -39,7 +43,9 @@ public enum FlashLine {
                 index = line.index(after: close)
                 continue
             }
-            if !run.isEmpty, character != " " { flushRun() }
+            if !run.isEmpty, character != " " {
+                flushRun()
+            }
             words.append(character)
             index = line.index(after: index)
         }
@@ -51,8 +57,8 @@ public enum FlashLine {
     public static func plain(_ line: String) -> String {
         parts(line).map { part in
             switch part {
-            case .words(let text): return text
-            case .keys(let keys): return keys.joined(separator: " ")
+            case let .words(text): text
+            case let .keys(keys): keys.joined(separator: " ")
             }
         }.joined(separator: " ")
     }

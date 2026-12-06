@@ -14,36 +14,36 @@ struct ControlVerbs {
 
     func run(_ arguments: [String]) -> [String: Any] {
         switch ControlParse.parse(arguments) {
-        case .failure(let problem):
-            return ["ok": false, "error": problem.message]
-        case .success(let verb):
-            return perform(verb)
+        case let .failure(problem):
+            ["ok": false, "error": problem.message]
+        case let .success(verb):
+            perform(verb)
         }
     }
 
     private func perform(_ verb: ControlVerb) -> [String: Any] {
         switch verb {
-        case .go(let query, let beside):
-            return go(query: query, beside: beside)
-        case .web(let url, let profile):
-            return openWeb(url: url, profileKey: profile)
-        case .layout(let which):
-            return runLayout(which)
-        case .breath(let which):
-            return runBreath(which)
+        case let .go(query, beside):
+            go(query: query, beside: beside)
+        case let .web(url, profile):
+            openWeb(url: url, profileKey: profile)
+        case let .layout(which):
+            runLayout(which)
+        case let .breath(which):
+            runBreath(which)
         case .state:
-            return ["ok": true, "result": worldState()]
-        case .draft(let which):
-            return runDraft(which)
+            ["ok": true, "result": worldState()]
+        case let .draft(which):
+            runDraft(which)
         case .transcribe:
-            return ["ok": false, "error": "transcribe is answered when it has been heard"]
+            ["ok": false, "error": "transcribe is answered when it has been heard"]
         }
     }
 
     private func runDraft(_ verb: DraftVerb) -> [String: Any] {
         guard let draft = draft() else { return ["ok": false, "error": "the draft is not wired"] }
         switch verb {
-        case .open(let door):
+        case let .open(door):
             draft.open(door: door)
         case .close:
             draft.cancel(reason: "control")
@@ -51,19 +51,19 @@ struct ControlVerbs {
             draft.commit()
         case .state:
             break
-        case .type(let text):
+        case let .type(text):
             for character in text {
                 guard let press = Self.press(for: character) else {
                     return ["ok": false, "error": "no key types '\(character)'"]
                 }
                 _ = draft.handleKey(press.key, shift: press.shift, command: false, option: false, control: false)
             }
-        case .key(let name, let shift):
+        case let .key(name, shift):
             guard Keys.isValidName(name) || ["return", "escape", "delete", "space", "tab", "left", "right", "up", "down"].contains(name) else {
                 return ["ok": false, "error": "unknown key '\(name)'"]
             }
             _ = draft.handleKey(name, shift: shift, command: false, option: false, control: false)
-        case .audio(let path):
+        case let .audio(path):
             guard draft.isOpen else { return ["ok": false, "error": "the draft is not open"] }
             guard draft.feedAudio(path: path) else { return ["ok": false, "error": "no session to feed"] }
         }
@@ -75,7 +75,8 @@ struct ControlVerbs {
         for name in Keys.codes.keys {
             for shift in [false, true] {
                 if let produced = Keys.character(for: name, shift: shift), let c = produced.first,
-                   produced.count == 1, out[c] == nil {
+                   produced.count == 1, out[c] == nil
+                {
                     out[c] = (name, shift)
                 }
             }
@@ -92,11 +93,11 @@ struct ControlVerbs {
     private func go(query: [String], beside: Bool) -> [String: Any] {
         if let letters = ControlParse.address(query) {
             switch config().graph.resolve(letters) {
-            case .leaf(let target):
+            case let .leaf(target):
                 actions.summon(target, beside: beside, via: .other)
                 return ["ok": true, "message": "→ \(target.label)",
                         "result": ["kind": "chain", "target": target.label]]
-            case .deeper(let node):
+            case let .deeper(node):
                 let next = node.children.keys.sorted().joined(separator: " ")
                 return ["ok": false,
                         "error": "'\(letters.joined())' is a branch, not a destination"
@@ -129,10 +130,10 @@ struct ControlVerbs {
         } else {
             let context = BrowserProfiles.withBrowsers(WebContext(config: config(), mostRecent: mostRecentProfile()))
             switch context.destination(pinned: nil, routedOn: target) {
-            case .profile(let resolved):
+            case let .profile(resolved):
                 profile = resolved.profile
                 decider = resolved.source.label
-            case .app(let bundleID, let name):
+            case let .app(bundleID, name):
                 actions.openWeb(url: target, app: bundleID, name: name, beside: false, row: "control")
                 return ["ok": true, "message": "→ \(name)",
                         "result": ["app": bundleID, "decider": "default"]]
@@ -152,9 +153,9 @@ struct ControlVerbs {
             actions.redoLayout(); did = "redo"
         case .flip:
             actions.flipOrientation(); did = "flip"
-        case .fill(let beside):
+        case let .fill(beside):
             actions.maximizeFocused(beside: beside); did = beside ? "fill beside" : "fill"
-        case .index(let digit):
+        case let .index(digit):
             actions.indexJump(digit); did = "index \(digit)"
         }
         return ["ok": true, "message": "✓ \(did)", "result": worldState()]
@@ -166,17 +167,17 @@ struct ControlVerbs {
         let begun: String
         let incomplete: String
         switch which {
-        case .go(let chain):
+        case let .go(chain):
             letters = chain
             step = actions.breathChain(chain)
             begun = "restoring"
             incomplete = "no breath at"
-        case .save(let chain):
+        case let .save(chain):
             letters = chain
             step = actions.bindBreath(chain)
             begun = "saving"
             incomplete = "not a complete address for"
-        case .delete(let chain):
+        case let .delete(chain):
             letters = chain
             step = actions.deleteBreathStep(chain)
             begun = "deleting"
@@ -184,10 +185,10 @@ struct ControlVerbs {
         }
         let address = letters.joined()
         switch step {
-        case .done(let flash):
+        case let .done(flash):
             return ["ok": true, "message": flash ?? "◎ \(begun) breath \(address)",
                     "result": ["address": address, "started": true]]
-        case .failed(let flash):
+        case let .failed(flash):
             return ["ok": false, "error": flash]
         case .continuing:
             return ["ok": false, "error": "\(incomplete) \(address)"]

@@ -20,8 +20,13 @@ public struct EarManifest: Equatable, Sendable {
         self.repo = repo; self.revision = revision; self.license = license; self.files = files
     }
 
-    public var total: Int64 { files.reduce(0) { $0 + $1.size } }
-    public var folder: String { repo.split(separator: "/").last.map(String.init) ?? repo }
+    public var total: Int64 {
+        files.reduce(0) { $0 + $1.size }
+    }
+
+    public var folder: String {
+        repo.split(separator: "/").last.map(String.init) ?? repo
+    }
 
     public func url(for file: File) -> URL {
         URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)")!
@@ -31,9 +36,9 @@ public struct EarManifest: Equatable, Sendable {
 public enum QwenEarFiles {
     public static func manifest(for name: String) -> EarManifest? {
         switch name {
-        case "qwen3-asr-1.7b": return manifest1_7B
-        case "qwen3-asr-0.6b": return manifest0_6B
-        default: return nil
+        case "qwen3-asr-1.7b": manifest1_7B
+        case "qwen3-asr-0.6b": manifest0_6B
+        default: nil
         }
     }
 
@@ -51,7 +56,8 @@ public enum QwenEarFiles {
                   sha256: "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"),
             .init(path: "vocab.json", size: 2_776_833,
                   sha256: "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
-        ])
+        ],
+    )
 
     public static let manifest0_6B = EarManifest(
         repo: "mlx-community/Qwen3-ASR-0.6B-8bit", revision: "89e96d92ba34aca20b3e29fb10cc284097d1219f",
@@ -67,5 +73,6 @@ public enum QwenEarFiles {
                   sha256: "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"),
             .init(path: "vocab.json", size: 2_776_833,
                   sha256: "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
-        ])
+        ],
+    )
 }

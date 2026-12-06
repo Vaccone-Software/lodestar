@@ -1,6 +1,6 @@
 import Foundation
-import StoicStore
 import Stoic
+import StoicStore
 import StoicTime
 
 public struct Rollup: Codable, Equatable {
@@ -37,7 +37,9 @@ public struct Rollup: Codable, Equatable {
             return copy
         }
 
-        public var mean: Double? { n > 0 ? sum / Double(n) : nil }
+        public var mean: Double? {
+            n > 0 ? sum / Double(n) : nil
+        }
 
         public var sd: Double? {
             guard n > 1, let mean else { return nil }
@@ -138,7 +140,9 @@ public struct Rollup: Codable, Equatable {
             clicksPosted = try c.decodeIfPresent(Int.self, forKey: .clicksPosted)
         }
 
-        var isEmpty: Bool { self == HealthMonth() }
+        var isEmpty: Bool {
+            self == HealthMonth()
+        }
     }
 
     public struct ClickMonth: Codable, Equatable {
@@ -189,13 +193,27 @@ public struct Rollup: Codable, Equatable {
             windows += 1
             guard window.valid else { return }
             valid += 1
-            if let sd = window.hold.sd { holdSD.add(sd) }
-            if let sd = window.fluct.sd { fluctSD.add(sd) }
-            if let v = window.vIQR { vIQR.add(v) }
-            if let v = window.vOut { vOut.add(v) }
-            if let mean = window.overlap.mean { overlap.add(mean) }
-            if let a = window.asymmetry { asymmetry.add(a) }
-            if window.holdQ.count == 7 { holdMedian.add(window.holdQ[3]) }
+            if let sd = window.hold.sd {
+                holdSD.add(sd)
+            }
+            if let sd = window.fluct.sd {
+                fluctSD.add(sd)
+            }
+            if let v = window.vIQR {
+                vIQR.add(v)
+            }
+            if let v = window.vOut {
+                vOut.add(v)
+            }
+            if let mean = window.overlap.mean {
+                overlap.add(mean)
+            }
+            if let a = window.asymmetry {
+                asymmetry.add(a)
+            }
+            if window.holdQ.count == 7 {
+                holdMedian.add(window.holdQ[3])
+            }
         }
     }
 
@@ -325,7 +343,7 @@ public struct Rollup: Codable, Equatable {
     }
 
     private static func dayOrdinal(_ date: Date) -> Int {
-        Int(date.timeIntervalSince1970 / 86_400)
+        Int(date.timeIntervalSince1970 / 86400)
     }
 
     private struct Fold {
@@ -361,7 +379,9 @@ public struct Rollup: Codable, Equatable {
         private var fold = Fold()
         private let calendar = Calendar.device
 
-        init(open: String) { self.open = open }
+        init(open: String) {
+            self.open = open
+        }
 
         mutating func add(_ event: ObservationEvent, keep: Bool = true) {
             let key = monthKey(event.t)
@@ -385,13 +405,16 @@ public struct Rollup: Codable, Equatable {
             if let month = fold.stretchMonth, month != open, fold.stretchMinutes > 0 {
                 months[month]?.health.stretchMinutes.add(Double(fold.stretchMinutes))
             }
-            for (key, set) in daySets { months[key]?.days = set.count }
+            for (key, set) in daySets {
+                months[key]?.days = set.count
+            }
             return months
         }
     }
 
     private static func structure(_ event: ObservationEvent, into months: inout [String: Month],
-                                  fold: inout Fold, open: String) {
+                                  fold: inout Fold, open: String)
+    {
         let key = monthKey(event.t)
         let week = "\(Observations.week(event.t))"
 
@@ -430,7 +453,9 @@ public struct Rollup: Codable, Equatable {
                         .union(month.transitions.values.flatMap(\.keys))
                     let need = (known.contains(app) ? 0 : 1)
                         + (known.contains(previous) ? 0 : 1)
-                    if need > 0, known.count + need > transitionAppCap { return }
+                    if need > 0, known.count + need > transitionAppCap {
+                        return
+                    }
                 }
                 month.transitions[previous, default: [:]][app, default: 0] += 1
             }
@@ -479,7 +504,9 @@ public struct Rollup: Codable, Equatable {
             let key = event.chain.map(Observations.key) ?? ""
             var record = month.addresses[key] ?? AddressMonth()
             record.completions += 1
-            if event.peeked == true { record.peeked += 1 }
+            if event.peeked == true {
+                record.peeked += 1
+            }
             for (position, gap) in (event.gaps ?? []).enumerated() where gap > 0 {
                 if position == 0 {
                     record.trigger.add(log(gap))
@@ -569,10 +596,14 @@ public struct Rollup: Codable, Equatable {
             let weekday = calendar.component(.weekday, from: event.t) - 1
             month.health.weekdays[min(6, max(0, weekday))] += active
             if let runs = event.bsRuns, runs.count == 3 {
-                for i in 0..<3 { month.health.backspaceRuns[i] += runs[i] }
+                for i in 0 ..< 3 {
+                    month.health.backspaceRuns[i] += runs[i]
+                }
             }
             if let runKeys = event.bsRunKeys, runKeys.count == 3 {
-                for i in 0..<3 { month.health.backspaceRunKeys[i] += runKeys[i] }
+                for i in 0 ..< 3 {
+                    month.health.backspaceRunKeys[i] += runKeys[i]
+                }
             }
             if let n = event.holdN, n > 0 {
                 var hold = month.health.hold ?? Stat()
@@ -700,8 +731,12 @@ public struct Rollup: Codable, Equatable {
             switch action {
             case "offered":
                 record.offered += 1
-                if let seconds = event.seconds { record.seconds = seconds }
-                if let address = event.address { record.address = address }
+                if let seconds = event.seconds {
+                    record.seconds = seconds
+                }
+                if let address = event.address {
+                    record.address = address
+                }
             case "accepted": record.accepted += 1
             case "never": record.never += 1
             case "ignored": record.ignored += 1
@@ -767,7 +802,8 @@ public struct Rollup: Codable, Equatable {
     @discardableResult
     public static func roll(events: [ObservationEvent], file: URL, ring: Vault.Ring,
                             fileSystem: any FileSystem = OwnerOnly.fileSystem,
-                            now: Date = Moment.now.date) -> Outcome {
+                            now: Date = Moment.now.date) -> Outcome
+    {
         var outcome = Outcome()
         let stored = SealedValueFile(url: file, ring: ring, fileSystem: fileSystem)
         guard var archive = openArchive(stored, file: file, outcome: &outcome) else { return outcome }
@@ -778,7 +814,8 @@ public struct Rollup: Codable, Equatable {
     @discardableResult
     static func roll(stream: MonthStream, file: URL, ring: Vault.Ring,
                      fileSystem: any FileSystem = OwnerOnly.fileSystem,
-                     now: Date = Moment.now.date) throws -> Outcome {
+                     now: Date = Moment.now.date) throws -> Outcome
+    {
         var outcome = Outcome()
         let stored = SealedValueFile(url: file, ring: ring, fileSystem: fileSystem)
         guard var archive = openArchive(stored, file: file, outcome: &outcome) else { return outcome }
@@ -789,7 +826,9 @@ public struct Rollup: Codable, Equatable {
             try stream.visit(month, kinds: built ? nil : foldKinds) { event in
                 builder.add(event, keep: built)
             }
-            if !built { builder.forget(month) }
+            if !built {
+                builder.forget(month)
+            }
         }
         outcome.added = archive.adopt(builder.finish())
         return write(archive, to: stored, file: file, outcome: outcome)
@@ -801,12 +840,13 @@ public struct Rollup: Codable, Equatable {
         switch stored.read() {
         case .absent:
             return Rollup()
-        case .value(let data, _):
+        case let .value(data, _):
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             guard let probe = try? decoder.decode(VersionProbe.self, from: Data(data)),
                   probe.version <= currentVersion,
-                  let decoded = try? decoder.decode(Rollup.self, from: Data(data)) else {
+                  let decoded = try? decoder.decode(Rollup.self, from: Data(data))
+            else {
                 Log.error("rollup: \(file.lastPathComponent) is not this schema — left untouched")
                 outcome.held = true
                 return nil
@@ -815,7 +855,7 @@ public struct Rollup: Codable, Equatable {
         case .unavailable:
             outcome.held = true
             return nil
-        case .unreadable(let why):
+        case let .unreadable(why):
             Log.error("rollup: \(file.lastPathComponent) did not open (\(why)) — left untouched")
             outcome.held = true
             return nil
@@ -824,8 +864,7 @@ public struct Rollup: Codable, Equatable {
 
     private static func write(_ archive: Rollup, to stored: SealedValueFile, file: URL, outcome: Outcome) -> Outcome {
         var outcome = outcome
-        guard !outcome.added.isEmpty else { return outcome }
-        guard let data = encoded(archive) else { return outcome }
+        guard !outcome.added.isEmpty, let data = encoded(archive) else { return outcome }
         if stored.write([UInt8](data)) == .written {
             Paths.excludeFromBackup(file)
         } else {
@@ -843,10 +882,11 @@ public struct Rollup: Codable, Equatable {
     }
 
     public static func load(file: URL, ring: Vault.Ring?, fileSystem: any FileSystem = PosixFileSystem())
-        -> (archive: Rollup?, unavailable: Bool) {
+        -> (archive: Rollup?, unavailable: Bool)
+    {
         guard let ring else { return (nil, false) }
         switch SealedValueFile(url: file, ring: ring, fileSystem: fileSystem).read() {
-        case .value(let data, _):
+        case let .value(data, _):
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             return (try? decoder.decode(Rollup.self, from: Data(data)), false)
@@ -865,14 +905,16 @@ public struct Rollup: Codable, Equatable {
             return true
         case .unavailable, .unreadable:
             return false
-        case .value(let data, _):
+        case let .value(data, _):
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             guard var archive = try? decoder.decode(Rollup.self, from: Data(data)) else { return false }
             archive.months = archive.months.mapValues { $0.removingHealth() }
             guard let rewritten = encoded(archive) else { return false }
             let written = stored.write([UInt8](rewritten)) == .written
-            if written { Paths.excludeFromBackup(file) }
+            if written {
+                Paths.excludeFromBackup(file)
+            }
             return written
         }
     }

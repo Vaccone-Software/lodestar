@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class EditMenuTests: XCTestCase {
     func testTheEditMenuCarriesTheChordsATextFieldAnswers() {

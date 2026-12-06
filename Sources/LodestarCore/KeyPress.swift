@@ -22,7 +22,8 @@ public struct KeyPress: Codable, Equatable, Sendable {
                 shift: Bool = false, chord: Bool = false, gesture: Bool = false,
                 lens: Bool = false, repeated: Bool = false, keyboardType: Int = 0,
                 finger: Keys.Finger = .unknown, modifiers: Keys.Modifiers = [],
-                struck: Int = 0, keyboard: Int = 0, lid: Bool = false, armed: Bool = false) {
+                struck: Int = 0, keyboard: Int = 0, lid: Bool = false, armed: Bool = false)
+    {
         self.down = down
         self.hold = hold
         self.hand = hand
@@ -41,7 +42,9 @@ public struct KeyPress: Codable, Equatable, Sendable {
         self.lid = lid
     }
 
-    public var isTyping: Bool { kind.isTyping && !chord && !gesture && !repeated }
+    public var isTyping: Bool {
+        kind.isTyping && !chord && !gesture && !repeated
+    }
 }
 
 extension Keys {
@@ -69,8 +72,8 @@ extension Keys {
 
         public var isTyping: Bool {
             switch self {
-            case .letter, .digit, .space, .punctuation: return true
-            default: return false
+            case .letter, .digit, .space, .punctuation: true
+            default: false
             }
         }
     }
@@ -86,7 +89,10 @@ extension Keys {
 
     public struct Modifiers: OptionSet, Codable, Equatable, Hashable, Sendable {
         public let rawValue: UInt8
-        public init(rawValue: UInt8) { self.rawValue = rawValue }
+        public init(rawValue: UInt8) {
+            self.rawValue = rawValue
+        }
+
         public static let command = Modifiers(rawValue: 1)
         public static let shift = Modifiers(rawValue: 2)
         public static let option = Modifiers(rawValue: 4)
@@ -103,7 +109,9 @@ extension Keys {
         63: .fn,
     ]
 
-    public static func modifier(for keycode: Int64) -> Modifiers? { modifierKeys[keycode] }
+    public static func modifier(for keycode: Int64) -> Modifiers? {
+        modifierKeys[keycode]
+    }
 
     static let pinkyLeft: Set<Int64> = [50, 18, 12, 0, 6, 48, 53, 56, 59, 63]
     static let ringLeft: Set<Int64> = [19, 13, 1, 7, 58]
@@ -115,11 +123,21 @@ extension Keys {
     static let pinkyRight: Set<Int64> = [29, 27, 24, 35, 33, 30, 42, 41, 39, 44, 36, 51, 60, 62]
 
     public static func finger(for keycode: Int64) -> Finger {
-        if keycode == 49 || keycode == 54 || keycode == 55 { return .thumb }
-        if pinkyLeft.contains(keycode) || pinkyRight.contains(keycode) { return .pinky }
-        if ringLeft.contains(keycode) || ringRight.contains(keycode) { return .ring }
-        if middleLeft.contains(keycode) || middleRight.contains(keycode) { return .middle }
-        if indexLeft.contains(keycode) || indexRight.contains(keycode) { return .index }
+        if keycode == 49 || keycode == 54 || keycode == 55 {
+            return .thumb
+        }
+        if pinkyLeft.contains(keycode) || pinkyRight.contains(keycode) {
+            return .pinky
+        }
+        if ringLeft.contains(keycode) || ringRight.contains(keycode) {
+            return .ring
+        }
+        if middleLeft.contains(keycode) || middleRight.contains(keycode) {
+            return .middle
+        }
+        if indexLeft.contains(keycode) || indexRight.contains(keycode) {
+            return .index
+        }
         return .unknown
     }
 
@@ -154,25 +172,55 @@ extension Keys {
     ]
 
     public static func hand(for keycode: Int64) -> Hand {
-        if keycode == 49 { return .thumb }
-        if leftHand.contains(keycode) { return .left }
-        if rightHand.contains(keycode) { return .right }
+        if keycode == 49 {
+            return .thumb
+        }
+        if leftHand.contains(keycode) {
+            return .left
+        }
+        if rightHand.contains(keycode) {
+            return .right
+        }
         return .other
     }
 
     public static func kind(for keycode: Int64) -> Kind {
-        if letters.contains(keycode) { return .letter }
-        if digits.contains(keycode) { return .digit }
-        if keycode == 49 { return .space }
-        if punctuation.contains(keycode) { return .punctuation }
-        if keycode == 51 || keycode == 117 { return .backspace }
-        if keycode == 36 || keycode == 76 { return .enter }
-        if keycode == 48 { return .tab }
-        if keycode == 53 { return .escape }
-        if navigation.contains(keycode) { return .navigation }
-        if function.contains(keycode) { return .function }
-        if keypad.contains(keycode) { return .keypad }
-        if modifierKeys[keycode] != nil { return .modifier }
+        if letters.contains(keycode) {
+            return .letter
+        }
+        if digits.contains(keycode) {
+            return .digit
+        }
+        if keycode == 49 {
+            return .space
+        }
+        if punctuation.contains(keycode) {
+            return .punctuation
+        }
+        if keycode == 51 || keycode == 117 {
+            return .backspace
+        }
+        if keycode == 36 || keycode == 76 {
+            return .enter
+        }
+        if keycode == 48 {
+            return .tab
+        }
+        if keycode == 53 {
+            return .escape
+        }
+        if navigation.contains(keycode) {
+            return .navigation
+        }
+        if function.contains(keycode) {
+            return .function
+        }
+        if keypad.contains(keycode) {
+            return .keypad
+        }
+        if modifierKeys[keycode] != nil {
+            return .modifier
+        }
         return .other
     }
 }
@@ -183,7 +231,8 @@ public enum Install {
     public static func id(in directory: URL = Paths.data) -> String {
         let url = directory.appendingPathComponent(file)
         if let existing = try? String(contentsOf: url, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines), !existing.isEmpty {
+            .trimmingCharacters(in: .whitespacesAndNewlines), !existing.isEmpty
+        {
             return existing
         }
         let fresh = UUID().uuidString.lowercased()

@@ -10,7 +10,9 @@ public enum OwnerOnly {
         var tightened = 0
         var pending = [directory.path]
         while let folder = pending.popLast() {
-            if narrow(folder, to: 0o700, type: .typeDirectory, manager) { tightened += 1 }
+            if narrow(folder, to: 0o700, type: .typeDirectory, manager) {
+                tightened += 1
+            }
             for name in (try? manager.contentsOfDirectory(atPath: folder)) ?? [] {
                 let path = folder + "/" + name
                 guard let attributes = try? manager.attributesOfItem(atPath: path),
@@ -18,7 +20,9 @@ public enum OwnerOnly {
                 switch type {
                 case .typeDirectory: pending.append(path)
                 case .typeRegular:
-                    if narrow(path, to: 0o600, type: .typeRegular, manager) { tightened += 1 }
+                    if narrow(path, to: 0o600, type: .typeRegular, manager) {
+                        tightened += 1
+                    }
                 default: break
                 }
             }

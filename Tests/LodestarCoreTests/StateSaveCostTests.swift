@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class StateSaveCostTests: XCTestCase {
     private var directory: URL!
@@ -10,12 +10,14 @@ final class StateSaveCostTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func realisticState() -> PersistedState {
         var state = PersistedState()
-        for index in 0..<30 {
-            let members = (0..<4).map { member in
+        for index in 0 ..< 30 {
+            let members = (0 ..< 4).map { member in
                 BreathMember(windowID: UInt32(index * 10 + member), bundleID: "com.example.app\(member)",
                              appName: "Application \(member)",
                              title: "https://example.com/projects/\(index)/documents/report-\(member).html — Example",
@@ -24,10 +26,10 @@ final class StateSaveCostTests: XCTestCase {
             state.breaths.append(BreathRecord(path: "g\(index)", orientation: "horizontal", members: members))
         }
         state.latestBreath = "g3"
-        state.usage = Dictionary(uniqueKeysWithValues: (0..<250).map {
+        state.usage = Dictionary(uniqueKeysWithValues: (0 ..< 250).map {
             ("com.example.bundle\($0)", UsageRecord(count: $0 % 40, last: Date(timeIntervalSince1970: 1_700_000_000 + Double($0))))
         })
-        state.meetingSpent = (0..<40).map { "meeting-\($0)" }
+        state.meetingSpent = (0 ..< 40).map { "meeting-\($0)" }
         state.walkCompletedVersion = "0.50.0"
         return state
     }
@@ -51,15 +53,21 @@ final class StateSaveCostTests: XCTestCase {
         let plainFile = directory.appendingPathComponent("plain.json")
         let file = directory.appendingPathComponent("state.json")
         let store = SealedFixture.stateStore(file)
-        for breath in state.breaths { store.setBreath(breath) }
-        for bundle in (state.usage ?? [:]).keys { store.touchUsage(bundle) }
+        for breath in state.breaths {
+            store.setBreath(breath)
+        }
+        for bundle in (state.usage ?? [:]).keys {
+            store.touchUsage(bundle)
+        }
         store.setMeetingSpent(Set(state.meetingSpent ?? []))
 
-        func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
+        func now() -> Double {
+            Double(DispatchTime.now().uptimeNanoseconds) / 1e6
+        }
         var plain: [(Double, Double)] = []
         var sealed: [(Double, Double)] = []
         var plainBytes = 0
-        for _ in 0..<reps {
+        for _ in 0 ..< reps {
             var (wall, cpu) = (now(), Self.cpu())
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -79,19 +87,21 @@ final class StateSaveCostTests: XCTestCase {
         let before = figures(plain.map { (wall: $0.0, cpu: $0.1) })
         let after = figures(sealed.map { (wall: $0.0, cpu: $0.1) })
         print(String(format: "state save, %d reps, 30 breaths + 250 usage (%d bytes plaintext pretty, %d sealed): "
-                     + "plaintext median %.2f ms (p95 %.2f, cpu %.2f) | sealed median %.2f ms (p95 %.2f, cpu %.2f)",
-                     reps, plainBytes, sealedBytes, before.wall, before.p95, before.cpu, after.wall, after.p95, after.cpu))
+                + "plaintext median %.2f ms (p95 %.2f, cpu %.2f) | sealed median %.2f ms (p95 %.2f, cpu %.2f)",
+            reps, plainBytes, sealedBytes, before.wall, before.p95, before.cpu, after.wall, after.p95, after.cpu))
 
         XCTAssertLessThan(after.wall, before.wall + 6, "sealing adds a few hundred microseconds, not milliseconds")
         XCTAssertLessThan(after.cpu, before.cpu + 1.5)
     }
 
-    func testOpeningTheSealedStateIsFast() throws {
+    func testOpeningTheSealedStateIsFast() {
         let file = directory.appendingPathComponent("state.json")
         let seed = SealedFixture.stateStore(file)
-        for breath in realisticState().breaths { seed.setBreath(breath) }
+        for breath in realisticState().breaths {
+            seed.setBreath(breath)
+        }
         var times: [Double] = [], cpus: [Double] = []
-        for _ in 0..<20 {
+        for _ in 0 ..< 20 {
             let start = DispatchTime.now().uptimeNanoseconds, cpu = Self.cpu()
             let store = StateStore(file: file, vault: SealedFixture.vault(directory))
             store.load()

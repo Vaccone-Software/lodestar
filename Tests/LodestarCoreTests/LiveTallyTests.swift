@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LiveTallyTests: XCTestCase {
     private func value(_ tally: LiveTally, _ key: String) -> Any? {
@@ -8,7 +8,7 @@ final class LiveTallyTests: XCTestCase {
 
     func testADraftThatHeardWordsSaysHowMuchAndHowLoud() {
         var tally = LiveTally()
-        tally.gave([Float](repeating: 0.1, count: 16_000))
+        tally.gave([Float](repeating: 0.1, count: 16000))
         tally.gave([0.5, -0.25])
         tally.heard(chunks: 2, pieces: 5)
         tally.heard(chunks: 1, pieces: 0)
@@ -24,7 +24,7 @@ final class LiveTallyTests: XCTestCase {
 
     func testAudioHeardWithNoWordsIsPlain() {
         var tally = LiveTally()
-        tally.gave([Float](repeating: 0.05, count: 32_000))
+        tally.gave([Float](repeating: 0.05, count: 32000))
         tally.heard(chunks: 4, pieces: 0)
         XCTAssertEqual(value(tally, "chunks") as? Int, 4)
         XCTAssertEqual(value(tally, "pieces") as? Int, 0)

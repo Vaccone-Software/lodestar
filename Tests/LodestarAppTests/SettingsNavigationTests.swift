@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsNavigationTests: XCTestCase {
     private let general = 0
@@ -11,8 +11,12 @@ final class SettingsNavigationTests: XCTestCase {
         let settings = SettingsController()
         settings.apply = { path, _ in written(path); return nil }
         settings.applyEntries = { removals, sets in
-            for path in removals { written(path.joined(separator: ".")) }
-            for (path, _) in sets { written(path.joined(separator: ".")) }
+            for path in removals {
+                written(path.joined(separator: "."))
+            }
+            for (path, _) in sets {
+                written(path.joined(separator: "."))
+            }
             return nil
         }
         var config = Config()
@@ -31,17 +35,17 @@ final class SettingsNavigationTests: XCTestCase {
         defer { settings.close() }
         settings.renderForTesting(place: keep)
         let excluded = try row(settings, keep, "clipboard.exclude")
-        settings.pressForTesting(try XCTUnwrap(excluded.letter))
+        try settings.pressForTesting(XCTUnwrap(excluded.letter))
         XCTAssertTrue(settings.inListForTesting, "the list has the keys")
         settings.searchForTesting("sounds")
         let sounds = try XCTUnwrap(settings.sectionsForTesting[general].rows.firstIndex { $0.path == "app.sounds" })
         settings.landForTesting(place: general, row: sounds)
         XCTAssertFalse(settings.inListForTesting, "the list stayed in Keep")
-        settings.keyForTesting(try XCTUnwrap(settings.sectionsForTesting[general].rows[sounds].letter))
+        try settings.keyForTesting(XCTUnwrap(settings.sectionsForTesting[general].rows[sounds].letter))
         XCTAssertEqual(written, ["app.sounds"], "the key is General's row's")
     }
 
-    func testAQuestionLeftWithEscapeIsNoLongerBeingRead() throws {
+    func testAQuestionLeftWithEscapeIsNoLongerBeingRead() {
         let settings = window { _ in }
         defer { settings.close() }
         settings.ask = { _, _, _ in }

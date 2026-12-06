@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class IntentCheckerTests: XCTestCase {
     func testTheProbesOwnCases() {
@@ -121,13 +121,17 @@ final class IntentCheckerTests: XCTestCase {
         var total = 0, accepted = 0
         for text in plain {
             let words = text.split(separator: " ").map(String.init)
-            for length in 1...4 where words.count > length {
-                for i in 0...(words.count - length) {
-                    let span = words[i..<(i + length)]
-                    if span.allSatisfy({ IntentChecker.fillers.contains($0.lowercased().filter(\.isLetter)) }) { continue }
+            for length in 1 ... 4 where words.count > length {
+                for i in 0 ... (words.count - length) {
+                    let span = words[i ..< (i + length)]
+                    if span.allSatisfy({ IntentChecker.fillers.contains($0.lowercased().filter(\.isLetter)) }) {
+                        continue
+                    }
                     let cut = (words[..<i] + words[(i + length)...]).joined(separator: " ")
                     total += 1
-                    if IntentChecker.check(text, cut).ok { accepted += 1 }
+                    if IntentChecker.check(text, cut).ok {
+                        accepted += 1
+                    }
                 }
             }
         }
@@ -140,11 +144,13 @@ final class IntentCheckerTests: XCTestCase {
 final class IntentPassTests: XCTestCase {
     func testTheGateOpensOnlyForWhatThePassCanDo() {
         for text in ["Send it to Maria, no wait, Sam.", "Open draft controller dot swift.", "it keeps keeps losing focus",
-                     "It sends M E H now.", "First, pull. Second, push.", "Scratch that."] {
+                     "It sends M E H now.", "First, pull. Second, push.", "Scratch that."]
+        {
             XCTAssertTrue(IntentPass.wants(text), text)
         }
         for text in ["Explain why the window model runs off the main thread.", "Make the hint labels bigger.",
-                     "Write a SwiftUI view that lists every MLX model."] {
+                     "Write a SwiftUI view that lists every MLX model."]
+        {
             XCTAssertFalse(IntentPass.wants(text), text)
         }
         XCTAssertFalse(IntentPass.wants("The second panel never closes."))

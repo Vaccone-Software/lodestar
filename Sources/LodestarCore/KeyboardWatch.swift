@@ -5,11 +5,17 @@ public struct KeyboardWatch: Equatable {
 
     public init() {}
 
-    public var isWatching: Bool { drawn != nil }
+    public var isWatching: Bool {
+        drawn != nil
+    }
 
-    public mutating func drew(_ ids: [String]) { drawn = ids }
+    public mutating func drew(_ ids: [String]) {
+        drawn = ids
+    }
 
-    public mutating func stopped() { drawn = nil }
+    public mutating func stopped() {
+        drawn = nil
+    }
 
     public mutating func shouldRedraw(_ ids: [String]) -> Bool {
         guard let drawn, ids != drawn else { return false }

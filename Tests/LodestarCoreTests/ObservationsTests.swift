@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ObservationsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -8,7 +8,8 @@ final class ObservationsTests: XCTestCase {
     }
 
     private func chain(_ letters: [String], gaps: [Double], peeked: Bool = false,
-                       at date: Date? = nil) -> ObservationEvent {
+                       at date: Date? = nil) -> ObservationEvent
+    {
         var event = ObservationEvent(t: date ?? start, kind: .chain)
         event.chain = letters
         event.gaps = gaps
@@ -19,7 +20,8 @@ final class ObservationsTests: XCTestCase {
     private func reach(_ app: String, route: String, typed: Int? = nil,
                        rank: Int? = nil, listLength: Int? = nil,
                        openToCommit: Double? = nil, prefix: String? = nil,
-                       at date: Date? = nil) -> ObservationEvent {
+                       at date: Date? = nil) -> ObservationEvent
+    {
         var event = ObservationEvent(t: date ?? start, kind: .reach)
         event.app = app
         event.route = route
@@ -46,7 +48,9 @@ final class ObservationsTests: XCTestCase {
 
     func testAGenuinelySlowRecallIsKeptBecauseItIsTheSignal() {
         var o = Observations()
-        for _ in 0..<5 { o.apply(chain(["e", "p"], gaps: [3.4])) }
+        for _ in 0 ..< 5 {
+            o.apply(chain(["e", "p"], gaps: [3.4]))
+        }
         XCTAssertEqual(o.fluency(["e", "p"], pos: 0)?.median ?? 0, 3.4, accuracy: 0.001)
     }
 
@@ -66,13 +70,17 @@ final class ObservationsTests: XCTestCase {
         XCTAssertEqual(record?.recent.first?.peeked, true, "the map consultation rides the sample")
         XCTAssertEqual(record?.recent.last?.peeked, false)
         XCTAssertNil(o.blindRate(["g"]), "two completions is not enough to conclude")
-        for _ in 0..<3 { o.apply(chain(["g"], gaps: [0.2])) }
+        for _ in 0 ..< 3 {
+            o.apply(chain(["g"], gaps: [0.2]))
+        }
         XCTAssertEqual(o.blindRate(["g"]) ?? 0, 0.8, accuracy: 0.0001)
     }
 
     func testEarlySamplesAreKeptAndRecentSamplesRoll() {
         var o = Observations()
-        for i in 0..<100 { o.apply(chain(["s"], gaps: [Double(i) / 100 + 0.1])) }
+        for i in 0 ..< 100 {
+            o.apply(chain(["s"], gaps: [Double(i) / 100 + 0.1]))
+        }
         let record = o.addresses["s"]
         XCTAssertEqual(record?.completions, 100)
         XCTAssertEqual(record?.first.count, Observations.firstCap, "the beginning is kept")
@@ -95,7 +103,7 @@ final class ObservationsTests: XCTestCase {
 
     func testWrongKeysBuildAConfusionMatrix() {
         var o = Observations()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             var event = ObservationEvent(t: start, kind: .wrongKey)
             event.chain = ["b"]
             event.pressed = "w"
@@ -127,14 +135,16 @@ final class ObservationsTests: XCTestCase {
 
     func testWeeksAreBoundedSoTheFileCannotBecomeAHistory() {
         var o = Observations()
-        for week in 0..<20 { o.apply(chain(["g"], gaps: [0.2], at: later(week))) }
+        for week in 0 ..< 20 {
+            o.apply(chain(["g"], gaps: [0.2], at: later(week)))
+        }
         XCTAssertEqual(o.addresses["g"]?.weeks.count, Observations.weekCap)
         XCTAssertEqual(o.addresses["g"]?.completions, 20, "the count survives; the calendar does not")
     }
 
     func testHostsAreRecordedWithTheirProfiles() {
         var o = Observations()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             var event = ObservationEvent(t: start, kind: .web)
             event.host = "GitHub.com"
             event.profile = "brave:work"
@@ -161,7 +171,9 @@ final class ObservationsTests: XCTestCase {
 
     func testAnEpochBumpRestartsTheLearningCurve() {
         var o = Observations()
-        for _ in 0..<8 { o.apply(chain(["b", "g"], gaps: [0.3, 0.4])) }
+        for _ in 0 ..< 8 {
+            o.apply(chain(["b", "g"], gaps: [0.3, 0.4]))
+        }
         XCTAssertEqual(o.addresses["b g"]?.first.count, 16, "two gaps per completion")
         var event = ObservationEvent(t: start, kind: .epoch)
         event.address = "b g"
@@ -260,7 +272,7 @@ final class ObservationsTests: XCTestCase {
 
     func testRebuildFromEventsEqualsIncrementalApplication() {
         var events: [ObservationEvent] = []
-        for i in 0..<30 {
+        for i in 0 ..< 30 {
             events.append(chain(["g"], gaps: [0.1 + Double(i % 5) / 10],
                                 peeked: i % 7 == 0, at: later(i / 10)))
             events.append(reach("slack", route: i % 3 == 0 ? "graph" : "searcher",
@@ -272,14 +284,18 @@ final class ObservationsTests: XCTestCase {
         events.append(focusEvent)
 
         var incremental = Observations()
-        for event in events { incremental.apply(event) }
+        for event in events {
+            incremental.apply(event)
+        }
         XCTAssertEqual(Observations.rebuild(from: events), incremental,
                        "one entry point, so the live view and a replay cannot disagree")
     }
 
     func testNothingIsConcludedFromTooFewSamples() {
         var o = Observations()
-        for _ in 0..<4 { o.apply(chain(["e", "p"], gaps: [0.9])) }
+        for _ in 0 ..< 4 {
+            o.apply(chain(["e", "p"], gaps: [0.9]))
+        }
         o.apply(reach("Outlook", route: "searcher", typed: 4))
         XCTAssertNil(o.fluency(["e", "p"], pos: 0), "four samples is not a habit")
         XCTAssertNil(o.routeShare("Outlook"), "one reach says nothing")
@@ -287,7 +303,7 @@ final class ObservationsTests: XCTestCase {
 
     func testAbandonsAggregateOverTheSubtree() {
         var o = Observations()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             var event = ObservationEvent(t: start, kind: .abandon)
             event.chain = ["b"]
             event.hover = 2
@@ -301,7 +317,9 @@ final class ObservationsTests: XCTestCase {
 
     func testActiveWeeksSeparatesAHabitFromADay() {
         var o = Observations()
-        for i in 0..<10 { o.apply(chain(["a"], gaps: [0.2], at: later(0, Double(i)))) }
+        for i in 0 ..< 10 {
+            o.apply(chain(["a"], gaps: [0.2], at: later(0, Double(i))))
+        }
         XCTAssertEqual(o.activeWeeks(address: ["a"]), 1, "ten uses in one day is one week")
         o.apply(chain(["a"], gaps: [0.2], at: later(1)))
         XCTAssertEqual(o.activeWeeks(address: ["a"]), 2)
@@ -309,7 +327,9 @@ final class ObservationsTests: XCTestCase {
 
     func testFluencyIsPositionScopedSoChainLengthCannotMasquerade() {
         var o = Observations()
-        for _ in 0..<6 { o.apply(chain(["b", "d"], gaps: [0.2, 0.6])) }
+        for _ in 0 ..< 6 {
+            o.apply(chain(["b", "d"], gaps: [0.2, 0.6]))
+        }
         XCTAssertEqual(o.fluency(["b", "d"], pos: 0)?.median ?? 0, 0.2, accuracy: 0.001)
         XCTAssertEqual(o.fluency(["b", "d"], pos: 1)?.median ?? 0, 0.6, accuracy: 0.001,
                        "the recall gap and the motor gap are different events")
@@ -317,7 +337,9 @@ final class ObservationsTests: XCTestCase {
 
     func testRouteShareFindsAnAddressGoingUnused() {
         var o = Observations()
-        for _ in 0..<9 { o.apply(reach("Outlook", route: "searcher", typed: 4)) }
+        for _ in 0 ..< 9 {
+            o.apply(reach("Outlook", route: "searcher", typed: 4))
+        }
         o.apply(reach("Outlook", route: "graph"))
         XCTAssertEqual(o.routeShare("Outlook") ?? 0, 0.9, accuracy: 0.0001)
         XCTAssertEqual(o.medianTyped("Outlook"), 4, "what the search actually cost")
@@ -325,9 +347,15 @@ final class ObservationsTests: XCTestCase {
 
     func testTypicalPauseIsThisPersonsOwnBaseline() {
         var o = Observations()
-        for _ in 0..<5 { o.apply(chain(["a"], gaps: [0.2])) }
-        for _ in 0..<5 { o.apply(chain(["b"], gaps: [0.4])) }
-        for _ in 0..<5 { o.apply(chain(["c"], gaps: [1.5])) }
+        for _ in 0 ..< 5 {
+            o.apply(chain(["a"], gaps: [0.2]))
+        }
+        for _ in 0 ..< 5 {
+            o.apply(chain(["b"], gaps: [0.4]))
+        }
+        for _ in 0 ..< 5 {
+            o.apply(chain(["c"], gaps: [1.5]))
+        }
         XCTAssertEqual(o.typicalPause() ?? 0, 0.4, accuracy: 0.001)
     }
 
@@ -340,11 +368,11 @@ final class ObservationsTests: XCTestCase {
     func testMultiScaleUsageDecaysByHalfLife() {
         var usage = Observations.MultiScale()
         usage.bump(at: start)
-        XCTAssertEqual(usage.value(scale: 0, at: later(0, 86_400)), 0.5, accuracy: 0.001,
+        XCTAssertEqual(usage.value(scale: 0, at: later(0, 86400)), 0.5, accuracy: 0.001,
                        "one day at the one-day half-life")
         XCTAssertEqual(usage.value(scale: 1, at: later(1)), 0.5, accuracy: 0.001)
-        usage.bump(at: later(0, 86_400))
-        XCTAssertEqual(usage.value(scale: 0, at: later(0, 86_400)), 1.5, accuracy: 0.001)
+        usage.bump(at: later(0, 86400))
+        XCTAssertEqual(usage.value(scale: 0, at: later(0, 86400)), 1.5, accuracy: 0.001)
     }
 
     func testItRoundTripsThroughJSON() throws {
@@ -374,7 +402,7 @@ final class ObservationsTests: XCTestCase {
         web.profile = "brave:work"
         web.source = "typed"
         o.apply(web)
-        let json = String(data: try JSONEncoder().encode(o), encoding: .utf8) ?? ""
+        let json = try String(data: JSONEncoder().encode(o), encoding: .utf8) ?? ""
         for forbidden in ["title", "clipboard", "query\"", "path", "example.com/"] {
             XCTAssertFalse(json.lowercased().contains(forbidden),
                            "observations must never carry \(forbidden)")
@@ -390,7 +418,8 @@ final class ObservationsTests: XCTestCase {
     func testFocusRoadsAreTallied() {
         var o = Observations()
         for (app, road) in [("slack", "graph"), ("brave", "cmd-tab"),
-                            ("slack", "cmd-tab"), ("ghostty", "click")] {
+                            ("slack", "cmd-tab"), ("ghostty", "click")]
+        {
             var event = ObservationEvent(t: start, kind: .focus)
             event.app = app
             event.route = road

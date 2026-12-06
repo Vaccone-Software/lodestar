@@ -17,44 +17,48 @@ public enum EarTier: String, CaseIterable, Sendable {
     case max
 }
 
-extension EarTier {
-    public var name: String {
+public extension EarTier {
+    var name: String {
         switch self {
-        case .apple: return "Apple only"
-        case .small: return "Small"
-        case .standard: return "Standard"
-        case .full: return "Full"
-        case .max: return "Max"
+        case .apple: "Apple only"
+        case .small: "Small"
+        case .standard: "Standard"
+        case .full: "Full"
+        case .max: "Max"
         }
     }
 
-    public var engine: String? {
+    var engine: String? {
         self == .apple ? nil : ParakeetEar.Variant.v2.name
     }
 
-    public var backgroundEngine: String? {
+    var backgroundEngine: String? {
         switch self {
-        case .apple, .small: return nil
-        case .standard: return "qwen3-asr-0.6b"
-        case .full, .max: return "qwen3-asr-1.7b"
+        case .apple, .small: nil
+        case .standard: "qwen3-asr-0.6b"
+        case .full, .max: "qwen3-asr-1.7b"
         }
     }
 
-    public var engines: [String] { [engine, backgroundEngine].compactMap { $0 } }
+    var engines: [String] {
+        [engine, backgroundEngine].compactMap(\.self)
+    }
 
-    public var liveEngine: String? { self == .apple ? nil : EarEngines.nemotron }
+    var liveEngine: String? {
+        self == .apple ? nil : EarEngines.nemotron
+    }
 
-    public var memoryNeeded: Double {
+    var memoryNeeded: Double {
         switch self {
-        case .apple: return 0
-        case .small: return 8
-        case .standard: return 16
-        case .full: return 24
-        case .max: return 64
+        case .apple: 0
+        case .small: 8
+        case .standard: 16
+        case .full: 24
+        case .max: 64
         }
     }
 
-    public static func resolved(_ named: String, memoryGB: Double, hasModel: (EarTier) -> Bool) -> EarTier {
+    static func resolved(_ named: String, memoryGB: Double, hasModel: (EarTier) -> Bool) -> EarTier {
         let wanted = EarTier(rawValue: named) ?? .max
         let order: [EarTier] = [.max, .full, .standard, .small, .apple]
         let start = order.firstIndex(of: wanted) ?? 0
@@ -70,25 +74,36 @@ public enum EarEngines {
 
     public static func manifest(_ engine: String) -> EarManifest? {
         switch engine {
-        case nemotron: return NemotronStream.manifest
-        case ParakeetEar.Variant.v2.name: return ParakeetEar.manifestV2
-        case ParakeetEar.Variant.v3.name: return ParakeetEar.manifestV3
-        default: return QwenEarFiles.manifest(for: engine)
+        case nemotron: NemotronStream.manifest
+        case ParakeetEar.Variant.v2.name: ParakeetEar.manifestV2
+        case ParakeetEar.Variant.v3.name: ParakeetEar.manifestV3
+        default: QwenEarFiles.manifest(for: engine)
         }
     }
 
     public static func displayName(_ engine: String) -> String {
-        if engine == nemotron { return "Nemotron" }
-        if engine.hasPrefix("parakeet") { return "Parakeet" }
-        if engine == "qwen3-asr-0.6b" { return "Qwen3-ASR 0.6B" }
-        if engine.hasPrefix("qwen3-asr") { return "Qwen3-ASR" }
+        if engine == nemotron {
+            return "Nemotron"
+        }
+        if engine.hasPrefix("parakeet") {
+            return "Parakeet"
+        }
+        if engine == "qwen3-asr-0.6b" {
+            return "Qwen3-ASR 0.6B"
+        }
+        if engine.hasPrefix("qwen3-asr") {
+            return "Qwen3-ASR"
+        }
         return engine
     }
 
     public static var all: [String] {
         var seen: [String] = []
-        for engine in EarTier.allCases.flatMap({ [$0.liveEngine].compactMap { $0 } + $0.engines })
-            where !seen.contains(engine) { seen.append(engine) }
+        for engine in EarTier.allCases.flatMap({ [$0.liveEngine].compactMap(\.self) + $0.engines })
+            where !seen.contains(engine)
+        {
+            seen.append(engine)
+        }
         return seen
     }
 }

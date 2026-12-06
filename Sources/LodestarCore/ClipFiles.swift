@@ -1,14 +1,14 @@
 import Foundation
 import UniformTypeIdentifiers
 
-extension Clipboard {
-    public static let fileFactsKept = 12
+public extension Clipboard {
+    static let fileFactsKept = 12
 
-    public static let thumbnailedFiles = 4
+    static let thumbnailedFiles = 4
 
-    public static let fileCardNames = 3
+    static let fileCardNames = 3
 
-    public struct FileFact: Codable, Equatable, Sendable {
+    struct FileFact: Codable, Equatable, Sendable {
         public var name: String
         public var folder: String
         public var kind: String
@@ -22,7 +22,8 @@ extension Clipboard {
 
         public init(name: String, folder: String, kind: String, type: String? = nil,
                     bytes: Int? = nil, items: Int? = nil, detail: String? = nil, pictured: Bool? = nil,
-                    site: String? = nil, title: String? = nil) {
+                    site: String? = nil, title: String? = nil)
+        {
             self.name = name
             self.folder = folder
             self.kind = kind
@@ -36,26 +37,32 @@ extension Clipboard {
         }
     }
 
-    static func searchTerms(of clip: Clip) -> String? {
+    internal static func searchTerms(of clip: Clip) -> String? {
         guard clip.pastesAsFiles, let facts = clip.fileFacts, !facts.isEmpty else { return nil }
         return facts.map { fact -> String in
             var words = [fact.name, (fact.name as NSString).pathExtension, fact.folder, fact.kind]
             words += kindWords(type: fact.type, folder: fact.items != nil)
-            if let site = fact.site { words.append(site) }
-            if let title = fact.title { words.append(title) }
+            if let site = fact.site {
+                words.append(site)
+            }
+            if let title = fact.title {
+                words.append(title)
+            }
             return words.filter { !$0.isEmpty }.joined(separator: " ")
         }.joined(separator: "\n").lowercased()
     }
 
-    public static func siteName(_ addresses: [String]) -> String? {
+    static func siteName(_ addresses: [String]) -> String? {
         addresses.lazy.compactMap { URL(string: $0) }
             .filter { ["http", "https"].contains($0.scheme?.lowercased() ?? "") }
             .compactMap(\.host).first
             .map { $0.lowercased().hasPrefix("www.") ? String($0.dropFirst(4)) : $0.lowercased() }
     }
 
-    static func kindWords(type identifier: String?, folder: Bool) -> [String] {
-        if folder { return ["folder"] }
+    internal static func kindWords(type identifier: String?, folder: Bool) -> [String] {
+        if folder {
+            return ["folder"]
+        }
         guard let type = identifier.flatMap(UTType.init) else { return [] }
         let kinds: [(UTType, [String])] = [
             (.pdf, ["pdf", "document"]), (.image, ["image", "photo", "picture"]),
@@ -67,30 +74,32 @@ extension Clipboard {
         return kinds.filter { type.conforms(to: $0.0) }.flatMap(\.1)
     }
 
-    public static let imageTypes: Set<String> = ["public.png", "public.tiff"]
+    static let imageTypes: Set<String> = ["public.png", "public.tiff"]
 
-    public static func picture(among natives: [(type: String, data: Data)]) -> (type: String, data: Data)? {
+    static func picture(among natives: [(type: String, data: Data)]) -> (type: String, data: Data)? {
         natives.first { imageTypes.contains($0.type) }
     }
 
-    public static func kind(ofCopy itemTypes: [[String]]) -> Kind {
+    static func kind(ofCopy itemTypes: [[String]]) -> Kind {
         guard let first = itemTypes.first else { return .text }
-        if first.contains(where: { imageTypes.contains($0) }) { return .image }
-        return itemTypes.allSatisfy({ $0.contains(fileURLType) }) ? .file : .text
+        if first.contains(where: { imageTypes.contains($0) }) {
+            return .image
+        }
+        return itemTypes.allSatisfy { $0.contains(fileURLType) } ? .file : .text
     }
 
-    public static func fileURL(from data: Data) -> URL? {
+    static func fileURL(from data: Data) -> URL? {
         guard let text = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))),
-              let url = URL(string: text), url.isFileURL,
-              let resolved = (url as NSURL).filePathURL, !resolved.path.hasPrefix("/.file/")
+            let url = URL(string: text), url.isFileURL,
+            let resolved = (url as NSURL).filePathURL, !resolved.path.hasPrefix("/.file/")
         else { return nil }
         return resolved
     }
 
-    public static let fileBookmarksKept = 200
+    static let fileBookmarksKept = 200
 
-    public enum FilePlace: Equatable, Sendable {
+    enum FilePlace: Equatable, Sendable {
         case here(URL)
         // The Finder will not paste a file from the Trash (it pastes the next board item), so a trashed file has no url.
         case trashed(URL)
@@ -99,32 +108,35 @@ extension Clipboard {
 
         public var url: URL? {
             switch self {
-            case .here(let url): return url
-            case .trashed, .gone, .away: return nil
+            case let .here(url): url
+            case .trashed, .gone, .away: nil
             }
         }
     }
 
-    public static func fileAddress(in item: ClipboardContent.Item) -> Data? {
+    static func fileAddress(in item: ClipboardContent.Item) -> Data? {
         item.natives.first { $0.type == fileURLType }?.data
     }
 
-    public static func bookmark(for url: URL) -> Data? {
+    static func bookmark(for url: URL) -> Data? {
         try? url.bookmarkData(options: [], includingResourceValuesForKeys: [.volumeURLKey], relativeTo: nil)
     }
 
-    public static func place(bookmark: Data?, address: Data?,
-                             exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
-        -> (place: FilePlace, bookmark: Data?) {
+    static func place(bookmark: Data?, address: Data?,
+                      exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
+        -> (place: FilePlace, bookmark: Data?)
+    {
         if let bookmark {
             var stale = false
             if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting],
-                                  relativeTo: nil, bookmarkDataIsStale: &stale) {
+                                  relativeTo: nil, bookmarkDataIsStale: &stale)
+            {
                 let found = place(of: url, exists: exists)
                 return (found, stale && found.url != nil ? Self.bookmark(for: url) : nil)
             }
             if let volume = URL.resourceValues(forKeys: [.volumeURLKey], fromBookmarkData: bookmark)?.volume,
-               !exists(volume.path) {
+               !exists(volume.path)
+            {
                 return (.away, nil)
             }
             return (.gone, nil)
@@ -134,60 +146,68 @@ extension Clipboard {
         return (found, found.url != nil ? Self.bookmark(for: url) : nil)
     }
 
-    static func place(of url: URL, exists: (String) -> Bool) -> FilePlace {
-        if exists(url.path) { return isInTrash(url) ? .trashed(url) : .here(url) }
+    internal static func place(of url: URL, exists: (String) -> Bool) -> FilePlace {
+        if exists(url.path) {
+            return isInTrash(url) ? .trashed(url) : .here(url)
+        }
         return diskIsHere(for: url, exists: exists) ? .gone : .away
     }
 
-    static func diskIsHere(for url: URL, exists: (String) -> Bool) -> Bool {
+    internal static func diskIsHere(for url: URL, exists: (String) -> Bool) -> Bool {
         let parts = url.pathComponents
         guard parts.count > 2, parts[1] == "Volumes" else { return true }
         return exists("/Volumes/\(parts[2])")
     }
 
-    public static func isInTrash(_ url: URL) -> Bool {
+    static func isInTrash(_ url: URL) -> Bool {
         url.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
     }
 
-    public static func fileURLs(in items: [ClipboardContent.Item]) -> [URL] {
+    static func fileURLs(in items: [ClipboardContent.Item]) -> [URL] {
         items.compactMap { item in
             item.natives.first { $0.type == fileURLType }.flatMap { fileURL(from: $0.data) }
         }
     }
 
-    public static func fileNames(of url: URL) -> (name: String, folder: String) {
+    static func fileNames(of url: URL) -> (name: String, folder: String) {
         (url.lastPathComponent, url.deletingLastPathComponent().lastPathComponent)
     }
 
-    public static func namesOnCard(of clip: Clip) -> [String] {
-        if let facts = clip.fileFacts, !facts.isEmpty { return facts.map(\.name) }
+    static func namesOnCard(of clip: Clip) -> [String] {
+        if let facts = clip.fileFacts, !facts.isEmpty {
+            return facts.map(\.name)
+        }
         return clip.preview.split(separator: "\n").map { ($0 as NSString).lastPathComponent }.filter { !$0.isEmpty }
     }
 
-    public static func moreLine(_ count: Int, short: Bool = false) -> String {
+    static func moreLine(_ count: Int, short: Bool = false) -> String {
         short ? "+\(count)" : "and \(count) more"
     }
 
-    public static func nameLines(names: [String], total: Int) -> [(text: String, grey: Bool)] {
+    static func nameLines(names: [String], total: Int) -> [(text: String, grey: Bool)] {
         guard total > fileCardNames else { return names.prefix(total).map { ($0, false) } }
         return names.prefix(fileCardNames - 1).map { ($0, false) } + [(moreLine(total - (fileCardNames - 1)), true)]
     }
 
-    public static func byteText(_ bytes: Int) -> String {
+    static func byteText(_ bytes: Int) -> String {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
         formatter.allowsNonnumericFormatting = false
         return formatter.string(fromByteCount: Int64(bytes))
     }
 
-    public static func itemsText(_ count: Int) -> String { count == 1 ? "1 item" : "\(count) items" }
+    static func itemsText(_ count: Int) -> String {
+        count == 1 ? "1 item" : "\(count) items"
+    }
 
-    public static func sizeText(of fact: FileFact) -> String? {
-        if let bytes = fact.bytes { return byteText(bytes) }
+    static func sizeText(of fact: FileFact) -> String? {
+        if let bytes = fact.bytes {
+            return byteText(bytes)
+        }
         return fact.items.map(itemsText)
     }
 
-    public static func totalBytes(of facts: [FileFact], itemCount: Int) -> Int? {
+    static func totalBytes(of facts: [FileFact], itemCount: Int) -> Int? {
         guard !facts.isEmpty, facts.count == itemCount else { return nil }
         var total = 0
         for fact in facts {
@@ -197,14 +217,17 @@ extension Clipboard {
         return total
     }
 
-    public static func allMissing(_ present: [Bool]?) -> Bool {
+    static func allMissing(_ present: [Bool]?) -> Bool {
         guard let present, !present.isEmpty else { return false }
         return present.allSatisfy { !$0 }
     }
 
-    public static func fileCaption(of clip: Clip, age: String, withKind: Bool = true,
-                                   missing: Bool = false) -> String {
-        if missing { return "Missing" }
+    static func fileCaption(of clip: Clip, age: String, withKind: Bool = true,
+                            missing: Bool = false) -> String
+    {
+        if missing {
+            return "Missing"
+        }
         guard let facts = clip.fileFacts, !facts.isEmpty else { return Caption.line([age]) }
         if clip.itemCount > 1 {
             return Caption.line([totalBytes(of: facts, itemCount: clip.itemCount).map(byteText), age])
@@ -213,13 +236,13 @@ extension Clipboard {
         return Caption.line([withKind ? fact.kind : nil, sizeText(of: fact), age])
     }
 
-    public static func fileDoorCaption(of clip: Clip) -> String {
+    static func fileDoorCaption(of clip: Clip) -> String {
         let fact = clip.fileFacts?.first
         return Caption.line([fact?.name ?? namesOnCard(of: clip).first, fact?.folder, fact?.kind,
                              fact.flatMap(sizeText), fact?.detail])
     }
 
-    public static func fileSpeech(of clip: Clip, missing: Bool = false) -> String {
+    static func fileSpeech(of clip: Clip, missing: Bool = false) -> String {
         let count = clip.itemCount
         let names = namesOnCard(of: clip)
         var said: String
@@ -231,23 +254,25 @@ extension Clipboard {
             let lines = nameLines(names: names, total: count)
             said = "\(count) files" + (lines.isEmpty ? "" : ": " + lines.map(\.text).joined(separator: ", "))
         }
-        if missing { said += ", missing" }
+        if missing {
+            said += ", missing"
+        }
         return said
     }
 
-    public static func pagesDetail(_ pages: Int) -> String? {
+    static func pagesDetail(_ pages: Int) -> String? {
         pages > 0 ? (pages == 1 ? "1 page" : "\(pages) pages") : nil
     }
 
-    public static func dimensionsDetail(width: Int, height: Int) -> String? {
+    static func dimensionsDetail(width: Int, height: Int) -> String? {
         width > 0 && height > 0 ? "\(width) × \(height)" : nil
     }
 
-    public static func durationDetail(_ seconds: Double) -> String? {
+    static func durationDetail(_ seconds: Double) -> String? {
         guard seconds.isFinite, seconds >= 0 else { return nil }
         let whole = Int(seconds)
         let (hours, minutes, rest) = (whole / 3600, whole % 3600 / 60, whole % 60)
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest)
-                         : String(format: "%d:%02d", minutes, rest)
+            : String(format: "%d:%02d", minutes, rest)
     }
 }

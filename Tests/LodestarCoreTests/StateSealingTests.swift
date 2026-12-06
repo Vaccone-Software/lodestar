@@ -1,14 +1,25 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class StateSealingTests: XCTestCase {
     private var directory: URL!
-    private var file: URL { directory.appendingPathComponent("state.json") }
-    private var sealed: URL { SealedFixture.sealedState(file) }
-    private var backup: URL { sealed.appendingPathExtension("bak") }
-    private var plainBackup: URL { file.appendingPathExtension("bak") }
+    private var file: URL {
+        directory.appendingPathComponent("state.json")
+    }
+
+    private var sealed: URL {
+        SealedFixture.sealedState(file)
+    }
+
+    private var backup: URL {
+        sealed.appendingPathExtension("bak")
+    }
+
+    private var plainBackup: URL {
+        file.appendingPathExtension("bak")
+    }
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
@@ -16,7 +27,9 @@ final class StateSealingTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func breath(_ path: String, title: String = "a window") -> BreathRecord {
         BreathRecord(path: path, orientation: "horizontal", members: [
@@ -42,7 +55,7 @@ final class StateSealingTests: XCTestCase {
     }
 
     private func decoded(_ url: URL) throws -> PersistedState {
-        try JSONDecoder().decode(PersistedState.self, from: Data(try XCTUnwrap(SealedFixture.openedState(url))))
+        try JSONDecoder().decode(PersistedState.self, from: Data(XCTUnwrap(SealedFixture.openedState(url))))
     }
 
     private func richState() -> PersistedState {
@@ -104,7 +117,7 @@ final class StateSealingTests: XCTestCase {
         XCTAssertNotNil(again.curriculumRecords[.launcher]?.completedAt)
     }
 
-    func testTheStateRingIsItsOwnSoClearingTheLogbookCannotCostTheBreaths() throws {
+    func testTheStateRingIsItsOwnSoClearingTheLogbookCannotCostTheBreaths() {
         let vault = SealedFixture.vault(directory)
         let store = SealedFixture.stateStore(file)
         store.setBreath(breath("q"))
@@ -249,7 +262,9 @@ final class StateSealingTests: XCTestCase {
 
     private func sealedState(custody: InMemoryKeyCustody, breaths: [String]) throws -> Data {
         let seed = SealedFixture.stateStore(file, vault: SealedFixture.vault(directory, custody: custody))
-        for path in breaths { seed.setBreath(breath(path)) }
+        for path in breaths {
+            seed.setBreath(breath(path))
+        }
         seed.load()
         return try Data(contentsOf: sealed)
     }
@@ -263,7 +278,7 @@ final class StateSealingTests: XCTestCase {
 
         store.load()
 
-        guard case .paused(let why) = store.condition else { return XCTFail("\(store.condition)") }
+        guard case let .paused(why) = store.condition else { return XCTFail("\(store.condition)") }
         XCTAssertTrue(why.contains("locked"), why)
         XCTAssertFalse(store.isKnown)
         XCTAssertTrue(store.state.breaths.isEmpty, "nothing was read")
@@ -448,7 +463,7 @@ final class StateSealingTests: XCTestCase {
         let before = try sealedState(custody: custody, breaths: ["a", "b"])
         let listing = names()
         let reader = Vault(custody: custody, directory: directory)
-        guard case .state(let state, let isSealed) = StateStore.read(file: file, vault: reader) else { return XCTFail() }
+        guard case let .state(state, isSealed) = StateStore.read(file: file, vault: reader) else { return XCTFail() }
         XCTAssertEqual(state.breaths.map(\.path), ["a", "b"])
         XCTAssertTrue(isSealed)
         XCTAssertEqual(try Data(contentsOf: sealed), before)
@@ -458,7 +473,7 @@ final class StateSealingTests: XCTestCase {
     func testAReaderOfAnUnsealedStateReadsItAndSealsNothing() throws {
         try writePlain(richState())
         let custody = InMemoryKeyCustody()
-        guard case .state(let state, let isSealed) = StateStore.read(file: file, vault: Vault(custody: custody, directory: directory))
+        guard case let .state(state, isSealed) = StateStore.read(file: file, vault: Vault(custody: custody, directory: directory))
         else { return XCTFail() }
         XCTAssertEqual(state.breaths.map(\.path), ["a"])
         XCTAssertFalse(isSealed)
@@ -485,8 +500,12 @@ final class StateSealingTests: XCTestCase {
         let sealedHome = Paths.data.appendingPathComponent("state.sealed")
         let landed = Paths.data.appendingPathComponent("state.json")
         let fm = FileManager.default
-        defer { for url in [old, sealedHome, landed] { try? fm.removeItem(at: url) } }
-        for url in [old, sealedHome, landed] { try? fm.removeItem(at: url) }
+        defer { for url in [old, sealedHome, landed] {
+            try? fm.removeItem(at: url)
+        } }
+        for url in [old, sealedHome, landed] {
+            try? fm.removeItem(at: url)
+        }
 
         try Data("{}".utf8).write(to: old)
         Paths.migrateIfNeeded()
@@ -538,9 +557,13 @@ final class GatedCustody: KeyCustody, @unchecked Sendable {
     private let base: InMemoryKeyCustody
     private let gate = DispatchSemaphore(value: 0)
 
-    init(_ base: InMemoryKeyCustody) { self.base = base }
+    init(_ base: InMemoryKeyCustody) {
+        self.base = base
+    }
 
-    func open() { gate.signal() }
+    func open() {
+        gate.signal()
+    }
 
     func load(name: String) throws(CustodyError) -> [UInt8]? {
         gate.wait()
@@ -548,6 +571,11 @@ final class GatedCustody: KeyCustody, @unchecked Sendable {
         return try base.load(name: name)
     }
 
-    func store(_ bytes: [UInt8], name: String) throws(CustodyError) { try base.store(bytes, name: name) }
-    func delete(name: String) throws(CustodyError) { try base.delete(name: name) }
+    func store(_ bytes: [UInt8], name: String) throws(CustodyError) {
+        try base.store(bytes, name: name)
+    }
+
+    func delete(name: String) throws(CustodyError) {
+        try base.delete(name: name)
+    }
 }

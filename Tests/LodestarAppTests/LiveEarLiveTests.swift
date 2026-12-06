@@ -1,8 +1,8 @@
 import AVFoundation
-import XCTest
 @testable import lodestar
 import LodestarCore
 import LodestarEars
+import XCTest
 
 final class LiveEarLiveTests: XCTestCase {
     private func spoken(_ text: String) throws -> [Float] {
@@ -11,7 +11,8 @@ final class LiveEarLiveTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let aiff = directory.appendingPathComponent("s.aiff"), wav = directory.appendingPathComponent("s.wav")
         for (tool, arguments) in [("/usr/bin/say", ["-o", aiff.path, text]),
-                                  ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@16000", "-c", "1", aiff.path, wav.path])] {
+                                  ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@16000", "-c", "1", aiff.path, wav.path])]
+        {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: tool)
             process.arguments = arguments
@@ -26,7 +27,7 @@ final class LiveEarLiveTests: XCTestCase {
     }
 
     private func words(_ text: String) -> [String] {
-        text.lowercased().split(separator: " ").map { $0.filter { $0.isLetter } }.filter { !$0.isEmpty }
+        text.lowercased().split(separator: " ").map { $0.filter(\.isLetter) }.filter { !$0.isEmpty }
     }
 
     @MainActor
@@ -51,7 +52,7 @@ final class LiveEarLiveTests: XCTestCase {
                                              onSettled: { settled.append($0) }) }
         var i = 0
         while i < audio.count {
-            continuation.yield(Array(audio[i..<min(audio.count, i + 1280)]))
+            continuation.yield(Array(audio[i ..< min(audio.count, i + 1280)]))
             i += 1280
         }
         continuation.finish()
@@ -64,7 +65,9 @@ final class LiveEarLiveTests: XCTestCase {
             XCTAssertEqual(heard.words.map(\.text).joined(), heard.text)
             XCTAssertNotNil(heard.start)
         }
-        if let a = settled.first?.end, let b = settled.last?.start { XCTAssertLessThan(a, b, "times run forward") }
+        if let a = settled.first?.end, let b = settled.last?.start {
+            XCTAssertLessThan(a, b, "times run forward")
+        }
         for (a, b) in zip(volatile, volatile.dropFirst()) where b.count >= a.count {
             XCTAssertTrue(b.hasPrefix(a) || words(b).starts(with: words(a)), "\(a) → \(b)")
         }
@@ -72,7 +75,7 @@ final class LiveEarLiveTests: XCTestCase {
         let replaced = await live.begin()
         let newer = try XCTUnwrap(replaced)
         XCTAssertNotEqual(newer, session)
-        let stale = await live.feed(session, Array(audio.prefix(16_000)))
+        let stale = await live.feed(session, Array(audio.prefix(16000)))
         guard case .notCurrent = stale else { return XCTFail("the replaced session's audio is refused, not heard: \(stale)") }
         await live.unload()
     }

@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorCostTests: XCTestCase {
     private final class Counting: EditorFieldSource, @unchecked Sendable {
@@ -14,8 +14,14 @@ final class EditorCostTests: XCTestCase {
             lock.withLock { reads += 1; seconds += Date().timeIntervalSince(started) }
             return field
         }
-        func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] { real.rects(for: ranges, in: field) }
-        func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField) -> Bool { false }
+
+        func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
+            real.rects(for: ranges, in: field)
+        }
+
+        func replace(_: NSRange, expected _: String, with _: String, in _: EditorField) -> Bool {
+            false
+        }
     }
 
     func testReadsPerIdleMinute() throws {
@@ -57,7 +63,9 @@ final class EditorWatchProbeTests: XCTestCase {
         let pid = try XCTUnwrap(front?.processIdentifier)
         let observer = try XCTUnwrap(AppObserver(pid: pid) { name, _ in counts[name, default: 0] += 1 })
         let app = AXUIElementCreateApplication(pid)
-        for name in EditorWatch.notifications { print("watch \(name): \(observer.watch(name, on: app))") }
+        for name in EditorWatch.notifications {
+            print("watch \(name): \(observer.watch(name, on: app))")
+        }
         let started = Date()
         let field = EditorAX.queue.sync { EditorAX.focusedField() }
         print(String(format: "a read: %.2f ms → %@", Date().timeIntervalSince(started) * 1000,

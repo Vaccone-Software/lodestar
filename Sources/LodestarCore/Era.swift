@@ -19,7 +19,8 @@ public struct EraInfo: Codable, Equatable, Sendable {
                 keyboards: [String] = [], pointers: [String] = [], displays: [DisplayInfo] = [],
                 settings: InputSettings = InputSettings(), lid: Bool? = nil,
                 fingerMap: String? = nil, reportIntervals: [String: ReportInterval]? = nil,
-                exactKeyboards: Bool? = nil, reason: String = "boot") {
+                exactKeyboards: Bool? = nil, reason: String = "boot")
+    {
         self.appVersion = appVersion
         self.keySchema = keySchema
         self.pointerSchema = pointerSchema
@@ -39,8 +40,12 @@ public struct EraInfo: Codable, Equatable, Sendable {
         let screens = displays.map { "\($0.width)x\($0.height)@\($0.scale)/\($0.mmWidth)x\($0.mmHeight)" }
         var parts = [appVersion, "\(keySchema)", "\(pointerSchema)", layout ?? "",
                      screens.joined(separator: "|"), settings.fingerprint]
-        if let fingerMap, !fingerMap.isEmpty { parts.append("fingers=" + fingerMap) }
-        if exactKeyboards == true { parts.append("exact-keyboards") }
+        if let fingerMap, !fingerMap.isEmpty {
+            parts.append("fingers=" + fingerMap)
+        }
+        if exactKeyboards == true {
+            parts.append("exact-keyboards")
+        }
         return parts.joined(separator: ";")
     }
 }
@@ -50,7 +55,11 @@ public enum ReportInterval: Codable, Equatable, Sendable {
     case unknown
 
     public init(registry value: Int?) {
-        if let value, value > 0 { self = .microseconds(value) } else { self = .unknown }
+        if let value, value > 0 {
+            self = .microseconds(value)
+        } else {
+            self = .unknown
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -69,7 +78,7 @@ public enum ReportInterval: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
-        case .microseconds(let value): try container.encode(value)
+        case let .microseconds(value): try container.encode(value)
         case .unknown: try container.encode("unknown")
         }
     }
@@ -104,7 +113,8 @@ public struct InputSettings: Codable, Equatable, Sendable {
 
     public init(keyRepeat: Double? = nil, initialKeyRepeat: Double? = nil, mouseScaling: Double? = nil,
                 trackpadScaling: Double? = nil, naturalScroll: Bool? = nil, tapToClick: Bool? = nil,
-                forceClick: Bool? = nil) {
+                forceClick: Bool? = nil)
+    {
         self.keyRepeat = keyRepeat
         self.initialKeyRepeat = initialKeyRepeat
         self.mouseScaling = mouseScaling
@@ -115,8 +125,12 @@ public struct InputSettings: Codable, Equatable, Sendable {
     }
 
     var fingerprint: String {
-        func s(_ v: Double?) -> String { v.map { String(format: "%.3f", $0) } ?? "-" }
-        func b(_ v: Bool?) -> String { v.map { $0 ? "1" : "0" } ?? "-" }
+        func s(_ v: Double?) -> String {
+            v.map { String(format: "%.3f", $0) } ?? "-"
+        }
+        func b(_ v: Bool?) -> String {
+            v.map { $0 ? "1" : "0" } ?? "-"
+        }
         return [s(keyRepeat), s(initialKeyRepeat), s(mouseScaling), s(trackpadScaling),
                 b(naturalScroll), b(tapToClick), b(forceClick)].joined(separator: ",")
     }

@@ -1,9 +1,11 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class GalleryHostTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     private func labelled(_ text: String) -> (NSWindow, NSTextField) {
         let label = NSTextField(labelWithString: text)
@@ -32,7 +34,9 @@ final class GalleryHostTests: XCTestCase {
         var turns = 0
         func arrive() {
             turns += 1
-            if turns < 5 { DispatchQueue.main.async(execute: arrive) } else {
+            if turns < 5 {
+                DispatchQueue.main.async(execute: arrive)
+            } else {
                 label.stringValue = "arrived"
                 label.frame.size.width = 120
             }
@@ -103,11 +107,11 @@ final class GalleryHostTests: XCTestCase {
             }
             _ = keep
         }
-        XCTAssertGreaterThan(compared, 20_000)
+        XCTAssertGreaterThan(compared, 20000)
         XCTAssertNil(GalleryPixels.srgb(GalleryRender.bitmap(of: NSView(frame: NSRect(x: 0, y: 0, width: 4, height: 4))), x: 99, y: 99))
     }
 
-    func testARegionHasTheWholePicturesPixels() throws {
+    func testARegionHasTheWholePicturesPixels() {
         var compared = 0, off = 0, pictures = 0
         var worst: CGFloat = 0
         let all = GalleryShots.all.filter { $0.looks.contains(.day) && $0.level == 1 && !$0.receded }
@@ -120,13 +124,15 @@ final class GalleryHostTests: XCTestCase {
                          NSRect(x: 5, y: 7, width: 40, height: 9)]
             let region = GalleryRegion.render(root, covering: rects, name: picture.name)
             for rect in rects {
-                for y in Int(rect.minY * region.scale)..<Int(rect.maxY * region.scale) where (0..<whole.pixelsHigh).contains(y) {
-                    for x in Int(rect.minX * region.scale)..<Int(rect.maxX * region.scale) where (0..<whole.pixelsWide).contains(x) {
+                for y in Int(rect.minY * region.scale) ..< Int(rect.maxY * region.scale) where (0 ..< whole.pixelsHigh).contains(y) {
+                    for x in Int(rect.minX * region.scale) ..< Int(rect.maxX * region.scale) where (0 ..< whole.pixelsWide).contains(x) {
                         compared += 1
                         guard let a = region.srgb(x: x, y: y), let b = GalleryPixels.srgb(whole, x: x, y: y) else {
                             XCTFail("\(picture.name) (\(x), \(y)) is not there"); continue
                         }
-                        if a == b { continue }
+                        if a == b {
+                            continue
+                        }
                         off += 1
                         worst = max(worst, abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent),
                                     abs(a.blueComponent - b.blueComponent), abs(a.alphaComponent - b.alphaComponent))
@@ -140,7 +146,7 @@ final class GalleryHostTests: XCTestCase {
         XCTAssertLessThanOrEqual(worst, 1.0 / 255 + 1e-6, "and by no more than a level")
     }
 
-    func testAPixelOutsideTheRegionIsAFailure() throws {
+    func testAPixelOutsideTheRegionIsAFailure() {
         let label = NSTextField(labelWithString: "a region")
         let window = GalleryHost.window(label, size: NSSize(width: 200, height: 100), look: .day)
         let region = GalleryRegion.render(label, covering: [NSRect(x: 10, y: 10, width: 20, height: 10)], name: "probe")

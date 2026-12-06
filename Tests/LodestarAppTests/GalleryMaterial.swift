@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryMaterial {
     static let size = NSSize(width: 1040, height: 896)
@@ -16,7 +16,8 @@ enum GalleryMaterial {
     }
 
     private static func caption(_ text: String, color: NSColor = BarTheme.secondaryColor,
-                                role: BarTheme.Role = .meta) -> NSTextField {
+                                role: BarTheme.Role = .meta) -> NSTextField
+    {
         let label = BarTheme.label(text, role: role, color: color)
         label.translatesAutoresizingMaskIntoConstraints = false
         return label

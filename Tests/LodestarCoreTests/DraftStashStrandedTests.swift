@@ -1,7 +1,7 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class DraftStashStrandedTests: XCTestCase {
     private var directory: URL!
@@ -24,8 +24,13 @@ final class DraftStashStrandedTests: XCTestCase {
     private final class Delivered: @unchecked Sendable {
         private let lock = NSLock()
         private var items: [String] = []
-        func add(_ text: String) { lock.lock(); items.append(text); lock.unlock() }
-        var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
+        func add(_ text: String) {
+            lock.lock(); items.append(text); lock.unlock()
+        }
+
+        var all: [String] {
+            lock.lock(); defer { lock.unlock() }; return items
+        }
     }
 
     private func lockedLaunch() -> (stash: DraftStash, keychain: LockedCustody, ring: Vault.Ring, delivered: Delivered) {
@@ -36,7 +41,9 @@ final class DraftStashStrandedTests: XCTestCase {
                 keychain, ring, delivered)
     }
 
-    private func bytes(_ stash: DraftStash) throws -> Data { try Data(contentsOf: stash.url) }
+    private func bytes(_ stash: DraftStash) throws -> Data {
+        try Data(contentsOf: stash.url)
+    }
 
     private func fresh() -> DraftStash {
         DraftStash(directory: directory, ring: Vault(custody: custody, directory: directory).ring(.clipboard), allowed: { true })
@@ -114,7 +121,7 @@ final class DraftStashStrandedTests: XCTestCase {
         XCTAssertEqual(fresh().recover(), .text("a draft that could not be stashed"))
     }
 
-    func testARetryWhenNothingIsStrandedDoesNothing() throws {
+    func testARetryWhenNothingIsStrandedDoesNothing() {
         let stash = fresh()
         stash.keyMayHaveReturned()
         XCTAssertEqual(stash.recover(), .text(words), "an instance that never found stranded words reads nothing and removes nothing")

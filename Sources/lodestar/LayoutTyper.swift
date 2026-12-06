@@ -9,9 +9,13 @@ final class LayoutTyper {
         self.source = source
     }
 
-    var pending: Bool { dead != 0 }
+    var pending: Bool {
+        dead != 0
+    }
 
-    func reset() { dead = 0 }
+    func reset() {
+        dead = 0
+    }
 
     func type(keycode: Int64, shift: Bool, option: Bool) -> String? {
         guard let data = source() else { return nil }
@@ -19,8 +23,12 @@ final class LayoutTyper {
         let text = data.withUnsafeBytes { bytes -> String? in
             guard let layout = bytes.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
             var modifiers = 0
-            if shift { modifiers |= shiftKey }
-            if option { modifiers |= optionKey }
+            if shift {
+                modifiers |= shiftKey
+            }
+            if option {
+                modifiers |= optionKey
+            }
             var length = 0
             var chars = [UniChar](repeating: 0, count: 8)
             let status = UCKeyTranslate(layout, UInt16(keycode), UInt16(kUCKeyActionDown),
@@ -30,7 +38,9 @@ final class LayoutTyper {
             return String(utf16CodeUnits: chars, count: length)
         }
         guard let text else { return nil }
-        if !text.isEmpty { next = 0 }
+        if !text.isEmpty {
+            next = 0
+        }
         let startsDead = next != 0 && text.isEmpty
         guard option || dead != 0 || startsDead else { return nil }
         dead = next
@@ -40,7 +50,9 @@ final class LayoutTyper {
     static func currentLayout() -> Data? {
         let sources = [TISCopyCurrentKeyboardLayoutInputSource(), TISCopyCurrentASCIICapableKeyboardLayoutInputSource()]
         for case let source? in sources {
-            if let data = layout(of: source.takeRetainedValue()) { return data }
+            if let data = layout(of: source.takeRetainedValue()) {
+                return data
+            }
         }
         return nil
     }

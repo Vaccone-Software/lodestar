@@ -53,11 +53,15 @@ final class AppIndex {
         entries = fresh
         byLowerName = Dictionary(fresh.map { ($0.name.lowercased(), $0) },
                                  uniquingKeysWith: { first, _ in first })
-        if changed { icons.removeAll() }
+        if changed {
+            icons.removeAll()
+        }
     }
 
     func icon(named name: String) -> NSImage? {
-        if let cached = icons[name] { return cached }
+        if let cached = icons[name] {
+            return cached
+        }
         let resolved = entry(named: name).map { NSWorkspace.shared.icon(forFile: $0.url.path) }
         icons[name] = resolved
         return resolved
@@ -75,7 +79,7 @@ final class AppIndex {
                 let name = display.hasSuffix(".app") ? String(display.dropLast(4)) : display
                 found[name.lowercased()] = Entry(
                     name: name, url: url, isRunning: false, pid: nil,
-                    bundleID: Bundle(url: url)?.bundleIdentifier
+                    bundleID: Bundle(url: url)?.bundleIdentifier,
                 )
             }
         }
@@ -95,7 +99,7 @@ final class AppIndex {
             } else if let url = app.bundleURL {
                 found[key] = Entry(
                     name: name, url: url, isRunning: true,
-                    pid: app.processIdentifier, bundleID: app.bundleIdentifier
+                    pid: app.processIdentifier, bundleID: app.bundleIdentifier,
                 )
             }
         }
@@ -108,8 +112,12 @@ final class AppIndex {
         if trimmed.isEmpty {
             let boosted = entries.map { (entry: $0, boost: usageBoost($0.bundleID)) }
             let ranked = boosted.sorted { a, b in
-                if a.boost != b.boost { return a.boost > b.boost }
-                if a.entry.isRunning != b.entry.isRunning { return a.entry.isRunning }
+                if a.boost != b.boost {
+                    return a.boost > b.boost
+                }
+                if a.entry.isRunning != b.entry.isRunning {
+                    return a.entry.isRunning
+                }
                 return a.entry.name.lowercased() < b.entry.name.lowercased()
             }
             return Array(ranked.prefix(limit).map(\.entry))
@@ -123,7 +131,9 @@ final class AppIndex {
 
     func entry(named name: String) -> Entry? {
         refreshIfStale()
-        if let exact = byLowerName[name.lowercased()] { return exact }
+        if let exact = byLowerName[name.lowercased()] {
+            return exact
+        }
         return Fuzzy.rank(query: name, candidates: entries, key: \.name).first
     }
 }

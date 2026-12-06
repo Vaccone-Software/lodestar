@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CoachPresenceTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -9,21 +9,21 @@ final class CoachPresenceTests: XCTestCase {
     }
 
     func testPlainAutomationIsNotHuman() {
-        XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: 590_335_821, postingPID: 40_671))
+        XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: 590_335_821, postingPID: 40671))
     }
 
     func testSourcelessAutomationIsNotHuman() {
-        XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: 0, postingPID: 40_671))
+        XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: 0, postingPID: 40671))
     }
 
     func testForgedSourceIdIsStillNotHuman() {
         XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: Coach.hidSystemStateID,
-                                           postingPID: 40_671))
+                                           postingPID: 40671))
     }
 
     func testForgedPidIsOverwrittenSoOriginStillReads() {
         XCTAssertFalse(Coach.isHumanOrigin(sourceStateID: Coach.hidSystemStateID,
-                                           postingPID: 40_671))
+                                           postingPID: 40671))
         XCTAssertTrue(Coach.isHumanOrigin(sourceStateID: Coach.hidSystemStateID,
                                           postingPID: 0))
     }
@@ -53,10 +53,11 @@ final class CoachPresenceTests: XCTestCase {
 
     func testAgentActivityNeverRefreshesTheHumanClock() {
         var lastHumanInputAt = Date.distantPast
-        for second in 0..<600 {
+        for second in 0 ..< 600 {
             let now = start.addingTimeInterval(Double(second))
             if Coach.isHumanOrigin(sourceStateID: Coach.hidSystemStateID,
-                                   postingPID: 40_671) {
+                                   postingPID: 40671)
+            {
                 lastHumanInputAt = now
             }
         }
@@ -69,13 +70,16 @@ final class CoachPresenceTests: XCTestCase {
 
     func testPersonIsPresentEvenWhileAnAgentIsBusy() {
         var lastHumanInputAt = Date.distantPast
-        for second in 0..<600 {
+        for second in 0 ..< 600 {
             let now = start.addingTimeInterval(Double(second))
             let agent = Coach.isHumanOrigin(sourceStateID: Coach.hidSystemStateID,
-                                            postingPID: 40_671)
-            if agent { lastHumanInputAt = now }
+                                            postingPID: 40671)
+            if agent {
+                lastHumanInputAt = now
+            }
             if second % 10 == 0,
-               Coach.isHumanOrigin(sourceStateID: 1, postingPID: 0) {
+               Coach.isHumanOrigin(sourceStateID: 1, postingPID: 0)
+            {
                 lastHumanInputAt = now
             }
         }
@@ -136,7 +140,7 @@ final class CoachPresenceTests: XCTestCase {
     }
 
     func testASpentOfferStaysQuietEvenWhenEverythingElseIsPerfect() {
-        XCTAssertEqual(Coach.hold(Coach.Moment(offerSpent: true, sinceLastShown: 86_400)),
+        XCTAssertEqual(Coach.hold(Coach.Moment(offerSpent: true, sinceLastShown: 86400)),
                        .offerSpent)
     }
 

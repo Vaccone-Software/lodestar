@@ -1,10 +1,12 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardStoreRecoveryTests: XCTestCase {
     private var root: URL!
-    private var index: URL { ClipboardV1.indexFile(root) }
+    private var index: URL {
+        ClipboardV1.indexFile(root)
+    }
 
     override func setUp() {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("keep-recovery-\(UUID().uuidString)")
@@ -33,7 +35,7 @@ final class ClipboardStoreRecoveryTests: XCTestCase {
         return clips
     }
 
-    func testEverythingTheHistoryKeepsIsTheOwnersAlone() throws {
+    func testEverythingTheHistoryKeepsIsTheOwnersAlone() {
         let store = SealedFixture.clipboardStore(root)
         record(store, "secret", id: "c1")
         store.close()

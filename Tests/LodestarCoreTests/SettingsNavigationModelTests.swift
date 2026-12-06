@@ -1,7 +1,7 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class SettingsNavigationModelTests: XCTestCase {
     typealias Nav = SettingsModel.Navigation
@@ -41,19 +41,19 @@ final class SettingsNavigationModelTests: XCTestCase {
         let moves: [Event] = [.open(place: 1), .go(0), .overview, .openPage("Words", returnTo: nil), .land(place: 0)]
         let from = Nav(location: .place(1), focus: .list(row: 2, entry: 1))
         for move in moves {
-            guard case .to(let next, _) = SettingsModel.transition(from: from, on: move) else {
+            guard case let .to(next, _) = SettingsModel.transition(from: from, on: move) else {
                 return XCTFail("\(move) moves")
             }
             XCTAssertEqual(next.focus, .browsing, "\(move)")
         }
         let page = Nav(location: .page("Keyboards", returnTo: 1), focus: .armed(action: 0))
-        guard case .to(let back, _) = SettingsModel.transition(from: page, on: .back) else { return XCTFail("back moves") }
+        guard case let .to(back, _) = SettingsModel.transition(from: page, on: .back) else { return XCTFail("back moves") }
         XCTAssertEqual(back, Nav(location: .place(1)))
     }
 
     func testAQuestionEndsWithTheSearchItWasAskedIn() {
         let asking = Nav(location: .place(0), focus: .searching(asking: true))
-        guard case .to(let left, _) = SettingsModel.transition(from: asking, on: .browse) else { return XCTFail() }
+        guard case let .to(left, _) = SettingsModel.transition(from: asking, on: .browse) else { return XCTFail() }
         XCTAssertFalse(left.asking)
         guard case .ignore = SettingsModel.transition(from: left, on: .answered) else {
             return XCTFail("an answer arriving after the search closed changes nothing")
@@ -67,12 +67,12 @@ final class SettingsNavigationModelTests: XCTestCase {
 
     private func rows(_ location: Location) -> Rows {
         switch location {
-        case .overview: return Rows(count: 0, tables: [])
-        case .place(0): return Rows(count: 5, tables: [2])
-        case .place(1): return Rows(count: 7, tables: [4, 6])
-        case .place: return Rows(count: 3, tables: [])
-        case .page("Keyboards", _): return Rows(count: 2, tables: [])
-        case .page: return Rows(count: 4, tables: [1])
+        case .overview: Rows(count: 0, tables: [])
+        case .place(0): Rows(count: 5, tables: [2])
+        case .place(1): Rows(count: 7, tables: [4, 6])
+        case .place: Rows(count: 3, tables: [])
+        case .page("Keyboards", _): Rows(count: 2, tables: [])
+        case .page: Rows(count: 4, tables: [1])
         }
     }
 
@@ -80,11 +80,11 @@ final class SettingsNavigationModelTests: XCTestCase {
         for seed in [3, 11, 2026] as [UInt64] {
             var random = seed
             func next(_ bound: Int) -> Int {
-                random = random &* 6364136223846793005 &+ 1442695040888963407
+                random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 return Int((random >> 33) % UInt64(bound))
             }
             var nav = Nav()
-            for step in 0..<5_000 {
+            for step in 0 ..< 5000 {
                 let shown = rows(nav.location)
                 let event: Event
                 switch next(16) {
@@ -110,15 +110,15 @@ final class SettingsNavigationModelTests: XCTestCase {
                 default: event = .search
                 }
                 switch SettingsModel.transition(from: nav, on: event) {
-                case .to(let moved, _): nav = moved
+                case let .to(moved, _): nav = moved
                 case .stay, .ignore: break
-                case .invalid(let reason): return XCTFail("seed \(seed) step \(step): \(event) invalid: \(reason)")
+                case let .invalid(reason): return XCTFail("seed \(seed) step \(step): \(event) invalid: \(reason)")
                 }
                 let now = rows(nav.location)
                 switch nav.focus {
-                case .list(let row, _):
+                case let .list(row, _):
                     XCTAssertTrue(now.tables.contains(row), "seed \(seed) step \(step) after \(event): list on row \(row) of \(nav.location)")
-                case .armed(let action):
+                case let .armed(action):
                     XCTAssertLessThan(action, now.count, "seed \(seed) step \(step) after \(event): arm on row \(action) of \(nav.location)")
                 case .editing, .inline:
                     XCTAssertNotEqual(nav.location, .overview, "seed \(seed) step \(step)")

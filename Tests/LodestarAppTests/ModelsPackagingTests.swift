@@ -1,7 +1,7 @@
 import Foundation
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class ModelsPackagingTests: XCTestCase {
     func testTheServiceIsPackagedUnderTheNameTheAppAsksFor() throws {
@@ -32,8 +32,8 @@ final class ModelsPackagingTests: XCTestCase {
 
         let package = try String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8)
         let app = try XCTUnwrap(package.range(of: ".executableTarget(name: \"lodestar\""))
-        let appEnd = try XCTUnwrap(package.range(of: "]),", range: app.upperBound..<package.endIndex))
-        let appDependencies = String(package[app.upperBound..<appEnd.lowerBound])
+        let appEnd = try XCTUnwrap(package.range(of: "]),", range: app.upperBound ..< package.endIndex))
+        let appDependencies = String(package[app.upperBound ..< appEnd.lowerBound])
         for mlx in ["MLX", "LodestarMLX", "Tokenizers", "HuggingFace"] {
             XCTAssertFalse(appDependencies.contains("\"\(mlx)"), "the app links no \(mlx)")
         }
@@ -42,7 +42,8 @@ final class ModelsPackagingTests: XCTestCase {
         XCTAssertFalse(earsLine.contains("MLX"), "the ears the app links carry no MLX")
         for directory in ["lodestar", "LodestarEars"] {
             let files = try FileManager.default.contentsOfDirectory(
-                at: root.appendingPathComponent("Sources/\(directory)"), includingPropertiesForKeys: nil)
+                at: root.appendingPathComponent("Sources/\(directory)"), includingPropertiesForKeys: nil,
+            )
             for file in files where file.pathExtension == "swift" {
                 let code = try String(contentsOf: file, encoding: .utf8)
                 XCTAssertNil(code.range(of: #"(?m)^import (MLX|Tokenizers|Hub|LodestarMLX)"#, options: .regularExpression),

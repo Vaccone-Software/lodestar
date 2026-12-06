@@ -26,8 +26,13 @@ final class DevBuildScriptTests: XCTestCase {
         var installed: [String: Any]?
         var setAside: [String: Any]?
         var launchctl: [String]
-        var installedVersion: String? { installed?["CFBundleShortVersionString"] as? String }
-        var installedIsDevelopment: Bool { installed?["LodestarDevelopment"] as? Bool == true }
+        var installedVersion: String? {
+            installed?["CFBundleShortVersionString"] as? String
+        }
+
+        var installedIsDevelopment: Bool {
+            installed?["LodestarDevelopment"] as? Bool == true
+        }
     }
 
     private var scratch: URL!
@@ -46,7 +51,9 @@ final class DevBuildScriptTests: XCTestCase {
         try? FileManager.default.removeItem(at: scratch)
     }
 
-    private func path(_ name: String) -> URL { scratch.appendingPathComponent(name) }
+    private func path(_ name: String) -> URL {
+        scratch.appendingPathComponent(name)
+    }
 
     @discardableResult
     private func shell(_ arguments: [String], in directory: URL? = nil) throws -> String {
@@ -84,8 +91,12 @@ final class DevBuildScriptTests: XCTestCase {
         let contents = url.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
         var plist: [String: Any] = ["CFBundleShortVersionString": version, "CFBundleIdentifier": "com.vaccone.lodestar"]
-        if development { plist["LodestarDevelopment"] = true }
-        if let commit { plist["LodestarCommit"] = commit }
+        if development {
+            plist["LodestarDevelopment"] = true
+        }
+        if let commit {
+            plist["LodestarCommit"] = commit
+        }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
     }
@@ -106,15 +117,21 @@ final class DevBuildScriptTests: XCTestCase {
 
     private func stop(_ extra: [String] = [], offline: Bool = false) throws -> Outcome {
         let bin = path("bin"), state = path("state")
-        for dir in [bin, state] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        for dir in [bin, state] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
         for (name, body) in Self.stand_ins {
             let file = bin.appendingPathComponent(name)
             try "#!/bin/bash\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         }
-        for flag in flags { try "1".write(to: state.appendingPathComponent(flag), atomically: true, encoding: .utf8) }
+        for flag in flags {
+            try "1".write(to: state.appendingPathComponent(flag), atomically: true, encoding: .utf8)
+        }
         let list = releases.map { #"{"tag_name":"v\#($0.version)","draft":false,"prerelease":true,"target_commitish":"\#($0.commit)"}"# }
-        if !offline { try "[\(list.joined(separator: ","))]".write(to: path("releases.json"), atomically: true, encoding: .utf8) }
+        if !offline {
+            try "[\(list.joined(separator: ","))]".write(to: path("releases.json"), atomically: true, encoding: .utf8)
+        }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -145,7 +162,8 @@ final class DevBuildScriptTests: XCTestCase {
             status: process.terminationStatus, output: String(decoding: data, as: UTF8.self),
             installed: readPlist(path("Applications/lodestar.app")),
             setAside: readPlist(path("dist/lodestar-release.app")),
-            launchctl: log.split(separator: "\n").map(String.init))
+            launchctl: log.split(separator: "\n").map(String.init),
+        )
     }
 
     private func developmentBuild(_ version: String, commit: String?) throws {

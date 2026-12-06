@@ -10,7 +10,9 @@ enum CameraProbe {
     private static var cachedAt = Date.distantPast
 
     static func anyCameraRunning(now: Date = Moment.now.date) -> Bool {
-        if now.timeIntervalSince(cachedAt) < 30 { return cached }
+        if now.timeIntervalSince(cachedAt) < 30 {
+            return cached
+        }
         cachedAt = now
         cached = probe()
         return cached
@@ -20,7 +22,8 @@ enum CameraProbe {
         var address = CMIOObjectPropertyAddress(
             mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
             mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
-            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain),
+        )
         var dataSize: UInt32 = 0
         let system = CMIOObjectID(kCMIOObjectSystemObject)
         guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &dataSize) == 0,
@@ -33,13 +36,15 @@ enum CameraProbe {
         var running = CMIOObjectPropertyAddress(
             mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
             mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
-            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain),
+        )
         for device in devices {
             var value: UInt32 = 0
             var valueUsed: UInt32 = 0
             let size = UInt32(MemoryLayout<UInt32>.size)
             if CMIOObjectGetPropertyData(device, &running, 0, nil, size, &valueUsed,
-                                         &value) == 0, value != 0 {
+                                         &value) == 0, value != 0
+            {
                 return true
             }
         }
@@ -47,7 +52,7 @@ enum CameraProbe {
     }
 }
 
-// CGEventPost resets the system idle clock (both taps, both state IDs), so presence reads hardware-only input.
+/// CGEventPost resets the system idle clock (both taps, both state IDs), so presence reads hardware-only input.
 enum PresenceProbe {
     static func userIsPresent(humanIdle: TimeInterval) -> Bool {
         var locked = false
@@ -71,6 +76,7 @@ final class CoachController {
             }
         }
     }
+
     var observations: ObservationStore?
 
     var contextInputs: () -> (observations: Observations,
@@ -129,27 +135,26 @@ final class CoachController {
     }
 
     #if DEBUG
-    private var demo = false
+        private var demo = false
     #endif
 
     private var isDemo: Bool {
         #if DEBUG
-        return demo
+            demo
         #else
-        return false
+            false
         #endif
     }
 
     #if DEBUG
-    func armDemo(_ rec: Recommendation) {
-        stand(rec, since: .distantPast)
-        demo = true
-    }
+        func armDemo(_ rec: Recommendation) {
+            stand(rec, since: .distantPast)
+            demo = true
+        }
     #endif
 
     var parkedHeadline: String? {
-        guard enabled, !chipVisible, let standing, let observations else { return nil }
-        guard isDemo || observations.observations.ledger.contains(where: {
+        guard enabled, !chipVisible, let standing, let observations, isDemo || observations.observations.ledger.contains(where: {
             $0.id == "\(standing.kind.rawValue):\(standing.target)" && $0.offers > 0
         }) else { return nil }
         return Coach.chip(for: standing, observations: observations.observations).headline
@@ -177,7 +182,9 @@ final class CoachController {
             flash("✕ \(problem)")
             return
         }
-        if !isDemo { observations?.coach(action: "accepted", rec: rec, at: clock.now()) }
+        if !isDemo {
+            observations?.coach(action: "accepted", rec: rec, at: clock.now())
+        }
         endDemo()
         standing = nil
         onParkedChange()
@@ -187,7 +194,9 @@ final class CoachController {
     func lodeDelete() -> Bool {
         guard enabled, chipVisible, let rec = standing else { return false }
         dismissChip(record: false)
-        if !isDemo { observations?.coach(action: "never", rec: rec, at: clock.now()) }
+        if !isDemo {
+            observations?.coach(action: "never", rec: rec, at: clock.now())
+        }
         endDemo()
         note(Coach.declinedNote)
         standing = nil
@@ -197,7 +206,7 @@ final class CoachController {
 
     private func endDemo() {
         #if DEBUG
-        demo = false
+            demo = false
         #endif
     }
 
@@ -229,7 +238,8 @@ final class CoachController {
             inputWasHuman: inputWasHuman(),
             pacingScale: isDemo ? 1.0 : (observations.map {
                 Coach.pacingScale(observations: $0.observations, kind: rec.kind, now: now)
-            } ?? 1.0))
+            } ?? 1.0),
+        )
     }
 
     private func considerShowing(cueApp: String?, cueHost: String?) {
@@ -249,10 +259,11 @@ final class CoachController {
             Coach.pacingScale(observations: $0.observations, kind: rec.kind, now: clock.now())
         } ?? 1.0)
         if let cue = Coach.cue(for: rec),
-           clock.now().timeIntervalSince(standingSince) < Self.cueWaitDays * scale * 86_400 {
+           clock.now().timeIntervalSince(standingSince) < Self.cueWaitDays * scale * 86400
+        {
             switch cue {
-            case .app(let name): guard cueApp == name.lowercased() else { return }
-            case .host(let host): guard cueHost == host.lowercased() else { return }
+            case let .app(name): guard cueApp == name.lowercased() else { return }
+            case let .host(host): guard cueHost == host.lowercased() else { return }
             case .meeting:
                 let appHit = cueApp.map { Meetings.meetingApps.contains($0) } ?? false
                 let hostHit = cueHost.map { Meetings.isMeetingHost($0) } ?? false
@@ -263,16 +274,15 @@ final class CoachController {
     }
 
     private func considerLesson() {
-        guard enabled, !chipVisible, !isDemo, let lesson = lessonDue() else { return }
-        guard engineQuiet(), !cameraRunning(), present(humanIdle()), inputWasHuman() else { return }
+        guard enabled, !chipVisible, !isDemo, let lesson = lessonDue(), engineQuiet(), !cameraRunning(), present(humanIdle()), inputWasHuman() else { return }
         cancelSettle()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.settleWork = nil
-            guard self.enabled, !self.suppressed(), self.standing == nil, !self.chipVisible,
-                  self.engineQuiet(), !self.cameraRunning(), self.present(self.humanIdle()),
-                  let due = self.lessonDue(), due == lesson else { return }
-            self.showLesson(due)
+            settleWork = nil
+            guard enabled, !suppressed(), standing == nil, !chipVisible,
+                  engineQuiet(), !cameraRunning(), present(humanIdle()),
+                  let due = lessonDue(), due == lesson else { return }
+            showLesson(due)
         }
         settleWork = work
         clock.after(Coach.settleSeconds, work)
@@ -282,11 +292,11 @@ final class CoachController {
         cancelSettle()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.settleWork = nil
-            guard self.enabled, !self.suppressed(), let standing = self.standing,
+            settleWork = nil
+            guard enabled, !suppressed(), let standing,
                   standing.kind == rec.kind, standing.target == rec.target,
                   Coach.hold(self.moment(for: rec)) == .speak else { return }
-            self.show(rec)
+            show(rec)
         }
         settleWork = work
         clock.after(Coach.settleSeconds, work)
@@ -302,7 +312,9 @@ final class CoachController {
         let chip = Coach.chip(for: rec, observations: observations.observations)
         chipVisible = true
         lastShownAt = clock.now()
-        if countable { ignoreRecorded = false }
+        if countable {
+            ignoreRecorded = false
+        }
         showChip(chip)
         onParkedChange()
         if countable {
@@ -321,11 +333,14 @@ final class CoachController {
         guard chipVisible, !offerCounted else { return }
         guard Coach.offerCounts(stoodFor: Coach.seenSeconds,
                                 ownsSurface: ownsSurface(),
-                                present: present(humanIdle())) else {
+                                present: present(humanIdle()))
+        else {
             dismissChip(record: false)
             return
         }
-        if !isDemo { observations?.coach(action: "offered", rec: rec, at: clock.now()) }
+        if !isDemo {
+            observations?.coach(action: "offered", rec: rec, at: clock.now())
+        }
         if rec.kind == standing?.kind, rec.target == standing?.target {
             offerCounted = true
         }
@@ -337,13 +352,16 @@ final class CoachController {
         chipSeen?.cancel()
         chipSeen = nil
         if record, offerCounted, !ignoreRecorded, chipVisible,
-           let rec = standing, !isDemo {
+           let rec = standing, !isDemo
+        {
             ignoreRecorded = true
             observations?.coach(action: "ignored", rec: rec, at: clock.now())
         }
         guard chipVisible else { return }
         chipVisible = false
-        if ownsSurface() { hideChip() }
+        if ownsSurface() {
+            hideChip()
+        }
         onParkedChange()
     }
 
@@ -370,7 +388,8 @@ final class CoachController {
                 profileKeys: inputs.profileKeys,
                 meetingsEnabled: inputs.meetingsEnabled,
                 breathPaths: inputs.breathPaths,
-                breaths: inputs.breaths)
+                breaths: inputs.breaths,
+            )
             let recommendations = Advisor.recommend(context)
             let offer = Coach.standingOffer(observations: inputs.observations,
                                             recommendations: recommendations,
@@ -382,7 +401,9 @@ final class CoachController {
                 let changed = offer?.target != self.standing?.target
                     || offer?.kind != self.standing?.kind
                 if changed {
-                    if self.chipVisible { self.dismissChip(record: false) }
+                    if self.chipVisible {
+                        self.dismissChip(record: false)
+                    }
                     self.standing = offer
                     self.standingSince = offer.map {
                         self.standingSinceFor("\($0.kind.rawValue):\($0.target)")

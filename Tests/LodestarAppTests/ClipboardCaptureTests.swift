@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ClipboardCaptureTests: XCTestCase {
     private var directory: URL!
@@ -30,7 +30,9 @@ final class ClipboardCaptureTests: XCTestCase {
 
     private func wait(_ what: String, timeout: TimeInterval = 20, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -85,7 +87,7 @@ final class ClipboardCaptureTests: XCTestCase {
         copy("the card that will not open")
         store.flushIO()
         let card = try XCTUnwrap(store.clips.first)
-        try FileManager.default.removeItem(at: try XCTUnwrap(store.blobURL(for: card.id)))
+        try FileManager.default.removeItem(at: XCTUnwrap(store.blobURL(for: card.id)))
         let board = SystemEvents.pasteboard
         board.clearContents()
         board.setString("what the hand copied last", forType: .string)
@@ -106,7 +108,8 @@ final class ClipboardCaptureTests: XCTestCase {
     private func copyBrowserImage() throws -> (clip: Clipboard.Clip, html: Data, png: Data) {
         let rep = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0,
+        ))
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         let html = Data(#"<img src="https://example.com/picture.png">"#.utf8)
         let board = SystemEvents.pasteboard
@@ -187,17 +190,23 @@ final class ClipboardUnfilledCopyTests: XCTestCase {
     func testABoardThatStaysEmptyIsLetBe() {
         final class Counting: PasteboardReading {
             var reads = 0
-            var busy: Bool { false }
+            var busy: Bool {
+                false
+            }
+
             func read(sourceBundleID: String?, excludedApps: Set<String>, done: @escaping (PasteboardSnapshot?) -> Void) {
                 reads += 1
                 done(PasteboardRead.snapshot(of: SystemEvents.pasteboard, sourceBundleID: sourceBundleID, excludedApps: excludedApps))
             }
+
             func stop() {}
         }
         let counting = Counting()
         controller.reader = counting
         SystemEvents.pasteboard.clearContents()
-        for _ in 0..<(ClipboardController.unfilledRereads + 10) { controller.capture() }
+        for _ in 0 ..< (ClipboardController.unfilledRereads + 10) {
+            controller.capture()
+        }
         XCTAssertEqual(counting.reads, ClipboardController.unfilledRereads + 1, "the first read and its bounded rereads")
         XCTAssertTrue(store.clips.isEmpty)
     }

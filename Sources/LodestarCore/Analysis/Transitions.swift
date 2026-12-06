@@ -19,7 +19,8 @@ public enum Transitions {
     }
 
     static func totals(_ matrix: [String: [String: Double]])
-        -> (total: Double, outbound: [String: Double], inbound: [String: Double]) {
+        -> (total: Double, outbound: [String: Double], inbound: [String: Double])
+    {
         var outbound: [String: Double] = [:]
         var inbound: [String: Double] = [:]
         var total = 0.0
@@ -34,7 +35,8 @@ public enum Transitions {
     }
 
     public static func strongPairs(_ matrix: [String: [String: Double]],
-                                   minimumCount: Double = 4) -> [Pair] {
+                                   minimumCount: Double = 4) -> [Pair]
+    {
         let (total, outbound, inbound) = totals(matrix)
         guard total > 0 else { return [] }
         var pairs: [Pair] = []
@@ -49,7 +51,8 @@ public enum Transitions {
     }
 
     public static func stationary(_ matrix: [String: [String: Double]],
-                                  iterations: Int = 60) -> [String: Double] {
+                                  iterations: Int = 60) -> [String: Double]
+    {
         let apps = Array(Set(matrix.keys).union(matrix.values.flatMap(\.keys))).sorted()
         guard !apps.isEmpty else { return [:] }
         let index = Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1, $0) })
@@ -59,20 +62,26 @@ public enum Transitions {
             guard let i = index[from] else { continue }
             let mass = row.values.reduce(0, +)
             guard mass > 0 else { continue }
-            for j in 0..<n { rows[i][j] = 0 }
+            for j in 0 ..< n {
+                rows[i][j] = 0
+            }
             for (to, count) in row {
                 guard let j = index[to] else { continue }
                 rows[i][j] = count / mass
             }
         }
         var p = Array(repeating: 1.0 / Double(n), count: n)
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             var next = Array(repeating: 0.0, count: n)
-            for i in 0..<n {
-                for j in 0..<n { next[j] += p[i] * rows[i][j] }
+            for i in 0 ..< n {
+                for j in 0 ..< n {
+                    next[j] += p[i] * rows[i][j]
+                }
             }
             let teleport = 0.05 / Double(n)
-            for j in 0..<n { next[j] = next[j] * 0.95 + teleport }
+            for j in 0 ..< n {
+                next[j] = next[j] * 0.95 + teleport
+            }
             p = next
         }
         return Dictionary(uniqueKeysWithValues: zip(apps, p))
@@ -80,7 +89,8 @@ public enum Transitions {
 
     public static func clusters(_ matrix: [String: [String: Double]],
                                 minimumWeight: Double = 6,
-                                liftFloor: Double = 1.5) -> [Cluster] {
+                                liftFloor: Double = 1.5) -> [Cluster]
+    {
         var weight: [String: [String: Double]] = [:]
         var degree: [String: Double] = [:]
         for (from, row) in matrix {
@@ -107,8 +117,8 @@ public enum Transitions {
 
         while clusters.count > 1 {
             var best: (i: Int, j: Int, ratio: Double)?
-            for i in 0..<clusters.count {
-                for j in (i + 1)..<clusters.count {
+            for i in 0 ..< clusters.count {
+                for j in (i + 1) ..< clusters.count {
                     let cross = between(clusters[i], clusters[j])
                     guard cross >= minimumWeight else { continue }
                     let expected = clusterDegree(clusters[i]) * clusterDegree(clusters[j])

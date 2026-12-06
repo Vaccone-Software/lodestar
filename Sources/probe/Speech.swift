@@ -70,6 +70,7 @@ final class SpeechProbe: Sendable {
         var analyzerFormat: AVAudioFormat?
         var onMain: Bool = false
     }
+
     private let measured = Mutex(Measured())
 
     private let t0 = ContinuousClock.now
@@ -77,58 +78,72 @@ final class SpeechProbe: Sendable {
         get { measured.withLock { $0.firstAudioAt } }
         set { measured.withLock { $0.firstAudioAt = newValue } }
     }
+
     private var firstResultAt: ContinuousClock.Instant? {
         get { measured.withLock { $0.firstResultAt } }
         set { measured.withLock { $0.firstResultAt = newValue } }
     }
+
     private var restartAt: ContinuousClock.Instant? {
         get { measured.withLock { $0.restartAt } }
         set { measured.withLock { $0.restartAt = newValue } }
     }
+
     private var firstResultAfterRestartAt: ContinuousClock.Instant? {
         get { measured.withLock { $0.firstResultAfterRestartAt } }
         set { measured.withLock { $0.firstResultAfterRestartAt = newValue } }
     }
+
     private var volatileCount: Int {
         get { measured.withLock { $0.volatileCount } }
         set { measured.withLock { $0.volatileCount = newValue } }
     }
+
     private var finalCount: Int {
         get { measured.withLock { $0.finalCount } }
         set { measured.withLock { $0.finalCount = newValue } }
     }
+
     private var revisions: Int {
         get { measured.withLock { $0.revisions } }
         set { measured.withLock { $0.revisions = newValue } }
     }
+
     private var lastTextByStart: [Double: String] {
         get { measured.withLock { $0.lastTextByStart } }
         set { measured.withLock { $0.lastTextByStart = newValue } }
     }
+
     private var settled: [(start: Double, text: String)] {
         get { measured.withLock { $0.settled } }
         set { measured.withLock { $0.settled = newValue } }
     }
+
     private var settledChangedLater: Int {
         get { measured.withLock { $0.settledChangedLater } }
         set { measured.withLock { $0.settledChangedLater = newValue } }
     }
+
     private var engine: AVAudioEngine? {
         get { measured.withLock { $0.engine } }
         set { measured.withLock { $0.engine = newValue } }
     }
+
     private var continuation: AsyncStream<AnalyzerInput>.Continuation? {
         get { measured.withLock { $0.continuation } }
         set { measured.withLock { $0.continuation = newValue } }
     }
+
     private var converter: AVAudioConverter? {
         get { measured.withLock { $0.converter } }
         set { measured.withLock { $0.converter = newValue } }
     }
+
     private var analyzerFormat: AVAudioFormat? {
         get { measured.withLock { $0.analyzerFormat } }
         set { measured.withLock { $0.analyzerFormat = newValue } }
     }
+
     var onMain: Bool {
         get { measured.withLock { $0.onMain } }
         set { measured.withLock { $0.onMain = newValue } }
@@ -139,8 +154,13 @@ final class SpeechProbe: Sendable {
         self.cycle = cycle; self.requestSpeechAuth = requestSpeechAuth; self.file = file
     }
 
-    private func age() -> String { String(format: "%6.2fs", t0.secondsElapsed) }
-    private func log(_ s: String) { print("\(age())  \(s)"); fflush(stdout) }
+    private func age() -> String {
+        String(format: "%6.2fs", t0.secondsElapsed)
+    }
+
+    private func log(_ s: String) {
+        print("\(age())  \(s)"); fflush(stdout)
+    }
 
     func run() async throws {
         let locale = Locale.current
@@ -160,7 +180,8 @@ final class SpeechProbe: Sendable {
                 locale: loc, contentHints: [],
                 transcriptionOptions: [.punctuation],
                 reportingOptions: [.volatileResults, .frequentFinalization],
-                attributeOptions: [.audioTimeRange])
+                attributeOptions: [.audioTimeRange],
+            )
         } else {
             log("SpeechTranscriber.isAvailable \(SpeechTranscriber.isAvailable)")
             guard let loc = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
@@ -169,24 +190,23 @@ final class SpeechProbe: Sendable {
             module = SpeechTranscriber(
                 locale: loc, transcriptionOptions: [],
                 reportingOptions: [.volatileResults, .fastResults],
-                attributeOptions: [.audioTimeRange])
+                attributeOptions: [.audioTimeRange],
+            )
         }
         let status = await AssetInventory.status(forModules: [module])
         log("asset status \(status)")
-        if status != .installed {
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-                log("downloading model assets…")
-                let progress = request.progress
-                let ticker = Task {
-                    while !Task.isCancelled {
-                        do { try await Ambient.sleep(for: .seconds(2)) } catch { break }
-                        self.log(String(format: "  %.0f%%", progress.fractionCompleted * 100))
-                    }
+        if status != .installed, let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+            log("downloading model assets…")
+            let progress = request.progress
+            let ticker = Task {
+                while !Task.isCancelled {
+                    do { try await Ambient.sleep(for: .seconds(2)) } catch { break }
+                    self.log(String(format: "  %.0f%%", progress.fractionCompleted * 100))
                 }
-                try await request.downloadAndInstall()
-                ticker.cancel()
-                log("assets installed")
             }
+            try await request.downloadAndInstall()
+            ticker.cancel()
+            log("assets installed")
         }
 
         if file == nil {
@@ -198,7 +218,9 @@ final class SpeechProbe: Sendable {
         }
 
         let context = AnalysisContext()
-        if !words.isEmpty { context.contextualStrings[.general] = words }
+        if !words.isEmpty {
+            context.contextualStrings[.general] = words
+        }
         let analyzer = SpeechAnalyzer(modules: [module],
                                       options: .init(priority: .userInitiated, modelRetention: .processLifetime))
         try await analyzer.setContext(context)
@@ -212,15 +234,19 @@ final class SpeechProbe: Sendable {
         let resultsTask: Task<Void, Never>
         if let t = module as? SpeechTranscriber {
             resultsTask = Task { [weak self] in
-                do { for try await r in t.results { self?.note(text: String(r.text.characters), range: r.range, final: r.isFinal) } }
-                catch { self?.log("results stream ended: \(error)") }
+                do { for try await r in t.results {
+                    self?.note(text: String(r.text.characters), range: r.range, final: r.isFinal)
+                } } catch { self?.log("results stream ended: \(error)") }
             }
         } else if let d = module as? DictationTranscriber {
             resultsTask = Task { [weak self] in
-                do { for try await r in d.results { self?.note(text: String(r.text.characters), range: r.range, final: r.isFinal) } }
-                catch { self?.log("results stream ended: \(error)") }
+                do { for try await r in d.results {
+                    self?.note(text: String(r.text.characters), range: r.range, final: r.isFinal)
+                } } catch { self?.log("results stream ended: \(error)") }
             }
-        } else { return }
+        } else {
+            return
+        }
 
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(4096))
         continuation = cont
@@ -261,7 +287,8 @@ final class SpeechProbe: Sendable {
         let url = URL(fileURLWithPath: path)
         let audio = try AVAudioFile(forReading: url)
         guard let outFormat = analyzerFormat,
-              let converter = AVAudioConverter(from: audio.processingFormat, to: outFormat) else {
+              let converter = AVAudioConverter(from: audio.processingFormat, to: outFormat)
+        else {
             throw NSError(domain: "probe", code: 2)
         }
         let total = Double(audio.length) / audio.processingFormat.sampleRate
@@ -272,7 +299,9 @@ final class SpeechProbe: Sendable {
         while streamedFrames < audio.length {
             guard let slice = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: sliceFrames) else { break }
             try audio.read(into: slice, frameCount: sliceFrames)
-            if slice.frameLength == 0 { break }
+            if slice.frameLength == 0 {
+                break
+            }
             streamedFrames += AVAudioFramePosition(slice.frameLength)
             let ratio = outFormat.sampleRate / audio.processingFormat.sampleRate
             let capacity = AVAudioFrameCount(Double(slice.frameLength) * ratio) + 16
@@ -280,14 +309,22 @@ final class SpeechProbe: Sendable {
             var consumed = false
             var error: NSError?
             converter.convert(to: out, error: &error) { _, status in
-                if consumed { status.pointee = .noDataNow; return nil }
+                if consumed {
+                    status.pointee = .noDataNow; return nil
+                }
                 consumed = true; status.pointee = .haveData; return slice
             }
-            if firstAudioAt == nil { firstAudioAt = ContinuousClock.now }
-            if error == nil, out.frameLength > 0 { cont.yield(AnalyzerInput(buffer: out)) }
+            if firstAudioAt == nil {
+                firstAudioAt = ContinuousClock.now
+            }
+            if error == nil, out.frameLength > 0 {
+                cont.yield(AnalyzerInput(buffer: out))
+            }
             let audioClock = Double(streamedFrames) / audio.processingFormat.sampleRate
             let ahead = audioClock - wall.secondsElapsed
-            if ahead > 0 { try await Ambient.sleep(for: .milliseconds(Int(ahead * 1000))) }
+            if ahead > 0 {
+                try await Ambient.sleep(for: .milliseconds(Int(ahead * 1000)))
+            }
         }
         log("file streamed")
     }
@@ -296,7 +333,9 @@ final class SpeechProbe: Sendable {
         if onMain, !Thread.isMainThread {
             var thrown: Error?
             DispatchQueue.main.sync { do { try self.startEngine() } catch { thrown = error } }
-            if let thrown { throw thrown }
+            if let thrown {
+                throw thrown
+            }
             return
         }
         let engine = AVAudioEngine()
@@ -307,9 +346,9 @@ final class SpeechProbe: Sendable {
         converter = AVAudioConverter(from: inFormat, to: outFormat)
         let startedAt = ContinuousClock.now
         input.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in
-            guard let self, let converter = self.converter, let cont = self.continuation else { return }
-            if self.firstAudioAt == nil {
-                self.firstAudioAt = ContinuousClock.now
+            guard let self, let converter, let cont = continuation else { return }
+            if firstAudioAt == nil {
+                firstAudioAt = ContinuousClock.now
                 self.log(String(format: "first audio buffer %.0fms after engine start", startedAt.secondsElapsed * 1000))
             }
             let ratio = outFormat.sampleRate / inFormat.sampleRate
@@ -318,12 +357,16 @@ final class SpeechProbe: Sendable {
             var consumed = false
             var error: NSError?
             converter.convert(to: out, error: &error) { _, status in
-                if consumed { status.pointee = .noDataNow; return nil }
+                if consumed {
+                    status.pointee = .noDataNow; return nil
+                }
                 consumed = true
                 status.pointee = .haveData
                 return buffer
             }
-            if error == nil, out.frameLength > 0 { cont.yield(AnalyzerInput(buffer: out)) }
+            if error == nil, out.frameLength > 0 {
+                cont.yield(AnalyzerInput(buffer: out))
+            }
         }
         engine.prepare()
         try engine.start()
@@ -355,7 +398,9 @@ final class SpeechProbe: Sendable {
             settled.append((start, text))
         } else {
             volatileCount += 1
-            if let prev = lastTextByStart[start], prev != text { revisions += 1 }
+            if let prev = lastTextByStart[start], prev != text {
+                revisions += 1
+            }
             lastTextByStart[start] = text
             if let lastSettled = settled.last, start < lastSettled.start + 0.001 {
                 settledChangedLater += 1
@@ -368,11 +413,15 @@ final class SpeechProbe: Sendable {
         print("\n— summary —")
         if let a = firstAudioAt, let r = firstResultAt {
             print(String(format: "first result after first audio: %.0fms", a.duration(to: r).inSeconds * 1000))
-        } else { print("no results received") }
+        } else {
+            print("no results received")
+        }
         if let r = restartAt {
             if let f = firstResultAfterRestartAt {
                 print(String(format: "first result after engine restart: %.0fms", r.duration(to: f).inSeconds * 1000))
-            } else { print("no result after engine restart") }
+            } else {
+                print("no result after engine restart")
+            }
         }
         print("volatile results \(volatileCount), final results \(finalCount), volatile revisions \(revisions), volatile results reaching into settled audio \(settledChangedLater)")
         let transcript = settled.map(\.text).joined(separator: " ")

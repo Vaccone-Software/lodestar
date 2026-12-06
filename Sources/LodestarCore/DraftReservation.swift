@@ -1,8 +1,8 @@
 import Foundation
 import Stoic
 
-extension Draft {
-    public enum Reservation: Hashable, Sendable {
+public extension Draft {
+    enum Reservation: Hashable, Sendable {
         case none
         case anchor(at: Int, since: Date, session: Int)
         case reserved(range: Range<Int>, text: String, base: [Character], session: Int)
@@ -22,36 +22,41 @@ extension Draft {
         public var session: Int? {
             switch self {
             case .none: nil
-            case .anchor(_, _, let session), .reserved(_, _, _, let session): session
+            case let .anchor(_, _, session), let .reserved(_, _, _, session): session
             }
         }
 
-        public var isNone: Bool { self == .none }
+        public var isNone: Bool {
+            self == .none
+        }
+
         public var isReserved: Bool {
-            if case .reserved = self { return true }
+            if case .reserved = self {
+                return true
+            }
             return false
         }
 
         public static func transition(from state: Reservation, on event: Event) -> Transition<Reservation, Event> {
             switch (state, event) {
-            case (.none, .cutIn(let at, let now, let session)):
+            case let (.none, .cutIn(at, now, session)):
                 return .to(.anchor(at: at, since: now, session: session))
             case (.anchor, .cutIn), (.reserved, .cutIn):
                 return .ignore
-            case (_, .reserve(let range, let text, let base, let session)):
+            case let (_, .reserve(range, text, base, session)):
                 return .to(.reserved(range: range, text: text, base: base, session: session))
-            case (_, .pastEdit(let at, let now, let session)):
+            case let (_, .pastEdit(at, now, session)):
                 return .to(.anchor(at: at, since: now, session: session))
             case (.none, .rewrote):
                 return .ignore
-            case (_, .rewrote(let edit, let replacement)):
+            case let (_, .rewrote(edit, replacement)):
                 let moved = state.shifted(by: edit, with: replacement)
                 return moved == state ? .stay : .to(moved)
             case (.none, .landed), (.none, .sessionBegan), (.none, .closed):
                 return .ignore
-            case (_, .landed(let session)):
+            case let (_, .landed(session)):
                 return state.session == session ? .to(.none) : .ignore
-            case (_, .sessionBegan(let session)):
+            case let (_, .sessionBegan(session)):
                 return (state.session ?? session) < session ? .to(.none) : .ignore
             case (_, .closed):
                 return .to(.none)
@@ -59,7 +64,9 @@ extension Draft {
         }
 
         public func after(_ event: Event) -> Reservation {
-            if case .to(let next, _) = Self.transition(from: self, on: event) { return next }
+            if case let .to(next, _) = Self.transition(from: self, on: event) {
+                return next
+            }
             return self
         }
 
@@ -68,7 +75,7 @@ extension Draft {
             switch self {
             case .none:
                 return .none
-            case .anchor(let at, let since, let session):
+            case let .anchor(at, since, session):
                 if edit.upperBound <= at {
                     return .anchor(at: max(0, at + delta), since: since, session: session)
                 }
@@ -76,25 +83,27 @@ extension Draft {
                     return .anchor(at: edit.lowerBound + replacement.count, since: since, session: session)
                 }
                 return self
-            case .reserved(let range, let text, let base, let session):
+            case let .reserved(range, text, base, session):
                 guard edit.upperBound <= range.lowerBound else {
                     return self
                 }
                 var page = base
-                if edit.upperBound <= page.count { page.replaceSubrange(edit, with: replacement) }
-                let moved = (range.lowerBound + delta)..<(range.upperBound + delta)
+                if edit.upperBound <= page.count {
+                    page.replaceSubrange(edit, with: replacement)
+                }
+                let moved = (range.lowerBound + delta) ..< (range.upperBound + delta)
                 return .reserved(range: moved, text: text, base: page, session: session)
             }
         }
 
         public func anchor(for session: Int, now: Date, count: Int) -> Int? {
-            guard case .anchor(let at, let since, let mine) = self, mine == session,
+            guard case let .anchor(at, since, mine) = self, mine == session,
                   now.timeIntervalSince(since) <= Self.anchorSeconds, at <= count else { return nil }
             return at
         }
 
         public func reserved(for session: Int) -> (range: Range<Int>, text: String, base: [Character])? {
-            guard case .reserved(let range, let text, let base, let mine) = self, mine == session else { return nil }
+            guard case let .reserved(range, text, base, mine) = self, mine == session else { return nil }
             return (range, text, base)
         }
     }

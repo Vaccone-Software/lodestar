@@ -41,7 +41,8 @@ public struct Recommendation: Codable, Equatable {
 
     public init(kind: Kind, target: String, detail: String, secondsPerWeek: Double,
                 probability: Double, evidence: [String], display: String? = nil,
-                edit: ConfigEdit? = nil) {
+                edit: ConfigEdit? = nil)
+    {
         self.kind = kind
         self.target = target
         self.detail = detail
@@ -85,7 +86,8 @@ public enum Advisor {
                     meetingsEnabled: Bool = false,
                     breathPaths: [String] = [],
                     breaths: [Breath] = [],
-                    disabledGestures: Set<String> = [], now: Date = Moment.now.date) {
+                    disabledGestures: Set<String> = [], now: Date = Moment.now.date)
+        {
             self.observations = observations
             self.events = events
             self.leaves = leaves
@@ -106,6 +108,7 @@ public enum Advisor {
             self.path = path
             self.apps = apps.map { $0.lowercased() }
         }
+
         public func holds(_ pair: [String]) -> Bool {
             Set(apps).isSuperset(of: pair.map { $0.lowercased() })
         }
@@ -115,9 +118,9 @@ public enum Advisor {
     static let horizonHalfLife = 12.0
     static let probabilityGate = 0.9
 
-    // hashValue is randomized per process; FNV-1a keeps the Monte Carlo seed the same on every run.
+    /// hashValue is randomized per process; FNV-1a keeps the Monte Carlo seed the same on every run.
     static func seed(_ text: String) -> UInt64 {
-        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
         for byte in text.utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01B3
@@ -127,11 +130,15 @@ public enum Advisor {
 
     struct Random {
         private var state: UInt64
-        init(seed: UInt64 = 0x5DEECE66D) { state = seed }
+        init(seed: UInt64 = 0x5_DEEC_E66D) {
+            state = seed
+        }
+
         mutating func next() -> Double {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Double(state >> 11) / Double(1 << 53)
         }
+
         mutating func normal(mean: Double, sd: Double) -> Double {
             let u1 = max(1e-12, next())
             let u2 = next()
@@ -165,11 +172,13 @@ public enum Advisor {
 
         let tested = candidates.indices.filter { candidates[$0].p != nil }
         let surviving = Maths.benjaminiHochberg(
-            tested.map { candidates[$0].p! }, q: 0.1)
+            tested.map { candidates[$0].p! }, q: 0.1,
+        )
         let cleared = Set(surviving.map { tested[$0] })
         return candidates.indices
             .filter { candidates[$0].offerable
-                && (candidates[$0].p == nil || cleared.contains($0)) }
+                && (candidates[$0].p == nil || cleared.contains($0))
+            }
             .map { candidates[$0].rec }
             .sorted { $0.secondsPerWeek * $0.probability > $1.secondsPerWeek * $1.probability }
     }
@@ -184,14 +193,17 @@ public enum Advisor {
     public static let dormantDays = 90
 
     public static func dormantGestures(_ observations: Observations, disabled: Set<String>,
-                                       now: Date) -> [(name: String, days: Int)] {
+                                       now: Date) -> [(name: String, days: Int)]
+    {
         guard observations.since != .distantPast else { return [] }
         var out: [(name: String, days: Int)] = []
         for verb in Gestures.roster {
             guard let counted = gestureVerbs[verb.name], !disabled.contains(verb.name) else { continue }
             let last = observations.verbsLastUsed?[counted] ?? observations.since
-            let days = Int(now.timeIntervalSince(last) / 86_400)
-            if days >= dormantDays { out.append((verb.name, days)) }
+            let days = Int(now.timeIntervalSince(last) / 86400)
+            if days >= dormantDays {
+                out.append((verb.name, days))
+            }
         }
         return out.sorted { $0.days > $1.days || ($0.days == $1.days && $0.name < $1.name) }
     }
@@ -206,26 +218,30 @@ public enum Advisor {
                     + " · gestures.\(item.name) false gives its keys back to the app",
                 secondsPerWeek: 0, probability: 1,
                 evidence: ["quiet for \(item.days) days"],
-                edit: nil), p: nil, offerable: true)
+                edit: nil,
+            ), p: nil, offerable: true)
         }
     }
 
     static let reservedLetters: Set<String> = Gestures.reservedLetters
 
     static func freeLetters(_ context: Context) -> Set<String> {
-        let taken = Set(context.leaves.compactMap { $0.chain.first })
+        let taken = Set(context.leaves.compactMap(\.chain.first))
         let alphabet = "abcdefghijklmnopqrstuvwxyz".map(String.init)
         return Set(alphabet).subtracting(taken).subtracting(reservedLetters)
     }
 
     static func chainFree(_ proposed: [String], leaves: [Leaf],
-                          ignoring: [String]? = nil) -> Bool {
+                          ignoring: [String]? = nil) -> Bool
+    {
         guard let first = proposed.first, !reservedLetters.contains(first) else {
             return false
         }
         let key = Observations.key(proposed)
         for leaf in leaves {
-            if let ignoring, leaf.chain == ignoring { continue }
+            if let ignoring, leaf.chain == ignoring {
+                continue
+            }
             let bound = Observations.key(leaf.chain)
             if bound == key || bound.hasPrefix(key + " ") || key.hasPrefix(bound + " ") {
                 return false
@@ -247,7 +263,9 @@ public enum Advisor {
     static func mnemonicLetters(app: String, record: Observations.AppRecord?) -> [String] {
         var letters: [String] = []
         for word in app.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
-            if let first = word.first(where: { $0.isLetter }) { letters.append(String(first)) }
+            if let first = word.first(where: { $0.isLetter }) {
+                letters.append(String(first))
+            }
         }
         if let prefixes = record?.prefixes {
             for (prefix, _) in prefixes.sorted(by: { $0.value > $1.value }) {
@@ -264,7 +282,8 @@ public enum Advisor {
         "asdfghjklqwertyuiopzxcvbnm".map(String.init)
 
     static func promotionSlot(app: String, record: Observations.AppRecord?,
-                              free: Set<String>) -> String? {
+                              free: Set<String>) -> String?
+    {
         (mnemonicLetters(app: app, record: record) + reachOrderedLetters)
             .first(where: { free.contains($0) })
     }
@@ -272,17 +291,20 @@ public enum Advisor {
     static func netBenefit(perUseSavedMean: Double, perUseSavedSD: Double,
                            usesPerWeek: Double, usesPerWeekSE: Double,
                            oneOffCost: Double, seed: UInt64)
-        -> (secondsPerWeek: Double, probability: Double) {
+        -> (secondsPerWeek: Double, probability: Double)
+    {
         var rng = Random(seed: seed)
-        let horizon = (0..<horizonWeeks).reduce(0.0) {
+        let horizon = (0 ..< horizonWeeks).reduce(0.0) {
             $0 + pow(0.5, Double($1) / horizonHalfLife)
         }
         var wins = 0
         let draws = 400
-        for _ in 0..<draws {
+        for _ in 0 ..< draws {
             let saved = rng.normal(mean: perUseSavedMean, sd: perUseSavedSD)
             let uses = max(0, rng.normal(mean: usesPerWeek, sd: usesPerWeekSE))
-            if saved * uses * horizon - oneOffCost > 0 { wins += 1 }
+            if saved * uses * horizon - oneOffCost > 0 {
+                wins += 1
+            }
         }
         let weekly = perUseSavedMean * usesPerWeek - oneOffCost / horizon
         return (weekly, Double(wins) / Double(draws))
@@ -309,15 +331,19 @@ public enum Advisor {
         var previous: Date?
         for stamp in stamps.sorted() {
             defer { previous = stamp }
-            if let previous, stamp.timeIntervalSince(previous) < 1800 { continue }
+            if let previous, stamp.timeIntervalSince(previous) < 1800 {
+                continue
+            }
             joins.append(stamp)
         }
         var byWeek: [Int: Int] = [:]
-        for join in joins { byWeek[Observations.week(join), default: 0] += 1 }
+        for join in joins {
+            byWeek[Observations.week(join), default: 0] += 1
+        }
         guard let first = byWeek.keys.min() else { return [] }
         let current = Observations.week(context.now)
         guard current >= first else { return [] }
-        let counts = (first...current).map { byWeek[$0] ?? 0 }
+        let counts = (first ... current).map { byWeek[$0] ?? 0 }
         guard let demand = Demand.fit(weeklyCounts: counts),
               demand.perWeek >= 1, demand.weeks >= 2 else { return [] }
         let value = netBenefit(perUseSavedMean: 20, perUseSavedSD: 8,
@@ -325,22 +351,24 @@ public enum Advisor {
                                oneOffCost: 120, seed: seed("meetings"))
         let weekly = Int(demand.perWeek.rounded())
         return [Candidate(rec: Recommendation(
-            kind: .meetings, target: "meetings",
-            detail: "about \(weekly) meeting\(weekly == 1 ? "" : "s") a week joined by hand",
-            secondsPerWeek: value.secondsPerWeek,
-            probability: value.probability,
-            evidence: [
-                "\(joins.count) manual joins across \(demand.weeks) week\(demand.weeks == 1 ? "" : "s")",
-                "per-join saving is a prior (20s), not a measurement",
-                "one-off cost priced as the permission flow (120s)",
-            ],
-            display: "meetings at the door",
-            edit: .enableMeetings), p: 1 - value.probability,
+                kind: .meetings, target: "meetings",
+                detail: "about \(weekly) meeting\(weekly == 1 ? "" : "s") a week joined by hand",
+                secondsPerWeek: value.secondsPerWeek,
+                probability: value.probability,
+                evidence: [
+                    "\(joins.count) manual joins across \(demand.weeks) week\(demand.weeks == 1 ? "" : "s")",
+                    "per-join saving is a prior (20s), not a measurement",
+                    "one-off cost priced as the permission flow (120s)",
+                ],
+                display: "meetings at the door",
+                edit: .enableMeetings,
+            ), p: 1 - value.probability,
             offerable: value.probability >= probabilityGate)]
     }
 
     static func bindCandidates(_ context: Context, latency: LatencyModel?,
-                               learningCost: Double) -> [Candidate] {
+                               learningCost: Double) -> [Candidate]
+    {
         let o = context.observations
         let addressed = addressedNames(context.leaves)
         let free = freeLetters(context)
@@ -350,10 +378,7 @@ public enum Advisor {
             guard record.searcher >= 8, o.activeWeeks(app: app) >= 2,
                   let launcherMean = record.commit.mean else { continue }
             let counts = Demand.series(byWeek: searcherWeeks[app] ?? [:], now: context.now)
-            guard let demand = Demand.fit(weeklyCounts: counts), demand.perWeek > 0 else {
-                continue
-            }
-            guard let slot = mnemonicLetters(app: app, record: record).first(where: {
+            guard let demand = Demand.fit(weeklyCounts: counts), demand.perWeek > 0, let slot = mnemonicLetters(app: app, record: record).first(where: {
                 free.contains($0)
             }) else { continue }
             let launcherSeconds = exp(launcherMean)
@@ -367,16 +392,17 @@ public enum Advisor {
                                    oneOffCost: learningCost,
                                    seed: seed(app))
             out.append(Candidate(rec: Recommendation(
-                kind: .bind, target: app,
-                detail: "\(app) is searched \(String(format: "%.1f", demand.perWeek))×/week"
-                    + " with no address · lode \(slot) would pay for itself",
-                secondsPerWeek: value.secondsPerWeek, probability: value.probability,
-                evidence: [
-                    "\(record.searcher) launcher reaches across \(o.observedWeeks(app: app, now: context.now)) weeks",
-                    String(format: "launcher costs %.2fs; lode %@ predicted %.2fs",
-                           launcherSeconds, slot, chainSeconds),
-                    String(format: "learning bill ≈ %.0fs, from your own curves", learningCost),
-                ], edit: .bindTarget(chain: [slot], target: app)), p: 1 - value.probability,
+                    kind: .bind, target: app,
+                    detail: "\(app) is searched \(String(format: "%.1f", demand.perWeek))×/week"
+                        + " with no address · lode \(slot) would pay for itself",
+                    secondsPerWeek: value.secondsPerWeek, probability: value.probability,
+                    evidence: [
+                        "\(record.searcher) launcher reaches across \(o.observedWeeks(app: app, now: context.now)) weeks",
+                        String(format: "launcher costs %.2fs; lode %@ predicted %.2fs",
+                               launcherSeconds, slot, chainSeconds),
+                        String(format: "learning bill ≈ %.0fs, from your own curves", learningCost),
+                    ], edit: .bindTarget(chain: [slot], target: app),
+                ), p: 1 - value.probability,
                 offerable: value.probability >= probabilityGate))
         }
         return out
@@ -396,7 +422,7 @@ public enum Advisor {
             let shown = key.isEmpty
                 ? "lode"
                 : "lode " + key.split(separator: " ")
-                    .joined(separator: " ")
+                .joined(separator: " ")
             let weeks = o.observedWeeks(addressKey: key, now: context.now)
             let weekly = Double(record.wrongKeys) / Double(weeks) * 1.5
             var detail = "at \(shown) your hand keeps pressing \(letter) · "
@@ -408,7 +434,8 @@ public enum Advisor {
             let prefix = key.isEmpty ? [] : key.split(separator: " ").map(String.init)
             let proposed = prefix + [letter]
             if let resolved = dominantRecovery(recoveries["\(key)|\(letter)"],
-                                               context: context, proposed: proposed) {
+                                               context: context, proposed: proposed)
+            {
                 edit = resolved.edit
                 display = resolved.label
                 let shownNew = proposed.joined(separator: " ")
@@ -417,10 +444,11 @@ public enum Advisor {
                 evidence.append(resolved.evidence)
             }
             out.append(Candidate(rec: Recommendation(
-                kind: .rebind, target: key.isEmpty ? "lode" : key,
-                detail: detail,
-                secondsPerWeek: weekly, probability: lower,
-                evidence: evidence, display: display, edit: edit), p: p,
+                    kind: .rebind, target: key.isEmpty ? "lode" : key,
+                    detail: detail,
+                    secondsPerWeek: weekly, probability: lower,
+                    evidence: evidence, display: display, edit: edit,
+                ), p: p,
                 offerable: share >= 0.6 && lower > 0.4))
         }
         return out
@@ -440,7 +468,8 @@ public enum Advisor {
                     break
                 }
                 if follower.kind == .reach, follower.route == "searcher",
-                   let app = follower.app {
+                   let app = follower.app
+                {
                     out["\(prefix)|\(pressed)", default: [:]]["app:\(app)", default: 0] += 1
                     break
                 }
@@ -451,7 +480,8 @@ public enum Advisor {
 
     private static func dominantRecovery(_ tally: [String: Int]?, context: Context,
                                          proposed: [String])
-        -> (edit: ConfigEdit, label: String, evidence: String)? {
+        -> (edit: ConfigEdit, label: String, evidence: String)?
+    {
         guard let tally, !tally.isEmpty else { return nil }
         let total = tally.values.reduce(0, +)
         guard total >= 3,
@@ -460,9 +490,9 @@ public enum Advisor {
         if winner.hasPrefix("chain:") {
             let key = String(winner.dropFirst(6))
             guard let leaf = context.leaves.first(where: {
-                Observations.key($0.chain) == key
-            }), leaf.chain != proposed,
-                chainFree(proposed, leaves: context.leaves, ignoring: leaf.chain)
+                      Observations.key($0.chain) == key
+                  }), leaf.chain != proposed,
+                  chainFree(proposed, leaves: context.leaves, ignoring: leaf.chain)
             else { return nil }
             return (.supersede(old: leaf.chain, new: proposed, target: leaf.value),
                     leaf.label,
@@ -471,7 +501,8 @@ public enum Advisor {
         let app = String(winner.dropFirst(4))
         if let leaf = context.leaves
             .filter({ $0.label.lowercased() == app })
-            .min(by: { $0.chain.count < $1.chain.count }) {
+            .min(by: { $0.chain.count < $1.chain.count })
+        {
             guard leaf.chain != proposed,
                   chainFree(proposed, leaves: context.leaves, ignoring: leaf.chain)
             else { return nil }
@@ -485,7 +516,8 @@ public enum Advisor {
     }
 
     static func shortenCandidates(_ context: Context, latency: LatencyModel?,
-                                  learningCost: Double) -> [Candidate] {
+                                  learningCost: Double) -> [Candidate]
+    {
         let o = context.observations
         let free = freeLetters(context)
         var out: [Candidate] = []
@@ -495,10 +527,9 @@ public enum Advisor {
                   let latency else { continue }
             let weeks = Double(o.observedWeeks(address: leaf.chain, now: context.now))
             let weekly = Double(record.completions) / weeks
-            guard weekly >= 3 else { continue }
-            guard let slot = promotionSlot(app: leaf.label,
-                                           record: o.apps[leaf.label.lowercased()],
-                                           free: free) else { continue }
+            guard weekly >= 3, let slot = promotionSlot(app: leaf.label,
+                                                        record: o.apps[leaf.label.lowercased()],
+                                                        free: free) else { continue }
             let current = latency.chainSeconds(leaf.chain, address: key)
             let proposed = latency.chainSeconds([slot])
             let saved = current - proposed
@@ -514,14 +545,15 @@ public enum Advisor {
                                    seed: seed(key))
             let shown = "lode " + leaf.chain.joined(separator: " ")
             out.append(Candidate(rec: Recommendation(
-                kind: .shorten, target: key,
-                detail: "\(shown) fires \(Int(weekly))×/week · it has earned "
-                    + "lode \(slot)",
-                secondsPerWeek: value.secondsPerWeek, probability: value.probability,
-                evidence: [String(format: "%.2fs now vs %.2fs shortened, %d completions",
-                                  current, proposed, record.completions)],
-                display: leaf.label,
-                edit: .supersede(old: leaf.chain, new: [slot], target: leaf.value)),
+                    kind: .shorten, target: key,
+                    detail: "\(shown) fires \(Int(weekly))×/week · it has earned "
+                        + "lode \(slot)",
+                    secondsPerWeek: value.secondsPerWeek, probability: value.probability,
+                    evidence: [String(format: "%.2fs now vs %.2fs shortened, %d completions",
+                                      current, proposed, record.completions)],
+                    display: leaf.label,
+                    edit: .supersede(old: leaf.chain, new: [slot], target: leaf.value),
+                ),
                 p: 1 - value.probability,
                 offerable: value.probability >= probabilityGate))
         }
@@ -531,7 +563,8 @@ public enum Advisor {
     static let flattenRecoverySeconds = 1.5
 
     static func flattenCandidates(_ context: Context, latency: LatencyModel?,
-                                  learningCost: Double) -> [Candidate] {
+                                  learningCost: Double) -> [Candidate]
+    {
         let o = context.observations
         guard let latency else { return [] }
         let free = freeLetters(context)
@@ -540,13 +573,14 @@ public enum Advisor {
             let key = Observations.key(leaf.chain)
             guard let record = o.addresses[key], record.completions >= 10 else { continue }
             var failures = Double(record.wrongKeys + record.abandons)
-            for depth in 1..<leaf.chain.count {
+            for depth in 1 ..< leaf.chain.count {
                 let prefixKey = Observations.key(Array(leaf.chain.prefix(depth)))
                 guard let prefix = o.addresses[prefixKey],
                       prefix.wrongKeys + prefix.abandons > 0 else { continue }
                 var subtree = 0
                 for (address, entry) in o.addresses
-                    where address == prefixKey || address.hasPrefix(prefixKey + " ") {
+                    where address == prefixKey || address.hasPrefix(prefixKey + " ")
+                {
                     subtree += entry.completions
                 }
                 guard subtree > 0 else { continue }
@@ -577,24 +611,24 @@ public enum Advisor {
                                    oneOffCost: learningCost,
                                    seed: seed("flatten " + key))
             let shown = "lode " + leaf.chain.joined(separator: " ")
-            let detail: String
-            if let slot {
-                detail = "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
+            let detail = if let slot {
+                "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
                     + "lode \(slot) would end the stumbles"
             } else {
-                detail = "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
+                "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
                     + "no letter is free to move it to"
             }
             out.append(Candidate(rec: Recommendation(
-                kind: .flatten, target: key,
-                detail: detail,
-                secondsPerWeek: value.secondsPerWeek, probability: value.probability,
-                evidence: [
-                    "\(failed) failed starts across \(attempts), with the prefix's share counted",
-                    String(format: "%.2fs now vs %.2fs at a bare key", current, proposed),
-                ],
-                display: leaf.label,
-                edit: slot.map { .supersede(old: leaf.chain, new: [$0], target: leaf.value) }),
+                    kind: .flatten, target: key,
+                    detail: detail,
+                    secondsPerWeek: value.secondsPerWeek, probability: value.probability,
+                    evidence: [
+                        "\(failed) failed starts across \(attempts), with the prefix's share counted",
+                        String(format: "%.2fs now vs %.2fs at a bare key", current, proposed),
+                    ],
+                    display: leaf.label,
+                    edit: slot.map { .supersede(old: leaf.chain, new: [$0], target: leaf.value) },
+                ),
                 p: p,
                 offerable: rate >= 0.08 && lower > 0.04
                     && value.probability >= probabilityGate))
@@ -605,7 +639,7 @@ public enum Advisor {
     static func retireCandidates(_ context: Context) -> [Candidate] {
         let o = context.observations
         guard o.since != .distantPast,
-              context.now.timeIntervalSince(o.since) >= 28 * 86_400 else { return [] }
+              context.now.timeIntervalSince(o.since) >= 28 * 86400 else { return [] }
         var addedAt: [String: Date] = [:]
         for event in context.events where event.kind == .epoch {
             guard let address = event.address,
@@ -616,19 +650,24 @@ public enum Advisor {
             guard !chain.isEmpty else { return nil }
             let key = Observations.key(chain)
             if let added = addedAt[key],
-               context.now.timeIntervalSince(added) < 28 * 86_400 { return nil }
+               context.now.timeIntervalSince(added) < 28 * 86400
+            {
+                return nil
+            }
             let shown = "lode " + chain.joined(separator: " ")
             return Candidate(rec: Recommendation(
                 kind: .retire, target: key,
                 detail: "\(shown) has never been typed · a letter spent on nothing",
                 secondsPerWeek: 0, probability: 0.95,
                 evidence: ["four weeks of observation, zero completions"],
-                edit: .removeChain(chain: chain)), p: nil, offerable: true)
+                edit: .removeChain(chain: chain),
+            ), p: nil, offerable: true)
         }
     }
 
     static func nudgeCandidates(_ context: Context, latency: LatencyModel?)
-        -> [Candidate] {
+        -> [Candidate]
+    {
         let o = context.observations
         var out: [Candidate] = []
         var rescues: [String: [String: Int]] = [:]
@@ -638,7 +677,8 @@ public enum Advisor {
             for follower in ordered.dropFirst(index + 1) {
                 guard follower.t.timeIntervalSince(event.t) <= 10 else { break }
                 if follower.kind == .reach, follower.route == "searcher",
-                   let reached = follower.app {
+                   let reached = follower.app
+                {
                     rescues[Observations.key(prefix), default: [:]][reached, default: 0] += 1
                     break
                 }
@@ -660,7 +700,7 @@ public enum Advisor {
             let shown = "lode " + leaf.chain.joined(separator: " ")
             var evidence = [String(format: "%d%% of %d reaches went through the launcher",
                                    Int(share * 100), record.reaches)]
-            let rescued = (1...leaf.chain.count)
+            let rescued = (1 ... leaf.chain.count)
                 .map { Observations.key(Array(leaf.chain.prefix($0))) }
                 .compactMap { rescues[$0]?[app] }
                 .reduce(0, +)
@@ -668,12 +708,13 @@ public enum Advisor {
                 evidence.append("\(rescued) abandoned chains were rescued by the launcher")
             }
             out.append(Candidate(rec: Recommendation(
-                kind: .nudge, target: app,
-                detail: "\(app) has \(shown) and you search for it anyway · "
-                    + String(format: "each search pays %.1fs over the chain", saved),
-                secondsPerWeek: saved * weekly, probability: lower,
-                evidence: evidence, display: leaf.label,
-                edit: .closeRoad(app: app, chain: leaf.chain)), p: p,
+                    kind: .nudge, target: app,
+                    detail: "\(app) has \(shown) and you search for it anyway · "
+                        + String(format: "each search pays %.1fs over the chain", saved),
+                    secondsPerWeek: saved * weekly, probability: lower,
+                    evidence: evidence, display: leaf.label,
+                    edit: .closeRoad(app: app, chain: leaf.chain),
+                ), p: p,
                 offerable: share > 0.6 && lower > 0.5))
         }
         return out
@@ -699,24 +740,27 @@ public enum Advisor {
             let composed = context.observations.composed(apps[0], apps[1]) ?? 0
             let offerable = pair.lift >= 1.3 && offered < breathOfferCap
                 && composed >= breathComposedFloor && !held
-            if offerable { offered += 1 }
+            if offerable {
+                offered += 1
+            }
             let edit = held ? nil : breathLetter(for: pair, context: context).map {
                 ConfigEdit.composeBreath(apps: apps, path: $0)
             }
             out.append(Candidate(rec: Recommendation(
-                kind: .breath, target: name,
-                detail: "\(pair.from) and \(pair.to) travel together "
-                    + String(format: "%.0f×", pair.count)
-                    + (pair.moreThanChance.map { ", " + $0 } ?? "")
-                    + String(format: " · composed side by side %.0f×", composed)
-                    + (held ? " · a saved breath already holds them"
+                    kind: .breath, target: name,
+                    detail: "\(pair.from) and \(pair.to) travel together "
+                        + String(format: "%.0f×", pair.count)
+                        + (pair.moreThanChance.map { ", " + $0 } ?? "")
+                        + String(format: " · composed side by side %.0f×", composed)
+                        + (held ? " · a saved breath already holds them"
                             : " · a breath would bring them back with one key"),
-                secondsPerWeek: composed,
-                probability: probability,
-                evidence: (pair.moreThanChance.map { [$0] } ?? [])
-                    + [String(format: "composed by hand %.0f× in two weeks", composed)],
-                display: name,
-                edit: edit),
+                    secondsPerWeek: composed,
+                    probability: probability,
+                    evidence: (pair.moreThanChance.map { [$0] } ?? [])
+                        + [String(format: "composed by hand %.0f× in two weeks", composed)],
+                    display: name,
+                    edit: edit,
+                ),
                 p: p, offerable: offerable))
         }
         return out
@@ -752,13 +796,14 @@ public enum Advisor {
                 ConfigEdit.addRoute(pattern: host, profileKey: $0)
             }
             out.append(Candidate(rec: Recommendation(
-                kind: .route, target: host,
-                detail: "\(host) has landed in \(profile) \(hits) of \(total) times · "
-                    + "one route line would make it a fact instead of a habit",
-                secondsPerWeek: Double(total)
-                    / Double(o.observedWeeks(host: host, now: context.now)) * 1.5,
-                probability: lower,
-                evidence: ["\(hits)/\(total) chosen opens in \(profile)"], edit: edit),
+                    kind: .route, target: host,
+                    detail: "\(host) has landed in \(profile) \(hits) of \(total) times · "
+                        + "one route line would make it a fact instead of a habit",
+                    secondsPerWeek: Double(total)
+                        / Double(o.observedWeeks(host: host, now: context.now)) * 1.5,
+                    probability: lower,
+                    evidence: ["\(hits)/\(total) chosen opens in \(profile)"], edit: edit,
+                ),
                 p: p,
                 offerable: Double(hits) / Double(total) >= 0.9 && lower > 0.6))
         }

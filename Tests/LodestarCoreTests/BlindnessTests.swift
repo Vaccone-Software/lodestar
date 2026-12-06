@@ -1,9 +1,11 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class BlindnessTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_790_000_000)
-    private func at(_ seconds: Double) -> Date { t0.addingTimeInterval(seconds) }
+    private func at(_ seconds: Double) -> Date {
+        t0.addingTimeInterval(seconds)
+    }
 
     func testASpanCarriesItsKindAndEdgesAndNothingElse() throws {
         var ledger = BlindLedger()
@@ -15,7 +17,7 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(event.blind?.end, at(42))
         XCTAssertEqual(event.blind?.blindKind, .secureInput)
         XCTAssertEqual(event.blind?.resolution, 2)
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(event.blind)) as! [String: Any]
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(event.blind)) as? [String: Any])
         XCTAssertEqual(Set(json.keys), ["kind", "end", "resolution"])
         XCTAssertNil(event.app)
         XCTAssertNil(ledger.end(.secureInput, at: at(50)), "closed once")
@@ -115,12 +117,12 @@ final class BlindnessTests: XCTestCase {
     func testTheRollupKeepsSpansAndSecondsByKind() throws {
         let asleep = BlindSpan.event(.asleep, from: at(0), to: at(3600))
         let secure = BlindSpan.event(.secureInput, from: at(4000), to: at(4030), resolution: 2)
-        let months = Rollup.build(events: [asleep, secure], now: at(60 * 86_400))
+        let months = Rollup.build(events: [asleep, secure], now: at(60 * 86400))
         let month = try XCTUnwrap(months[Rollup.monthKey(at(0))])
         XCTAssertEqual(month.blindSpans, ["asleep": 1, "secureInput": 1])
         XCTAssertEqual(month.blindSeconds["asleep"], 3600)
         XCTAssertEqual(month.blindSeconds["secureInput"], 30)
-        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(month)) as! [String: Any]
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(month)) as? [String: Any])
         json.removeValue(forKey: "blindSpans")
         json.removeValue(forKey: "blindSeconds")
         let old = try JSONDecoder().decode(Rollup.Month.self, from: JSONSerialization.data(withJSONObject: json))
@@ -133,7 +135,7 @@ final class BlindnessTests: XCTestCase {
             BlindSpan.event(.secureInput, from: at(8000), to: at(8240)),
             BlindSpan.event(.secureInput, from: at(9000), to: at(9010)),
         ]
-        let rows = BlindSummary.rows(events: events, days: 28, now: at(10_000))
+        let rows = BlindSummary.rows(events: events, days: 28, now: at(10000))
         XCTAssertEqual(rows.map(\.kind), ["asleep", "secureInput"])
         XCTAssertEqual(rows.last?.spans, 2)
         XCTAssertEqual(BlindSummary.line(rows), "2h 09m unseen · asleep 2h 05m (1) · secure input 4m (2)")

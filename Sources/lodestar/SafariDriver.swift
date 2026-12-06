@@ -48,7 +48,7 @@ final class SafariDriver: Sendable {
         }
         if changed {
             do {
-                DurableFile.save(try JSONEncoder().encode(menu), to: file, as: "safari profiles")
+                try DurableFile.save(JSONEncoder().encode(menu), to: file, as: "safari profiles")
             } catch {
                 Log.error("safari: could not encode its profiles", ["error": "\(error)"])
             }
@@ -108,11 +108,13 @@ final class SafariDriver: Sendable {
                 .lowercased() == wanted
         }
         if let url, let window = own.first, let newTab = items[SafariProfiles.newTabMenuID],
-           let opened = self.newTab(in: window, pressing: newTab, url: url) {
+           let opened = self.newTab(in: window, pressing: newTab, url: url)
+        {
             return opened
         }
         guard let item = items[profile.identifier],
-              AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else {
+              AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+        else {
             Log.error("safari: could not press New \(profile.name) Window")
             return false
         }
@@ -127,13 +129,13 @@ final class SafariDriver: Sendable {
                 guard let url else { return true }
                 return Self.type(url, into: field)
             }
-            usleep(25_000)
+            usleep(25000)
         }
         Log.error("safari: no \(profile.name) window appeared")
         return false
     }
 
-    // A new tab needs both a new tab button and a new address field: an empty field proves nothing (Start Page is empty).
+    /// A new tab needs both a new tab button and a new address field: an empty field proves nothing (Start Page is empty).
     private func newTab(in window: AXUIElement, pressing item: AXUIElement, url: String) -> Bool? {
         let tabsBefore = Self.tabCount(window)
         guard tabsBefore > 0, let fieldBefore = Self.addressField(window) else {
@@ -149,10 +151,11 @@ final class SafariDriver: Sendable {
         let deadline = Deadline.after(.milliseconds(1500))
         while !deadline.hasPassed {
             if let field = Self.addressField(window), !CFEqual(fieldBefore, field),
-               Self.tabCount(window) > tabsBefore {
+               Self.tabCount(window) > tabsBefore
+            {
                 return Self.type(url, into: field)
             }
-            usleep(20_000)
+            usleep(20000)
         }
         Log.error("safari: the new tab did not appear")
         return false
@@ -177,7 +180,7 @@ final class SafariDriver: Sendable {
                     return app
                 }
             }
-            usleep(50_000)
+            usleep(50000)
         }
         return nil
     }
@@ -196,7 +199,8 @@ final class SafariDriver: Sendable {
     }
 
     private static func find(_ element: AXUIElement, depth: Int,
-                             _ matches: (AXUIElement) -> Bool) -> [AXUIElement] {
+                             _ matches: (AXUIElement) -> Bool) -> [AXUIElement]
+    {
         var found = matches(element) ? [element] : []
         guard depth > 0 else { return found }
         for child in children(element) {
@@ -211,7 +215,7 @@ final class SafariDriver: Sendable {
         for item in find(menuBar, depth: 5, { _ in true }) {
             guard let identifier = string(item, kAXIdentifierAttribute),
                   identifier == SafariProfiles.newTabMenuID
-                    || identifier.contains("Window?isDefaultProfile=") else { continue }
+                  || identifier.contains("Window?isDefaultProfile=") else { continue }
             items[identifier] = items[identifier] ?? item
         }
         return items
@@ -230,7 +234,9 @@ final class SafariDriver: Sendable {
         return find(toolbar, depth: 4) { string($0, kAXSubroleAttribute) == SafariProfiles.tabButtonSubrole }
     }
 
-    private static func tabCount(_ window: AXUIElement) -> Int { tabs(window).count }
+    private static func tabCount(_ window: AXUIElement) -> Int {
+        tabs(window).count
+    }
 
     private static func addressField(_ window: AXUIElement) -> AXUIElement? {
         let isField = { (element: AXUIElement) in
@@ -247,7 +253,8 @@ final class SafariDriver: Sendable {
 
     private static func type(_ url: String, into field: AXUIElement) -> Bool {
         guard AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, url as CFString) == .success,
-              AXUIElementPerformAction(field, "AXConfirm" as CFString) == .success else {
+              AXUIElementPerformAction(field, "AXConfirm" as CFString) == .success
+        else {
             Log.error("safari: the address field would not take the page")
             return false
         }

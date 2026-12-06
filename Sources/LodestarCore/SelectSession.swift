@@ -44,29 +44,29 @@ public enum SelectSession {
     public static func transition(from state: State, on event: Event) -> Transition<State, Event> {
         switch (state, event) {
         case (_, .read):
-            return .to(.reading)
+            .to(.reading)
         case (_, .letter):
-            return .to(.lettering)
+            .to(.lettering)
         case (.closed, .close):
-            return .ignore
+            .ignore
         case (_, .close):
-            return .to(.closed)
+            .to(.closed)
         case (.reading, .fired), (.standing, .fired):
-            return .to(.rescanning)
+            .to(.rescanning)
         case (.rescanning, .fired):
-            return .stay
+            .stay
         case (.rescanning, .nothingToRead):
-            return .to(.standing)
+            .to(.standing)
         case (_, .nothingToRead):
-            return .invalid("nothing to read is the rescanning visit's own")
+            .invalid("nothing to read is the rescanning visit's own")
         case (.lettering, .fired), (.relooking, .fired):
-            return .to(.relooking)
+            .to(.relooking)
         case (.closed, .fired):
-            return .ignore
+            .ignore
         case (.relooking, .looked):
-            return .to(.lettering)
+            .to(.lettering)
         case (_, .looked):
-            return .invalid("a look is the relooking visit's own")
+            .invalid("a look is the relooking visit's own")
         }
     }
 }

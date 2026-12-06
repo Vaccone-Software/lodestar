@@ -20,7 +20,9 @@ final class LinkChip {
         _ = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
-    var isUp: Bool { panel.isVisible }
+    var isUp: Bool {
+        panel.isVisible
+    }
 
     func show(destination: String, icon: NSImage?) {
         guard !suppressed() else {
@@ -54,7 +56,9 @@ final class LinkChip {
     }
 
     private func render(destination: String, icon: NSImage?) {
-        for view in root.subviews where view is NSStackView { view.removeFromSuperview() }
+        for view in root.subviews where view is NSStackView {
+            view.removeFromSuperview()
+        }
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -103,11 +107,14 @@ final class LinkChip {
                            y: visible.maxY - size.height - Grid.section)
         }
         panel.orderFrontRegardless()
-        if !wasVisible { onShown() }
+        if !wasVisible {
+            onShown()
+        }
     }
 
     private func label(_ text: String, role: BarTheme.Role,
-                       color: NSColor) -> NSTextField {
+                       color: NSColor) -> NSTextField
+    {
         let field = NSTextField(labelWithString: text)
         field.setRole(role)
         field.textColor = color

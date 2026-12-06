@@ -14,16 +14,23 @@ extension Ceramic {
         static let line: CGFloat = 0.5
     }
 
-    // Core Animation's shadow radius is half the blur.
+    /// Core Animation's shadow radius is half the blur.
     enum Shadow {
         static let blur: CGFloat = 24
         static let drop: CGFloat = 8
-        static var radius: CGFloat { blur / 2 }
+        static var radius: CGFloat {
+            blur / 2
+        }
+
         static let dayShare: CGFloat = 0.14
         static let nightShare: CGFloat = 0.40
-        static func share(night: Bool) -> CGFloat { night ? nightShare : dayShare }
+        static func share(night: Bool) -> CGFloat {
+            night ? nightShare : dayShare
+        }
 
-        static var reach: CGFloat { blur + drop }
+        static var reach: CGFloat {
+            blur + drop
+        }
     }
 
     enum Depth: Equatable {
@@ -48,7 +55,9 @@ extension BarTheme {
         }
     }
 
-    static func isNight(_ look: Palette.Steps) -> Bool { look.isDark }
+    static func isNight(_ look: Palette.Steps) -> Bool {
+        look.isDark
+    }
 
     static let paneFill = dynamic { $0.pane.color }
     static let faceFill = dynamic { $0.key.color }
@@ -63,19 +72,24 @@ extension BarTheme {
         guard let accent else { return look.ink.color }
         let ratio = Readability.contrast(
             Readability.luminance(red: accent.redComponent, green: accent.greenComponent, blue: accent.blueComponent),
-            look.well.luminance)
+            look.well.luminance,
+        )
         return ratio >= Readability.markFloor ? accent : look.ink.color
     }
+
     static let rimFill = dynamic { look in
         isNight(look) ? look.ink.color.withAlphaComponent(Ceramic.nightRimShare) : look.key.color
     }
+
     static let shadowInk = dynamic { look in isNight(look) ? look.ground.color : look.quietInk.color }
     static let faceEdge = dynamic { look in
         isNight(look) ? NSColor.clear : look.ink.color.withAlphaComponent(look.hairlineAlpha)
     }
+
     static var litSideFill: NSColor {
         dynamic { _ in accent.blended(withFraction: 0.44, of: darkest) ?? accent }
     }
+
     static var litRimFill: NSColor {
         dynamic { _ in accent.blended(withFraction: 0.4, of: lightest) ?? accent }
     }
@@ -99,36 +113,65 @@ extension Ceramic {
 final class CeramicPane: NSView, CeramicDepth {
     enum Fill { case pane, slab }
 
-    var fill: Fill { didSet { if fill != oldValue { needsDisplay = true } } }
+    var fill: Fill {
+        didSet {
+            if fill != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
     let cornerRadius: CGFloat
     let rest: CGFloat
-    var pressed = false { didSet { if pressed != oldValue { needsDisplay = true; edge?.needsDisplay = true } } }
-    var side: CGFloat { pressed && rest > 0 ? Ceramic.Side.pressed : rest }
+    var pressed = false {
+        didSet {
+            if pressed != oldValue {
+                needsDisplay = true; edge?.needsDisplay = true
+            }
+        }
+    }
+
+    var side: CGFloat {
+        pressed && rest > 0 ? Ceramic.Side.pressed : rest
+    }
+
     private(set) weak var edge: PaneEdge?
 
     init(cornerRadius: CGFloat, fill: Fill = .pane, side: CGFloat = 0) {
         self.cornerRadius = cornerRadius
         self.fill = fill
-        self.rest = side
+        rest = side
         super.init(frame: .zero)
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    var depth: Ceramic.Depth { side > 0 ? .standsUp(side: side) : .flat }
-    var drawnSide: CGFloat { side }
+    var depth: Ceramic.Depth {
+        side > 0 ? .standsUp(side: side) : .flat
+    }
 
-    var face: NSRect { NSRect(x: 0, y: side, width: bounds.width, height: max(0, bounds.height - rest)) }
-    var faceRadius: CGFloat { BarTheme.radius(cornerRadius, height: face.height) }
+    var drawnSide: CGFloat {
+        side
+    }
+
+    var face: NSRect {
+        NSRect(x: 0, y: side, width: bounds.width, height: max(0, bounds.height - rest))
+    }
+
+    var faceRadius: CGFloat {
+        BarTheme.radius(cornerRadius, height: face.height)
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard bounds.width > 0, bounds.height > 0 else { return }
         if rest > 0 {
             (fill == .slab ? BarTheme.slabSideFill : BarTheme.sideFill).setFill()
@@ -140,12 +183,20 @@ final class CeramicPane: NSView, CeramicDepth {
         NSBezierPath(roundedRect: face, xRadius: faceRadius, yRadius: faceRadius).fill()
     }
 
-    fileprivate func attach(_ edge: PaneEdge) { self.edge = edge }
+    fileprivate func attach(_ edge: PaneEdge) {
+        self.edge = edge
+    }
 }
 
 final class PaneEdge: NSView {
     private weak var pane: CeramicPane?
-    var litShape: CGPath? { didSet { if litShape != oldValue { needsDisplay = true } } }
+    var litShape: CGPath? {
+        didSet {
+            if litShape != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
 
     init(pane: CeramicPane) {
         self.pane = pane
@@ -155,9 +206,13 @@ final class PaneEdge: NSView {
         translatesAutoresizingMaskIntoConstraints = false
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -169,7 +224,7 @@ final class PaneEdge: NSView {
         return Ceramic.rimPath(in: pane.face, radius: pane.faceRadius)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard let pane, bounds.width > 0, bounds.height > 0 else { return }
         let rim = NSBezierPath(cgPath: Ceramic.rimPath(in: pane.face, radius: pane.faceRadius))
         if let lit = litShape {
@@ -199,13 +254,21 @@ final class PaneEdge: NSView {
         edge.stroke()
     }
 
-    var rimColor: CGColor { Ceramic.resolved(BarTheme.rimFill, in: self) }
-    var edgeColor: CGColor { Ceramic.resolved(BarTheme.hairline, in: self) }
-    var edgeWidth: CGFloat { Ceramic.Edge.line }
+    var rimColor: CGColor {
+        Ceramic.resolved(BarTheme.rimFill, in: self)
+    }
+
+    var edgeColor: CGColor {
+        Ceramic.resolved(BarTheme.hairline, in: self)
+    }
+
+    var edgeWidth: CGFloat {
+        Ceramic.Edge.line
+    }
 }
 
-extension CeramicPane {
-    fileprivate func makeEdge() -> PaneEdge {
+private extension CeramicPane {
+    func makeEdge() -> PaneEdge {
         let edge = PaneEdge(pane: self)
         attach(edge)
         return edge
@@ -224,7 +287,8 @@ extension Ceramic {
 
     @discardableResult
     static func installPane(in root: NSView, cornerRadius: CGFloat, fill: CeramicPane.Fill = .pane,
-                            side: CGFloat = 0) -> CeramicPane {
+                            side: CGFloat = 0) -> CeramicPane
+    {
         let pane = CeramicPane(cornerRadius: cornerRadius, fill: fill, side: side)
         root.addSubview(pane, positioned: .below, relativeTo: nil)
         let edge = pane.makeEdge()
@@ -241,8 +305,12 @@ extension Ceramic {
     }
 
     static func frontEdges(in view: NSView) {
-        for sub in view.subviews { frontEdges(in: sub) }
-        for sub in view.subviews where sub is PaneEdge { view.addSubview(sub, positioned: .above, relativeTo: nil) }
+        for sub in view.subviews {
+            frontEdges(in: sub)
+        }
+        for sub in view.subviews where sub is PaneEdge {
+            view.addSubview(sub, positioned: .above, relativeTo: nil)
+        }
     }
 }
 
@@ -265,7 +333,9 @@ class WellView: NSView, CeramicDepth {
     let cornerRadius: CGFloat
     private weak var client: NSView?
     private var watch: FocusWatch?
-    var caretIsHere = false { didSet { needsDisplay = true } }
+    var caretIsHere = false {
+        didSet { needsDisplay = true }
+    }
 
     init(cornerRadius: CGFloat = BarTheme.controlRadius) {
         self.cornerRadius = cornerRadius
@@ -273,10 +343,17 @@ class WellView: NSView, CeramicDepth {
         translatesAutoresizingMaskIntoConstraints = false
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    var depth: Ceramic.Depth { .sinks }
-    var drawnSide: CGFloat { 0 }
+    var depth: Ceramic.Depth {
+        .sinks
+    }
+
+    var drawnSide: CGFloat {
+        0
+    }
 
     func hold(_ client: NSView) {
         self.client = client
@@ -284,11 +361,15 @@ class WellView: NSView, CeramicDepth {
         needsDisplay = true
     }
 
-    var holdsField: Bool { client != nil || caretIsHere }
+    var holdsField: Bool {
+        client != nil || caretIsHere
+    }
 
-    var isFocused: Bool { caretIsHere || client.map(WellText.holds) ?? false }
+    var isFocused: Bool {
+        caretIsHere || client.map(WellText.holds) ?? false
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         BarTheme.drawWell(in: bounds, cornerRadius: cornerRadius, focused: isFocused)
     }
 
@@ -306,11 +387,15 @@ final class CaretMark: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         guard shows() else { return }
         let radius = BarTheme.hairlineRadius(width: bounds.width)
         BarTheme.caretFill.setFill()
@@ -331,7 +416,11 @@ final class FocusWatch {
                                                        queue: nil) { _ in changed() }
     }
 
-    deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+    deinit {
+        if let token {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
 }
 
 final class WellText: NSTextView {
@@ -343,19 +432,26 @@ final class WellText: NSTextView {
         addSubview(mark)
         return mark
     }()
+
     private var keyWatch: [NSObjectProtocol] = []
     private weak var client: NSView?
 
     static func fieldEditor(in window: NSWindow?) -> WellText {
-        if let window, let made = objc_getAssociatedObject(window, &editorKey) as? WellText { return made }
+        if let window, let made = objc_getAssociatedObject(window, &editorKey) as? WellText {
+            return made
+        }
         let made = WellText(frame: .zero)
         made.isFieldEditor = true
-        if let window { objc_setAssociatedObject(window, &editorKey, made, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+        if let window {
+            objc_setAssociatedObject(window, &editorKey, made, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
         return made
     }
 
     static func holds(_ client: NSView) -> Bool {
-        if let text = client as? WellText { return text.holdsCaret }
+        if let text = client as? WellText {
+            return text.holdsCaret
+        }
         return ((client as? NSControl)?.currentEditor() as? WellText)?.holdsCaret ?? false
     }
 
@@ -421,14 +517,18 @@ final class WellText: NSTextView {
     private var insertionRect: NSRect? {
         let at = selectedRange().location
         if let layout = textLayoutManager, let content = layout.textContentManager,
-           let location = content.location(content.documentRange.location, offsetBy: at) {
+           let location = content.location(content.documentRange.location, offsetBy: at)
+        {
             var found: NSRect?
             layout.enumerateTextSegments(in: NSTextRange(location: location), type: .standard,
-                                         options: [.rangeNotRequired]) { _, frame, _, _ in
+                                         options: [.rangeNotRequired])
+            { _, frame, _, _ in
                 found = frame
                 return false
             }
-            if let found { return found.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y) }
+            if let found {
+                return found.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            }
         }
         guard let window else { return nil }
         let onScreen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
@@ -444,14 +544,16 @@ final class WellText: NSTextView {
                              y: ((rect.midY - height / 2) * scale).rounded() / scale)
         caret.frame = NSRect(origin: origin, size: NSSize(width: BarTheme.caretWidth, height: height))
         caret.isHidden = false
-        if subviews.last !== caret { addSubview(caret, positioned: .above, relativeTo: nil) }
+        if subviews.last !== caret {
+            addSubview(caret, positioned: .above, relativeTo: nil)
+        }
         caret.needsDisplay = true
     }
 }
 
 private var editorKey = 0
 
-// The well is its own view: a scroll view's clip view paints over any layer the scroll view is given.
+/// The well is its own view: a scroll view's clip view paints over any layer the scroll view is given.
 final class NoteWell: WellView {
     let text = WellText(frame: .zero)
     private let scroll = NSScrollView()
@@ -485,7 +587,9 @@ final class NoteWell: WellView {
         hold(text)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func layout() {
         super.layout()
@@ -501,7 +605,9 @@ final class NoteWell: WellView {
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         let frame = NSRect(x: 0, y: 0, width: shown.width,
                            height: max(shown.height, ceil(used + text.textContainerInset.height * 2)))
-        if text.frame != frame { text.frame = frame }
+        if text.frame != frame {
+            text.frame = frame
+        }
         let clip = scroll.contentView
         if clip.bounds.origin.y < 0 {
             clip.scroll(to: .zero)
@@ -530,7 +636,9 @@ class InputField: NSTextField {
         focusRingType = .none
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 }
 
 final class Standing {
@@ -546,15 +654,38 @@ final class Standing {
 
     var hidden = false {
         didSet {
-            for layer in [sideLayer, sideBand, faceLayer, rim, edge] { layer.isHidden = hidden }
-            if !hidden { layout() }
+            for layer in [sideLayer, sideBand, faceLayer, rim, edge] {
+                layer.isHidden = hidden
+            }
+            if !hidden {
+                layout()
+            }
         }
     }
 
-    var pressed = false { didSet { if pressed != oldValue { layout() } } }
-    var edgeWidth = Ceramic.Edge.line { didSet { if edgeWidth != oldValue { layout() } } }
+    var pressed = false {
+        didSet {
+            if pressed != oldValue {
+                layout()
+            }
+        }
+    }
 
-    var outlined = false { didSet { if outlined != oldValue { layout() } } }
+    var edgeWidth = Ceramic.Edge.line {
+        didSet {
+            if edgeWidth != oldValue {
+                layout()
+            }
+        }
+    }
+
+    var outlined = false {
+        didSet {
+            if outlined != oldValue {
+                layout()
+            }
+        }
+    }
 
     let drawsBody: Bool
     private var faceSource: NSColor?
@@ -579,17 +710,25 @@ final class Standing {
         layer.addSublayer(edge)
     }
 
-    var side: CGFloat { faceRise }
+    var side: CGFloat {
+        faceRise
+    }
 
-    private var faceRise: CGFloat { pressed && !outlined ? Ceramic.Side.pressed : rest }
+    private var faceRise: CGFloat {
+        pressed && !outlined ? Ceramic.Side.pressed : rest
+    }
 
-    var lift: CGFloat { faceRise - rest / 2 }
+    var lift: CGFloat {
+        faceRise - rest / 2
+    }
 
     var faceFrame: CGRect {
         CGRect(x: bounds.minX, y: bounds.minY + faceRise, width: bounds.width, height: max(0, bounds.height - rest))
     }
 
-    var visibleSide: CGFloat { hidden ? 0 : faceFrame.minY - bounds.minY }
+    var visibleSide: CGFloat {
+        hidden ? 0 : faceFrame.minY - bounds.minY
+    }
 
     func fit(_ bounds: CGRect, radius: CGFloat, flipped: Bool = false) {
         self.bounds = bounds
@@ -622,7 +761,9 @@ final class Standing {
             let over = CGPath(roundedRect: faceLayer.frame, cornerWidth: faceRadius, cornerHeight: faceRadius, transform: &origin)
             sideBand.path = under.subtracting(over)
         }
-        for layer in [rim, edge] { layer.frame = faceLayer.frame }
+        for layer in [rim, edge] {
+            layer.frame = faceLayer.frame
+        }
         let local = CGRect(origin: .zero, size: face.size)
         let line = edgeWidth
         edge.lineWidth = line
@@ -666,10 +807,21 @@ final class Standing {
         }
     }
 
-    var faceColor: CGColor? { faceLayer.backgroundColor }
-    var sideColor: CGColor? { outlined ? sideBand.fillColor : sideLayer.backgroundColor }
-    var rimColor: CGColor? { rim.fillColor }
-    var edgeColor: CGColor? { edge.strokeColor }
+    var faceColor: CGColor? {
+        faceLayer.backgroundColor
+    }
+
+    var sideColor: CGColor? {
+        outlined ? sideBand.fillColor : sideLayer.backgroundColor
+    }
+
+    var rimColor: CGColor? {
+        rim.fillColor
+    }
+
+    var edgeColor: CGColor? {
+        edge.strokeColor
+    }
 }
 
 final class PaneShadow {
@@ -714,10 +866,17 @@ final class WellField: InputField, CeramicDepth {
         watch = FocusWatch(self) { [weak self] in self?.needsDisplay = true }
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    var depth: Ceramic.Depth { .sinks }
-    var drawnSide: CGFloat { 0 }
+    var depth: Ceramic.Depth {
+        .sinks
+    }
+
+    var drawnSide: CGFloat {
+        0
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         BarTheme.drawWell(in: bounds, cornerRadius: BarTheme.controlRadius, focused: WellText.holds(self))
@@ -741,16 +900,20 @@ final class WellFieldCell: InputCell {
         return inner
     }
 
-    override func titleRect(forBounds rect: NSRect) -> NSRect { drawingRect(forBounds: rect) }
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        drawingRect(forBounds: rect)
+    }
 
     override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText,
-                       delegate: Any?, event: NSEvent?) {
+                       delegate: Any?, event: NSEvent?)
+    {
         super.edit(withFrame: drawingRect(forBounds: rect), in: controlView, editor: textObj,
                    delegate: delegate, event: event)
     }
 
     override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText,
-                         delegate: Any?, start selStart: Int, length selLength: Int) {
+                         delegate: Any?, start selStart: Int, length selLength: Int)
+    {
         super.select(withFrame: drawingRect(forBounds: rect), in: controlView, editor: textObj,
                      delegate: delegate, start: selStart, length: selLength)
     }

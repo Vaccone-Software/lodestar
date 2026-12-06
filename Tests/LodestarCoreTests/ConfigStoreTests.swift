@@ -1,8 +1,8 @@
 import Foundation
+@testable import LodestarCore
 import StoicJSON
 import StoicSettings
 import XCTest
-@testable import LodestarCore
 
 final class ConfigStoreTests: XCTestCase {
     private var directory: URL!
@@ -15,10 +15,18 @@ final class ConfigStoreTests: XCTestCase {
         file = directory.appendingPathComponent("lodestar.json")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
-    private func write(_ text: String) throws { try text.write(to: file, atomically: true, encoding: .utf8) }
-    private var onDisk: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+    private func write(_ text: String) throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private var onDisk: String {
+        (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }
+
     private func stamped(_ tree: [String: ConfigValue]) -> String {
         var tree = tree
         tree["$schema"] = .string("lodestar-schema.json")
@@ -119,7 +127,7 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertTrue(text.contains(#""a\bb\fc\u0001d\u001fe"#), text)
         let old = stamped(["graph": .table(["s": .string(tricky)])])
         XCTAssertEqual(text.replacingOccurrences(of: #"\b"#, with: #"\u0008"#)
-                        .replacingOccurrences(of: #"\f"#, with: #"\u000c"#), old)
+            .replacingOccurrences(of: #"\f"#, with: #"\u000c"#), old)
         XCTAssertEqual(try Json.parse(text).value(at: ["graph", "s"]), .string(tricky))
     }
 
@@ -164,7 +172,7 @@ final class ConfigStoreTests: XCTestCase {
         _ = try ConfigStore.store(at: file)
         let other = try ConfigStore.Store.open(at: file.path, schema: ConfigStore.schema,
                                                format: .handEdited, options: ConfigStore.options())
-        for n in 0..<3 {
+        for n in 0 ..< 3 {
             try Config.edit(in: file) { Json.setting($0, path: ["graph", "a\(n)"], to: .string("A"))! }
             try other.blockingUpdate(waitingUpTo: .seconds(2)) { value in
                 let tree = Json.setting(ConfigStore.tree(of: value), path: ["graph", "b\(n)"], to: .string("B"))!
@@ -172,7 +180,7 @@ final class ConfigStoreTests: XCTestCase {
             }
         }
         let tree = try Json.parse(onDisk)
-        for n in 0..<3 {
+        for n in 0 ..< 3 {
             XCTAssertEqual(tree.value(at: ["graph", "a\(n)"]), .string("A"))
             XCTAssertEqual(tree.value(at: ["graph", "b\(n)"]), .string("B"))
         }
@@ -184,7 +192,7 @@ final class ConfigStoreTests: XCTestCase {
     func testNoEditOrWriteGoesOverAFileThatDoesNotParse() throws {
         try write(withComment)
         XCTAssertThrowsError(try Config.edit(in: file) { Json.setting($0, path: ["scroll", "speed"], to: .int(1))! }) {
-            guard case Config.EditError.unparsed(let detail) = $0 else { return XCTFail("\($0)") }
+            guard case let Config.EditError.unparsed(detail) = $0 else { return XCTFail("\($0)") }
             XCTAssertTrue(detail.hasPrefix("lodestar.json:2:3: comments are not allowed in this file; remove it"), detail)
         }
         XCTAssertThrowsError(try Config.write(tree: ["scroll": .table(["speed": .int(1)])], to: file))
@@ -278,7 +286,7 @@ final class ConfigStoreTests: XCTestCase {
         var ran = false
         let started = Date()
         XCTAssertThrowsError(try Config.edit(in: file) { ran = true; return $0 }) {
-            guard case Config.EditError.busy(let detail) = $0 else { return XCTFail("\($0)") }
+            guard case let Config.EditError.busy(detail) = $0 else { return XCTFail("\($0)") }
             XCTAssertEqual(detail, "waited 2 s for the lock on lodestar.json")
         }
         let waited = Date().timeIntervalSince(started)

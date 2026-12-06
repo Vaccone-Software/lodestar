@@ -1,12 +1,15 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class KeyStoreTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
-    private var ring: Vault.Ring { vault.ring(.health) }
+    private var ring: Vault.Ring {
+        vault.ring(.health)
+    }
+
     private let utc = TimeZone(identifier: "UTC")!
 
     override func setUp() {
@@ -20,7 +23,8 @@ final class KeyStoreTests: XCTestCase {
     }
 
     private func press(_ seconds: Double, hold: Double? = 0.09, hand: Keys.Hand = .left,
-                       kind: Keys.Kind = .letter, base: Double = 1_700_000_000) -> KeyPress {
+                       kind: Keys.Kind = .letter, base: Double = 1_700_000_000) -> KeyPress
+    {
         KeyPress(down: Date(timeIntervalSince1970: base + seconds), hold: hold, hand: hand, kind: kind,
                  shift: hold == nil, chord: false, gesture: false,
                  lens: false, repeated: false, keyboardType: 40)
@@ -30,16 +34,18 @@ final class KeyStoreTests: XCTestCase {
         KeyStore(directory: directory, installID: "test-install", timeZone: utc, appVersion: version, ring: ring)
     }
 
-    func testRoundTripKeepsEveryFieldToTheMicrosecond() {
+    func testRoundTripKeepsEveryFieldToTheMicrosecond() throws {
         let store = store()
         let presses = [press(0.5), press(0.25, hand: .right, kind: .space), press(1.0, hold: nil, kind: .backspace)]
-        for p in presses { store.append(p) }
+        for p in presses {
+            store.append(p)
+        }
         store.flushSync()
         let day = KeyStore.day(of: presses[0].down, calendar: calendar())
         let back = KeyStore.presses(day: day, in: directory, ring: ring)
         XCTAssertEqual(back.count, 3)
-        XCTAssertEqual(back.map { $0.down.timeIntervalSince1970 }, [0.25, 0.5, 1.0].map { 1_700_000_000 + $0 })
-        XCTAssertEqual(back[1].hold!, 0.09, accuracy: 1e-6)
+        XCTAssertEqual(back.map(\.down.timeIntervalSince1970), [0.25, 0.5, 1.0].map { 1_700_000_000 + $0 })
+        XCTAssertEqual(try XCTUnwrap(back[1].hold), 0.09, accuracy: 1e-6)
         XCTAssertNil(back[2].hold)
         XCTAssertEqual(back[0].hand, .right)
         XCTAssertEqual(back[0].kind, .space)
@@ -49,7 +55,7 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertFalse(back[1].shift)
     }
 
-    func testTheNewColumnsRoundTrip() {
+    func testTheNewColumnsRoundTrip() throws {
         let store = store()
         var letter = press(0)
         letter.finger = .ring
@@ -77,7 +83,7 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(back[1].kind, .modifier)
         XCTAssertEqual(back[1].modifiers, .control)
         XCTAssertEqual(back[1].struck, 3)
-        XCTAssertEqual(back[1].hold!, 1.7, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(back[1].hold), 1.7, accuracy: 1e-6)
         XCTAssertFalse(back[1].lid)
         let segments = KeyStore.segments(day: day, in: directory, ring: ring)
         XCTAssertEqual(segments.count, 1)
@@ -106,7 +112,7 @@ final class KeyStoreTests: XCTestCase {
     func testAVersionOneFileStillReads() throws {
         var data = Data("LDK1".utf8)
         func le<T: FixedWidthInteger>(_ v: T) -> [UInt8] {
-            (0..<MemoryLayout<T>.size).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) }
+            (0 ..< MemoryLayout<T>.size).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) }
         }
         data.append(contentsOf: le(UInt16(1)))
         data.append(contentsOf: le(UInt16(16)))
@@ -126,7 +132,7 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(header.install, "oldinst")
         XCTAssertEqual(back.count, 1)
         XCTAssertEqual(back[0].hand, .right)
-        XCTAssertEqual(back[0].hold!, 0.09, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(back[0].hold), 0.09, accuracy: 1e-6)
         XCTAssertEqual(back[0].finger, .unknown)
         XCTAssertEqual(back[0].modifiers, [])
         XCTAssertEqual(back[0].keyboard, 0)
@@ -158,8 +164,9 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(KeyStore.presses(day: day, in: directory, ring: ring).map { $0.down.timeIntervalSince1970 - 1_700_000_000 },
                        [0, 1, 2, 3])
         XCTAssertTrue(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent(DayStore.journalName(prefix: "keys", day: day)).path),
-                      "a day is one journal, however many segments it holds")
+            atPath: directory.appendingPathComponent(DayStore.journalName(prefix: "keys", day: day)).path,
+        ),
+        "a day is one journal, however many segments it holds")
         XCTAssertTrue(DayFile.segments(prefix: "keys", in: directory).isEmpty, "and no plaintext file is written")
     }
 
@@ -215,7 +222,7 @@ final class KeyStoreTests: XCTestCase {
     func testAnOlderDayIsCompressedWhenANewerOneOpens() throws {
         let store = store()
         let yesterday = press(0)
-        let today = press(86_400)
+        let today = press(86400)
         store.append(yesterday, roster: ["a"])
         store.flushSync()
         store.append(press(1), roster: ["a", "b"])
@@ -227,30 +234,32 @@ final class KeyStoreTests: XCTestCase {
         store.flushSync()
         XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path + ".snapshot"),
                       "a later day closes it: one snapshot of deflated segments")
-        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: journal.path)[.size] as? Int) ?? -1, 0,
+        XCTAssertEqual(try (FileManager.default.attributesOfItem(atPath: journal.path)[.size] as? Int) ?? -1, 0,
                        "and the log is empty")
         XCTAssertEqual(KeyStore.days(in: directory), [firstDay, KeyStore.day(of: today.down, calendar: calendar())])
         let back = KeyStore.presses(day: firstDay, in: directory, ring: ring)
         XCTAssertEqual(back.count, 2, "both of yesterday's segments read back deflated")
-        XCTAssertEqual(back[0].hold!, 0.09, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(back[0].hold), 0.09, accuracy: 1e-6)
         XCTAssertEqual(KeyStore.segments(day: firstDay, in: directory, ring: ring).map(\.header.roster), [["a"], ["a", "b"]])
     }
 
-    func testTheDayBeginsAtFourInTheMorning() {
+    func testTheDayBeginsAtFourInTheMorning() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = utc
         let evening = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(KeyStore.day(of: evening, calendar: cal), "2023-11-14")
-        let threeFiftyNine = cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 3, minute: 59))!
+        let threeFiftyNine = try XCTUnwrap(cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 3, minute: 59)))
         XCTAssertEqual(KeyStore.day(of: threeFiftyNine, calendar: cal), "2023-11-14")
-        let four = cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 4))!
+        let four = try XCTUnwrap(cal.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 4)))
         XCTAssertEqual(KeyStore.day(of: four, calendar: cal), "2023-11-15")
     }
 
     func testAKeystrokeNeverWaitsOnTheDisk() {
         let store = store()
         let started = Date()
-        for i in 0..<2000 { store.append(press(Double(i) * 0.1)) }
+        for i in 0 ..< 2000 {
+            store.append(press(Double(i) * 0.1))
+        }
         let elapsed = Date().timeIntervalSince(started)
         XCTAssertLessThan(elapsed, 0.5)
         store.flushSync()

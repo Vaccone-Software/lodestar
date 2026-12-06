@@ -1,7 +1,7 @@
 import AppKit
 import LodestarCore
 
-// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.
+/// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.
 enum BringTyping {
     private static let queue = DispatchQueue(label: "com.vaccone.lodestar.bring.land", qos: .userInteractive)
     private static let editable: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
@@ -10,13 +10,17 @@ enum BringTyping {
         // Chromium and Electron update AXValue late, so an AX insert cannot be confirmed and could land twice.
         let lateTree = NSRunningApplication(processIdentifier: pid)?.bundleURL.map(reportsLate) ?? true
         queue.async {
-            if !lateTree, insert(text, into: pid) { return }
+            if !lateTree, insert(text, into: pid) {
+                return
+            }
             typeNow(text, to: pid)
         }
     }
 
     static func reportsLate(_ bundle: URL) -> Bool {
-        if AXWarmer.isChromiumBrowser(bundle) { return true }
+        if AXWarmer.isChromiumBrowser(bundle) {
+            return true
+        }
         let frameworks = bundle.appendingPathComponent("Contents/Frameworks/Electron Framework.framework")
         return FileManager.default.fileExists(atPath: frameworks.path)
     }
@@ -30,12 +34,14 @@ enum BringTyping {
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &settable) == .success,
               settable.boolValue,
-              let before = AX.string(field, kAXValueAttribute as String) else { return false }
-        guard AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+              let before = AX.string(field, kAXValueAttribute as String),
+              AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success
         else { return false }
-        for _ in 0..<10 {
-            usleep(15_000)
-            if AX.string(field, kAXValueAttribute as String) != before { return true }
+        for _ in 0 ..< 10 {
+            usleep(15000)
+            if AX.string(field, kAXValueAttribute as String) != before {
+                return true
+            }
         }
         return false
     }
@@ -53,7 +59,9 @@ enum BringTyping {
             }
             current += units
         }
-        if !current.isEmpty { out.append(current) }
+        if !current.isEmpty {
+            out.append(current)
+        }
         return out
     }
 
@@ -71,7 +79,7 @@ enum BringTyping {
                     event.flags = []
                     event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
                     SystemEvents.post(event, toPid: pid)
-                    usleep(4_000)
+                    usleep(4000)
                 }
             }
         }

@@ -30,7 +30,9 @@ enum CoachCard {
 
         let row = OfferRow()
         row.title.stringValue = offer.name
-        if !offer.icons.isEmpty { row.setLead(RowIcon.overlapped(offer.icons)) }
+        if !offer.icons.isEmpty {
+            row.setLead(RowIcon.overlapped(offer.icons))
+        }
         let accept = Keycaps.CapGroup(strokes: Keycaps.strokes(["lode"], double: true, lit: true),
                                       action: offer.accept)
         accept.setAccessibilityLabel("Accept")
@@ -84,7 +86,9 @@ enum CoachCard {
             choose(true)
         }
 
-        required init?(coder: NSCoder) { nil }
+        required init?(coder _: NSCoder) {
+            nil
+        }
     }
 
     static func displayName(_ name: String) -> String {
@@ -101,7 +105,9 @@ enum CoachCard {
 
     static func unbroken(_ text: String) -> String {
         let words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-        func figure(_ word: String) -> Bool { word.contains(where: \.isNumber) }
+        func figure(_ word: String) -> Bool {
+            word.contains(where: \.isNumber)
+        }
         var out = ""
         for (index, word) in words.enumerated() {
             if index > 0 {

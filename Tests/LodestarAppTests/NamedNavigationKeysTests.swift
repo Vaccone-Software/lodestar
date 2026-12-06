@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class NamedNavigationKeysTests: XCTestCase {
     private let keys = ["forwarddelete", "home", "end", "pageup", "pagedown"]
@@ -18,7 +18,9 @@ final class NamedNavigationKeysTests: XCTestCase {
             ("Vim normal", { $0.lode("."); $0.press("escape") }),
         ]
         for (name, setup) in setups {
-            for key in keys { XCTAssertTrue(swallowed(setup, key), "\(name): \(key)") }
+            for key in keys {
+                XCTAssertTrue(swallowed(setup, key), "\(name): \(key)")
+            }
         }
     }
 

@@ -1,9 +1,11 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ClipSumTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
-    private func answer(_ text: String) -> String? { ClipSum.parse(text)?.voice(locale: english) }
+    private func answer(_ text: String) -> String? {
+        ClipSum.parse(text)?.voice(locale: english)
+    }
 
     func testAnswers() {
         XCTAssertEqual(answer("1234 * 1.08"), "1,332.72")
@@ -22,7 +24,8 @@ final class ClipSumTests: XCTestCase {
 
     func testWhatOnlyLooksLikeArithmetic() {
         for text in ["555-1234", "2026-09-25", "10-20", "9/25", "24/7", "1920x1080", "5", "-5", "50%",
-                     "1/0", "1.2.3", "+1 555 123 4567", "hello + 2", "3 * (2", "1,5 + 2", "12:30 + 1"] {
+                     "1/0", "1.2.3", "+1 555 123 4567", "hello + 2", "3 * (2", "1,5 + 2", "12:30 + 1"]
+        {
             XCTAssertNil(ClipSum.parse(text), text)
         }
     }

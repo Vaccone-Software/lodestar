@@ -1,7 +1,7 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class DraftReservationTests: XCTestCase {
     typealias Reservation = Draft.Reservation
@@ -9,15 +9,15 @@ final class DraftReservationTests: XCTestCase {
 
     private let t0 = Date(timeIntervalSince1970: 1_767_225_600)
 
-    func testTheGraphIsCompleteAndEveryReservationCanBeLetGo() {
+    func testTheGraphIsCompleteAndEveryReservationCanBeLetGo() throws {
         // graph: Reservation
         let page = Array("xyabc")
         let events: [Reservation.Event] = [
             .cutIn(at: 2, now: t0, session: 1), .cutIn(at: 2, now: t0, session: 2),
-            .reserve(range: 2..<5, text: "abc", base: page, session: 1),
-            .reserve(range: 2..<5, text: "abc", base: page, session: 2),
+            .reserve(range: 2 ..< 5, text: "abc", base: page, session: 1),
+            .reserve(range: 2 ..< 5, text: "abc", base: page, session: 2),
             .pastEdit(at: 4, now: t0, session: 1),
-            .rewrote(0..<1, with: []), .rewrote(9..<9, with: ["z"]), .rewrote(2..<3, with: ["q"]),
+            .rewrote(0 ..< 1, with: []), .rewrote(9 ..< 9, with: ["z"]), .rewrote(2 ..< 3, with: ["q"]),
             .landed(session: 1), .landed(session: 2),
             .sessionBegan(1), .sessionBegan(2), .closed,
         ]
@@ -29,27 +29,27 @@ final class DraftReservationTests: XCTestCase {
             .none,
             .anchor(at: 2, since: t0, session: 1), .anchor(at: 1, since: t0, session: 1),
             .anchor(at: 0, since: t0, session: 2), .anchor(at: 4, since: t0, session: 1),
-            .reserved(range: 2..<5, text: "abc", base: page, session: 1),
-            .reserved(range: 1..<4, text: "abc", base: Array("yabc"), session: 1),
-            .reserved(range: 0..<3, text: "abc", base: Array("abc"), session: 2),
+            .reserved(range: 2 ..< 5, text: "abc", base: page, session: 1),
+            .reserved(range: 1 ..< 4, text: "abc", base: Array("yabc"), session: 1),
+            .reserved(range: 0 ..< 3, text: "abc", base: Array("abc"), session: 2),
         ]
         XCTAssertEqual(graph.unreachable(of: declared), [])
         for edge in graph.edges where edge.to == .none && edge.from != .none {
-            let session = edge.from.session!
+            let session = try XCTUnwrap(edge.from.session)
             XCTAssertTrue(edge.event == "closed" || edge.event == "landed(session: \(session))"
-                          || edge.event.hasPrefix("sessionBegan"), "\(edge.from) --\(edge.event)-->")
+                || edge.event.hasPrefix("sessionBegan"), "\(edge.from) --\(edge.event)-->")
         }
     }
 
     func testAReservationSupersedesAnAnchor() {
         let anchored = Reservation.none.after(.cutIn(at: 0, now: t0, session: 1))
-        let reserved = anchored.after(.reserve(range: 2..<7, text: "hello", base: Array("o hellok"), session: 1))
+        let reserved = anchored.after(.reserve(range: 2 ..< 7, text: "hello", base: Array("o hellok"), session: 1))
         XCTAssertNil(reserved.anchor(for: 1, now: t0, count: 8))
         XCTAssertEqual(reserved.after(.landed(session: 1)), .none, "its final spends it, and nothing is left behind")
     }
 
     func testANewSessionNeverConsumesAnOldReservation() {
-        let reserved = Reservation.none.after(.reserve(range: 0..<3, text: "abc", base: Array("abc"), session: 1))
+        let reserved = Reservation.none.after(.reserve(range: 0 ..< 3, text: "abc", base: Array("abc"), session: 1))
         XCTAssertNil(reserved.reserved(for: 2), "session 2's final is not the one these words await")
         XCTAssertEqual(reserved.after(.landed(session: 2)), reserved)
         XCTAssertEqual(reserved.after(.sessionBegan(2)), .none)
@@ -58,19 +58,19 @@ final class DraftReservationTests: XCTestCase {
 
     func testARewriteBeforeTheReservedWordsMovesThem() {
         let page = Array("Ship the bill. and mor")
-        let reserved = Reservation.reserved(range: 15..<22, text: "and mor", base: page, session: 1)
-        let moved = reserved.after(.rewrote(0..<14, with: Array("Ship the build.")))
-        guard case .reserved(let range, let text, let base, _) = moved else { return XCTFail("\(moved)") }
-        XCTAssertEqual(range, 16..<23)
+        let reserved = Reservation.reserved(range: 15 ..< 22, text: "and mor", base: page, session: 1)
+        let moved = reserved.after(.rewrote(0 ..< 14, with: Array("Ship the build.")))
+        guard case let .reserved(range, text, base, _) = moved else { return XCTFail("\(moved)") }
+        XCTAssertEqual(range, 16 ..< 23)
         XCTAssertEqual(text, "and mor")
         XCTAssertEqual(String(base), "Ship the build. and mor", "the pass's rewrite is not the hand's edit")
-        XCTAssertEqual(reserved.after(.rewrote(22..<22, with: ["x"])), reserved, "after it, nothing moves")
+        XCTAssertEqual(reserved.after(.rewrote(22 ..< 22, with: ["x"])), reserved, "after it, nothing moves")
     }
 
     func testAnAnchorMovesWithARewriteAndIsForgottenWhenStale() {
         let anchored = Reservation.anchor(at: 10, since: t0, session: 3)
-        XCTAssertEqual(anchored.after(.rewrote(0..<4, with: Array("ab"))), .anchor(at: 8, since: t0, session: 3))
-        XCTAssertEqual(anchored.after(.rewrote(8..<12, with: Array("ab"))), .anchor(at: 10, since: t0, session: 3),
+        XCTAssertEqual(anchored.after(.rewrote(0 ..< 4, with: Array("ab"))), .anchor(at: 8, since: t0, session: 3))
+        XCTAssertEqual(anchored.after(.rewrote(8 ..< 12, with: Array("ab"))), .anchor(at: 10, since: t0, session: 3),
                        "a place inside the rewritten words is where they now end")
         XCTAssertEqual(anchored.anchor(for: 3, now: t0.addingTimeInterval(Reservation.anchorSeconds), count: 10), 10)
         XCTAssertNil(anchored.anchor(for: 3, now: t0.addingTimeInterval(Reservation.anchorSeconds + 0.1), count: 10))
@@ -79,14 +79,16 @@ final class DraftReservationTests: XCTestCase {
     }
 
     func testAReservationNeverOutlivesItsSessionAndAlwaysCoversItsText() {
-        for seed in [1, 7, 42, 1_234, 99_991] as [UInt64] {
+        for seed in [1, 7, 42, 1234, 99991] as [UInt64] {
             var random = SeededRandom(seed)
             var page: [Character] = Array("one two three")
             var session = 1
             var state = Reservation.none
             let letters = Array("abcdefgh ")
-            func word() -> [Character] { (0..<random.below(6)).map { _ in letters[random.below(letters.count)] } }
-            for step in 0..<4_000 {
+            func word() -> [Character] {
+                (0 ..< random.below(6)).map { _ in letters[random.below(letters.count)] }
+            }
+            for step in 0 ..< 4000 {
                 let now = t0.addingTimeInterval(Double(step))
                 let event: Reservation.Event
                 switch random.below(9) {
@@ -98,20 +100,20 @@ final class DraftReservationTests: XCTestCase {
                 case 2:
                     let lower = random.below(page.count + 1)
                     let upper = lower + random.below(page.count - lower + 1)
-                    event = .reserve(range: lower..<upper, text: String(page[lower..<upper]), base: page, session: session)
+                    event = .reserve(range: lower ..< upper, text: String(page[lower ..< upper]), base: page, session: session)
                 case 3, 4:
                     let span: Range<Int>
-                    if case .reserved(let range, _, _, _) = state {
+                    if case let .reserved(range, _, _, _) = state {
                         if random.below(2) == 0 {
                             let lower = random.below(range.lowerBound + 1)
-                            span = lower..<(lower + random.below(range.lowerBound - lower + 1))
+                            span = lower ..< (lower + random.below(range.lowerBound - lower + 1))
                         } else {
                             let lower = range.upperBound + random.below(page.count - range.upperBound + 1)
-                            span = lower..<(lower + random.below(page.count - lower + 1))
+                            span = lower ..< (lower + random.below(page.count - lower + 1))
                         }
                     } else {
                         let lower = random.below(page.count + 1)
-                        span = lower..<(lower + random.below(page.count - lower + 1))
+                        span = lower ..< (lower + random.below(page.count - lower + 1))
                     }
                     let replacement = word()
                     page.replaceSubrange(span, with: replacement)
@@ -132,18 +134,20 @@ final class DraftReservationTests: XCTestCase {
                 }
                 let before = state
                 state = state.after(event)
-                if case .landed(let other) = event, other != before.session {
+                if case let .landed(other) = event, other != before.session {
                     XCTAssertEqual(state, before, "seed \(seed) step \(step): another session's final spent it")
                 }
-                if case .closed = event { state = state.after(.sessionBegan(session)) }
+                if case .closed = event {
+                    state = state.after(.sessionBegan(session))
+                }
                 if let mine = state.session {
                     XCTAssertEqual(mine, session, "seed \(seed) step \(step): \(state) outlived its session")
                 }
                 switch state {
                 case .none: break
-                case .anchor(let at, _, _):
+                case let .anchor(at, _, _):
                     XCTAssertLessThanOrEqual(at, page.count, "seed \(seed) step \(step)")
-                case .reserved(let range, let text, let base, _):
+                case let .reserved(range, text, base, _):
                     XCTAssertLessThanOrEqual(range.upperBound, page.count, "seed \(seed) step \(step)")
                     guard range.upperBound <= page.count else { return }
                     XCTAssertEqual(String(page[range]), text, "seed \(seed) step \(step): the range lost its words")

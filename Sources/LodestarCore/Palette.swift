@@ -15,17 +15,23 @@ public enum Palette {
         public let wellDrop: Double
         public let wellStopsAtGround: Bool
         public let wellEdgeAlpha: Double
-        public var wellFocusedEdgeAlpha: Double { wellEdgeAlpha * 2 }
+        public var wellFocusedEdgeAlpha: Double {
+            wellEdgeAlpha * 2
+        }
+
         public let isDark: Bool
         public let well: Readability.RGB
         private let chosenLetter: Readability.RGB?
-        public var letterOnOrange: Readability.RGB { chosenLetter ?? Palette.letter(on: orange) }
+        public var letterOnOrange: Readability.RGB {
+            chosenLetter ?? Palette.letter(on: orange)
+        }
 
         public init(ground: Readability.RGB, pane: Readability.RGB, key: Readability.RGB, side: Readability.RGB,
                     ink: Readability.RGB, quietInk: Readability.RGB, slab: Readability.RGB,
                     slabSide: Readability.RGB, hairlineAlpha: Double, orange: Readability.RGB,
                     wellDrop: Double, wellStopsAtGround: Bool, wellEdgeAlpha: Double, isDark: Bool,
-                    well: Readability.RGB? = nil, letterOnOrange: Readability.RGB? = nil) {
+                    well: Readability.RGB? = nil, letterOnOrange: Readability.RGB? = nil)
+        {
             self.ground = ground; self.pane = pane; self.key = key; self.side = side
             self.ink = ink; self.quietInk = quietInk; self.slab = slab; self.slabSide = slabSide
             self.hairlineAlpha = hairlineAlpha; self.orange = orange
@@ -35,7 +41,7 @@ public enum Palette {
                 let lowered = pane.lightness - wellDrop
                 return pane.with(lightness: wellStopsAtGround ? max(ground.lightness, lowered) : lowered)
             }()
-            self.chosenLetter = letterOnOrange
+            chosenLetter = letterOnOrange
         }
 
         public var all: [Readability.RGB] {
@@ -46,12 +52,14 @@ public enum Palette {
     public static let night = Steps(
         ground: rgb(0x120F0C), pane: rgb(0x1D1916), key: rgb(0x2B2622), side: rgb(0x110E0C),
         ink: rgb(0xF1EBE2), quietInk: rgb(0xA99F92), slab: rgb(0xF1E8DF), slabSide: rgb(0xADA093),
-        hairlineAlpha: 0.08, orange: rgb(0xFA5617), wellDrop: 0.04, wellStopsAtGround: true, wellEdgeAlpha: 0.12, isDark: true)
+        hairlineAlpha: 0.08, orange: rgb(0xFA5617), wellDrop: 0.04, wellStopsAtGround: true, wellEdgeAlpha: 0.12, isDark: true,
+    )
 
     public static let clay = Steps(
         ground: rgb(0xEDE4DA), pane: rgb(0xF6EFE8), key: rgb(0xFCF8F4), side: rgb(0xDCCEC1),
         ink: rgb(0x1E1814), quietInk: rgb(0x66584E), slab: rgb(0x2A221D), slabSide: rgb(0x120D0A),
-        hairlineAlpha: 0.10, orange: rgb(0xC83500), wellDrop: 0.05, wellStopsAtGround: false, wellEdgeAlpha: 0.14, isDark: false)
+        hairlineAlpha: 0.10, orange: rgb(0xC83500), wellDrop: 0.05, wellStopsAtGround: false, wellEdgeAlpha: 0.14, isDark: false,
+    )
 
     public static func letter(on fill: Readability.RGB) -> Readability.RGB {
         letter(on: fill, face: clay.key, ink: clay.ink)

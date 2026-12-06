@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeyboardWatchTests: XCTestCase {
     private let apple = "1452:834:bc1af98d"

@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ModeSheetTests: XCTestCase {
     private func keys(_ sections: [CheatSheet.Section]) -> [String] {
@@ -20,7 +20,9 @@ final class ModeSheetTests: XCTestCase {
         let stage = Stage()
         let sections = stage.engine.cheatSections(for: .scrollAim)
         XCTAssertEqual(sections.map(\.header), ["Aim"])
-        for key in ["⇧A…Z", "⌫", "⌘V", "esc"] { XCTAssertTrue(keys(sections).contains(key)) }
+        for key in ["⇧A…Z", "⌫", "⌘V", "esc"] {
+            XCTAssertTrue(keys(sections).contains(key))
+        }
     }
 
     func testClickAndSelectSheets() {
@@ -35,7 +37,9 @@ final class ModeSheetTests: XCTestCase {
         let stage = Stage()
         let sections = stage.engine.cheatSections(for: .paste(searching: false))
         XCTAssertEqual(sections.map(\.header), ["Keep"])
-        for key in ["J…A", "1…4", "/", "⇥", "E", "?", "esc"] { XCTAssertTrue(keys(sections).contains(key), key) }
+        for key in ["J…A", "1…4", "/", "⇥", "E", "?", "esc"] {
+            XCTAssertTrue(keys(sections).contains(key), key)
+        }
     }
 
     func testIdleGetsTheWholeSystem() {

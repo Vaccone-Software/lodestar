@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class MouseScrollTests: XCTestCase {
     private let own: Int64 = 4242
@@ -10,14 +10,17 @@ final class MouseScrollTests: XCTestCase {
     private let logitech = "1133:16466:00ff00ff"
 
     private func attribution(phase: Int64 = 0, momentum: Int64 = 0, pid: Int64 = 0, at stamp: UInt64? = nil,
-                             _ reports: MouseScroll.Reports) -> MouseScroll.Attribution {
+                             _ reports: MouseScroll.Reports) -> MouseScroll.Attribution
+    {
         MouseScroll.attribution(scrollPhase: phase, momentumPhase: momentum, postingPID: pid, ownPID: own,
                                 stamp: stamp ?? now, reports: reports)
     }
 
     private func reports(_ heard: [(String, UInt64)]) -> MouseScroll.Reports {
         var reports = MouseScroll.Reports()
-        for (device, stamp) in heard { reports.add(device: device, stamp: stamp) }
+        for (device, stamp) in heard {
+            reports.add(device: device, stamp: stamp)
+        }
         return reports
     }
 
@@ -90,7 +93,7 @@ final class MouseScrollTests: XCTestCase {
     func testTheRingKeepsTheNewestReports() {
         var ring = MouseScroll.Reports()
         ring.add(device: logitech, stamp: now - ms)
-        for index in 0..<MouseScroll.Reports.capacity {
+        for index in 0 ..< MouseScroll.Reports.capacity {
             ring.add(device: protoarc, stamp: now - 20 * ms + UInt64(index))
         }
         XCTAssertEqual(attribution(ring), .device(protoarc), "the first report was overwritten")
@@ -128,19 +131,23 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), -9)
     }
 
-    func testABurstIsTwoChangesHoweverLongItRuns() {
+    func testABurstIsTwoChangesHoweverLongItRuns() throws {
         var burst = WheelBurst()
         var drawn = 0
         var last: [String: UInt64] = [:]
-        for index in 0..<50 {
+        for index in 0 ..< 50 {
             let at = now + UInt64(index) * 20 * ms
             last[protoarc] = at
-            if burst.began(protoarc) { drawn += 1 }
-            if !burst.settle(lastScroll: last, now: at + 10 * ms).isEmpty { drawn += 1 }
+            if burst.began(protoarc) {
+                drawn += 1
+            }
+            if !burst.settle(lastScroll: last, now: at + 10 * ms).isEmpty {
+                drawn += 1
+            }
         }
         XCTAssertEqual(burst.lit, [protoarc])
         XCTAssertEqual(drawn, 1)
-        XCTAssertEqual(burst.settle(lastScroll: last, now: last[protoarc]! + WheelBurst.quiet), [protoarc])
+        XCTAssertEqual(try burst.settle(lastScroll: last, now: XCTUnwrap(last[protoarc]) + WheelBurst.quiet), [protoarc])
         XCTAssertEqual(burst.lit, [])
         XCTAssertEqual(drawn + 1, 2)
     }
@@ -181,7 +188,8 @@ final class MouseScrollTests: XCTestCase {
         XCTAssertEqual(WheelSource.app(bundleID: "com.logi.cp-dev-mgr"), "app:com.logi.cp-dev-mgr")
         XCTAssertNil(WheelSource.bundleID(of: "9639:64160:ab12cd34"))
         for bad in ["", "app:", "ProtoArc EM11 NL", "9639:64160", "9639:64160:xyz", "a:1:ab12cd34", "1:2:ab12cd3",
-                    "1:2:ab12cd34:ff", ":2:ab12cd34"] {
+                    "1:2:ab12cd34:ff", ":2:ab12cd34"]
+        {
             XCTAssertFalse(WheelSource.isValid(bad), bad)
         }
     }

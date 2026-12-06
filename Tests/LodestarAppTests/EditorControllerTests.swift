@@ -1,8 +1,8 @@
 import AppKit
-import XCTest
-import StoicTesting
 @testable import lodestar
 @testable import LodestarCore
+import StoicTesting
+import XCTest
 
 final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
     private let lock = NSLock()
@@ -14,21 +14,31 @@ final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
         get { lock.withLock { _field } }
         set { lock.withLock { _field = newValue } }
     }
+
     var stall: TimeInterval {
         get { lock.withLock { _stall } }
         set { lock.withLock { _stall = newValue } }
     }
-    var reads: Int { lock.withLock { _reads } }
-    var text: String? { field?.text }
+
+    var reads: Int {
+        lock.withLock { _reads }
+    }
+
+    var text: String? {
+        field?.text
+    }
+
     var looksFirst = false
     let looked = DispatchSemaphore(value: 0)
 
     private func wait() {
         let seconds = stall
-        if seconds > 0 { Thread.sleep(forTimeInterval: seconds) }
+        if seconds > 0 {
+            Thread.sleep(forTimeInterval: seconds)
+        }
     }
 
-    func focusedField(frontmost: pid_t?) -> EditorField? {
+    func focusedField(frontmost _: pid_t?) -> EditorField? {
         if looksFirst {
             let seen = field
             looked.signal()
@@ -41,7 +51,7 @@ final class FakeFieldSource: EditorFieldSource, @unchecked Sendable {
         return field
     }
 
-    func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
+    func rects(for ranges: [NSRange], in _: EditorField) -> [CGRect?] {
         wait()
         return ranges.map { CGRect(x: 100 + CGFloat($0.location) * 7, y: 200, width: CGFloat($0.length) * 7, height: 16) }
     }
@@ -69,15 +79,37 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
     private var _held = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    var asked: [String] { lock.withLock { _asked } }
-    var maxConcurrent: Int { lock.withLock { _maxConcurrent } }
-    var concurrent: Int { lock.withLock { _concurrent } }
-    var released: [String] { lock.withLock { _released } }
-    var engines: [EditorEngine] { lock.withLock { _engines } }
-    var waitingCount: Int { lock.withLock { waiting.count } }
+    var asked: [String] {
+        lock.withLock { _asked }
+    }
 
-    func answer(_ sentence: String, _ corrected: String) { lock.withLock { _answers[sentence] = corrected } }
-    func hold() { lock.withLock { _held = true } }
+    var maxConcurrent: Int {
+        lock.withLock { _maxConcurrent }
+    }
+
+    var concurrent: Int {
+        lock.withLock { _concurrent }
+    }
+
+    var released: [String] {
+        lock.withLock { _released }
+    }
+
+    var engines: [EditorEngine] {
+        lock.withLock { _engines }
+    }
+
+    var waitingCount: Int {
+        lock.withLock { waiting.count }
+    }
+
+    func answer(_ sentence: String, _ corrected: String) {
+        lock.withLock { _answers[sentence] = corrected }
+    }
+
+    func hold() {
+        lock.withLock { _held = true }
+    }
 
     func letGo() {
         let resumed: [CheckedContinuation<Void, Never>] = lock.withLock {
@@ -100,7 +132,9 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
             _maxConcurrent = max(_maxConcurrent, _concurrent)
             return _held
         }
-        if held { await withCheckedContinuation { continuation in lock.withLock { waiting.append(continuation) } } }
+        if held {
+            await withCheckedContinuation { continuation in lock.withLock { waiting.append(continuation) } }
+        }
         return lock.withLock {
             _concurrent -= 1
             return _answers[sentence]
@@ -111,13 +145,23 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
     func setEngine(_ engine: EditorEngine) async {
         lock.withLock { _engines.append(engine); _told.append("engine \(engine.rawValue)") }
     }
+
     private var _languages: [String] = []
     private var _heldLanguages: Set<String> = []
     private var languageWaiting: [CheckedContinuation<Void, Never>] = []
     private var _told: [String] = []
-    var told: [String] { lock.withLock { _told } }
-    var languagesWaiting: Int { lock.withLock { languageWaiting.count } }
-    func holdLanguages(_ languages: Set<String>) { lock.withLock { _heldLanguages = languages } }
+    var told: [String] {
+        lock.withLock { _told }
+    }
+
+    var languagesWaiting: Int {
+        lock.withLock { languageWaiting.count }
+    }
+
+    func holdLanguages(_ languages: Set<String>) {
+        lock.withLock { _heldLanguages = languages }
+    }
+
     func letLanguagesGo() {
         let resumed: [CheckedContinuation<Void, Never>] = lock.withLock {
             _heldLanguages = []
@@ -126,24 +170,42 @@ final class FakeProofreader: EditorProofreader, @unchecked Sendable {
         }
         resumed.forEach { $0.resume() }
     }
+
     func setLanguage(_ language: String) async {
         if lock.withLock({ _heldLanguages.contains(language) }) {
             await withCheckedContinuation { continuation in lock.withLock { languageWaiting.append(continuation) } }
         }
         lock.withLock { _languages.append(language); _told.append("language \(language)") }
     }
-    var languagesSet: [String] { lock.withLock { _languages } }
+
+    var languagesSet: [String] {
+        lock.withLock { _languages }
+    }
+
     private var _prepared = 0
-    var prepared: Int { lock.withLock { _prepared } }
-    func prepare() async { lock.withLock { _prepared += 1 } }
-    func release(reason: String) async { lock.withLock { _released.append(reason) } }
+    var prepared: Int {
+        lock.withLock { _prepared }
+    }
+
+    func prepare() async {
+        lock.withLock { _prepared += 1 }
+    }
+
+    func release(reason: String) async {
+        lock.withLock { _released.append(reason) }
+    }
 }
 
 final class FakeMarksDrawing: EditorMarksDrawing {
     private(set) var shown: [CGRect] = []
     private(set) var hides = 0
-    func show(_ rects: [CGRect], over window: CGRect) { shown = rects }
-    func hide() { shown = []; hides += 1 }
+    func show(_ rects: [CGRect], over _: CGRect) {
+        shown = rects
+    }
+
+    func hide() {
+        shown = []; hides += 1
+    }
 }
 
 final class EditorRig {
@@ -167,7 +229,7 @@ final class EditorRig {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         observations = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: SealedFixture.vault(directory.appendingPathComponent("observations.json").deletingLastPathComponent()),
                                         log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
-        let level = self.level
+        let level = level
         controller = EditorController(source: source, queue: queue, proofreader: reader, drawing: drawing,
                                       hover: hover ? EditorHover(clock: clock.clock) : nil,
                                       clock: clock.clock, polls: false, modelReady: { $0.usesModel },
@@ -186,7 +248,8 @@ final class EditorRig {
     }
 
     static func field(_ text: String, caret: Int? = nil, pid: pid_t = 4242, app: String = "TextEdit",
-                      bundle: String = "com.apple.TextEdit") -> EditorField {
+                      bundle: String = "com.apple.TextEdit") -> EditorField
+    {
         EditorField(element: AXUIElementCreateApplication(pid), pid: pid, appName: app, bundleID: bundle,
                     text: text, caret: caret ?? (text as NSString).length,
                     frame: CGRect(x: 80, y: 180, width: 800, height: 400),
@@ -194,18 +257,22 @@ final class EditorRig {
     }
 
     func type(_ text: String, caret: Int? = nil, pid: pid_t = 4242, app: String = "TextEdit",
-              bundle: String = "com.apple.TextEdit") {
+              bundle: String = "com.apple.TextEdit")
+    {
         let field = Self.field(text, caret: caret, pid: pid, app: app, bundle: bundle)
         source.field = field
         controller.receive(field)
     }
 
-    func beat() { controller.receive(source.field) }
+    func beat() {
+        controller.receive(source.field)
+    }
 
     static let patience: TimeInterval = 60
 
     func settle(_ what: String = "condition", within seconds: TimeInterval = EditorRig.patience,
-                file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
+                file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool)
+    {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition() {
             guard Date() < deadline else { XCTFail("never settled: \(what)", file: file, line: line); return }
@@ -214,9 +281,12 @@ final class EditorRig {
     }
 
     func settleBeating(_ what: String = "condition", within seconds: TimeInterval = EditorRig.patience,
-                       file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
+                       file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool)
+    {
         settle(what, within: seconds, file: file, line: line) {
-            if condition() { return true }
+            if condition() {
+                return true
+            }
             beat()
             return false
         }
@@ -339,7 +409,9 @@ final class EditorControllerTests: XCTestCase {
         rig.reader.hold()
         rig.type("One two three. Four five six. Seven eight nine. Ten.")
         rig.settle("the first question") { rig.reader.waitingCount == 1 }
-        for _ in 0..<5 { Stage.pump() }
+        for _ in 0 ..< 5 {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.asked.count, 1, "the rest wait their turn")
         rig.reader.letOneGo()
         rig.settle("the second question") { rig.reader.waitingCount == 1 && rig.reader.asked.count == 2 }
@@ -367,7 +439,7 @@ final class EditorControllerTests: XCTestCase {
     func testALongFieldNeverHoldsTheMainThread() {
         let rig = EditorRig()
         var text = ""
-        while text.utf16.count < 19_000 {
+        while text.utf16.count < 19000 {
             text += "Thanks for the update \(text.count), we should of shipped it but their was a problem. "
         }
         text += "Can you recieve it."
@@ -385,7 +457,9 @@ final class EditorControllerTests: XCTestCase {
         rig.type("Four five six. Seven eight nine.")
         rig.reader.letGo()
         rig.settle("the second answered") { rig.reader.asked.count == 2 }
-        for _ in 0..<10 { Stage.pump() }
+        for _ in 0 ..< 10 {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.asked, ["Seven eight nine.", "Four five six."])
     }
 
@@ -419,7 +493,9 @@ final class EditorControllerTests: XCTestCase {
         rig.drain()
         rig.reader.letGo()
         rig.settle("the whole sentence asked") { rig.reader.asked.count == 2 }
-        for _ in 0..<10 { Stage.pump() }
+        for _ in 0 ..< 10 {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.asked, ["Alpha beta gamma.", "We should go now."])
     }
 
@@ -443,7 +519,9 @@ final class EditorControllerTests: XCTestCase {
         rig.type("Their going to push it.")
         rig.settle("asked") { rig.reader.asked.count == 1 }
         rig.drain()
-        for _ in 0..<5 { rig.clock.advance(by: 0.2); rig.beat() }
+        for _ in 0 ..< 5 {
+            rig.clock.advance(by: 0.2); rig.beat()
+        }
         rig.drain()
         XCTAssertEqual(rig.reader.asked.count, 1, "no answer reads as the sentence unchanged")
     }
@@ -482,7 +560,9 @@ final class EditorControllerTests: XCTestCase {
         XCTAssertEqual(rig.source.text, "They're going to push it. Its fine.")
         rig.reader.letGo()
         rig.settle("the second answered") { rig.reader.waitingCount == 0 }
-        for _ in 0..<5 { rig.drain() }
+        for _ in 0 ..< 5 {
+            rig.drain()
+        }
         XCTAssertFalse(rig.controller.lensMarks.contains { $0.issue.shown == "They're" },
                        "\(rig.controller.lensMarks.map(\.issue.shown))")
     }
@@ -501,7 +581,9 @@ final class EditorControllerTests: XCTestCase {
         rig.controller.fix(mark) { done = $0 }
         rig.beat()
         rig.settle("the fix") { done != nil }
-        for _ in 0..<5 { rig.drain() }
+        for _ in 0 ..< 5 {
+            rig.drain()
+        }
         XCTAssertEqual(rig.source.text, "They're going to push it.")
         XCTAssertTrue(rig.controller.lensMarks.isEmpty, "\(rig.controller.lensMarks.map(\.issue.shown))")
     }
@@ -560,9 +642,9 @@ final class EditorControllerTests: XCTestCase {
             Set(rig.controller.lensMarks.map(\.issue.original)) == ["Their", "lodestr", "recieve"]
         }
         let marks = rig.controller.lensMarks
-        rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "Their" }, "\(marks.map(\.issue))"))
-        rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "lodestr" }, "\(marks.map(\.issue))"))
-        rig.controller.learn(try XCTUnwrap(marks.first { $0.issue.original == "recieve" }, "\(marks.map(\.issue))"))
+        try rig.controller.learn(XCTUnwrap(marks.first { $0.issue.original == "Their" }, "\(marks.map(\.issue))"))
+        try rig.controller.learn(XCTUnwrap(marks.first { $0.issue.original == "lodestr" }, "\(marks.map(\.issue))"))
+        try rig.controller.learn(XCTUnwrap(marks.first { $0.issue.original == "recieve" }, "\(marks.map(\.issue))"))
         XCTAssertEqual(rig.names, ["lodestr", "recieve"], "a spelling learned is the hand's word: draft.words")
         XCTAssertTrue(rig.controller.lensMarks.isEmpty)
         XCTAssertEqual(rig.events.filter { $0.action == "dismissed" }.map(\.rec), ["sentence", "name", "name"])
@@ -585,13 +667,17 @@ final class EditorControllerTests: XCTestCase {
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
         let mark = try XCTUnwrap(rig.controller.lensMarks.first)
-        for _ in 0..<3 { rig.drain() }
+        for _ in 0 ..< 3 {
+            rig.drain()
+        }
         let held = DispatchSemaphore(value: 0)
         rig.queue.async { held.wait() }
         rig.type("We need to recieve them.", caret: 3)
         rig.controller.ignore(mark)
         held.signal()
-        for _ in 0..<3 { rig.drain() }
+        for _ in 0 ..< 3 {
+            rig.drain()
+        }
         XCTAssertTrue(rig.controller.lensMarks.isEmpty, "\(rig.controller.lensMarks.map(\.issue))")
     }
 
@@ -600,14 +686,18 @@ final class EditorControllerTests: XCTestCase {
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
         let mark = try XCTUnwrap(rig.controller.lensMarks.first)
-        for _ in 0..<3 { rig.drain() }
+        for _ in 0 ..< 3 {
+            rig.drain()
+        }
         rig.clock.advance(by: 0.6)
         let held = DispatchSemaphore(value: 0)
         rig.queue.async { held.wait() }
         rig.beat()
         rig.controller.ignore(mark)
         held.signal()
-        for _ in 0..<3 { rig.drain() }
+        for _ in 0 ..< 3 {
+            rig.drain()
+        }
         XCTAssertTrue(rig.controller.lensMarks.isEmpty, "\(rig.controller.lensMarks.map(\.issue))")
     }
 
@@ -615,7 +705,7 @@ final class EditorControllerTests: XCTestCase {
         let rig = EditorRig()
         rig.type("We need to recieve them.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
-        for _ in 0..<4 {
+        for _ in 0 ..< 4 {
             rig.clock.advance(by: 0.6)
             rig.beat()
             rig.drain()
@@ -655,7 +745,7 @@ final class EditorControllerTests: XCTestCase {
     }
 
     private func beatAFew(_ rig: EditorRig) {
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             rig.clock.advance(by: 2)
             rig.beat()
             rig.drain()
@@ -722,7 +812,7 @@ final class EditorControllerTests: XCTestCase {
 }
 
 final class EditorPrivacyTests: XCTestCase {
-    func testNoRecordOrLogLineCarriesTheWords() {
+    func testNoRecordOrLogLineCarriesTheWords() throws {
         var lines: [String] = []
         let lock = NSLock()
         Log.listener = { line in lock.withLock { lines.append(line) } }
@@ -736,9 +826,9 @@ final class EditorPrivacyTests: XCTestCase {
         rig.beat()
         rig.settle("the marks") { Set(rig.controller.lensMarks.map(\.issue.original)) == ["Their", "recieve"] }
         var done: Bool?
-        rig.controller.fix(rig.controller.lensMarks.first { $0.issue.original == "recieve" }!) { done = $0 }
+        try rig.controller.fix(XCTUnwrap(rig.controller.lensMarks.first { $0.issue.original == "recieve" })) { done = $0 }
         rig.settle("the fix") { done != nil }
-        rig.controller.ignore(rig.controller.lensMarks.first { $0.issue.original == "Their" }!)
+        try rig.controller.ignore(XCTUnwrap(rig.controller.lensMarks.first { $0.issue.original == "Their" }))
         rig.type("Hello there, all good.", pid: 777, app: "Notes", bundle: "com.apple.Notes")
         rig.drain()
 
@@ -768,7 +858,9 @@ final class EditorStallTests: XCTestCase {
             work()
             var ran = false
             DispatchQueue.main.async { ran = true }
-            while !ran { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005)) }
+            while !ran {
+                RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+            }
             XCTAssertLessThan(Date().timeIntervalSince(started), 1.0, "\(what) held the main thread")
         }
         mainFree("a poll") { rig.controller.poll() }
@@ -783,8 +875,10 @@ final class EditorStallTests: XCTestCase {
 final class EditorModelTests: XCTestCase {
     private struct Echo: EditorBackend {
         var delay: TimeInterval = 0
-        func respond(to sentence: String, instructions: String) async throws -> String {
-            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+        func respond(to sentence: String, instructions _: String) async throws -> String {
+            if delay > 0 {
+                try await Task.sleep(for: .seconds(delay))
+            }
             return sentence.replacingOccurrences(of: "Their", with: "They're")
         }
     }
@@ -796,17 +890,21 @@ final class EditorModelTests: XCTestCase {
     }
 
     private func model(_ engine: EditorEngine = .standard, idle: TimeInterval = 60, deadline: TimeInterval = 8,
-                       delay: TimeInterval = 0, fails: Bool = false) -> (EditorModel, Ledger) {
+                       delay: TimeInterval = 0, fails: Bool = false) -> (EditorModel, Ledger)
+    {
         let ledger = Ledger()
         let model = EditorModel(
             engine: engine, idleRelease: idle, answerDeadline: deadline,
             gate: MLXGate(),
             loader: { engine in
                 ledger.lock.withLock { ledger.loads.append(engine) }
-                if fails { throw EditorModelError.missing(engine) }
+                if fails {
+                    throw EditorModelError.missing(engine)
+                }
                 return Echo(delay: delay)
             },
-            clearCache: { ledger.lock.withLock { ledger.clears += 1 } })
+            clearCache: { ledger.lock.withLock { ledger.clears += 1 } },
+        )
         return (model, ledger)
     }
 
@@ -842,11 +940,11 @@ final class EditorModelTests: XCTestCase {
         XCTAssertEqual(ledger.loads.count, 2, "the next sentence loads it again")
     }
 
-    func testUseKeepsTheModelLoaded() async throws {
+    func testUseKeepsTheModelLoaded() async {
         let clock = TestClock()
         await withTestAmbient(clock: clock) {
             let (model, ledger) = model(idle: 0.3, delay: 0.2)
-            for _ in 0..<4 {
+            for _ in 0 ..< 4 {
                 _ = await model.correct("Their going.")
                 await clock.waitForSleepers()
                 await clock.advance(by: .milliseconds(150))
@@ -874,7 +972,9 @@ final class EditorModelTests: XCTestCase {
         let state = await model.state
         XCTAssertEqual(state, .unloaded)
         let until = Date().addingTimeInterval(2)
-        while ledger.lock.withLock({ ledger.clears }) == 0, Date() < until { try? await Task.sleep(for: .milliseconds(10)) }
+        while ledger.lock.withLock({ ledger.clears }) == 0, Date() < until {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertEqual(ledger.lock.withLock { ledger.clears }, 1)
     }
 
@@ -904,7 +1004,8 @@ final class EditorModelTests: XCTestCase {
 
 final class EditorHoverTests: XCTestCase {
     private func mark(_ original: String, _ replacement: String, x: CGFloat, kind: EditorIssue.Kind = .grammar,
-                      note: String? = nil) -> EditorController.Mark {
+                      note: String? = nil) -> EditorController.Mark
+    {
         EditorController.Mark(issue: EditorIssue(range: NSRange(location: Int(x), length: original.count),
                                                  original: original, replacement: replacement, kind: kind, note: note),
                               rect: CGRect(x: x, y: 300, width: 60, height: 18))
@@ -1036,7 +1137,7 @@ final class EditorHoverTests: XCTestCase {
         func texts(_ view: NSView) -> [String] {
             ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
         }
-        let shown = texts(try XCTUnwrap(hover.panel?.contentView))
+        let shown = try texts(XCTUnwrap(hover.panel?.contentView))
         XCTAssertFalse(shown.contains("lode"), "\(shown)")
         XCTAssertFalse(shown.contains { $0.contains("every mark") }, "\(shown)")
         XCTAssertEqual(hover.fixButton?.title, "They're", "the answer is the word")
@@ -1082,7 +1183,9 @@ final class EditorHoverTests: XCTestCase {
 
     private func click(_ view: NSView?, file: StaticString = #filePath, line: UInt = #line) {
         // NSButton's own mouse tracking waits for a mouse-up a test never sends, so press buttons with performClick.
-        if let button = view as? NSButton { button.performClick(nil); return }
+        if let button = view as? NSButton {
+            button.performClick(nil); return
+        }
         guard let view, let window = view.window else { XCTFail("no caps", file: file, line: line); return }
         window.layoutIfNeeded()
         let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
@@ -1090,7 +1193,11 @@ final class EditorHoverTests: XCTestCase {
             guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                                                  clickCount: 1, pressure: 1) else { continue }
-            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+            if type == .leftMouseDown {
+                view.mouseDown(with: event)
+            } else {
+                view.mouseUp(with: event)
+            }
         }
     }
 
@@ -1119,11 +1226,11 @@ final class EditorHoverTests: XCTestCase {
         XCTAssertEqual(accepted.count, 1)
     }
 
-    func testTheMouseRoadFixesAndIsRecordedAsTheMouse() {
+    func testTheMouseRoadFixesAndIsRecordedAsTheMouse() throws {
         let rig = EditorRig(hover: true)
         rig.type("We need to recieve them. And their here.")
         rig.settle("the mark") { rig.controller.lensMarks.count == 1 }
-        let hover = rig.controller.hover!
+        let hover = try XCTUnwrap(rig.controller.hover)
         hover.show(rig.controller.lensMarks[0])
         click(hover.fixButton)
         rig.settle("the fix") { rig.source.text?.hasPrefix("We need to receive") == true }
@@ -1194,7 +1301,9 @@ final class EditorReadinessTests: XCTestCase {
         source.field = field
         controller.receive(field)
         let marked = Date().addingTimeInterval(5)
-        while controller.lensMarks.isEmpty, Date() < marked { Stage.pump() }
+        while controller.lensMarks.isEmpty, Date() < marked {
+            Stage.pump()
+        }
         queue.sync {}
         XCTAssertTrue(reader.asked.isEmpty, "downloading: nothing asked")
         XCTAssertEqual(controller.lensMarks.map(\.issue.original), ["recieve"], "spelling marks meanwhile")
@@ -1202,7 +1311,9 @@ final class EditorReadinessTests: XCTestCase {
         controller.refreshModel()
         controller.receive(field)
         let deadline = Date().addingTimeInterval(3)
-        while reader.asked.count < 2, Date() < deadline { Stage.pump() }
+        while reader.asked.count < 2, Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertEqual(reader.asked.count, 2, "arrived: both sentences asked")
     }
 
@@ -1211,12 +1322,16 @@ final class EditorReadinessTests: XCTestCase {
         rig.type("We ship")
         rig.type("We ship it")
         let deadline = Date().addingTimeInterval(2)
-        while rig.reader.prepared == 0, Date() < deadline { Stage.pump() }
+        while rig.reader.prepared == 0, Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.prepared, 1)
         rig.clock.advance(by: 21)
         rig.type("We ship it now")
         let later = Date().addingTimeInterval(2)
-        while rig.reader.prepared < 2, Date() < later { Stage.pump() }
+        while rig.reader.prepared < 2, Date() < later {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.prepared, 2)
     }
 
@@ -1224,13 +1339,19 @@ final class EditorReadinessTests: XCTestCase {
         let rig = EditorRig()
         rig.source.field = EditorRig.field("Hello there.")
         rig.source.stall = 0.2
-        for _ in 0..<8 { rig.controller.poll() }
+        for _ in 0 ..< 8 {
+            rig.controller.poll()
+        }
         rig.settle("both reads") { rig.source.reads == 2 }
-        for _ in 0..<10 { rig.drain() }
+        for _ in 0 ..< 10 {
+            rig.drain()
+        }
         XCTAssertEqual(rig.source.reads, 2, "eight notices, two reads")
         rig.controller.poll()
         rig.settle("a lone notice is one read") { rig.source.reads == 3 }
-        for _ in 0..<10 { rig.drain() }
+        for _ in 0 ..< 10 {
+            rig.drain()
+        }
         XCTAssertEqual(rig.source.reads, 3)
     }
 
@@ -1264,7 +1385,9 @@ final class EditorReadinessTests: XCTestCase {
     func testOnlyAFieldsOwnChangesAreRead() {
         let rig = EditorRig()
         rig.source.field = nil
-        for _ in 0..<5 { rig.controller.noticed(kAXValueChangedNotification) }
+        for _ in 0 ..< 5 {
+            rig.controller.noticed(kAXValueChangedNotification)
+        }
         rig.drain()
         XCTAssertEqual(rig.source.reads, 0, "no field: output announcements are ignored")
         rig.controller.noticed(kAXFocusedUIElementChangedNotification)
@@ -1372,14 +1495,15 @@ final class EditorWakeTests: XCTestCase {
                 try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
                 if helper {
                     try FileManager.default.createDirectory(
-                        at: helpers.appendingPathComponent("\(name) Helper (Renderer).app"), withIntermediateDirectories: true)
+                        at: helpers.appendingPathComponent("\(name) Helper (Renderer).app"), withIntermediateDirectories: true,
+                    )
                 }
             }
             return bundle
         }
-        XCTAssertTrue(EditorAX.isChromiumBrowser(try app("Brave Browser", framework: "Brave Browser Framework", helper: true)))
-        XCTAssertFalse(EditorAX.isChromiumBrowser(try app("Slack", framework: "Electron Framework", helper: true)))
-        XCTAssertFalse(EditorAX.isChromiumBrowser(try app("TextEdit", framework: nil, helper: false)))
+        XCTAssertTrue(try EditorAX.isChromiumBrowser(app("Brave Browser", framework: "Brave Browser Framework", helper: true)))
+        XCTAssertFalse(try EditorAX.isChromiumBrowser(app("Slack", framework: "Electron Framework", helper: true)))
+        XCTAssertFalse(try EditorAX.isChromiumBrowser(app("TextEdit", framework: nil, helper: false)))
         if FileManager.default.fileExists(atPath: "/Applications/Brave Browser.app") {
             XCTAssertTrue(EditorAX.isChromiumBrowser(URL(fileURLWithPath: "/Applications/Brave Browser.app")))
         }
@@ -1407,7 +1531,9 @@ final class EditorPromptRegionTests: XCTestCase {
         rig.settle("the first is being told") { rig.reader.languagesWaiting == 1 }
         rig.controller.apply(enabled: true, engine: .full, language: "en_GB", vocabulary: [], skipApps: [])
         let until = Date().addingTimeInterval(0.5)
-        while Date() < until { Stage.pump() }
+        while Date() < until {
+            Stage.pump()
+        }
         XCTAssertEqual(rig.reader.told.filter { $0 != "engine standard" }, [],
                        "nothing told later is taken in while the first is still being told")
         rig.reader.letLanguagesGo()

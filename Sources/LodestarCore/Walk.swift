@@ -9,10 +9,10 @@ public struct Walk: Equatable {
 
         public var name: String {
             switch self {
-            case .write: return "Write"
-            case .switcher: return "Switch"
-            case .keep: return "Keep"
-            case .speak: return "Speak"
+            case .write: "Write"
+            case .switcher: "Switch"
+            case .keep: "Keep"
+            case .speak: "Speak"
             }
         }
     }
@@ -77,9 +77,13 @@ public struct Walk: Equatable {
         switch door {
         case .switcher:
             var steps: [Step] = [.launcher]
-            if !proposals.isEmpty { steps.append(.graphOffer(proposals)) }
+            if !proposals.isEmpty {
+                steps.append(.graphOffer(proposals))
+            }
             let options = existing.isEmpty ? Self.choices(from: proposals) : existing
-            if !options.isEmpty { steps.append(.graphGo(options: options)) }
+            if !options.isEmpty {
+                steps.append(.graphGo(options: options))
+            }
             return steps
         case .write:
             return [.typo, .fix] + (grammar.map { [.grammar(engine: $0)] } ?? [])
@@ -91,7 +95,9 @@ public struct Walk: Equatable {
     }
 
     public var stepIndex: Int {
-        if step == .done { return plan.count }
+        if step == .done {
+            return plan.count
+        }
         return plan.firstIndex { Self.sameKind($0, step) } ?? 0
     }
 
@@ -99,17 +105,20 @@ public struct Walk: Equatable {
         (min(stepIndex + 1, plan.count), plan.count)
     }
 
-    public var isDone: Bool { step == .done }
+    public var isDone: Bool {
+        step == .done
+    }
 
     public init(door: Door, proposals: [StarterGraph.Proposal] = [], existing: [GraphChoice] = [],
-                grammar: String? = nil, resumeAt index: Int = 0) {
+                grammar: String? = nil, resumeAt index: Int = 0)
+    {
         self.door = door
         self.proposals = proposals
         self.existing = existing
         self.grammar = grammar
-        self.step = .done
-        let plan = self.plan
-        self.step = index < plan.count ? plan[max(0, index)] : .done
+        step = .done
+        let plan = plan
+        step = index < plan.count ? plan[max(0, index)] : .done
     }
 
     public var owedOnResume: [Effect] {
@@ -118,8 +127,8 @@ public struct Walk: Equatable {
 
     private static func sameKind(_ a: Step, _ b: Step) -> Bool {
         switch (a, b) {
-        case (.graphOffer, .graphOffer), (.graphGo, .graphGo), (.grammar, .grammar): return true
-        default: return a == b
+        case (.graphOffer, .graphOffer), (.graphGo, .graphGo), (.grammar, .grammar): true
+        default: a == b
         }
     }
 
@@ -128,7 +137,9 @@ public struct Walk: Equatable {
     }
 
     public mutating func handle(_ signal: Signal) -> [Effect] {
-        if signal == .pass { return pass() }
+        if signal == .pass {
+            return pass()
+        }
         switch (step, signal) {
         case (.launcher, .launcherPick),
              (.graphGo, .graphSummon),
@@ -139,10 +150,10 @@ public struct Walk: Equatable {
              (.draft, .draftOpened),
              (.land, .draftLanded):
             return advance()
-        case (.graphOffer(let offered), .assent):
+        case let (.graphOffer(offered), .assent):
             step = .graphGo(options: Self.choices(from: offered))
             return [.acceptProposals(offered), .stepChanged]
-        case (.grammar(let engine), .assent):
+        case let (.grammar(engine), .assent):
             return [.chooseEngine(engine)] + advance()
         default:
             return []
@@ -164,7 +175,7 @@ public struct Walk: Equatable {
     private mutating func advance() -> [Effect] {
         guard step != .done else { return [] }
         let next = stepIndex + 1
-        let plan = self.plan
+        let plan = plan
         if next < plan.count {
             step = plan[next]
             return [.stepChanged]

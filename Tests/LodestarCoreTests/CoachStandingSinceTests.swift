@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CoachStandingSinceTests: XCTestCase {
     private var file: URL!
@@ -22,7 +22,7 @@ final class CoachStandingSinceTests: XCTestCase {
         let stamped = store.coachStandingSince("shorten:b x", now: first)
         XCTAssertEqual(stamped, first)
 
-        let later = first.addingTimeInterval(3 * 86_400)
+        let later = first.addingTimeInterval(3 * 86400)
         XCTAssertEqual(store.coachStandingSince("shorten:b x", now: later), first)
     }
 
@@ -34,17 +34,17 @@ final class CoachStandingSinceTests: XCTestCase {
 
         let restarted = SealedFixture.stateStore(file)
         restarted.load()
-        let afterRelaunch = first.addingTimeInterval(2 * 86_400)
+        let afterRelaunch = first.addingTimeInterval(2 * 86400)
         let recovered = restarted.coachStandingSince("shorten:b x", now: afterRelaunch)
         XCTAssertEqual(recovered.timeIntervalSince1970, first.timeIntervalSince1970,
                        accuracy: 1)
-        XCTAssertGreaterThanOrEqual(afterRelaunch.timeIntervalSince(recovered), 2 * 86_400)
+        XCTAssertGreaterThanOrEqual(afterRelaunch.timeIntervalSince(recovered), 2 * 86400)
     }
 
     func testEachSuggestionKeepsItsOwnStamp() {
         let store = SealedFixture.stateStore(file)
         let first = Date(timeIntervalSince1970: 1_700_000_000)
-        let second = first.addingTimeInterval(86_400)
+        let second = first.addingTimeInterval(86400)
         XCTAssertEqual(store.coachStandingSince("shorten:b x", now: first), first)
         XCTAssertEqual(store.coachStandingSince("shorten:v z", now: second), second)
         XCTAssertEqual(store.coachStandingSince("shorten:b x", now: second), first)
@@ -54,7 +54,7 @@ final class CoachStandingSinceTests: XCTestCase {
         let store = SealedFixture.stateStore(file)
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         let total = StateStore.coachStandingCap + 20
-        for i in 0..<total {
+        for i in 0 ..< total {
             _ = store.coachStandingSince("shorten:\(i)",
                                          now: start.addingTimeInterval(Double(i) * 60))
         }

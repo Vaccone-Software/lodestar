@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ControlVerbTests: XCTestCase {
     private func parse(_ args: String...) -> Result<ControlVerb, ControlError> {
@@ -11,7 +11,9 @@ final class ControlVerbTests: XCTestCase {
     }
 
     private func failure(_ args: String...) -> String? {
-        if case .failure(let error) = ControlParse.parse(args) { return error.message }
+        if case let .failure(error) = ControlParse.parse(args) {
+            return error.message
+        }
         return nil
     }
 
@@ -109,17 +111,19 @@ final class ControlVerbTests: XCTestCase {
     func testStateAndUnknown() {
         XCTAssertEqual(verb("state"), .state)
         XCTAssertNotNil(failure("summon", "g"))
-        if case .failure = parse() {} else { XCTFail("an empty argument list is not a verb") }
+        if case .failure = parse() {} else {
+            XCTFail("an empty argument list is not a verb")
+        }
     }
 }
 
 final class ReviseDoorVerbTests: XCTestCase {
     func testTheReviseDoorAnswersToItsNameAndItsOldOne() {
         for word in ["revise", "edit"] {
-            guard case .success(let verb) = ControlParse.parse(["draft", word]) else { return XCTFail(word) }
+            guard case let .success(verb) = ControlParse.parse(["draft", word]) else { return XCTFail(word) }
             XCTAssertEqual("\(verb)", "\(ControlVerb.draft(.open(.edit)))", word)
         }
-        guard case .failure(let error) = ControlParse.parse(["draft"]) else { return XCTFail("needs a door") }
+        guard case let .failure(error) = ControlParse.parse(["draft"]) else { return XCTFail("needs a door") }
         XCTAssertTrue("\(error)".contains("revise"))
     }
 }

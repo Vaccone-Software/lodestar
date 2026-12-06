@@ -1,17 +1,17 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class CoachVoiceTests: XCTestCase {
-    func testTheChipIsASentenceInTheVoice() {
+    func testTheChipIsASentenceInTheVoice() throws {
         let stage = Stage()
         stage.raiseChip()
         XCTAssertEqual(stage.hud.owner, .coach)
         let sentence = stage.hud.voiceSentence
         XCTAssertNotNil(sentence)
-        XCTAssertFalse(sentence!.hasSuffix("."), "a title never ends with a period: \(sentence!)")
-        XCTAssertFalse(sentence!.contains("→"), "the keymap is drawn as keys beneath, never in the sentence")
-        XCTAssertFalse(sentence!.contains(" I "), "the house never says I")
+        XCTAssertFalse(try XCTUnwrap(sentence?.hasSuffix(".")), "a title never ends with a period: \(sentence!)")
+        XCTAssertFalse(try XCTUnwrap(sentence?.contains("→")), "the keymap is drawn as keys beneath, never in the sentence")
+        XCTAssertFalse(try XCTUnwrap(sentence?.contains(" I ")), "the house never says I")
         stage.press("escape")
     }
 

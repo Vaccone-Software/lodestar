@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import Vision
 
-// Vision's language correction is off because it "fixes" identifiers, and a copied UUID must stay exact.
+/// Vision's language correction is off because it "fixes" identifiers, and a copied UUID must stay exact.
 public enum OCRSense {
     public struct Line {
         public let text: String
@@ -33,7 +33,8 @@ public enum OCRSense {
     }
 
     public static func recognize(image: CGImage, windowFrame: CGRect,
-                                 level: Level = .accurate) -> [Line] {
+                                 level: Level = .accurate) -> [Line]
+    {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = level == .fast ? .fast : .accurate
         request.usesLanguageCorrection = false
@@ -62,7 +63,9 @@ public enum OCRSense {
         guard !lines.isEmpty else { return nil }
         let sorted = lines.sorted { a, b in
             let dy = a.frame.minY - b.frame.minY
-            if abs(dy) > 4 { return dy < 0 }
+            if abs(dy) > 4 {
+                return dy < 0
+            }
             return a.frame.minX < b.frame.minX
         }
         return sorted.map(\.text).joined(separator: "\n")
@@ -96,18 +99,21 @@ public enum OCRSense {
                 for haystack in haystacks {
                     var from = haystack.startIndex
                     while let anchorRange = haystack.range(of: String(anchor),
-                                                           range: from..<haystack.endIndex) {
+                                                           range: from ..< haystack.endIndex)
+                    {
                         from = haystack.index(after: anchorRange.lowerBound)
                         guard let start = haystack.index(anchorRange.lowerBound,
                                                          offsetBy: -lead,
                                                          limitedBy: haystack.startIndex),
-                              let end = haystack.index(start, offsetBy: target.count,
-                                                       limitedBy: haystack.endIndex)
+                            let end = haystack.index(start, offsetBy: target.count,
+                                                     limitedBy: haystack.endIndex)
                         else { continue }
-                        let window = String(haystack[start..<end])
+                        let window = String(haystack[start ..< end])
                         guard window.count == target.count else { continue }
                         let mismatches = zip(window, target).filter { $0.0 != $0.1 }.count
-                        if mismatches == 0 { return span }
+                        if mismatches == 0 {
+                            return span
+                        }
                         if Double(mismatches) / Double(target.count) <= 0.15 {
                             candidates.insert(window)
                         }
@@ -131,19 +137,18 @@ public enum OCRSense {
         out.reserveCapacity(text.count)
         var previous: Character?
         for character in text.lowercased() {
-            let folded: Character
-            switch character {
-            case "l", "i", "|", "1", "!", "í", "ì": folded = "1"
-            case "o", "0", "ø", "º": folded = "0"
-            case "s", "5", "$": folded = "5"
-            case "z", "2": folded = "2"
-            case "b", "8": folded = "8"
-            case "g", "6", "9", "q": folded = "6"
-            case "\u{2018}", "\u{2019}", "`", "'": folded = "'"
-            case "\u{201C}", "\u{201D}", "\"": folded = "\""
-            case "\u{2013}", "\u{2014}", "-", "_": folded = "-"
-            case ",", ".": folded = "."
-            default: folded = character
+            let folded: Character = switch character {
+            case "l", "i", "|", "1", "!", "í", "ì": "1"
+            case "o", "0", "ø", "º": "0"
+            case "s", "5", "$": "5"
+            case "z", "2": "2"
+            case "b", "8": "8"
+            case "g", "6", "9", "q": "6"
+            case "\u{2018}", "\u{2019}", "`", "'": "'"
+            case "\u{201C}", "\u{201D}", "\"": "\""
+            case "\u{2013}", "\u{2014}", "-", "_": "-"
+            case ",", ".": "."
+            default: character
             }
             if folded == "n", previous == "r" {
                 out.removeLast()
@@ -161,7 +166,9 @@ public enum OCRSense {
         let a = foldConfusables(normalized(first))
         let b = foldConfusables(normalized(second))
         guard !a.isEmpty, !b.isEmpty else { return false }
-        if a == b { return true }
+        if a == b {
+            return true
+        }
         let allowance = max(1, a.count / 10)
         guard abs(a.count - b.count) <= allowance else { return false }
         return editDistance(Array(a), Array(b), cap: allowance) <= allowance
@@ -174,10 +181,10 @@ public enum OCRSense {
         let a = appGlyphs.map(\.glyph)
         let p = pixelGlyphs.map(\.glyph)
         if p.count <= a.count {
-            for offset in 0...(a.count - p.count) where Array(a[offset..<offset + p.count]) == p {
+            for offset in 0 ... (a.count - p.count) where Array(a[offset ..< offset + p.count]) == p {
                 let start = appGlyphs[offset].range.lowerBound
                 let end = appGlyphs[offset + p.count - 1].range.upperBound
-                return String(app[start..<end])
+                return String(app[start ..< end])
             }
         }
         guard a.count == p.count else { return nil }
@@ -191,12 +198,14 @@ public enum OCRSense {
         while index < text.endIndex {
             let next = text.index(after: index)
             let character = text[index]
-            if character.isWhitespace { index = next; continue }
+            if character.isWhitespace {
+                index = next; continue
+            }
             let folded = foldConfusables(String(character)).first ?? character
             if folded == "n", let last = out.last, last.glyph == "r" {
-                out[out.count - 1] = (glyph: "m", range: last.range.lowerBound..<next)
+                out[out.count - 1] = (glyph: "m", range: last.range.lowerBound ..< next)
             } else {
-                out.append((glyph: folded, range: index..<next))
+                out.append((glyph: folded, range: index ..< next))
             }
             index = next
         }
@@ -204,19 +213,25 @@ public enum OCRSense {
     }
 
     static func editDistance(_ x: [Character], _ y: [Character], cap: Int) -> Int {
-        if x.isEmpty { return y.count }
-        if y.isEmpty { return x.count }
-        var previous = Array(0...y.count)
+        if x.isEmpty {
+            return y.count
+        }
+        if y.isEmpty {
+            return x.count
+        }
+        var previous = Array(0 ... y.count)
         var current = [Int](repeating: 0, count: y.count + 1)
-        for i in 1...x.count {
+        for i in 1 ... x.count {
             current[0] = i
             var rowMin = i
-            for j in 1...y.count {
+            for j in 1 ... y.count {
                 let cost = x[i - 1] == y[j - 1] ? 0 : 1
                 current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
                 rowMin = min(rowMin, current[j])
             }
-            if rowMin > cap { return cap + 1 }
+            if rowMin > cap {
+                return cap + 1
+            }
             swap(&previous, &current)
         }
         return previous[y.count]
@@ -233,9 +248,9 @@ public enum OCRSense {
             if letters > 0, confusable == letters, digits >= 2 * letters {
                 token = String(token.map { character -> Character in
                     switch character {
-                    case "l", "I": return "1"
-                    case "O", "o": return "0"
-                    default: return character
+                    case "l", "I": "1"
+                    case "O", "o": "0"
+                    default: character
                     }
                 })
             }
@@ -243,7 +258,11 @@ public enum OCRSense {
             token = ""
         }
         for character in text {
-            if character.isLetter || character.isNumber { token.append(character) } else { flush(); out.append(character) }
+            if character.isLetter || character.isNumber {
+                token.append(character)
+            } else {
+                flush(); out.append(character)
+            }
         }
         flush()
         return out
@@ -260,13 +279,21 @@ public enum OCRSense {
                 if digits > 0, letters > 0 {
                     let confusableLetters = token.filter { "lIOo".contains($0) }.count
                     let confusableDigits = token.filter { "01".contains($0) }.count
-                    if confusableLetters == letters, digits >= 2 * letters { total += letters }
-                    if confusableDigits == digits, letters >= 2 * digits { total += digits }
+                    if confusableLetters == letters, digits >= 2 * letters {
+                        total += letters
+                    }
+                    if confusableDigits == digits, letters >= 2 * digits {
+                        total += digits
+                    }
                 }
                 token = ""
             }
             for character in text {
-                if character.isLetter || character.isNumber { token.append(character) } else { score() }
+                if character.isLetter || character.isNumber {
+                    token.append(character)
+                } else {
+                    score()
+                }
             }
             score()
             return total
@@ -275,13 +302,16 @@ public enum OCRSense {
         var bestPenalty = penalty(first)
         for candidate in candidates.dropFirst() {
             let value = penalty(candidate)
-            if value < bestPenalty { best = candidate; bestPenalty = value }
+            if value < bestPenalty {
+                best = candidate; bestPenalty = value
+            }
         }
         return repairTokens(best)
     }
 
     public static func reread(image: CGImage, rect: CGRect, windowFrame: CGRect,
-                              scale: CGFloat = 3) -> String? {
+                              scale: CGFloat = 3) -> String?
+    {
         guard windowFrame.width > 0, windowFrame.height > 0 else { return nil }
         let sx = CGFloat(image.width) / windowFrame.width
         let sy = CGFloat(image.height) / windowFrame.height
@@ -299,7 +329,8 @@ public enum OCRSense {
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ) else { return nil }
         context.interpolationQuality = .high
         context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let big = context.makeImage() else { return nil }
@@ -323,7 +354,8 @@ public enum OCRSense {
                   !text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             if let previous,
                abs(previous.boundingBox.midY - observation.boundingBox.midY)
-                   <= max(previous.boundingBox.height, observation.boundingBox.height) * 0.5 {
+               <= max(previous.boundingBox.height, observation.boundingBox.height) * 0.5
+            {
                 let gap = observation.boundingBox.minX - previous.boundingBox.maxX
                 let spaceWidth = observation.boundingBox.height * 0.3
                 lines[lines.count - 1] += (gap > spaceWidth ? " " : "") + text

@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import lodestar
+import XCTest
 
 final class FrontmostAppTests: XCTestCase {
     func testAnActivationSetsTheAppInFront() {
@@ -15,7 +15,7 @@ final class FrontmostAppTests: XCTestCase {
 
     func testTheEditorsPollNeverAsksLaunchServices() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("EditorController.swift")
-        let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+        let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         for asking in ["frontmostApplication", "NSRunningApplication(", "runningApplications"] {
             XCTAssertFalse(code.contains(asking), "EditorController asks LaunchServices (\(asking)); read FrontmostApp.shared")
         }

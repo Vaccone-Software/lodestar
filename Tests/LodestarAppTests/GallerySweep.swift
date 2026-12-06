@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 struct GalleryPicture {
     let shot: GalleryShot
@@ -9,7 +9,9 @@ struct GalleryPicture {
     let root: NSView
     let keep: [AnyObject]
 
-    var name: String { shot.name(in: look) }
+    var name: String {
+        shot.name(in: look)
+    }
 }
 
 enum GallerySweep {
@@ -18,8 +20,8 @@ enum GallerySweep {
 
         func includes(_ shot: GalleryShot) -> Bool {
             switch self {
-            case .every: return true
-            case .drawn: return shot.level != GalleryShots.evening
+            case .every: true
+            case .drawn: shot.level != GalleryShots.evening
             }
         }
     }
@@ -27,7 +29,8 @@ enum GallerySweep {
     static func pictures(looks: [GalleryLook] = GalleryLook.all, eyeComfort: Bool = false, hours: Hours = .drawn,
                          drawing: Bool = false,
                          where include: @escaping (GalleryShot) -> Bool = { _ in true },
-                         file: StaticString = #filePath, line: UInt = #line) -> AnySequence<GalleryPicture> {
+                         file: StaticString = #filePath, line: UInt = #line) -> AnySequence<GalleryPicture>
+    {
         AnySequence {
             Walk(looks: looks, eyeComfort: eyeComfort, hours: hours, drawing: drawing, include: include, file: file, line: line)
         }
@@ -47,7 +50,8 @@ enum GallerySweep {
         private var dimmed = false
 
         init(looks: [GalleryLook], eyeComfort: Bool, hours: Hours, drawing: Bool,
-             include: @escaping (GalleryShot) -> Bool, file: StaticString, line: UInt) {
+             include: @escaping (GalleryShot) -> Bool, file: StaticString, line: UInt)
+        {
             self.looks = looks[...]
             self.eyeComfort = eyeComfort
             self.hours = hours
@@ -58,7 +62,9 @@ enum GallerySweep {
         }
 
         mutating func next() -> GalleryPicture? {
-            if dimmed { EyeComfortState.shared.set(enabled: false, level: 1); dimmed = false }
+            if dimmed {
+                EyeComfortState.shared.set(enabled: false, level: 1); dimmed = false
+            }
             while true {
                 if index >= shots.count {
                     guard let following = looks.popFirst() else { return nil }
@@ -82,7 +88,9 @@ enum GallerySweep {
                     return GalleryPicture(shot: shot, look: look, root: made.view, keep: made.keep)
                 } catch {
                     XCTFail("\(shot.name(in: look)) could not be built: \(error)", file: file, line: line)
-                    if dimmed { EyeComfortState.shared.set(enabled: false, level: 1); dimmed = false }
+                    if dimmed {
+                        EyeComfortState.shared.set(enabled: false, level: 1); dimmed = false
+                    }
                 }
             }
         }
@@ -112,18 +120,20 @@ enum GalleryPixels {
 
     static func srgb(_ rep: NSBitmapImageRep, x: Int, y: Int) -> NSColor? {
         guard rep.bitsPerPixel == 32, !rep.isPlanar, rep.samplesPerPixel == 4, rep.bitsPerSample == 8,
-              (0..<rep.pixelsWide).contains(x), (0..<rep.pixelsHigh).contains(y),
+              (0 ..< rep.pixelsWide).contains(x), (0 ..< rep.pixelsHigh).contains(y),
               let data = rep.bitmapData else { return rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
         let at = data + y * rep.bytesPerRow + x * 4
         let key = UInt32(at[0]) << 24 | UInt32(at[1]) << 16 | UInt32(at[2]) << 8 | UInt32(at[3])
-        if let known = converted[key] { return known }
+        if let known = converted[key] {
+            return known
+        }
         guard let made = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
         converted[key] = made
         return made
     }
 }
 
-// Regions draw with keys: false: only one window on the Mac holds key, and waiting for it stalls up to 3 s.
+/// Regions draw with keys: false: only one window on the Mac holds key, and waiting for it stalls up to 3 s.
 struct GalleryRegion {
     let rep: NSBitmapImageRep
     let name: String
@@ -134,14 +144,18 @@ struct GalleryRegion {
     let height: Int
 
     static func render(_ view: NSView, covering rects: [NSRect], margin: CGFloat = 2, keys: Bool = false,
-                       name: String) -> GalleryRegion {
+                       name: String) -> GalleryRegion
+    {
         let scale = GalleryRender.scale
         let size = view.bounds.size
         var box = rects.first ?? NSRect(x: 0, y: 0, width: 1, height: 1)
-        for rect in rects.dropFirst() { box = box.union(rect) }
+        for rect in rects.dropFirst() {
+            box = box.union(rect)
+        }
         box = box.insetBy(dx: -margin, dy: -margin).intersection(NSRect(origin: .zero, size: size))
         if abs(size.width * scale - (size.width * scale).rounded()) > 1e-6
-            || abs(size.height * scale - (size.height * scale).rounded()) > 1e-6 {
+            || abs(size.height * scale - (size.height * scale).rounded()) > 1e-6
+        {
             let whole = GalleryRender.bitmap(of: view, keys: keys)
             return GalleryRegion(rep: whole, name: name, scale: CGFloat(whole.pixelsWide) / size.width, left: 0, top: 0,
                                  width: whole.pixelsWide, height: whole.pixelsHigh)
@@ -156,9 +170,9 @@ struct GalleryRegion {
     }
 
     func srgb(x: Int, y: Int, file: StaticString = #filePath, line: UInt = #line) -> NSColor? {
-        guard (0..<width).contains(x), (0..<height).contains(y) else { return nil }
+        guard (0 ..< width).contains(x), (0 ..< height).contains(y) else { return nil }
         let column = x - left, row = y - top
-        guard (0..<rep.pixelsWide).contains(column), (0..<rep.pixelsHigh).contains(row) else {
+        guard (0 ..< rep.pixelsWide).contains(column), (0 ..< rep.pixelsHigh).contains(row) else {
             XCTFail("\(name): pixel (\(x), \(y)) was read outside the region drawn for the rule", file: file, line: line)
             return nil
         }

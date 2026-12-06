@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class HealthScenarioTests: XCTestCase {
     private var stage: Stage!
@@ -23,7 +23,7 @@ final class HealthScenarioTests: XCTestCase {
         let a = stage.presses[0], j = stage.presses[1], space = stage.presses[2]
         XCTAssertEqual(a.hand, .left)
         XCTAssertEqual(a.kind, .letter)
-        XCTAssertEqual(a.hold!, 0.085, accuracy: 0.002)
+        XCTAssertEqual(try XCTUnwrap(a.hold), 0.085, accuracy: 0.002)
         XCTAssertFalse(a.gesture)
         XCTAssertFalse(a.shift)
         XCTAssertEqual(j.hand, .right)
@@ -66,7 +66,9 @@ final class HealthScenarioTests: XCTestCase {
     }
 
     func testTheWindowAQuitClosesIsDressedLikeAnyOther() throws {
-        for key in ["a", "s", "d", "f", "j", "k", "l"] { stage.pressHeld(key, for: 0.09) }
+        for key in ["a", "s", "d", "f", "j", "k", "l"] {
+            stage.pressHeld(key, for: 0.09)
+        }
         stage.health.drainForTesting()
         stage.health.flush()
         stage.observations.flush()

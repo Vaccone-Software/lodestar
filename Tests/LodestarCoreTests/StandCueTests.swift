@@ -1,13 +1,17 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class StandCueTests: XCTestCase {
     let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
-    func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+    func at(_ minutes: Double) -> Date {
+        t0.addingTimeInterval(minutes * 60)
+    }
 
     func work(_ cue: inout StandCue, from: Double, to: Double) {
         var m = from
-        while m <= to { cue.input(at: at(m)); m += 0.5 }
+        while m <= to {
+            cue.input(at: at(m)); m += 0.5
+        }
     }
 
     func testNothingIsDueBeforeThirtyMinutes() {

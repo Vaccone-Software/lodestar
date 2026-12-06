@@ -19,7 +19,7 @@ public final class SealedClipboard: @unchecked Sendable {
 
     public init(root: URL, ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
         self.root = root
-        self.files = ClipboardFiles(root: root)
+        files = ClipboardFiles(root: root)
         self.ring = ring
         self.fileSystem = fileSystem
     }
@@ -52,8 +52,8 @@ public final class SealedClipboard: @unchecked Sendable {
 
         let keyring: Keyring
         switch settleKey(movedAside: &movedAside) {
-        case .failure(let unavailable): return .unavailable(unavailable)
-        case .success(let ring): keyring = ring
+        case let .failure(unavailable): return .unavailable(unavailable)
+        case let .success(ring): keyring = ring
         }
 
         var migration: MigrationReport?
@@ -66,10 +66,10 @@ public final class SealedClipboard: @unchecked Sendable {
         } else if case .unreadable = v1 {
             Log.error("clipboard: index unreadable — left as it is, nothing deleted, nothing migrated")
         }
-        if case .found(let snapshot) = v1, !hasSealedData() {
+        if case let .found(snapshot) = v1, !hasSealedData() {
             switch ClipboardMigration.migrate(self, v1: snapshot, keyring: keyring) {
-            case .success(let report): migration = report
-            case .failure(let failure):
+            case let .success(report): migration = report
+            case let .failure(failure):
                 Log.error("clipboard: the history could not be sealed — \(failure.words); nothing was removed")
                 return .unavailable(Unavailable(words: failure.words, retryable: false))
             }
@@ -78,22 +78,26 @@ public final class SealedClipboard: @unchecked Sendable {
         let state: ClipboardIndexState
         let unreadable: Int
         switch openJournal(keyring: keyring, movedAside: &movedAside) {
-        case .failure(let unavailable): return .unavailable(unavailable)
-        case .success(let opened): (state, unreadable) = opened
+        case let .failure(unavailable): return .unavailable(unavailable)
+        case let .success(opened): (state, unreadable) = opened
         }
         var current = state
 
-        if case .found(let snapshot) = v1, migration == nil {
+        if case let .found(snapshot) = v1, migration == nil {
             switch ClipboardMigration.merge(self, v1: snapshot, into: &current) {
-            case .success(let report): migration = report
-            case .failure(let failure):
+            case let .success(report): migration = report
+            case let .failure(failure):
                 Log.error("clipboard: the older files could not be merged — \(failure.words); left as they are")
             }
         }
 
         var orphans = 0
-        if !degraded { orphans = files.collectGarbage(keeping: Set(current.entries.map(\.storage))) }
-        if orphans > 0 { Log.info("clipboard: removed \(orphans) files no clip names") }
+        if !degraded {
+            orphans = files.collectGarbage(keeping: Set(current.entries.map(\.storage)))
+        }
+        if orphans > 0 {
+            Log.info("clipboard: removed \(orphans) files no clip names")
+        }
 
         return .ready(Opened(entries: current.entries, movedAside: movedAside, migration: migration, quarantined: quarantined,
                              unreadable: unreadable, orphansRemoved: orphans,
@@ -102,16 +106,22 @@ public final class SealedClipboard: @unchecked Sendable {
 
     func hasSealedData() -> Bool {
         let names = RecordFiles.names(in: files.base.path, fileSystem: fileSystem)
-        if names.contains(where: { $0.hasPrefix("index.sj.snapshot") }) { return true }
-        if let size = (try? FileManager.default.attributesOfItem(atPath: files.indexPath))?[.size] as? Int, size > 0 { return true }
+        if names.contains(where: { $0.hasPrefix("index.sj.snapshot") }) {
+            return true
+        }
+        if let size = (try? FileManager.default.attributesOfItem(atPath: files.indexPath))?[.size] as? Int, size > 0 {
+            return true
+        }
         return !RecordFiles.names(in: files.items.path, fileSystem: fileSystem).isEmpty
     }
 
     private func settleKey(movedAside: inout String?) -> Result<Keyring, Unavailable> {
         if hasSealedData() {
-            if let existing = ring.existing() { return .success(existing) }
+            if let existing = ring.existing() {
+                return .success(existing)
+            }
             switch ring.availability {
-            case .paused(let why):
+            case let .paused(why):
                 return .failure(Unavailable(words: why.words, retryable: why.retryable, keychain: true))
             case .keyLost:
                 return .failure(Unavailable(words: "the clipboard key is not available", retryable: false, keychain: true))
@@ -122,9 +132,11 @@ public final class SealedClipboard: @unchecked Sendable {
                 movedAside = folder
             }
         }
-        if let made = ring.keyring() { return .success(made) }
+        if let made = ring.keyring() {
+            return .success(made)
+        }
         switch ring.availability {
-        case .paused(let why): return .failure(Unavailable(words: why.words, retryable: why.retryable, keychain: true))
+        case let .paused(why): return .failure(Unavailable(words: why.words, retryable: why.retryable, keychain: true))
         default: return .failure(Unavailable(words: "the clipboard key could not be made", retryable: false, keychain: true))
         }
     }
@@ -150,7 +162,7 @@ public final class SealedClipboard: @unchecked Sendable {
     }
 
     private func openJournal(keyring: Keyring, movedAside: inout String?) -> Result<(ClipboardIndexState, Int), Unavailable> {
-        for attempt in 0..<2 {
+        for attempt in 0 ..< 2 {
             files.prepare(fileSystem: fileSystem)
             do {
                 let opened = try SealedJournal.open(at: files.indexPath, context: ClipboardSealed.indexContext, keyring: keyring,
@@ -158,7 +170,13 @@ public final class SealedClipboard: @unchecked Sendable {
                 let replay = try opened.replay()
                 let folded = ClipboardIndexState.fold(replay)
                 let nothingOpens = !replay.failures.isEmpty && replay.snapshot == nil && replay.records.isEmpty
-                if attempt == 0, nothingOpens, replay.failures.allSatisfy({ if case .unknownKey = $0.error { true } else { false } }) {
+                if attempt == 0, nothingOpens, replay.failures.allSatisfy({
+                    if case .unknownKey = $0.error {
+                        true
+                    } else {
+                        false
+                    }
+                }) {
                     Log.attempt("clipboard: could not close the history that did not open") { try opened.close() }
                     guard let folder = moveAside(reason: "none of the sealed history opens with the clipboard key") else {
                         return .failure(Unavailable(words: "the unreadable history could not be moved aside", retryable: false))
@@ -175,14 +193,14 @@ public final class SealedClipboard: @unchecked Sendable {
                 removalsSinceSnapshot = folded.removals
                 return .success((folded.state, unreadable))
             } catch {
-                if attempt == 0, case .store(let store) = error, store.kind == .corrupt {
+                if attempt == 0, case let .store(store) = error, store.kind == .corrupt {
                     guard let folder = moveAside(reason: "the sealed history is damaged") else {
                         return .failure(Unavailable(words: "the damaged history could not be moved aside", retryable: false))
                     }
                     movedAside = folder
                     continue
                 }
-                if case .keyring(.custody(let reason)) = error {
+                if case let .keyring(.custody(reason)) = error {
                     return .failure(Unavailable(words: "the keychain failed (\(reason))", retryable: false, keychain: true))
                 }
                 return .failure(Unavailable(words: "the history could not be opened (\(error))", retryable: false))
@@ -218,7 +236,9 @@ public final class SealedClipboard: @unchecked Sendable {
         }
     }
 
-    public var removalsOwed: Bool { journal != nil && removalsSinceSnapshot > 0 }
+    public var removalsOwed: Bool {
+        journal != nil && removalsSinceSnapshot > 0
+    }
 
     public var needsCompaction: Bool {
         guard let journal else { return false }
@@ -248,7 +268,7 @@ public final class SealedClipboard: @unchecked Sendable {
             guard let snapshot = folded.state.snapshot() else { return .failed("the index could not be encoded") }
             do {
                 try journal.compact(snapshot: snapshot, rotatingKey: rotatingKey)
-            } catch SealedStoreError.compactedButNotShredded(let error) {
+            } catch let SealedStoreError.compactedButNotShredded(error) {
                 snapshotBytes = snapshot.count
                 recordsSinceSnapshot = 0
                 return .notShredded("\(error)")
@@ -280,8 +300,9 @@ public final class SealedClipboard: @unchecked Sendable {
 
     public static func removeEverything(in root: URL, fileSystem: any FileSystem) {
         for name in RecordFiles.names(in: root.path, fileSystem: fileSystem)
-        where name == "v2" || name == "v2.migrating" || name == "items" || name == "thumbs" || name == "index.json"
-            || name.hasPrefix("index.json.") || name.hasPrefix("clipboard-unreadable-") {
+            where name == "v2" || name == "v2.migrating" || name == "items" || name == "thumbs" || name == "index.json"
+            || name.hasPrefix("index.json.") || name.hasPrefix("clipboard-unreadable-")
+        {
             Log.attemptUnlessAbsent("clipboard: could not remove a clipboard file", ["name": name]) {
                 try fileSystem.removeTree(root.appendingPathComponent(name).path)
             }
@@ -307,6 +328,7 @@ public final class SealedClipboard: @unchecked Sendable {
             blobs: RecordFiles.names(in: files.items.path, fileSystem: fileSystem).count,
             plaintextFiles: ClipboardV1.plaintextFiles(root),
             asideFolders: top.filter { $0.hasPrefix("clipboard-unreadable-") }.sorted(),
-            quarantines: top.filter { $0.hasPrefix("index.json.corrupt-") }.sorted())
+            quarantines: top.filter { $0.hasPrefix("index.json.corrupt-") }.sorted(),
+        )
     }
 }

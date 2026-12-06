@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class StoicLogTests: XCTestCase {
     private var lines: [String] = []
@@ -45,7 +45,7 @@ final class StoicLogTests: XCTestCase {
         XCTAssertTrue(lines[0].contains(" WARN stoic.store.recovered_previous path=<private> error=<private> reason=checksum count=2 note=<private>\n"), lines[0])
     }
 
-    func testAWarningIsAWarningLineAndAnErrorIsAnErrorLine() throws {
+    func testAWarningIsAWarningLineAndAnErrorIsAnErrorLine() {
         let sink = StoicLog()
         sink.record(Event("abandonment.limit", level: .warning, label: "speech", fields: [.init("limit", .int(3))]))
         sink.record(Event("launch.record_failed", level: .error))

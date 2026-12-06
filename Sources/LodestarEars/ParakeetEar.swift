@@ -3,7 +3,7 @@ import Foundation
 import LodestarCore
 import Synchronization
 
-// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+/// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 public final class ParakeetEar: SettlingEar, Sendable {
     public struct Variant: Sendable, Equatable {
         public let name: String
@@ -23,17 +23,19 @@ public final class ParakeetEar: SettlingEar, Sendable {
 
         public var description: String {
             switch self {
-            case .missing(let file): return "parakeet: no \(file)"
-            case .badVocabulary: return "parakeet: the vocabulary is not a token list"
-            case .notLoaded: return "parakeet: not loaded"
-            case .badOutput(let what): return "parakeet: \(what)"
+            case let .missing(file): "parakeet: no \(file)"
+            case .badVocabulary: "parakeet: the vocabulary is not a token list"
+            case .notLoaded: "parakeet: not loaded"
+            case let .badOutput(what): "parakeet: \(what)"
             }
         }
     }
 
     public let variant: Variant
     public let folder: URL
-    public var name: String { variant.name }
+    public var name: String {
+        variant.name
+    }
 
     private let models = Mutex<Models?>(nil)
 
@@ -42,14 +44,18 @@ public final class ParakeetEar: SettlingEar, Sendable {
         self.folder = folder
     }
 
-    public var isLoaded: Bool { models.withLock { $0 != nil } }
+    public var isLoaded: Bool {
+        models.withLock { $0 != nil }
+    }
 
     public func load() async throws {
-        if isLoaded { return }
+        if isLoaded {
+            return
+        }
         let vocabularyURL = folder.appendingPathComponent("parakeet_vocab.json")
         guard let data = try? Data(contentsOf: vocabularyURL) else { throw Failure.missing(vocabularyURL.path) }
         let vocabulary = try ParakeetVocabulary(json: data)
-        guard (0..<variant.blank).allSatisfy({ vocabulary[$0] != nil }) else { throw Failure.badVocabulary }
+        guard (0 ..< variant.blank).allSatisfy({ vocabulary[$0] != nil }) else { throw Failure.badVocabulary }
 
         // Pinned to the Neural Engine: left to .all, Core ML may use the GPU, where they crawl beside the editor's model.
         func model(_ file: String, _ units: MLComputeUnits) async throws -> MLModel {
@@ -59,12 +65,13 @@ public final class ParakeetEar: SettlingEar, Sendable {
             configuration.computeUnits = units
             return try await MLModel.load(contentsOf: url, configuration: configuration)
         }
-        let loaded = Models(
-            preprocessor: try await model("Preprocessor", .cpuOnly),
-            encoder: try await model("Encoder", .cpuAndNeuralEngine),
-            decoder: try await model("Decoder", .cpuAndNeuralEngine),
-            joint: try await model(variant.joint, .cpuAndNeuralEngine),
-            vocabulary: vocabulary, blank: variant.blank)
+        let loaded = try await Models(
+            preprocessor: model("Preprocessor", .cpuOnly),
+            encoder: model("Encoder", .cpuAndNeuralEngine),
+            decoder: model("Decoder", .cpuAndNeuralEngine),
+            joint: model(variant.joint, .cpuAndNeuralEngine),
+            vocabulary: vocabulary, blank: variant.blank,
+        )
         _ = try loaded.decode(Array(repeating: 0, count: ParakeetTiming.sampleRate), declaredLength: ParakeetTiming.sampleRate,
                               audioFrames: ParakeetTiming.sampleRate / ParakeetTiming.samplesPerFrame,
                               startFrame: 0, frameOffset: 0, isLast: true)
@@ -75,7 +82,7 @@ public final class ParakeetEar: SettlingEar, Sendable {
         models.withLock { $0 = nil }
     }
 
-    public func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
+    public func transcribe(_ samples: [Float], context _: [String]) async throws -> Heard {
         guard let models = models.withLock({ $0 }) else { throw Failure.notLoaded }
         let tokens = try await models.tokens(samples)
         return ParakeetTiming.heard(tokens, vocabulary: models.vocabulary)
@@ -102,7 +109,8 @@ private final class Models: @unchecked Sendable {
     static let decoderLayers = 2
 
     init(preprocessor: MLModel, encoder: MLModel, decoder: MLModel, joint: MLModel,
-         vocabulary: ParakeetVocabulary, blank: Int) {
+         vocabulary: ParakeetVocabulary, blank: Int)
+    {
         self.preprocessor = preprocessor
         self.encoder = encoder
         self.decoder = decoder
@@ -118,17 +126,20 @@ private final class Models: @unchecked Sendable {
         let frame = ParakeetTiming.samplesPerFrame
         if samples.count <= ParakeetSeams.windowSamples {
             var aligned = (samples.count + frame - 1) / frame * frame
-            if aligned > ParakeetSeams.windowSamples { aligned = samples.count }
+            if aligned > ParakeetSeams.windowSamples {
+                aligned = samples.count
+            }
             return try decode(samples, declaredLength: aligned, audioFrames: (aligned + frame - 1) / frame,
                               startFrame: 0, frameOffset: 0, isLast: true)
         }
         let windows = ParakeetSeams.windows(total: samples.count)
         let heard = try await ParakeetSeams.hear(windows) { window in
-            let audio = Array(samples[window.contextStart..<window.end])
+            let audio = Array(samples[window.contextStart ..< window.end])
             return try self.decode(
                 audio, declaredLength: audio.count,
                 audioFrames: (audio.count - window.context + frame - 1) / frame,
-                startFrame: window.context / frame, frameOffset: window.start / frame, isLast: window.isLast)
+                startFrame: window.context / frame, frameOffset: window.start / frame, isLast: window.isLast,
+            )
         }
         var merged = heard[0]
         for next in heard.dropFirst() {
@@ -136,7 +147,9 @@ private final class Models: @unchecked Sendable {
         }
         merged = ParakeetSeams.monotonic(merged)
         merged = ParakeetSeams.collapseCaseDuplicates(merged, vocabulary: vocabulary)
-        if merged.count > 1 { merged = try repairGaps(merged, samples: samples) }
+        if merged.count > 1 {
+            merged = try repairGaps(merged, samples: samples)
+        }
         return merged
     }
 
@@ -146,7 +159,7 @@ private final class Models: @unchecked Sendable {
         var working = tokens
         var probes = 0
         var probed = Set<Int>()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             var inserts: [ParakeetToken] = []
             for gap in ParakeetSeams.gaps(in: working, samples: samples, threshold: threshold, probed: probed) {
                 guard probes < ParakeetSeams.repairMaxProbes else { break }
@@ -158,13 +171,14 @@ private final class Models: @unchecked Sendable {
                 for start in gap.placements {
                     let end = min(start + ParakeetSeams.repairWindowSamples, samples.count)
                     guard end > start else { continue }
-                    let audio = Array(samples[start..<end])
+                    let audio = Array(samples[start ..< end])
                     let heard = try decode(audio, declaredLength: audio.count,
                                            audioFrames: (audio.count + frame - 1) / frame,
                                            startFrame: 0, frameOffset: start / frame, isLast: end >= samples.count)
                     let candidate = ParakeetSeams.spliceCandidate(
                         heard, gapStart: gap.startFrame, gapEnd: gap.endFrame, lead: lead, tail: tail,
-                        spliceSafe: spliceSafe, vocabulary: vocabulary)
+                        spliceSafe: spliceSafe, vocabulary: vocabulary,
+                    )
                     if !candidate.isEmpty {
                         inserts += candidate
                         break
@@ -178,9 +192,10 @@ private final class Models: @unchecked Sendable {
         return working
     }
 
-    // Core ML autoreleases its outputs; without a pool per window a caller that never suspends leaks them.
+    /// Core ML autoreleases its outputs; without a pool per window a caller that never suspends leaks them.
     func decode(_ samples: [Float], declaredLength: Int, audioFrames: Int, startFrame: Int,
-                frameOffset: Int, isLast: Bool) throws -> [ParakeetToken] {
+                frameOffset: Int, isLast: Bool) throws -> [ParakeetToken]
+    {
         try autoreleasepool {
             try decodeWindow(samples, declaredLength: declaredLength, audioFrames: audioFrames,
                              startFrame: startFrame, frameOffset: frameOffset, isLast: isLast)
@@ -188,7 +203,8 @@ private final class Models: @unchecked Sendable {
     }
 
     private func decodeWindow(_ samples: [Float], declaredLength: Int, audioFrames: Int, startFrame: Int,
-                              frameOffset: Int, isLast: Bool) throws -> [ParakeetToken] {
+                              frameOffset: Int, isLast: Bool) throws -> [ParakeetToken]
+    {
         let (encoded, encodedLength) = try encode(samples, declaredLength: declaredLength)
         guard encodedLength > 1 else { return [] }
         let frames = try EncoderFrames(encoded, validLength: encodedLength)
@@ -216,8 +232,12 @@ private final class Models: @unchecked Sendable {
             var label = decision.token
             var duration = try Self.frames(forBin: decision.durationBin)
             var isBlank = label == blank
-            if !isBlank, duration == 0, time == lastEmission, emissionsHere >= 1 { duration = 1 }
-            if isBlank, duration == 0 { duration = 1 }
+            if !isBlank, duration == 0, time == lastEmission, emissionsHere >= 1 {
+                duration = 1
+            }
+            if isBlank, duration == 0 {
+                duration = 1
+            }
             emittedAt = time
             time += duration
             safeTime = min(time, lastFrame)
@@ -228,14 +248,18 @@ private final class Models: @unchecked Sendable {
                 label = decision.token
                 duration = try Self.frames(forBin: decision.durationBin)
                 isBlank = label == blank
-                if isBlank, duration == 0 { duration = 1 }
+                if isBlank, duration == 0 {
+                    duration = 1
+                }
                 time += duration
                 safeTime = min(time, lastFrame)
                 active = time < effectiveLength
             }
             if active, label != blank {
                 emittedCount += 1
-                if emittedCount > Self.maxTokensPerWindow { break }
+                if emittedCount > Self.maxTokensPerWindow {
+                    break
+                }
                 tokens.append(ParakeetToken(label, frame: emittedAt + frameOffset,
                                             confidence: Self.clamp(decision.probability), duration: duration))
                 try runDecoder(label, state: &state, into: step, options: options)
@@ -285,7 +309,9 @@ private final class Models: @unchecked Sendable {
         return durationBins[bin]
     }
 
-    static func clamp(_ p: Float) -> Float { p.isFinite ? max(0, min(1, p)) : 0 }
+    static func clamp(_ p: Float) -> Float {
+        p.isFinite ? max(0, min(1, p)) : 0
+    }
 
     private func encode(_ samples: [Float], declaredLength: Int) throws -> (MLMultiArray, Int) {
         let window = ParakeetSeams.windowSamples
@@ -293,7 +319,9 @@ private final class Models: @unchecked Sendable {
         let pointer = audio.dataPointer.bindMemory(to: Float.self, capacity: window)
         let count = min(samples.count, window)
         samples.withUnsafeBufferPointer { pointer.update(from: $0.baseAddress!, count: count) }
-        if count < window { (pointer + count).initialize(repeating: 0, count: window - count) }
+        if count < window {
+            (pointer + count).initialize(repeating: 0, count: window - count)
+        }
         let length = try MLMultiArray(shape: [1], dataType: .int32)
         length[0] = NSNumber(value: declaredLength)
         let mel = try preprocessor.prediction(from: MLDictionaryFeatureProvider(dictionary: [
@@ -314,7 +342,8 @@ private final class Models: @unchecked Sendable {
     }
 
     private func runDecoder(_ token: Int, state: inout DecoderState, into step: Step,
-                            options: MLPredictionOptions) throws {
+                            options: MLPredictionOptions) throws
+    {
         state.target[0] = NSNumber(value: token)
         options.outputBackings = ["h_out": state.hOut, "c_out": state.cOut]
         let output = try decoder.prediction(from: MLDictionaryFeatureProvider(dictionary: [
@@ -347,7 +376,9 @@ private final class Models: @unchecked Sendable {
 }
 
 private extension Int32 {
-    var asInt: Int { Int(self) }
+    var asInt: Int {
+        Int(self)
+    }
 }
 
 private struct DecoderState {
@@ -394,13 +425,15 @@ private final class Step: NSObject, MLFeatureProvider {
         duration = try MLMultiArray(shape: [1, 1, 1], dataType: .int32)
     }
 
-    var featureNames: Set<String> { ["encoder_step", "decoder_step"] }
+    var featureNames: Set<String> {
+        ["encoder_step", "decoder_step"]
+    }
 
     func featureValue(for name: String) -> MLFeatureValue? {
         switch name {
-        case "encoder_step": return MLFeatureValue(multiArray: encoderStep)
-        case "decoder_step": return MLFeatureValue(multiArray: decoderStep)
-        default: return nil
+        case "encoder_step": MLFeatureValue(multiArray: encoderStep)
+        case "decoder_step": MLFeatureValue(multiArray: decoderStep)
+        default: nil
         }
     }
 
@@ -417,7 +450,9 @@ private final class Step: NSObject, MLFeatureProvider {
         let source = projection.dataPointer.bindMemory(to: Float.self, capacity: projection.count)
         let destination = decoderStep.dataPointer.bindMemory(to: Float.self, capacity: decoderStep.count)
         let destinationStride = decoderStep.strides[1].intValue
-        for k in 0..<Models.decoderHidden { destination[k * destinationStride] = source[k * stride] }
+        for k in 0 ..< Models.decoderHidden {
+            destination[k * destinationStride] = source[k * stride]
+        }
     }
 }
 
@@ -448,7 +483,9 @@ private struct EncoderFrames {
         if hiddenStride == 1, targetStride == 1 {
             target.update(from: source, count: Models.encoderHidden)
         } else {
-            for k in 0..<Models.encoderHidden { target[k * targetStride] = source[k * hiddenStride] }
+            for k in 0 ..< Models.encoderHidden {
+                target[k * targetStride] = source[k * hiddenStride]
+            }
         }
     }
 }

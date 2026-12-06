@@ -43,7 +43,9 @@ public struct NextApp: Equatable {
             }
         }
         history.append(name)
-        if history.count > Self.historyCap { history.removeFirst() }
+        if history.count > Self.historyCap {
+            history.removeFirst()
+        }
     }
 
     public enum Strategy: String, CaseIterable {
@@ -122,12 +124,15 @@ public struct NextApp: Equatable {
     }
 
     static func replay(focuses: [FocusStamp], tuning: Tuning, warmup: Int,
-                       strategies: [Strategy]) -> (hits: [Strategy: [Int]], switches: Int) {
+                       strategies: [Strategy]) -> (hits: [Strategy: [Int]], switches: Int)
+    {
         var model = NextApp(tuning: tuning)
         var seen = 0
         var counted = 0
         var hits: [Strategy: [Int]] = [:]
-        for strategy in strategies { hits[strategy] = [0, 0, 0] }
+        for strategy in strategies {
+            hits[strategy] = [0, 0, 0]
+        }
         for event in chronological(focuses) {
             guard let app = event.app?.lowercased(), !app.isEmpty,
                   app != model.history.last else { continue }
@@ -135,7 +140,9 @@ public struct NextApp: Equatable {
                 counted += 1
                 for strategy in strategies {
                     if let rank = model.predict(strategy, k: 3).firstIndex(of: app) {
-                        for slot in rank..<3 { hits[strategy]![slot] += 1 }
+                        for slot in rank ..< 3 {
+                            hits[strategy]![slot] += 1
+                        }
                     }
                 }
             }
@@ -147,7 +154,7 @@ public struct NextApp: Equatable {
 
     static let weightGrid: [Double] = [0.3, 0.4, 0.5, 0.6, 0.7]
     static let decayGrid: [Double] = [0.35, 0.5, 0.65]
-    public static let scoringWindow = 20_000
+    public static let scoringWindow = 20000
 
     static func focuses(of events: [ObservationEvent]) -> [FocusStamp] {
         events.compactMap { $0.kind == .focus ? FocusStamp(t: $0.t, app: $0.app) : nil }
@@ -166,7 +173,9 @@ public struct NextApp: Equatable {
     public static func seeded(tuning: Tuning, focuses: [FocusStamp]) -> NextApp {
         var model = NextApp(tuning: tuning)
         for focus in chronological(focuses) {
-            if let app = focus.app { model.observe(app) }
+            if let app = focus.app {
+                model.observe(app)
+            }
         }
         return model
     }
@@ -178,7 +187,8 @@ public struct NextApp: Equatable {
     }
 
     public static func seed(from log: EventLog, days: Int = EventLog.advisorWindowDays, retune: Bool,
-                            current: Tuning, now: Date = Moment.now.date) -> Seed {
+                            current: Tuning, now: Date = Moment.now.date) -> Seed
+    {
         seed(focuses: log.focusStream(days: days, now: now), retune: retune, current: current)
     }
 
@@ -223,9 +233,13 @@ public struct NextApp: Equatable {
                     guard let own = scores[app] else { continue }
                     var rank = 0
                     for (other, score) in scores where other != app {
-                        if score > own || (score == own && other < app) { rank += 1 }
+                        if score > own || (score == own && other < app) {
+                            rank += 1
+                        }
                     }
-                    if rank < 3 { hits[index] += 3 - rank }
+                    if rank < 3 {
+                        hits[index] += 3 - rank
+                    }
                 }
             }
             model.observe(app)
@@ -237,12 +251,14 @@ public struct NextApp: Equatable {
     }
 
     public static func evaluate(events: [ObservationEvent], tuning: Tuning? = nil,
-                                warmup: Int = 50) -> [Score] {
+                                warmup: Int = 50) -> [Score]
+    {
         evaluate(focuses: focuses(of: events), tuning: tuning, warmup: warmup)
     }
 
     public static func evaluate(focuses: [FocusStamp], tuning: Tuning? = nil,
-                                warmup: Int = 50) -> [Score] {
+                                warmup: Int = 50) -> [Score]
+    {
         let recent = recentFocuses(focuses)
         let chosen = tuning ?? tune(focuses: recent, warmup: warmup)
         let (hits, switches) = replay(focuses: recent, tuning: chosen,

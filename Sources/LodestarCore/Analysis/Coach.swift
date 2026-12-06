@@ -68,22 +68,24 @@ public enum Coach {
     public static let settleSeconds: TimeInterval = 5
     public static let presenceCeiling: TimeInterval = 120
 
-    // The raw value of kCGEventSourceStateHIDSystemState, so this layer need not import CoreGraphics.
+    /// The raw value of kCGEventSourceStateHIDSystemState, so this layer need not import CoreGraphics.
     public static let hidSystemStateID: Int64 = 1
 
-    // The system stamps the posting pid and a poster cannot forge it; the source id can be forged to 1.
+    /// The system stamps the posting pid and a poster cannot forge it; the source id can be forged to 1.
     public static func isHumanOrigin(sourceStateID: Int64, postingPID: Int64) -> Bool {
         postingPID == 0 && sourceStateID == hidSystemStateID
     }
 
-    // Posted events reset CGEventSource's idle clock, so humanIdle must come from a clock only hardware events stamp.
+    /// Posted events reset CGEventSource's idle clock, so humanIdle must come from a clock only hardware events stamp.
     public static func isPresent(humanIdle: TimeInterval, screenLocked: Bool,
-                                 displayAsleep: Bool, onConsole: Bool) -> Bool {
+                                 displayAsleep: Bool, onConsole: Bool) -> Bool
+    {
         humanIdle < presenceCeiling && !screenLocked && !displayAsleep && onConsole
     }
 
     public static func offerCounts(stoodFor: TimeInterval, ownsSurface: Bool,
-                                   present: Bool) -> Bool {
+                                   present: Bool) -> Bool
+    {
         stoodFor >= seenSeconds && ownsSurface && present
     }
 
@@ -113,7 +115,8 @@ public enum Coach {
                     thisStoodFull: Bool = false,
                     engineQuiet: Bool = true, cameraRunning: Bool = false,
                     present: Bool = true, inputWasHuman: Bool = true,
-                    pacingScale: Double = 1.0) {
+                    pacingScale: Double = 1.0)
+        {
             self.enabled = enabled
             self.chipVisible = chipVisible
             self.offerSpent = offerSpent
@@ -148,58 +151,81 @@ public enum Coach {
     }
 
     public static func retryDays(channelOffers: Int, thisOffers: Int,
-                                 stoodFull: Bool = false) -> Double {
-        if stoodFull { return ignoredRetryDays }
+                                 stoodFull: Bool = false) -> Double
+    {
+        if stoodFull {
+            return ignoredRetryDays
+        }
         return channelOffers == 1 && thisOffers == 1 ? debutRetryDays : retryCooldownDays
     }
 
     public static func hold(_ moment: Moment) -> Hold {
-        if !moment.enabled { return .disabled }
-        if moment.chipVisible { return .chipUp }
-        if moment.offerSpent { return .offerSpent }
-        if moment.sinceLastShown < reshowSeconds { return .tooSoon }
-        if moment.sinceAnswered < answerQuietDays * moment.pacingScale * 86_400 {
+        if !moment.enabled {
+            return .disabled
+        }
+        if moment.chipVisible {
+            return .chipUp
+        }
+        if moment.offerSpent {
+            return .offerSpent
+        }
+        if moment.sinceLastShown < reshowSeconds {
+            return .tooSoon
+        }
+        if moment.sinceAnswered < answerQuietDays * moment.pacingScale * 86400 {
             return .answerQuiet
         }
-        if moment.sinceOffered < offerQuietDays * moment.pacingScale * 86_400 {
+        if moment.sinceOffered < offerQuietDays * moment.pacingScale * 86400 {
             return .offerQuiet
         }
         if moment.thisOffers > 0,
            moment.sinceThisOffered < retryDays(channelOffers: moment.channelOffers,
                                                thisOffers: moment.thisOffers,
-                                               stoodFull: moment.thisStoodFull) * 86_400 {
+                                               stoodFull: moment.thisStoodFull) * 86400
+        {
             return .retryCooldown
         }
-        if !moment.engineQuiet { return .engineBusy }
-        if moment.cameraRunning { return .camera }
-        if !moment.present { return .absent }
-        if !moment.inputWasHuman { return .notHuman }
+        if !moment.engineQuiet {
+            return .engineBusy
+        }
+        if moment.cameraRunning {
+            return .camera
+        }
+        if !moment.present {
+            return .absent
+        }
+        if !moment.inputWasHuman {
+            return .notHuman
+        }
         return .speak
     }
 
     public static func showingWait(observations: Observations,
-                                   rec: Recommendation, now: Date) -> TimeInterval {
+                                   rec: Recommendation, now: Date) -> TimeInterval
+    {
         let ledger = observations.ledger
         let scale = pacingScale(observations: observations, kind: rec.kind, now: now)
         var wait: TimeInterval = 0
         if let answered = ledger.compactMap(\.lastAnsweredAt).max() {
-            wait = max(wait, answerQuietDays * scale * 86_400 - now.timeIntervalSince(answered))
+            wait = max(wait, answerQuietDays * scale * 86400 - now.timeIntervalSince(answered))
         }
         if let offered = ledger.map(\.lastOfferedAt).filter({ $0 != .distantPast }).max() {
-            wait = max(wait, offerQuietDays * scale * 86_400 - now.timeIntervalSince(offered))
+            wait = max(wait, offerQuietDays * scale * 86400 - now.timeIntervalSince(offered))
         }
         if let entry = ledger.first(where: { $0.id == "\(rec.kind.rawValue):\(rec.target)" }),
-           entry.offers > 0, entry.lastOfferedAt != .distantPast {
+           entry.offers > 0, entry.lastOfferedAt != .distantPast
+        {
             let days = retryDays(channelOffers: ledger.reduce(0) { $0 + $1.offers },
                                  thisOffers: entry.offers,
                                  stoodFull: entry.lastShowingStood ?? false)
-            wait = max(wait, days * 86_400 - now.timeIntervalSince(entry.lastOfferedAt))
+            wait = max(wait, days * 86400 - now.timeIntervalSince(entry.lastOfferedAt))
         }
         return max(0, wait)
     }
 
     public static func kindWeight(observations: Observations,
-                                  kind: Recommendation.Kind, now: Date = Stoic.Moment.now.date) -> Double {
+                                  kind: Recommendation.Kind, now: Date = Stoic.Moment.now.date) -> Double
+    {
         var trials = 0
         var wins = 0
         for entry in observations.ledger where entry.kind == kind.rawValue {
@@ -210,7 +236,8 @@ public enum Coach {
                         trials += 1
                         wins += 1
                     } else if let accepted = entry.acceptedWeek,
-                              Observations.week(now) - accepted >= stallWeeks {
+                              Observations.week(now) - accepted >= stallWeeks
+                    {
                         trials += 1
                     }
                 } else {
@@ -227,7 +254,8 @@ public enum Coach {
     }
 
     public static func pacingScale(observations: Observations,
-                                   kind: Recommendation.Kind, now: Date = Stoic.Moment.now.date) -> Double {
+                                   kind: Recommendation.Kind, now: Date = Stoic.Moment.now.date) -> Double
+    {
         let record = 2.0 - kindWeight(observations: observations, kind: kind, now: now)
         return min(1.5, max(0.125, record * streakScale(observations: observations)))
     }
@@ -252,7 +280,8 @@ public enum Coach {
 
     public static func standingOffer(observations: Observations,
                                      recommendations: [Recommendation],
-                                     now: Date) -> Recommendation? {
+                                     now: Date) -> Recommendation?
+    {
         guard !slotBusy(observations: observations, now: now) else { return nil }
         let ledger = observations.ledger
         let debut = ledger.allSatisfy { $0.offers == 0 }
@@ -261,11 +290,18 @@ public enum Coach {
         let eligible = recommendations.filter { rec in
             guard rec.edit != nil else { return false }
             if rec.kind != .retire,
-               rec.secondsPerWeek < offerFloorSecondsPerWeek { return false }
-            if debut, rec.secondsPerWeek < debutFloorSecondsPerWeek { return false }
+               rec.secondsPerWeek < offerFloorSecondsPerWeek
+            {
+                return false
+            }
+            if debut, rec.secondsPerWeek < debutFloorSecondsPerWeek {
+                return false
+            }
             guard let entry = ledger.first(where: { $0.id == "\(rec.kind.rawValue):\(rec.target)" })
             else { return true }
-            if entry.status == .accepted || entry.adoptedWeek != nil { return false }
+            if entry.status == .accepted || entry.adoptedWeek != nil {
+                return false
+            }
             if entry.status == .never {
                 let slept = week - (entry.neverWeek ?? week) >= neverSleepWeeks
                 let outgrew = rec.secondsPerWeek
@@ -288,11 +324,14 @@ public enum Coach {
     }
 
     public static func supersededBy(observations: Observations, letters: [String],
-                                    now: Date = Stoic.Moment.now.date) -> String? {
+                                    now: Date = Stoic.Moment.now.date) -> String?
+    {
         let key = Observations.key(letters)
         func standing(chain: String, since accepted: Int?) -> String? {
             let completions = observations.addresses[chain]?.trigger.n ?? 0
-            if completions >= bentCompletions { return nil }
+            if completions >= bentCompletions {
+                return nil
+            }
             if let accepted, Observations.week(now) - accepted >= supersedeCutoffWeeks {
                 return nil
             }
@@ -321,9 +360,10 @@ public enum Coach {
             } else {
                 continue
             }
-            guard week - startedWeek < stallWeeks else { continue }
-            guard entry.chain != nil else { continue }
-            if !bent(observations: observations, entry: entry) { return true }
+            guard week - startedWeek < stallWeeks, entry.chain != nil else { continue }
+            if !bent(observations: observations, entry: entry) {
+                return true
+            }
         }
         return false
     }
@@ -353,22 +393,29 @@ public enum Coach {
     }
 
     static func completions(observations: Observations, chain: String,
-                            sinceWeek: Int?) -> Int {
+                            sinceWeek: Int?) -> Int
+    {
         guard let record = observations.addresses[chain] else { return 0 }
         guard let since = sinceWeek else { return record.completions }
         return record.weeks.filter { $0.key >= since }.values.reduce(0, +)
     }
 
     public static func roadClosed(observations: Observations, app: String,
-                                  now: Date = Stoic.Moment.now.date) -> [String]? {
+                                  now: Date = Stoic.Moment.now.date) -> [String]?
+    {
         let name = app.lowercased()
         guard let entry = observations.ledger.first(where: {
             $0.kind == Recommendation.Kind.nudge.rawValue && $0.target == name
                 && $0.status == .accepted
         }), let chain = entry.chain, !chain.isEmpty else { return nil }
-        if bent(observations: observations, entry: entry) { return nil }
+        if bent(observations: observations, entry: entry) {
+            return nil
+        }
         if let accepted = entry.acceptedWeek,
-           Observations.week(now) - accepted >= supersedeCutoffWeeks { return nil }
+           Observations.week(now) - accepted >= supersedeCutoffWeeks
+        {
+            return nil
+        }
         return chain.split(separator: " ").map(String.init)
     }
 
@@ -376,10 +423,10 @@ public enum Coach {
         switch rec.kind {
         case .bind, .nudge: return .app(rec.target)
         case .shorten, .rebind, .flatten:
-            if case .supersede(_, _, let target)? = rec.edit {
+            if case let .supersede(_, _, target)? = rec.edit {
                 return .app((rec.display ?? target).lowercased())
             }
-            if case .bindTarget(_, let target)? = rec.edit {
+            if case let .bindTarget(_, target)? = rec.edit {
                 return .app((rec.display ?? target).lowercased())
             }
             return nil
@@ -404,7 +451,7 @@ public enum Coach {
             accept = "see lodestar observations"
             sentence = "The record has something worth reading"
         case .nudge:
-            if case .closeRoad(_, let chain)? = rec.edit {
+            if case let .closeRoad(_, chain)? = rec.edit {
                 let shown = chain.joined(separator: " ")
                 headline = "lode \(shown) → \(display)"
             } else {
@@ -412,13 +459,14 @@ public enum Coach {
             }
             sentence = "\(display) could take its key instead of the launcher"
             if let record = observations.apps[rec.target.lowercased()],
-               let share = observations.routeShare(rec.target) {
+               let share = observations.routeShare(rec.target)
+            {
                 evidence = "\(Int(share * 100))% of \(record.reaches) reaches went through the launcher"
                     + secondsClause(rec.secondsPerWeek)
             }
             accept = "Accept closes the launcher road until the hand learns it"
         case .breath:
-            if case .composeBreath(_, let path)? = rec.edit {
+            if case let .composeBreath(_, path)? = rec.edit {
                 headline = "lode ' \(path) → \(display)"
             } else {
                 headline = rec.target
@@ -426,11 +474,10 @@ public enum Coach {
             accept = "Accept saves them side by side"
             sentence = "\(display) could stand side by side with one key"
         case .bind, .shorten, .rebind, .flatten:
-            let landing: (chain: [String], target: String)?
-            switch rec.edit {
-            case .bindTarget(let chain, let target): landing = (chain, target)
-            case .supersede(_, let new, let target): landing = (new, target)
-            default: landing = nil
+            let landing: (chain: [String], target: String)? = switch rec.edit {
+            case let .bindTarget(chain, target): (chain, target)
+            case let .supersede(_, new, target): (new, target)
+            default: nil
             }
             if let (chain, target) = landing {
                 let shown = chain.joined(separator: " ")
@@ -438,7 +485,7 @@ public enum Coach {
             } else {
                 headline = rec.target
             }
-            if case .supersede(_, let new, _)? = rec.edit {
+            if case let .supersede(_, new, _)? = rec.edit {
                 accept = "Accept moves it"
                 let shown = new.joined(separator: " ")
                 sentence = rec.kind == .shorten
@@ -453,7 +500,8 @@ public enum Coach {
                 evidence = "searched \(record.searcher) times"
                     + " across \(weeks) week\(weeks == 1 ? "" : "s")"
             } else if rec.kind == .shorten,
-                      let record = observations.addresses[rec.target] {
+                      let record = observations.addresses[rec.target]
+            {
                 let shownOld = rec.target.split(separator: " ")
                     .joined(separator: " ")
                 evidence = "lode \(shownOld) has fired \(record.completions) times"
@@ -461,7 +509,7 @@ public enum Coach {
             } else if rec.kind == .flatten {
                 let letters = rec.target.split(separator: " ").map(String.init)
                 var stumbles = 0
-                for depth in 1...max(1, letters.count) {
+                for depth in 1 ... max(1, letters.count) {
                     let key = Observations.key(Array(letters.prefix(depth)))
                     if let road = observations.addresses[key] {
                         stumbles += road.wrongKeys + road.abandons
@@ -479,7 +527,7 @@ public enum Coach {
             accept = "Accept retires it"
             sentence = "Lode \(shown) has gone unused and the letter could be freed"
         case .route:
-            if case .addRoute(let pattern, let profileKey)? = rec.edit {
+            if case let .addRoute(pattern, profileKey)? = rec.edit {
                 headline = "\(pattern) → \(profileKey)"
                 sentence = "\(pattern) could open in \(profileKey) on its own"
             } else {
@@ -487,7 +535,8 @@ public enum Coach {
                 sentence = "\(rec.target) could open where it always does, on its own"
             }
             if let record = observations.hosts[rec.target],
-               let (_, hits) = record.chosenProfiles.max(by: { $0.value < $1.value }) {
+               let (_, hits) = record.chosenProfiles.max(by: { $0.value < $1.value })
+            {
                 let total = record.chosenProfiles.values.reduce(0, +)
                 evidence = "opened there \(hits) of \(total) times"
                     + secondsClause(rec.secondsPerWeek)

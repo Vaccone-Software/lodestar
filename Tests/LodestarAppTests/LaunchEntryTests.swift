@@ -1,8 +1,8 @@
+@testable import lodestar
+import LodestarCore
 import Stoic
 import StoicStore
 import XCTest
-import LodestarCore
-@testable import lodestar
 
 final class LaunchEntryTests: XCTestCase {
     private var directory: URL!
@@ -22,7 +22,9 @@ final class LaunchEntryTests: XCTestCase {
     }
 
     private func neverFinished(_ launches: Int) {
-        for _ in 0..<launches { _ = guardian().beginLaunch() }
+        for _ in 0 ..< launches {
+            _ = guardian().beginLaunch()
+        }
     }
 
     private func logged<T>(_ body: () -> T) -> (T, [String]) {

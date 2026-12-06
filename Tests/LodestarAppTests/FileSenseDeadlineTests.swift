@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 final class FileSenseDeadlineTests: XCTestCase {
     private let clock = TestClock()
@@ -17,19 +17,31 @@ final class FileSenseDeadlineTests: XCTestCase {
         private let gate = DispatchSemaphore(value: 0)
         private var _began = 0
         private var _finished = 0
-        var began: Int { lock.withLock { _began } }
-        var finished: Int { lock.withLock { _finished } }
+        var began: Int {
+            lock.withLock { _began }
+        }
+
+        var finished: Int {
+            lock.withLock { _finished }
+        }
+
         func run() -> Int? {
             lock.withLock { _began += 1 }
             gate.wait()
             lock.withLock { _finished += 1 }
             return 7
         }
-        func release() { for _ in 0..<8 { gate.signal() } }
+
+        func release() {
+            for _ in 0 ..< 8 {
+                gate.signal()
+            }
+        }
     }
 
     private func read(seconds: Double = 2, label: String, limit: Int = 2,
-                      _ work: @escaping @Sendable () -> Int?) async -> Int? {
+                      _ work: @escaping @Sendable () -> Int?) async -> Int?
+    {
         let events = events
         return await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
@@ -42,14 +54,18 @@ final class FileSenseDeadlineTests: XCTestCase {
     }
 
     private func eventually(_ condition: @Sendable () -> Bool) async -> Bool {
-        for _ in 0..<2000 {
-            if condition() { return true }
+        for _ in 0 ..< 2000 {
+            if condition() {
+                return true
+            }
             try? await Task.sleep(for: .milliseconds(5))
         }
         return false
     }
 
-    private func abandoned(_ label: String) -> Int { AbandonedWork.current.filter { $0.label == label }.count }
+    private func abandoned(_ label: String) -> Int {
+        AbandonedWork.current.filter { $0.label == label }.count
+    }
 
     func testAReadThatReturnsInTimeIsItsAnswerAndLeavesNothingWaiting() async {
         let answer = await read(label: "test.quick") { 5 }
@@ -89,7 +105,9 @@ final class FileSenseDeadlineTests: XCTestCase {
         let ran = LockedCount()
         let third = Task { await read(seconds: 3600, label: "test.wedged") { ran.add(); return 1 } }
         let refused = await eventually { events.names.contains("abandoned.wedged") }
-        if !refused { await clock.advance(by: .seconds(10_000)) }
+        if !refused {
+            await clock.advance(by: .seconds(10000))
+        }
         XCTAssertTrue(refused, "refused at once, without waiting for a place or for its hour")
         let thirdAnswer = await third.value
         XCTAssertNil(thirdAnswer, "the caller has the answer of a read that overran")
@@ -177,7 +195,9 @@ final class FileSenseDeadlineTests: XCTestCase {
         XCTAssertTrue(started)
         waiting.cancel()
         let returned = await eventually { answered.count == 1 }
-        if !returned { late.call(nil) }
+        if !returned {
+            late.call(nil)
+        }
         XCTAssertTrue(returned, "answered when cancelled, with the callback still to come")
         let answer = await waiting.value
         XCTAssertNil(answer)
@@ -199,16 +219,29 @@ final class FileSenseDeadlineTests: XCTestCase {
     private final class LockedCount: @unchecked Sendable {
         private let lock = NSLock()
         private var _count = 0
-        var count: Int { lock.withLock { _count } }
-        func add() { lock.withLock { _count += 1 } }
+        var count: Int {
+            lock.withLock { _count }
+        }
+
+        func add() {
+            lock.withLock { _count += 1 }
+        }
     }
 
     private final class LateCallback: @unchecked Sendable {
         private let lock = NSLock()
         private var answer: (@Sendable (Int?) -> Void)?
-        var isKept: Bool { lock.withLock { answer != nil } }
-        func keep(_ answer: @escaping @Sendable (Int?) -> Void) { lock.withLock { self.answer = answer } }
-        func call(_ value: Int?) { lock.withLock { answer }?(value) }
+        var isKept: Bool {
+            lock.withLock { answer != nil }
+        }
+
+        func keep(_ answer: @escaping @Sendable (Int?) -> Void) {
+            lock.withLock { self.answer = answer }
+        }
+
+        func call(_ value: Int?) {
+            lock.withLock { answer }?(value)
+        }
     }
 
     func testACallerIsNotHeldPastItsDeadlineWhenThePoolNeverStartsTheRead() {

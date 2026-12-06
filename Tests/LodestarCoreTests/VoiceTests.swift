@@ -1,9 +1,10 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class VoiceTests: XCTestCase {
     private func voice(seconds: Double, period: Int = 100, jitter: Double = 0, shimmer: Double = 0)
-        -> (signal: [Float], jitter: Double, shimmer: Double) {
+        -> (signal: [Float], jitter: Double, shimmer: Double)
+    {
         var random = SeededRandom(seed: 7)
         let count = Int(seconds * VoiceStats.rate)
         var out = [Float](repeating: 0, count: count)
@@ -12,7 +13,7 @@ final class VoiceTests: XCTestCase {
         while at < count {
             let amplitude = 0.5 * (1 + shimmer * random.unit())
             amplitudes.append(amplitude)
-            for n in 0..<min(period, count - at) {
+            for n in 0 ..< min(period, count - at) {
                 let t = Double(n) / VoiceStats.rate
                 out[at + n] += Float(amplitude * exp(-t / 0.002) * sin(2 * .pi * 800 * t))
             }
@@ -29,16 +30,19 @@ final class VoiceTests: XCTestCase {
 
     private struct SeededRandom {
         var state: UInt64
-        init(seed: UInt64) { state = seed }
+        init(seed: UInt64) {
+            state = seed
+        }
+
         mutating func unit() -> Double {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Double(state >> 11) / Double(1 << 53) * 2 - 1
         }
     }
 
     private func quiet(_ seconds: Double) -> [Float] {
         var generator = SystemRandomNumberGenerator()
-        return (0..<Int(seconds * VoiceStats.rate)).map { _ in Float.random(in: -1e-4...1e-4, using: &generator) }
+        return (0 ..< Int(seconds * VoiceStats.rate)).map { _ in Float.random(in: -1e-4 ... 1e-4, using: &generator) }
     }
 
     func testASteadyVoiceReadsItsPitchAndNoPerturbation() throws {

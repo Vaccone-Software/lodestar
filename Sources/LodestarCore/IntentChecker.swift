@@ -16,7 +16,9 @@ public enum IntentChecker {
     public static func check(_ input: String, _ output: String, maxDeleteFraction: Double = 0.5) -> Verdict {
         let (I, _) = tokenize(input)
         let (O, markers) = tokenize(output, output: true)
-        if O.isEmpty { return Verdict(ok: false, reason: "empty output", edits: [], listItems: 0) }
+        if O.isEmpty {
+            return Verdict(ok: false, reason: "empty output", edits: [], listItems: 0)
+        }
         guard let (deleted, matches) = align(I, O) else {
             return Verdict(ok: false, reason: "added or changed words", edits: [], listItems: 0)
         }
@@ -27,18 +29,22 @@ public enum IntentChecker {
             if O[j].sep, O[j].w == ".", !I[i].sep {
                 let after = j + 1 < O.count ? O[j + 1].w : ""
                 if !ext.contains(after), !(after.first.map(isDigit) ?? false),
-                   !(j >= 2 && O[j - 2].sep && O[j - 2].w == ".") {
+                   !(j >= 2 && O[j - 2].sep && O[j - 2].w == ".")
+                {
                     return Verdict(ok: false, reason: "'.' before '\(after)' is not a file or domain",
                                    edits: [], listItems: 0)
                 }
             }
             if O[j].sep, ["/", "_", "-"].contains(O[j].w), !I[i].sep,
-               j + 1 >= O.count || (O[j + 1].sep && O[j].w != "-") {
+               j + 1 >= O.count || (O[j + 1].sep && O[j].w != "-")
+            {
                 return Verdict(ok: false, reason: "separator with nothing after it", edits: [], listItems: 0)
             }
         }
         var byRaw: [Int: [Piece]] = [:]
-        for p in O { byRaw[p.raw, default: []].append(p) }
+        for p in O {
+            byRaw[p.raw, default: []].append(p)
+        }
         if byRaw.values.contains(where: { ps in
             ps.contains(where: \.sep) && ps.contains(where: { !$0.sep && spokenSeps.contains($0.w) })
         }) {
@@ -52,13 +58,16 @@ public enum IntentChecker {
         var cur: [Int] = []
         for i in deleted.sorted() {
             if let last = cur.last, i != last + 1,
-               !((last + 1)..<i).allSatisfy({ I[$0].sep && I[$0].optional }) {
+               !((last + 1) ..< i).allSatisfy({ I[$0].sep && I[$0].optional })
+            {
                 runs.append(cur)
                 cur = []
             }
             cur.append(i)
         }
-        if !cur.isEmpty { runs.append(cur) }
+        if !cur.isEmpty {
+            runs.append(cur)
+        }
         let contentTotal = I.filter { !fillers.contains($0.w) && !$0.sep }.count
         var edits: [Edit] = []
         var takebacks: [Int] = []
@@ -73,7 +82,8 @@ public enum IntentChecker {
             .flatMap(\.words).filter { !fillers.contains($0) }.count
         let every = edits.flatMap(\.words).filter { !fillers.contains($0) }.count
         if contentTotal > 0,
-           Double(loose) > maxDeleteFraction * Double(contentTotal) || Double(every) > 0.8 * Double(contentTotal) {
+           Double(loose) > maxDeleteFraction * Double(contentTotal) || Double(every) > 0.8 * Double(contentTotal)
+        {
             return Verdict(ok: false, reason: "deleted \(every) of \(contentTotal) words", edits: edits, listItems: 0)
         }
         return Verdict(ok: true, reason: "", edits: edits, listItems: markers)
@@ -96,11 +106,11 @@ public enum IntentChecker {
                                            "secondly", "thirdly", "lastly", "finally", "number", "and", "then", "next"]
     static let enumStrong: Set<String> = ["1", "2", "3", "4", "5", "second", "firstly", "secondly", "thirdly"]
     static let ext = Set("""
-        swift py js ts tsx jsx json md txt log yml yaml toml sh zsh bash html css scss c h m mm cpp hpp rs go
-        java kt rb php plist xcodeproj xcworkspace app dmg zip tar gz png jpg jpeg gif svg pdf csv sql env lock edn clj
-        cljs ex exs lua vim conf cfg ini xml wav mp3 mp4 mov ipynb pkl db sqlite strings entitlements xcconfig
-        com org net io dev ai co edu gov me xyz so us uk ca de fr app sh tv fm gg ly to
-        """.split(whereSeparator: \.isWhitespace).map(String.init))
+    swift py js ts tsx jsx json md txt log yml yaml toml sh zsh bash html css scss c h m mm cpp hpp rs go
+    java kt rb php plist xcodeproj xcworkspace app dmg zip tar gz png jpg jpeg gif svg pdf csv sql env lock edn clj
+    cljs ex exs lua vim conf cfg ini xml wav mp3 mp4 mov ipynb pkl db sqlite strings entitlements xcconfig
+    com org net io dev ai co edu gov me xyz so us uk ca de fr app sh tv fm gg ly to
+    """.split(whereSeparator: \.isWhitespace).map(String.init))
     static let sepWords: [String: Set<String>] = [
         ".": ["dot", "period", "point"], "/": ["slash"], "_": ["underscore"], "-": ["dash", "hyphen", "minus"],
         "+": ["plus"], "@": ["at"], "~": ["tilde"], ":": ["colon"],
@@ -123,9 +133,9 @@ public enum IntentChecker {
     static let afterCue: Set<String> = ["him", "her", "it", "them", "that", "this", "those", "these", "one", "let's",
                                         "lets", "i", "we", "said", "say", "meant", "mean", "to", "use"]
     static let function = Set("""
-        to of in on at for with by from into onto about over under is are was were be the a an and or but
-        than as via it this that
-        """.split(whereSeparator: \.isWhitespace).map(String.init))
+    to of in on at for with by from into onto about over under is are was were be the a an and or but
+    than as via it this that
+    """.split(whereSeparator: \.isWhitespace).map(String.init))
     static let midclauseCues: [[String]] = [["i", "mean"], ["no", "wait"], ["wait", "no"], ["sorry"], ["or", "rather"],
                                             ["actually", "no"], ["no", "actually"]]
     static let metaBefore: Set<String> = ["what", "you", "they", "he", "she", "that's", "not"]
@@ -143,7 +153,9 @@ public enum IntentChecker {
 
     private enum Bit { case word, sep, numdot }
 
-    static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
+    static func isDigit(_ c: Character) -> Bool {
+        c.isASCII && c.isNumber
+    }
 
     private static func regex(_ pattern: String, _ options: NSRegularExpression.Options = []) -> NSRegularExpression {
         NSRegularExpression.constant(pattern, options: options)
@@ -172,7 +184,9 @@ public enum IntentChecker {
     private static func splitCore(_ core: String) -> [(String, Bool)] {
         var s = core.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
         s = replace(meridiem, in: s, with: "$1m")
-        if firstMatch(initials, in: s) != nil { s = s.replacingOccurrences(of: ".", with: "") }
+        if firstMatch(initials, in: s) != nil {
+            s = s.replacingOccurrences(of: ".", with: "")
+        }
         s = s.replacingOccurrences(of: "&", with: " and ").replacingOccurrences(of: "%", with: " percent ")
         var out: [(String, Bit)] = []
         let separators: Set<Character> = [".", "/", "_", "-", "+", "@", "~", ":"]
@@ -194,8 +208,12 @@ public enum IntentChecker {
                     let prev = k > 0 ? bits[k - 1] : ""
                     let next = k + 1 < bits.count ? bits[k + 1] : ""
                     let between = (prev.last.map(isDigit) ?? false) && (next.first.map(isDigit) ?? false)
-                    if b == ".", between { out.append((".", .numdot)); continue }
-                    if b == ":", between { continue }
+                    if b == ".", between {
+                        out.append((".", .numdot)); continue
+                    }
+                    if b == ":", between {
+                        continue
+                    }
                     out.append((b, .sep))
                     continue
                 }
@@ -248,13 +266,16 @@ public enum IntentChecker {
                              commaAfter: pieces[j - 1].commaAfter))
             i = j
         }
-        func allDigits(_ s: String) -> Bool { !s.isEmpty && s.allSatisfy(isDigit) }
+        func allDigits(_ s: String) -> Bool {
+            !s.isEmpty && s.allSatisfy(isDigit)
+        }
         var merged: [Piece] = []
         i = 0
         while i < out.count {
             let p = out[i]
             if !p.sep, allDigits(p.w.replacingOccurrences(of: ".", with: "")), i + 2 < out.count,
-               ["point", "dot"].contains(out[i + 1].w), allDigits(out[i + 2].w) {
+               ["point", "dot"].contains(out[i + 1].w), allDigits(out[i + 2].w)
+            {
                 var s = p.w, j = i
                 while j + 2 < out.count, ["point", "dot"].contains(out[j + 1].w), allDigits(out[j + 2].w) {
                     s += "." + out[j + 2].w
@@ -291,13 +312,18 @@ public enum IntentChecker {
             var core = firstMatch(lead, in: t).map { String(t[$0.upperBound...]) } ?? t
             var tail = ""
             if let m = firstMatch(trail, in: core), firstMatch(meridiemEnd, in: core) == nil,
-               firstMatch(initialsWhole, in: core) == nil {
+               firstMatch(initialsWhole, in: core) == nil
+            {
                 tail = String(core[m.lowerBound...])
                 core = String(core[..<m.lowerBound])
             }
             if core.isEmpty {
-                if tail.contains(",") || tail.contains(";") { prevComma = true }
-                if firstMatch(sentenceStop, in: tail) != nil { prevEnd = "." }
+                if tail.contains(",") || tail.contains(";") {
+                    prevComma = true
+                }
+                if firstMatch(sentenceStop, in: tail) != nil {
+                    prevEnd = "."
+                }
                 continue
             }
             let start = lineStart || ".!?:".contains(prevEnd)
@@ -307,7 +333,7 @@ public enum IntentChecker {
             for (k, (w, isSep)) in parts.enumerated() {
                 if isSep {
                     pieces.append(Piece(w: w, sep: true,
-                                        optional: optionalSeps.contains(w) && 0 < k && k < parts.count - 1, raw: ri))
+                                        optional: optionalSeps.contains(w) && k > 0 && k < parts.count - 1, raw: ri))
                 } else {
                     let caps = w.unicodeScalars.count > 1 && w.allSatisfy(\.isLetter) && w == w.uppercased() && w != w.lowercased()
                     pieces.append(Piece(w: w.lowercased(), raw: ri, caps: caps))
@@ -318,7 +344,9 @@ public enum IntentChecker {
             pieces[pieces.count - 1].commaAfter = tail.contains(",") || tail.contains(";") || tail.contains("—")
             prevComma = pieces[pieces.count - 1].commaAfter
             prevEnd = tail.last ?? "x"
-            if !tail.isEmpty, firstMatch(sentenceEnd, in: tail) != nil { prevEnd = "." }
+            if !tail.isEmpty, firstMatch(sentenceEnd, in: tail) != nil {
+                prevEnd = "."
+            }
         }
         return (numbers(pieces), markers)
     }
@@ -338,16 +366,22 @@ public enum IntentChecker {
         let inLength = inLetters.map(\.unicodeScalars.count)
         for i in stride(from: n, through: 0, by: -1) {
             for j in stride(from: m, through: 0, by: -1) {
-                if i == n, j == m { continue }
+                if i == n, j == m {
+                    continue
+                }
                 var best = inf
                 var how = (0, 0, 0)
                 if i < n {
                     let c = dp[(i + 1) * width + j] + (I[i].sep && I[i].optional ? 0 : 1)
-                    if c < best { best = c; how = (1, 1, 0) }
+                    if c < best {
+                        best = c; how = (1, 1, 0)
+                    }
                 }
                 if j < m, O[j].sep, O[j].optional {
                     let c = dp[i * width + j + 1]
-                    if c < best { best = c; how = (2, 0, 1) }
+                    if c < best {
+                        best = c; how = (2, 0, 1)
+                    }
                 }
                 if i < n, j < m {
                     if O[j].sep || I[i].sep {
@@ -359,20 +393,28 @@ public enum IntentChecker {
                         }
                     } else {
                         var ostr = "", olen = 0
-                        for a in 1...4 {
-                            if j + a > m || O[j + a - 1].sep { break }
+                        for a in 1 ... 4 {
+                            if j + a > m || O[j + a - 1].sep {
+                                break
+                            }
                             ostr += outLetters[j + a - 1]
                             olen += outLength[j + a - 1]
                             var istr = "", ilen = 0
-                            for b in 1..<24 {
-                                if i + b > n { break }
+                            for b in 1 ..< 24 {
+                                if i + b > n {
+                                    break
+                                }
                                 if I[i + b - 1].sep {
-                                    if I[i + b - 1].optional, b > 1 { continue }
+                                    if I[i + b - 1].optional, b > 1 {
+                                        continue
+                                    }
                                     break
                                 }
                                 istr += inLetters[i + b - 1]
                                 ilen += inLength[i + b - 1]
-                                if ilen > olen { break }
+                                if ilen > olen {
+                                    break
+                                }
                                 if ilen == olen, istr == ostr, a == 1 || b == 1 || a == b, dp[(i + b) * width + j + a] < best {
                                     best = dp[(i + b) * width + j + a]; how = (3, b, a)
                                 }
@@ -390,8 +432,12 @@ public enum IntentChecker {
         var matches: [Match] = []
         while i != n || j != m {
             let (kind, di, dj) = back[i * width + j]
-            if kind == 1, !(I[i].sep && I[i].optional) { deleted.append(i) }
-            if kind == 3 { matches.append(Match(i: i, di: di, j: j, dj: dj)) }
+            if kind == 1, !(I[i].sep && I[i].optional) {
+                deleted.append(i)
+            }
+            if kind == 3 {
+                matches.append(Match(i: i, di: di, j: j, dj: dj))
+            }
             i += di
             j += dj
         }
@@ -399,12 +445,13 @@ public enum IntentChecker {
     }
 
     private static func classifySplit(_ run: [Int], _ I: [Piece], _ words: [String], _ dset: Set<Int>,
-                                      _ listMode: Bool, _ takebacks: inout [Int]) -> [Edit]? {
+                                      _ listMode: Bool, _ takebacks: inout [Int]) -> [Edit]?
+    {
         let ws = run.map { words[$0] }
         if let kind = classify(run, ws, I, words, dset, listMode, &takebacks) {
             return [Edit(kind: kind, words: ws)]
         }
-        for s in 1..<max(1, run.count) {
+        for s in 1 ..< max(1, run.count) {
             guard let a = classify(Array(run[..<s]), Array(ws[..<s]), I, words, dset, listMode, &takebacks) else {
                 continue
             }
@@ -416,100 +463,137 @@ public enum IntentChecker {
     }
 
     private static func sentence(of I: [Piece], _ i: Int) -> Int {
-        for k in stride(from: i, through: 0, by: -1) where I[k].start { return k }
+        for k in stride(from: i, through: 0, by: -1) where I[k].start {
+            return k
+        }
         return 0
     }
 
     private static func cue(at k: Int, in words: [String], _ cues: [[String]]) -> Int {
         var best = 0
-        for c in cues where k + c.count <= words.count && Array(words[k..<(k + c.count)]) == c {
+        for c in cues where k + c.count <= words.count && Array(words[k ..< (k + c.count)]) == c {
             best = max(best, c.count)
         }
         return best
     }
 
     private static func classify(_ run: [Int], _ ws: [String], _ I: [Piece], _ words: [String], _ dset: Set<Int>,
-                                 _ listMode: Bool, _ takebacks: inout [Int]) -> String? {
+                                 _ listMode: Bool, _ takebacks: inout [Int]) -> String?
+    {
         let core = ws.filter { !fillers.contains($0) }
-        if core.isEmpty { return "filler" }
+        if core.isEmpty {
+            return "filler"
+        }
         let n = I.count
         let first = run[0], last = run[run.count - 1]
-        let next = ((last + 1)..<max(last + 1, n)).first { !dset.contains($0) && !I[$0].sep }
+        let next = ((last + 1) ..< max(last + 1, n)).first { !dset.contains($0) && !I[$0].sep }
         if core.allSatisfy({ ["capital", "cap", "uppercase"].contains($0) }), let next,
-           words[next].unicodeScalars.count == 1 || I[next].caps {
+           words[next].unicodeScalars.count == 1 || I[next].caps
+        {
             return "spelled"
         }
         if core.count == 1 {
             let w = core[0]
             let k = run[ws.firstIndex(of: w)!]
             if discourseStart.contains(w),
-               I[k].start || I[k].commaBefore || (sentence(of: I, k)..<k).allSatisfy({ dset.contains($0) }) {
+               I[k].start || I[k].commaBefore || (sentence(of: I, k) ..< k).allSatisfy({ dset.contains($0) })
+            {
                 return "discourse"
             }
             if discourseComma.contains(w),
                I[k].commaBefore || I[k].commaAfter || (k > 0 && fillers.contains(words[k - 1]))
-                || (k + 1 < n && fillers.contains(words[k + 1])) {
+               || (k + 1 < n && fillers.contains(words[k + 1]))
+            {
                 return "discourse"
             }
         }
-        if core == ["you", "know"], I[run[0]].commaBefore || I[run[run.count - 1]].commaAfter { return "discourse" }
-        if core.count == 2, discourseStart.contains(core[0]), discourseComma.contains(core[1]) { return "discourse" }
-        if listMode, core.allSatisfy({ enumerators.contains($0) }) { return "list" }
+        if core == ["you", "know"], I[run[0]].commaBefore || I[run[run.count - 1]].commaAfter {
+            return "discourse"
+        }
+        if core.count == 2, discourseStart.contains(core[0]), discourseComma.contains(core[1]) {
+            return "discourse"
+        }
+        if listMode, core.allSatisfy({ enumerators.contains($0) }) {
+            return "list"
+        }
         if core == ["instead"] {
             let s = sentence(of: I, first)
-            if takebacks.contains(where: { s <= $0 && $0 < first }) { return "instead" }
+            if takebacks.contains(where: { s <= $0 && $0 < first }) {
+                return "instead"
+            }
         }
         if next != nil, !I[first].start, !I[first].commaBefore, first == 0 || !I[first - 1].commaAfter,
-           midclauseCues.contains(core), first == 0 || !metaBefore.contains(words[first - 1]) {
+           midclauseCues.contains(core), first == 0 || !metaBefore.contains(words[first - 1])
+        {
             return "cue"
         }
         if let next {
-            for k in 0..<ws.count {
+            for k in 0 ..< ws.count {
                 for (group, limit) in [(0, 30), (1, 8), (2, 8)] {
                     let cues = group == 0 ? scratchCues : group == 1 ? strongCues : weakCues
                     let length = cue(at: k, in: ws, cues)
-                    if length == 0 { continue }
-                    if k > 0, metaBefore.contains(ws[k - 1]) { continue }
+                    if length == 0 {
+                        continue
+                    }
+                    if k > 0, metaBefore.contains(ws[k - 1]) {
+                        continue
+                    }
                     let after = ws[(k + length)...].filter { !fillers.contains($0) }
                     let before = ws[..<k].filter { !fillers.contains($0) }
-                    let keptBefore = Set((max(0, first - 8)..<first).filter { !dset.contains($0) }.map { words[$0] })
+                    let keptBefore = Set((max(0, first - 8) ..< first).filter { !dset.contains($0) }.map { words[$0] })
                     if after.count > 3 || after.contains(where: { !afterCue.contains($0) && !keptBefore.contains($0) })
-                        || before.isEmpty || before.count > limit {
+                        || before.isEmpty || before.count > limit
+                    {
                         continue
                     }
                     if group != 0 {
-                        let keptAfter = ((last + 1)..<max(last + 1, n)).filter { !dset.contains($0) && !I[$0].sep }
+                        let keptAfter = ((last + 1) ..< max(last + 1, n)).filter { !dset.contains($0) && !I[$0].sep }
                             .prefix(3).map { words[$0] }
                         let echo = !Set(before).isDisjoint(with: keptAfter)
                         let short = before.count <= 3 && Set(before.dropFirst()).isDisjoint(with: function)
-                        if !(echo || short) { continue }
+                        if !(echo || short) {
+                            continue
+                        }
                     }
                     if group == 2 {
-                        let keptAfter = ((last + 1)..<max(last + 1, min(n, last + 12))).filter { !dset.contains($0) }
+                        let keptAfter = ((last + 1) ..< max(last + 1, min(n, last + 12))).filter { !dset.contains($0) }
                             .prefix(6).map { words[$0] }
-                        if Set(before).isDisjoint(with: keptAfter), words[next] != ws[0] { continue }
+                        if Set(before).isDisjoint(with: keptAfter), words[next] != ws[0] {
+                            continue
+                        }
                     }
                     takebacks.append(first)
                     return "takeback"
                 }
             }
         }
-        if !Set(core).isDisjoint(with: spokenSeps) { return nil }
+        if !Set(core).isDisjoint(with: spokenSeps) {
+            return nil
+        }
         if core.contains(where: { $0.unicodeScalars.count == 1 && $0.allSatisfy(\.isLetter) && $0 != "a" && $0 != "i" }) {
             return nil
         }
         if let next, core.count <= 4, Set(core).isDisjoint(with: conjunctions) {
-            let keptAfter = (next..<n).filter { !dset.contains($0) && !I[$0].sep }.prefix(core.count).map { words[$0] }
-            if keptAfter == core { return "restart" }
+            let keptAfter = (next ..< n).filter { !dset.contains($0) && !I[$0].sep }.prefix(core.count).map { words[$0] }
+            if keptAfter == core {
+                return "restart"
+            }
             let pause = I[last].commaAfter || (last + 1 < n && (I[last + 1].start || fillers.contains(words[last + 1])))
                 || fillers.contains(ws[ws.count - 1])
-            if core.count <= 2, words[next] == core[0], pause { return "restart" }
-            if core.count >= 2, Array(keptAfter.prefix(2)) == Array(core.prefix(2)), pause { return "restart" }
+            if core.count <= 2, words[next] == core[0], pause {
+                return "restart"
+            }
+            if core.count >= 2, Array(keptAfter.prefix(2)) == Array(core.prefix(2)), pause {
+                return "restart"
+            }
         }
         if let prev = stride(from: first - 1, through: 0, by: -1).first(where: { !dset.contains($0) && !I[$0].sep }),
-           core.count <= 3 {
+           core.count <= 3
+        {
             let from = prev - core.count + 1
-            if from >= 0, Array(words[from...prev]) == core { return "restart" }
+            if from >= 0, Array(words[from ... prev]) == core {
+                return "restart"
+            }
         }
         return nil
     }

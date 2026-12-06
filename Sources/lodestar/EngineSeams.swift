@@ -34,8 +34,11 @@ protocol BarSurface: AnyObject {
 }
 
 extension BarSurface {
-    var keysShown: Bool { false }
-    func toggleKeys(_ sections: [CheatSheet.Section]) {}
+    var keysShown: Bool {
+        false
+    }
+
+    func toggleKeys(_: [CheatSheet.Section]) {}
     func hideKeys() {}
 }
 

@@ -22,15 +22,15 @@ public enum DailyCount {
         public init(days: Int) {
             switch days {
             case ..<1: self = .firstDay
-            case 1...6: self = .firstWeek
-            case 7...29: self = .firstMonth
-            case 30...89: self = .firstQuarter
+            case 1 ... 6: self = .firstWeek
+            case 7 ... 29: self = .firstMonth
+            case 30 ... 89: self = .firstQuarter
             default: self = .later
             }
         }
 
         public init(installedAt: Date, now: Date) {
-            self.init(days: Int((now.timeIntervalSince(installedAt) / 86_400).rounded(.down)))
+            self.init(days: Int((now.timeIntervalSince(installedAt) / 86400).rounded(.down)))
         }
     }
 
@@ -73,7 +73,9 @@ public enum DailyCount {
     }
 
     public static func classify(_ error: any Error) -> Outcome {
-        if case HTTPError.status(400, _, _, _, _)? = error as? HTTPError { return .refused }
+        if case HTTPError.status(400, _, _, _, _)? = error as? HTTPError {
+            return .refused
+        }
         return .later
     }
 
@@ -86,9 +88,9 @@ public enum DailyCount {
 
     public static func thisProcessIsEligible(bundle: Bundle = .main) -> Bool {
         #if DEBUG
-        let debug = true
+            let debug = true
         #else
-        let debug = false
+            let debug = false
         #endif
         return eligible(debug: debug, testRun: TestRun.active,
                         development: bundle.object(forInfoDictionaryKey: "LodestarDevelopment") as? Bool == true,
@@ -108,8 +110,8 @@ public enum DailyCount {
 
         public func merging(newer: Record) -> Record {
             var out = Record()
-            out.installedAt = [installedAt, newer.installedAt].compactMap { $0 }.min()
-            out.lastSentDay = [lastSentDay, newer.lastSentDay].compactMap { $0 }.max()
+            out.installedAt = [installedAt, newer.installedAt].compactMap(\.self).min()
+            out.lastSentDay = [lastSentDay, newer.lastSentDay].compactMap(\.self).max()
             let pending = newer.pending ?? pending
             out.pending = pending.flatMap { $0.day == out.lastSentDay ? nil : $0 }
             return out
@@ -134,7 +136,7 @@ public enum DailyCount {
     }
 
     public static func installedAt(evidence: [Date?], now: Date) -> Date {
-        let known = evidence.compactMap { $0 }.filter { $0 > Date(timeIntervalSince1970: 0) && $0 <= now }
+        let known = evidence.compactMap(\.self).filter { $0 > Date(timeIntervalSince1970: 0) && $0 <= now }
         return known.min() ?? now
     }
 
@@ -146,7 +148,9 @@ public enum DailyCount {
     public static func use(_ record: Record, now: Date, enabled: Bool, delay: TimeInterval) -> Step {
         guard enabled else { return .nothing }
         let today = day(of: now)
-        if record.lastSentDay == today || record.pending?.day == today { return .nothing }
+        if record.lastSentDay == today || record.pending?.day == today {
+            return .nothing
+        }
         let wait = min(max(delay, 0), maximumDelay)
         return .schedule(Pending(day: today, due: now.addingTimeInterval(wait)))
     }

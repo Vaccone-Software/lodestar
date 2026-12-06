@@ -7,8 +7,12 @@ final class LitMark: NSView {
     var lit: Double {
         didSet {
             let clamped = min(1, max(0, lit))
-            if clamped != lit { lit = clamped; return }
-            if Self.litCount(lit) != Self.litCount(oldValue) { needsDisplay = true }
+            if clamped != lit {
+                lit = clamped; return
+            }
+            if Self.litCount(lit) != Self.litCount(oldValue) {
+                needsDisplay = true
+            }
         }
     }
 
@@ -24,9 +28,13 @@ final class LitMark: NSView {
         setAccessibilityElement(false)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: Self.size, height: Self.size) }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: Self.size, height: Self.size)
+    }
 
     static func litCount(_ share: Double) -> Int {
         Int((min(1, max(0, share)) * Double(Mark.faces.count)).rounded())
@@ -51,12 +59,16 @@ final class LitMark: NSView {
             : BarTheme.mark(look.side).mixed(with: BarTheme.mark(look.quietInk), 0.30)
     }
 
-    static var accent: Mark.RGB { BarTheme.accentMark }
+    static var accent: Mark.RGB {
+        BarTheme.accentMark
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         let count = Self.litCount(lit)
         var litFaces = Set<Int>()
-        for index in Self.order.prefix(count) { litFaces.insert(index) }
+        for index in Self.order.prefix(count) {
+            litFaces.insert(index)
+        }
         let accent = Self.accent, stone = Self.stone
         let radius = bounds.width / 2 * 0.96
         let center = NSPoint(x: bounds.midX, y: bounds.midY)
@@ -66,7 +78,11 @@ final class LitMark: NSView {
             let path = NSBezierPath()
             for (i, point) in face.points.enumerated() {
                 let p = NSPoint(x: center.x + point.x * radius, y: center.y - point.y * radius)
-                if i == 0 { path.move(to: p) } else { path.line(to: p) }
+                if i == 0 {
+                    path.move(to: p)
+                } else {
+                    path.line(to: p)
+                }
             }
             path.close()
             color.setFill(); color.setStroke()

@@ -1,16 +1,27 @@
+@testable import lodestar
+@testable import LodestarCore
 import StoicStore
 import Synchronization
 import XCTest
-@testable import lodestar
-@testable import LodestarCore
 
 final class RollbackMarkerTests: XCTestCase {
-    private var rolledBack: URL { Paths.update.appendingPathComponent("rolled-back") }
-    private var refused: URL { Paths.update.appendingPathComponent("refused") }
-    private var updated: URL { Paths.update.appendingPathComponent("updated-to") }
+    private var rolledBack: URL {
+        Paths.update.appendingPathComponent("rolled-back")
+    }
+
+    private var refused: URL {
+        Paths.update.appendingPathComponent("refused")
+    }
+
+    private var updated: URL {
+        Paths.update.appendingPathComponent("updated-to")
+    }
+
     private let tag = "v9.9.9"
     private var folder: URL!
-    private var recordsPath: String { folder.appendingPathComponent("releases").path }
+    private var recordsPath: String {
+        folder.appendingPathComponent("releases").path
+    }
 
     override func setUp() {
         continueAfterFailure = false
@@ -28,7 +39,9 @@ final class RollbackMarkerTests: XCTestCase {
     }
 
     private func clean() {
-        for url in [rolledBack, refused, updated] { try? FileManager.default.removeItem(at: url) }
+        for url in [rolledBack, refused, updated] {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     private func leaveRollback() throws {
@@ -41,26 +54,40 @@ final class RollbackMarkerTests: XCTestCase {
         try Data(version.utf8).write(to: updated)
     }
 
-    private func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+    private func text(_ url: URL) -> String? {
+        try? String(contentsOf: url, encoding: .utf8)
+    }
 
-    private var recorded: String { "⚠ 9.9.9 did not start, so Lodestar went back to \(Lodestar.version)" }
-    private var fromMarker: String { "⚠ \(tag) did not start, so Lodestar went back to \(Lodestar.version)" }
-    private var updatedWords: String { Self.said(UpdateController.Voice.updated(Lodestar.version)) }
+    private var recorded: String {
+        "⚠ 9.9.9 did not start, so Lodestar went back to \(Lodestar.version)"
+    }
 
-    private static func said(_ words: (String, String)) -> String { "\(words.0) · \(words.1)" }
+    private var fromMarker: String {
+        "⚠ \(tag) did not start, so Lodestar went back to \(Lodestar.version)"
+    }
+
+    private var updatedWords: String {
+        Self.said(UpdateController.Voice.updated(Lodestar.version))
+    }
+
+    private static func said(_ words: (String, String)) -> String {
+        "\(words.0) · \(words.1)"
+    }
 
     @discardableResult
     private func eventually(_ seconds: TimeInterval = 8, _ condition: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
-            if await condition() { return true }
+            if await condition() {
+                return true
+            }
             try? await Task.sleep(for: .milliseconds(25))
         }
         return await condition()
     }
 
     private func linger(_ seconds: TimeInterval = 0.6) async {
-        try? await Task.sleep(for: .milliseconds(Int(seconds * 1_000)))
+        try? await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
     }
 
     private final class Holder: @unchecked Sendable {
@@ -70,7 +97,9 @@ final class RollbackMarkerTests: XCTestCase {
     private final class Said: @unchecked Sendable {
         var flashes: [String] = []
         var voices: [String] = []
-        var all: [String] { flashes + voices }
+        var all: [String] {
+            flashes + voices
+        }
     }
 
     private func records(at path: String? = nil) -> ReleaseRecords {
@@ -80,7 +109,8 @@ final class RollbackMarkerTests: XCTestCase {
     private func instance(_ said: Said, records: ReleaseRecords? = nil, installed: Bool = true) -> UpdateController {
         let controller = UpdateController(
             installURL: installed ? URL(fileURLWithPath: "/Applications/lodestar.app") : nil,
-            records: records ?? self.records())
+            records: records ?? self.records(),
+        )
         controller.flash = { said.flashes.append($0) }
         controller.voice = { sentence, detail, _, _ in said.voices.append("\(sentence) · \(detail ?? "")") }
         controller.announcementDelay = .milliseconds(100)
@@ -186,8 +216,9 @@ final class RollbackMarkerTests: XCTestCase {
         let holder = Holder()
         let taken = await eventually {
             guard let store = try? await ReleaseRecords.Store.open(
-                at: path, journalOptions: Journal.Options(crossProcessLock: true)) else { return false }
-            if (try? await store.read(id))?.state == .running {
+                at: path, journalOptions: Journal.Options(crossProcessLock: true),
+            ) else { return false }
+            if await (try? store.read(id))?.state == .running {
                 holder.store = store
                 return true
             }
@@ -254,7 +285,7 @@ final class RollbackMarkerTests: XCTestCase {
         try leaveUpdate()
         let said = Said()
         var last: UpdateController?
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             let controller = instance(said)
             controller.boot()
             await linger(0.5)
@@ -278,7 +309,7 @@ final class RollbackMarkerTests: XCTestCase {
         }
         let said = Said()
         var last: UpdateController?
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             let controller = instance(said)
             controller.boot()
             await linger(0.5)
@@ -364,7 +395,7 @@ final class RollbackMarkerTests: XCTestCase {
     func testARollbackWithNoRecordIsFlashedFromTheMarkerAndRetiredWhenSaid() async throws {
         try leaveRollback()
         let said = Said()
-        let resident = instance(said, records: try unusableRecords())
+        let resident = try instance(said, records: unusableRecords())
         resident.boot()
         XCTAssertEqual(text(rolledBack), tag, "read, not retired: it is retired by being said")
         XCTAssertEqual(text(refused), tag)
@@ -380,7 +411,7 @@ final class RollbackMarkerTests: XCTestCase {
     func testARelayWithNoRecordLeavesTheMarkerForTheResident() async throws {
         try leaveRollback()
         let relaySaid = Said()
-        var relay: UpdateController? = instance(relaySaid, records: try unusableRecords())
+        var relay: UpdateController? = try instance(relaySaid, records: unusableRecords())
         weak var gone = relay
         relay?.boot()
         relay = nil
@@ -389,7 +420,7 @@ final class RollbackMarkerTests: XCTestCase {
         XCTAssertEqual(text(rolledBack), tag, "an instance that exits before it can say so leaves the marker")
         XCTAssertEqual(text(refused), tag)
         let said = Said()
-        let resident = instance(said, records: try unusableRecords())
+        let resident = try instance(said, records: unusableRecords())
         resident.boot()
         let heard = await eventually { !said.flashes.isEmpty }
         XCTAssertTrue(heard)
@@ -401,7 +432,7 @@ final class RollbackMarkerTests: XCTestCase {
     func testAnUpdateWithNoRecordIsSaidFromTheMarker() async throws {
         try leaveUpdate()
         let said = Said()
-        let controller = instance(said, records: try unusableRecords())
+        let controller = try instance(said, records: unusableRecords())
         controller.boot()
         XCTAssertTrue(controller.justUpdated)
         let heard = await eventually { !said.voices.isEmpty }
@@ -413,7 +444,7 @@ final class RollbackMarkerTests: XCTestCase {
     func testABuildThatDidNotChangeTheBinaryStillWritesItsTombstoneWithNoRecord() async throws {
         try leaveUpdate("9.9.9")
         let said = Said()
-        let controller = instance(said, records: try unusableRecords())
+        let controller = try instance(said, records: unusableRecords())
         controller.boot()
         XCTAssertNil(text(updated))
         XCTAssertEqual(text(refused), "9.9.9")
@@ -422,7 +453,7 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    func testALaunchAbandonsAReleaseThatWasDownloadingOrStaged() async throws {
+    func testALaunchAbandonsAReleaseThatWasDownloadingOrStaged() async {
         let records = records()
         records.offered("v9.9.9", because: "the stable feed offered it")
         records.offered("v9.9.10", because: "the stable feed offered it")
@@ -437,7 +468,7 @@ final class RollbackMarkerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
-    func testAnUpdateAnnouncementForAnotherReleaseIsDiscardedNotSaid() async throws {
+    func testAnUpdateAnnouncementForAnotherReleaseIsDiscardedNotSaid() async {
         let earlier = records()
         let booted = await earlier.boot(.init(version: "0.0.1", pid: 1, updated: "0.0.1"))
         XCTAssertEqual(booted?.updated, .running)
@@ -462,7 +493,9 @@ final class RollbackMarkerTests: XCTestCase {
         let offering = Mutex("9.9.9")
         controller.readFeed = { _, _ in UpdateRunTests.stableAnswer(offering.withLock { $0 }) }
         controller.fetchZip = { release, _ in
-            if release.tag == "v9.9.10" { throw URLError(.notConnectedToInternet) }
+            if release.tag == "v9.9.10" {
+                throw URLError(.notConnectedToInternet)
+            }
         }
         let staged = folder.appendingPathComponent("staged/lodestar.app")
         controller.stageRelease = { _, _ in .staged(version: "9.9.9", bundle: staged) }
@@ -485,7 +518,8 @@ final class RollbackMarkerTests: XCTestCase {
         XCTAssertEqual(all.map(\.state), [.offered, .offered])
         XCTAssertEqual(all.map(\.because), ["updates were turned off",
                                             "the download failed: " + UpdateDownload.problem(
-                                                URLError(.notConnectedToInternet), release: download)])
+                                                URLError(.notConnectedToInternet), release: download,
+                                            )])
         withExtendedLifetime(controller) {}
     }
 

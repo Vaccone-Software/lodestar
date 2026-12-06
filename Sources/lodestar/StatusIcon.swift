@@ -10,7 +10,11 @@ enum StatusIcon {
             let path = NSBezierPath()
             for (i, p) in face.points.enumerated() {
                 let point = NSPoint(x: center.x + p.x * radius, y: center.y - p.y * radius)
-                if i == 0 { path.move(to: point) } else { path.line(to: point) }
+                if i == 0 {
+                    path.move(to: point)
+                } else {
+                    path.line(to: point)
+                }
             }
             path.close()
             path.lineWidth = 0.35
@@ -27,9 +31,13 @@ enum StatusIcon {
             if active {
                 NSBezierPath(ovalIn: NSRect(x: center.x - 8.6, y: center.y - 8.6, width: 17.2, height: 17.2)).fill()
                 NSGraphicsContext.current?.compositingOperation = .destinationOut
-                for face in star(center: center, radius: 6.2) { face.fill(); face.stroke() }
+                for face in star(center: center, radius: 6.2) {
+                    face.fill(); face.stroke()
+                }
             } else {
-                for face in star(center: center, radius: 8.2) { face.fill(); face.stroke() }
+                for face in star(center: center, radius: 8.2) {
+                    face.fill(); face.stroke()
+                }
             }
             return true
         }

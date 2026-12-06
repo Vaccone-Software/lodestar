@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class MarkTests: XCTestCase {
     func testTheStarIsTheChosenOne() {
@@ -19,7 +19,7 @@ final class MarkTests: XCTestCase {
         let key = { (p: Mark.Point) in String(format: "%.4f,%.4f", p.x, p.y) }
         var edges: [String: [Double]] = [:]
         for face in Mark.faces {
-            for k in 0..<3 {
+            for k in 0 ..< 3 {
                 let a = key(face.points[k]), b = key(face.points[(k + 1) % 3])
                 edges[a < b ? a + "|" + b : b + "|" + a, default: []].append(face.tone)
             }
@@ -31,14 +31,14 @@ final class MarkTests: XCTestCase {
         }
     }
 
-    func testTheColorIsAParameter() {
+    func testTheColorIsAParameter() throws {
         let orange = Mark.internationalOrange
         XCTAssertEqual(orange.hex, "#FF4F00")
         XCTAssertEqual(Mark.fill(tone: 0, accent: orange), orange, "the middle value is the accent itself")
         XCTAssertEqual(Mark.fill(tone: 1, accent: orange), orange.mixed(with: .white, 0.4))
         XCTAssertEqual(Mark.fill(tone: -1, accent: orange), orange.mixed(with: .black, 0.44))
         XCTAssertEqual(Mark.fill(tone: 5, accent: orange), Mark.fill(tone: 1, accent: orange), "values are clamped")
-        let blue = Mark.RGB(hex: "#0A84FF")!
+        let blue = try XCTUnwrap(Mark.RGB(hex: "#0A84FF"))
         XCTAssertEqual(Mark.ground(accent: blue).top, Mark.ground(accent: orange).top,
                        "the ground is Slip whatever the accent: one light, never a tint")
         XCTAssertEqual(Mark.ground(accent: orange).top, Mark.ground(accent: orange).bottom, "flat, no gradient")

@@ -15,13 +15,19 @@ public final class ClipboardSearchIndex {
     public init() {}
 
     func key(for clip: Clipboard.Clip) -> Key {
-        if let key = keys[clip.id], key.preview == clip.preview, key.facts == clip.fileFacts { return key }
+        if let key = keys[clip.id], key.preview == clip.preview, key.facts == clip.fileFacts {
+            return key
+        }
         var folded = Array(clip.preview.utf8)
         var ascii = true
         folded.withUnsafeMutableBufferPointer { bytes in
             for i in bytes.indices {
                 let byte = bytes[i]
-                if byte &- 0x41 < 26 { bytes[i] = byte | 0x20 } else if byte >= 0x80 { ascii = false }
+                if byte &- 0x41 < 26 {
+                    bytes[i] = byte | 0x20
+                } else if byte >= 0x80 {
+                    ascii = false
+                }
             }
         }
         let key = Key(preview: clip.preview, folded: folded, ascii: ascii,
@@ -39,14 +45,18 @@ public final class ClipboardSearchIndex {
     public func search(recents: [Clipboard.Clip], query: String) -> [Clipboard.Clip] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return recents }
-        defer { if keys.count > recents.count * 2 + 64 { prune(keeping: recents) } }
+        defer {
+            if keys.count > recents.count * 2 + 64 {
+                prune(keeping: recents)
+            }
+        }
         let bytes = Array(needle.utf8)
         let ascii = bytes.allSatisfy { $0 < 128 }
         return recents
             .enumerated()
             .compactMap { position, clip -> (Clipboard.Clip, Double, Int)? in
                 let score = ascii ? relevance(of: clip, to: bytes, needle: needle)
-                                  : Clipboard.relevance(of: clip, to: needle)
+                    : Clipboard.relevance(of: clip, to: needle)
                 return score.map { (clip, $0, position) }
             }
             .sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 > $1.1 }
@@ -56,7 +66,9 @@ public final class ClipboardSearchIndex {
     func relevance(of clip: Clipboard.Clip, to needle: [UInt8], needle text: String) -> Double? {
         let key = key(for: clip)
         var score = Self.textRelevance(key, needle)
-        if let host = clip.sourceHost, host.contains(text) { score = max(score ?? 0, Clipboard.hostRelevance) }
+        if let host = clip.sourceHost, host.contains(text) {
+            score = max(score ?? 0, Clipboard.hostRelevance)
+        }
         if let name = key.name, Self.find(needle, in: name) != nil {
             score = max(score ?? 0, Clipboard.nameRelevance)
         }
@@ -76,7 +88,9 @@ public final class ClipboardSearchIndex {
     }
 
     private static func characterPosition(_ offset: Int, in key: Key) -> Int {
-        if key.ascii { return offset }
+        if key.ascii {
+            return offset
+        }
         let preview = key.preview
         let index = preview.utf8.index(preview.utf8.startIndex, offsetBy: offset)
         return preview.distance(from: preview.startIndex, to: index)
@@ -92,7 +106,8 @@ public final class ClipboardSearchIndex {
     }
 
     private static func lettersInOrder(_ needle: [UInt8], _ folded: [UInt8],
-                                       _ original: UnsafeBufferPointer<UInt8>) -> Double? {
+                                       _ original: UnsafeBufferPointer<UInt8>) -> Double?
+    {
         var matched = 0, score = 0.0, last = -10
         for i in folded.indices where matched < needle.count && folded[i] == needle[matched] {
             var gain = 1.0
@@ -102,17 +117,21 @@ public final class ClipboardSearchIndex {
                 let previous = folded[i - 1]
                 if previous == 0x20 || previous == 0x2D || previous == 0x2E || previous == 0x5F {
                     gain += 2.5
-                } else if (0x41...0x5A).contains(original[i]), (0x61...0x7A).contains(original[i - 1]) {
+                } else if (0x41 ... 0x5A).contains(original[i]), (0x61 ... 0x7A).contains(original[i - 1]) {
                     gain += 2
                 }
             }
-            if i == last + 1 { gain += 1.5 }
+            if i == last + 1 {
+                gain += 1.5
+            }
             score += gain
             last = i
             matched += 1
         }
         guard matched == needle.count else { return nil }
-        if folded.starts(with: needle) { score += 2 }
+        if folded.starts(with: needle) {
+            score += 2
+        }
         return score
     }
 
@@ -139,7 +158,9 @@ public final class ClipboardSearchIndex {
         }
     }
 
-    private static func fold(_ byte: UInt8) -> UInt8 { (0x41...0x5A).contains(byte) ? byte + 32 : byte }
+    private static func fold(_ byte: UInt8) -> UInt8 {
+        (0x41 ... 0x5A).contains(byte) ? byte + 32 : byte
+    }
 
     private func prune(keeping clips: [Clipboard.Clip]) {
         let live = Set(clips.map(\.id))

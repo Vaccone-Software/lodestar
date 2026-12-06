@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class FlashLineTests: XCTestCase {
     func testTheWayFollowsTheFirstNewline() {

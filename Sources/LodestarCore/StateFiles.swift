@@ -9,11 +9,22 @@ struct StateFiles: Sendable {
 
     static let name = "state"
 
-    var sealedURL: URL { plain.deletingPathExtension().appendingPathExtension("sealed") }
-    var plainBackup: URL { plain.appendingPathExtension("bak") }
-    private var sealedBackupURL: URL { sealedURL.appendingPathExtension("bak") }
+    var sealedURL: URL {
+        plain.deletingPathExtension().appendingPathExtension("sealed")
+    }
 
-    private var sealed: SealedValueFile { SealedValueFile(url: sealedURL, name: Self.name, ring: ring, fileSystem: fileSystem) }
+    var plainBackup: URL {
+        plain.appendingPathExtension("bak")
+    }
+
+    private var sealedBackupURL: URL {
+        sealedURL.appendingPathExtension("bak")
+    }
+
+    private var sealed: SealedValueFile {
+        SealedValueFile(url: sealedURL, name: Self.name, ring: ring, fileSystem: fileSystem)
+    }
+
     private var sealedBackup: SealedValueFile {
         SealedValueFile(url: sealedBackupURL, name: Self.name, ring: ring, fileSystem: fileSystem)
     }
@@ -39,16 +50,20 @@ struct StateFiles: Sendable {
     }
 
     func pauseReason() -> String {
-        if case .paused(let why) = ring.availability { return why.words }
+        if case let .paused(why) = ring.availability {
+            return why.words
+        }
         return "its key cannot be asked for"
     }
 
-    private func exists(_ url: URL) -> Bool { (try? fileSystem.exists(url.path)) == true }
+    private func exists(_ url: URL) -> Bool {
+        (try? fileSystem.exists(url.path)) == true
+    }
 
     func open() -> Opened {
         ring.settle()
         switch ring.availability {
-        case .paused(let why): return Opened(outcome: .paused(why.words))
+        case let .paused(why): return Opened(outcome: .paused(why.words))
         case .keyLost: return Opened(outcome: .paused("the state key is gone and its files could not be moved aside"))
         case .ready, .unopened: break
         }
@@ -64,7 +79,7 @@ struct StateFiles: Sendable {
         switch sealed.read() {
         case .unavailable:
             return Opened(outcome: .paused(pauseReason()))
-        case .value(let bytes, let isSealed):
+        case let .value(bytes, isSealed):
             if let state = Self.decode(bytes) {
                 loaded = state
                 cleanBytes = bytes
@@ -81,7 +96,7 @@ struct StateFiles: Sendable {
         if corrupt {
             let evidence = Quarantine.setAside(sealedURL, keepOriginal: true)
             Log.error("state: corrupt, quarantined", ["at": evidence.lastPathComponent])
-            if case .value(let bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
+            if case let .value(bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
                 loaded = recovered
                 needsWrite = true
                 warning = "state was corrupted — restored from backup (\(recovered.breaths.count) breaths)"
@@ -90,7 +105,7 @@ struct StateFiles: Sendable {
                 warning = "state was corrupted and no backup existed — starting fresh (kept \(evidence.lastPathComponent))"
                 Log.error("state: no usable backup — starting fresh")
             }
-        } else if loaded == nil, case .value(let bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
+        } else if loaded == nil, case let .value(bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
             loaded = recovered
             needsWrite = true
             warning = "state was missing — restored from backup (\(recovered.breaths.count) breaths)"
@@ -108,7 +123,7 @@ struct StateFiles: Sendable {
                 needsWrite = true
             case .unreadable:
                 return Opened(outcome: .paused("the state file an earlier build wrote could not be read"))
-            case .undecodable(let evidence):
+            case let .undecodable(evidence):
                 damaged = evidence
             }
         }
@@ -136,13 +151,15 @@ struct StateFiles: Sendable {
             switch sealed.write(bytes) {
             case .paused:
                 return Opened(outcome: .paused(pauseReason()))
-            case .failed(let why):
+            case let .failed(why):
                 Log.error("state: the sealed state could not be written — breaths stay as they were on disk", ["error": why])
             case .written:
                 if case .value(let back, sealed: true) = sealed.read(), back == bytes, Self.decode(back) != nil {
                     Log.info("state: sealed", ["bytes": bytes.count, "tookInPlaintext": !plaintextToRemove.isEmpty])
                     writeBackup(bytes)
-                    for url in plaintextToRemove { remove(url) }
+                    for url in plaintextToRemove {
+                        remove(url)
+                    }
                 } else {
                     Log.error("state: the sealed state did not read back as written — the plaintext is kept")
                 }
@@ -205,7 +222,7 @@ struct StateFiles: Sendable {
 
     func peek() -> StateStore.Reading {
         switch sealed.read() {
-        case .value(let bytes, let isSealed):
+        case let .value(bytes, isSealed):
             return Self.decode(bytes).map { .state($0, sealed: isSealed) } ?? .unreadable
         case .unavailable: return .unavailable
         case .unreadable: return .unreadable
@@ -216,20 +233,25 @@ struct StateFiles: Sendable {
     }
 }
 
-extension StateStore {
-    public enum Reading {
+public extension StateStore {
+    enum Reading {
         case absent
         case state(PersistedState, sealed: Bool)
         case unavailable
         case unreadable
 
         public var state: PersistedState? {
-            if case .state(let state, _) = self { state } else { nil }
+            if case let .state(state, _) = self {
+                state
+            } else {
+                nil
+            }
         }
     }
 
-    public static func read(file: URL = StateStore.defaultFile, vault: Vault,
-                            fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Reading {
+    static func read(file: URL = StateStore.defaultFile, vault: Vault,
+                     fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Reading
+    {
         StateFiles(plain: file, ring: vault.ring(.state), fileSystem: fileSystem).peek()
     }
 }
@@ -250,7 +272,7 @@ extension PersistedState {
             out.parkedSession = newer.parkedSession
         }
 
-        var usage = self.usage ?? [:]
+        var usage = usage ?? [:]
         for (bundle, record) in newer.usage ?? [:] {
             if let known = usage[bundle] {
                 usage[bundle] = UsageRecord(count: max(known.count, record.count), last: max(known.last, record.last))
@@ -264,8 +286,8 @@ extension PersistedState {
         out.walkCompletedVersion = newer.walkCompletedVersion ?? walkCompletedVersion
         out.walkDoor = newer.walkDoor ?? walkDoor
         out.editingStyleSettled = newer.editingStyleSettled ?? editingStyleSettled
-        out.editorConsentAt = [editorConsentAt, newer.editorConsentAt].compactMap { $0 }.min()
-        out.draftModelsConsentAt = [draftModelsConsentAt, newer.draftModelsConsentAt].compactMap { $0 }.min()
+        out.editorConsentAt = [editorConsentAt, newer.editorConsentAt].compactMap(\.self).min()
+        out.draftModelsConsentAt = [draftModelsConsentAt, newer.draftModelsConsentAt].compactMap(\.self).min()
         switch (dailyCount, newer.dailyCount) {
         case let (older?, newer?): out.dailyCount = older.merging(newer: newer)
         case let (older, newer): out.dailyCount = newer ?? older
@@ -275,12 +297,16 @@ extension PersistedState {
         out.meetingSpent = spent.isEmpty ? meetingSpent : spent.sorted()
 
         var standing = coachStandingSince ?? [:]
-        for (key, date) in newer.coachStandingSince ?? [:] { standing[key] = min(standing[key] ?? date, date) }
+        for (key, date) in newer.coachStandingSince ?? [:] {
+            standing[key] = min(standing[key] ?? date, date)
+        }
         out.coachStandingSince = standing.isEmpty ? coachStandingSince : standing
 
         var lessons = curriculum ?? [:]
         for (key, record) in newer.curriculum ?? [:] {
-            if let known = lessons[key], known.completedAt != nil, record.completedAt == nil { continue }
+            if let known = lessons[key], known.completedAt != nil, record.completedAt == nil {
+                continue
+            }
             lessons[key] = record
         }
         out.curriculum = lessons.isEmpty ? curriculum : lessons

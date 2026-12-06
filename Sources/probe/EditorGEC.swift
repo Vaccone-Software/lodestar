@@ -6,17 +6,20 @@ func editorGEC(_ args: inout [String]) {
     func option(_ name: String) -> String? {
         guard let i = args.firstIndex(of: "--\(name)"), i + 1 < args.count else { return nil }
         let value = args[i + 1]
-        args.removeSubrange(i...(i + 1))
+        args.removeSubrange(i ... (i + 1))
         return value
     }
     let shots = has("--shots", in: &args)
     let thinkingOff = has("--thinking-off", in: &args)
     guard let model = option("model"), let out = option("out"), let path = args.first,
           let data = FileManager.default.contents(atPath: path),
-          var fixture = try? JSONDecoder().decode(EditorBench.Fixture.self, from: data) else {
+          var fixture = try? JSONDecoder().decode(EditorBench.Fixture.self, from: data)
+    else {
         fail("usage: probe editor gec <fixture.json> --model <dir> --out <marks.jsonl> [--shots] [--thinking-off] [--instructions file] [--limit N]")
     }
-    if let limit = option("limit").flatMap(Int.init) { fixture.cases = Array(fixture.cases.prefix(limit)) }
+    if let limit = option("limit").flatMap(Int.init) {
+        fixture.cases = Array(fixture.cases.prefix(limit))
+    }
     let instructions = option("instructions").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }?
         .trimmingCharacters(in: .whitespacesAndNewlines) ?? GECPrompt.shipping
     let prompt = IntentPass.Prompt(instructions: instructions, examples: shots ? GECPrompt.examples : [])
@@ -26,12 +29,12 @@ func editorGEC(_ args: inout [String]) {
         FileManager.default.createFile(atPath: out, contents: nil)
         let handle = FileHandle(forWritingAtPath: out)!
         func write(_ object: [String: Any]) throws {
-            handle.write(try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
+            try handle.write(JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
             handle.write("\n".data(using: .utf8)!)
         }
         do {
             let lm = try await MLXLanguageModels.load(LanguageModelSpec(directory: model, label: "probe",
-                                                                           context: thinkingOff ? ["enable_thinking": false] : [:]))
+                                                                        context: thinkingOff ? ["enable_thinking": false] : [:]))
             _ = try await lm.rewrite("Warm up.", prompt: prompt)
             var times: [Double] = []
             for (n, item) in cases.enumerated() {
@@ -74,14 +77,17 @@ func editorGEC(_ args: inout [String]) {
                 }
                 if item.src != "journal" {
                     try write(["case": n, "src": item.src, "slip": item.text != item.want, "caught": item.text != item.want
-                           && issues.contains { GECPrompt.normalized(text.replacingCharacters(in: $0.range, with: $0.replacement))
-                               == GECPrompt.normalized(item.want) } || (item.text != item.want && allFix), "marks": issues.count])
+                            && issues.contains { GECPrompt.normalized(text.replacingCharacters(in: $0.range, with: $0.replacement))
+                                == GECPrompt.normalized(item.want)
+                            } || (item.text != item.want && allFix), "marks": issues.count])
                 }
-                if n % 20 == 0 { FileHandle.standardError.write("[\(n + 1)/\(cases.count)]\n".data(using: .utf8)!) }
+                if n % 20 == 0 {
+                    FileHandle.standardError.write("[\(n + 1)/\(cases.count)]\n".data(using: .utf8)!)
+                }
             }
             let sorted = times.sorted()
             try write(["summary": true, "questions": times.count,
-                   "p50": sorted[sorted.count / 2], "p90": sorted[sorted.count * 9 / 10], "shots": shots])
+                       "p50": sorted[sorted.count / 2], "p90": sorted[sorted.count * 9 / 10], "shots": shots])
         } catch {
             FileHandle.standardError.write("gec: \(error)\n".data(using: .utf8)!)
         }

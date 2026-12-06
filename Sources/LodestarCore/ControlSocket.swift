@@ -2,7 +2,9 @@ import Foundation
 import Synchronization
 
 public final class ControlSocket: Sendable {
-    public static var defaultPath: URL { Paths.data.appendingPathComponent("control.sock") }
+    public static var defaultPath: URL {
+        Paths.data.appendingPathComponent("control.sock")
+    }
 
     private let path: URL
 
@@ -22,6 +24,7 @@ public final class ControlSocket: Sendable {
         var listener: Int32 = -1
         var source: DispatchSourceRead?
     }
+
     private let shared = Mutex(Shared())
 
     public var handle: (([String]) -> [String: Any])? {
@@ -39,16 +42,20 @@ public final class ControlSocket: Sendable {
         get { shared.withLock { $0.listener } }
         set { shared.withLock { $0.listener = newValue } }
     }
+
     private var source: DispatchSourceRead? {
         get { shared.withLock { $0.source } }
         set { shared.withLock { $0.source = newValue } }
     }
+
     private let queue = DispatchQueue(label: "lodestar.control")
 
-    public var isListening: Bool { listener >= 0 }
+    public var isListening: Bool {
+        listener >= 0
+    }
 
     public func start() {
-        let path = self.path.path
+        let path = path.path
         if !Self.claim(path, waiting: claimWait) {
             Log.error("control", ["socket": "another instance is listening on \(path) — left alone, no control socket here"])
             return
@@ -98,7 +105,9 @@ public final class ControlSocket: Sendable {
     public func stop() {
         source?.cancel()
         source = nil
-        if listener >= 0 { unlink(path.path) }
+        if listener >= 0 {
+            unlink(path.path)
+        }
         listener = -1
     }
 
@@ -112,7 +121,7 @@ public final class ControlSocket: Sendable {
         return true
     }
 
-    // A probe that connects and hangs up can raise SIGPIPE in the listener, so it sends a verbless request and waits.
+    /// A probe that connects and hangs up can raise SIGPIPE in the listener, so it sends a verbless request and waits.
     private static func isListening(at path: String) -> Bool {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -151,7 +160,8 @@ public final class ControlSocket: Sendable {
         get { probeWaitMilliseconds.withLock { $0 } }
         set { probeWaitMilliseconds.withLock { $0 = newValue } }
     }
-    private static let probeWaitMilliseconds = Mutex<Int32>(1_000)
+
+    private static let probeWaitMilliseconds = Mutex<Int32>(1000)
 
     private func serveOne() {
         let client = accept(listener, nil, nil)
@@ -162,7 +172,8 @@ public final class ControlSocket: Sendable {
         // A write to a closed socket raises SIGPIPE, which ends the process; a peer that refuses SO_NOSIGPIPE is dropped.
         var noSignal: Int32 = 1
         guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal,
-                         socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                         socklen_t(MemoryLayout<Int32>.size)) == 0
+        else {
             close(client)
             return
         }
@@ -172,8 +183,10 @@ public final class ControlSocket: Sendable {
         while request.count < Self.maxRequest {
             let read = Darwin.read(client, &buffer, buffer.count)
             guard read > 0 else { break }
-            request.append(contentsOf: buffer[0..<read])
-            if request.last == 0x0A { break }
+            request.append(contentsOf: buffer[0 ..< read])
+            if request.last == 0x0A {
+                break
+            }
         }
 
         guard let arguments = Self.arguments(from: request) else {
@@ -183,16 +196,18 @@ public final class ControlSocket: Sendable {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let once = Mutex(false)
-            let taken = self.handleLater?(arguments) { [weak self] answer in
+            let taken = handleLater?(arguments) { [weak self] answer in
                 guard let self, once.withLock({ done in defer { done = true }; return !done }) else { return }
                 let bytes = Self.encode(answer)
-                self.queue.async { self.reply(bytes, to: client) }
+                queue.async { self.reply(bytes, to: client) }
             } ?? false
-            if taken { return }
-            let answer = self.handle?(arguments)
+            if taken {
+                return
+            }
+            let answer = handle?(arguments)
                 ?? ["ok": false, "error": "lodestar is still starting up"]
             let bytes = Self.encode(answer)
-            self.queue.async { self.reply(bytes, to: client) }
+            queue.async { self.reply(bytes, to: client) }
         }
     }
 
@@ -206,7 +221,8 @@ public final class ControlSocket: Sendable {
 
     private static func encode(_ answer: [String: Any]) -> Data? {
         guard var data = try? JSONSerialization.data(withJSONObject: answer,
-                                                     options: [.sortedKeys]) else {
+                                                     options: [.sortedKeys])
+        else {
             return nil
         }
         data.append(0x0A)
@@ -228,7 +244,8 @@ public final class ControlSocket: Sendable {
     }
 
     public static func ask(_ arguments: [String], at path: URL = defaultPath,
-                           timeout: Int = 15) -> [String: Any]? {
+                           timeout: Int = 15) -> [String: Any]?
+    {
         let path = path.path
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -257,7 +274,8 @@ public final class ControlSocket: Sendable {
                    socklen_t(MemoryLayout<Int32>.size))
 
         guard var request = try? JSONSerialization.data(
-            withJSONObject: ["args": arguments]) else { return nil }
+            withJSONObject: ["args": arguments],
+        ) else { return nil }
         request.append(0x0A)
         let written = request.withUnsafeBytes { raw -> Int in
             var sent = 0
@@ -276,8 +294,10 @@ public final class ControlSocket: Sendable {
         while true {
             let read = Darwin.read(fd, &buffer, buffer.count)
             guard read > 0 else { break }
-            response.append(contentsOf: buffer[0..<read])
-            if response.last == 0x0A { break }
+            response.append(contentsOf: buffer[0 ..< read])
+            if response.last == 0x0A {
+                break
+            }
         }
         guard let object = try? JSONSerialization.jsonObject(with: response) else { return nil }
         return object as? [String: Any]

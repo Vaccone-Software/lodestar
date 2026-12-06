@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 import LodestarCore
+import XCTest
 
 final class DraftRestartScenarioTests: XCTestCase {
     private func restarting() -> Stage {

@@ -1,14 +1,15 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class CurriculumTests: XCTestCase {
-    private let day: TimeInterval = 86_400
+    private let day: TimeInterval = 86400
     private let since = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func next(after days: Double, used: [String: Date] = [:],
                       records: [Curriculum.Lesson: Curriculum.Record] = [:],
                       walkDone: Bool = true,
-                      settled: Set<Curriculum.Lesson> = [.launcher, .editor]) -> Curriculum.Lesson? {
+                      settled: Set<Curriculum.Lesson> = [.launcher, .editor]) -> Curriculum.Lesson?
+    {
         Curriculum.next(now: since.addingTimeInterval(days * day), since: since,
                         verbsLastUsed: used, records: records, walkDone: walkDone, settled: settled)
     }
@@ -102,7 +103,8 @@ final class CurriculumTests: XCTestCase {
                 seen.append(lesson)
                 records[lesson] = Curriculum.completed(
                     Curriculum.offered(records[lesson], at: since.addingTimeInterval(days * day)),
-                    at: since.addingTimeInterval(days * day))
+                    at: since.addingTimeInterval(days * day),
+                )
             }
             days += 1
         }

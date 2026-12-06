@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorRecordScenarioTests: XCTestCase {
     private let typo = "We need to recieve them."
@@ -27,7 +27,9 @@ final class EditorRecordScenarioTests: XCTestCase {
         rig.drain()
     }
 
-    private func actions(_ rig: EditorRig) -> [String] { rig.events.compactMap(\.action) }
+    private func actions(_ rig: EditorRig) -> [String] {
+        rig.events.compactMap(\.action)
+    }
 
     func testAFieldThatAnswersNothingForAMomentIsTheSameField() {
         let rig = standing()
@@ -430,24 +432,30 @@ final class EditorRecordScenarioTests: XCTestCase {
                              "Call me tomorrow then.", "Lunch is at noon.", "The room is booked.",
                              "Nothing else to add.", "See you there soon."]
 
-    private func text(_ count: Int) -> String { sentences.prefix(count).joined(separator: " ") + " And" }
+    private func text(_ count: Int) -> String {
+        sentences.prefix(count).joined(separator: " ") + " And"
+    }
 
-    func testAnAnswerThatLandsAfterItsRigIsGoneReachesNothing() {
+    func testAnAnswerThatLandsAfterItsRigIsGoneReachesNothing() throws {
         var rig: EditorRig? = EditorRig()
-        let reader = rig!.reader
-        let controller = rig!.controller
+        let reader = try XCTUnwrap(rig?.reader)
+        let controller = try XCTUnwrap(rig?.controller)
         reader.hold()
-        rig!.type(text(3))
-        rig!.settle("the first asked") { reader.waitingCount == 1 }
+        rig?.type(text(3))
+        rig?.settle("the first asked") { reader.waitingCount == 1 }
         weak var gone = rig
         rig = nil
         XCTAssertNil(gone, "the rig is gone with its answers still out")
         reader.letGo()
         let deadline = Date().addingTimeInterval(EditorRig.patience)
-        while reader.asked.count < 3 || reader.concurrent > 0, Date() < deadline { Stage.pump() }
+        while reader.asked.count < 3 || reader.concurrent > 0, Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertEqual(reader.asked.count, 3, "all three asked, and none answered")
         XCTAssertEqual(reader.concurrent, 0, "every question answered")
-        for _ in 0..<50 { Stage.pump() }
+        for _ in 0 ..< 50 {
+            Stage.pump()
+        }
         withExtendedLifetime(controller) {}
     }
 
@@ -476,7 +484,9 @@ final class EditorRecordScenarioTests: XCTestCase {
         rig.type(text(4))
         rig.settle("the answer") { rig.reader.asked.count == 4 }
         rig.drain()
-        for count in 5...7 { rig.type(text(count)) ; rig.settle("asked \(count)") { rig.reader.asked.count == count } }
+        for count in 5 ... 7 {
+            rig.type(text(count)); rig.settle("asked \(count)") { rig.reader.asked.count == count }
+        }
         rig.settle("the second notice") { rig.flashes.count == 2 }
         XCTAssertEqual(Set(rig.flashes), [EditorController.silentLine])
     }

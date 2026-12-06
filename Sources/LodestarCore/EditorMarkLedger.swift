@@ -18,9 +18,11 @@ public struct EditorMarkLedger {
         public let kind: EditorIssue.Kind
         public let outcome: Outcome
         public let stood: TimeInterval
-        public var sort: String? = nil
+        public var sort: String?
 
-        public var shown: Bool { outcome != .withdrawn }
+        public var shown: Bool {
+            outcome != .withdrawn
+        }
     }
 
     public struct Sync {
@@ -52,11 +54,15 @@ public struct EditorMarkLedger {
 
     public init() {}
 
-    public var count: Int { standing.count }
+    public var count: Int {
+        standing.count
+    }
 
     private mutating func advance(to now: Date) -> TimeInterval {
         if let last = ticked {
-            if visible { clock += max(0, now.timeIntervalSince(last)) }
+            if visible {
+                clock += max(0, now.timeIntervalSince(last))
+            }
             ticked = max(last, now)
         } else {
             ticked = now
@@ -89,17 +95,25 @@ public struct EditorMarkLedger {
         guard old != new, !standing.isEmpty else { return }
         let o = Array(old.utf16), n = Array(new.utf16)
         var p = 0
-        while p < o.count, p < n.count, o[p] == n[p] { p += 1 }
+        while p < o.count, p < n.count, o[p] == n[p] {
+            p += 1
+        }
         var s = 0
-        while s < o.count - p, s < n.count - p, o[o.count - 1 - s] == n[n.count - 1 - s] { s += 1 }
+        while s < o.count - p, s < n.count - p, o[o.count - 1 - s] == n[n.count - 1 - s] {
+            s += 1
+        }
         let oldEnd = o.count - s, newEnd = n.count - s, delta = n.count - o.count
-        let inserted = n[p..<newEnd]
+        let inserted = n[p ..< newEnd]
         let reading = advance(to: now)
         for i in standing.indices {
             let a = standing[i].range.location, b = a + standing[i].range.length
             var touches = p < b && oldEnd > a
-            if !touches, p == b, let first = inserted.first, Self.isWordUnit(first) { touches = true }
-            if !touches, oldEnd == a, let last = inserted.last, Self.isWordUnit(last) { touches = true }
+            if !touches, p == b, let first = inserted.first, Self.isWordUnit(first) {
+                touches = true
+            }
+            if !touches, oldEnd == a, let last = inserted.last, Self.isWordUnit(last) {
+                touches = true
+            }
             if touches {
                 let start = min(a, p)
                 let end = max(b, oldEnd) + delta
@@ -120,7 +134,8 @@ public struct EditorMarkLedger {
     }
 
     public mutating func sync(drawn: [EditorIssue], all: [EditorIssue], text: String, caret: Int?,
-                              quiet: Bool, at now: Date) -> Sync {
+                              quiet: Bool, at now: Date) -> Sync
+    {
         var result = Sync()
         let reading = advance(to: now)
         var claimed = Set<EditorIssue>()
@@ -131,7 +146,7 @@ public struct EditorMarkLedger {
                     !claimed.contains(candidate) && standing[i].reads(as: candidate)
                         && (exact ? candidate.range == standing[i].range
                             : standing[i].touched != nil
-                                && NSIntersectionRange(standing[i].range, candidate.range).length == candidate.range.length)
+                            && NSIntersectionRange(standing[i].range, candidate.range).length == candidate.range.length)
                 }) else { continue }
                 claimed.insert(issue)
                 standing[i].range = issue.range
@@ -154,7 +169,9 @@ public struct EditorMarkLedger {
                 standing[i].absentSince = nil
             } else {
                 let since = standing[i].absentSince ?? now
-                if standing[i].absentSince == nil { standing[i].absentReading = reading }
+                if standing[i].absentSince == nil {
+                    standing[i].absentReading = reading
+                }
                 standing[i].absentSince = since
                 guard now.timeIntervalSince(since) >= Self.absence else { continue }
                 let outcome: Outcome = Self.reads(mark, in: text) ? .withdrawn : .edited
@@ -164,7 +181,9 @@ public struct EditorMarkLedger {
                 ended.append(i)
             }
         }
-        for index in ended.sorted(by: >) { standing.remove(at: index) }
+        for index in ended.sorted(by: >) {
+            standing.remove(at: index)
+        }
         for issue in drawn where !claimed.contains(issue) {
             standing.append(Standing(kind: issue.kind, original: issue.original, replacement: issue.replacement,
                                      range: issue.range, born: reading))
@@ -186,8 +205,11 @@ public struct EditorMarkLedger {
     }
 
     public mutating func clear(text: String, all: [EditorIssue], at now: Date, until: Date? = nil,
-                               how: Outcome = .away) -> [Ending] {
-        if let until { stop(at: until, now: now) }
+                               how: Outcome = .away) -> [Ending]
+    {
+        if let until {
+            stop(at: until, now: now)
+        }
         let reading = advance(to: now)
         defer { standing = [] }
         return standing.compactMap { mark in
@@ -203,9 +225,12 @@ public struct EditorMarkLedger {
 
     private static func judge(_ mark: Standing, text: String, all: [EditorIssue]) -> Outcome {
         let range = NSIntersectionRange(mark.range, NSRange(location: 0, length: (text as NSString).length))
-        if current(mark, in: text) == mark.replacement { return .byHand }
+        if current(mark, in: text) == mark.replacement {
+            return .byHand
+        }
         if mark.kind == .spelling,
-           !all.contains(where: { $0.kind == .spelling && NSIntersectionRange($0.range, range).length > 0 }) {
+           !all.contains(where: { $0.kind == .spelling && NSIntersectionRange($0.range, range).length > 0 })
+        {
             return .byHand
         }
         return .edited
@@ -221,7 +246,7 @@ public struct EditorMarkLedger {
     }
 
     private static func ending(_ mark: Standing, _ outcome: Outcome, stood: TimeInterval) -> Ending? {
-        guard stood >= Self.stand else { return nil }
+        guard stood >= stand else { return nil }
         return Ending(kind: mark.kind, outcome: outcome, stood: stood,
                       sort: EditorIssue.sort(kind: mark.kind, original: mark.original, replacement: mark.replacement))
     }

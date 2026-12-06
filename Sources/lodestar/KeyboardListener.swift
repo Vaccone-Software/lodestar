@@ -12,7 +12,9 @@ final class KeyboardListener {
         self.report = report
     }
 
-    var isListening: Bool { manager != nil }
+    var isListening: Bool {
+        manager != nil
+    }
 
     func start() -> Bool {
         guard manager == nil else { return true }
@@ -35,7 +37,7 @@ final class KeyboardListener {
         let ready = DispatchSemaphore(value: 0)
         let thread = Thread { [weak self] in
             guard let self, let manager = self.manager else { ready.signal(); return }
-            self.runLoop = CFRunLoopGetCurrent()
+            runLoop = CFRunLoopGetCurrent()
             IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
             ready.signal()
             CFRunLoopRun()

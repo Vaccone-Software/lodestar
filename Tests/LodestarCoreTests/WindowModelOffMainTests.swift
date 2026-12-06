@@ -1,6 +1,6 @@
 import ApplicationServices
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class WindowModelOffMainTests: XCTestCase {
     final class ScriptedReader: WindowAXReader, @unchecked Sendable {
@@ -18,8 +18,16 @@ final class WindowModelOffMainTests: XCTestCase {
         private let released = DispatchSemaphore(value: 0)
         private(set) var finished = Set<pid_t>()
 
-        func release(_ count: Int = 8) { for _ in 0..<count { released.signal() } }
-        func done(_ n: Int32) -> Bool { lock.withLock { finished.contains(900_000 + n) } }
+        func release(_ count: Int = 8) {
+            for _ in 0 ..< count {
+                released.signal()
+            }
+        }
+
+        func done(_ n: Int32) -> Bool {
+            lock.withLock { finished.contains(900_000 + n) }
+        }
+
         private func holdIfAsked(_ pid: pid_t, frames: Bool = false) {
             let asked = lock.withLock { held.contains(pid) || (frames && holdFrames) }
             guard asked else { return }
@@ -32,37 +40,53 @@ final class WindowModelOffMainTests: XCTestCase {
             AXUIElementGetPid(element, &pid)
             return pid
         }
+
         private func wait(_ element: AXUIElement) {
             let seconds = lock.withLock { delay[pid(element)] ?? 0 }
-            if seconds > 0 { Thread.sleep(forTimeInterval: seconds) }
+            if seconds > 0 {
+                Thread.sleep(forTimeInterval: seconds)
+            }
             holdIfAsked(pid(element))
             lock.withLock { _ = finished.insert(pid(element)) }
         }
+
         func windowID(of element: AXUIElement) -> CGWindowID? {
             wait(element)
             return lock.withLock { ids[pid(element)] }
         }
+
         func reading(of element: AXUIElement) -> WindowModel.Reading? {
             lock.withLock { reads += 1 }
             let title = lock.withLock { titles[pid(element)] ?? "" }
             return .init(title: title, frame: CGRect(x: 0, y: 0, width: 800, height: 600), isMinimized: false,
                          subrole: "AXStandardWindow")
         }
+
         func title(of element: AXUIElement) -> String? {
             wait(element)
             return lock.withLock { titles[pid(element)] }
         }
+
         func frame(of element: AXUIElement) -> CGRect? {
             let (seen, seconds) = lock.withLock {
                 (frames[pid(element)] ?? CGRect(x: 10, y: 10, width: 500, height: 400), frameDelay)
             }
-            if seconds > 0 { Thread.sleep(forTimeInterval: seconds) }
+            if seconds > 0 {
+                Thread.sleep(forTimeInterval: seconds)
+            }
             holdIfAsked(pid(element), frames: true)
             return seen
         }
+
         var appWindows: [pid_t: [AXUIElement]] = [:]
-        func windows(of pid: pid_t) -> [AXUIElement]? { lock.withLock { appWindows[pid] ?? [] } }
-        func focusedWindow(of pid: pid_t) -> AXUIElement? { lock.withLock { focused[pid] } }
+        func windows(of pid: pid_t) -> [AXUIElement]? {
+            lock.withLock { appWindows[pid] ?? [] }
+        }
+
+        func focusedWindow(of pid: pid_t) -> AXUIElement? {
+            lock.withLock { focused[pid] }
+        }
+
         var unanswering = Set<pid_t>()
         var unansweredAsks: [pid_t: Int] = [:]
         var focusAsks: [pid_t: Int] = [:]
@@ -80,19 +104,25 @@ final class WindowModelOffMainTests: XCTestCase {
     }
 
     private let appPid: pid_t = 424_242
-    private func app(_ pid: pid_t) -> WindowModel.AppInfo { .init(pid: pid, name: "App \(pid)", bundleID: "test.\(pid)") }
+    private func app(_ pid: pid_t) -> WindowModel.AppInfo {
+        .init(pid: pid, name: "App \(pid)", bundleID: "test.\(pid)")
+    }
 
-    private func window(_ n: Int32) -> AXUIElement { AXUIElementCreateApplication(900_000 + n) }
+    private func window(_ n: Int32) -> AXUIElement {
+        AXUIElementCreateApplication(900_000 + n)
+    }
 
-    private func model(_ reader: ScriptedReader, frontmost: pid_t? = nil) -> WindowModel {
-        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in self.app(pid) })
+    private func model(_ reader: ScriptedReader, frontmost _: pid_t? = nil) -> WindowModel {
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
         model.frontmostApp = { nil }
         return model
     }
 
     private func pump(until condition: () -> Bool, within seconds: TimeInterval = 3) {
         let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 
     func testRefreshingFramesLeavesMainFreeWhileAnAppIsSlow() {
@@ -192,8 +222,8 @@ final class WindowModelOffMainTests: XCTestCase {
         reader.delay[900_003] = 2.0
         reader.ids[900_004] = 14
         let model = model(reader)
-        model.receiveForTesting(kAXWindowCreatedNotification, element: window(3), pid: 1_001)
-        model.receiveForTesting(kAXWindowCreatedNotification, element: window(4), pid: 1_002)
+        model.receiveForTesting(kAXWindowCreatedNotification, element: window(3), pid: 1001)
+        model.receiveForTesting(kAXWindowCreatedNotification, element: window(4), pid: 1002)
         pump(until: { model.window(14) != nil }, within: 1)
         XCTAssertNotNil(model.window(14), "the quick app's window is known")
         XCTAssertNil(model.window(13), "while the hung app's is still being read")
@@ -313,7 +343,9 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(model.window(50)?.isAlive, true, "revived, not ignored")
         XCTAssertEqual(model.window(50)?.title, "Zoom Meeting")
         var pid: pid_t = 0
-        if let element = model.window(50)?.element { AXUIElementGetPid(element, &pid) }
+        if let element = model.window(50)?.element {
+            AXUIElementGetPid(element, &pid)
+        }
         XCTAssertEqual(pid, 900_031, "the fresh element is the one held")
         XCTAssertNotNil(model.window(50)?.lastFocused, "its history kept")
         XCTAssertEqual(model.focusedID, 50, "and focused again")

@@ -12,7 +12,9 @@ public struct ReachMotion: Equatable {
 
     public init() {}
 
-    public var count: Int { t.count }
+    public var count: Int {
+        t.count
+    }
 
     public mutating func reset() {
         t.removeAll(keepingCapacity: true)
@@ -22,7 +24,9 @@ public struct ReachMotion: Equatable {
     }
 
     public mutating func add(dx: Double, dy: Double, at now: Date) {
-        if origin == nil { origin = now }
+        if origin == nil {
+            origin = now
+        }
         guard t.count < Self.capacity, let origin else { return }
         t.append(now.timeIntervalSince(origin))
         self.dx.append(dx)
@@ -33,7 +37,7 @@ public struct ReachMotion: Equatable {
         var out: [PointerStore.Sample] = []
         out.reserveCapacity(t.count)
         var previous = 0.0
-        for i in 0..<t.count {
+        for i in 0 ..< t.count {
             out.append(PointerStore.Sample(dt: t[i] - previous, dx: Int(dx[i].rounded()), dy: Int(dy[i].rounded())))
             previous = t[i]
         }
@@ -46,7 +50,7 @@ public struct ReachMotion: Equatable {
         guard duration > 0.05 else { return nil }
         var cumulative = [Double](repeating: 0, count: t.count)
         var path = 0.0
-        for i in 0..<t.count {
+        for i in 0 ..< t.count {
             path += (dx[i] * dx[i] + dy[i] * dy[i]).squareRoot()
             cumulative[i] = path
         }
@@ -58,9 +62,11 @@ public struct ReachMotion: Equatable {
         }
         var grid = [Double](repeating: 0, count: steps + 1)
         var j = 0
-        for k in 0...steps {
+        for k in 0 ... steps {
             let time = Double(k) / Self.gridHz
-            while j + 1 < t.count, t[j + 1] < time { j += 1 }
+            while j + 1 < t.count, t[j + 1] < time {
+                j += 1
+            }
             if j + 1 >= t.count {
                 grid[k] = cumulative[j]
             } else {
@@ -70,7 +76,9 @@ public struct ReachMotion: Equatable {
             }
         }
         var speed = [Double](repeating: 0, count: steps)
-        for k in 0..<steps { speed[k] = (grid[k + 1] - grid[k]) * Self.gridHz }
+        for k in 0 ..< steps {
+            speed[k] = (grid[k + 1] - grid[k]) * Self.gridHz
+        }
         var peak = 0.0
         var peakAt = 0
         for (k, v) in speed.enumerated() where v > peak {
@@ -79,7 +87,7 @@ public struct ReachMotion: Equatable {
         }
         var smooth = speed
         if speed.count >= 5 {
-            for k in 2..<(speed.count - 2) {
+            for k in 2 ..< (speed.count - 2) {
                 smooth[k] = (speed[k - 2] + speed[k - 1] + speed[k] + speed[k + 1] + speed[k + 2]) / 5
             }
         }
@@ -101,7 +109,7 @@ public struct ReachMotion: Equatable {
                 (v - mean) * 0.5 * (1 - cos(2 * Double.pi * Double(k) / Double(n - 1)))
             }
             var power = [Double](repeating: 0, count: 13)
-            for f in 1...12 {
+            for f in 1 ... 12 {
                 let coefficient = 2 * cos(2 * Double.pi * Double(f) / Self.gridHz)
                 var s1 = 0.0, s2 = 0.0
                 for x in windowed {
@@ -115,7 +123,9 @@ public struct ReachMotion: Equatable {
             let mid = power[4] + power[5] + power[6] + power[7]
             let high = power[8] + power[9] + power[10] + power[11] + power[12]
             let total = low + mid + high
-            if total > 0 { bands = [low / total, mid / total, high / total] }
+            if total > 0 {
+                bands = [low / total, mid / total, high / total]
+            }
         }
         return Kinematics(samples: t.count, seconds: duration, rate: Double(t.count) / duration,
                           path: path, peakSpeed: peak, timeToPeak: Double(peakAt) / Double(steps),
@@ -134,7 +144,8 @@ public struct Kinematics: Codable, Equatable {
     public var bands: [Double]
 
     public init(samples: Int, seconds: Double, rate: Double, path: Double, peakSpeed: Double,
-                timeToPeak: Double, submovements: Int, bands: [Double]) {
+                timeToPeak: Double, submovements: Int, bands: [Double])
+    {
         self.samples = samples
         self.seconds = seconds
         self.rate = rate
@@ -191,7 +202,15 @@ public struct KinMoments: Codable, Equatable, Sendable {
         highSum += other.highSum
     }
 
-    public var submovementsMean: Double? { n > 0 ? Double(submovementsSum) / Double(n) : nil }
-    public var timeToPeakMean: Double? { n > 0 ? timeToPeakSum / Double(n) : nil }
-    public var midBandMean: Double? { bandsN > 0 ? midSum / Double(bandsN) : nil }
+    public var submovementsMean: Double? {
+        n > 0 ? Double(submovementsSum) / Double(n) : nil
+    }
+
+    public var timeToPeakMean: Double? {
+        n > 0 ? timeToPeakSum / Double(n) : nil
+    }
+
+    public var midBandMean: Double? {
+        bandsN > 0 ? midSum / Double(bandsN) : nil
+    }
 }

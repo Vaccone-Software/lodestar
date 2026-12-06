@@ -5,8 +5,10 @@ import CoreGraphics
 extension AXUIElement: @retroactive @unchecked Sendable {}
 
 public enum AX {
-    // A timeout set on the system-wide element becomes the whole process's AX timeout; set it on the element returned.
-    public static func systemWide() -> AXUIElement { AXUIElementCreateSystemWide() }
+    /// A timeout set on the system-wide element becomes the whole process's AX timeout; set it on the element returned.
+    public static func systemWide() -> AXUIElement {
+        AXUIElementCreateSystemWide()
+    }
 
     public static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         guard !HungApps.shared.skips(element) else { return nil }
@@ -85,15 +87,15 @@ public enum AX {
     }
 }
 
-// The AX timeout is process-wide; 0.25 s keeps ~11 calls to one hung app inside the main-thread watchdog.
+/// The AX timeout is process-wide; 0.25 s keeps ~11 calls to one hung app inside the main-thread watchdog.
 public let globalAXTimeout: Float = 0.25
 
 public func setGlobalAXTimeout(_ seconds: Float = globalAXTimeout) {
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), seconds)
 }
 
-extension CGRect {
-    public var isOnAScreensScale: Bool {
+public extension CGRect {
+    var isOnAScreensScale: Bool {
         [minX, minY, width, height].allSatisfy { $0.isFinite && abs($0) < 1_000_000 }
     }
 }

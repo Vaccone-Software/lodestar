@@ -28,7 +28,8 @@ public enum UpdateFeed {
         return HTTPClient(
             base: Updater.stableURL, policy: policy,
             transport: transport ?? URLSessionTransport(configuration: sessionConfiguration()),
-            label: "update-feed")
+            label: "update-feed",
+        )
     }
 
     public static func data(from url: URL, client: HTTPClient) async throws -> Data {
@@ -37,7 +38,7 @@ public enum UpdateFeed {
             do {
                 let response = try await client.send(request, overrides: HTTPOverrides(attemptTimeout: attemptTimeout))
                 return Data(response.body)
-            } catch HTTPError.status(let status, _, let retryAfter, _, _) {
+            } catch let HTTPError.status(status, _, retryAfter, _, _) {
                 throw HTTPFailure(status: status, retryAfter: retryAfter)
             }
         }
@@ -46,15 +47,15 @@ public enum UpdateFeed {
     public static func problem(_ error: any Error) -> String {
         guard let error = error as? OperationError<any Error> else { return describe(error) }
         switch error.stop {
-        case .failed(let failure): return problem(failure)
-        case .rejected(let rejection): return String(describing: rejection)
+        case let .failed(failure): return problem(failure)
+        case let .rejected(rejection): return String(describing: rejection)
         case .cancelled: return "cancelled"
         }
     }
 
     private static func describe(_ error: any Error) -> String {
         switch error {
-        case HTTPError.transport(let code, _): String(describing: URLError(code) as any Error)
+        case let HTTPError.transport(code, _): String(describing: URLError(code) as any Error)
         case HTTPError.timedOut: String(describing: URLError(.timedOut) as any Error)
         default: String(describing: error)
         }
@@ -75,6 +76,8 @@ public enum UpdateFeed {
             }
         }
 
-        var description: String { Updater.httpProblem(status: status) ?? "HTTP \(status)" }
+        var description: String {
+            Updater.httpProblem(status: status) ?? "HTTP \(status)"
+        }
     }
 }

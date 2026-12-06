@@ -14,12 +14,26 @@ public struct ClipboardFiles: Sendable {
         sealedFile = SealedObjectFile(fileSystem: OwnerOnly.fileSystem, options: .init(durability: .standard))
     }
 
-    public var base: URL { root.appendingPathComponent(folder, isDirectory: true) }
-    public var items: URL { base.appendingPathComponent("items", isDirectory: true) }
-    public var thumbs: URL { base.appendingPathComponent("thumbs", isDirectory: true) }
-    public var indexPath: String { base.appendingPathComponent("index.sj").path }
+    public var base: URL {
+        root.appendingPathComponent(folder, isDirectory: true)
+    }
 
-    public func itemURL(_ storage: String) -> URL { items.appendingPathComponent(storage) }
+    public var items: URL {
+        base.appendingPathComponent("items", isDirectory: true)
+    }
+
+    public var thumbs: URL {
+        base.appendingPathComponent("thumbs", isDirectory: true)
+    }
+
+    public var indexPath: String {
+        base.appendingPathComponent("index.sj").path
+    }
+
+    public func itemURL(_ storage: String) -> URL {
+        items.appendingPathComponent(storage)
+    }
+
     public func thumbURL(_ storage: String, index: Int = 0) -> URL {
         thumbs.appendingPathComponent(ClipboardSealed.thumbName(storage, index: index))
     }
@@ -29,7 +43,9 @@ public struct ClipboardFiles: Sendable {
     }
 
     public func prepare(fileSystem: any FileSystem) {
-        for directory in [base, items, thumbs] { SealedDirectory.ensure(directory.path, fileSystem: fileSystem) }
+        for directory in [base, items, thumbs] {
+            SealedDirectory.ensure(directory.path, fileSystem: fileSystem)
+        }
     }
 
     public func writeBlob(storage: String, key: SealingKey, items content: [ClipboardContent.Item]) throws {
@@ -45,8 +61,8 @@ public struct ClipboardFiles: Sendable {
     public func readBlob(storage: String, key: SealingKey) -> BlobRead {
         switch open(itemURL(storage), ClipboardSealed.blobContext(storage), key) {
         case .missing: return .missing
-        case .unreadable(let why): return .unreadable(why)
-        case .bytes(let plain):
+        case let .unreadable(why): return .unreadable(why)
+        case let .bytes(plain):
             guard let items = ClipboardContent.decode(plain) else { return .unreadable("the blob is not a container") }
             return .items(items)
         }
@@ -58,8 +74,11 @@ public struct ClipboardFiles: Sendable {
     }
 
     public func readThumb(storage: String, key: SealingKey, index: Int = 0) -> Data? {
-        if case .bytes(let plain) = open(thumbURL(storage, index: index),
-                                         ClipboardSealed.thumbContext(storage, index: index), key) { return Data(plain) }
+        if case let .bytes(plain) = open(thumbURL(storage, index: index),
+                                         ClipboardSealed.thumbContext(storage, index: index), key)
+        {
+            return Data(plain)
+        }
         return nil
     }
 
@@ -70,7 +89,9 @@ public struct ClipboardFiles: Sendable {
     public func remove(storages: [String]) {
         for storage in storages where ClipboardSealed.isStorageName(storage) {
             unlink(itemURL(storage).path)
-            for index in 0..<Clipboard.thumbnailedFiles { unlink(thumbURL(storage, index: index).path) }
+            for index in 0 ..< Clipboard.thumbnailedFiles {
+                unlink(thumbURL(storage, index: index).path)
+            }
         }
     }
 
@@ -82,9 +103,10 @@ public struct ClipboardFiles: Sendable {
                 let stem = name.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? name
                 let owner = directory == thumbs ? ClipboardSealed.storage(ofThumbName: name)
                     : (ClipboardSealed.isStorageName(stem) ? stem : nil)
-                guard let owner else { continue }
-                guard name.contains(".") || !live.contains(owner) else { continue }
-                if unlink(directory.appendingPathComponent(name).path) == 0 { removed += 1 }
+                guard let owner, name.contains(".") || !live.contains(owner) else { continue }
+                if unlink(directory.appendingPathComponent(name).path) == 0 {
+                    removed += 1
+                }
             }
         }
         return removed
@@ -93,7 +115,9 @@ public struct ClipboardFiles: Sendable {
     public func storagesOnDisk() -> Set<String> {
         var found: Set<String> = []
         for directory in [items, thumbs] {
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] { found.insert(name) }
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
+                found.insert(name)
+            }
         }
         return found
     }
@@ -115,7 +139,8 @@ public struct ClipboardFiles: Sendable {
 
     private func write(_ plain: [UInt8], to url: URL, _ context: SealContext, _ key: SealingKey) throws {
         if let mode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int,
-           mode & 0o077 != 0 {
+           mode & 0o077 != 0
+        {
             Log.attempt("clipboard: could not narrow a sealed file to owner-only before replacing it") {
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             }

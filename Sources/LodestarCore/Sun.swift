@@ -23,20 +23,24 @@ public enum Sun {
         calendar.timeZone = zone
         let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
 
-        let julianDay = noon.timeIntervalSince1970 / 86_400 + 2_440_587.5
-        let century = (julianDay - 2_451_545) / 36_525
+        let julianDay = noon.timeIntervalSince1970 / 86400 + 2_440_587.5
+        let century = (julianDay - 2_451_545) / 36525
         let (declination, equationOfTime) = solarPosition(century: century)
 
         let latitude = rad(place.latitude)
         let cosHourAngle = cos(rad(horizon)) / (cos(latitude) * cos(declination)) - tan(latitude) * tan(declination)
-        if cosHourAngle > 1 { return .polarNight }
-        if cosHourAngle < -1 { return .polarDay }
+        if cosHourAngle > 1 {
+            return .polarNight
+        }
+        if cosHourAngle < -1 {
+            return .polarDay
+        }
         let hourAngle = deg(acos(cosHourAngle))
 
         let noonMinutes = 720 - 4 * place.longitude - equationOfTime
-        let utcMidnight = (noon.timeIntervalSince1970 / 86_400).rounded(.down) * 86_400
+        let utcMidnight = (noon.timeIntervalSince1970 / 86400).rounded(.down) * 86400
         let solarNoon = [-1.0, 0, 1]
-            .map { utcMidnight + ($0 * 1_440 + noonMinutes) * 60 }
+            .map { utcMidnight + ($0 * 1440 + noonMinutes) * 60 }
             .min { abs($0 - noon.timeIntervalSince1970) < abs($1 - noon.timeIntervalSince1970) }!
         let half = hourAngle * 4 * 60
         return .rises(sunrise: Date(timeIntervalSince1970: solarNoon - half),
@@ -44,16 +48,16 @@ public enum Sun {
     }
 
     static func solarPosition(century t: Double) -> (declination: Double, equationOfTime: Double) {
-        let meanLongitude = (280.46646 + t * (36_000.76983 + t * 0.0003032)).truncatingRemainder(dividingBy: 360)
-        let meanAnomaly = 357.52911 + t * (35_999.05029 - 0.0001537 * t)
+        let meanLongitude = (280.46646 + t * (36000.76983 + t * 0.0003032)).truncatingRemainder(dividingBy: 360)
+        let meanAnomaly = 357.52911 + t * (35999.05029 - 0.0001537 * t)
         let eccentricity = 0.016708634 - t * (0.000042037 + 0.0000001267 * t)
         let m = rad(meanAnomaly)
         let centre = sin(m) * (1.914602 - t * (0.004817 + 0.000014 * t))
             + sin(2 * m) * (0.019993 - 0.000101 * t) + sin(3 * m) * 0.000289
         let trueLongitude = meanLongitude + centre
-        let apparent = trueLongitude - 0.00569 - 0.00478 * sin(rad(125.04 - 1_934.136 * t))
+        let apparent = trueLongitude - 0.00569 - 0.00478 * sin(rad(125.04 - 1934.136 * t))
         let meanObliquity = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60
-        let obliquity = rad(meanObliquity + 0.00256 * cos(rad(125.04 - 1_934.136 * t)))
+        let obliquity = rad(meanObliquity + 0.00256 * cos(rad(125.04 - 1934.136 * t)))
         let declination = asin(sin(obliquity) * sin(rad(apparent)))
 
         let y = tan(obliquity / 2) * tan(obliquity / 2)
@@ -64,8 +68,13 @@ public enum Sun {
         return (declination, 4 * deg(equation))
     }
 
-    private static func rad(_ degrees: Double) -> Double { degrees * .pi / 180 }
-    private static func deg(_ radians: Double) -> Double { radians * 180 / .pi }
+    private static func rad(_ degrees: Double) -> Double {
+        degrees * .pi / 180
+    }
+
+    private static func deg(_ radians: Double) -> Double {
+        radians * 180 / .pi
+    }
 }
 
 public enum ZoneCoordinates {
@@ -90,28 +99,33 @@ public enum ZoneCoordinates {
             guard digits.allSatisfy(\.isNumber),
                   digits.count == degreeDigits + 2 || digits.count == degreeDigits + 4 else { return nil }
             let numbers = digits.map { Double(String($0))! }
-            func number(_ range: Range<Int>) -> Double { numbers[range].reduce(0) { $0 * 10 + $1 } }
-            let degrees = number(0..<degreeDigits)
-            let minutes = number(degreeDigits..<(degreeDigits + 2))
-            let seconds = digits.count == degreeDigits + 4 ? number((degreeDigits + 2)..<(degreeDigits + 4)) : 0
-            return sign * (degrees + minutes / 60 + seconds / 3_600)
+            func number(_ range: Range<Int>) -> Double {
+                numbers[range].reduce(0) { $0 * 10 + $1 }
+            }
+            let degrees = number(0 ..< degreeDigits)
+            let minutes = number(degreeDigits ..< (degreeDigits + 2))
+            let seconds = digits.count == degreeDigits + 4 ? number((degreeDigits + 2) ..< (degreeDigits + 4)) : 0
+            return sign * (degrees + minutes / 60 + seconds / 3600)
         }
-        guard let latitude = parts(characters[0..<split], degreeDigits: 2),
+        guard let latitude = parts(characters[0 ..< split], degreeDigits: 2),
               let longitude = parts(characters[split...], degreeDigits: 3),
               abs(latitude) <= 90, abs(longitude) <= 180 else { return nil }
         return Coordinate(latitude: latitude, longitude: longitude)
     }
 
     public static func estimate(identifier: String, tables: [String], standardOffset: TimeInterval,
-                                southern: Bool) -> Coordinate {
+                                southern: Bool) -> Coordinate
+    {
         for table in tables {
-            if let place = parse(table)[identifier] { return place }
+            if let place = parse(table)[identifier] {
+                return place
+            }
         }
         return fallback(standardOffset: standardOffset, southern: southern)
     }
 
     public static func fallback(standardOffset: TimeInterval, southern: Bool) -> Coordinate {
-        let longitude = min(180, max(-180, standardOffset / 3_600 * 15))
+        let longitude = min(180, max(-180, standardOffset / 3600 * 15))
         return Coordinate(latitude: southern ? -35 : 40, longitude: longitude)
     }
 }

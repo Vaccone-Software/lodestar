@@ -9,13 +9,18 @@ struct GuideRow {
     let action: (() -> Void)?
     let dimmed: Bool
 
-    var keys: [String] { groups.flatMap { $0 } }
+    var keys: [String] {
+        groups.flatMap(\.self)
+    }
 
-    var key: String { groups.map { $0.joined() }.joined(separator: " ") }
+    var key: String {
+        groups.map { $0.joined() }.joined(separator: " ")
+    }
 
     init(key: String, label: String, icon: NSImage? = nil,
-         action: (() -> Void)? = nil, dimmed: Bool = false) {
-        self.groups = key.split(separator: " ").map { Keycaps.keystrokes(of: String($0)) }
+         action: (() -> Void)? = nil, dimmed: Bool = false)
+    {
+        groups = key.split(separator: " ").map { Keycaps.keystrokes(of: String($0)) }
         self.label = label
         self.icon = icon
         self.action = action
@@ -25,19 +30,21 @@ struct GuideRow {
     var lit = false
 
     init(keys: [String], double: Bool = false, label: String, icon: NSImage? = nil,
-         action: (() -> Void)? = nil, lit: Bool = false) {
+         action: (() -> Void)? = nil, lit: Bool = false)
+    {
         self.init(groups: [keys], double: double, label: label, icon: icon, action: action, lit: lit)
     }
 
     init(groups: [[String]], double: Bool = false, label: String, icon: NSImage? = nil,
-         action: (() -> Void)? = nil, lit: Bool = false) {
+         action: (() -> Void)? = nil, lit: Bool = false)
+    {
         self.groups = groups
         self.double = double
         self.label = label
         self.icon = icon
         self.action = action
         self.lit = lit
-        self.dimmed = false
+        dimmed = false
     }
 }
 
@@ -72,7 +79,8 @@ final class HUD {
     }
 
     func showGuide(mark: Glyph? = nil, keys: [String], rows: [GuideRow], footer: String? = nil,
-                   owner: SurfaceOwner = .guide) {
+                   owner: SurfaceOwner = .guide)
+    {
         handOver(to: owner)
         hideWork?.cancel()
         hideWork = nil
@@ -83,7 +91,8 @@ final class HUD {
 
     func showVoice(sentence: String, keymap: Coach.Keymap? = nil, detail: String?, rows: [GuideRow],
                    owner: SurfaceOwner = .coach, seconds: TimeInterval? = nil, tag: String? = nil,
-                   mark: Double? = nil) {
+                   mark: Double? = nil)
+    {
         handOver(to: owner)
         voiceTag = tag
         hideWork?.cancel()
@@ -170,7 +179,9 @@ final class HUD {
         panel.isMovable = offering
         panel.isMovableByWindowBackground = offering
         panel.acceptsMouseMovedEvents = offering
-        if Surface.displacesCoach(from: previous, to: next) { onTakeover?() }
+        if Surface.displacesCoach(from: previous, to: next) {
+            onTakeover?()
+        }
     }
 
     private func buildVoice(sentence: String, keymap: Coach.Keymap?, detail: String?, rows: [GuideRow]) {
@@ -189,7 +200,8 @@ final class HUD {
     }
 
     private func build(mark: Glyph?, keys: [String], text: String?, way: String? = nil, titleIcon: NSImage?,
-                       rows: [GuideRow], footer: String?) {
+                       rows: [GuideRow], footer: String?)
+    {
         content?.removeFromSuperview()
         voiceSentence = nil
         titleSymbol = mark
@@ -225,7 +237,9 @@ final class HUD {
             titleRow.addArrangedSubview(iconView)
             titleRow.setCustomSpacing(Grid.close, after: iconView)
         }
-        for key in keys { titleRow.addArrangedSubview(Keycaps.cap(key)) }
+        for key in keys {
+            titleRow.addArrangedSubview(Keycaps.cap(key))
+        }
         if let text {
             let titleLabel = NSTextField(labelWithString: text)
             titleLabel.setRole(.body)
@@ -295,8 +309,8 @@ final class HUD {
         } else {
             let visible = ActivePolicy.presentationFrame
             panel.setPaneFrame(NSRect(origin: NSPoint(x: visible.midX - size.width / 2,
-                                                  y: visible.minY + ModePill.rise),
-                                  size: size), display: true)
+                                                      y: visible.minY + ModePill.rise),
+                                      size: size), display: true)
         }
         panel.orderFrontRegardless()
     }

@@ -12,40 +12,47 @@ public struct ConfigWriteFailure: Error, Presentable {
     public var presentation: Presentation {
         Presentation(
             Wording("lodestar.config.write", default: "Lodestar could not save the config."),
-            recovery: .tryAgain)
+            recovery: .tryAgain,
+        )
     }
 }
 
 extension Config.EditError: Presentable {
     public var presentation: Presentation {
         switch self {
-        case .unreadable(let file):
+        case let .unreadable(file):
             Presentation(
                 Wording("lodestar.config.unreadable", default: "Lodestar could not read {file}.",
                         arguments: ["file": .text(file)]),
-                recovery: .tryAgain)
-        case .unparsed(let detail):
+                recovery: .tryAgain,
+            )
+        case let .unparsed(detail):
             Presentation(
                 Wording("lodestar.config.unparsed", default: "The config has a problem at {detail}. Fix it, then try again.",
                         arguments: ["detail": .text(detail)]),
-                recovery: .nothing)
-        case .invalid(let detail):
+                recovery: .nothing,
+            )
+        case let .invalid(detail):
             Presentation(
                 Wording("lodestar.config.invalid", default: "That would make the config invalid: {detail}.",
                         arguments: ["detail": .text(detail)]),
-                recovery: .changeInput(fields: []))
+                recovery: .changeInput(fields: []),
+            )
         case .newer:
             Presentation(
                 Wording("lodestar.config.newer", default: "A newer Lodestar wrote the config."),
-                recovery: .updateApp)
+                recovery: .updateApp,
+            )
         case .busy:
             Presentation(
                 Wording("lodestar.config.busy", default: "Another copy of Lodestar is saving the config."),
-                recovery: .wait(until: nil))
+                recovery: .wait(until: nil),
+            )
         case .storage:
             Presentation(
                 Wording("lodestar.config.write", default: "Lodestar could not save the config."),
-                recovery: .tryAgain)
+                recovery: .tryAgain,
+            )
         }
     }
 }
@@ -53,21 +60,24 @@ extension Config.EditError: Presentable {
 extension GraphJsonEditor.EditError: Presentable {
     public var presentation: Presentation {
         switch self {
-        case .blockedByLeaf(let path):
+        case let .blockedByLeaf(path):
             Presentation(
                 Wording("lodestar.graph.leaf", default: "lode {path} is already a destination.",
                         arguments: ["path": .text(path)]),
-                recovery: .nothing)
-        case .taken(let path):
+                recovery: .nothing,
+            )
+        case let .taken(path):
             Presentation(
                 Wording("lodestar.graph.taken", default: "lode {path} is already bound.",
                         arguments: ["path": .text(path)]),
-                recovery: .nothing)
-        case .missing(let path):
+                recovery: .nothing,
+            )
+        case let .missing(path):
             Presentation(
                 Wording("lodestar.graph.missing", default: "lode {path} is not in the config.",
                         arguments: ["path": .text(path)]),
-                recovery: .nothing)
+                recovery: .nothing,
+            )
         }
     }
 }
@@ -79,21 +89,24 @@ extension WebJsonEditor.EditError: Presentable {
             Presentation(Wording("lodestar.web.empty-name", default: "A link needs a name."), recovery: .nothing)
         case .emptyPattern:
             Presentation(Wording("lodestar.web.empty-pattern", default: "A route needs a pattern."), recovery: .nothing)
-        case .taken(let name, let target):
+        case let .taken(name, target):
             Presentation(
                 Wording("lodestar.web.taken", default: "{name} is already {target}.",
                         arguments: ["name": .text(name), "target": .text(target)]),
-                recovery: .nothing)
-        case .missing(let name):
+                recovery: .nothing,
+            )
+        case let .missing(name):
             Presentation(
                 Wording("lodestar.web.missing", default: "{name} is not in the config.",
                         arguments: ["name": .text(name)]),
-                recovery: .nothing)
-        case .blocked(let path):
+                recovery: .nothing,
+            )
+        case let .blocked(path):
             Presentation(
                 Wording("lodestar.web.blocked", default: "{path} in the config is not a section.",
                         arguments: ["path": .text(path)]),
-                recovery: .nothing)
+                recovery: .nothing,
+            )
         case .noProfile:
             Presentation(Wording("lodestar.web.no-profile", default: "Pick a profile. A route has to name one."),
                          recovery: .nothing)

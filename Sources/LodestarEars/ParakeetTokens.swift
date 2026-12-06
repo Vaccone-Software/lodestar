@@ -22,15 +22,23 @@ struct ParakeetVocabulary: Sendable {
 
     let pieces: [Int: String]
 
-    init(_ pieces: [Int: String]) { self.pieces = pieces }
+    init(_ pieces: [Int: String]) {
+        self.pieces = pieces
+    }
 
     init(json data: Data) throws {
         let object = try JSONSerialization.jsonObject(with: data)
         var pieces: [Int: String] = [:]
         if let array = object as? [String] {
-            for (id, piece) in array.enumerated() { pieces[id] = piece }
+            for (id, piece) in array.enumerated() {
+                pieces[id] = piece
+            }
         } else if let map = object as? [String: String] {
-            for (key, piece) in map { if let id = Int(key) { pieces[id] = piece } }
+            for (key, piece) in map {
+                if let id = Int(key) {
+                    pieces[id] = piece
+                }
+            }
         } else {
             throw ParakeetEar.Failure.badVocabulary
         }
@@ -38,7 +46,9 @@ struct ParakeetVocabulary: Sendable {
         self.pieces = pieces
     }
 
-    subscript(id: Int) -> String? { pieces[id] }
+    subscript(id: Int) -> String? {
+        pieces[id]
+    }
 
     func text(_ ids: [Int]) -> String {
         ids.compactMap { pieces[$0] }.filter { !$0.isEmpty }.joined()
@@ -58,7 +68,7 @@ struct ParakeetVocabulary: Sendable {
 }
 
 enum ParakeetTiming {
-    static let sampleRate = 16_000
+    static let sampleRate = 16000
     static let samplesPerFrame = 1280
     static let secondsPerFrame = Double(samplesPerFrame) / Double(sampleRate)
     static let emissionDelayFrames = 1

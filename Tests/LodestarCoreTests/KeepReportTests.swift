@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class KeepReportTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -8,8 +8,9 @@ final class KeepReportTests: XCTestCase {
                        rank: Int? = nil, typed: Int = 0, seconds: Double = 2,
                        firstKey: Double? = 0.5, app: String = "slack", matches: Int? = nil,
                        depth: Int? = nil, closed: String? = nil, after: String? = nil,
-                       daysAgo: Double = 0) -> ObservationEvent {
-        var event = ObservationEvent(t: now.addingTimeInterval(-daysAgo * 86_400), kind: .paste)
+                       daysAgo: Double = 0) -> ObservationEvent
+    {
+        var event = ObservationEvent(t: now.addingTimeInterval(-daysAgo * 86400), kind: .paste)
         event.action = action
         event.source = source
         event.row = row
@@ -54,7 +55,9 @@ final class KeepReportTests: XCTestCase {
 
     func testHowPastesWereAddressedAndWhichCard() throws {
         var events: [ObservationEvent] = []
-        for _ in 0..<3 { events.append(paste("pasted", source: "label", row: "plain", rank: 0)) }
+        for _ in 0 ..< 3 {
+            events.append(paste("pasted", source: "label", row: "plain", rank: 0))
+        }
         events.append(paste("pasted", source: "label", row: "native", rank: 7))
         events.append(paste("pasted", source: "pin", row: "plain", rank: 2))
         events.append(paste("pasted", source: "pin", row: "reading", rank: 2))
@@ -91,7 +94,7 @@ final class KeepReportTests: XCTestCase {
         XCTAssertEqual(keep.namedAndLeft, 2, "a card named outranks the search that found it")
         XCTAssertEqual(keep.otherKeyAndLeft, 1)
         XCTAssertEqual(keep.lookedAndLeft + keep.typedAndLeft + keep.namedAndLeft
-                       + keep.otherKeyAndLeft, keep.abandoned)
+            + keep.otherKeyAndLeft, keep.abandoned)
         XCTAssertEqual(keep.abandonedSeconds ?? 0, 4, accuracy: 0.001)
         XCTAssertEqual(keep.pastedSeconds ?? 0, 3, accuracy: 0.001)
         XCTAssertEqual(keep.pastedFirstKey ?? 0, 0.8, accuracy: 0.001)
@@ -118,7 +121,9 @@ final class KeepReportTests: XCTestCase {
 
     func testDestinationsAreCountedFromPastesMostFirst() throws {
         var events: [ObservationEvent] = []
-        for _ in 0..<3 { events.append(paste("pasted", source: "label", row: "plain", rank: 0, app: "ghostty")) }
+        for _ in 0 ..< 3 {
+            events.append(paste("pasted", source: "label", row: "plain", rank: 0, app: "ghostty"))
+        }
         events.append(paste("pasted", source: "label", row: "plain", rank: 0, app: "slack"))
         events.append(paste("abandoned", app: "mail"))
         let keep = try XCTUnwrap(KeepReport.compute(events: events, now: now))

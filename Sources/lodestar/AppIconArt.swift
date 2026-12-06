@@ -1,6 +1,6 @@
 import AppKit
 #if canImport(LodestarCore)
-import LodestarCore
+    import LodestarCore
 #endif
 
 enum AppIconArt {
@@ -9,13 +9,13 @@ enum AppIconArt {
     static func plate(_ ground: Ground) -> (fill: Mark.RGB, edge: (Mark.RGB, Double), shadow: (Mark.RGB, Double)) {
         switch ground {
         case .night:
-            return (Mark.RGB(hex: 0x221D19),
-                    (Mark.RGB(red: 1, green: 0.93, blue: 0.86), 0.11),
-                    (Mark.RGB(red: 0.055, green: 0.027, blue: 0.008), 0.62))
+            (Mark.RGB(hex: 0x221D19),
+             (Mark.RGB(red: 1, green: 0.93, blue: 0.86), 0.11),
+             (Mark.RGB(red: 0.055, green: 0.027, blue: 0.008), 0.62))
         case .clay:
-            return (Mark.RGB(hex: 0xF8EFE7),
-                    (Mark.RGB(red: 0.27, green: 0.17, blue: 0.1), 0.13),
-                    (Mark.RGB(red: 0.35, green: 0.23, blue: 0.13), 0.32))
+            (Mark.RGB(hex: 0xF8EFE7),
+             (Mark.RGB(red: 0.27, green: 0.17, blue: 0.1), 0.13),
+             (Mark.RGB(red: 0.35, green: 0.23, blue: 0.13), 0.32))
         }
     }
 
@@ -52,7 +52,8 @@ enum AppIconArt {
     }
 
     static func drawStar(center: CGPoint, radius: CGFloat, accent: Mark.RGB,
-                         shadow: (Mark.RGB, Double), scale: CGFloat) {
+                         shadow: (Mark.RGB, Double), scale: CGFloat)
+    {
         NSGraphicsContext.current?.saveGraphicsState()
         let cast = NSShadow()
         cast.shadowColor = color(shadow.0, shadow.1)
@@ -65,7 +66,11 @@ enum AppIconArt {
             let path = NSBezierPath()
             for (i, point) in face.points.enumerated() {
                 let p = CGPoint(x: center.x + point.x * radius, y: center.y - point.y * radius)
-                if i == 0 { path.move(to: p) } else { path.line(to: p) }
+                if i == 0 {
+                    path.move(to: p)
+                } else {
+                    path.line(to: p)
+                }
             }
             path.close()
             let fill = color(Mark.fill(tone: face.tone, accent: accent))

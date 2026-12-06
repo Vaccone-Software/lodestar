@@ -27,7 +27,8 @@ public enum EditorDiff {
     }
 
     public static func issues(text: NSString, sentence: NSRange, corrected: String,
-                              guards: EditorGuards, protected: [NSRange]) -> [EditorIssue] {
+                              guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]
+    {
         let a = EditorText.tokens(in: text, range: sentence)
         let cleaned = clean(corrected)
         let b = EditorText.tokens(in: cleaned as NSString,
@@ -44,31 +45,48 @@ public enum EditorDiff {
                                                    next: na.indices.contains(block.i1 + 1) ? na[block.i1 + 1] : nil,
                                                    afterNext: na.indices.contains(block.i1 + 2) ? na[block.i1 + 2] : "",
                                                    opens: block.i1 == firstWord) else { continue }
-            if protected.contains(where: { NSIntersectionRange($0, writer.1).length > 0 }) { continue }
+            if protected.contains(where: { NSIntersectionRange($0, writer.1).length > 0 }) {
+                continue
+            }
             out.append(EditorIssue(range: writer.1, original: writer.0, replacement: fixed.text,
                                    kind: .grammar, note: fixed.note))
         }
         for block in blocks where block.kind != .equal {
             let (i1, i2, j1, j2) = (block.i1, block.i2, block.j1, block.j2)
             guard max(i2 - i1, j2 - j1) <= maxBlock else { continue }
-            let src = na[i1..<i2].filter { !$0.isEmpty }.joined(separator: " ")
-            let dst = nb[j1..<j2].filter { !$0.isEmpty }.joined(separator: " ")
+            let src = na[i1 ..< i2].filter { !$0.isEmpty }.joined(separator: " ")
+            let dst = nb[j1 ..< j2].filter { !$0.isEmpty }.joined(separator: " ")
             guard src != dst else { continue }
             func doubled(_ k: Int) -> Bool {
                 (k > 0 && na[k] == na[k - 1]) || (k + 1 < na.count && na[k] == na[k + 1])
             }
-            if (i1..<i2).contains(where: { isName(a[$0].0, first: $0 <= firstWord) && !doubled($0) }) { continue }
-            if block.kind == .delete, !(i1..<i2).allSatisfy(doubled) { continue }
-            if (i1..<i2).contains(where: { EditorSpelling.casual.contains(na[$0]) }) { continue }
-            let rawSrc = a[i1..<i2].map(\.0).joined(), rawDst = b[j1..<j2].map(\.0).joined()
+            if (i1 ..< i2).contains(where: { isName(a[$0].0, first: $0 <= firstWord) && !doubled($0) }) {
+                continue
+            }
+            if block.kind == .delete, !(i1 ..< i2).allSatisfy(doubled) {
+                continue
+            }
+            if (i1 ..< i2).contains(where: { EditorSpelling.casual.contains(na[$0]) }) {
+                continue
+            }
+            let rawSrc = a[i1 ..< i2].map(\.0).joined(), rawDst = b[j1 ..< j2].map(\.0).joined()
             if rawSrc.contains("-") || rawDst.contains("-"),
-               src.replacingOccurrences(of: " ", with: "") == dst.replacingOccurrences(of: " ", with: "") { continue }
-            if (i1..<i2).contains(where: { guards.vocabulary.contains(na[$0]) }) { continue }
-            if expandsContractions(Array(na[i1..<i2]), Array(nb[j1..<j2])) { continue }
-            if sameNumber(Array(na[i1..<i2]), Array(nb[j1..<j2])) { continue }
+               src.replacingOccurrences(of: " ", with: "") == dst.replacingOccurrences(of: " ", with: "")
+            {
+                continue
+            }
+            if (i1 ..< i2).contains(where: { guards.vocabulary.contains(na[$0]) }) {
+                continue
+            }
+            if expandsContractions(Array(na[i1 ..< i2]), Array(nb[j1 ..< j2])) {
+                continue
+            }
+            if sameNumber(Array(na[i1 ..< i2]), Array(nb[j1 ..< j2])) {
+                continue
+            }
 
             var from = i1, to = i2
-            var tokens = b[j1..<j2].map(\.0)
+            var tokens = b[j1 ..< j2].map(\.0)
             if block.kind == .insert || block.kind == .delete {
                 if i2 < a.count {
                     to = i2 + 1
@@ -76,13 +94,19 @@ public enum EditorDiff {
                 } else if i1 > 0 {
                     from = i1 - 1
                     tokens = [a[i1 - 1].0] + tokens
-                } else { continue }
+                } else {
+                    continue
+                }
             }
             let span = NSRange(location: a[from].1.location,
                                length: a[to - 1].1.location + a[to - 1].1.length - a[from].1.location)
-            if protected.contains(where: { NSIntersectionRange($0, span).length > 0 }) { continue }
-            var replacement = shaped(tokens, like: Array(a[from..<to].map(\.0)))
-            if curls(text, sentence) { replacement = replacement.replacingOccurrences(of: "'", with: "\u{2019}") }
+            if protected.contains(where: { NSIntersectionRange($0, span).length > 0 }) {
+                continue
+            }
+            var replacement = shaped(tokens, like: Array(a[from ..< to].map(\.0)))
+            if curls(text, sentence) {
+                replacement = replacement.replacingOccurrences(of: "'", with: "\u{2019}")
+            }
             let original = text.substring(with: span)
             guard replacement != original else { continue }
             out.append(EditorIssue(range: span, original: original, replacement: replacement,
@@ -93,8 +117,12 @@ public enum EditorDiff {
 
     static func curls(_ text: NSString, _ sentence: NSRange) -> Bool {
         let own = text.substring(with: sentence)
-        if own.contains("\u{2019}") { return true }
-        if own.contains("'") { return false }
+        if own.contains("\u{2019}") {
+            return true
+        }
+        if own.contains("'") {
+            return false
+        }
         return text.range(of: "\u{2019}").location != NSNotFound
     }
 
@@ -115,7 +143,9 @@ public enum EditorDiff {
     ]
 
     static func isStyleComma(word: String, next: String?, afterNext: String, opens: Bool) -> Bool {
-        if opens, openingWords.contains(EditorText.normalized(word)) { return true }
+        if opens, openingWords.contains(EditorText.normalized(word)) {
+            return true
+        }
         guard let next else { return false }
         return clauseOpeners.contains(next) || (next == "so" && afterNext == "that")
     }
@@ -168,16 +198,24 @@ public enum EditorDiff {
     ]
 
     private static func numberValue(_ tokens: [String]) -> Int? {
-        if tokens.count == 1, let digits = Int(tokens[0]), tokens[0].allSatisfy(\.isNumber) { return digits }
+        if tokens.count == 1, let digits = Int(tokens[0]), tokens[0].allSatisfy(\.isNumber) {
+            return digits
+        }
         var total = 0, current = 0, any = false
         for token in tokens {
-            if let n = units[token] { current += n }
-            else if let n = tens[token] { current += n }
-            else if let ten = tens.first(where: { token.hasPrefix($0.key) && units[String(token.dropFirst($0.key.count))] != nil }) {
+            if let n = units[token] {
+                current += n
+            } else if let n = tens[token] {
+                current += n
+            } else if let ten = tens.first(where: { token.hasPrefix($0.key) && units[String(token.dropFirst($0.key.count))] != nil }) {
                 current += ten.value + units[String(token.dropFirst(ten.key.count))]!
-            } else if token == "hundred" { current = max(current, 1) * 100 }
-            else if token == "and", any { continue }
-            else { return nil }
+            } else if token == "hundred" {
+                current = max(current, 1) * 100
+            } else if token == "and", any {
+                continue
+            } else {
+                return nil
+            }
             any = true
         }
         total += current
@@ -186,7 +224,8 @@ public enum EditorDiff {
 
     static func punctuationOrCaseFix(_ writer: String, _ model: String, first: Bool,
                                      next: String? = nil, afterNext: String = "",
-                                     opens: Bool = false) -> (text: String, note: String)? {
+                                     opens: Bool = false) -> (text: String, note: String)?
+    {
         var text = writer
         var notes: [String] = []
         let writerTail = String(writer.reversed().prefix { !$0.isLetter && !$0.isNumber && $0 != "'" }.reversed())
@@ -194,15 +233,19 @@ public enum EditorDiff {
         let replaced = modelTail.contains { ".;:!?".contains($0) }
         let style = isStyleComma(word: writer, next: next, afterNext: afterNext, opens: opens)
         for mark in [",", ";"] where writerTail.contains(mark) && !modelTail.contains(mark) && !replaced
-            && !(mark == "," && style) {
-            if let at = text.lastIndex(of: Character(mark)) { text.remove(at: at) }
+            && !(mark == "," && style)
+        {
+            if let at = text.lastIndex(of: Character(mark)) {
+                text.remove(at: at)
+            }
             notes.append(mark == "," ? "remove comma" : "remove semicolon")
         }
         if !first, let w = writer.first(where: \.isLetter), w.isUppercase,
            let m = model.first(where: \.isLetter), m.isLowercase,
-           closedClass.contains(EditorText.normalized(writer)), writer.filter(\.isLetter).count > 1 {
+           closedClass.contains(EditorText.normalized(writer)), writer.filter(\.isLetter).count > 1
+        {
             if let index = text.firstIndex(where: \.isLetter) {
-                text.replaceSubrange(index...index, with: String(text[index]).lowercased())
+                text.replaceSubrange(index ... index, with: String(text[index]).lowercased())
             }
             notes.append("lowercase")
         }
@@ -222,9 +265,12 @@ public enum EditorDiff {
         let tail = String(last.reversed().prefix { !$0.isLetter && !$0.isNumber && $0 != "'" }.reversed())
         words[0] = String(words[0].drop { !$0.isLetter && !$0.isNumber })
         let lastIndex = words.count - 1
-        while let c = words[lastIndex].last, !c.isLetter, !c.isNumber, c != "'" { words[lastIndex].removeLast() }
+        while let c = words[lastIndex].last, !c.isLetter, !c.isNumber, c != "'" {
+            words[lastIndex].removeLast()
+        }
         if let writerFirst = first.first(where: \.isLetter), let modelFirst = words[0].first,
-           words[0] != words[0].uppercased() || words[0].count == 1 {
+           words[0] != words[0].uppercased() || words[0].count == 1
+        {
             if writerFirst.isLowercase, modelFirst.isUppercase {
                 words[0] = words[0].prefix(1).lowercased() + words[0].dropFirst()
             } else if writerFirst.isUppercase, modelFirst.isLowercase {
@@ -236,7 +282,9 @@ public enum EditorDiff {
 
     static func clean(_ reply: String) -> String {
         var s = reply
-        if let close = s.range(of: "</think>") { s = String(s[close.upperBound...]) }
+        if let close = s.range(of: "</think>") {
+            s = String(s[close.upperBound...])
+        }
         s = s.trimmingCharacters(in: .whitespacesAndNewlines)
         for prefix in ["Corrected text:", "Corrected:", "Here is the corrected text:"] where s.hasPrefix(prefix) {
             s = String(s.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,8 +314,13 @@ public enum EditorDiff {
         var matches: [(Int, Int)] = []
         var i = 0, j = 0
         while i < n, j < m {
-            if a[i] == b[j] { matches.append((i, j)); i += 1; j += 1 }
-            else if lcs[i + 1][j] >= lcs[i][j + 1] { i += 1 } else { j += 1 }
+            if a[i] == b[j] {
+                matches.append((i, j)); i += 1; j += 1
+            } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+                i += 1
+            } else {
+                j += 1
+            }
         }
         var out: [Opcode] = []
         var ai = 0, bj = 0
@@ -276,7 +329,9 @@ public enum EditorDiff {
                 let kind: Opcode.Kind = ai < mi && bj < mj ? .replace : ai < mi ? .delete : .insert
                 out.append(Opcode(kind: kind, i1: ai, i2: mi, j1: bj, j2: mj))
             }
-            if mi < n, mj < m { out.append(Opcode(kind: .equal, i1: mi, i2: mi + 1, j1: mj, j2: mj + 1)) }
+            if mi < n, mj < m {
+                out.append(Opcode(kind: .equal, i1: mi, i2: mi + 1, j1: mj, j2: mj + 1))
+            }
             ai = mi + 1; bj = mj + 1
         }
         return out

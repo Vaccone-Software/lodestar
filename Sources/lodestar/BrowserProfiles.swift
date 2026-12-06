@@ -34,7 +34,9 @@ enum BrowserProfiles {
         let installed = InstalledBrowsers.shared.browsers
         context.installed = installed
         context.unreadable = Set(installed.compactMap(\.browser).filter {
-            if case .profiles = listing(for: $0) { return false }
+            if case .profiles = listing(for: $0) {
+                return false
+            }
             return true
         })
         context.browserKeys = InstalledBrowsers.shared.browserKeys
@@ -42,7 +44,9 @@ enum BrowserProfiles {
     }
 
     static func listing(for browser: Browser) -> ProfileListing {
-        if let cached = listings[browser] { return cached }
+        if let cached = listings[browser] {
+            return cached
+        }
         let now = Ambient.current.clock.now
         if let failed = refusedAt[browser], failed.asked.duration(to: now) < refusalPatience {
             return failed.answer
@@ -52,7 +56,9 @@ enum BrowserProfiles {
             refusedAt[browser] = (now, read)
         } else {
             refusedAt[browser] = nil
-            if browser.family != .safari { listings[browser] = read }
+            if browser.family != .safari {
+                listings[browser] = read
+            }
         }
         note(browser, read)
         return read
@@ -76,10 +82,9 @@ enum BrowserProfiles {
     }
 
     private static func note(_ browser: Browser, _ listing: ProfileListing) {
-        let state: String
-        switch listing {
-        case .profiles(let listed): state = "profiles \(listed.map(\.name).sorted())"
-        default: state = listing.state
+        let state: String = switch listing {
+        case let .profiles(listed): "profiles \(listed.map(\.name).sorted())"
+        default: listing.state
         }
         let previous = lastState.updateValue(state, forKey: browser)
         guard previous != state else { return }
@@ -94,7 +99,8 @@ enum BrowserProfiles {
     static func observeActivations() {
         guard activation == nil else { return }
         activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
+        ) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             browserActivated(bundleID: app?.bundleIdentifier)
         }
@@ -106,7 +112,9 @@ enum BrowserProfiles {
         case .safari:
             SafariDriver.shared.refresh { note(.safari, SafariDriver.shared.listing()) }
         case .chromium, .firefox:
-            if listings[browser] == nil { _ = listing(for: browser) }
+            if listings[browser] == nil {
+                _ = listing(for: browser)
+            }
         }
     }
 
@@ -185,7 +193,9 @@ enum BrowserProfiles {
         switch browser.family {
         case .chromium:
             var arguments = ["-na", browser.appName, "--args", "--profile-directory=\(locator)"]
-            if let url { arguments.append(url) }
+            if let url {
+                arguments.append(url)
+            }
             completion(launch(browser, arguments))
         case .firefox:
             // Never -P (opens Firefox's profile chooser) nor -no-remote (breaks the hand-off to a running instance).
@@ -209,8 +219,8 @@ enum BrowserProfiles {
     }
 }
 
-// Firefox titles do not reliably name the profile; the lock it holds does (a starting process holds a temp lock).
-// Remembered by pid and start time, because macOS hands a pid out again.
+/// Firefox titles do not reliably name the profile; the lock it holds does (a starting process holds a temp lock).
+/// Remembered by pid and start time, because macOS hands a pid out again.
 enum FirefoxLocks {
     private static var held: [pid_t: (started: Int64, directory: String)] = [:]
     private static var missed: [pid_t: AnyClock.Instant] = [:]
@@ -223,18 +233,25 @@ enum FirefoxLocks {
 
     static func directory(of pid: pid_t, browser: Browser) -> String? {
         let started = SystemProcesses().identity(of: pid)?.started
-        if let hit = held[pid], hit.started == started { return hit.directory }
+        if let hit = held[pid], hit.started == started {
+            return hit.directory
+        }
         let now = Ambient.current.clock.now
-        if let at = missed[pid], at.duration(to: now) < missPatience { return nil }
+        if let at = missed[pid], at.duration(to: now) < missPatience {
+            return nil
+        }
         let known = Set(BrowserProfiles.listing(for: browser).profiles.map(\.locator))
         guard !known.isEmpty,
               let directory = FirefoxProfiles.profileDirectory(lockPaths: FirefoxProfiles.lockPaths(pid: pid),
-                                                               known: known) else {
+                                                               known: known)
+        else {
             missed[pid] = now
             return nil
         }
         missed[pid] = nil
-        if let started { held[pid] = (started, directory) }
+        if let started {
+            held[pid] = (started, directory)
+        }
         return directory
     }
 }

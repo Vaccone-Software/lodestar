@@ -23,11 +23,13 @@ public struct Person: Equatable, Sendable {
 
     public static let configPaths: [[String]] = [["health", "born"], ["health", "hand"]]
 
-    public var isEmpty: Bool { self == Person() }
+    public var isEmpty: Bool {
+        self == Person()
+    }
 
     public static func year(_ text: String) -> Int? {
         let digits = text.trimmingCharacters(in: .whitespaces)
-        guard digits.count == 4, let year = Int(digits), (1900...2100).contains(year) else { return nil }
+        guard digits.count == 4, let year = Int(digits), (1900 ... 2100).contains(year) else { return nil }
         return year
     }
 
@@ -59,8 +61,12 @@ public struct Person: Equatable, Sendable {
 
     public func movingIn(born: Int?, hand: String) -> Person {
         var next = self
-        if next.born == nil { next.born = born }
-        if next.hand.isEmpty, Self.hands.contains(hand) { next.hand = hand }
+        if next.born == nil {
+            next.born = born
+        }
+        if next.hand.isEmpty, Self.hands.contains(hand) {
+            next.hand = hand
+        }
         return next
     }
 
@@ -70,10 +76,18 @@ public struct Person: Equatable, Sendable {
 
     public func encoded() -> [UInt8] {
         var object: [String: Any] = [:]
-        if let born { object["born"] = born }
-        if !sex.isEmpty { object["sex"] = sex }
-        if !hand.isEmpty { object["hand"] = hand }
-        if !typing.isEmpty { object["typing"] = typing }
+        if let born {
+            object["born"] = born
+        }
+        if !sex.isEmpty {
+            object["sex"] = sex
+        }
+        if !hand.isEmpty {
+            object["hand"] = hand
+        }
+        if !typing.isEmpty {
+            object["typing"] = typing
+        }
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
         return Array(data)
     }
@@ -81,10 +95,18 @@ public struct Person: Equatable, Sendable {
     public static func decoded(_ bytes: [UInt8]) -> Person? {
         guard let object = try? JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any] else { return nil }
         var person = Person()
-        if let born = object["born"] as? Int, (1900...2100).contains(born) { person.born = born }
-        if let sex = object["sex"] as? String, sexes.contains(sex) { person.sex = sex }
-        if let hand = object["hand"] as? String, hands.contains(hand) { person.hand = hand }
-        if let typing = object["typing"] as? String, typings.contains(typing) { person.typing = typing }
+        if let born = object["born"] as? Int, (1900 ... 2100).contains(born) {
+            person.born = born
+        }
+        if let sex = object["sex"] as? String, sexes.contains(sex) {
+            person.sex = sex
+        }
+        if let hand = object["hand"] as? String, hands.contains(hand) {
+            person.hand = hand
+        }
+        if let typing = object["typing"] as? String, typings.contains(typing) {
+            person.typing = typing
+        }
         return person
     }
 }
@@ -104,11 +126,11 @@ public struct PersonFile: Sendable {
     public func read() -> Read {
         switch stored.read() {
         case .absent: return .person(Person())
-        case .value(let bytes, _):
+        case let .value(bytes, _):
             guard let person = Person.decoded(bytes) else { return .unavailable("person.json is not a record of facts") }
             return .person(person)
         case .unavailable: return .unavailable("the health key cannot be asked for")
-        case .unreadable(let why): return .unavailable(why)
+        case let .unreadable(why): return .unavailable(why)
         }
     }
 

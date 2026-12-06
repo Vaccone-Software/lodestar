@@ -1,12 +1,15 @@
+@testable import LodestarCore
 import StoicSealed
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class PointerStoreTests: XCTestCase {
     private var directory: URL!
     private var vault: Vault!
-    private var ring: Vault.Ring { vault.ring(.health) }
+    private var ring: Vault.Ring {
+        vault.ring(.health)
+    }
+
     private let utc = TimeZone(identifier: "UTC")!
     private let base = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -33,7 +36,9 @@ final class PointerStoreTests: XCTestCase {
     private func legacyFile(_ records: [PointerStore.Record], tear: Int = 0) throws -> URL {
         let header = store().header(for: day, roster: [])
         var data = DayFile.encode(header)
-        for record in records { data.append(contentsOf: PointerStore.encode(record)) }
+        for record in records {
+            data.append(contentsOf: PointerStore.encode(record))
+        }
         data.removeLast(tear)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = DayFile.url(prefix: "pointer", day: day, in: directory)
@@ -44,11 +49,11 @@ final class PointerStoreTests: XCTestCase {
     private var tornPair: [PointerStore.Record] {
         [.click(at: base, button: 0, source: .human, device: .mouse, index: 1, stage: 0, pressure: 0),
          .reach(start: base.addingTimeInterval(1), screen: 0,
-                samples: (0..<50).map { _ in PointerStore.Sample(dt: 0.008, dx: 1, dy: 1) },
+                samples: (0 ..< 50).map { _ in PointerStore.Sample(dt: 0.008, dx: 1, dy: 1) },
                 end: base.addingTimeInterval(1.4))]
     }
 
-    func testMotionAndWheelRunsRoundTripBesideTheReaches() throws {
+    func testMotionAndWheelRunsRoundTripBesideTheReaches() {
         let store = store()
         let samples = [PointerStore.Sample(dt: 0, dx: 3, dy: -2), PointerStore.Sample(dt: 0.0083, dx: -1, dy: 0)]
         let records: [PointerStore.Record] = [
@@ -61,11 +66,13 @@ final class PointerStoreTests: XCTestCase {
                    end: base.addingTimeInterval(3), precise: true, momentum: true, device: .trackpad, index: 1),
             .reach(start: base.addingTimeInterval(4), screen: 0, samples: samples, end: base.addingTimeInterval(4.1)),
         ]
-        for record in records { store.append(record, roster: ["pad"]) }
+        for record in records {
+            store.append(record, roster: ["pad"])
+        }
         store.flushSync()
         let back = PointerStore.records(day: day, in: directory, ring: ring)
         XCTAssertEqual(back.count, records.count)
-        guard case .motion(_, let screen, let got, _, let held) = back[0] else { return XCTFail("motion") }
+        guard case let .motion(_, screen, got, _, held) = back[0] else { return XCTFail("motion") }
         XCTAssertEqual(screen, 2)
         XCTAssertEqual(got.map(\.dx), [3, -1])
         XCTAssertFalse(held)
@@ -75,7 +82,9 @@ final class PointerStoreTests: XCTestCase {
         guard case .wheel(_, _, _, _, true, _, _) = back[3] else { return XCTFail("momentum is its own run") }
         guard case .reach = back[4] else { return XCTFail("the reach after the runs still reads") }
         var bytes: [UInt8] = []
-        for record in records { bytes.append(contentsOf: PointerStore.encode(record)) }
+        for record in records {
+            bytes.append(contentsOf: PointerStore.encode(record))
+        }
         XCTAssertEqual(PointerStore.wholeLength(bytes), bytes.count)
         XCTAssertLessThan(PointerStore.wholeLength(Array(bytes.dropLast(3))), bytes.count - 3, "a torn tail is not whole")
     }
@@ -94,11 +103,13 @@ final class PointerStoreTests: XCTestCase {
                                                 precise: true, momentum: true, device: .mouse, index: 2)
         let posted = PointerStore.Record.click(at: base.addingTimeInterval(3), button: 0, source: .lodestar,
                                                device: .unknown, index: 0, stage: 0, pressure: 0)
-        for record in [reach, click, release, scroll, posted] { store.append(record, roster: ["pad", "mouse"]) }
+        for record in [reach, click, release, scroll, posted] {
+            store.append(record, roster: ["pad", "mouse"])
+        }
         store.flushSync()
         let back = PointerStore.records(day: day, in: directory, ring: ring)
         XCTAssertEqual(back.count, 5)
-        guard case .reach(let start, let screen, let got, let end) = back[0] else { return XCTFail("reach") }
+        guard case let .reach(start, screen, got, end) = back[0] else { return XCTFail("reach") }
         XCTAssertEqual(start.timeIntervalSince1970, base.timeIntervalSince1970, accuracy: 1e-6)
         XCTAssertEqual(screen, 1)
         XCTAssertEqual(got.count, 3)
@@ -108,7 +119,7 @@ final class PointerStoreTests: XCTestCase {
             XCTAssertEqual(a.dy, b.dy)
         }
         XCTAssertEqual(end.timeIntervalSince(base), 0.7, accuracy: 1e-6)
-        guard case .click(_, let button, let source, let device, let index, let stage, let pressure) = back[1]
+        guard case let .click(_, button, source, device, index, stage, pressure) = back[1]
         else { return XCTFail("click") }
         XCTAssertEqual(button, 1)
         XCTAssertEqual(source, .human)
@@ -116,16 +127,16 @@ final class PointerStoreTests: XCTestCase {
         XCTAssertEqual(index, 1)
         XCTAssertEqual(stage, 2)
         XCTAssertEqual(pressure, 0.734, accuracy: 1e-3)
-        guard case .release(_, _, let press) = back[2] else { return XCTFail("release") }
+        guard case let .release(_, _, press) = back[2] else { return XCTFail("release") }
         XCTAssertEqual(press, 0.183, accuracy: 1e-6)
-        guard case .scroll(_, let seconds, let precise, let momentum, let on, let which) = back[3]
+        guard case let .scroll(_, seconds, precise, momentum, on, which) = back[3]
         else { return XCTFail("scroll") }
         XCTAssertEqual(seconds, 1.25, accuracy: 1e-3)
         XCTAssertTrue(precise)
         XCTAssertTrue(momentum)
         XCTAssertEqual(on, .mouse)
         XCTAssertEqual(which, 2)
-        guard case .click(_, _, let who, _, _, _, _) = back[4] else { return XCTFail("posted") }
+        guard case let .click(_, _, who, _, _, _, _) = back[4] else { return XCTFail("posted") }
         XCTAssertEqual(who, .lodestar)
         let header = try XCTUnwrap(PointerStore.read(day: day, in: directory, ring: ring).segments.first).header
         XCTAssertEqual(header.magic, Array("LDP1".utf8))
@@ -147,16 +158,16 @@ final class PointerStoreTests: XCTestCase {
         let bytes = DayStore.read(prefix: "pointer", purpose: DayStore.purpose, day: day, in: directory, ring: ring,
                                   fileSystem: PosixFileSystem()).segments[0]
         XCTAssertEqual(bytes.count, DayFile.encode(store.header(for: day, roster: [])).count
-                       + PointerStore.recordSize + (PointerStore.recordSize + 50 * PointerStore.sampleSize + PointerStore.recordSize) - 40,
-                       "the torn bytes are kept, byte for byte")
+            + PointerStore.recordSize + (PointerStore.recordSize + 50 * PointerStore.sampleSize + PointerStore.recordSize) - 40,
+            "the torn bytes are kept, byte for byte")
     }
 
     func testWholeReachesKeepOneSegmentAcrossFlushes() {
         let store = store()
-        for i in 0..<5 {
+        for i in 0 ..< 5 {
             let at = base.addingTimeInterval(Double(i))
             store.append(.reach(start: at, screen: 0,
-                                samples: (0..<(3 + i)).map { _ in PointerStore.Sample(dt: 0.008, dx: 1, dy: 1) },
+                                samples: (0 ..< (3 + i)).map { _ in PointerStore.Sample(dt: 0.008, dx: 1, dy: 1) },
                                 end: at.addingTimeInterval(0.1)))
             store.append(.click(at: at.addingTimeInterval(0.1), button: 0, source: .human, device: .mouse,
                                 index: 1, stage: 0, pressure: 0))
@@ -176,7 +187,7 @@ final class PointerStoreTests: XCTestCase {
         store.flushSync()
         XCTAssertEqual(PointerStore.read(day: day, in: directory, ring: ring).segments.count, 2)
         let back = PointerStore.records(day: day, in: directory, ring: ring)
-        guard case .click(_, let button, _, _, _, _, _)? = back.last else { return XCTFail("the click reads whole") }
+        guard case let .click(_, button, _, _, _, _, _)? = back.last else { return XCTFail("the click reads whole") }
         XCTAssertEqual(button, 2)
     }
 
@@ -194,7 +205,7 @@ final class PointerStoreTests: XCTestCase {
         XCTAssertEqual(PointerStore.wholeLength(Array(reach.prefix(20))), 0, "a reach torn in its samples")
     }
 
-    func testARosterChangeOpensANewSegmentAndOlderDaysDeflate() throws {
+    func testARosterChangeOpensANewSegmentAndOlderDaysDeflate() {
         let store = store()
         store.append(.click(at: base, button: 0, source: .human, device: .trackpad, index: 1, stage: 0, pressure: 0),
                      roster: ["pad"])
@@ -204,7 +215,7 @@ final class PointerStoreTests: XCTestCase {
         store.flushSync()
         XCTAssertEqual(PointerStore.read(day: day, in: directory, ring: ring).segments.map(\.header.roster),
                        [["pad"], ["pad", "mouse"]])
-        store.append(.click(at: base.addingTimeInterval(86_400), button: 0, source: .human, device: .mouse,
+        store.append(.click(at: base.addingTimeInterval(86400), button: 0, source: .human, device: .mouse,
                             index: 2, stage: 0, pressure: 0), roster: ["pad", "mouse"])
         store.flushSync()
         XCTAssertEqual(PointerStore.days(in: directory).count, 2)

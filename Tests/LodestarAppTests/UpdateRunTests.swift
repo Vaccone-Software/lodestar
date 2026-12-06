@@ -1,14 +1,18 @@
 import Foundation
-import Synchronization
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import Synchronization
+import XCTest
 
 final class UpdateRunTests: XCTestCase {
     private var root: URL!
-    private var install: URL { root.appendingPathComponent("Applications/lodestar.app", isDirectory: true) }
+    private var install: URL {
+        root.appendingPathComponent("Applications/lodestar.app", isDirectory: true)
+    }
 
-    private var refused: URL { Paths.update.appendingPathComponent("refused") }
+    private var refused: URL {
+        Paths.update.appendingPathComponent("refused")
+    }
 
     override func setUpWithError() throws {
         XCTAssertTrue(Paths.update.standardizedFileURL.path.hasPrefix(TestRun.home.standardizedFileURL.path),
@@ -25,14 +29,37 @@ final class UpdateRunTests: XCTestCase {
 
     final class Calls: Sendable {
         private let state = Mutex<(feeds: [URL], downloads: Int, staged: [String], swapped: [String])>(([], 0, [], []))
-        func feed(_ url: URL) -> Int { state.withLock { $0.feeds.append(url); return $0.feeds.count } }
-        func download() -> Int { state.withLock { $0.downloads += 1; return $0.downloads } }
-        func stage(_ tag: String) { state.withLock { $0.staged.append(tag) } }
-        func swap(_ version: String) { state.withLock { $0.swapped.append(version) } }
-        var feeds: [URL] { state.withLock { $0.feeds } }
-        var downloads: Int { state.withLock { $0.downloads } }
-        var staged: [String] { state.withLock { $0.staged } }
-        var swapped: [String] { state.withLock { $0.swapped } }
+        func feed(_ url: URL) -> Int {
+            state.withLock { $0.feeds.append(url); return $0.feeds.count }
+        }
+
+        func download() -> Int {
+            state.withLock { $0.downloads += 1; return $0.downloads }
+        }
+
+        func stage(_ tag: String) {
+            state.withLock { $0.staged.append(tag) }
+        }
+
+        func swap(_ version: String) {
+            state.withLock { $0.swapped.append(version) }
+        }
+
+        var feeds: [URL] {
+            state.withLock { $0.feeds }
+        }
+
+        var downloads: Int {
+            state.withLock { $0.downloads }
+        }
+
+        var staged: [String] {
+            state.withLock { $0.staged }
+        }
+
+        var swapped: [String] {
+            state.withLock { $0.swapped }
+        }
     }
 
     final class Gate: Sendable {
@@ -40,20 +67,27 @@ final class UpdateRunTests: XCTestCase {
         func wait() async {
             await withCheckedContinuation { continuation in
                 let go = state.withLock { state -> Bool in
-                    if state.open { return true }
+                    if state.open {
+                        return true
+                    }
                     state.waiting.append(continuation)
                     return false
                 }
-                if go { continuation.resume() }
+                if go {
+                    continuation.resume()
+                }
             }
         }
+
         func open() {
             let waiting = state.withLock { state -> [CheckedContinuation<Void, Never>] in
                 state.open = true
                 defer { state.waiting = [] }
                 return state.waiting
             }
-            for continuation in waiting { continuation.resume() }
+            for continuation in waiting {
+                continuation.resume()
+            }
         }
     }
 
@@ -76,7 +110,8 @@ final class UpdateRunTests: XCTestCase {
     private func controller(_ calls: Calls, said: Said = Said(),
                             answer: @escaping @Sendable (URL, Int) async throws -> Data,
                             download: @escaping @Sendable (Int) throws -> Void = { _ in },
-                            records: ReleaseRecords? = nil) -> UpdateController {
+                            records: ReleaseRecords? = nil) -> UpdateController
+    {
         let controller = UpdateController(installURL: install, records: records)
         let staging = root!
         controller.readFeed = { url, _ in try await answer(url, calls.feed(url)) }
@@ -104,13 +139,17 @@ final class UpdateRunTests: XCTestCase {
 
     private func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
-        while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 
     func testUpdatesTurnedOffDuringACheckStageNothingAndAForcedCheckAsksTheFeedAgain() {
         let calls = Calls(), gate = Gate()
         let updater = controller(calls, answer: { _, count in
-            if count == 1 { await gate.wait() }
+            if count == 1 {
+                await gate.wait()
+            }
             return Self.stableAnswer("99.1.0")
         })
         updater.check(force: false)
@@ -129,20 +168,27 @@ final class UpdateRunTests: XCTestCase {
 
     final class Order: Sendable {
         private let state = Mutex<[String]>([])
-        func note(_ line: String) { state.withLock { $0.append(line) } }
-        var lines: [String] { state.withLock { $0 } }
+        func note(_ line: String) {
+            state.withLock { $0.append(line) }
+        }
+
+        var lines: [String] {
+            state.withLock { $0 }
+        }
     }
 
-    func testARunStoppedWhileStagingFinishesItsStageBeforeTheNextRunDownloads() {
+    func testARunStoppedWhileStagingFinishesItsStageBeforeTheNextRunDownloads() throws {
         let calls = Calls(), order = Order(), blocker = DispatchSemaphore(value: 0)
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
                                  download: { count in order.note("download \(count)") })
-        let staging = root!
+        let staging = try XCTUnwrap(root)
         let stages = Mutex(0)
         updater.stageRelease = { _, wanted in
             let count = stages.withLock { $0 += 1; return $0 }
             order.note("stage \(count) began")
-            if count == 1 { blocker.wait() }
+            if count == 1 {
+                blocker.wait()
+            }
             order.note("stage \(count) ended, wanted \(wanted())")
             return .staged(version: "99.1.0", bundle: staging.appendingPathComponent("staged/lodestar.app"))
         }
@@ -165,7 +211,9 @@ final class UpdateRunTests: XCTestCase {
         updater.workerWait = .milliseconds(200)
         let stages = Mutex(0)
         updater.stageRelease = { _, _ in
-            if stages.withLock({ $0 += 1; return $0 }) == 1 { blocker.wait() }
+            if stages.withLock({ $0 += 1; return $0 }) == 1 {
+                blocker.wait()
+            }
             return .failed("unpack failed")
         }
         defer { blocker.signal() }
@@ -179,7 +227,7 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(updater.failuresInARow, 1)
     }
 
-    func testTheClearingOfAStoppedRunNeverRemovesWhatTheNextRunStaged() throws {
+    func testTheClearingOfAStoppedRunNeverRemovesWhatTheNextRunStaged() {
         let calls = Calls(), blocker = DispatchSemaphore(value: 0)
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") })
         let staged = Paths.update.appendingPathComponent("staged/lodestar.app", isDirectory: true)
@@ -187,7 +235,9 @@ final class UpdateRunTests: XCTestCase {
         let stages = Mutex(0)
         updater.stageRelease = { _, _ in
             let count = stages.withLock { $0 += 1; return $0 }
-            if count == 1 { blocker.wait() }
+            if count == 1 {
+                blocker.wait()
+            }
             Log.attempt("test: could not make the staged bundle") {
                 try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
             }
@@ -199,10 +249,14 @@ final class UpdateRunTests: XCTestCase {
         updater.enabled = true
         updater.check(force: false)
         let limit = Date().addingTimeInterval(5)
-        while calls.feeds.count < 2, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        while calls.feeds.count < 2, Date() < limit {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
         Thread.sleep(forTimeInterval: 0.1)
         blocker.signal()
-        while stages.withLock({ $0 }) < 2 || updater.readyVersion == nil, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        while stages.withLock({ $0 }) < 2 || updater.readyVersion == nil, Date() < limit {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
         XCTAssertEqual(updater.readyVersion, "99.1.0")
         pump(0.3)
         XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path), "the new run's staged build is where it was put")
@@ -247,7 +301,7 @@ final class UpdateRunTests: XCTestCase {
         let calls = Calls()
         let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") },
                                  download: { _ in throw URLError(.networkConnectionLost) })
-        for attempt in 1...2 {
+        for attempt in 1 ... 2 {
             updater.check(force: false)
             settle("download \(attempt) fails") { calls.downloads == attempt && !updater.running }
             XCTAssertEqual(updater.failuresInARow, attempt)
@@ -261,12 +315,16 @@ final class UpdateRunTests: XCTestCase {
     func testAPressBetweenAFailureAndItsEffectsIsStillAnswered() {
         let calls = Calls(), said = Said()
         let updater = controller(calls, said: said, answer: { _, count in
-            if count == 1 { throw URLError(.timedOut) }
+            if count == 1 {
+                throw URLError(.timedOut)
+            }
             return Self.stableAnswer(Lodestar.version)
         })
         updater.check(force: false)
         let limit = Date().addingTimeInterval(5)
-        while !updater.retryPending, Date() < limit { Thread.sleep(forTimeInterval: 0.005) }
+        while !updater.retryPending, Date() < limit {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
         XCTAssertTrue(updater.retryPending)
         updater.check(force: true)
         settle("the pressed check ends") { calls.feeds.count == 2 && !updater.running && !said.voices.isEmpty }

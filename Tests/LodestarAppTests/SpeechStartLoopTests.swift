@@ -1,14 +1,16 @@
 import AVFoundation
+@testable import lodestar
 import LodestarCore
 import Stoic
 import StoicTesting
 import Testing
 import XCTest
-@testable import lodestar
 
 final class SpeechStartLoopTests: XCTestCase {
     private struct Glitch: LocalizedError {
-        var errorDescription: String? { "engine glitch" }
+        var errorDescription: String? {
+            "engine glitch"
+        }
     }
 
     private final class Run: @unchecked Sendable {
@@ -18,41 +20,69 @@ final class SpeechStartLoopTests: XCTestCase {
         private var _said: [SpeechState] = []
         var stopped = false
         var script: [Error?] = []
-        var steps: [String] { lock.withLock { _steps } }
-        var within: [TimeInterval] { lock.withLock { _within } }
-        var said: [SpeechState] { lock.withLock { _said } }
-        func note(_ step: String) { lock.withLock { _steps.append(step) } }
-        func count(_ step: String) -> Int { steps.filter { $0 == step }.count }
+        var steps: [String] {
+            lock.withLock { _steps }
+        }
 
-        static let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+        var within: [TimeInterval] {
+            lock.withLock { _within }
+        }
+
+        var said: [SpeechState] {
+            lock.withLock { _said }
+        }
+
+        func note(_ step: String) {
+            lock.withLock { _steps.append(step) }
+        }
+
+        func count(_ step: String) -> Int {
+            steps.filter { $0 == step }.count
+        }
+
+        static let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
 
         func start(_ seconds: TimeInterval) throws -> SpeechStart.Started {
             lock.withLock { _steps.append("start"); _within.append(seconds) }
             let next = lock.withLock { script.isEmpty ? nil : script.removeFirst() }
-            if let error = next ?? nil { throw error }
+            if let error = next ?? nil {
+                throw error
+            }
             return (Self.format, "Stage Headset")
         }
-        func say(_ state: SpeechState) { lock.withLock { _said.append(state) } }
+
+        func say(_ state: SpeechState) {
+            lock.withLock { _said.append(state) }
+        }
     }
 
     private final class Lines: @unchecked Sendable {
         private let lock = NSLock()
         private var _all: [String] = []
-        var all: [String] { lock.withLock { _all } }
-        func add(_ line: String) { lock.withLock { _all.append(line) } }
+        var all: [String] {
+            lock.withLock { _all }
+        }
+
+        func add(_ line: String) {
+            lock.withLock { _all.append(line) }
+        }
     }
+
     private let lines = Lines()
 
     override func setUp() {
         super.setUp()
         Log.listener = { [lines] in lines.add($0) }
     }
+
     override func tearDown() {
         Log.listener = nil
         super.tearDown()
     }
 
-    private func speech(_ lines: [String]) -> [String] { lines.filter { $0.contains(" draft speech=") } }
+    private func speech(_ lines: [String]) -> [String] {
+        lines.filter { $0.contains(" draft speech=") }
+    }
 
     private func loop(_ run: Run, began: ContinuousClock.Instant = .now) async -> SpeechStart.Outcome {
         await SpeechStart.startLoop(
@@ -61,7 +91,8 @@ final class SpeechStartLoopTests: XCTestCase {
             bridgeAgain: { run.note("bridgeAgain") },
             stopped: { run.stopped },
             stopOwnBridge: { run.note("stopOwnBridge") },
-            say: { run.say($0) })
+            say: { run.say($0) },
+        )
     }
 
     private func loopThroughTheSettle(_ run: Run, began: ContinuousClock.Instant = .now) async -> SpeechStart.Outcome {
@@ -75,21 +106,24 @@ final class SpeechStartLoopTests: XCTestCase {
     }
 
     private func assertStarted(_ outcome: SpeechStart.Outcome, file: StaticString = #filePath, line: UInt = #line) {
-        guard case .started(let started) = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
+        guard case let .started(started) = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
         XCTAssertEqual(started.name, "Stage Headset", file: file, line: line)
     }
+
     private func assertUnstarted(_ outcome: SpeechStart.Outcome, wedged: Bool,
-                                 file: StaticString = #filePath, line: UInt = #line) {
-        guard case .unstarted(let refused) = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
+                                 file: StaticString = #filePath, line: UInt = #line)
+    {
+        guard case let .unstarted(refused) = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
         XCTAssertEqual(refused, wedged, file: file, line: line)
     }
+
     private func assertEnded(_ outcome: SpeechStart.Outcome, file: StaticString = #filePath, line: UInt = #line) {
         guard case .ended = outcome else { return XCTFail("\(outcome)", file: file, line: line) }
     }
 
     func testAStartThatLandsIsOneAttemptWithTheWholeBudget() async {
         let run = Run()
-        assertStarted(await loop(run))
+        await assertStarted(loop(run))
         XCTAssertEqual(run.steps, ["start"], "no re-arm, no pause, no bridge stopped")
         XCTAssertEqual(run.within.count, 1)
         XCTAssertEqual(run.within[0], SpeechStart.startBudget, accuracy: 0.5)
@@ -100,7 +134,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testACancelledStartEndsTheSessionSilently() async {
         let run = Run()
         run.script = [CancellationError()]
-        assertEnded(await loop(run))
+        await assertEnded(loop(run))
         XCTAssertEqual(run.steps, ["start", "stopOwnBridge"])
         XCTAssertEqual(run.said, [])
         XCTAssertEqual(speech(lines.all), [])
@@ -109,7 +143,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testASupersededStartEndsTheSessionSilently() async {
         let run = Run()
         run.script = [AudioInput.Superseded()]
-        assertEnded(await loop(run))
+        await assertEnded(loop(run))
         XCTAssertEqual(run.steps, ["start", "stopOwnBridge"])
         XCTAssertEqual(run.said, [])
         XCTAssertEqual(speech(lines.all), [])
@@ -118,7 +152,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testAnInputThatIsOffSaysWhyAndIsNotTriedAgain() async {
         let run = Run()
         run.script = [AudioInput.InputOff(why: "no microphone is connected")]
-        assertEnded(await loop(run))
+        await assertEnded(loop(run))
         XCTAssertEqual(run.steps, ["start", "stopOwnBridge"])
         XCTAssertEqual(run.said, [.failed("no microphone is connected")])
         XCTAssertEqual(speech(lines.all), [], "the caller's say() logs the state, not the loop")
@@ -127,7 +161,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testAWedgeEndsTheLoopAndIsReported() async {
         let run = Run()
         run.script = [SpeechStart.Wedged(label: "speech.start")]
-        assertUnstarted(await loop(run), wedged: true)
+        await assertUnstarted(loop(run), wedged: true)
         XCTAssertEqual(run.steps, ["start"], "no second attempt, no re-arm, the bridge is left as it stands")
         XCTAssertEqual(run.said, [])
         let said = speech(lines.all)
@@ -138,7 +172,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testAStartStillOutOnTheQueueEndsTheLoopWithoutAnotherAttempt() async {
         let run = Run()
         run.script = [SpeechStart.TimedOut()]
-        assertUnstarted(await loop(run), wedged: false)
+        await assertUnstarted(loop(run), wedged: false)
         XCTAssertEqual(run.steps, ["start"], "no second attempt, no re-arm, and the start is not stopped here")
         XCTAssertEqual(run.said, [])
         let said = speech(lines.all)
@@ -150,7 +184,7 @@ final class SpeechStartLoopTests: XCTestCase {
         let run = Run()
         run.script = [Glitch()]
         let began = ContinuousClock.now
-        assertStarted(await loop(run, began: began))
+        await assertStarted(loop(run, began: began))
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
         XCTAssertGreaterThanOrEqual(began.secondsElapsed, SpeechStart.settleSeconds - 0.05,
                                     "the settle was waited out between them")
@@ -176,7 +210,7 @@ final class SpeechStartLoopTests: XCTestCase {
             XCTAssertEqual(run.count("start"), 1, "the radio has not had its settle yet")
             XCTAssertEqual(clock.sleeperCount, 1)
             await clock.advance(by: .seconds(0.01))
-            self.assertStarted(await waiting.value)
+            await self.assertStarted(waiting.value)
             XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
             XCTAssertEqual(clock.sleeperCount, 0, "nothing is left waiting")
         }
@@ -185,7 +219,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testTwoFailuresAreTheEndAndAreNotAWedge() async {
         let run = Run()
         run.script = [Glitch(), Glitch()]
-        assertUnstarted(await loopThroughTheSettle(run), wedged: false)
+        await assertUnstarted(loopThroughTheSettle(run), wedged: false)
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
         XCTAssertEqual(run.said, [])
         let said = speech(lines.all)
@@ -197,7 +231,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testALaterAttemptSaysWhichAttemptItWas() async {
         let run = Run()
         run.script = [Glitch(), SpeechStart.TimedOut()]
-        assertUnstarted(await loopThroughTheSettle(run), wedged: false)
+        await assertUnstarted(loopThroughTheSettle(run), wedged: false)
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
         let said = speech(lines.all)
         XCTAssertEqual(said.count, 2, "\(said)")
@@ -207,14 +241,14 @@ final class SpeechStartLoopTests: XCTestCase {
     func testAWedgeOnTheSecondAttemptIsAWedge() async {
         let run = Run()
         run.script = [Glitch(), SpeechStart.Wedged(label: "speech.start")]
-        assertUnstarted(await loopThroughTheSettle(run), wedged: true)
+        await assertUnstarted(loopThroughTheSettle(run), wedged: true)
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start"])
     }
 
     func testACancelOnTheSecondAttemptEndsTheSessionSilently() async {
         let run = Run()
         run.script = [Glitch(), CancellationError()]
-        assertEnded(await loopThroughTheSettle(run))
+        await assertEnded(loopThroughTheSettle(run))
         XCTAssertEqual(run.steps, ["start", "bridgeAgain", "start", "stopOwnBridge"])
         XCTAssertEqual(run.said, [])
     }
@@ -231,7 +265,8 @@ final class SpeechStartLoopTests: XCTestCase {
                     bridgeAgain: { run.note("bridgeAgain"); run.stopped = true },
                     stopped: { run.stopped },
                     stopOwnBridge: { run.note("stopOwnBridge") },
-                    say: { run.say($0) })
+                    say: { run.say($0) },
+                )
             }
             await clock.waitForSleepers()
             await clock.advance(by: .seconds(SpeechStart.settleSeconds))
@@ -246,7 +281,7 @@ final class SpeechStartLoopTests: XCTestCase {
         let run = Run()
         run.script = [Glitch()]
         let began = ContinuousClock.now - .seconds(SpeechStart.startBudget - 0.9)
-        assertUnstarted(await loop(run, began: began), wedged: false)
+        await assertUnstarted(loop(run, began: began), wedged: false)
         XCTAssertEqual(run.steps, ["start", "bridgeAgain"], "the second attempt is not begun")
         XCTAssertEqual(run.within.count, 1)
         XCTAssertEqual(run.within[0], 0.9, accuracy: 0.2)
@@ -254,7 +289,7 @@ final class SpeechStartLoopTests: XCTestCase {
 
     func testASpentBudgetBeginsNothing() async {
         let run = Run()
-        assertUnstarted(await loop(run, began: ContinuousClock.now - .seconds(SpeechStart.startBudget)), wedged: false)
+        await assertUnstarted(loop(run, began: ContinuousClock.now - .seconds(SpeechStart.startBudget)), wedged: false)
         XCTAssertEqual(run.steps, [])
         XCTAssertEqual(run.said, [])
         XCTAssertEqual(speech(lines.all), [])
@@ -263,7 +298,7 @@ final class SpeechStartLoopTests: XCTestCase {
     func testTheLeastAStartIsGivenStillBegins() async {
         let run = Run()
         let began = ContinuousClock.now - .seconds(SpeechStart.startBudget - SpeechStart.minimumStart - 0.2)
-        assertStarted(await loop(run, began: began))
+        await assertStarted(loop(run, began: began))
         XCTAssertEqual(run.steps, ["start"])
         XCTAssertGreaterThan(run.within[0], SpeechStart.minimumStart)
     }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class SettingsWheelsTests: XCTestCase {
     private struct Written: Equatable {
@@ -13,11 +13,16 @@ final class SettingsWheelsTests: XCTestCase {
     private let app = SettingsModel.Wheel(id: "app:com.example.mousetool", name: "Mouse Tool", present: true)
 
     private func controller(wheels: [SettingsModel.Wheel], config: Config = Config(), inputMonitoring: String = "Granted",
-                            written: @escaping (Written) -> Void) -> SettingsController {
+                            written: @escaping (Written) -> Void) -> SettingsController
+    {
         let settings = SettingsController.preview(-1)
         settings.applyEntries = { removals, sets in
-            for path in removals { written(Written(path: path, value: nil)) }
-            for (path, value) in sets { written(Written(path: path, value: value)) }
+            for path in removals {
+                written(Written(path: path, value: nil))
+            }
+            for (path, value) in sets {
+                written(Written(path: path, value: value))
+            }
             return nil
         }
         settings.machineState = {
@@ -137,7 +142,8 @@ final class SettingsWheelsTests: XCTestCase {
         let url = DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift")
         let controller = try String(contentsOf: url, encoding: .utf8)
         guard let memo = controller.range(of: "doctorCache = (machine, findings, now)"),
-              let fresh = controller.range(of: "machine.wheels = heardWheels()") else {
+              let fresh = controller.range(of: "machine.wheels = heardWheels()")
+        else {
             return XCTFail("the render's shape has moved; check the freshness still holds")
         }
         XCTAssertTrue(fresh.lowerBound > memo.lowerBound)

@@ -1,62 +1,62 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class StripLayoutTests: XCTestCase {
     private let wide = NSRect(x: 0, y: 0, width: 1728, height: 1117)
     private let narrow = NSRect(x: 0, y: 0, width: 1280, height: 800)
 
-    func testEveryCardStandsOverItsKeyInTheKeyboardsOrder() {
+    func testEveryCardStandsOverItsKeyInTheKeyboardsOrder() throws {
         let placed = ClipboardStrip.layout(in: wide)
         let xs = ["a", "s", "d", "f", "j", "k", "l", ";"].map { placed.places[$0]!.minX }
         XCTAssertEqual(xs, xs.sorted(), "in the keys' order")
-        let gutter = placed.places["j"]!.minX - placed.places["f"]!.maxX
+        let gutter = try XCTUnwrap(placed.places["j"]?.minX) - XCTUnwrap(placed.places["f"]?.maxX)
         XCTAssertGreaterThan(gutter, ClipboardStrip.gap, "the hands kept apart at G")
-        XCTAssertEqual(placed.places["1"]!.minX, placed.places["a"]!.minX, "1 over A")
-        XCTAssertEqual(placed.places["4"]!.minX, placed.places["f"]!.minX, "4 over F")
+        XCTAssertEqual(try XCTUnwrap(placed.places["1"]?.minX), try XCTUnwrap(placed.places["a"]?.minX), "1 over A")
+        XCTAssertEqual(try XCTUnwrap(placed.places["4"]?.minX), try XCTUnwrap(placed.places["f"]?.minX), "4 over F")
     }
 
-    func testTheRightHandStepsAndTheLeftIsLevel() {
+    func testTheRightHandStepsAndTheLeftIsLevel() throws {
         let placed = ClipboardStrip.layout(in: wide)
         let right = ["j", "k", "l", ";"].map { placed.places[$0]!.height }
         XCTAssertEqual(right, right.sorted(by: >))
         XCTAssertEqual(Set(right).count, 4, "four steps")
         let left = Set(["a", "s", "d", "f"].map { placed.places[$0]!.height })
         XCTAssertEqual(left.count, 1, "level")
-        XCTAssertLessThan(left.first!, right.last!)
-        XCTAssertLessThan(right.first! / left.first!, 1.3, "a step, never a leap")
+        XCTAssertLessThan(try XCTUnwrap(left.first), try XCTUnwrap(right.last))
+        XCTAssertLessThan(try XCTUnwrap(right.first) / XCTUnwrap(left.first), 1.3, "a step, never a leap")
         let bottoms = Set(["a", "s", "d", "f", "j", "k", "l", ";"].map { placed.places[$0]!.minY })
         XCTAssertEqual(bottoms.count, 1, "one baseline")
     }
 
-    func testTheKeepsakesAndTheBarShareTheBarsLine() {
+    func testTheKeepsakesAndTheBarShareTheBarsLine() throws {
         let placed = ClipboardStrip.layout(in: wide)
-        let tops = Set((1...4).map { placed.places["\($0)"]!.maxY })
+        let tops = Set((1 ... 4).map { placed.places["\($0)"]!.maxY })
         XCTAssertEqual(tops.count, 1)
-        XCTAssertEqual(tops.first!, placed.bar.maxY)
+        XCTAssertEqual(tops.first, placed.bar.maxY)
         XCTAssertEqual(placed.bar.maxY, floor(wide.height * ClipboardStrip.topLine))
-        XCTAssertEqual(placed.bar.minX, placed.places["j"]!.minX, "over the right hand")
-        XCTAssertEqual(placed.bar.maxX, placed.places[";"]!.maxX)
-        XCTAssertGreaterThan(placed.places["1"]!.minY, placed.places["a"]!.maxY, "over the older clips")
+        XCTAssertEqual(placed.bar.minX, try XCTUnwrap(placed.places["j"]?.minX), "over the right hand")
+        XCTAssertEqual(placed.bar.maxX, placed.places[";"]?.maxX)
+        XCTAssertGreaterThan(try XCTUnwrap(placed.places["1"]?.minY), try XCTUnwrap(placed.places["a"]?.maxY), "over the older clips")
     }
 
     func testJGivesUpItsSecondKeyBeforeAnyCardGetsTooNarrow() {
         let roomy = ClipboardStrip.layout(in: wide)
         XCTAssertTrue(roomy.wideJ)
-        XCTAssertEqual(roomy.places["j"]!.width, roomy.module * 2 + ClipboardStrip.gap)
+        XCTAssertEqual(roomy.places["j"]?.width, roomy.module * 2 + ClipboardStrip.gap)
         let tight = ClipboardStrip.layout(in: narrow)
         XCTAssertFalse(tight.wideJ)
-        XCTAssertEqual(tight.places["j"]!.width, tight.module)
+        XCTAssertEqual(tight.places["j"]?.width, tight.module)
         XCTAssertGreaterThanOrEqual(tight.module, ClipboardStrip.minModule - 10)
         XCTAssertLessThanOrEqual(ClipboardStrip.layout(in: NSRect(x: 0, y: 0, width: 5120, height: 2880)).module,
                                  ClipboardStrip.maxModule, "never wider than a card reads")
     }
 
-    func testKeepIsCenteredOnItsScreen() {
+    func testKeepIsCenteredOnItsScreen() throws {
         let screen = NSRect(x: 1728, y: 200, width: 1920, height: 1080)
         let placed = ClipboardStrip.layout(in: screen)
-        let left = placed.places["a"]!.minX, right = placed.places[";"]!.maxX
+        let left = try XCTUnwrap(placed.places["a"]?.minX), right = try XCTUnwrap(placed.places[";"]?.maxX)
         XCTAssertEqual((left + right) / 2, screen.midX, accuracy: 1)
     }
 
@@ -101,7 +101,9 @@ final class StripLayoutTests: XCTestCase {
         stage.seedClip("a clip")
         stage.openStrip()
         stage.press("=")
-        for key in ["b", "u", "i", "l", "d", "-"] { stage.press(key) }
+        for key in ["b", "u", "i", "l", "d", "-"] {
+            stage.press(key)
+        }
         XCTAssertEqual(stage.engine.strip.shownBring.map(\.tokenText), ["build-02.internal", "build-03"])
         XCTAssertEqual(stage.engine.strip.shownBringSources, ["Brave", "Slack"])
         stage.press("return")
@@ -137,7 +139,9 @@ final class StripLayoutTests: XCTestCase {
     func testABringMissKeepsTheWords() {
         var typed: [String] = []
         let stage = bringStage([]) { typed.append($0) }
-        for key in ["n", "o", "p", "e"] { stage.press(key) }
+        for key in ["n", "o", "p", "e"] {
+            stage.press(key)
+        }
         stage.press("return")
         XCTAssertEqual(stage.engine.grammarState, .bring(listing: false))
         XCTAssertTrue(stage.engine.strip.isVisible)
@@ -150,7 +154,9 @@ final class StripLayoutTests: XCTestCase {
     func testBringRefusesAnotherAppInFrontAndSecureInput() {
         var typed: [String] = []
         var stage = bringStage(["ssh build-02.internal"]) { typed.append($0) }
-        for key in ["b", "u"] { stage.press(key) }
+        for key in ["b", "u"] {
+            stage.press(key)
+        }
         stage.engine.bringFront = { 7 }
         stage.press("return")
         settle()
@@ -158,7 +164,9 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertTrue(stage.hud.titleText?.contains("no longer in front") == true, "\(String(describing: stage.hud.titleText))")
         stage = bringStage(["ssh build-02.internal"]) { typed.append($0) }
         stage.engine.bringSecureInput = { true }
-        for key in ["b", "u"] { stage.press(key) }
+        for key in ["b", "u"] {
+            stage.press(key)
+        }
         stage.press("return")
         settle()
         XCTAssertEqual(typed, [], "secure input")
@@ -185,7 +193,7 @@ final class StripLayoutTests: XCTestCase {
     func testAFullKeepChoosesAPlaceAndEscPutsItBack() {
         let stage = Stage()
         var kept: [Clipboard.Clip] = []
-        for n in 1...4 {
+        for n in 1 ... 4 {
             let clip = stage.seedClip("kept \(n)")
             XCTAssertTrue(stage.clipboard.history.pin(clip.id))
             kept.append(clip)
@@ -204,7 +212,7 @@ final class StripLayoutTests: XCTestCase {
     }
 
     private func keepFour(_ stage: Stage) -> [Clipboard.Clip] {
-        (1...4).map { n in
+        (1 ... 4).map { n in
             let clip = stage.seedClip("kept \(n)")
             XCTAssertTrue(stage.clipboard.history.pin(clip.id))
             return clip
@@ -290,7 +298,7 @@ final class StripLayoutTests: XCTestCase {
 
     func testTheCardsFootIsOneCaption() {
         let stage = Stage()
-        let long = stage.seedClip((1...12).map { "line \($0)" }.joined(separator: "\n"))
+        let long = stage.seedClip((1 ... 12).map { "line \($0)" }.joined(separator: "\n"))
         let short = stage.seedClip("short")
         stage.openStrip()
         let captions = stage.engine.strip.shownCaptions
@@ -393,7 +401,7 @@ final class StripTimeTests: XCTestCase {
 }
 
 final class StripColorNoteTests: XCTestCase {
-    func testAColorIsNamedBeneathTheClip() throws {
+    func testAColorIsNamedBeneathTheClip() {
         let stage = Stage()
         let hex = stage.seedClip("#FF4F00")
         stage.openStrip()
@@ -403,7 +411,7 @@ final class StripColorNoteTests: XCTestCase {
 }
 
 final class StripReadNoteTests: XCTestCase {
-    func testMeasurementsAndSums() throws {
+    func testMeasurementsAndSums() {
         let stage = Stage()
         var config = stage.engine.config
         config.units = "imperial"
@@ -475,7 +483,9 @@ final class StripSecretTests: XCTestCase {
         XCTAssertNil(stage.engine.strip.shownMasked[plain.id], "a commit is pasted as it is")
 
         stage.press("/")
-        for character in "1234567890gh" { stage.press(String(character)) }
+        for character in "1234567890gh" {
+            stage.press(String(character))
+        }
         XCTAssertEqual(stage.engine.strip.shownRecents.map(\.id), [key.id],
                        "the search reads the whole clip, the middle included")
         XCTAssertEqual(stage.engine.strip.shownMasked[key.id], "export OPENAI_API_KEY=sk-proj-\(b)OpQr",

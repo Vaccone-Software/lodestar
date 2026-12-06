@@ -33,7 +33,10 @@ public enum Bring {
         public let hit: NSRange
         public let token: NSRange
 
-        public var tokenText: String { (line as NSString).substring(with: token) }
+        public var tokenText: String {
+            (line as NSString).substring(with: token)
+        }
+
         public var lineText: String {
             line.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -54,7 +57,8 @@ public enum Bring {
     }
 
     public static func search(_ lines: [Line], sources: [Source], query: String,
-                              limit: Int = 64) -> (matches: [Match], total: Int) {
+                              limit: Int = 64) -> (matches: [Match], total: Int)
+    {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard (needle as NSString).length >= minimumQuery else { return ([], 0) }
         var scored: [(match: Match, rank: Int, inside: Int, order: Int)] = []
@@ -76,8 +80,12 @@ public enum Bring {
             scored.append((Match(source: line.source, line: line.text, hit: hit, token: token), rank, inside, order))
         }
         scored.sort { a, b in
-            if a.rank != b.rank { return a.rank < b.rank }
-            if a.inside != b.inside { return a.inside < b.inside }
+            if a.rank != b.rank {
+                return a.rank < b.rank
+            }
+            if a.inside != b.inside {
+                return a.inside < b.inside
+            }
             return a.order < b.order
         }
         var out: [Match] = []

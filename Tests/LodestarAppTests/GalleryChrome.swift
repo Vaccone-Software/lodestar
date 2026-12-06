@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 enum GalleryChrome {
     private static func icon(_ path: String) -> NSImage? {
@@ -20,7 +20,8 @@ enum GalleryChrome {
     }
 
     static func meeting(startingIn offset: TimeInterval,
-                        title: String = "Product sync") throws -> (NSView, [AnyObject]) {
+                        title: String = "Product sync") throws -> (NSView, [AnyObject])
+    {
         try withPresentationFrame(Stage.screen(1200, 800)) {
             try GalleryHost.surface(made: { [MeetingController.preview(0, startingIn: offset, title: title)] },
                                     where: { $0 is KeyablePanel })
@@ -66,7 +67,7 @@ enum GalleryChrome {
     static func coach(_ pair: Bool) throws -> (NSView, [AnyObject]) {
         try hud { hud in
             let notes = icon("/System/Applications/Notes.app").map { [$0] } ?? []
-            let two = [icon("/System/Applications/Messages.app"), icon("/System/Applications/Mail.app")].compactMap { $0 }
+            let two = [icon("/System/Applications/Messages.app"), icon("/System/Applications/Mail.app")].compactMap(\.self)
             hud.showCoach(pair
                 ? CoachCard.Offer(sentence: "Messages and Mail could stand side by side with one key", icons: two,
                                   name: "Messages and Mail", address: ["lode", "'", "W"],
@@ -83,11 +84,12 @@ enum GalleryChrome {
         try hud { hud in
             let two = [icon("/System/Applications/Utilities/Activity Monitor.app"),
                        icon("/Applications/Brave Browser.app") ?? icon("/Applications/Safari.app")
-                           ?? icon("/System/Cryptexes/App/System/Applications/Safari.app")].compactMap { $0 }
+                           ?? icon("/System/Cryptexes/App/System/Applications/Safari.app")].compactMap(\.self)
             hud.showCoach(CoachCard.Offer(
                 sentence: "Activity Monitor and Brave Browser could stand side by side with one key", icons: two,
                 name: "Activity Monitor and Brave Browser", address: ["lode", "'", "W"],
-                record: wrappedRecord, accept: {}, decline: {}))
+                record: wrappedRecord, accept: {}, decline: {},
+            ))
         }
     }
 
@@ -135,20 +137,23 @@ enum GalleryChrome {
 
     static var shots: [GalleryShot] {
         func chrome(_ surface: String, _ state: String, looks: [GalleryLook] = GalleryLook.all,
-                    _ make: @escaping () throws -> (NSView, [AnyObject])) -> GalleryShot {
+                    _ make: @escaping () throws -> (NSView, [AnyObject])) -> GalleryShot
+        {
             var shot = GalleryShot(surface: surface, state: state, looks: looks) { _ in try make() }
             shot.trim = true
             return shot
         }
         func quietChip(_ surface: String, _ state: String,
-                       _ make: @escaping () throws -> (NSView, [AnyObject])) -> GalleryShot {
+                       _ make: @escaping () throws -> (NSView, [AnyObject])) -> GalleryShot
+        {
             var shot = chrome(surface, state, make)
             shot.receded = true
             return shot
         }
         let slack = icon("/Applications/Safari.app") ?? icon("/System/Applications/Notes.app")
         func state(_ mode: ModePill.Mode, listening: Bool = false, text: String? = nil, anchored: String? = nil,
-                   offer: ModePill.Offer? = nil) -> ModePill.State {
+                   offer: ModePill.Offer? = nil) -> ModePill.State
+        {
             ModePill.State(mode: mode, app: "Notes", icon: slack, listening: listening, text: text,
                            anchored: anchored, offer: offer)
         }

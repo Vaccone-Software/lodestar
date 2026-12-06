@@ -1,4 +1,5 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import StoicJSON
 import StoicSchema
@@ -6,7 +7,6 @@ import StoicSchemaTesting
 import StoicSettings
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class CompatibilityTests: XCTestCase {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -26,7 +26,7 @@ final class CompatibilityTests: XCTestCase {
         var tolerated: Set<String> = []
     }
 
-    private func expect<Value: Sendable>(_ format: Format<Value>, file: StaticString = #filePath, line: UInt = #line) {
+    private func expect(_ format: Format<some Sendable>, file: StaticString = #filePath, line: UInt = #line) {
         if let release = ProcessInfo.processInfo.environment["STOIC_RECORD_COMPATIBILITY"], !release.isEmpty {
             record(format, release: release, file: file, line: line)
             return
@@ -57,7 +57,7 @@ final class CompatibilityTests: XCTestCase {
                              file: file, line: line)
     }
 
-    private func record<Value: Sendable>(_ format: Format<Value>, release text: String, file: StaticString, line: UInt) {
+    private func record(_ format: Format<some Sendable>, release text: String, file: StaticString, line: UInt) {
         guard let release = ReleaseVersion(text) else {
             return XCTFail("STOIC_RECORD_COMPATIBILITY=\(text) is not a release version", file: file, line: line)
         }
@@ -79,7 +79,7 @@ final class CompatibilityTests: XCTestCase {
                 if let existing = try? Data(contentsOf: url) {
                     if Array(existing) != bytes {
                         XCTFail("\"\(format.name)\": release \(release) is already recorded with other bytes in \(name); "
-                                + "a released promise is not rewritten", file: file, line: line)
+                            + "a released promise is not rewritten", file: file, line: line)
                     }
                     continue
                 }
@@ -96,22 +96,22 @@ final class CompatibilityTests: XCTestCase {
 
     private static let notes: [(name: String, value: FeedbackEntry)] = [
         ("typical", FeedbackEntry(Feedback(message: "The strip is quicker than I expected.", replyTo: "reader@example.com",
-                                            version: Lodestar.version, macos: "27.0.0"))),
+                                           version: Lodestar.version, macos: "27.0.0"))),
         ("with-report", FeedbackEntry(Feedback(message: "Dictation stopped after a minute.", replyTo: "",
-                                                version: Lodestar.version, macos: "27.0.0",
-                                                diagnostics: "12:00:01.000 INFO boot\n12:00:02.500 ERR  speech: the recognizer stopped\n"))),
+                                               version: Lodestar.version, macos: "27.0.0",
+                                               diagnostics: "12:00:01.000 INFO boot\n12:00:02.500 ERR  speech: the recognizer stopped\n"))),
         ("no-reply", FeedbackEntry(Feedback(message: "One line, no address.", version: Lodestar.version, macos: "27.0.1"))),
         ("unicode", FeedbackEntry(Feedback(message: "Café ☕ and “quotes”,\nthen a second line with a tab\there.",
-                                            replyTo: "réponse@example.com", version: Lodestar.version, macos: "27.0.0"))),
+                                           replyTo: "réponse@example.com", version: Lodestar.version, macos: "27.0.0"))),
     ]
 
     private static let entryReader: JSONValue = parse("""
-        {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["feedback", "schema"],
-         "properties": {"schema": {"type": "integer", "minimum": 1},
-          "feedback": {"type": "object", "required": ["macos", "message", "replyTo", "version"],
-           "properties": {"diagnostics": {"type": "string"}, "macos": {"type": "string"}, "message": {"type": "string"},
-                          "replyTo": {"type": "string"}, "version": {"type": "string"}}}}}
-        """)
+    {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["feedback", "schema"],
+     "properties": {"schema": {"type": "integer", "minimum": 1},
+      "feedback": {"type": "object", "required": ["macos", "message", "replyTo", "version"],
+       "properties": {"diagnostics": {"type": "string"}, "macos": {"type": "string"}, "message": {"type": "string"},
+                      "replyTo": {"type": "string"}, "version": {"type": "string"}}}}}
+    """)
 
     func testTheFeedbackEntryStillReadsWhatEveryReleaseWrote() {
         expect(Format(
@@ -128,7 +128,8 @@ final class CompatibilityTests: XCTestCase {
                 } catch {
                     return ["the outbox's codec cannot read it, so the outbox would discard this note: \(error)"]
                 }
-            }))
+            },
+        ))
     }
 
     func testTheReleaseBeforeReadsTheNotesThisBuildQueues() throws {
@@ -156,7 +157,7 @@ final class CompatibilityTests: XCTestCase {
     func testTodaysWriterWritesTheBytesReleasesWroteForTheSameNote() throws {
         let folder = URL(fileURLWithPath: Self.root).appendingPathComponent("feedback-entry/0.50.0")
         for name in ["typical", "with-report", "no-reply", "unicode"] {
-            let bytes = Array(try Data(contentsOf: folder.appendingPathComponent("\(name).json")))
+            let bytes = try Array(Data(contentsOf: folder.appendingPathComponent("\(name).json")))
             let entry = try FeedbackEntry.codec.decode(bytes)
             XCTAssertEqual(try FeedbackEntry.codec.encode(entry), bytes,
                            "release 0.50.0's sample \"\(name)\" is not what this build writes for the same note")
@@ -193,7 +194,7 @@ final class CompatibilityTests: XCTestCase {
             if value != ConfigFile() {
                 _ = try ConfigStore.store(at: url).blockingUpdate { $0 = value }
             }
-            return Array(try Data(contentsOf: url))
+            return try Array(Data(contentsOf: url))
         } catch {
             return nil
         }
@@ -222,14 +223,15 @@ final class CompatibilityTests: XCTestCase {
             olderReadersMayRefuse: [:],
             generated: 0,
             warningsFail: true,
-            tolerated: ["additionalProperties"]))
+            tolerated: ["additionalProperties"],
+        ))
     }
 
     func testOlderSpellingsStillMeanWhatTheyMeant() throws {
         func read(_ release: String, _ name: String) throws -> ConfigFile {
             let url = URL(fileURLWithPath: Self.root).appendingPathComponent("config/\(release)/\(name).json")
-            let decoded = ConfigStore.Store.read(Array(try Data(contentsOf: url)), schema: ConfigFile.schema,
-                                                 format: .handEdited, options: ConfigStore.options())
+            let decoded = try ConfigStore.Store.read(Array(Data(contentsOf: url)), schema: ConfigFile.schema,
+                                                     format: .handEdited, options: ConfigStore.options())
             return try XCTUnwrap(decoded.value, "release \(release)'s \(name): \(decoded.errors)")
         }
         XCTAssertEqual(try read("0.9.10", "hyper-spelling").lode.trigger, .rightCommand, "hyper's raw-hyper folds into the default")
@@ -276,13 +278,13 @@ final class CompatibilityTests: XCTestCase {
     }()
 
     private static let stateReader: JSONValue = parse("""
-        {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["breaths", "parked"],
-         "properties": {"version": {"type": "integer"}, "breaths": {"type": "array"}, "latestBreath": {"type": "string"},
-          "parked": {"type": "array"}, "parkedSession": {"type": "string"}, "usage": {"type": "object"},
-          "walkStep": {"type": "integer"}, "walkCompletedVersion": {"type": "string"}, "walkDoor": {"type": "string"},
-          "editorConsentAt": {"type": "number"}, "draftModelsConsentAt": {"type": "number"}, "meetingSpent": {"type": "array", "items": {"type": "string"}},
-          "coachStandingSince": {"type": "object"}, "curriculum": {"type": "object"}, "editingStyleSettled": {"type": "boolean"}}}
-        """)
+    {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["breaths", "parked"],
+     "properties": {"version": {"type": "integer"}, "breaths": {"type": "array"}, "latestBreath": {"type": "string"},
+      "parked": {"type": "array"}, "parkedSession": {"type": "string"}, "usage": {"type": "object"},
+      "walkStep": {"type": "integer"}, "walkCompletedVersion": {"type": "string"}, "walkDoor": {"type": "string"},
+      "editorConsentAt": {"type": "number"}, "draftModelsConsentAt": {"type": "number"}, "meetingSpent": {"type": "array", "items": {"type": "string"}},
+      "coachStandingSince": {"type": "object"}, "curriculum": {"type": "object"}, "editingStyleSettled": {"type": "boolean"}}}
+    """)
 
     func testTheStateStillReadsWhatEveryReleaseWrote() {
         expect(Format(
@@ -296,7 +298,8 @@ final class CompatibilityTests: XCTestCase {
                 guard StateFiles.decode(fixture.bytes) != nil else { return ["StateFiles.decode cannot read it"] }
                 guard state.breaths.allSatisfy({ !$0.members.isEmpty }) else { return ["a breath lost its members"] }
                 return []
-            }))
+            },
+        ))
     }
 
     func testTheReleaseBeforeReadsTheStateThisBuildWrites() throws {
@@ -315,7 +318,7 @@ final class CompatibilityTests: XCTestCase {
     func testTheStateRewritesAsTheReleaseWroteIt() throws {
         for (release, name) in [("0.54.5", "typical"), ("0.54.11", "typical"), ("0.54.11", "empty")] {
             let url = URL(fileURLWithPath: Self.root).appendingPathComponent("state/\(release)/\(name).json")
-            let bytes = Array(try Data(contentsOf: url))
+            let bytes = try Array(Data(contentsOf: url))
             let state = try XCTUnwrap(StateFiles.decode(bytes), "release \(release)'s \(name)")
             XCTAssertEqual(StateFiles.encode(state), bytes, "release \(release)'s \(name) is not what this build writes back")
         }
@@ -338,32 +341,45 @@ final class CompatibilityTests: XCTestCase {
 
         private struct Name: CodingKey {
             let stringValue: String
-            var intValue: Int? { nil }
-            init?(stringValue: String) { self.stringValue = stringValue }
-            init?(intValue: Int) { nil }
+            var intValue: Int? {
+                nil
+            }
+
+            init?(stringValue: String) {
+                self.stringValue = stringValue
+            }
+
+            init?(intValue _: Int) {
+                nil
+            }
         }
 
         init(from decoder: any Decoder) throws {
             let keys = try decoder.container(keyedBy: Name.self)
             if keys.contains(Name(stringValue: "lifecycle")!) {
-                self = .record(try Release.Record(from: decoder))
+                self = try .record(Release.Record(from: decoder))
             } else if keys.contains(Name(stringValue: "effect")!) {
-                self = .delivery(try LifecycleDelivery<Release, String>(from: decoder))
+                self = try .delivery(LifecycleDelivery<Release, String>(from: decoder))
             } else {
-                self = .entry(try Release.Entry(from: decoder))
+                self = try .entry(Release.Entry(from: decoder))
             }
         }
 
         func encode(to encoder: any Encoder) throws {
             switch self {
-            case .record(let value): try value.encode(to: encoder)
-            case .entry(let value): try value.encode(to: encoder)
-            case .delivery(let value): try value.encode(to: encoder)
+            case let .record(value): try value.encode(to: encoder)
+            case let .entry(value): try value.encode(to: encoder)
+            case let .delivery(value): try value.encode(to: encoder)
             }
         }
 
-        static func == (lhs: Self, rhs: Self) -> Bool { CompatibilityTests.releaseBytes(lhs) == CompatibilityTests.releaseBytes(rhs) }
-        func hash(into hasher: inout Hasher) { hasher.combine(CompatibilityTests.releaseBytes(self)) }
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            CompatibilityTests.releaseBytes(lhs) == CompatibilityTests.releaseBytes(rhs)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(CompatibilityTests.releaseBytes(self))
+        }
     }
 
     private static func releaseBytes(_ document: ReleaseDocument) -> [UInt8]? {
@@ -382,13 +398,18 @@ final class CompatibilityTests: XCTestCase {
     private static let releaseSamples: [(name: String, value: ReleaseDocument)] = {
         do {
             let start = Moment(sinceEpoch: .seconds(1_767_225_600))
-            func at(_ minutes: Int) -> Moment { start + .seconds(minutes * 60) }
+            func at(_ minutes: Int) -> Moment {
+                start + .seconds(minutes * 60)
+            }
             var samples: [(String, ReleaseDocument)] = []
             func step(_ record: Release.Record, _ event: Release.Event, by: Release.Principal, because: String,
-                      at moment: Moment, _ name: String) throws -> Release.Record {
+                      at moment: Moment, _ name: String) throws -> Release.Record
+            {
                 let change = try record.applying(event, by: by, because: because, at: moment)
                 samples.append(("record-\(name)", .record(change.record)))
-                for entry in change.entries { samples.append(("entry-\(name)", .entry(entry))) }
+                for entry in change.entries {
+                    samples.append(("entry-\(name)", .entry(entry)))
+                }
                 return change.record
             }
             let offered = try fixedKey(.new(in: .offered, by: .updater, because: "the stable feed offered it", at: start))
@@ -398,18 +419,20 @@ final class CompatibilityTests: XCTestCase {
                               at: at(3), "staged")
             record = try step(record, .apply, by: .updater, because: "swapped in over 0.54.24 by pid 4242; its watchdog follows",
                               at: at(40), "applying")
-            let running = try step(record, .confirm, by: .successor(pid: 4_243),
+            let running = try step(record, .confirm, by: .successor(pid: 4243),
                                    because: "this build, 0.54.25, is the one the update applied", at: at(41), "running")
             let rolledBack = try step(running, .rollBack, by: .watchdog,
                                       because: "0.54.25 never took the pid file, and 0.54.24 was put back", at: at(42), "rolled-back")
-            _ = try step(record, .unchanged, by: .successor(pid: 4_243),
+            _ = try step(record, .unchanged, by: .successor(pid: 4243),
                          because: "relaunched as 0.54.24, which is not the 0.54.25 it applied", at: at(41), "refused")
             let imported = try fixedKey(.new(in: .refused, by: .importer,
                                              because: "the refusal tombstone an earlier build left names it", at: at(5)))
             samples.append(("record-imported", .record(imported)))
             let applied = try fixedKey(.new(in: .applying, by: .importer, because: "applied by an earlier build; from its marker", at: at(0)))
             samples.append(("record-imported-applying", .record(applied)))
-            if let timed = applied.read(at: at(31)).pending.first { samples.append(("entry-stall", .entry(timed))) }
+            if let timed = applied.read(at: at(31)).pending.first {
+                samples.append(("entry-stall", .entry(timed)))
+            }
             let rolling = try running.applying(.rollBack, by: .watchdog, because: "a test", at: at(42))
             let confirming = try record.applying(.confirm, by: .successor(pid: 1), because: "a test", at: at(41))
             for (name, change) in [("running", confirming), ("rolled-back", rolling)] {
@@ -431,22 +454,22 @@ final class CompatibilityTests: XCTestCase {
         let states = Release.State.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
         let events = Release.Event.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
         return parse("""
-            {"$schema": "http://json-schema.org/draft-07/schema#", "anyOf": [
-              {"type": "object", "required": ["lifecycle", "version", "key", "revision", "sequence", "created", "state", "since", "updated"],
-               "properties": {"lifecycle": {"enum": ["lodestar.release"]}, "version": {"type": "integer", "minimum": 1},
-                              "key": {"type": "string"}, "revision": {"type": "integer", "minimum": 1},
-                              "sequence": {"type": "integer", "minimum": 0},
-                              "created": {"type": "object", "required": ["at", "by", "because"]},
-                              "state": {"enum": [\(states)]}, "since": {"type": "string"}, "updated": {"type": "string"},
-                              "dueAt": {"type": "string"}}},
-              {"type": "object", "required": ["record", "sequence", "from", "event", "to", "entered", "at", "by", "because", "effects"],
-               "properties": {"record": {"type": "string"}, "sequence": {"type": "integer", "minimum": 0},
-                              "from": {"enum": [\(states)]}, "to": {"enum": [\(states)]}, "event": {"enum": [\(events)]},
-                              "entered": {"type": "boolean"}, "at": {"type": "string"}, "because": {"type": "string"},
-                              "effects": {"type": "array", "items": {"type": "string"}}}},
-              {"type": "object", "required": ["id", "key", "effect"],
-               "properties": {"id": {"type": "string"}, "key": {"type": "string"}, "effect": {"type": "object"}}}]}
-            """)
+        {"$schema": "http://json-schema.org/draft-07/schema#", "anyOf": [
+          {"type": "object", "required": ["lifecycle", "version", "key", "revision", "sequence", "created", "state", "since", "updated"],
+           "properties": {"lifecycle": {"enum": ["lodestar.release"]}, "version": {"type": "integer", "minimum": 1},
+                          "key": {"type": "string"}, "revision": {"type": "integer", "minimum": 1},
+                          "sequence": {"type": "integer", "minimum": 0},
+                          "created": {"type": "object", "required": ["at", "by", "because"]},
+                          "state": {"enum": [\(states)]}, "since": {"type": "string"}, "updated": {"type": "string"},
+                          "dueAt": {"type": "string"}}},
+          {"type": "object", "required": ["record", "sequence", "from", "event", "to", "entered", "at", "by", "because", "effects"],
+           "properties": {"record": {"type": "string"}, "sequence": {"type": "integer", "minimum": 0},
+                          "from": {"enum": [\(states)]}, "to": {"enum": [\(states)]}, "event": {"enum": [\(events)]},
+                          "entered": {"type": "boolean"}, "at": {"type": "string"}, "because": {"type": "string"},
+                          "effects": {"type": "array", "items": {"type": "string"}}}},
+          {"type": "object", "required": ["id", "key", "effect"],
+           "properties": {"id": {"type": "string"}, "key": {"type": "string"}, "effect": {"type": "object"}}}]}
+        """)
     }()
 
     func testTheReleaseRecordStillReadsWhatEveryReleaseWrote() throws {
@@ -466,17 +489,18 @@ final class CompatibilityTests: XCTestCase {
             write: Self.releaseBytes,
             reader: Self.releaseReader,
             reading: nil,
-            verify: { fixture, document in
+            verify: { _, document in
                 switch document {
-                case .record(let record):
-                    return Release.State.allCases.contains(record.written.state) ? [] : ["a state this build does not know"]
-                case .entry(let entry):
-                    return entry.sequence >= 0 && !entry.because.isEmpty || entry.by == .timeout ? [] : ["an entry with no reason"]
-                case .delivery(let delivery):
-                    return delivery.id.isEmpty ? ["an announcement for no release"] : []
+                case let .record(record):
+                    Release.State.allCases.contains(record.written.state) ? [] : ["a state this build does not know"]
+                case let .entry(entry):
+                    entry.sequence >= 0 && !entry.because.isEmpty || entry.by == .timeout ? [] : ["an entry with no reason"]
+                case let .delivery(delivery):
+                    delivery.id.isEmpty ? ["an announcement for no release"] : []
                 }
             },
-            generated: 0))
+            generated: 0,
+        ))
     }
 
     func testTheNamesTheReleaseRecordWritesAreFrozen() throws {
@@ -489,7 +513,9 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertEqual(Release.Announcement.allCases.map(\.rawValue), ["running", "rolledBack"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        func json(_ value: some Encodable) throws -> String { String(decoding: try encoder.encode(value), as: UTF8.self) }
+        func json(_ value: some Encodable) throws -> String {
+            try String(decoding: encoder.encode(value), as: UTF8.self)
+        }
         XCTAssertEqual(try json(Release.Effect.announce(.running)), #"{"announce":{"_0":"running"}}"#)
         XCTAssertEqual(try json(Release.Principal.successor(pid: 7)), #"{"successor":{"pid":7}}"#)
         XCTAssertEqual(try json(Release.Principal.watchdog), #"{"watchdog":{}}"#)

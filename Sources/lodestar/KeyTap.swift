@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import LodestarCore
 
-// An active tap at the head of the session holds every keystroke on the Mac until its callback returns.
+/// An active tap at the head of the session holds every keystroke on the Mac until its callback returns.
 final class KeyTap {
     typealias Handler = (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
 
@@ -33,12 +33,12 @@ final class KeyTap {
                 options: .defaultTap,
                 eventsOfInterest: mask,
                 callback: callback,
-                userInfo: Unmanaged.passUnretained(listener).toOpaque()
+                userInfo: Unmanaged.passUnretained(listener).toOpaque(),
             ) else { return }
             listener.port = tap
             let loop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
-            let current = self.lock.withLock { () -> Bool in
+            let current = lock.withLock { () -> Bool in
                 guard !self.stopped else { return false }
                 self.port = tap
                 self.loop = loop
@@ -73,11 +73,13 @@ final class KeyTap {
             CGEvent.tapEnable(tap: port, enable: false)
             CFMachPortInvalidate(port)
         }
-        if let loop { CFRunLoopStop(loop) }
+        if let loop {
+            CFRunLoopStop(loop)
+        }
     }
 }
 
-// Confined to the tap's thread; the engine it reaches lives on main and is only called there, in arrival order.
+/// Confined to the tap's thread; the engine it reaches lives on main and is only called there, in arrival order.
 private final class KeyTapListener {
     var port: CFMachPort?
     private var gate = KeyGate()
@@ -91,7 +93,9 @@ private final class KeyTapListener {
 
     func heard(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            if let port {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
             tell(type, event)
             return Unmanaged.passUnretained(event)
         }
@@ -111,7 +115,7 @@ private final class KeyTapListener {
 
     private func tell(_ type: CGEventType, _ event: CGEvent) {
         let copy = event.copy() ?? event
-        let handle = self.handle
+        let handle = handle
         DispatchQueue.main.async {
             guard handle(type, copy) == nil, type == .keyDown || type == .keyUp else { return }
             Log.error("hotkeys: the tap passed a key the engine would have kept", ["type": type.rawValue])

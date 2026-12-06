@@ -20,9 +20,13 @@ public struct ClipQuantity: Equatable {
     public static func parse(_ text: String) -> ClipQuantity? {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, s.count <= 40, !s.contains("\n") else { return nil }
-        if let height = feetAndInches(s) { return height }
+        if let height = feetAndInches(s) {
+            return height
+        }
         var end = s.startIndex
-        if s.hasPrefix("-") { end = s.index(after: end) }
+        if s.hasPrefix("-") {
+            end = s.index(after: end)
+        }
         while end < s.endIndex, s[end].isASCII, s[end].isNumber || s[end] == "." || s[end] == "," {
             end = s.index(after: end)
         }
@@ -31,7 +35,9 @@ public struct ClipQuantity: Equatable {
         let spaced = rest.first == " "
         let token = rest.trimmingCharacters(in: .whitespaces)
         guard let entry = units[token] ?? units[token.lowercased()], spaced || !entry.spaced else { return nil }
-        if value < 0, !(entry.unit is UnitTemperature) { return nil }
+        if value < 0, !(entry.unit is UnitTemperature) {
+            return nil
+        }
         return ClipQuantity(value: value, unit: entry.unit, system: entry.system)
     }
 
@@ -40,7 +46,8 @@ public struct ClipQuantity: Equatable {
         var t = text
         let commas = t.filter { $0 == "," }.count
         if commas == 1, !t.contains("."), let comma = t.firstIndex(of: ","),
-           t.distance(from: comma, to: t.endIndex) - 1 < 3 {
+           t.distance(from: comma, to: t.endIndex) - 1 < 3
+        {
             t = t.replacingOccurrences(of: ",", with: ".")
         } else if commas > 0 {
             let groups = t.split(separator: ".")[0].split(separator: ",", omittingEmptySubsequences: false)
@@ -51,7 +58,8 @@ public struct ClipQuantity: Equatable {
     }
 
     private static let heightPattern = try! NSRegularExpression(
-        pattern: #"^(\d+)\s*(?:'|′|ft|feet|foot)\s*(\d+(?:\.\d+)?)\s*(?:"|″|in|inch|inches)?$"#)
+        pattern: #"^(\d+)\s*(?:'|′|ft|feet|foot)\s*(\d+(?:\.\d+)?)\s*(?:"|″|in|inch|inches)?$"#,
+    )
 
     private static func feetAndInches(_ s: String) -> ClipQuantity? {
         let range = NSRange(s.startIndex..., in: s)
@@ -71,7 +79,9 @@ public struct ClipQuantity: Equatable {
     private static let units: [String: Entry] = {
         var table: [String: Entry] = [:]
         func add(_ unit: Dimension, _ system: System, _ names: [String], spaced: Bool = false) {
-            for name in names { table[name] = Entry(unit: unit, system: system, spaced: spaced) }
+            for name in names {
+                table[name] = Entry(unit: unit, system: system, spaced: spaced)
+            }
         }
         add(UnitLength.millimeters, .metric, ["mm", "millimeter", "millimeters", "millimetre", "millimetres"])
         add(UnitLength.centimeters, .metric, ["cm", "centimeter", "centimeters", "centimetre", "centimetres"])
@@ -118,9 +128,12 @@ public struct ClipQuantity: Equatable {
         guard system != self.system else { return nil }
         let from = Measurement(value: value, unit: unit)
         if system == .imperial, unit is UnitLength,
-           case let inches = from.converted(to: UnitLength.inches).value, inches >= 12, inches < 120 {
+           case let inches = from.converted(to: UnitLength.inches).value, inches >= 12, inches < 120
+        {
             var feet = Int(inches / 12), rest = Int((inches - Double(feet) * 12).rounded())
-            if rest == 12 { feet += 1; rest = 0 }
+            if rest == 12 {
+                feet += 1; rest = 0
+            }
             return ("\(feet)′ \(rest)″", format(Measurement(value: inches, unit: UnitLength.inches), locale: locale))
         }
         let target = Self.target(for: unit, value: from, into: system)
@@ -186,8 +199,8 @@ public struct ClipQuantity: Equatable {
     }
 }
 
-extension Clipboard.Clip {
-    public var quantity: ClipQuantity? {
+public extension Clipboard.Clip {
+    var quantity: ClipQuantity? {
         kind == .text ? ClipQuantity.parse(preview) : nil
     }
 }

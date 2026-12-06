@@ -7,8 +7,14 @@ public enum ClipboardSealed {
     public static let blobPurpose = "lodestar.clipboard.blob"
     public static let thumbPurpose = "lodestar.clipboard.thumb"
 
-    public static var indexContext: SealContext { SealContext(indexPurpose) }
-    public static func blobContext(_ storage: String) -> SealContext { SealContext(blobPurpose, storage) }
+    public static var indexContext: SealContext {
+        SealContext(indexPurpose)
+    }
+
+    public static func blobContext(_ storage: String) -> SealContext {
+        SealContext(blobPurpose, storage)
+    }
+
     public static func thumbContext(_ storage: String, index: Int = 0) -> SealContext {
         index == 0 ? SealContext(thumbPurpose, storage) : SealContext(thumbPurpose, storage, String(index))
     }
@@ -19,19 +25,21 @@ public enum ClipboardSealed {
 
     public static func storage(ofThumbName name: String) -> String? {
         let stem = name.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? name
-        if isStorageName(stem) { return stem }
+        if isStorageName(stem) {
+            return stem
+        }
         let parts = stem.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 2, isStorageName(String(parts[0])), !parts[1].isEmpty,
               parts[1].utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
         return String(parts[0])
     }
 
-    // The record size is part of what a frame on disk is valid as: never lower it, or existing journals stop reading.
+    /// The record size is part of what a frame on disk is valid as: never lower it, or existing journals stop reading.
     public static let journalOptions = Journal.Options(maxRecordSize: 64 << 20)
 
     public static func newStorage() -> String {
         var rng = SystemRandomNumberGenerator()
-        return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &rng)) }.joined()
+        return (0 ..< 16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &rng)) }.joined()
     }
 
     public static func isStorageName(_ name: String) -> Bool {
@@ -63,7 +71,9 @@ public enum ClipboardContent {
         var size = 5
         for item in items {
             size += 1 + (item.plain.map { 8 + $0.count } ?? 0) + 2
-            for native in item.natives { size += 2 + native.type.utf8.count + 8 + native.data.count }
+            for native in item.natives {
+                size += 2 + native.type.utf8.count + 8 + native.data.count
+            }
         }
         var out: [UInt8] = []
         out.reserveCapacity(size)
@@ -92,19 +102,21 @@ public enum ClipboardContent {
         func take(_ count: Int) -> Range<Int>? {
             guard count >= 0, offset + count <= bytes.count else { return nil }
             defer { offset += count }
-            return offset..<(offset + count)
+            return offset ..< (offset + count)
         }
-        func integer<T: FixedWidthInteger>(_ type: T.Type) -> Int? {
+        func integer<T: FixedWidthInteger>(_: T.Type) -> Int? {
             guard let range = take(MemoryLayout<T>.size) else { return nil }
             var value: T = 0
-            for (shift, byte) in bytes[range].enumerated() { value |= T(truncatingIfNeeded: byte) << (8 * shift) }
+            for (shift, byte) in bytes[range].enumerated() {
+                value |= T(truncatingIfNeeded: byte) << (8 * shift)
+            }
             return Int(exactly: value)
         }
         guard bytes.first == 1 else { return nil }
         offset = 1
         guard let count = integer(UInt32.self) else { return nil }
         var items: [Item] = []
-        for _ in 0..<count {
+        for _ in 0 ..< count {
             guard let flags = take(1).map({ bytes[$0.lowerBound] }) else { return nil }
             var plain: Data?
             if flags & 1 != 0 {
@@ -113,7 +125,7 @@ public enum ClipboardContent {
             }
             guard let natives = integer(UInt16.self) else { return nil }
             var forms: [(type: String, data: Data)] = []
-            for _ in 0..<natives {
+            for _ in 0 ..< natives {
                 guard let typeLength = integer(UInt16.self), let typeRange = take(typeLength),
                       let type = String(bytes: bytes[typeRange], encoding: .utf8),
                       let length = integer(UInt64.self), let range = take(length) else { return nil }
@@ -124,7 +136,7 @@ public enum ClipboardContent {
         return offset == bytes.count ? items : nil
     }
 
-    private static func append<T: FixedWidthInteger>(_ out: inout [UInt8], _ value: T) {
+    private static func append(_ out: inout [UInt8], _ value: some FixedWidthInteger) {
         var little = value.littleEndian
         withUnsafeBytes(of: &little) { out.append(contentsOf: $0) }
     }
@@ -141,7 +153,9 @@ public struct ClipEntry: Codable, Equatable, Sendable {
         self.blobKey = blobKey
     }
 
-    public var key: SealingKey? { SealingKey(importing: [UInt8](blobKey)) }
+    public var key: SealingKey? {
+        SealingKey(importing: [UInt8](blobKey))
+    }
 }
 
 public enum ClipboardOp: Codable, Equatable {
@@ -168,13 +182,13 @@ public enum ClipboardOp: Codable, Equatable {
             return entry
         }
         switch wire.op {
-        case "front": self = .front(try entry())
-        case "tail": self = .tail(try entry())
-        case "ordered": self = .ordered(try entry())
-        case "set": self = .set(try entry())
+        case "front": self = try .front(entry())
+        case "tail": self = try .tail(entry())
+        case "ordered": self = try .ordered(entry())
+        case "set": self = try .set(entry())
         case "replace":
             guard let old = wire.old else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "no old")) }
-            self = .replace(old: old, try entry())
+            self = try .replace(old: old, entry())
         case "delete": self = .delete(wire.ids ?? [])
         case "imported": self = .imported(digest: wire.digest ?? "")
         default: throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "unknown op"))
@@ -184,20 +198,20 @@ public enum ClipboardOp: Codable, Equatable {
     public func encode(to encoder: Encoder) throws {
         var wire = Wire(op: "")
         switch self {
-        case .front(let entry): wire.op = "front"; wire.entry = entry
-        case .tail(let entry): wire.op = "tail"; wire.entry = entry
-        case .ordered(let entry): wire.op = "ordered"; wire.entry = entry
-        case .set(let entry): wire.op = "set"; wire.entry = entry
-        case .replace(let old, let entry): wire.op = "replace"; wire.old = old; wire.entry = entry
-        case .delete(let ids): wire.op = "delete"; wire.ids = ids
-        case .imported(let digest): wire.op = "imported"; wire.digest = digest
+        case let .front(entry): wire.op = "front"; wire.entry = entry
+        case let .tail(entry): wire.op = "tail"; wire.entry = entry
+        case let .ordered(entry): wire.op = "ordered"; wire.entry = entry
+        case let .set(entry): wire.op = "set"; wire.entry = entry
+        case let .replace(old, entry): wire.op = "replace"; wire.old = old; wire.entry = entry
+        case let .delete(ids): wire.op = "delete"; wire.ids = ids
+        case let .imported(digest): wire.op = "imported"; wire.digest = digest
         }
         try wire.encode(to: encoder)
     }
 
     public var storages: [String] {
         switch self {
-        case .front(let entry), .tail(let entry), .ordered(let entry), .set(let entry), .replace(_, let entry): [entry.storage]
+        case let .front(entry), let .tail(entry), let .ordered(entry), let .set(entry), let .replace(_, entry): [entry.storage]
         case .delete, .imported: []
         }
     }
@@ -214,28 +228,30 @@ public struct ClipboardIndexState: Equatable {
 
     public mutating func apply(_ op: ClipboardOp) {
         switch op {
-        case .front(let entry):
+        case let .front(entry):
             entries.removeAll { $0.clip.id == entry.clip.id }
             entries.insert(entry, at: 0)
-        case .tail(let entry):
+        case let .tail(entry):
             entries.removeAll { $0.clip.id == entry.clip.id }
             entries.append(entry)
-        case .ordered(let entry):
+        case let .ordered(entry):
             entries.removeAll { $0.clip.id == entry.clip.id }
             let position = entries.firstIndex { $0.clip.created < entry.clip.created } ?? entries.endIndex
             entries.insert(entry, at: position)
-        case .set(let entry):
-            if let position = entries.firstIndex(where: { $0.clip.id == entry.clip.id }) { entries[position] = entry }
-        case .replace(let old, let entry):
+        case let .set(entry):
+            if let position = entries.firstIndex(where: { $0.clip.id == entry.clip.id }) {
+                entries[position] = entry
+            }
+        case let .replace(old, entry):
             if let position = entries.firstIndex(where: { $0.clip.id == old }) {
                 entries[position] = entry
                 entries = entries.enumerated().filter { $0.offset == position || $0.element.clip.id != entry.clip.id }
                     .map(\.element)
             }
-        case .delete(let ids):
+        case let .delete(ids):
             let gone = Set(ids)
             entries.removeAll { gone.contains($0.clip.id) }
-        case .imported(let digest):
+        case let .imported(digest):
             imported.insert(digest)
         }
     }
@@ -271,7 +287,11 @@ public struct ClipboardIndexState: Equatable {
         var snapshotBytes = 0
         if let snapshot = replay.snapshot {
             snapshotBytes = snapshot.bytes.count
-            if let decoded = decoding(snapshot: snapshot.bytes) { state = decoded } else { malformed += 1 }
+            if let decoded = decoding(snapshot: snapshot.bytes) {
+                state = decoded
+            } else {
+                malformed += 1
+            }
         }
         let decoder = JSONDecoder()
         var removals = 0

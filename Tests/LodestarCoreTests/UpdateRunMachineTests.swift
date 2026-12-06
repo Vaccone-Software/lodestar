@@ -1,7 +1,7 @@
 import Foundation
+@testable import LodestarCore
 import Stoic
 import XCTest
-@testable import LodestarCore
 
 final class UpdateRunMachineTests: XCTestCase {
     typealias Run = UpdateRun
@@ -48,7 +48,7 @@ final class UpdateRunMachineTests: XCTestCase {
         }
     }
 
-    func testTheRetryScheduleIsWalkedAndThenLeftToTheDailyCheck() {
+    func testTheRetryScheduleIsWalkedAndThenLeftToTheDailyCheck() throws {
         let first = Updater.retryDelay(afterFailures: 1, seed: 7)
         let second = Updater.retryDelay(afterFailures: 2, seed: 7)
         XCTAssertNotNil(first)
@@ -56,22 +56,23 @@ final class UpdateRunMachineTests: XCTestCase {
         XCTAssertNil(Updater.retryDelay(afterFailures: 3, seed: 7), "two retries, then the daily check")
         XCTAssertNil(Updater.retryDelay(afterFailures: 0, seed: 7))
         XCTAssertEqual(first, Updater.retryDelay(afterFailures: 1, seed: 7), "the same seed, the same wait")
-        XCTAssertTrue((Duration.seconds(450)...Duration.seconds(900)).contains(first!), "\(first!)")
-        XCTAssertTrue((Duration.seconds(1800)...Duration.seconds(3600)).contains(second!), "\(second!)")
+        XCTAssertTrue(try (Duration.seconds(450) ... Duration.seconds(900)).contains(XCTUnwrap(first)), "\(first!)")
+        XCTAssertTrue(try (Duration.seconds(1800) ... Duration.seconds(3600)).contains(XCTUnwrap(second)), "\(second!)")
     }
 
     private func next(_ state: Run.State, _ event: Run.Event) -> (Run.State, [Run.Effect]) {
         switch Run.transition(from: state, on: event) {
-        case .to(let next, let effects): return (next, effects)
-        case .stay(let effects): return (state, effects)
-        case .ignore, .refuse, .invalid: return (state, [])
+        case let .to(next, effects): (next, effects)
+        case let .stay(effects): (state, effects)
+        case .ignore, .refuse, .invalid: (state, [])
         }
     }
 
     func testTurningUpdatesOffStopsEveryStepOfARunAndDropsAStagedBuild() {
         let run = Run.Run(channel: .stable)
         for state: Run.State in [.checking(run), .downloading(Self.release, run), .staging(Self.release, run),
-                                 .retryWait(.init(channel: .stable, failures: 1), seed: 1)] {
+                                 .retryWait(.init(channel: .stable, failures: 1), seed: 1)]
+        {
             XCTAssertEqual(next(state, .turnedOff).0, .idle, "\(state)")
         }
         let (rest, effects) = next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .turnedOff)
@@ -103,7 +104,8 @@ final class UpdateRunMachineTests: XCTestCase {
     func testACheckJoinsARunUnderWayAndNeverRestartsIt() {
         for state: Run.State in [.checking(.init(channel: .stable)), .downloading(Self.release, .init(channel: .stable)),
                                  .staging(Self.release, .init(channel: .stable)),
-                                 .ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .applying(version: "9.9.9")] {
+                                 .ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .applying(version: "9.9.9")]
+        {
             guard case .ignore = Run.transition(from: state, on: .check(.stable)) else {
                 return XCTFail("a check restarted \(state)")
             }
@@ -115,7 +117,8 @@ final class UpdateRunMachineTests: XCTestCase {
         XCTAssertEqual(next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .apply).0,
                        .applying(version: "9.9.9"))
         for state: Run.State in [.idle, .checking(run), .downloading(Self.release, run), .staging(Self.release, run),
-                                 .applying(version: "9.9.9"), .retryWait(.init(channel: .stable, failures: 1), seed: 1)] {
+                                 .applying(version: "9.9.9"), .retryWait(.init(channel: .stable, failures: 1), seed: 1)]
+        {
             XCTAssertEqual(next(state, .apply).0, state, "\(state)")
         }
     }
@@ -136,7 +139,7 @@ final class UpdateRunMachineTests: XCTestCase {
             var state = Run.State.idle
             var followed = Updater.Channel.stable
             var failures = 0
-            for step in 0..<4_000 {
+            for step in 0 ..< 4000 {
                 var event: Run.Event
                 switch random.next(8) {
                 case 0: event = .check(followed)
@@ -147,7 +150,15 @@ final class UpdateRunMachineTests: XCTestCase {
                 case 3: event = .retryDue
                 default:
                     let all = Self.events(release: releases[random.next(2)])
-                        .filter { if case .check = $0 { false } else if case .channel = $0 { false } else { true } }
+                        .filter {
+                            if case .check = $0 {
+                                false
+                            } else if case .channel = $0 {
+                                false
+                            } else {
+                                true
+                            }
+                        }
                     event = all[random.next(all.count)]
                 }
                 let before = state
@@ -157,18 +168,24 @@ final class UpdateRunMachineTests: XCTestCase {
 
                 switch event {
                 case .feedUnreadable, .downloadFailed:
-                    if before != after { failures += 1 }
+                    if before != after {
+                        failures += 1
+                    }
                 default: break
                 }
-                if case .idle = after { failures = 0 }
-                if case .checking = after, case .idle = before { failures = 0 }
+                if case .idle = after {
+                    failures = 0
+                }
+                if case .checking = after, case .idle = before {
+                    failures = 0
+                }
 
                 switch after {
-                case .checking(let run), .downloading(_, let run), .staging(_, let run), .retryWait(let run, _):
+                case let .checking(run), let .downloading(_, run), let .staging(_, run), let .retryWait(run, _):
                     XCTAssertEqual(run.channel, followed, where_)
                     XCTAssertEqual(run.failures, failures, where_)
                     XCTAssertLessThanOrEqual(run.failures, 2, where_)
-                case .ready(_, let channel, _):
+                case let .ready(_, channel, _):
                     XCTAssertEqual(channel, followed, "a build waiting is the followed channel's: \(where_)")
                 case .idle, .applying: break
                 }

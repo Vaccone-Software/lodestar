@@ -1,10 +1,10 @@
+@testable import LodestarCore
 import Stoic
 import StoicHTTP
 import StoicTesting
 import Synchronization
 import Testing
 import XCTest
-@testable import LodestarCore
 
 final class UpdateFeedTests: XCTestCase {
     private typealias Step = ScriptedTransport.Step
@@ -18,13 +18,19 @@ final class UpdateFeedTests: XCTestCase {
         private let nsErrorFirst: Int?
         private let calls = Mutex(0)
 
-        init(nsErrorFirst: Int? = nil) { self.nsErrorFirst = nsErrorFirst }
+        init(nsErrorFirst: Int? = nil) {
+            self.nsErrorFirst = nsErrorFirst
+        }
 
-        var requests: Int { calls.withLock { $0 } }
+        var requests: Int {
+            calls.withLock { $0 }
+        }
 
         func send(_ request: HTTPRequest, maxResponseBytes: Int) async throws -> HTTPResponse {
             let index = calls.withLock { n -> Int in defer { n += 1 }; return n }
-            if index == 0, let code = nsErrorFirst { throw NSError(domain: NSURLErrorDomain, code: code) }
+            if index == 0, let code = nsErrorFirst {
+                throw NSError(domain: NSURLErrorDomain, code: code)
+            }
             return try await scripted.send(request, maxResponseBytes: maxResponseBytes)
         }
     }
@@ -38,11 +44,14 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     private func fetch(_ steps: [Step], urgency: Urgency = .background, url: URL = feedURL,
-                       others: [(URL, [Step])] = [], nsErrorFirst: Int? = nil) async throws -> Outcome {
+                       others: [(URL, [Step])] = [], nsErrorFirst: Int? = nil) async throws -> Outcome
+    {
         try await simulate(schedule: .uniform) { context in
             let rig = Rig(nsErrorFirst: nsErrorFirst)
             rig.scripted.on(.get(url), respond: steps)
-            for (other, otherSteps) in others { rig.scripted.on(.get(other), respond: otherSteps) }
+            for (other, otherSteps) in others {
+                rig.scripted.on(.get(other), respond: otherSteps)
+            }
             let client = UpdateFeed.client(transport: rig)
             var outcome = Outcome(data: nil, problem: nil, requests: 0, elapsed: .zero, sent: [])
             let pinned = WallClock.fixed(Moment(sinceEpoch: .seconds(Int64(UpdateFeedTests.now.timeIntervalSince1970))))
@@ -152,7 +161,7 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     func testEveryStatusIsFinalOrRetriedAsItWas() async throws {
-        let retried: Set<Int> = [408, 500, 502, 503, 504]
+        let retried: Set = [408, 500, 502, 503, 504]
         let statuses = [300, 301, 304, 400, 401, 403, 404, 408, 410, 418, 429, 451, 500, 501, 502, 503, 504, 505]
         for urgency in [Urgency.background, .userInitiated] {
             for status in statuses {
@@ -171,8 +180,8 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     func testARetryAfterInSecondsIsReadForA429AndA503AndNothingElse() async throws {
-        let waits: Set<Int> = [429, 503]
-        let retried: Set<Int> = [408, 429, 500, 502, 503, 504]
+        let waits: Set = [429, 503]
+        let retried: Set = [408, 429, 500, 502, 503, 504]
         for status in [400, 403, 404, 408, 429, 500, 502, 503, 504] {
             let outcome = try await fetch([.status(status, headers: ["Retry-After": "30"]), Self.feed])
             if retried.contains(status) {
@@ -255,7 +264,7 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     func testTheLimitHoldsTheLargestListGitHubCanSend() {
-        XCTAssertGreaterThan(UpdateFeed.byteLimit, 10 * (125_000 + 20_000))
+        XCTAssertGreaterThan(UpdateFeed.byteLimit, 10 * (125_000 + 20000))
     }
 
     func testARedirectFromHTTPSToHTTPIsRefusedAndNothingIsSentInTheClear() async throws {
@@ -304,7 +313,8 @@ final class UpdateFeedTests: XCTestCase {
     }
 
     private func stable(tag: String = "v1.47.1", version: String = "1.47.1", zipURL: String? = nil,
-                        digest: String? = nil) -> String {
+                        digest: String? = nil) -> String
+    {
         let name = "lodestar-\(version).zip"
         let url = zipURL ?? "https://github.com/Vaccone-Software/lodestar/releases/download/\(tag)/\(name)"
         let digestField = digest.map { #", "digest": "\#($0)""# } ?? ""
@@ -313,7 +323,8 @@ final class UpdateFeedTests: XCTestCase {
 
     func testAMalformedAnswerIsTheBytesAndNoReleaseAsItWas() async throws {
         for body in ["not json", "", "<html>Service Unavailable</html>", "{}", "[]", #"{"message": "rate limited"}"#,
-                     #"{"tag": "v1.47.1"}"#, "[{\"tag_name\": \"nightly\", \"assets\": []}]"] {
+                     #"{"tag": "v1.47.1"}"#, "[{\"tag_name\": \"nightly\", \"assets\": []}]"]
+        {
             let outcome = try await fetch([.status(200, body: body)])
             XCTAssertEqual(outcome.data, Data(body.utf8), "a 200 is the feed, whatever it holds: \(body)")
             XCTAssertNil(outcome.problem, body)
@@ -328,7 +339,7 @@ final class UpdateFeedTests: XCTestCase {
 
     func testThePointerIsStillBelievedOnlyOnItsOwnTerms() async throws {
         let good = try await fetch([.status(200, body: stable(digest: "sha256:abc123"))])
-        let release = Updater.parse(try XCTUnwrap(good.data), channel: .stable)
+        let release = try Updater.parse(XCTUnwrap(good.data), channel: .stable)
         XCTAssertEqual(release?.tag, "v1.47.1")
         XCTAssertEqual(release?.zipURL,
                        "https://github.com/Vaccone-Software/lodestar/releases/download/v1.47.1/lodestar-1.47.1.zip")
@@ -336,9 +347,10 @@ final class UpdateFeedTests: XCTestCase {
         for bad in [stable(zipURL: "https://example.com/lodestar-1.47.1.zip"),
                     stable(zipURL: "http://github.com/Vaccone-Software/lodestar/releases/download/v1.47.1/lodestar-1.47.1.zip"),
                     stable(tag: "v1.47.2"),
-                    stable(version: "1.47.x")] {
+                    stable(version: "1.47.x")]
+        {
             let outcome = try await fetch([.status(200, body: bad)])
-            XCTAssertNil(Updater.parse(try XCTUnwrap(outcome.data), channel: .stable), bad)
+            XCTAssertNil(try Updater.parse(XCTUnwrap(outcome.data), channel: .stable), bad)
         }
     }
 
@@ -349,7 +361,7 @@ final class UpdateFeedTests: XCTestCase {
              "digest": "sha256:def456"}]}]
         """
         let outcome = try await fetch([.json(list)])
-        let release = Updater.parse(try XCTUnwrap(outcome.data), channel: .preview)
+        let release = try Updater.parse(XCTUnwrap(outcome.data), channel: .preview)
         XCTAssertEqual(release?.tag, "v1.48.0")
         XCTAssertEqual(release?.zipDigest, "sha256:def456")
     }

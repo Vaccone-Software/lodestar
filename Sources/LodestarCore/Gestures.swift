@@ -22,7 +22,7 @@ public enum Gestures {
         Verb(name: "hints", keys: [";"], about: "lode ; click hints, ⇧; sticky"),
         Verb(name: "breaths", keys: ["'"], about: "lode ', saved layouts"),
         Verb(name: "maximize", keys: ["0"], about: "lode 0 fill the display with the focused window, ⇧0 beside"),
-        Verb(name: "index-jump", keys: (1...9).map(String.init), about: "lode 1…9 jump, ⇧1…9 slide"),
+        Verb(name: "index-jump", keys: (1 ... 9).map(String.init), about: "lode 1…9 jump, ⇧1…9 slide"),
         Verb(name: "flip-orientation", keys: ["\\"], about: "lode \\, flip the layout axis"),
         Verb(name: "layout-undo", keys: ["left", "right"], about: "lode ← undo, lode → redo"),
         Verb(name: "display-move", keys: ["[", "]"], about: "lode [ and ], move across displays"),

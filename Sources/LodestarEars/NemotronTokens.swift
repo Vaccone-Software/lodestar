@@ -3,8 +3,8 @@ import LodestarCore
 
 // Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 
-extension NemotronStream {
-    public struct Token: Equatable, Sendable {
+public extension NemotronStream {
+    struct Token: Equatable, Sendable {
         public let text: String
         public let start: Double
         public let end: Double
@@ -14,29 +14,35 @@ extension NemotronStream {
         }
     }
 
-    static let boundary = "\u{2581}"
+    internal static let boundary = "\u{2581}"
 
-    public static func text(_ tokens: [Token]) -> String {
+    static func text(_ tokens: [Token]) -> String {
         tokens.map(\.text).joined()
             .replacingOccurrences(of: boundary, with: " ")
             .trimmingCharacters(in: .whitespaces)
     }
 
-    public static func words(_ tokens: [Token]) -> [Heard.Word] {
+    static func words(_ tokens: [Token]) -> [Heard.Word] {
         var words: [Heard.Word] = []
         var current = ""
         var start = 0.0, end = 0.0
         func flush() {
-            if !current.isEmpty { words.append(Heard.Word(current, start: start, end: end)) }
+            if !current.isEmpty {
+                words.append(Heard.Word(current, start: start, end: end))
+            }
             current = ""
         }
         for token in tokens {
             let parts = token.text.replacingOccurrences(of: boundary, with: " ")
                 .split(separator: " ", omittingEmptySubsequences: false)
             for (n, part) in parts.enumerated() {
-                if n > 0 { flush() }
+                if n > 0 {
+                    flush()
+                }
                 guard !part.isEmpty else { continue }
-                if current.isEmpty { start = token.start }
+                if current.isEmpty {
+                    start = token.start
+                }
                 current += part
                 end = token.end
             }
@@ -45,7 +51,7 @@ extension NemotronStream {
         return words
     }
 
-    public static func heard(_ tokens: [Token]) -> Heard {
+    static func heard(_ tokens: [Token]) -> Heard {
         Heard(text(tokens), words: words(tokens))
     }
 }
@@ -53,17 +59,25 @@ extension NemotronStream {
 struct NemotronVocabulary: Sendable {
     let pieces: [Int: String]
 
-    init(_ pieces: [Int: String]) { self.pieces = pieces }
+    init(_ pieces: [Int: String]) {
+        self.pieces = pieces
+    }
 
     init(json data: Data) throws {
         guard let map = try JSONSerialization.jsonObject(with: data) as? [String: String] else {
             throw NemotronStream.Failure.badVocabulary
         }
         var pieces: [Int: String] = [:]
-        for (key, piece) in map { if let id = Int(key) { pieces[id] = piece } }
+        for (key, piece) in map {
+            if let id = Int(key) {
+                pieces[id] = piece
+            }
+        }
         guard !pieces.isEmpty else { throw NemotronStream.Failure.badVocabulary }
         self.pieces = pieces
     }
 
-    subscript(id: Int) -> String? { pieces[id] }
+    subscript(id: Int) -> String? {
+        pieces[id]
+    }
 }

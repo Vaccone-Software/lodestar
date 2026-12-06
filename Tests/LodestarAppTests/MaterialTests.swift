@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MaterialTests: XCTestCase {
-    override func tearDown() { GalleryLook.reset() }
+    override func tearDown() {
+        GalleryLook.reset()
+    }
 
     private static let glassPatterns: [(String, String)] = [
         ("a glass type", #"NSGlassEffect\w*|TonedGlass"#),
@@ -29,8 +31,12 @@ final class MaterialTests: XCTestCase {
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if Self.isDebugOnly(raw) { continue }
-            for hit in try glassOffenders(in: DesignDriftTests.code(raw)) { found.append("\(file.lastPathComponent): \(hit)") }
+            if Self.isDebugOnly(raw) {
+                continue
+            }
+            for hit in try glassOffenders(in: DesignDriftTests.code(raw)) {
+                found.append("\(file.lastPathComponent): \(hit)")
+            }
         }
         XCTAssertEqual(found, [], "an opaque pane: no glass, no blur, no vibrancy, no transparency setting")
     }
@@ -38,11 +44,13 @@ final class MaterialTests: XCTestCase {
     func testTheGlassGuardCatchesWhatItNames() throws {
         for sample in ["let g = NSGlassEffectView()", "NSGlassEffectContainerView()", "let e = NSVisualEffectView()",
                        "effect.blendingMode = .behindWindow", "effect.material = .popover", "view.allowsVibrancy",
-                       "Accessibility.reduceTransparency()", "final class TonedGlass", "veil.alpha = 0.9"] {
+                       "Accessibility.reduceTransparency()", "final class TonedGlass", "veil.alpha = 0.9"]
+        {
             XCTAssertFalse(try glassOffenders(in: sample).isEmpty, "the guard misses: \(sample)")
         }
         for sample in ["Ceramic.installPane(in: root, cornerRadius: 22)", "panel.backgroundColor = .clear",
-                       "layer.shadowColor = shadow"] {
+                       "layer.shadowColor = shadow"]
+        {
             XCTAssertEqual(try glassOffenders(in: sample), [], "the guard flags what the material does: \(sample)")
         }
     }
@@ -53,13 +61,17 @@ final class MaterialTests: XCTestCase {
     }
 
     func testAClearWindowIsOnlyTheMarginOfAnOpaquePane() throws {
-        let notPanes: Set<String> = ["EditorMarks.swift", "FocusOutlineSurface.swift", "Ceramic.swift"]
+        let notPanes: Set = ["EditorMarks.swift", "FocusOutlineSurface.swift", "Ceramic.swift"]
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if Self.isDebugOnly(raw) || notPanes.contains(file.lastPathComponent) { continue }
+            if Self.isDebugOnly(raw) || notPanes.contains(file.lastPathComponent) {
+                continue
+            }
             let text = DesignDriftTests.code(raw)
-            if text.contains("isOpaque = false"), !text.contains("SoftShadow.host(") { found.append(file.lastPathComponent) }
+            if text.contains("isOpaque = false"), !text.contains("SoftShadow.host(") {
+                found.append(file.lastPathComponent)
+            }
         }
         XCTAssertEqual(found, [], "a clear window hosts an opaque pane on SoftShadow, or it is no surface")
     }
@@ -68,16 +80,16 @@ final class MaterialTests: XCTestCase {
         let fills: [(String, NSColor)] = [("pane", BarTheme.paneFill), ("face", BarTheme.faceFill),
                                           ("side", BarTheme.sideFill), ("well", BarTheme.wellFill)]
         for look in GalleryLook.all {
-            NSAppearance(named: look.appearance)!.performAsCurrentDrawingAppearance {
+            try XCTUnwrap(NSAppearance(named: look.appearance)?.performAsCurrentDrawingAppearance {
                 for (name, color) in fills {
                     XCTAssertEqual(color.usingColorSpace(.sRGB)?.alphaComponent ?? 0, 1, accuracy: 0.0001,
                                    "\(look.name): the \(name) lets nothing through")
                 }
-            }
+            })
         }
     }
 
-    func testNoPanelLetsTheDesktopThrough() throws {
+    func testNoPanelLetsTheDesktopThrough() {
         var checked = 0
         for picture in GallerySweep.pictures(where: { $0.surface != "foundation" }) {
             let shot = picture.shot, look = picture.look
@@ -88,16 +100,19 @@ final class MaterialTests: XCTestCase {
             let height = host.bounds.height
             let region = GalleryRegion.render(
                 host, covering: [NSRect(x: pane.minX, y: height - pane.maxY, width: pane.width, height: pane.height)],
-                name: shot.name(in: look))
+                name: shot.name(in: look),
+            )
             let scale = region.scale
             var clear: [String] = []
             for fx in stride(from: 0.0, through: 1.0, by: 0.1) {
                 for fy in stride(from: 0.0, through: 1.0, by: 0.1) {
                     let point = CGPoint(x: pane.minX + pane.width * fx, y: pane.minY + pane.height * fy)
                     let x = Int(point.x * scale), y = Int((height - point.y) * scale)
-                    guard (0..<region.width).contains(x), (0..<region.height).contains(y),
+                    guard (0 ..< region.width).contains(x), (0 ..< region.height).contains(y),
                           let color = region.srgb(x: x, y: y) else { continue }
-                    if color.alphaComponent < 0.999 { clear.append("\(point)") }
+                    if color.alphaComponent < 0.999 {
+                        clear.append("\(point)")
+                    }
                 }
             }
             XCTAssertEqual(clear, [], "\(shot.name(in: look)) is opaque inside its pane")
@@ -107,11 +122,13 @@ final class MaterialTests: XCTestCase {
     }
 
     func testOnlyThePanesAndContentCastAShadow() throws {
-        let casters: Set<String> = ["Material.swift", "ClipboardStrip.swift", "AppIconArt.swift"]
+        let casters: Set = ["Material.swift", "ClipboardStrip.swift", "AppIconArt.swift"]
         var found: [String] = []
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) where !casters.contains(file.lastPathComponent) {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if Self.isDebugOnly(raw) { continue }
+            if Self.isDebugOnly(raw) {
+                continue
+            }
             let text = DesignDriftTests.code(raw)
             if text.range(of: #"\.shadow(Opacity|Radius|Offset|Color|Path)\b"#, options: .regularExpression) != nil {
                 found.append(file.lastPathComponent)
@@ -121,15 +138,18 @@ final class MaterialTests: XCTestCase {
     }
 
     func testNoChromeIsShadedByAGradientButTheScrollFootsMask() throws {
-        let settings = DesignDriftTests.code(try String(
-            contentsOf: DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift"), encoding: .utf8))
+        let settings = try DesignDriftTests.code(String(
+            contentsOf: DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift"), encoding: .utf8,
+        ))
         XCTAssertEqual(settings.components(separatedBy: "CAGradientLayer()").count - 1, 1,
                        "the scroll foot's mask, and no glow")
         XCTAssertFalse(settings.contains("MarkPool") || settings.contains(".type = .radial"), "no pool of light behind the mark")
         XCTAssertTrue(settings.contains("scroll.layer?.mask = fade"), "the fade is a mask, never a colour")
         for file in DesignDriftTests.swiftFiles(under: DesignDriftTests.appSources) where file.lastPathComponent != "SettingsController.swift" {
             let raw = try String(contentsOf: file, encoding: .utf8)
-            if Self.isDebugOnly(raw) { continue }
+            if Self.isDebugOnly(raw) {
+                continue
+            }
             let text = DesignDriftTests.code(raw)
             XCTAssertFalse(text.contains("CAGradientLayer") || text.contains("NSGradient("),
                            "\(file.lastPathComponent): a face is one colour, a well one colour and an edge")
@@ -138,10 +158,12 @@ final class MaterialTests: XCTestCase {
 
     private func walk(_ view: NSView, _ visit: (NSView) -> Void) {
         visit(view)
-        for sub in view.subviews { walk(sub, visit) }
+        for sub in view.subviews {
+            walk(sub, visit)
+        }
     }
 
-    func testDepthFollowsRoleOnEveryGallerySurface() throws {
+    func testDepthFollowsRoleOnEveryGallerySurface() {
         var counts = ["keys": 0, "quiet keys": 0, "buttons": 0, "popups": 0, "switches": 0, "rows": 0, "cards": 0,
                       "wells": 0, "chips": 0, "tiles": 0]
         var wrong: [String] = []
@@ -156,15 +178,21 @@ final class MaterialTests: XCTestCase {
                         return
                     }
                     switch (role, depth.depth) {
-                    case (.standsUp, .standsUp(let side)):
+                    case let (.standsUp, .standsUp(side)):
                         if depth.drawnSide < Ceramic.Side.pressed - 0.01 || depth.drawnSide > Ceramic.Side.large + 0.01 {
                             wrong.append("\(name): a \(kind) shows a side of \(depth.drawnSide)")
                         }
-                        if abs(depth.drawnSide - side) > 0.01 { wrong.append("\(name): a \(kind) draws \(depth.drawnSide) of \(side)") }
+                        if abs(depth.drawnSide - side) > 0.01 {
+                            wrong.append("\(name): a \(kind) draws \(depth.drawnSide) of \(side)")
+                        }
                     case (.sinks, .sinks), (.flat, .flat):
-                        if depth.drawnSide != 0 { wrong.append("\(name): a \(kind) has a side of \(depth.drawnSide)") }
-                    case (.outlined, .outlined(let side)):
-                        if abs(depth.drawnSide - side) > 0.01 { wrong.append("\(name): a \(kind) draws \(depth.drawnSide) of \(side)") }
+                        if depth.drawnSide != 0 {
+                            wrong.append("\(name): a \(kind) has a side of \(depth.drawnSide)")
+                        }
+                    case let (.outlined, .outlined(side)):
+                        if abs(depth.drawnSide - side) > 0.01 {
+                            wrong.append("\(name): a \(kind) draws \(depth.drawnSide) of \(side)")
+                        }
                         if side < Ceramic.Side.control - 0.01 || side > Ceramic.Side.large + 0.01 {
                             wrong.append("\(name): a \(kind) shows a side of \(side)")
                         }
@@ -173,8 +201,11 @@ final class MaterialTests: XCTestCase {
                     }
                 }
                 if let key = view as? Key {
-                    if key.quiet && !key.lit { counts["quiet keys", default: 0] += 1; expect(.outlined(side: 0), as: "quiet key") }
-                    else { counts["keys", default: 0] += 1; expect(.standsUp(side: 0), as: "key") }
+                    if key.quiet, !key.lit {
+                        counts["quiet keys", default: 0] += 1; expect(.outlined(side: 0), as: "quiet key")
+                    } else {
+                        counts["keys", default: 0] += 1; expect(.standsUp(side: 0), as: "key")
+                    }
                 } else if view is RoomButton {
                     counts["buttons", default: 0] += 1
                     expect(.standsUp(side: 0), as: "button")
@@ -210,7 +241,7 @@ final class MaterialTests: XCTestCase {
         XCTAssertGreaterThan(counts["rows"] ?? 0, 10)
     }
 
-    func testEveryPressableControlOfTheGalleryDeclaresItsDepth() throws {
+    func testEveryPressableControlOfTheGalleryDeclaresItsDepth() {
         var undeclared: [String] = []
         for picture in GallerySweep.pictures() {
             let shot = picture.shot, look = picture.look, root = picture.root
@@ -227,7 +258,9 @@ final class MaterialTests: XCTestCase {
         GalleryLook.day.apply()
         let key = Key("a")
         let window = GalleryHost.window(key, size: NSSize(width: 60, height: BarTheme.keyHeight), look: .day)
-        func laidOut() { key.needsLayout = true; key.layoutSubtreeIfNeeded() }
+        func laidOut() {
+            key.needsLayout = true; key.layoutSubtreeIfNeeded()
+        }
         laidOut()
         let resting = key.standing.faceFrame
         let letter = key.placement.band.lowerBound

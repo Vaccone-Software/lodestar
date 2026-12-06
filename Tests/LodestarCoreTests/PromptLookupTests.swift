@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class PromptLookupTests: XCTestCase {
     let source = [1, 2, 3, 4, 5, 6, 7]
@@ -54,7 +54,9 @@ final class PromptLookupTests: XCTestCase {
         while true {
             let next = choose(after: plain)
             plainSteps += 1
-            if next == stop { break }
+            if next == stop {
+                break
+            }
             plain.append(next)
         }
         var guessed: [Int] = []
@@ -64,7 +66,9 @@ final class PromptLookupTests: XCTestCase {
             guessed.append(next)
             let guess = PromptLookup.draft(after: guessed, in: input, limit: 24)
             var predicted: [Int] = []
-            for k in 0...guess.count { predicted.append(choose(after: guessed + guess.prefix(k))) }
+            for k in 0 ... guess.count {
+                predicted.append(choose(after: guessed + guess.prefix(k)))
+            }
             guessSteps += 1
             let kept = PromptLookup.accepted(guess, predicted: predicted)
             guessed += guess[..<kept]

@@ -1,7 +1,7 @@
+@testable import lodestar
 import Stoic
 import StoicTesting
 import XCTest
-@testable import lodestar
 
 private final class WatchdogRig {
     let wall = TestClock()
@@ -15,11 +15,25 @@ private final class WatchdogRig {
     private var sampled: [[MainThreadWatchdog.Sample]] = []
     private var looksWhileHeld: [Bool] = []
     private var logged = 0
-    var stalls: [TimeInterval] { lock.withLock { stalled } }
-    var lates: [(seconds: TimeInterval, launch: Bool)] { lock.withLock { late } }
-    var samples: [[MainThreadWatchdog.Sample]] { lock.withLock { sampled } }
-    var looks: [Bool] { lock.withLock { looksWhileHeld } }
-    var logs: Int { lock.withLock { logged } }
+    var stalls: [TimeInterval] {
+        lock.withLock { stalled }
+    }
+
+    var lates: [(seconds: TimeInterval, launch: Bool)] {
+        lock.withLock { late }
+    }
+
+    var samples: [[MainThreadWatchdog.Sample]] {
+        lock.withLock { sampled }
+    }
+
+    var looks: [Bool] {
+        lock.withLock { looksWhileHeld }
+    }
+
+    var logs: Int {
+        lock.withLock { logged }
+    }
 
     private var watchdog: MainThreadWatchdog?
 
@@ -35,7 +49,8 @@ private final class WatchdogRig {
 
     @discardableResult
     func start(interval: TimeInterval = 0.1, ceiling: TimeInterval, launchCeiling: TimeInterval? = nil,
-               lateThreshold: TimeInterval = 1, response: MainThreadWatchdog.Response? = nil) async -> MainThreadWatchdog {
+               lateThreshold: TimeInterval = 1, response: MainThreadWatchdog.Response? = nil) async -> MainThreadWatchdog
+    {
         let watchdog = MainThreadWatchdog(interval: interval, ceiling: ceiling, launchCeiling: launchCeiling ?? ceiling,
                                           lateThreshold: lateThreshold, clock: counted.erased,
                                           pause: { [unowned self] in pause($0) }, target: target)
@@ -49,7 +64,7 @@ private final class WatchdogRig {
             lock.withLock { late.append((seconds, launch)); sampled.append(samples) }
         }
         watchdog.sampler = { [unowned self] in
-            let held = self.held
+            let held = held
             lock.withLock { looksWhileHeld.append(held) }
             return [0xA11CE]
         }
@@ -73,21 +88,29 @@ private final class WatchdogRig {
     }
 
     func tick(counting: Bool = true) async {
-        if !held { target.sync {} }
+        if !held {
+            target.sync {}
+        }
         let mark = wall.totalSleeps
         let next = wall.pendingDeadlines[0]
-        if counting { await counted.advance(by: wall.now.duration(to: next)) }
+        if counting {
+            await counted.advance(by: wall.now.duration(to: next))
+        }
         await wall.advanceToNextDeadline()
         await wall.waitForSleepers(newerThan: mark, timeout: .seconds(60))
     }
 
     func tick(_ count: Int, counting: Bool = true) async {
-        for _ in 0..<count { await tick(counting: counting) }
+        for _ in 0 ..< count {
+            await tick(counting: counting)
+        }
     }
 
     func finish() async {
         watchdog?.stop()
-        if held { release() }
+        if held {
+            release()
+        }
         await wall.advance(by: .seconds(60))
     }
 }
@@ -198,7 +221,9 @@ final class MainThreadWatchdogTests: XCTestCase {
     }
 
     private typealias Instant = AnyClock.Instant
-    private func at(_ seconds: Double) -> Instant { Instant(offset: .seconds(seconds)) }
+    private func at(_ seconds: Double) -> Instant {
+        Instant(offset: .seconds(seconds))
+    }
 
     func testTheVerdictFollowsTheClockReadings() {
         let ceiling = Duration.seconds(8), late = Duration.seconds(1)

@@ -1,6 +1,6 @@
+@testable import LodestarCore
 import StoicStore
 import XCTest
-@testable import LodestarCore
 
 final class OwnerOnlyTests: XCTestCase {
     private var directory: URL!
@@ -16,20 +16,24 @@ final class OwnerOnlyTests: XCTestCase {
     }
 
     private func mode(_ name: String) throws -> Int {
-        (try FileManager.default.attributesOfItem(
-            atPath: directory.appendingPathComponent(name).path)[.posixPermissions] as? Int) ?? -1
+        try (FileManager.default.attributesOfItem(
+            atPath: directory.appendingPathComponent(name).path,
+        )[.posixPermissions] as? Int) ?? -1
     }
 
     func testTheStoresOwnFilesAreOwnerOnly() throws {
         let path = directory.appendingPathComponent("j").path
         let journal = try Journal.open(
-            at: path, fileSystem: OwnerOnly.fileSystem, options: .init(crossProcessLock: true))
+            at: path, fileSystem: OwnerOnly.fileSystem, options: .init(crossProcessLock: true),
+        )
         try journal.append([1, 2, 3])
         try journal.compact(snapshot: [9])
         try journal.append([4])
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
         XCTAssertEqual(names, ["j", "j.lock", "j.snapshot"], "the log, its lock and its snapshot")
-        for name in names { XCTAssertEqual(try mode(name), 0o600, name) }
+        for name in names {
+            XCTAssertEqual(try mode(name), 0o600, name)
+        }
         try journal.close()
     }
 
@@ -54,7 +58,8 @@ final class OwnerOnlyTests: XCTestCase {
         try plain.close()
         try FileManager.default.createDirectory(
             at: directory.appendingPathComponent("sub/deeper"), withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o755])
+            attributes: [.posixPermissions: 0o755],
+        )
         let nested = directory.appendingPathComponent("sub/deeper/note")
         XCTAssertTrue(FileManager.default.createFile(atPath: nested.path, contents: Data([1]), attributes: [.posixPermissions: 0o644]))
         try FileManager.default.createSymbolicLink(atPath: directory.appendingPathComponent("link").path, withDestinationPath: nested.path)

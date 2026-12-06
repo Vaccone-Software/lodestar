@@ -1,7 +1,7 @@
 import CoreGraphics
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class ReversedWheelsTests: XCTestCase {
     private let protoarc = "9639:64160:ab12cd34"
@@ -12,7 +12,9 @@ final class ReversedWheelsTests: XCTestCase {
         wheels.trusted = { trusted }
         wheels.attached = { [] }
         wheels.canListen = { granted ?? false }
-        if let granted { wheels.applyPermission(granted) }
+        if let granted {
+            wheels.applyPermission(granted)
+        }
         return wheels
     }
 
@@ -83,7 +85,7 @@ final class ReversedWheelsTests: XCTestCase {
     private func attribute(_ wheels: ReversedWheels, _ id: String, name: String, at stamp: UInt64 = 9_000_000_000) throws {
         wheels.described(device: id, name: name)
         wheels.tap.hear(device: id, stamp: stamp - 1_000_000)
-        _ = wheels.tap.handle(.scrollWheel, try scroll(stamp: stamp))
+        _ = try wheels.tap.handle(.scrollWheel, scroll(stamp: stamp))
         wheels.resolveNoticed()
     }
 
@@ -127,7 +129,9 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(told, 1)
     }
 
-    private func uptime() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+    private func uptime() -> UInt64 {
+        clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    }
 
     func testAWheelTurningLightsItsSourceOnlyWhileInputIsOnScreen() throws {
         let wheels = wheels()
@@ -156,10 +160,10 @@ final class ReversedWheelsTests: XCTestCase {
         wheels.changed = { drawn += 1 }
         let base = uptime()
         wheels.described(device: protoarc, name: "ProtoArc EM11 NL")
-        for index in 0..<40 {
+        for index in 0 ..< 40 {
             let stamp = base + UInt64(index) * 20_000_000
             wheels.tap.hear(device: protoarc, stamp: stamp - 1_000_000)
-            _ = wheels.tap.handle(.scrollWheel, try scroll(stamp: stamp))
+            _ = try wheels.tap.handle(.scrollWheel, scroll(stamp: stamp))
             wheels.resolveNoticed()
         }
         wheels.settle(now: base + 40 * 20_000_000 + WheelBurst.quiet + 1)
@@ -173,7 +177,7 @@ final class ReversedWheelsTests: XCTestCase {
         wheels.setDiscovering(true)
         wheels.pidSourceForTesting(911, logi)
         let base = uptime()
-        _ = wheels.tap.handle(.scrollWheel, try scroll(pid: 911, stamp: base))
+        _ = try wheels.tap.handle(.scrollWheel, scroll(pid: 911, stamp: base))
         wheels.resolveNoticed()
         XCTAssertEqual(wheels.lit, [logi])
         wheels.settle(now: base + WheelBurst.quiet + 1)
@@ -214,7 +218,7 @@ final class ReversedWheelsTests: XCTestCase {
 
     func testLaunchServicesIsNotAskedOnMainWhenTheFeatureIsNotInUse() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("ReversedWheels.swift")
-        let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+        let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         XCTAssertTrue(code.contains("guard hasAppSource || discovering, let app, let bundle = app.bundleIdentifier"),
                       "the cheap condition comes before the bundle id")
         let scan = try XCTUnwrap(code.range(of: "NSWorkspace.shared.runningApplications"))

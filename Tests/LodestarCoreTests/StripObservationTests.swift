@@ -1,11 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class StripObservationTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func paste(action: String = "pasted", seconds: Double = 2,
-                       at time: Date? = nil) -> ObservationEvent {
+                       at time: Date? = nil) -> ObservationEvent
+    {
         var event = ObservationEvent(t: time ?? start, kind: .paste)
         event.action = action
         event.source = "label"
@@ -44,7 +45,7 @@ final class StripObservationTests: XCTestCase {
 
     func testTheOverheadPricesPastesAgainstTwoKeystrokes() throws {
         var events: [ObservationEvent] = []
-        for i in 0..<10 {
+        for i in 0 ..< 10 {
             events.append(paste(seconds: 2, at: start.addingTimeInterval(Double(i) * 60)))
         }
         events.append(paste(action: "abandoned", seconds: 30))

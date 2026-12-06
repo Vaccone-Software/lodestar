@@ -1,6 +1,6 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class IntentPassLiveTests: XCTestCase {
     private struct Fixture: Decodable {
@@ -44,16 +44,20 @@ final class IntentPassLiveTests: XCTestCase {
             times.append(Date().timeIntervalSince(started))
             let (checked, verdict) = IntentPass.judge(said: item.input, answer: answer ?? "")
             let landed = checked ?? item.input
-            if IntentPass.wants(item.input) { gated += 1 }
+            if IntentPass.wants(item.input) {
+                gated += 1
+            }
             if item.kind == "edit" {
                 edits += 1
-                if ([item.expected] + item.alt).contains(where: { same($0, landed) }) { exact += 1 }
+                if ([item.expected] + item.alt).contains(where: { same($0, landed) }) {
+                    exact += 1
+                }
             } else if !same(landed, item.input), !same(landed, item.expected) {
                 falseEdits += 1
             }
             if env["SHOW_INTENT"] != nil {
                 print("\(item.id) \(item.kind)\n  said   \(item.input)\n  model  \(answer ?? "—")\n"
-                      + "  landed \(landed)\(verdict.map { $0.ok ? "" : "  (\($0.reason))" } ?? "")")
+                    + "  landed \(landed)\(verdict.map { $0.ok ? "" : "  (\($0.reason))" } ?? "")")
             }
         }
         await model.release()

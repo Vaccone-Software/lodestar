@@ -1,11 +1,13 @@
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class KeepCarriedModifierTests: XCTestCase {
     private func opened(_ flags: CGEventFlags = [.maskShift, .maskCommand]) -> Stage {
         let stage = Stage()
-        for text in ["one", "two"] { stage.seedClip(text) }
+        for text in ["one", "two"] {
+            stage.seedClip(text)
+        }
         stage.chord("v", flags)
         return stage
     }

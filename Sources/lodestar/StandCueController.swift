@@ -26,21 +26,22 @@ final class StandCueController {
         guard timer == nil else { return }
         timer = onMain(every: .seconds(5), label: "walk.cue") { [weak self] in
             guard let self else { return true }
-            self.tick()
+            tick()
             return false
         }
         for mask: NSEvent.EventTypeMask in [[.leftMouseDown, .rightMouseDown, .otherMouseDown], [.scrollWheel]] {
             if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
                 guard let cg = event.cgEvent, Coach.isHumanOrigin(
                     sourceStateID: cg.getIntegerValueField(.eventSourceStateID),
-                    postingPID: cg.getIntegerValueField(.eventSourceUnixProcessID)) else { return }
+                    postingPID: cg.getIntegerValueField(.eventSourceUnixProcessID),
+                ) else { return }
                 DispatchQueue.main.async { self?.input(at: Moment.now.date) }
             }) {
                 monitors.append(monitor)
             }
         }
         observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.activated(app)
@@ -51,9 +52,13 @@ final class StandCueController {
     func stop() {
         timer?.cancel()
         timer = nil
-        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        for monitor in monitors {
+            NSEvent.removeMonitor(monitor)
+        }
         monitors = []
-        if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        if let observer {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
         observer = nil
     }
 
@@ -88,15 +93,21 @@ final class StandCueController {
 
     func tick() {
         guard enabled() else { return }
-        if cue.settings.after != TimeInterval(minutes() * 60) { refreshSettings() }
+        if cue.settings.after != TimeInterval(minutes() * 60) {
+            refreshSettings()
+        }
         let key = lastKeyAt()
         if key > seenKeyAt {
             seenKeyAt = key
             input(at: key)
         }
         let open = draftOpen()
-        if open { input(at: Moment.now.date) }
-        if draftWasOpen, !open { offer(.draft) }
+        if open {
+            input(at: Moment.now.date)
+        }
+        if draftWasOpen, !open {
+            offer(.draft)
+        }
         draftWasOpen = open
         if let pending, Moment.now.date.timeIntervalSince(pending.at) > 600, cue.elapsed(at: Moment.now.date) > 0 {
             Log.info("stand", ["cue": pending.index, "taken": false])
@@ -108,14 +119,13 @@ final class StandCueController {
     }
 
     private func offer(_ kind: StandCue.Boundary) {
-        guard enabled() else { return }
-        guard let due = cue.dueAt(), Moment.now.date >= due, cue.elapsed(at: Moment.now.date) > 0 else { return }
+        guard enabled(), let due = cue.dueAt(), Moment.now.date >= due, cue.elapsed(at: Moment.now.date) > 0 else { return }
         settle?.cancel()
         settle = onMain(after: .seconds(3)) { [weak self] in
-            guard let self, self.enabled(), self.quiet(), !self.draftOpen(),
+            guard let self, enabled(), quiet(), !self.draftOpen(),
                   Moment.now.date.timeIntervalSince(self.lastKeyAt()) >= 2.5,
-                  let given = self.cue.boundary(kind, at: Moment.now.date) else { return }
-            self.present(given)
+                  let given = cue.boundary(kind, at: Moment.now.date) else { return }
+            present(given)
         }
     }
 

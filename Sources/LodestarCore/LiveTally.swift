@@ -10,13 +10,15 @@ public struct LiveTally: Equatable, Sendable {
     public private(set) var failures = 0
     public private(set) var firstFailure: String?
 
-    public static let sampleRate = 16_000.0
+    public static let sampleRate = 16000.0
 
     public init() {}
 
     public mutating func gave(_ audio: [Float]) {
         samples += audio.count
-        for sample in audio { peak = max(peak, abs(sample)) }
+        for sample in audio {
+            peak = max(peak, abs(sample))
+        }
     }
 
     public mutating func heard(chunks: Int, pieces: Int) {
@@ -24,13 +26,19 @@ public struct LiveTally: Equatable, Sendable {
         self.pieces += pieces
     }
 
-    public mutating func settled(_ count: Int = 1) { phrases += count }
+    public mutating func settled(_ count: Int = 1) {
+        phrases += count
+    }
 
-    public mutating func notCurrent() { refused += 1 }
+    public mutating func notCurrent() {
+        refused += 1
+    }
 
     public mutating func failed(_ error: String) {
         failures += 1
-        if firstFailure == nil { firstFailure = error }
+        if firstFailure == nil {
+            firstFailure = error
+        }
     }
 
     public var fields: [(key: String, value: Any)] {
@@ -41,10 +49,14 @@ public struct LiveTally: Equatable, Sendable {
             ("pieces", pieces),
             ("phrases", phrases),
         ]
-        if refused > 0 { out.append(("refused", refused)) }
+        if refused > 0 {
+            out.append(("refused", refused))
+        }
         if failures > 0 {
             out.append(("failures", failures))
-            if let firstFailure { out.append(("failure", firstFailure)) }
+            if let firstFailure {
+                out.append(("failure", firstFailure))
+            }
         }
         return out
     }

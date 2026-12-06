@@ -11,20 +11,26 @@ public enum PromptLookup {
             var best: Int?
             var i = 0
             while i + n < source.count {
-                if source[i] == tail[0], Array(source[i..<(i + n)]) == tail {
+                if source[i] == tail[0], Array(source[i ..< (i + n)]) == tail {
                     let end = i + n
-                    if best.map({ abs(end - written.count) < abs($0 - written.count) }) ?? true { best = end }
+                    if best.map({ abs(end - written.count) < abs($0 - written.count) }) ?? true {
+                        best = end
+                    }
                 }
                 i += 1
             }
-            if let best { return Array(source[best..<min(source.count, best + limit)]) }
+            if let best {
+                return Array(source[best ..< min(source.count, best + limit)])
+            }
         }
         return []
     }
 
     public static func accepted(_ guess: [Int], predicted: [Int]) -> Int {
         var count = 0
-        while count < guess.count, count < predicted.count, predicted[count] == guess[count] { count += 1 }
+        while count < guess.count, count < predicted.count, predicted[count] == guess[count] {
+            count += 1
+        }
         return count
     }
 }

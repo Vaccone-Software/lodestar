@@ -53,11 +53,17 @@ final class OptionsCard {
         Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
     }
 
-    var frame: NSRect { panel.paneFrame }
+    var frame: NSRect {
+        panel.paneFrame
+    }
 
-    var surface: NSView { root }
+    var surface: NSView {
+        root
+    }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     func present(_ content: Content, anchor: Anchor) {
         build(content)
@@ -76,13 +82,13 @@ final class OptionsCard {
         var x: CGFloat
         let topY: CGFloat
         switch anchor {
-        case .row(let row, let panelFrame):
+        case let .row(row, panelFrame):
             x = panelFrame.maxX + Grid.part
             if x + size.width > visible.maxX - Grid.close {
                 x = panelFrame.minX - size.width - Grid.part
             }
             topY = row.maxY
-        case .card(let card, let panelFrame):
+        case let .card(card, panelFrame):
             let rightward = card.midX >= panelFrame.midX
             x = rightward ? card.maxX + Grid.part : card.minX - size.width - Grid.part
             if rightward, x + size.width > visible.maxX - Grid.close {
@@ -93,7 +99,7 @@ final class OptionsCard {
             topY = card.maxY
         }
         let y = max(visible.minY + Grid.close, min(topY - size.height,
-                                          visible.maxY - size.height - Grid.close))
+                                                   visible.maxY - size.height - Grid.close))
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
@@ -130,7 +136,7 @@ final class OptionsCard {
         }
 
         switch content {
-        case .items(let menu):
+        case let .items(menu):
             if let header = menu.header {
                 addWords(label(header, role: .meta, color: BarTheme.secondaryColor))
             }
@@ -148,14 +154,14 @@ final class OptionsCard {
                 addWords(Self.footerLine(footer))
             }
 
-        case .typing(let typing):
+        case let .typing(typing):
             addWords(label(typing.header, role: .meta, color: BarTheme.secondaryColor))
             let bodyRow = NSStackView()
             bodyRow.orientation = .horizontal
             bodyRow.alignment = .centerY
             bodyRow.spacing = Grid.tight
             switch typing.body {
-            case .keys(let letters):
+            case let .keys(letters):
                 if letters.isEmpty {
                     bodyRow.addArrangedSubview(label("type letters", role: .title,
                                                      color: BarTheme.secondaryColor))
@@ -165,19 +171,25 @@ final class OptionsCard {
                         bodyRow.addArrangedSubview(keycap(letter))
                     }
                 }
-            case .text(let text, let placeholder):
+            case let .text(text, placeholder):
                 bodyRow.addArrangedSubview(label(text.isEmpty ? placeholder : text,
                                                  role: .title,
                                                  color: text.isEmpty ? BarTheme.secondaryColor : BarTheme.ink))
             }
-            if case .keys(let letters) = typing.body, !letters.isEmpty { addWords(LegendRow(bodyRow)) } else { addWords(bodyRow) }
+            if case let .keys(letters) = typing.body, !letters.isEmpty {
+                addWords(LegendRow(bodyRow))
+            } else {
+                addWords(bodyRow)
+            }
             let verdictLabel = label("\(typing.problem ? "✕" : "↵") \(typing.verdict)",
                                      role: .meta,
                                      color: typing.problem ? BarTheme.ink : BarTheme.secondaryColor)
             verdictLabel.lineBreakMode = .byTruncatingTail
             verdictLabel.widthAnchor.constraint(lessThanOrEqualToConstant: BarTheme.measure).isActive = true
             addWords(verdictLabel)
-            if let control = typing.control { addLines([control]) }
+            if let control = typing.control {
+                addLines([control])
+            }
             if let detail = typing.detail {
                 let detailLabel = label(detail, role: .meta,
                                         color: BarTheme.secondaryColor)
@@ -206,8 +218,12 @@ final class OptionsCard {
         line.setLead(ListLine.symbol(item.symbol))
         line.label.stringValue = item.title
         var trailing: [NSView] = []
-        if let detail = item.detail { trailing.append(keycap(detail, quiet: true)) }
-        if !item.chain.isEmpty { trailing.append(KeyStrokes(item.chain, quiet: true)) }
+        if let detail = item.detail {
+            trailing.append(keycap(detail, quiet: true))
+        }
+        if !item.chain.isEmpty {
+            trailing.append(KeyStrokes(item.chain, quiet: true))
+        }
         trailing.append(keycap(item.keycap))
         line.setTrailing(trailing)
         return line
@@ -235,73 +251,73 @@ final class OptionsCard {
 }
 
 #if DEBUG
-extension OptionsCard {
-    static func preview(_ which: Int) -> [OptionsCard] {
-        let card = OptionsCard()
-        let panel = NSRect(x: 300, y: 300, width: 640, height: 420)
-        let row = NSRect(x: 300, y: 620, width: 640, height: 48)
-        let anchor = Anchor.row(row, panel: panel)
-        switch which {
-        case 1:
-            card.present(.items(Menu(items: [Item(keycap: "d", title: "Remove from graph",
-                                                  symbol: .remove, isDestructive: true)])),
-                         anchor: anchor)
-        case 2:
-            card.present(.items(Menu(items: [Item(keycap: "a", title: "Add to graph",
-                                                  symbol: .add)])), anchor: anchor)
-        case 4:
-            card.present(.typing(Typing(header: "Add Microsoft Outlook to graph",
-                                        body: .keys(["e", "o"]),
-                                        verdict: "adds lode e o",
-                                        footer: "⌫ back up    esc back")), anchor: anchor)
-        case 5:
-            card.present(.typing(Typing(header: "Add a link",
-                                        body: .text("yt", placeholder: "type a name"),
-                                        verdict: "add lode ⏎ yt → https://youtube.com",
-                                        control: Item(keycap: "⇥", title: "Profile",
-                                                      symbol: .profileUnpinned,
-                                                      detail: "Inherit"),
-                                        detail: "opens in Google · route · youtube",
-                                        footer: "⌫ back up    esc back")),
-                         anchor: anchor)
-            let profiles = OptionsCard()
-            profiles.present(.items(Menu(
-                header: "Opens in",
-                items: [
-                    Item(keycap: "0", title: "Inherit", symbol: .chosen,
-                         detail: "Google · route"),
-                    Item(keycap: "1", title: "google", symbol: .notChosen, detail: "Brave"),
-                    Item(keycap: "2", title: "work", symbol: .notChosen, detail: "Chrome"),
-                ],
-                footer: "⇥ back    esc cancel"
-            )), anchor: .card(card.frame, panel: panel))
-            return [card, profiles]
-        case 6:
-            card.present(.items(Menu(
-                items: [Item(keycap: "r", title: "Route this search",
-                             symbol: .route)],
-                note: "routes match what you type, so there is nothing to name"
-            )), anchor: anchor)
-            let route = OptionsCard()
-            route.present(.typing(Typing(header: "Route by pattern",
-                                         body: .text("acme", placeholder: "type a pattern"),
-                                         verdict: "anything matching acme opens in work",
-                                         control: Item(keycap: "⇥", title: "Profile",
-                                                       symbol: .profilePinned,
-                                                       detail: "work"),
-                                         detail: "Work · Chrome",
-                                         footer: "⌫ back up    esc back")),
-                          anchor: .card(card.frame, panel: panel))
-            return [card, route]
-        default:
-            card.present(.items(Menu(items: [
-                Item(keycap: "1", title: "Remove from graph", symbol: .remove,
-                     isDestructive: true, chain: ["e", "o"]),
-                Item(keycap: "2", title: "Remove from graph", symbol: .remove,
-                     isDestructive: true, chain: ["m"]),
-            ])), anchor: anchor)
+    extension OptionsCard {
+        static func preview(_ which: Int) -> [OptionsCard] {
+            let card = OptionsCard()
+            let panel = NSRect(x: 300, y: 300, width: 640, height: 420)
+            let row = NSRect(x: 300, y: 620, width: 640, height: 48)
+            let anchor = Anchor.row(row, panel: panel)
+            switch which {
+            case 1:
+                card.present(.items(Menu(items: [Item(keycap: "d", title: "Remove from graph",
+                                                      symbol: .remove, isDestructive: true)])),
+                anchor: anchor)
+            case 2:
+                card.present(.items(Menu(items: [Item(keycap: "a", title: "Add to graph",
+                                                      symbol: .add)])), anchor: anchor)
+            case 4:
+                card.present(.typing(Typing(header: "Add Microsoft Outlook to graph",
+                                            body: .keys(["e", "o"]),
+                                            verdict: "adds lode e o",
+                                            footer: "⌫ back up    esc back")), anchor: anchor)
+            case 5:
+                card.present(.typing(Typing(header: "Add a link",
+                                            body: .text("yt", placeholder: "type a name"),
+                                            verdict: "add lode ⏎ yt → https://youtube.com",
+                                            control: Item(keycap: "⇥", title: "Profile",
+                                                          symbol: .profileUnpinned,
+                                                          detail: "Inherit"),
+                                            detail: "opens in Google · route · youtube",
+                                            footer: "⌫ back up    esc back")),
+                             anchor: anchor)
+                let profiles = OptionsCard()
+                profiles.present(.items(Menu(
+                    header: "Opens in",
+                    items: [
+                        Item(keycap: "0", title: "Inherit", symbol: .chosen,
+                             detail: "Google · route"),
+                        Item(keycap: "1", title: "google", symbol: .notChosen, detail: "Brave"),
+                        Item(keycap: "2", title: "work", symbol: .notChosen, detail: "Chrome"),
+                    ],
+                    footer: "⇥ back    esc cancel",
+                )), anchor: .card(card.frame, panel: panel))
+                return [card, profiles]
+            case 6:
+                card.present(.items(Menu(
+                    items: [Item(keycap: "r", title: "Route this search",
+                                 symbol: .route)],
+                    note: "routes match what you type, so there is nothing to name",
+                )), anchor: anchor)
+                let route = OptionsCard()
+                route.present(.typing(Typing(header: "Route by pattern",
+                                             body: .text("acme", placeholder: "type a pattern"),
+                                             verdict: "anything matching acme opens in work",
+                                             control: Item(keycap: "⇥", title: "Profile",
+                                                           symbol: .profilePinned,
+                                                           detail: "work"),
+                                             detail: "Work · Chrome",
+                                             footer: "⌫ back up    esc back")),
+                              anchor: .card(card.frame, panel: panel))
+                return [card, route]
+            default:
+                card.present(.items(Menu(items: [
+                    Item(keycap: "1", title: "Remove from graph", symbol: .remove,
+                         isDestructive: true, chain: ["e", "o"]),
+                    Item(keycap: "2", title: "Remove from graph", symbol: .remove,
+                         isDestructive: true, chain: ["m"]),
+                ])), anchor: anchor)
+            }
+            return [card]
         }
-        return [card]
     }
-}
 #endif

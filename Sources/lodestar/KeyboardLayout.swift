@@ -15,7 +15,7 @@ enum KeyboardLayout {
         let rows = [row(homeRowCodes) ?? HintLabels.homeRow, row(topRowCodes), row(bottomRowCodes)]
         var seen = Set<Character>()
         var letters = ""
-        for character in rows.compactMap({ $0 }).joined() where !seen.contains(character) {
+        for character in rows.compactMap(\.self).joined() where !seen.contains(character) {
             seen.insert(character)
             letters.append(character)
         }
@@ -33,8 +33,8 @@ enum KeyboardLayout {
 
     private static func characterTranslations() -> [Int64: String] {
         guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?
-                .takeRetainedValue(),
-              let rawData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+            .takeRetainedValue(),
+            let rawData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return [:] }
         let data = Unmanaged<CFData>.fromOpaque(rawData).takeUnretainedValue() as Data
         return data.withUnsafeBytes { bytes -> [Int64: String] in

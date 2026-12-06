@@ -1,12 +1,12 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SurfaceFadeTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func used(_ verb: String, times: Int, at: Date? = nil) -> Observations {
         var o = Observations()
-        for i in 0..<times {
+        for i in 0 ..< times {
             var event = ObservationEvent(t: (at ?? start).addingTimeInterval(Double(i)),
                                          kind: .verb)
             event.verb = verb

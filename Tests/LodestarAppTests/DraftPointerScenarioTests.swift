@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class DraftPointerScenarioTests: XCTestCase {
     private func standard(_ value: String, cursor: Int? = nil) -> Stage {
@@ -16,11 +16,15 @@ final class DraftPointerScenarioTests: XCTestCase {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: value, cursor: cursor)
         stage.lode(".", shift: true)
-        if normal { stage.press("escape") }
+        if normal {
+            stage.press("escape")
+        }
         return stage
     }
 
-    private func panel(_ stage: Stage) -> DraftPanel { stage.draft.panel }
+    private func panel(_ stage: Stage) -> DraftPanel {
+        stage.draft.panel
+    }
 
     private func over(_ stage: Stage, _ index: Int, _ fraction: CGFloat = 0.25) -> NSPoint {
         panel(stage).windowPoint(forCharacter: index, at: fraction)
@@ -34,7 +38,9 @@ final class DraftPointerScenarioTests: XCTestCase {
     private func drag(_ stage: Stage, from: Int, to: Int, clicks: Int = 1, release: Bool = true) {
         stage.draft.pointerDown(at: over(stage, from), clicks: clicks, shift: false)
         stage.draft.pointerDragged(to: over(stage, to))
-        if release { stage.draft.pointerUp() }
+        if release {
+            stage.draft.pointerUp()
+        }
     }
 
     private func selected(_ stage: Stage) -> String? {
@@ -46,11 +52,14 @@ final class DraftPointerScenarioTests: XCTestCase {
     }
 
     private func type(_ stage: Stage, _ text: String) {
-        for character in text { stage.press(character == " " ? "space" : String(character)) }
+        for character in text {
+            stage.press(character == " " ? "space" : String(character))
+        }
     }
 
     private func event(_ type: NSEvent.EventType, _ stage: Stage, at point: NSPoint,
-                       clicks: Int = 1, shift: Bool = false) -> NSEvent {
+                       clicks: Int = 1, shift: Bool = false) -> NSEvent
+    {
         NSEvent.mouseEvent(with: type, location: point, modifierFlags: shift ? .shift : [],
                            timestamp: ProcessInfo.processInfo.systemUptime,
                            windowNumber: panel(stage).panel.windowNumber, context: nil,
@@ -116,12 +125,13 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertFalse(panel(stage).textView.isSelectable)
     }
 
-    func testTheGlassBesideTheWordsTakesAPressAsTheWordsDo() {
+    func testTheGlassBesideTheWordsTakesAPressAsTheWordsDo() throws {
         let stage = standard("first line\nsecond line", cursor: 0)
         let box = panel(stage).textBoxInWindow
         let beside = NSPoint(x: box.minX - 8, y: over(stage, 13).y)
-        XCTAssertTrue(panel(stage).panel.contentView?.hitTest(
-            panel(stage).panel.contentView!.convert(beside, from: nil)) is DraftMargin)
+        XCTAssertTrue(try panel(stage).panel.contentView?.hitTest(
+            XCTUnwrap(panel(stage).panel.contentView?.convert(beside, from: nil)),
+        ) is DraftMargin)
         panel(stage).panel.sendEvent(event(.leftMouseDown, stage, at: beside))
         XCTAssertTrue(panel(stage).pointerHeld, "a press in the margin holds the mouse as one on the words does")
         panel(stage).panel.sendEvent(event(.leftMouseUp, stage, at: beside))
@@ -415,9 +425,13 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "abc")
     }
 
-    private var twelveLines: String { (1...12).map { "line \($0)" }.joined(separator: "\n") }
+    private var twelveLines: String {
+        (1 ... 12).map { "line \($0)" }.joined(separator: "\n")
+    }
 
-    private func lineStart(_ line: Int) -> Int { twelveLines.split(separator: "\n", omittingEmptySubsequences: false)[..<(line - 1)].reduce(0) { $0 + $1.count + 1 } }
+    private func lineStart(_ line: Int) -> Int {
+        twelveLines.split(separator: "\n", omittingEmptySubsequences: false)[..<(line - 1)].reduce(0) { $0 + $1.count + 1 }
+    }
 
     func testAClickInsideTheFoldedWindowDoesNotMoveTheText() {
         let stage = standard(twelveLines)
@@ -438,11 +452,11 @@ final class DraftPointerScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.cursor, lineStart(10) + 2)
     }
 
-    func testAWheelScrolledWindowIsWhatAPressLandsIn() {
+    func testAWheelScrolledWindowIsWhatAPressLandsIn() throws {
         let stage = standard(twelveLines)
-        let clip = panel(stage).textView.enclosingScrollView!.contentView
+        let clip = try XCTUnwrap(panel(stage).textView.enclosingScrollView?.contentView)
         var tops: [CGFloat] = []
-        let layout = panel(stage).textView.layoutManager!
+        let layout = try XCTUnwrap(panel(stage).textView.layoutManager)
         layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) {
             rect, _, _, _, _ in tops.append(rect.minY)
         }
@@ -515,7 +529,9 @@ final class DraftPointerScenarioTests: XCTestCase {
         let box = panel(stage).textBoxInWindow
         stage.draft.pointerDragged(to: NSPoint(x: over(stage, start).x, y: box.minY - 30))
         XCTAssertTrue(stage.draft.autoscrolling)
-        for _ in 0..<5 { stage.draft.autoscrollStep() }
+        for _ in 0 ..< 5 {
+            stage.draft.autoscrollStep()
+        }
         XCTAssertEqual(stage.draft.buffer.lineIndex(of: stage.draft.buffer.cursor), 2 + 5,
                        "the last visible line to begin with, then a line a step")
         stage.draft.pointerUp()

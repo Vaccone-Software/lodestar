@@ -9,7 +9,9 @@ public struct InstalledBrowser: Equatable, Sendable {
         self.name = name
     }
 
-    public var browser: Browser? { Browser(bundleID: bundleID) }
+    public var browser: Browser? {
+        Browser(bundleID: bundleID)
+    }
 }
 
 public enum BrowserKeys {
@@ -76,7 +78,9 @@ public struct ProfilePicker: Equatable {
         public let profiles: [(key: String, profile: BrowserProfile)]
         public let key: Character?
 
-        public var isApp: Bool { browser == nil }
+        public var isApp: Bool {
+            browser == nil
+        }
 
         public static func == (lhs: Shelf, rhs: Shelf) -> Bool {
             lhs.bundleID == rhs.bundleID && lhs.key == rhs.key && lhs.browser == rhs.browser
@@ -109,7 +113,8 @@ public struct ProfilePicker: Equatable {
     public init(profiles: [String: BrowserProfile], apps: [InstalledBrowser] = [],
                 unreadable: Set<Browser> = [], defaultBundleID: String?,
                 keys: [String: Character] = [:], blank: Blank, current: Choice? = nil,
-                inheritDetail: String? = nil) {
+                inheritDetail: String? = nil)
+    {
         var shelves: [Shelf] = []
         var profileShelves = Set<String>()
         for browser in Browser.allCases where !unreadable.contains(browser) {
@@ -123,7 +128,8 @@ public struct ProfilePicker: Equatable {
             profileShelves.insert(browser.bundleID)
         }
         for app in apps.sorted(by: { $0.name.lowercased() < $1.name.lowercased() })
-        where !profileShelves.contains(app.bundleID) && !shelves.contains(where: { $0.bundleID == app.bundleID }) {
+            where !profileShelves.contains(app.bundleID) && !shelves.contains(where: { $0.bundleID == app.bundleID })
+        {
             shelves.append(Shelf(bundleID: app.bundleID, name: app.browser?.label ?? app.name,
                                  browser: nil, profiles: [], key: nil))
         }
@@ -148,7 +154,9 @@ public struct ProfilePicker: Equatable {
         }
     }
 
-    public var isEmpty: Bool { shelves.isEmpty }
+    public var isEmpty: Bool {
+        shelves.isEmpty
+    }
 
     private mutating func take(_ shelf: Shelf) -> Outcome {
         guard let browser = shelf.browser else { return .chose(.app(shelf.bundleID)) }
@@ -167,24 +175,30 @@ public struct ProfilePicker: Equatable {
             case .enter:
                 guard let first = shelves.first else { return .stay }
                 return take(first)
-            case .character(let typed):
+            case let .character(typed):
                 let lowered = Character(typed.lowercased())
-                if lowered == "0", blank == .inherit { return .chose(.inherit) }
+                if lowered == "0", blank == .inherit {
+                    return .chose(.inherit)
+                }
                 guard let shelf = shelves.first(where: { $0.key == lowered }) else { return .stay }
                 return take(shelf)
             }
-        case .profiles(let browser):
+        case let .profiles(browser):
             switch key {
             case .escape, .tab:
                 return .cancelled
             case .delete:
-                if shelves.count > 1 { stage = .browsers }
+                if shelves.count > 1 {
+                    stage = .browsers
+                }
                 return .stay
             case .enter:
                 return blank == .lastUsed ? .chose(.lastUsed(browser)) : .cancelled
-            case .character(let typed):
+            case let .character(typed):
                 let lowered = Character(typed.lowercased())
-                if lowered == "0", blank == .inherit { return .chose(.inherit) }
+                if lowered == "0", blank == .inherit {
+                    return .chose(.inherit)
+                }
                 guard let index = Self.profileKeys.firstIndex(of: lowered),
                       let shelf = shelves.first(where: { $0.browser == browser }),
                       shelf.profiles.indices.contains(index) else { return .stay }
@@ -207,14 +221,16 @@ public struct ProfilePicker: Equatable {
                 if !shelf.isApp {
                     detail = shelf.profiles.count == 1 ? "1 profile" : "\(shelf.profiles.count) profiles"
                 }
-                if isDefault { detail = detail.map { "default · \($0)" } ?? "default" }
+                if isDefault {
+                    detail = detail.map { "default · \($0)" } ?? "default"
+                }
                 let selected = shelf.isApp ? current == .app(shelf.bundleID) : chosenBrowser == shelf.browser
                 items.append(Item(key: shelf.key.map(String.init) ?? "", title: shelf.name, detail: detail,
                                   selected: selected))
             }
             return Rendering(header: header, items: items,
                              footer: "⏎ \(shelves.first?.name ?? "")    esc back")
-        case .profiles(let browser):
+        case let .profiles(browser):
             var items: [Item] = []
             switch blank {
             case .lastUsed:
@@ -236,7 +252,7 @@ public struct ProfilePicker: Equatable {
     }
 
     private var chosenBrowser: Browser? {
-        guard case .profile(let key)? = current else { return nil }
+        guard case let .profile(key)? = current else { return nil }
         for shelf in shelves where shelf.profiles.contains(where: { $0.key == key }) {
             return shelf.browser
         }

@@ -54,10 +54,18 @@ for token in CommandLine.arguments.dropFirst() {
     var command = false
     var meh = false
     while name.hasPrefix("+") || name.hasPrefix(".") || name.hasPrefix("^") || name.hasPrefix("%") {
-        if name.hasPrefix("+") { shift = true }
-        if name.hasPrefix(".") { plain = true }
-        if name.hasPrefix("^") { command = true; plain = true }
-        if name.hasPrefix("%") { meh = true; plain = true }
+        if name.hasPrefix("+") {
+            shift = true
+        }
+        if name.hasPrefix(".") {
+            plain = true
+        }
+        if name.hasPrefix("^") {
+            command = true; plain = true
+        }
+        if name.hasPrefix("%") {
+            meh = true; plain = true
+        }
         name.removeFirst()
     }
     guard let code = codes[name] else {
@@ -69,28 +77,32 @@ for token in CommandLine.arguments.dropFirst() {
         flags.insert(.maskCommand)
         flags = CGEventFlags(rawValue: flags.rawValue | rightCmdBit)
     }
-    if command { flags.insert(.maskCommand) }
+    if command {
+        flags.insert(.maskCommand)
+    }
     if meh {
         flags.insert([.maskCommand, .maskAlternate, .maskControl])
         flags = CGEventFlags(rawValue: flags.rawValue | 0x1 | 0x8 | 0x20)
     }
-    if shift { flags.insert(.maskShift) }
+    if shift {
+        flags.insert(.maskShift)
+    }
 
     let source = CGEventSource(stateID: .hidSystemState)
     if shift, let shiftDown = CGEvent(keyboardEventSource: source, virtualKey: 56, keyDown: true) {
         shiftDown.flags = [.maskShift]
         shiftDown.post(tap: .cgSessionEventTap)
-        usleep(50_000)
+        usleep(50000)
     }
     guard let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
           let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else { exit(3) }
     down.flags = flags
     up.flags = flags
     down.post(tap: .cgSessionEventTap)
-    usleep(40_000)
+    usleep(40000)
     up.post(tap: .cgSessionEventTap)
     if shift, let shiftUp = CGEvent(keyboardEventSource: source, virtualKey: 56, keyDown: false) {
-        usleep(50_000)
+        usleep(50000)
         shiftUp.flags = []
         shiftUp.post(tap: .cgSessionEventTap)
     }

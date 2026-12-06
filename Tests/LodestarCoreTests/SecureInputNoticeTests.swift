@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SecureInputNoticeTests: XCTestCase {
     typealias Holder = SecureInputNotice.Holder
@@ -17,8 +17,9 @@ final class SecureInputNoticeTests: XCTestCase {
     }
 
     func waits(_ notice: inout SecureInputNotice, _ sample: SecureInputNotice.Sample,
-               file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 1..<SecureInputNotice.samplesToShow {
+               file: StaticString = #filePath, line: UInt = #line)
+    {
+        for _ in 1 ..< SecureInputNotice.samplesToShow {
             XCTAssertEqual(notice.sample(sample), .none, file: file, line: line)
         }
     }
@@ -83,7 +84,7 @@ final class SecureInputNoticeTests: XCTestCase {
         _ = notice.sample(off(ghostty))
         XCTAssertEqual(notice.sample(on(ghostty, locked: true)), .none)
         XCTAssertNil(notice.enabler)
-        for _ in 0..<SecureInputNotice.samplesToShow * 2 {
+        for _ in 0 ..< SecureInputNotice.samplesToShow * 2 {
             XCTAssertEqual(notice.sample(on(mail)), .none)
         }
     }
@@ -103,13 +104,13 @@ final class SecureInputNoticeTests: XCTestCase {
         var notice = SecureInputNotice(ownPID: ownPID)
         _ = notice.sample(off(ghostty))
         let unknown = SecureInputNotice.Sample(on: true, holder: nil, frontPID: ghostty.pid, screenLocked: false)
-        for _ in 0..<SecureInputNotice.samplesToShow * 2 {
+        for _ in 0 ..< SecureInputNotice.samplesToShow * 2 {
             XCTAssertEqual(notice.sample(unknown), .none)
         }
         _ = notice.sample(off(ghostty))
         let own = Holder(pid: ownPID, name: "Lodestar", bundleID: nil)
         _ = notice.sample(on(own))
-        for _ in 0..<SecureInputNotice.samplesToShow * 2 {
+        for _ in 0 ..< SecureInputNotice.samplesToShow * 2 {
             XCTAssertEqual(notice.sample(on(ghostty)), .none)
         }
     }
@@ -123,7 +124,8 @@ final class SecureInputNoticeTests: XCTestCase {
                        "Lodestar hears no keys until you finish or cancel its password prompt",
                        "quitting a terminal takes its sessions with it")
         for line in [SecureInputNotice.sentence(brave), SecureInputNotice.way(brave), SecureInputNotice.way(ghostty),
-                     SecureInputNotice.keysBack] {
+                     SecureInputNotice.keysBack]
+        {
             XCTAssertFalse(line.contains("—") || line.contains(";") || line.hasSuffix("."), line)
         }
     }

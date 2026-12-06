@@ -1,15 +1,21 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class SelectFuzzTests: XCTestCase {
     private struct Random {
         private var state: UInt64
-        init(seed: UInt64) { state = seed }
+        init(seed: UInt64) {
+            state = seed
+        }
+
         mutating func next(_ bound: Int) -> Int {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Int(state >> 33) % max(1, bound)
         }
-        mutating func pick<T>(_ from: [T]) -> T { from[next(from.count)] }
+
+        mutating func pick<T>(_ from: [T]) -> T {
+            from[next(from.count)]
+        }
     }
 
     private let atoms = ["the", "quick", "fox", "𝕏marker", "naïve", "東京",
@@ -17,26 +23,25 @@ final class SelectFuzzTests: XCTestCase {
                          "MiXeD", "…", "‰", "word:", "(paren)", "🇺🇸flag"]
 
     private func randomText(_ rng: inout Random, words: Int) -> String {
-        (0..<words).map { _ in rng.pick(atoms) }
+        (0 ..< words).map { _ in rng.pick(atoms) }
             .joined(separator: rng.next(5) == 0 ? "\n" : " ")
     }
 
     func testHundredsOfRandomWorldsUpholdEveryInvariant() {
         let keys = "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init)
             + [";", ",", ".", "/", "'", "[", "]", "=", "-", "`", "\\", "space"]
-        for seed in 0..<300 {
+        for seed in 0 ..< 300 {
             var rng = Random(seed: UInt64(seed) * 2_654_435_761 + 17)
-            let elements = (0..<(1 + rng.next(4))).map { index in
+            let elements = (0 ..< (1 + rng.next(4))).map { index in
                 SelectCore.Element(id: index, text: randomText(&rng, words: 2 + rng.next(30)))
             }
             var core = SelectCore(elements: elements, alphabet: "asdfghjkl")
 
-            for _ in 0..<(5 + rng.next(40)) {
-                let effect: SelectCore.Effect
-                switch rng.next(10) {
-                case 0: effect = core.backspace()
-                case 1, 2: effect = core.key(rng.pick(keys), shift: true)
-                default: effect = core.key(rng.pick(keys), shift: false)
+            for _ in 0 ..< (5 + rng.next(40)) {
+                let effect: SelectCore.Effect = switch rng.next(10) {
+                case 0: core.backspace()
+                case 1, 2: core.key(rng.pick(keys), shift: true)
+                default: core.key(rng.pick(keys), shift: false)
                 }
 
                 XCTAssertEqual(core.labels.count, core.matches.count, "seed \(seed)")
@@ -50,7 +55,7 @@ final class SelectFuzzTests: XCTestCase {
                                              text.length, "seed \(seed)")
                 }
 
-                if case .selected(let pieces) = effect {
+                if case let .selected(pieces) = effect {
                     XCTAssertFalse(pieces.isEmpty, "seed \(seed)")
                     var previous = -1
                     for piece in pieces {
@@ -74,7 +79,7 @@ final class SelectFuzzTests: XCTestCase {
 
     func testWordSnapAlwaysContainsItsSeedAndRespectsBounds() {
         var rng = Random(seed: 99)
-        for seed in 0..<200 {
+        for seed in 0 ..< 200 {
             _ = seed
             let text = randomText(&rng, words: 1 + rng.next(20)) as NSString
             guard text.length > 0 else { continue }
@@ -94,9 +99,9 @@ final class SelectFuzzTests: XCTestCase {
 
     func testStitchedRunsTileTheirLeavesExactly() {
         var rng = Random(seed: 7)
-        for seed in 0..<200 {
+        for seed in 0 ..< 200 {
             _ = seed
-            let leaves = (0..<(1 + rng.next(12))).map { index -> SelectRuns.Leaf in
+            let leaves = (0 ..< (1 + rng.next(12))).map { index -> SelectRuns.Leaf in
                 let row = rng.next(6)
                 let column = rng.next(3)
                 return SelectRuns.Leaf(
@@ -104,7 +109,8 @@ final class SelectFuzzTests: XCTestCase {
                     text: randomText(&rng, words: 1 + rng.next(6)),
                     frame: CGRect(x: CGFloat(column * 300 + rng.next(40)),
                                   y: CGFloat(row * 20),
-                                  width: CGFloat(30 + rng.next(200)), height: 16))
+                                  width: CGFloat(30 + rng.next(200)), height: 16),
+                )
             }
             let runs = SelectRuns.merge(leaves)
             var seen = Set<Int>()
@@ -130,7 +136,8 @@ final class SelectFuzzTests: XCTestCase {
                         let leaf = leaves[slice.leaf].text as NSString
                         XCTAssertLessThanOrEqual(
                             slice.localRange.location + slice.localRange.length,
-                            leaf.length, "a slice may never overrun its leaf")
+                            leaf.length, "a slice may never overrun its leaf",
+                        )
                     }
                 }
             }

@@ -28,7 +28,9 @@ public struct AppCategory: Equatable, Sendable {
     }
 
     static func fromDeclared(_ declared: String) -> String? {
-        if declared.hasSuffix("games") { return "game" }
+        if declared.hasSuffix("games") {
+            return "game"
+        }
         switch declared {
         case "social-networking": return "chat"
         case "music", "video", "entertainment": return "media"
@@ -46,7 +48,11 @@ public struct AppCategory: Equatable, Sendable {
 
     static let byBundle: [String: String] = {
         var table: [String: String] = [:]
-        func add(_ kind: String, _ ids: [String]) { for id in ids { table[id.lowercased()] = kind } }
+        func add(_ kind: String, _ ids: [String]) {
+            for id in ids {
+                table[id.lowercased()] = kind
+            }
+        }
         add("browser", ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.brave.Browser",
                         "com.brave.Browser.beta", "com.brave.Browser.nightly", "org.mozilla.firefox",
                         "org.mozilla.firefoxdeveloperedition", "company.thebrowser.Browser", "company.thebrowser.dia",

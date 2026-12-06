@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class HardeningTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -7,7 +7,8 @@ final class HardeningTests: XCTestCase {
     func testDuplicateCalendarSpellingsDoNotTrap() {
         let resolved = Meetings.mappedProfile(
             calendar: "work", account: nil,
-            mappings: ["Work": "brave:A", "work": "brave:B"])
+            mappings: ["Work": "brave:A", "work": "brave:B"],
+        )
         XCTAssertNotNil(resolved)
         XCTAssertTrue(["brave:A", "brave:B"].contains(resolved?.profile ?? ""))
     }
@@ -24,9 +25,9 @@ final class HardeningTests: XCTestCase {
     func testATableKeyCannotSwallowAnExistingLeaf() throws {
         let root = try Json.parse(#"{"graph": {"E": "Excel", "e": {"o": "Outlook"}}}"#)
         var problems: [String] = []
-        let node = GraphNode.build(from: root.value(at: ["graph"])!.table!,
-                                   path: "", problems: &problems)
-        guard case .leaf(let target) = node.resolve(["e"]) else {
+        let node = try GraphNode.build(from: XCTUnwrap(root.value(at: ["graph"])?.table),
+                                       path: "", problems: &problems)
+        guard case let .leaf(target) = node.resolve(["e"]) else {
             return XCTFail("the first binding holds")
         }
         XCTAssertEqual(target.label, "Excel")
@@ -43,7 +44,7 @@ final class HardeningTests: XCTestCase {
 
     func testObservedWeeksOutlivesThePrunedRing() {
         var o = Observations()
-        for week in 0..<20 {
+        for week in 0 ..< 20 {
             o.apply(chainEvent(["w"], at: start.addingTimeInterval(Double(week) * 604_800)))
         }
         let now = start.addingTimeInterval(19 * 604_800)
@@ -53,10 +54,10 @@ final class HardeningTests: XCTestCase {
                        "the denominator does not: twenty weeks is twenty weeks")
     }
 
-    func testLegacyRecordsFallBackToActiveWeeks() {
+    func testLegacyRecordsFallBackToActiveWeeks() throws {
         var o = Observations()
         o.apply(chainEvent(["w"], at: start))
-        var record = o.addresses["w"]!
+        var record = try XCTUnwrap(o.addresses["w"])
         record.firstWeek = nil
         o.addresses["w"] = record
         XCTAssertEqual(o.observedWeeks(address: ["w"], now: start), 1,
@@ -66,7 +67,7 @@ final class HardeningTests: XCTestCase {
     func testRouteChipCountsOnlyChosenOpens() {
         var o = Observations()
         func web(_ profile: String, times: Int) {
-            for _ in 0..<times {
+            for _ in 0 ..< times {
                 var event = ObservationEvent(t: start, kind: .web)
                 event.host = "github.com"
                 event.profile = profile
@@ -91,20 +92,22 @@ final class HardeningTests: XCTestCase {
         var o = Observations()
         o.apply(chainEvent(["a"], at: start.addingTimeInterval(-26 * 604_800)))
         let now = start
-        var added = ObservationEvent(t: now.addingTimeInterval(-2 * 86_400), kind: .epoch)
+        var added = ObservationEvent(t: now.addingTimeInterval(-2 * 86400), kind: .epoch)
         added.address = "q"
         added.change = "added"
         added.epoch = 1
         let fresh = Advisor.Context(
             observations: o, events: [added],
             leaves: [Advisor.Leaf(chain: ["q"], label: "Linear", value: "Linear")],
-            now: now)
+            now: now,
+        )
         XCTAssertTrue(Advisor.retireCandidates(fresh).isEmpty,
                       "two days old is not four weeks unused")
         let aged = Advisor.Context(
             observations: o, events: [],
             leaves: [Advisor.Leaf(chain: ["q"], label: "Linear", value: "Linear")],
-            now: now)
+            now: now,
+        )
         XCTAssertEqual(Advisor.retireCandidates(aged).count, 1)
     }
 
@@ -112,13 +115,13 @@ final class HardeningTests: XCTestCase {
         let epoch = Date(timeIntervalSince1970: 2810 * 604_800)
         var events: [ObservationEvent] = []
         for (offset, app) in [(0, "slack"), (5, "slack"), (9, "figma"), (16, "slack")] {
-            var event = ObservationEvent(t: epoch.addingTimeInterval(Double(offset) * 86_400),
+            var event = ObservationEvent(t: epoch.addingTimeInterval(Double(offset) * 86400),
                                          kind: .reach)
             event.app = app
             event.route = "searcher"
             events.append(event)
         }
-        let now = epoch.addingTimeInterval(22 * 86_400)
+        let now = epoch.addingTimeInterval(22 * 86400)
         XCTAssertEqual(Demand.weeklySearcherCounts(app: "slack", events: events, now: now),
                        [2, 0, 1, 0], "silence between sightings counts as silence")
         XCTAssertEqual(Demand.weeklySearcherCounts(app: "figma", events: events, now: now),
@@ -164,7 +167,7 @@ final class HardeningTests: XCTestCase {
             .flatMap(\.rows)
         for (path, unitScale) in [("scroll.speed", 1.0), ("clipboard.max-size-mb", 1.0)] {
             guard let row = rows.first(where: { $0.path == path }),
-                  case .number(_, let min, let max, _) = row.control,
+                  case let .number(_, min, max, _) = row.control,
                   let schema = ConfigSchemaWalk.bounds(at: path.split(separator: ".").map(String.init))
             else { return XCTFail("row or schema missing for \(path)") }
             XCTAssertEqual(Double(min) * unitScale, schema.min, "\(path) min drifted")

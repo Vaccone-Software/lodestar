@@ -1,7 +1,7 @@
 import CoreGraphics
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class MouseScrollTapTests: XCTestCase {
     private let ms: UInt64 = 1_000_000
@@ -10,7 +10,8 @@ final class MouseScrollTapTests: XCTestCase {
     private let lift = "1133:16466:00ff00ff"
 
     private func wheel(dy: Int32 = 2, pid: Int64 = 0, phase: Int64 = 0, momentum: Int64 = 0,
-                       at stamp: UInt64? = nil) throws -> CGEvent {
+                       at stamp: UInt64? = nil) throws -> CGEvent
+    {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line,
                                           wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0))
         event.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
@@ -20,7 +21,9 @@ final class MouseScrollTapTests: XCTestCase {
         return event
     }
 
-    private func dy(_ event: CGEvent) -> Int64 { event.getIntegerValueField(.scrollWheelEventDeltaAxis1) }
+    private func dy(_ event: CGEvent) -> Int64 {
+        event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+    }
 
     private func tap(devices: Set<String> = [], pids: Set<Int64> = [], noticed: @escaping () -> Void = {}) -> MouseScrollTap {
         let tap = MouseScrollTap(noticed: noticed)
@@ -47,57 +50,57 @@ final class MouseScrollTapTests: XCTestCase {
     func testATickedMiceWheelIsTurnedAndNothingElseIs() throws {
         let tap = tap(devices: [protoarc])
         tap.hear(device: protoarc, stamp: now - ms)
-        XCTAssertTrue(turned(tap, try wheel()))
+        XCTAssertTrue(try turned(tap, wheel()))
 
         let unticked = self.tap(devices: [lift])
         unticked.hear(device: protoarc, stamp: now - ms)
-        XCTAssertFalse(turned(unticked, try wheel()), "a mouse not ticked")
+        XCTAssertFalse(try turned(unticked, wheel()), "a mouse not ticked")
 
         let none = self.tap()
         none.hear(device: protoarc, stamp: now - ms)
-        XCTAssertFalse(turned(none, try wheel()), "nothing ticked turns nothing")
+        XCTAssertFalse(try turned(none, wheel()), "nothing ticked turns nothing")
     }
 
     func testAPhasedScrollIsLeftAlone() throws {
         let tap = tap(devices: [protoarc], pids: [911])
         tap.hear(device: protoarc, stamp: now - ms)
-        XCTAssertFalse(turned(tap, try wheel(phase: 2)))
-        XCTAssertFalse(turned(tap, try wheel(momentum: 1)))
-        XCTAssertFalse(turned(tap, try wheel(pid: 911, phase: 4)))
+        XCTAssertFalse(try turned(tap, wheel(phase: 2)))
+        XCTAssertFalse(try turned(tap, wheel(momentum: 1)))
+        XCTAssertFalse(try turned(tap, wheel(pid: 911, phase: 4)))
     }
 
     func testLodestarsOwnScrollIsLeftAlone() throws {
         let own = Int64(getpid())
         let tap = tap(devices: [protoarc], pids: [own])
         tap.hear(device: protoarc, stamp: now - ms)
-        XCTAssertFalse(turned(tap, try wheel(pid: own)))
+        XCTAssertFalse(try turned(tap, wheel(pid: own)))
     }
 
     func testTwoMiceInTheWindowAreNeverTurned() throws {
         let tap = tap(devices: [protoarc, lift])
         tap.hear(device: protoarc, stamp: now - 2 * ms)
         tap.hear(device: lift, stamp: now - ms)
-        XCTAssertFalse(turned(tap, try wheel()))
+        XCTAssertFalse(try turned(tap, wheel()))
     }
 
     func testAReportOutsideTheWindowVouchesForNothing() throws {
         let tap = tap(devices: [protoarc])
         tap.hear(device: protoarc, stamp: now - 80 * ms)
-        XCTAssertFalse(turned(tap, try wheel()), "too old")
+        XCTAssertFalse(try turned(tap, wheel()), "too old")
         let late = self.tap(devices: [protoarc])
         late.hear(device: protoarc, stamp: now + 20 * ms)
-        XCTAssertFalse(turned(late, try wheel()), "too new")
+        XCTAssertFalse(try turned(late, wheel()), "too new")
     }
 
     func testAnUnattributedScrollIsLeftAlone() throws {
         let tap = tap(devices: [protoarc], pids: [911])
-        XCTAssertFalse(turned(tap, try wheel()))
+        XCTAssertFalse(try turned(tap, wheel()))
     }
 
     func testAScrollAPostedByATickedAppIsTurned() throws {
         let tap = tap(pids: [911])
-        XCTAssertTrue(turned(tap, try wheel(pid: 911)))
-        XCTAssertFalse(turned(tap, try wheel(pid: 912)), "an app not ticked")
+        XCTAssertTrue(try turned(tap, wheel(pid: 911)))
+        XCTAssertFalse(try turned(tap, wheel(pid: 912)), "an app not ticked")
     }
 
     func testAnEventWithNoStampIsNotGuessedAt() throws {
@@ -110,13 +113,17 @@ final class MouseScrollTapTests: XCTestCase {
     func testAPostingAppIsNoticedOnceAndBounded() throws {
         var told = 0
         let tap = tap(noticed: { told += 1 })
-        for _ in 0..<5 { _ = tap.handle(.scrollWheel, try wheel(pid: 911)) }
+        for _ in 0 ..< 5 {
+            _ = try tap.handle(.scrollWheel, wheel(pid: 911))
+        }
         XCTAssertEqual(told, 1, "once, not once a scroll")
         XCTAssertEqual(tap.takeNoticed().pids, [911])
         XCTAssertEqual(tap.takeNoticed().pids, [], "taken")
-        _ = tap.handle(.scrollWheel, try wheel(pid: 911))
+        _ = try tap.handle(.scrollWheel, wheel(pid: 911))
         XCTAssertEqual(told, 1, "and not again after it was taken: the burst is one piece of news")
-        for pid in 1000..<1100 { _ = tap.handle(.scrollWheel, try wheel(pid: Int64(pid))) }
+        for pid in 1000 ..< 1100 {
+            _ = try tap.handle(.scrollWheel, wheel(pid: Int64(pid)))
+        }
         XCTAssertEqual(tap.takeNoticed().pids.count, 16 - 1, "bounded, the first still held")
         XCTAssertEqual(told, 16)
     }
@@ -127,7 +134,9 @@ final class MouseScrollTapTests: XCTestCase {
         tap.hear(device: protoarc, stamp: now - ms)
         XCTAssertEqual(told, 0, "a report alone says nothing")
         XCTAssertEqual(tap.takeNoticed().devices, [])
-        for _ in 0..<3 { _ = tap.handle(.scrollWheel, try wheel()) }
+        for _ in 0 ..< 3 {
+            _ = try tap.handle(.scrollWheel, wheel())
+        }
         XCTAssertEqual(told, 1, "once, not once a scroll")
         XCTAssertEqual(tap.takeNoticed().devices, [protoarc])
         XCTAssertEqual(tap.takeNoticed().devices, [], "taken")
@@ -137,14 +146,14 @@ final class MouseScrollTapTests: XCTestCase {
         var told = 0
         let tap = tap(noticed: { told += 1 })
         tap.hear(device: protoarc, stamp: now - ms)
-        _ = tap.handle(.scrollWheel, try wheel())
+        _ = try tap.handle(.scrollWheel, wheel())
         tap.hear(device: protoarc, stamp: now + 99 * ms)
-        _ = tap.handle(.scrollWheel, try wheel(at: now + 100 * ms))
+        _ = try tap.handle(.scrollWheel, wheel(at: now + 100 * ms))
         XCTAssertEqual(tap.activity().devices, [protoarc: now + 100 * ms])
         tap.rearm(devices: [protoarc])
         XCTAssertEqual(tap.activity().devices, [:])
         tap.hear(device: protoarc, stamp: now + 899 * ms)
-        _ = tap.handle(.scrollWheel, try wheel(at: now + 900 * ms))
+        _ = try tap.handle(.scrollWheel, wheel(at: now + 900 * ms))
         XCTAssertEqual(told, 2)
         tap.rearm()
         XCTAssertEqual(tap.activity().devices, [:], "none named is every one")
@@ -152,7 +161,7 @@ final class MouseScrollTapTests: XCTestCase {
 
     func testTheListsAreMadeAtTheirFullSize() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
-        let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+        let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         XCTAssertTrue(code.contains("posted.reserveCapacity(Self.noticedLimit)"))
         XCTAssertTrue(code.contains("attributed.reserveCapacity(Self.noticedLimit)"))
     }
@@ -160,9 +169,9 @@ final class MouseScrollTapTests: XCTestCase {
     func testOnlyAnAttributedDeviceScrollNoticesAMouse() throws {
         let tap = tap()
         tap.hear(device: protoarc, stamp: now - ms)
-        _ = tap.handle(.scrollWheel, try wheel(pid: 911))
-        _ = tap.handle(.scrollWheel, try wheel(phase: 2))
-        _ = tap.handle(.scrollWheel, try wheel(at: now + 500 * ms))
+        _ = try tap.handle(.scrollWheel, wheel(pid: 911))
+        _ = try tap.handle(.scrollWheel, wheel(phase: 2))
+        _ = try tap.handle(.scrollWheel, wheel(at: now + 500 * ms))
         XCTAssertEqual(tap.takeNoticed().devices, [])
     }
 
@@ -177,9 +186,10 @@ final class MouseScrollTapTests: XCTestCase {
 
     func testTheCallbacksFileNeverAsksLaunchServicesOrLogsOrWaits() throws {
         let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
-        let code = DesignDriftTests.code(try String(contentsOf: file, encoding: .utf8))
+        let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         for forbidden in ["NSRunningApplication", "NSWorkspace", "Log.", "DispatchQueue", ".sync", "runningApplications",
-                          "bundleIdentifier", "localizedName", "Thread.sleep", "usleep", "semaphore.wait"] {
+                          "bundleIdentifier", "localizedName", "Thread.sleep", "usleep", "semaphore.wait"]
+        {
             XCTAssertFalse(code.contains(forbidden), "MouseScrollTap.swift uses \(forbidden); the callback must not")
         }
     }

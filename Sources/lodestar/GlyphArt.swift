@@ -12,12 +12,12 @@ enum GlyphArt {
         let side = engraving.hatched ? steps.side.color : steps.side.color.blended(withFraction: dark ? 0.22 : 0.3, of: tint) ?? steps.side.color
         func colour(_ paint: Engraving.Paint) -> CGColor {
             switch paint {
-            case .clear, .ink: return tint.cgColor
-            case .face: return steps.key.color.cgColor
-            case .side: return side.cgColor
-            case .accentFace, .accent: return accent.cgColor
-            case .accentSide: return (accent.blended(withFraction: 0.3, of: BarTheme.darkest) ?? accent).cgColor
-            case .accentInk: return (accent.blended(withFraction: 0.45, of: BarTheme.darkest) ?? accent).cgColor
+            case .clear, .ink: tint.cgColor
+            case .face: steps.key.color.cgColor
+            case .side: side.cgColor
+            case .accentFace, .accent: accent.cgColor
+            case .accentSide: (accent.blended(withFraction: 0.3, of: BarTheme.darkest) ?? accent).cgColor
+            case .accentInk: (accent.blended(withFraction: 0.45, of: BarTheme.darkest) ?? accent).cgColor
             }
         }
         context.saveGState()
@@ -40,7 +40,8 @@ enum GlyphArt {
 
 extension NSImage {
     static func glyph(_ glyph: Glyph, size: CGFloat, description: String? = nil,
-                      tint: @escaping () -> NSColor = { BarTheme.ink }) -> NSImage {
+                      tint: @escaping () -> NSColor = { BarTheme.ink }) -> NSImage
+    {
         let side = (size * 1.2).rounded()
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             GlyphArt.draw(glyph, in: rect, tint: tint())
@@ -53,22 +54,29 @@ extension NSImage {
 }
 
 final class GlyphView: NSImageView {
-    var glyph: Glyph { didSet { refresh() } }
+    var glyph: Glyph {
+        didSet { refresh() }
+    }
+
     let size: CGFloat
     let label: String?
 
     init(_ glyph: Glyph, size: CGFloat = BarTheme.glyph, description: String? = nil) {
         self.glyph = glyph
         self.size = size
-        self.label = description
+        label = description
         super.init(frame: .zero)
         refresh()
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("GlyphView is made in code") }
+    required init?(coder _: NSCoder) {
+        fatalError("GlyphView is made in code")
+    }
 
-    override var contentTintColor: NSColor? { didSet { refresh() } }
+    override var contentTintColor: NSColor? {
+        didSet { refresh() }
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

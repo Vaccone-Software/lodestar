@@ -1,6 +1,6 @@
 import ApplicationServices
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class ParkingLaneTests: XCTestCase {
     private final class Mover: WindowMoving, @unchecked Sendable {
@@ -21,7 +21,7 @@ final class ParkingLaneTests: XCTestCase {
             return !refuse
         }
 
-        func raise(_ window: WindowModel.Window) {}
+        func raise(_: WindowModel.Window) {}
     }
 
     private let main = CGRect(x: 0, y: 0, width: 1600, height: 900)
@@ -89,7 +89,7 @@ final class ParkingLaneTests: XCTestCase {
         let layout = LayoutController(model: WindowModel(), parking: ParkingLot(moveQueue: lane),
                                       moveQueue: lane)
         let order = Locked<[Int]>([])
-        for step in 1...3 {
+        for step in 1 ... 3 {
             layout.onMoveLane { order.withLock { $0.append(step) } }
         }
         lane.sync {}

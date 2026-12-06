@@ -4,11 +4,14 @@ var args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else { print("usage: measure <png> <dark|light> [--ground dark|light] [--crop out.png]"); exit(1) }
 let path = args.removeFirst(), light = args.removeFirst() == "light"
 var groundLight = light
-var cropOut: String? = nil
+var cropOut: String?
 while !args.isEmpty {
     let flag = args.removeFirst()
-    if flag == "--ground", !args.isEmpty { groundLight = args.removeFirst() == "light" }
-    else if flag == "--crop", !args.isEmpty { cropOut = args.removeFirst() }
+    if flag == "--ground", !args.isEmpty {
+        groundLight = args.removeFirst() == "light"
+    } else if flag == "--crop", !args.isEmpty {
+        cropOut = args.removeFirst()
+    }
 }
 
 guard let img = NSImage(contentsOfFile: path),
@@ -23,16 +26,24 @@ ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
 
 let stage = groundLight ? (246, 246, 247) : (10, 10, 11)
 var minX = w, minY = h, maxX = -1, maxY = -1
-for y in 80..<h { for x in 0..<w {
-    let i = (y * w + x) * 4
-    if abs(Int(buf[i]) - stage.0) > 8 || abs(Int(buf[i+1]) - stage.1) > 8 || abs(Int(buf[i+2]) - stage.2) > 8 {
-        minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+for y in 80 ..< h {
+    for x in 0 ..< w {
+        let i = (y * w + x) * 4
+        if abs(Int(buf[i]) - stage.0) > 8 || abs(Int(buf[i + 1]) - stage.1) > 8 || abs(Int(buf[i + 2]) - stage.2) > 8 {
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+        }
     }
-}}
+}
+
 guard maxX >= 0 else { print("\(path): nothing on the stage"); exit(2) }
 
-func lin(_ c: Int) -> Double { let s = Double(c) / 255; return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4) }
-func lum(_ r: Int, _ g: Int, _ b: Int) -> Double { 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) }
+func lin(_ c: Int) -> Double {
+    let s = Double(c) / 255; return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
+}
+
+func lum(_ r: Int, _ g: Int, _ b: Int) -> Double {
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
 
 let bw = maxX - minX + 1, bh = maxY - minY + 1
 let ix0 = minX + bw * 15 / 100, ix1 = maxX - bw * 15 / 100
@@ -40,21 +51,29 @@ let iy0 = minY + bh * 15 / 100, iy1 = maxY - bh * 15 / 100
 var count = [Int](repeating: 0, count: 256)
 var sumR = [Double](repeating: 0, count: 256), sumG = sumR, sumB = sumR, sumL = sumR
 var total = 0
-for y in iy0...iy1 { for x in ix0...ix1 {
-    let i = (y * w + x) * 4
-    let r = Int(buf[i]), g = Int(buf[i+1]), b = Int(buf[i+2])
-    let gray = min(255, Int(0.2126 * Double(r) + 0.7152 * Double(g) + 0.0722 * Double(b)))
-    count[gray] += 1; sumR[gray] += Double(r); sumG[gray] += Double(g); sumB[gray] += Double(b)
-    sumL[gray] += lum(r, g, b); total += 1
-}}
-let mode = (0..<256).max { count[$0] < count[$1] }!
+for y in iy0 ... iy1 {
+    for x in ix0 ... ix1 {
+        let i = (y * w + x) * 4
+        let r = Int(buf[i]), g = Int(buf[i + 1]), b = Int(buf[i + 2])
+        let gray = min(255, Int(0.2126 * Double(r) + 0.7152 * Double(g) + 0.0722 * Double(b)))
+        count[gray] += 1; sumR[gray] += Double(r); sumG[gray] += Double(g); sumB[gray] += Double(b)
+        sumL[gray] += lum(r, g, b); total += 1
+    }
+}
+
+let mode = (0 ..< 256).max { count[$0] < count[$1] }!
 let n = Double(count[mode])
 let groundL = sumL[mode] / n
 let gR = Int(sumR[mode] / n), gG = Int(sumG[mode] / n), gB = Int(sumB[mode] / n)
 let want = max(1, total / 200)
 var acc = 0, inkL = groundL
-let order: [Int] = light ? Array(0..<256) : Array((0..<256).reversed())
-for k in order { acc += count[k]; if acc >= want { inkL = sumL[k] / Double(max(1, count[k])); break } }
+let order: [Int] = light ? Array(0 ..< 256) : Array((0 ..< 256).reversed())
+for k in order {
+    acc += count[k]; if acc >= want {
+        inkL = sumL[k] / Double(max(1, count[k])); break
+    }
+}
+
 let ratio = (max(groundL, inkL) + 0.05) / (min(groundL, inkL) + 0.05)
 let share = 100.0 * n / Double(total)
 print(String(format: "%@  bbox=%dx%d@%d,%d  ground=rgb(%d,%d,%d) L=%.4f (%.0f%% of interior)  ink L=%.4f  ratio=%.2f",

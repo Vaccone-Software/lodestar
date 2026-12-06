@@ -43,8 +43,12 @@ final class EditorHover: NSObject {
     }
 
     func stop() {
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let globalMonitor {
+            NSEvent.removeMonitor(globalMonitor)
+        }
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+        }
         globalMonitor = nil
         localMonitor = nil
         hide()
@@ -52,7 +56,9 @@ final class EditorHover: NSObject {
 
     func marksChanged() {
         guard let shown else { return }
-        if !marks().contains(where: { $0.issue == shown.issue }) { hide() }
+        if !marks().contains(where: { $0.issue == shown.issue }) {
+            hide()
+        }
     }
 
     static func systemPointer() -> CGPoint {
@@ -73,7 +79,9 @@ final class EditorHover: NSObject {
         if let shown {
             let overCard = cardFrame.insetBy(dx: -Grid.close, dy: -Grid.close).contains(point)
             let overWord = Self.mark(at: point, in: [shown]) != nil
-            if overCard || overWord { leaveWork?.cancel(); leaveWork = nil; return }
+            if overCard || overWord {
+                leaveWork?.cancel(); leaveWork = nil; return
+            }
         }
         guard let mark = Self.mark(at: point, in: marks()) else {
             cancelDwell()
@@ -85,21 +93,25 @@ final class EditorHover: NSObject {
             return
         }
         guard mark.issue != shown?.issue else { return }
-        if shown != nil { show(mark); return }
-        if mark.issue == dwellTarget, let anchor = dwellAnchor, Self.resting(point, at: anchor) { return }
+        if shown != nil {
+            show(mark); return
+        }
+        if mark.issue == dwellTarget, let anchor = dwellAnchor, Self.resting(point, at: anchor) {
+            return
+        }
         cancelDwell()
         dwellTarget = mark.issue
         dwellAnchor = point
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let anchor = self.dwellAnchor
-            self.dwellWork = nil
-            self.dwellTarget = nil
-            self.dwellAnchor = nil
-            let now = self.pointer()
+            let anchor = dwellAnchor
+            dwellWork = nil
+            dwellTarget = nil
+            dwellAnchor = nil
+            let now = pointer()
             guard let anchor, Self.resting(now, at: anchor),
-                  let under = Self.mark(at: now, in: self.marks()), under.issue == mark.issue else { return }
-            self.show(under)
+                  let under = Self.mark(at: now, in: marks()), under.issue == mark.issue else { return }
+            show(under)
         }
         dwellWork = work
         clock.after(Self.dwell, work)
@@ -126,13 +138,12 @@ final class EditorHover: NSObject {
     }
 
     static func answers(for issue: EditorIssue) -> (fix: String, written: String) {
-        let fix: String
-        if let note = issue.note {
-            fix = note.prefix(1).uppercased() + note.dropFirst()
+        let fix: String = if let note = issue.note {
+            note.prefix(1).uppercased() + note.dropFirst()
         } else if issue.replacement.isEmpty {
-            fix = "Remove"
+            "Remove"
         } else {
-            fix = issue.replacement
+            issue.replacement
         }
         let written = issue.original.trimmingCharacters(in: .whitespaces)
         return (fix, written.isEmpty ? "Keep as written" : written)
@@ -190,12 +201,14 @@ final class EditorHover: NSObject {
         let screen = Screens.all.first { $0.frame.contains(NSPoint(x: mark.rect.midX, y: height - mark.rect.midY)) }
             ?? primary
         var top = (mark.rect.minY - Grid.close - size.height).rounded()
-        if top < height - screen.visibleFrame.maxY { top = (mark.rect.maxY + Grid.close).rounded() }
+        if top < height - screen.visibleFrame.maxY {
+            top = (mark.rect.maxY + Grid.close).rounded()
+        }
         let x = min(max((mark.rect.minX - inset - Grid.hair).rounded(), screen.visibleFrame.minX + Grid.tight),
                     screen.visibleFrame.maxX - size.width - Grid.tight)
         cardFrame = CGRect(x: x, y: top, width: size.width, height: size.height)
         panel.setPaneFrame(NSRect(x: x, y: height - top - size.height, width: size.width, height: size.height),
-                            display: true)
+                           display: true)
         panel.orderFrontRegardless()
         shown = mark
     }

@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class EditorLensScenarioTests: XCTestCase {
     private final class FakeLens: EditorLens {
@@ -13,20 +13,27 @@ final class EditorLensScenarioTests: XCTestCase {
         var stale = false
         func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
             fixed.append(mark.issue)
-            if !stale { lensMarks.removeAll { $0 == mark } }
+            if !stale {
+                lensMarks.removeAll { $0 == mark }
+            }
             completion(true)
         }
+
         func ignore(_ mark: EditorController.Mark) {
             kept.append(mark.issue)
             lensMarks.removeAll { $0 == mark }
         }
+
         func learn(_ mark: EditorController.Mark) {
             learned.append(mark.issue)
             lensMarks.removeAll { $0 == mark }
         }
+
         func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
             fixed.append(contentsOf: marks.map(\.issue))
-            if !stale { lensMarks.removeAll { marks.contains($0) } }
+            if !stale {
+                lensMarks.removeAll { marks.contains($0) }
+            }
             completion(marks.count)
         }
     }
@@ -36,7 +43,8 @@ final class EditorLensScenarioTests: XCTestCase {
             id: 9, element: AXUIElementCreateSystemWide(), pid: 1, appName: "Slack",
             bundleID: "com.tinyspeck.slackmacgap", title: "editor",
             frame: CGRect(x: 0, y: 0, width: 900, height: 700),
-            isMinimized: false, isAlive: true, lastFocused: Date()))
+            isMinimized: false, isAlive: true, lastFocused: Date(),
+        ))
     }
 
     private func mark(_ original: String, _ replacement: String, x: CGFloat) -> EditorController.Mark {
@@ -126,17 +134,17 @@ final class EditorLensScenarioTests: XCTestCase {
 
     func testALetterNoLabelContinuesBringsTheFullSetBack() throws {
         let count = KeyboardLayout.chipAlphabet().count + 4
-        let marks = (0..<count).map { mark("w\($0)", "r\($0)", x: CGFloat(10 + $0 * 40)) }
+        let marks = (0 ..< count).map { mark("w\($0)", "r\($0)", x: CGFloat(10 + $0 * 40)) }
         let (stage, lens) = stage(with: marks)
         try withExtendedLifetime(lens) {
             stage.lode("tab")
             let all = stage.engine.select.shownChips
             XCTAssertEqual(all.count, count)
             XCTAssertTrue(all.allSatisfy { $0.label.count == 2 }, "more marks than letters, so pairs")
-            let first = String(try XCTUnwrap(all.last?.label.first))
+            let first = try String(XCTUnwrap(all.last?.label.first))
             stage.press(first)
             let narrowed = stage.engine.select.shownChips
-            XCTAssertTrue((1..<count).contains(narrowed.count), "a first letter narrows the glass")
+            XCTAssertTrue((1 ..< count).contains(narrowed.count), "a first letter narrows the glass")
             let dead = try XCTUnwrap(stage.engine.select.letters.map(String.init).first { letter in
                 !all.contains { $0.label == first + letter }
             })

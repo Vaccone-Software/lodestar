@@ -1,7 +1,9 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
-private func tzNamed(_ id: String) -> TimeZone { TimeZone(identifier: id)! }
+private func tzNamed(_ id: String) -> TimeZone {
+    TimeZone(identifier: id)!
+}
 
 private func wallDate(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0, in zone: TimeZone) -> Date {
     var calendar = Calendar(identifier: .gregorian)
@@ -33,7 +35,7 @@ final class SunTests: XCTestCase {
         ]
         for (id, place, day, sunrise, sunset) in cases {
             let tz = tzNamed(id)
-            guard case .rises(let up, let down) = Sun.day(containing: wallDate(day.0, day.1, day.2, in: tz), at: place, in: tz) else {
+            guard case let .rises(up, down) = Sun.day(containing: wallDate(day.0, day.1, day.2, in: tz), at: place, in: tz) else {
                 return XCTFail("\(id) has a sunrise")
             }
             XCTAssertEqual(minutes(up, in: tz), sunrise, accuracy: 3, "\(id) \(day) sunrise")
@@ -55,9 +57,9 @@ final class SunTests: XCTestCase {
             let day = wallDate(2026, month, 21, in: oslo)
             let times = EyeComfort.times(onDayOf: day, at: tromso, in: oslo)
             let midnight = calendar.startOfDay(for: day)
-            XCTAssertEqual(times.sunrise.timeIntervalSince(midnight) / 3_600, 7, accuracy: 0.001, "\(label): up at seven")
-            XCTAssertEqual(times.sunset.timeIntervalSince(midnight) / 3_600, 21, accuracy: 0.001, "\(label): down at nine")
-            XCTAssertEqual(times.bedtime.timeIntervalSince(midnight) / 3_600, 24.5, accuracy: 0.001, "\(label): bed at half past twelve")
+            XCTAssertEqual(times.sunrise.timeIntervalSince(midnight) / 3600, 7, accuracy: 0.001, "\(label): up at seven")
+            XCTAssertEqual(times.sunset.timeIntervalSince(midnight) / 3600, 21, accuracy: 0.001, "\(label): down at nine")
+            XCTAssertEqual(times.bedtime.timeIntervalSince(midnight) / 3600, 24.5, accuracy: 0.001, "\(label): bed at half past twelve")
             let evening = EyeComfort.level(at: wallDate(2026, month, 21, 22, 30, in: oslo), place: tromso, zone: oslo)
             XCTAssertLessThan(evening, 0.96, "\(label): the evening still comes")
             XCTAssertEqual(EyeComfort.level(at: wallDate(2026, month, 21, 12, in: oslo), place: tromso, zone: oslo), 1, "\(label): and the day is full")
@@ -66,19 +68,19 @@ final class SunTests: XCTestCase {
 
     func testASunsetAfterMidnightIsStillThatDays() {
         let tz = tzNamed("Asia/Shanghai"), kashgar = Coordinate(latitude: 39.47, longitude: 75.99)
-        guard case .rises(let up, let down) = Sun.day(containing: wallDate(2026, 6, 21, in: tz), at: kashgar, in: tz) else {
+        guard case let .rises(up, down) = Sun.day(containing: wallDate(2026, 6, 21, in: tz), at: kashgar, in: tz) else {
             return XCTFail("rises")
         }
         XCTAssertGreaterThan(down, up)
         XCTAssertGreaterThan(minutes(down, in: tz), 22 * 60, "late by the zone's clock")
-        XCTAssertLessThan(down.timeIntervalSince(up), 17 * 3_600, "and the day is the day's length, not a day more")
+        XCTAssertLessThan(down.timeIntervalSince(up), 17 * 3600, "and the day is the day's length, not a day more")
     }
 
-    func testACoordinateIsReadFromTheTableAsItIsWritten() {
-        let ny = ZoneCoordinates.coordinate(iso6709: "+404251-0740023")!
+    func testACoordinateIsReadFromTheTableAsItIsWritten() throws {
+        let ny = try XCTUnwrap(ZoneCoordinates.coordinate(iso6709: "+404251-0740023"))
         XCTAssertEqual(ny.latitude, 40.7142, accuracy: 0.001)
         XCTAssertEqual(ny.longitude, -74.0064, accuracy: 0.001)
-        let minutesOnly = ZoneCoordinates.coordinate(iso6709: "-3352+15113")!
+        let minutesOnly = try XCTUnwrap(ZoneCoordinates.coordinate(iso6709: "-3352+15113"))
         XCTAssertEqual(minutesOnly.latitude, -33.8667, accuracy: 0.001)
         XCTAssertEqual(minutesOnly.longitude, 151.2167, accuracy: 0.001)
         for bad in ["", "4042-07400", "+40-074", "+4042_07400", "+9942+07400", "+4042+18100", "+40x2-07400"] {
@@ -87,13 +89,13 @@ final class SunTests: XCTestCase {
     }
 
     private let zone1970 = """
-        # tzdb timezone descriptions
-        #country-\tcoordinates\tTZ\tcomments
-        CA,BS\t+4339-07923\tAmerica/Toronto\tEastern - ON, QC (most areas)
-        US\t+404251-0740023\tAmerica/New_York\tEastern (most areas)
-        DE,DK,NO,SE,SJ\t+5230+01322\tEurope/Berlin\tmost of Germany
-        AU\t-3352+15113\tAustralia/Sydney\tNew South Wales (most areas)
-        """
+    # tzdb timezone descriptions
+    #country-\tcoordinates\tTZ\tcomments
+    CA,BS\t+4339-07923\tAmerica/Toronto\tEastern - ON, QC (most areas)
+    US\t+404251-0740023\tAmerica/New_York\tEastern (most areas)
+    DE,DK,NO,SE,SJ\t+5230+01322\tEurope/Berlin\tmost of Germany
+    AU\t-3352+15113\tAustralia/Sydney\tNew South Wales (most areas)
+    """
 
     func testATableIsReadByZoneAndAZoneItLacksFallsBackToTheMeridian() {
         let table = ZoneCoordinates.parse(zone1970)
@@ -101,30 +103,30 @@ final class SunTests: XCTestCase {
         XCTAssertEqual(table["Europe/Berlin"]?.longitude ?? 0, 13.3667, accuracy: 0.001)
 
         let known = ZoneCoordinates.estimate(identifier: "America/New_York", tables: [zone1970],
-                                             standardOffset: -5 * 3_600, southern: false)
+                                             standardOffset: -5 * 3600, southern: false)
         XCTAssertEqual(known.latitude, 40.7, accuracy: 0.1)
 
         let second = ZoneCoordinates.estimate(identifier: "Europe/Amsterdam", tables: [zone1970, "NL\t+5222+00454\tEurope/Amsterdam\n"],
-                                              standardOffset: 3_600, southern: false)
+                                              standardOffset: 3600, southern: false)
         XCTAssertEqual(second.latitude, 52.3667, accuracy: 0.01, "the second table answers for a zone the first merged away")
 
-        let north = ZoneCoordinates.estimate(identifier: "Mars/Olympus", tables: [zone1970], standardOffset: 5.5 * 3_600, southern: false)
+        let north = ZoneCoordinates.estimate(identifier: "Mars/Olympus", tables: [zone1970], standardOffset: 5.5 * 3600, southern: false)
         XCTAssertEqual(north, Coordinate(latitude: 40, longitude: 82.5))
-        let south = ZoneCoordinates.estimate(identifier: "Mars/Olympus", tables: [], standardOffset: -3 * 3_600, southern: true)
+        let south = ZoneCoordinates.estimate(identifier: "Mars/Olympus", tables: [], standardOffset: -3 * 3600, southern: true)
         XCTAssertEqual(south, Coordinate(latitude: -35, longitude: -45))
-        XCTAssertEqual(ZoneCoordinates.fallback(standardOffset: 14 * 3_600, southern: false).longitude, 180, "clamped to the globe")
+        XCTAssertEqual(ZoneCoordinates.fallback(standardOffset: 14 * 3600, southern: false).longitude, 180, "clamped to the globe")
     }
 
     func testTheMacsOwnTablesPlaceTheZonesItCanBeIn() throws {
         let tables = ["/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"]
             .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }
         guard !tables.isEmpty else { throw XCTSkip("this Mac has no zone tables") }
-        let newYork = ZoneCoordinates.estimate(identifier: "America/New_York", tables: tables, standardOffset: -5 * 3_600, southern: false)
+        let newYork = ZoneCoordinates.estimate(identifier: "America/New_York", tables: tables, standardOffset: -5 * 3600, southern: false)
         XCTAssertEqual(newYork.latitude, 40.7, accuracy: 0.5)
         XCTAssertEqual(newYork.longitude, -74, accuracy: 0.5)
-        let sydney = ZoneCoordinates.estimate(identifier: "Australia/Sydney", tables: tables, standardOffset: 10 * 3_600, southern: true)
+        let sydney = ZoneCoordinates.estimate(identifier: "Australia/Sydney", tables: tables, standardOffset: 10 * 3600, southern: true)
         XCTAssertEqual(sydney.latitude, -33.9, accuracy: 0.5)
-        let amsterdam = ZoneCoordinates.estimate(identifier: "Europe/Amsterdam", tables: tables, standardOffset: 3_600, southern: false)
+        let amsterdam = ZoneCoordinates.estimate(identifier: "Europe/Amsterdam", tables: tables, standardOffset: 3600, southern: false)
         XCTAssertEqual(amsterdam.latitude, 52.4, accuracy: 0.5, "a zone zone1970.tab merged away is still placed")
     }
 }
@@ -133,8 +135,13 @@ final class EyeComfortScheduleTests: XCTestCase {
     private let tz = tzNamed("America/New_York")
     private let newYork = Coordinate(latitude: 40.7128, longitude: -74.0060)
 
-    private func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Date { wallDate(y, m, d, h, min, in: tz) }
-    private func level(_ instant: Date) -> Double { EyeComfort.level(at: instant, place: newYork, zone: tz) }
+    private func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Date {
+        wallDate(y, m, d, h, min, in: tz)
+    }
+
+    private func level(_ instant: Date) -> Double {
+        EyeComfort.level(at: instant, place: newYork, zone: tz)
+    }
 
     private func clock(_ instant: Date, from day: Date? = nil, in zone: TimeZone? = nil) -> Double {
         var calendar = Calendar(identifier: .gregorian)
@@ -157,18 +164,18 @@ final class EyeComfortScheduleTests: XCTestCase {
 
         let summer = EyeComfort.times(onDayOf: at(2026, 6, 21), at: newYork, in: tz)
         XCTAssertEqual(clock(summer.bedtime, from: summer.sunset), 24.5, accuracy: 0.02, "an 8:30 sunset would put bed at 12:30; no later")
-        XCTAssertEqual(summer.bedtime.timeIntervalSince(summer.sunset) / 3_600, 4, accuracy: 0.6, "a few hours after the sun is down")
+        XCTAssertEqual(summer.bedtime.timeIntervalSince(summer.sunset) / 3600, 4, accuracy: 0.6, "a few hours after the sun is down")
     }
 
     func testTheDayIsFullAndTheEveningEasesDownToTheContractsLevels() {
         let times = EyeComfort.times(onDayOf: at(2026, 10, 21), at: newYork, in: tz)
         XCTAssertEqual(level(at(2026, 10, 21, 12)), 1)
         XCTAssertEqual(level(times.sunset.addingTimeInterval(-60)), 1, "nothing before the sun is down")
-        XCTAssertEqual(level(times.sunset.addingTimeInterval(1_800)), 0.98, accuracy: 0.0005, "half-way up the first ease")
-        XCTAssertEqual(level(times.sunset.addingTimeInterval(3_600)), 0.96, accuracy: 0.0005, "96% an hour after sunset")
-        XCTAssertEqual(level(times.sunset.addingTimeInterval(2 * 3_600)), 0.92, accuracy: 0.0005, "half-way up the second")
-        XCTAssertEqual(level(times.sunset.addingTimeInterval(3 * 3_600)), 0.88, accuracy: 0.0005, "88% three hours after")
-        XCTAssertEqual(level(times.sunset.addingTimeInterval(3.5 * 3_600)), 0.88, accuracy: 0.0005, "held until bedtime")
+        XCTAssertEqual(level(times.sunset.addingTimeInterval(1800)), 0.98, accuracy: 0.0005, "half-way up the first ease")
+        XCTAssertEqual(level(times.sunset.addingTimeInterval(3600)), 0.96, accuracy: 0.0005, "96% an hour after sunset")
+        XCTAssertEqual(level(times.sunset.addingTimeInterval(2 * 3600)), 0.92, accuracy: 0.0005, "half-way up the second")
+        XCTAssertEqual(level(times.sunset.addingTimeInterval(3 * 3600)), 0.88, accuracy: 0.0005, "88% three hours after")
+        XCTAssertEqual(level(times.sunset.addingTimeInterval(3.5 * 3600)), 0.88, accuracy: 0.0005, "held until bedtime")
     }
 
     func testBedtimeEasesToTheDeepestAndHoldsUntilTheSunIsUp() {
@@ -184,15 +191,15 @@ final class EyeComfortScheduleTests: XCTestCase {
     func testTheMorningEasesBackToFullOverTwoHours() {
         let wake = EyeComfort.times(onDayOf: at(2026, 10, 22), at: newYork, in: tz).sunrise
         XCTAssertEqual(level(wake), 0.80, accuracy: 0.0005, "the deepest at sunrise")
-        XCTAssertEqual(level(wake.addingTimeInterval(3_600)), 0.8 * pow(1.25, 0.5), accuracy: 0.0005, "a constant share of what is there at each step")
-        XCTAssertEqual(level(wake.addingTimeInterval(7_200)), 1, accuracy: 0.0005)
+        XCTAssertEqual(level(wake.addingTimeInterval(3600)), 0.8 * pow(1.25, 0.5), accuracy: 0.0005, "a constant share of what is there at each step")
+        XCTAssertEqual(level(wake.addingTimeInterval(7200)), 1, accuracy: 0.0005)
         XCTAssertEqual(level(at(2026, 10, 22, 10)), 1)
     }
 
     func testALateSunsetNeverJumpsToTheDeepest() {
         let stockholm = tzNamed("Europe/Stockholm"), place = Coordinate(latitude: 59.3293, longitude: 18.0686)
         var instant = wallDate(2026, 6, 21, 12, in: stockholm)
-        for _ in 0..<(18 * 60) {
+        for _ in 0 ..< (18 * 60) {
             instant = instant.addingTimeInterval(60)
             let now = EyeComfort.level(at: instant, place: place, zone: stockholm)
             let before = EyeComfort.level(at: instant.addingTimeInterval(-300), place: place, zone: stockholm)
@@ -211,7 +218,7 @@ final class EyeComfortScheduleTests: XCTestCase {
             let tz = tzNamed(id)
             for (month, day) in [(1, 15), (3, 20), (6, 21), (9, 22), (12, 21)] {
                 var instant = wallDate(2026, month, day, 0, 0, in: tz)
-                for minute in 1...(2 * 24 * 60) {
+                for minute in 1 ... (2 * 24 * 60) {
                     instant = instant.addingTimeInterval(60)
                     let now = EyeComfort.level(at: instant, place: place, zone: tz)
                     let before = EyeComfort.level(at: instant.addingTimeInterval(-EyeComfort.beat), place: place, zone: tz)
@@ -241,9 +248,13 @@ final class EyeComfortLooksTests: XCTestCase {
     private let looks: [(name: String, steps: Palette.Steps, other: Palette.Steps)] = [
         ("clay", Palette.clay, Palette.night), ("espresso", Palette.night, Palette.clay),
     ]
-    private var levels: [Double] { stride(from: 1.0, through: EyeComfort.bedtime - 1e-9, by: -0.001).map { $0 } }
+    private var levels: [Double] {
+        stride(from: 1.0, through: EyeComfort.bedtime - 1e-9, by: -0.001).map(\.self)
+    }
 
-    private func resolved(_ steps: Palette.Steps, _ level: Double) -> Palette.Steps { EyeComfort.steps(steps, level: level) }
+    private func resolved(_ steps: Palette.Steps, _ level: Double) -> Palette.Steps {
+        EyeComfort.steps(steps, level: level)
+    }
 
     func testFullIsExactlyTheLookAsItIs() {
         XCTAssertEqual(EyeComfort.steps(Palette.clay, level: 1), Palette.clay)
@@ -279,11 +290,13 @@ final class EyeComfortLooksTests: XCTestCase {
             let day = resolved(Palette.clay, level), night = resolved(Palette.night, level)
             for (name, full, now) in [("ground", Palette.clay.ground, day.ground), ("pane", Palette.clay.pane, day.pane),
                                       ("key", Palette.clay.key, day.key), ("side", Palette.clay.side, day.side),
-                                      ("well", Palette.clay.well, day.well)] {
+                                      ("well", Palette.clay.well, day.well)]
+            {
                 check(full, now, level: level, "clay \(name)")
             }
             for (name, full, now) in [("ink", Palette.night.ink, night.ink), ("slab", Palette.night.slab, night.slab),
-                                      ("slab side", Palette.night.slabSide, night.slabSide)] {
+                                      ("slab side", Palette.night.slabSide, night.slabSide)]
+            {
                 check(full, now, level: level, "espresso \(name)")
             }
         }
@@ -292,7 +305,8 @@ final class EyeComfortLooksTests: XCTestCase {
     func testByDayTheSurfacesDimAndByNightTheInkAndTheSlab() {
         let day = resolved(Palette.clay, 0.8), night = resolved(Palette.night, 0.8)
         for (full, now) in [(Palette.clay.ground, day.ground), (Palette.clay.pane, day.pane), (Palette.clay.key, day.key),
-                            (Palette.clay.side, day.side), (Palette.clay.well, day.well)] {
+                            (Palette.clay.side, day.side), (Palette.clay.well, day.well)]
+        {
             XCTAssertLessThan(now.luminance, full.luminance)
         }
         XCTAssertEqual(day.slab, Palette.clay.slab, "the day's slab is dark and stays")
@@ -330,7 +344,9 @@ final class EyeComfortLooksTests: XCTestCase {
     }
 
     func testEveryFloorHoldsAtEveryLevelInBothLooks() {
-        for level in levels { assertFloors(at: level, "level \(level)") }
+        for level in levels {
+            assertFloors(at: level, "level \(level)")
+        }
     }
 
     private func assertFloors(at level: Double, _ when: String) {
@@ -350,7 +366,8 @@ final class EyeComfortLooksTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(other.quietInk, look.slab), 4.5, "\(name): other quiet ink on the slab at \(when)")
             XCTAssertGreaterThanOrEqual(contrast(other.orange, look.slab), 3, "\(name): other orange on the slab at \(when)")
             for (step, colour) in [("ink", look.ink), ("quiet ink", look.quietInk), ("pane", look.pane), ("key", look.key),
-                                   ("ground", look.ground), ("slab", look.slab), ("orange", look.orange)] {
+                                   ("ground", look.ground), ("slab", look.slab), ("orange", look.orange)]
+            {
                 let channels = [colour.red, colour.green, colour.blue]
                 XCTAssertGreaterThanOrEqual(channels.max()! - channels.min()!, 0.004, "\(name) \(step) is a grey at \(when)")
             }
@@ -367,7 +384,7 @@ final class EyeComfortLooksTests: XCTestCase {
         for (id, place) in places {
             let zone = tzNamed(id)
             for (month, day) in [(3, 20), (6, 21), (9, 22), (12, 21)] {
-                for hour in 0..<24 {
+                for hour in 0 ..< 24 {
                     let level = EyeComfort.level(at: wallDate(2026, month, day, hour, 0, in: zone), place: place, zone: zone)
                     levelsSeen.append(level)
                     assertFloors(at: level, "\(id) \(month)/\(day) \(hour):00")

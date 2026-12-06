@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class RealWindowActionsTests: XCTestCase {
     static let display = Displays.DisplayInfo(id: 4_040_404, bounds: Stage.screen)
@@ -27,7 +27,9 @@ final class RealWindowActionsTests: XCTestCase {
         super.tearDown()
     }
 
-    private var bounds: CGRect { Self.display.bounds }
+    private var bounds: CGRect {
+        Self.display.bounds
+    }
 
     func testASummonFillsTheDisplay() throws {
         let a = world.ids[0]
@@ -47,14 +49,20 @@ final class RealWindowActionsTests: XCTestCase {
     }
 
     func testFlippingStacksTheLayout() throws {
-        for (index, id) in world.ids.enumerated() { world.actions.summonWindow(id, beside: index > 0) }
+        for (index, id) in world.ids.enumerated() {
+            world.actions.summonWindow(id, beside: index > 0)
+        }
         world.settle()
         let thirds = Tiling.frames(count: 3, in: bounds, orientation: .horizontal)
-        for (id, frame) in zip(world.ids, thirds) { try world.assertFrame(id, frame, "side by side") }
+        for (id, frame) in zip(world.ids, thirds) {
+            try world.assertFrame(id, frame, "side by side")
+        }
         world.actions.flipOrientation()
         world.settle()
         let rows = Tiling.frames(count: 3, in: bounds, orientation: .vertical)
-        for (id, frame) in zip(world.ids, rows) { try world.assertFrame(id, frame, "stacked") }
+        for (id, frame) in zip(world.ids, rows) {
+            try world.assertFrame(id, frame, "stacked")
+        }
     }
 
     func testAReplaceParksTheOthersAndUndoBringsThemBack() throws {
@@ -82,7 +90,9 @@ final class RealWindowActionsTests: XCTestCase {
     }
 
     func testReorderingSlidesTheWindowInFrontToItsPlace() throws {
-        for (index, id) in world.ids.enumerated() { world.actions.summonWindow(id, beside: index > 0) }
+        for (index, id) in world.ids.enumerated() {
+            world.actions.summonWindow(id, beside: index > 0)
+        }
         world.settle()
         world.focus(world.ids[2])
         world.actions.reorderFocused(toDigit: 1)
@@ -174,8 +184,9 @@ final class RealWindowWorld {
             ordered: { [display] },
             visibleFrame: { _ in display.bounds },
             displayContaining: { $0.intersects(display.bounds) ? display : nil },
-            uuid: { _ in "fixture-display" })
-        let frames = (0..<count).map { index in
+            uuid: { _ in "fixture-display" },
+        )
+        let frames = (0 ..< count).map { index in
             CGRect(x: display.bounds.minX + 40 + CGFloat(index) * 60, y: display.bounds.minY + 40 + CGFloat(index) * 30,
                    width: 520 + CGFloat(index) * 40, height: 380 + CGFloat(index) * 20)
         }
@@ -225,9 +236,13 @@ final class RealWindowWorld {
             var value: CFTypeRef?
             AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
             for element in (value as? [AXUIElement]) ?? [] {
-                if let id = windowID(of: element), wanted.contains(id) { elements[id] = element }
+                if let id = windowID(of: element), wanted.contains(id) {
+                    elements[id] = element
+                }
             }
-            if elements.count < wanted.count { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            if elements.count < wanted.count {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
         }
         guard elements.count == wanted.count else {
             close()
@@ -237,7 +252,8 @@ final class RealWindowWorld {
         for (id, frame) in zip(wanted, frames) {
             model.stand(WindowModel.Window(
                 id: id, element: elements[id]!, pid: pid, appName: "WindowFixture", bundleID: nil,
-                title: "Fixture", frame: frame, isMinimized: false, isAlive: true, lastFocused: Date()))
+                title: "Fixture", frame: frame, isMinimized: false, isAlive: true, lastFocused: Date(),
+            ))
         }
     }
 
@@ -250,32 +266,46 @@ final class RealWindowWorld {
         let deadline = Date().addingTimeInterval(condition == nil ? 0.4 : 5)
         while Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-            if let condition, condition() { return }
+            if let condition, condition() {
+                return
+            }
         }
     }
 
-    func element(_ id: CGWindowID) -> AXUIElement? { model.window(id)?.element }
+    func element(_ id: CGWindowID) -> AXUIElement? {
+        model.window(id)?.element
+    }
 
-    func frame(_ id: CGWindowID) -> CGRect? { element(id).flatMap { AXWindow(element: $0)?.frame } }
+    func frame(_ id: CGWindowID) -> CGRect? {
+        element(id).flatMap { AXWindow(element: $0)?.frame }
+    }
 
-    func isMinimized(_ id: CGWindowID) -> Bool { element(id).flatMap { AXWindow(element: $0)?.isMinimized } ?? false }
+    func isMinimized(_ id: CGWindowID) -> Bool {
+        element(id).flatMap { AXWindow(element: $0)?.isMinimized } ?? false
+    }
 
     @discardableResult
-    func minimize(_ id: CGWindowID) -> Bool { element(id).flatMap { AXWindow(element: $0)?.setMinimized(true) } ?? false }
+    func minimize(_ id: CGWindowID) -> Bool {
+        element(id).flatMap { AXWindow(element: $0)?.setMinimized(true) } ?? false
+    }
 
     func closeWindow(_ id: CGWindowID) {
         guard let element = element(id) else { return }
         var button: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &button)
-        if let button { AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) }
+        if let button {
+            AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+        }
         settle()
     }
 
     func assertFrame(_ id: CGWindowID, _ expected: CGRect, _ message: String = "",
-                     file: StaticString = #filePath, line: UInt = #line) throws {
+                     file: StaticString = #filePath, line: UInt = #line) throws
+    {
         let actual = try XCTUnwrap(frame(id), "window \(id) has no frame", file: file, line: line)
         for (a, e, edge) in [(actual.minX, expected.minX, "x"), (actual.minY, expected.minY, "y"),
-                             (actual.width, expected.width, "width"), (actual.height, expected.height, "height")] {
+                             (actual.width, expected.width, "width"), (actual.height, expected.height, "height")]
+        {
             XCTAssertEqual(a, e, accuracy: 1, "\(message): \(edge) of \(actual) against \(expected)",
                            file: file, line: line)
         }

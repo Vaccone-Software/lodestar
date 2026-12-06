@@ -1,7 +1,7 @@
 import AppKit
-import XCTest
 @testable import lodestar
 @testable import LodestarCore
+import XCTest
 
 final class RenderGalleryTests: XCTestCase {
     override func tearDown() {
@@ -24,7 +24,9 @@ final class RenderGalleryTests: XCTestCase {
             }
         }
         struct NotReceded: Error {}
-        if !done { throw NotReceded() }
+        if !done {
+            throw NotReceded()
+        }
     }
 
     func testRenderEverySurface() throws {
@@ -36,14 +38,20 @@ final class RenderGalleryTests: XCTestCase {
             look.apply()
             for shot in GalleryShots.all where shot.looks.contains(look) {
                 let name = shot.name(in: look)
-                if let only, !only.split(separator: ",").contains(where: { name.contains($0) }) { continue }
+                if let only, !only.split(separator: ",").contains(where: { name.contains($0) }) {
+                    continue
+                }
                 EyeComfortState.shared.set(enabled: shot.level < 1 || shot.receded, level: shot.level)
                 defer { EyeComfortState.shared.set(enabled: false, level: 1) }
                 do {
                     let (view, keep) = try shot.build(look)
-                    if shot.receded { try Self.recede(keep) }
+                    if shot.receded {
+                        try Self.recede(keep)
+                    }
                     var rep = shot.bySiblings ? GalleryRender.bitmapBySiblings(of: view) : GalleryRender.bitmap(of: view)
-                    if shot.trim { rep = GalleryRender.trimmed(rep) }
+                    if shot.trim {
+                        rep = GalleryRender.trimmed(rep)
+                    }
                     try GalleryRender.write(GalleryRender.onDesktop(rep, margin: shot.trim ? 0 : 8), name: name)
                     made.append((name + ".png", "\(shot.surface): \(shot.state) (\(look.name))", shot.surface))
                     _ = keep
@@ -53,7 +61,9 @@ final class RenderGalleryTests: XCTestCase {
             }
         }
         try GalleryIndex.write(made, in: directory)
-        if !failed.isEmpty { print("gallery: not rendered:\n" + failed.joined(separator: "\n")) }
+        if !failed.isEmpty {
+            print("gallery: not rendered:\n" + failed.joined(separator: "\n"))
+        }
         XCTAssertTrue(failed.isEmpty, "every surface renders: \(failed)")
     }
 }
@@ -66,7 +76,9 @@ enum GalleryIndex {
             pictures.append((file, "before the fix: " + file.dropFirst(7).dropLast(4), "before the fixes"))
         }
         var surfaces: [String] = []
-        for picture in pictures where !surfaces.contains(picture.surface) { surfaces.append(picture.surface) }
+        for picture in pictures where !surfaces.contains(picture.surface) {
+            surfaces.append(picture.surface)
+        }
         var html = """
         <!doctype html><meta charset="utf-8"><title>Lodestar gallery</title>
         <style>

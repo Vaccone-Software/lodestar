@@ -5,16 +5,16 @@ struct DraftView {
     let buffer: Draft.Buffer
     let mode: Draft.Mode
     var editor: Vim.Mode = .normal
-    var selection: Range<Int>? = nil
+    var selection: Range<Int>?
     var findTargets: [Int] = []
     var editorMarks: [NSRange] = []
     var pending = false
     let speech: SpeechState?
-    var input: String? = nil
+    var input: String?
     var level: Float = 0
     var inputs: [String] = []
-    var systemInput: String? = nil
-    var chosenInput: String? = nil
+    var systemInput: String?
+    var chosenInput: String?
     var micOn = false
     var silent = false
     var retrying = false
@@ -26,17 +26,22 @@ struct DraftView {
         let icon: NSImage?
         let detail: String
     }
-    var card: Card? = nil
-    var width: CGFloat? = nil
+
+    var card: Card?
+    var width: CGFloat?
     var standsAbove: CGFloat = 0
     var expanded = false
-    var wet: Range<Int>? = nil
+    var wet: Range<Int>?
     var revised: [Range<Int>] = []
     var style = Draft.EditingStyle.standard
 
-    var role: BarTheme.Role { Self.role(for: style) }
+    var role: BarTheme.Role {
+        Self.role(for: style)
+    }
 
-    static func role(for style: Draft.EditingStyle) -> BarTheme.Role { style == .vim ? .draft : .body }
+    static func role(for style: Draft.EditingStyle) -> BarTheme.Role {
+        style == .vim ? .draft : .body
+    }
 }
 
 final class VoiceLight: NSView {
@@ -66,9 +71,14 @@ final class VoiceLight: NSView {
         setAccessibilityValue("off")
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError()
+    }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -111,7 +121,9 @@ final class VoiceLight: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let painted { paint(painted) }
+        if let painted {
+            paint(painted)
+        }
     }
 
     func show(_ state: State) {
@@ -125,7 +137,7 @@ final class VoiceLight: NSView {
             paint(BarTheme.secondaryColor)
             target = Self.floor
             setAccessibilityValue("not listening")
-        case .listening(let level):
+        case let .listening(level):
             paint(BarTheme.readableAccent)
             target = Motion.reduced
                 ? 1 : Self.floor + (1 - Self.floor) * CGFloat(max(0, min(1, level)))
@@ -144,7 +156,8 @@ final class VoiceLight: NSView {
         CATransaction.commit()
         if falling, target > 0, !Motion.reduced {
             for (key, from, to) in [("strokeStart", from.start, stroke.strokeStart),
-                                    ("strokeEnd", from.end, stroke.strokeEnd)] {
+                                    ("strokeEnd", from.end, stroke.strokeEnd)]
+            {
                 let fall = CABasicAnimation(keyPath: key)
                 fall.fromValue = from
                 fall.toValue = to
@@ -171,63 +184,109 @@ struct DraftPointerEvent {
 final class DraftTextView: NSTextView {
     var onPointer: ((DraftPointerEvent) -> Void)?
 
-    override var acceptsFirstResponder: Bool { false }
-    override var needsPanelToBecomeKey: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool {
+        false
+    }
+
+    override var needsPanelToBecomeKey: Bool {
+        false
+    }
+
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
 
     private func report(_ kind: DraftPointerEvent.Kind, _ event: NSEvent) {
         onPointer?(DraftPointerEvent(kind: kind, point: event.locationInWindow,
                                      clicks: event.clickCount, shift: event.modifierFlags.contains(.shift)))
     }
 
-    override func mouseDown(with event: NSEvent) { report(.down, event) }
-    override func mouseDragged(with event: NSEvent) { report(.dragged, event) }
-    override func mouseUp(with event: NSEvent) { report(.up, event) }
-    override func rightMouseDown(with event: NSEvent) {}
-    override func otherMouseDown(with event: NSEvent) {}
-    override func menu(for event: NSEvent) -> NSMenu? { nil }
+    override func mouseDown(with event: NSEvent) {
+        report(.down, event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        report(.dragged, event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        report(.up, event)
+    }
+
+    override func rightMouseDown(with _: NSEvent) {}
+    override func otherMouseDown(with _: NSEvent) {}
+    override func menu(for _: NSEvent) -> NSMenu? {
+        nil
+    }
 
     private var beam: NSTrackingArea?
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let beam { removeTrackingArea(beam) }
+        if let beam {
+            removeTrackingArea(beam)
+        }
         let area = NSTrackingArea(rect: bounds, options: [.cursorUpdate, .activeAlways, .inVisibleRect],
                                   owner: self)
         addTrackingArea(area)
         beam = area
     }
 
-    var beamArea: NSTrackingArea? { beam }
+    var beamArea: NSTrackingArea? {
+        beam
+    }
 
-    override func cursorUpdate(with event: NSEvent) { NSCursor.iBeam.set() }
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.iBeam.set()
+    }
 }
 
 final class DraftMargin: NSView {
     weak var words: DraftTextView?
 
-    override var acceptsFirstResponder: Bool { false }
-    override var needsPanelToBecomeKey: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool {
+        false
+    }
 
-    override func mouseDown(with event: NSEvent) { words?.mouseDown(with: event) }
-    override func mouseDragged(with event: NSEvent) { words?.mouseDragged(with: event) }
-    override func mouseUp(with event: NSEvent) { words?.mouseUp(with: event) }
-    override func rightMouseDown(with event: NSEvent) {}
-    override func otherMouseDown(with event: NSEvent) {}
+    override var needsPanelToBecomeKey: Bool {
+        false
+    }
+
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        words?.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        words?.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        words?.mouseUp(with: event)
+    }
+
+    override func rightMouseDown(with _: NSEvent) {}
+    override func otherMouseDown(with _: NSEvent) {}
 
     private var beam: NSTrackingArea?
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let beam { removeTrackingArea(beam) }
+        if let beam {
+            removeTrackingArea(beam)
+        }
         let area = NSTrackingArea(rect: bounds, options: [.cursorUpdate, .activeAlways, .inVisibleRect],
                                   owner: self)
         addTrackingArea(area)
         beam = area
     }
 
-    override func cursorUpdate(with event: NSEvent) { NSCursor.iBeam.set() }
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.iBeam.set()
+    }
 }
 
 final class DraftPanel {
@@ -269,6 +328,7 @@ final class DraftPanel {
         let average = sample.size(withAttributes: [.font: role.font]).width / CGFloat(sample.length)
         return (average * CGFloat(measure) + padX * 2).rounded(.up)
     }
+
     static let margin = Grid.group
     private static let padX = Grid.section
     private static let footHeight: CGFloat = 32
@@ -276,11 +336,21 @@ final class DraftPanel {
     private static let keysAbove: CGFloat = Grid.section
     private static let leastInputWidth: CGFloat = 80
     static let compactLines = 3
-    private static var spaceWidth: CGFloat { BarTheme.spaceWidth(in: .draft) }
-    static var ground: NSColor { BarTheme.ground }
-    static var wetInk: NSColor { BarTheme.secondaryColor }
+    private static var spaceWidth: CGFloat {
+        BarTheme.spaceWidth(in: .draft)
+    }
 
-    var isVisible: Bool { panel.isVisible }
+    static var ground: NSColor {
+        BarTheme.ground
+    }
+
+    static var wetInk: NSColor {
+        BarTheme.secondaryColor
+    }
+
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     init() {
         panel = Ceramic.makePanel(level: .statusBar)
@@ -303,9 +373,13 @@ final class DraftPanel {
         textView.isSelectable = false
         textView.onPointer = { [weak self] event in
             guard let self else { return }
-            if event.kind == .down { self.gate.held = true }
-            if event.kind == .up { self.gate.held = false }
-            self.onPointer?(event)
+            if event.kind == .down {
+                gate.held = true
+            }
+            if event.kind == .up {
+                gate.held = false
+            }
+            onPointer?(event)
         }
         textView.drawsBackground = false
         textView.followLook()
@@ -332,7 +406,8 @@ final class DraftPanel {
 
         textMargin.words = textView
         for view in [textMargin, registerIcon, registerName, registerNote, inputButton,
-                     caret, scroll, voiceLight] {
+                     caret, scroll, voiceLight]
+        {
             root.addSubview(view)
         }
         // A frame animation runs no layout pass; autoresizing masks carry the frame-placed views through it.
@@ -369,38 +444,95 @@ final class DraftPanel {
         panel.orderOut(nil)
     }
 
-    var frame: NSRect { target ?? SoftShadow.inset(panel.frame) }
-    var takesPointer: Bool { gate.open }
-    func gatePointer(at point: NSPoint) { gate.update(pointer: point) }
-    var caretFrame: NSRect { caret.frame }
-    var caretShown: Bool { !caret.isHidden }
-    var caretColor: NSColor? { caret.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)) }
+    var frame: NSRect {
+        target ?? SoftShadow.inset(panel.frame)
+    }
+
+    var takesPointer: Bool {
+        gate.open
+    }
+
+    func gatePointer(at point: NSPoint) {
+        gate.update(pointer: point)
+    }
+
+    var caretFrame: NSRect {
+        caret.frame
+    }
+
+    var caretShown: Bool {
+        !caret.isHidden
+    }
+
+    var caretColor: NSColor? {
+        caret.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))
+    }
+
     var registerViews: [(String, NSView)] {
         [("icon", registerIcon), ("name", registerName),
          ("note", registerNote), ("input", inputButton)]
     }
-    var registerText: String { registerName.stringValue }
-    var registerDetail: String { registerNote.stringValue }
+
+    var registerText: String {
+        registerName.stringValue
+    }
+
+    var registerDetail: String {
+        registerNote.stringValue
+    }
+
     var keysText: String {
         guard let keysView else { return "" }
         var out: [String] = []
         func walk(_ view: NSView) {
-            if let field = view as? NSTextField { out.append(field.stringValue) }
+            if let field = view as? NSTextField {
+                out.append(field.stringValue)
+            }
             view.subviews.forEach(walk)
         }
         walk(keysView)
         return out.joined(separator: " ")
     }
-    var footShown: Bool { !registerName.isHidden }
-    var inputNamed: Bool { !inputButton.isHidden }
-    var inputTitle: String { inputButton.title }
-    var inputMenuForTests: InputMenu { inputMenu }
-    var lightLength: CGFloat { voiceLight.length }
-    var lightState: VoiceLight.State { voiceLight.state }
-    var textFrame: NSRect { scroll.frame }
-    var keysFrame: NSRect { keysView?.frame ?? .zero }
-    var textOverflows: Bool { scroll.hasVerticalScroller }
-    var textScrollOrigin: CGFloat { scroll.contentView.bounds.origin.y }
+
+    var footShown: Bool {
+        !registerName.isHidden
+    }
+
+    var inputNamed: Bool {
+        !inputButton.isHidden
+    }
+
+    var inputTitle: String {
+        inputButton.title
+    }
+
+    var inputMenuForTests: InputMenu {
+        inputMenu
+    }
+
+    var lightLength: CGFloat {
+        voiceLight.length
+    }
+
+    var lightState: VoiceLight.State {
+        voiceLight.state
+    }
+
+    var textFrame: NSRect {
+        scroll.frame
+    }
+
+    var keysFrame: NSRect {
+        keysView?.frame ?? .zero
+    }
+
+    var textOverflows: Bool {
+        scroll.hasVerticalScroller
+    }
+
+    var textScrollOrigin: CGFloat {
+        scroll.contentView.bounds.origin.y
+    }
 
     func width(for text: String, style: Draft.EditingStyle) -> CGFloat {
         let font = DraftView.role(for: style).font
@@ -476,17 +608,21 @@ final class DraftPanel {
     func lineBounds(containing index: Int, in buffer: Draft.Buffer) -> Range<Int>? {
         guard let layout = textView.layoutManager, let storage = textView.textStorage,
               let line = caretLine(atUTF16: utf16Offset(ofCharacter: index, in: buffer)) else { return nil }
-        if line.glyphs.length == 0 { return buffer.count..<buffer.count }
+        if line.glyphs.length == 0 {
+            return buffer.count ..< buffer.count
+        }
         let text = storage.string as NSString
         let span = layout.characterRange(forGlyphRange: line.glyphs, actualGlyphRange: nil)
         var end = NSMaxRange(span)
         if text.character(at: end - 1) == 0x0A {
             end -= 1
         } else if end < text.length {
-            while end > span.location, text.character(at: end - 1) == 0x20 { end -= 1 }
+            while end > span.location, text.character(at: end - 1) == 0x20 {
+                end -= 1
+            }
         }
         let lower = characterOffset(ofUTF16: span.location, in: buffer)
-        return lower..<max(lower, characterOffset(ofUTF16: end, in: buffer))
+        return lower ..< max(lower, characterOffset(ofUTF16: end, in: buffer))
     }
 
     private func visualLines() -> [NSRect] {
@@ -496,7 +632,9 @@ final class DraftPanel {
             rect, _, _, _, _ in lines.append(rect)
         }
         let extra = layout.extraLineFragmentRect
-        if extra.height > 0 { lines.append(extra) }
+        if extra.height > 0 {
+            lines.append(extra)
+        }
         return lines
     }
 
@@ -510,15 +648,23 @@ final class DraftPanel {
         adopted = true
     }
 
-    var textBoxInWindow: NSRect { scroll.convert(scroll.bounds, to: nil) }
+    var textBoxInWindow: NSRect {
+        scroll.convert(scroll.bounds, to: nil)
+    }
 
-    var pointerHeld: Bool { gate.held }
+    var pointerHeld: Bool {
+        gate.held
+    }
 
     enum Edge { case above, below }
     func edge(atWindowPoint point: NSPoint) -> Edge? {
         let box = textBoxInWindow
-        if point.y > box.maxY { return .above }
-        if point.y < box.minY { return .below }
+        if point.y > box.maxY {
+            return .above
+        }
+        if point.y < box.minY {
+            return .below
+        }
         return nil
     }
 
@@ -547,7 +693,8 @@ final class DraftPanel {
 
     func hit(atWindowPoint window: NSPoint) -> Draft.Pointer.Hit {
         guard let buffer = lastView?.buffer, let layout = textView.layoutManager,
-              layout.numberOfGlyphs > 0 else {
+              layout.numberOfGlyphs > 0
+        else {
             return Draft.Pointer.Hit(at: 0)
         }
         let box = textBoxInWindow
@@ -563,25 +710,31 @@ final class DraftPanel {
 
     private func hit(atContainerPoint point: NSPoint, in buffer: Draft.Buffer) -> Draft.Pointer.Hit {
         guard let layout = textView.layoutManager, let container = textView.textContainer,
-              layout.numberOfGlyphs > 0 else {
+              layout.numberOfGlyphs > 0
+        else {
             return Draft.Pointer.Hit(at: 0)
         }
         let n = buffer.count
         let extra = layout.extraLineFragmentRect
         let lastLine = layout.lineFragmentRect(forGlyphAt: layout.numberOfGlyphs - 1, effectiveRange: nil)
-        if point.y >= (extra.height > 0 ? extra.minY : lastLine.maxY) { return Draft.Pointer.Hit(at: n) }
+        if point.y >= (extra.height > 0 ? extra.minY : lastLine.maxY) {
+            return Draft.Pointer.Hit(at: n)
+        }
         var fraction: CGFloat = 0
         let offset = layout.characterIndex(for: point, in: container,
                                            fractionOfDistanceBetweenInsertionPoints: &fraction)
         let index = characterOffset(ofUTF16: offset, in: buffer)
-        if index >= n || buffer.characters[index] == "\n" { return Draft.Pointer.Hit(at: min(index, n)) }
+        if index >= n || buffer.characters[index] == "\n" {
+            return Draft.Pointer.Hit(at: min(index, n))
+        }
         var insertion = fraction >= 0.5 ? index + 1 : index
         if insertion == index + 1, buffer.characters[index] == " ", buffer.ghost.isEmpty {
             let glyph = layout.glyphIndexForCharacter(at: offset)
             var fragment = NSRange()
             _ = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &fragment)
             if NSMaxRange(layout.characterRange(forGlyphRange: fragment, actualGlyphRange: nil)) == offset + 1,
-               index + 1 < n, buffer.characters[index + 1] != "\n" {
+               index + 1 < n, buffer.characters[index + 1] != "\n"
+            {
                 insertion = index
             }
         }
@@ -594,7 +747,8 @@ final class DraftPanel {
 
     func screenRects(for ranges: [NSRange]) -> [CGRect?] {
         guard panel.isVisible, let layout = textView.layoutManager, let container = textView.textContainer,
-              let storage = textView.textStorage, let primary = Screens.primary else {
+              let storage = textView.textStorage, let primary = Screens.primary
+        else {
             return ranges.map { _ in nil }
         }
         return ranges.map { range in
@@ -621,12 +775,14 @@ final class DraftPanel {
     func show(_ view: DraftView) {
         if root.onAppearance == nil {
             root.onAppearance = { [weak self] in
-                guard let self, self.panel.isVisible, let last = self.lastView else { return }
-                self.show(last)
+                guard let self, panel.isVisible, let last = lastView else { return }
+                show(last)
             }
         }
         lastView = view
-        if view.expanded != expanded { windowTop = nil }
+        if view.expanded != expanded {
+            windowTop = nil
+        }
         expanded = view.expanded
         let screen = ActivePolicy.presentationFrame
         let width = min(view.width ?? Self.readingWidth(for: view.role), screen.width - Self.margin * 2)
@@ -679,7 +835,7 @@ final class DraftPanel {
                 return NSRange(location: lower, length: max(0, upper - lower))
             }
             for target in view.findTargets where target < view.buffer.count {
-                attributed.addAttributes(accent, range: characterRange(target..<target + 1))
+                attributed.addAttributes(accent, range: characterRange(target ..< target + 1))
             }
             for mark in view.editorMarks where mark.location + mark.length <= attributed.length {
                 attributed.addAttributes([
@@ -690,7 +846,8 @@ final class DraftPanel {
         }
         if view.editor != .insert, view.buffer.ghost.isEmpty,
            view.buffer.cursor < view.buffer.count,
-           view.buffer.characters[view.buffer.cursor] != "\n" {
+           view.buffer.characters[view.buffer.cursor] != "\n"
+        {
             let lower = (String(view.buffer.characters[..<view.buffer.cursor]) as NSString).length
             let upper = (String(view.buffer.characters[...view.buffer.cursor]) as NSString).length
             attributed.addAttribute(.foregroundColor, value: Self.ground,
@@ -732,7 +889,7 @@ final class DraftPanel {
                 let lowest = lines.count - Self.compactLines
                 var top = end - (Self.compactLines - 1)
                 if let held = windowTop, held <= lowest {
-                    if adopted || (held...held + Self.compactLines - 1).contains(end) {
+                    if adopted || (held ... held + Self.compactLines - 1).contains(end) {
                         top = held
                     } else if end < held {
                         top = end
@@ -742,9 +899,11 @@ final class DraftPanel {
                 let last = top + Self.compactLines - 1
                 var cut = false
                 if view.style == .standard, let selection = view.selection, view.buffer.ghost.isEmpty,
-                   let range = drawable(selection), let container = textView.textContainer {
+                   let range = drawable(selection), let container = textView.textContainer
+                {
                     let selected = layout.boundingRect(
-                        forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: container)
+                        forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: container,
+                    )
                     cut = selected.minY < lines[top].minY - 0.5 || selected.maxY > lines[last].maxY + 0.5
                 }
                 if cut {
@@ -757,7 +916,9 @@ final class DraftPanel {
                 }
             }
         }
-        if !folded { windowTop = nil }
+        if !folded {
+            windowTop = nil
+        }
         adopted = false
         let floor = lineHeight
         let textHeight = window?.height ?? (whole
@@ -834,7 +995,9 @@ final class DraftPanel {
         }
         inputButton.title = choices[chosenIndex].title
         inputButton.isHidden = noMic || !view.micOn
-        if inputButton.isHidden { inputMenu.hide() }
+        if inputButton.isHidden {
+            inputMenu.hide()
+        }
         let buttonWidth = min(inputButton.naturalWidth, max(Self.leastInputWidth, trailing - x - Grid.close))
         if !inputButton.isHidden {
             place(inputButton, x: trailing - buttonWidth, width: buttonWidth, height: BarTheme.minTarget)
@@ -849,7 +1012,7 @@ final class DraftPanel {
         scroll.frame = NSRect(x: Self.padX, y: Self.footHeight + keysBand,
                               width: textWidth, height: textHeight)
         textMargin.frame = NSRect(x: 0, y: scroll.frame.minY,
-                              width: root.bounds.width, height: max(0, root.bounds.height - scroll.frame.minY))
+                                  width: root.bounds.width, height: max(0, root.bounds.height - scroll.frame.minY))
         textView.frame = NSRect(x: 0, y: 0, width: textWidth, height: max(textHeight, used))
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
         if let window {
@@ -893,7 +1056,7 @@ final class DraftPanel {
             caret.layer?.cornerRadius = block ? BarTheme.markRadius : BarTheme.hairlineRadius(width: bar)
             // Resolve in the panel's appearance: a dynamic colour turned into a CGColor off the draw pass takes the wrong one.
             caret.layer?.backgroundColor = Ceramic.resolved(block ? BarTheme.ink : BarTheme.readableAccent,
-                                                          in: root)
+                                                            in: root)
         }
 
         placeKeys(width: width)
@@ -901,7 +1064,9 @@ final class DraftPanel {
         CATransaction.commit()
         NSAnimationContext.endGrouping()
 
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
         gate.start()
     }
 
@@ -919,7 +1084,11 @@ final class DraftPanel {
     }
 
     func toggleKeys(_ sections: [CheatSheet.Section]) {
-        if keysShown { hideKeys() } else { showKeys(sections) }
+        if keysShown {
+            hideKeys()
+        } else {
+            showKeys(sections)
+        }
     }
 
     func showKeys(_ sections: [CheatSheet.Section]) {
@@ -959,30 +1128,41 @@ final class DraftPanel {
 
     static func micWanted(_ view: DraftView) -> Bool {
         guard view.micOn else { return false }
-        if view.mode == .insert { return true }
-        if let selection = view.selection, !selection.isEmpty, case .visual = view.editor { return true }
+        if view.mode == .insert {
+            return true
+        }
+        if let selection = view.selection, !selection.isEmpty, case .visual = view.editor {
+            return true
+        }
         return false
     }
 
     static func note(for view: DraftView) -> String {
-        if view.finishing { return "finishing" }
+        if view.finishing {
+            return "finishing"
+        }
         switch view.speech {
         case .denied: return "microphone not allowed, lode . opens Settings"
         case .unavailable: return "no speech recognizer for this language, typing only"
-        case .failed(let why): return view.retrying ? "\(why), trying again" : why
+        case let .failed(why): return view.retrying ? "\(why), trying again" : why
         case .wedged: return "the audio system is not answering, lode . asks again"
         case .listening where micWanted(view) && view.silent:
             return "hearing nothing on \(view.input ?? "the microphone")"
         default: break
         }
         if view.style == .standard, view.selection?.isEmpty == false, micWanted(view),
-           case .listening = view.speech {
+           case .listening = view.speech
+        {
             return "speak to replace the selection"
         }
-        if view.replacing { return "replaces the selection" }
+        if view.replacing {
+            return "replaces the selection"
+        }
         switch view.speech {
-        case .preparing(let progress):
-            if let progress, progress > 0 { return "preparing speech \(Int(progress * 100))%" }
+        case let .preparing(progress):
+            if let progress, progress > 0 {
+                return "preparing speech \(Int(progress * 100))%"
+            }
             return "preparing speech"
         default:
             return ""
@@ -991,138 +1171,150 @@ final class DraftPanel {
 }
 
 #if DEBUG
-extension DraftPanel {
-    func windowPoint(forCharacter index: Int, at fraction: CGFloat = 0.25) -> NSPoint {
-        guard let buffer = lastView?.buffer, let layout = textView.layoutManager,
-              let container = textView.textContainer, layout.numberOfGlyphs > 0 else {
-            return textView.convert(NSPoint(x: 2, y: 8), to: nil)
-        }
-        let origin = textView.textContainerOrigin
-        let extra = layout.extraLineFragmentRect
-        var local: NSPoint
-        if index >= buffer.count {
-            if extra.height > 0 {
-                local = NSPoint(x: 2, y: extra.midY)
-            } else {
-                let glyph = layout.numberOfGlyphs - 1
-                let rect = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-                local = NSPoint(x: rect.maxX + 3, y: rect.midY)
+    extension DraftPanel {
+        func windowPoint(forCharacter index: Int, at fraction: CGFloat = 0.25) -> NSPoint {
+            guard let buffer = lastView?.buffer, let layout = textView.layoutManager,
+                  let container = textView.textContainer, layout.numberOfGlyphs > 0
+            else {
+                return textView.convert(NSPoint(x: 2, y: 8), to: nil)
             }
-        } else {
-            let glyph = layout.glyphIndexForCharacter(at: utf16Offset(ofCharacter: index, in: buffer))
-            let rect = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-            let newline = buffer.characters[index] == "\n"
-            local = NSPoint(x: newline ? rect.minX + 2 : rect.minX + max(1, rect.width) * fraction, y: rect.midY)
+            let origin = textView.textContainerOrigin
+            let extra = layout.extraLineFragmentRect
+            var local: NSPoint
+            if index >= buffer.count {
+                if extra.height > 0 {
+                    local = NSPoint(x: 2, y: extra.midY)
+                } else {
+                    let glyph = layout.numberOfGlyphs - 1
+                    let rect = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                    local = NSPoint(x: rect.maxX + 3, y: rect.midY)
+                }
+            } else {
+                let glyph = layout.glyphIndexForCharacter(at: utf16Offset(ofCharacter: index, in: buffer))
+                let rect = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                let newline = buffer.characters[index] == "\n"
+                local = NSPoint(x: newline ? rect.minX + 2 : rect.minX + max(1, rect.width) * fraction, y: rect.midY)
+            }
+            local.x += origin.x
+            local.y += origin.y
+            return textView.convert(local, to: nil)
         }
-        local.x += origin.x
-        local.y += origin.y
-        return textView.convert(local, to: nil)
     }
-}
 #endif
 
 #if DEBUG
-extension DraftPanel {
-    fileprivate static func drying(_ which: String) -> DraftPanel {
-        let panel = DraftPanel()
-        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Utilities/Terminal.app")
-        let before = "The flex container has a gap of twelve but the cards still touch, so something is overriding it, probably the margin reset in globals.css. Check whether the card component sets its own margin."
-        func frame(_ text: String, ghost: String = "", wet: Range<Int>? = nil, revised: [Range<Int>] = [],
-                   level: Float = 0.5) -> DraftView {
-            var buffer = Draft.Buffer(text: text)
-            buffer.setCursor(buffer.count)
-            if !ghost.isEmpty { buffer.showGhost(ghost) }
-            var view = DraftView(buffer: buffer, mode: .insert, editor: .insert,
-                                 speech: .listening(input: "MacBook Pro Microphone"),
-                                 input: "MacBook Pro Microphone", level: level,
-                                 inputs: ["MacBook Pro Microphone"], systemInput: "MacBook Pro Microphone",
-                                 micOn: true, destination: ("Terminal", icon), replacing: false)
-            view.wet = wet
-            view.revised = revised
-            return view
-        }
-        let misheard = before + " If it does, remove it and use the gap, then rerun the bill."
-        let heard = before + " If it does, remove it and use the gap, then rerun the build."
-        let spoken = before.count..<heard.count
-        let spokenMisheard = before.count..<misheard.count
-        let word = (heard.count - "build.".count)..<(heard.count - 1)
-        switch which {
-        case "wet":
-            panel.show(frame(misheard, wet: spokenMisheard, level: 0.1))
-        case "revised":
-            panel.show(frame(heard, revised: [word], level: 0.1))
-        default:
-            let steps: [(Double, DraftView)] = [
-                (0.0, frame(before, ghost: "If it does", level: 0.6)),
-                (0.5, frame(before, ghost: "If it does, remove it and use", level: 0.7)),
-                (1.0, frame(before, ghost: "If it does, remove it and use the gap, then", level: 0.55)),
-                (1.5, frame(before, ghost: "If it does, remove it and use the gap, then rerun the bill", level: 0.6)),
-                (2.1, frame(misheard, wet: spokenMisheard, level: 0.05)),
-                (2.6, frame(heard, wet: spoken, revised: [word], level: 0.0)),
-                (3.2, frame(heard, revised: [word], level: 0.0)),
-            ]
-            panel.show(steps[0].1)
-            for (at, view) in steps.dropFirst() {
-                onMain(after: .seconds(at + 1.5)) { panel.show(view) }
-            }
-        }
-        return panel
-    }
-
-    static func preview(_ variant: Int) -> DraftPanel {
-        if let dry = ProcessInfo.processInfo.environment["DRY"], variant == 0 { return drying(dry) }
-        if variant == 2 {
+    extension DraftPanel {
+        fileprivate static func drying(_ which: String) -> DraftPanel {
             let panel = DraftPanel()
-            var buffer = Draft.Buffer()
-            let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
-            buffer.settle("What does man gain by all the toil at which he toils under the sun?")
-            buffer.settle("A generation goes, and a generation comes, but the earth remains forever.")
-            buffer.settle("The sun rises, and the sun goes down,")
-            buffer.showGhost("and hastens to the place where it rises")
-            panel.show(DraftView(buffer: buffer, mode: .insert, editor: .insert,
-                                 speech: .listening(input: "Cypress"),
-                                 input: "Cypress", level: 0.55,
-                                 inputs: ["Cypress", "MacBook Pro Microphone"],
-                                 systemInput: "Cypress",
-                                 micOn: true,
-                                 destination: ("Notes", icon), replacing: false))
+            let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Utilities/Terminal.app")
+            let before = "The flex container has a gap of twelve but the cards still touch, so something is overriding it, probably the margin reset in globals.css. Check whether the card component sets its own margin."
+            func frame(_ text: String, ghost: String = "", wet: Range<Int>? = nil, revised: [Range<Int>] = [],
+                       level: Float = 0.5) -> DraftView
+            {
+                var buffer = Draft.Buffer(text: text)
+                buffer.setCursor(buffer.count)
+                if !ghost.isEmpty {
+                    buffer.showGhost(ghost)
+                }
+                var view = DraftView(buffer: buffer, mode: .insert, editor: .insert,
+                                     speech: .listening(input: "MacBook Pro Microphone"),
+                                     input: "MacBook Pro Microphone", level: level,
+                                     inputs: ["MacBook Pro Microphone"], systemInput: "MacBook Pro Microphone",
+                                     micOn: true, destination: ("Terminal", icon), replacing: false)
+                view.wet = wet
+                view.revised = revised
+                return view
+            }
+            let misheard = before + " If it does, remove it and use the gap, then rerun the bill."
+            let heard = before + " If it does, remove it and use the gap, then rerun the build."
+            let spoken = before.count ..< heard.count
+            let spokenMisheard = before.count ..< misheard.count
+            let word = (heard.count - "build.".count) ..< (heard.count - 1)
+            switch which {
+            case "wet":
+                panel.show(frame(misheard, wet: spokenMisheard, level: 0.1))
+            case "revised":
+                panel.show(frame(heard, revised: [word], level: 0.1))
+            default:
+                let steps: [(Double, DraftView)] = [
+                    (0.0, frame(before, ghost: "If it does", level: 0.6)),
+                    (0.5, frame(before, ghost: "If it does, remove it and use", level: 0.7)),
+                    (1.0, frame(before, ghost: "If it does, remove it and use the gap, then", level: 0.55)),
+                    (1.5, frame(before, ghost: "If it does, remove it and use the gap, then rerun the bill", level: 0.6)),
+                    (2.1, frame(misheard, wet: spokenMisheard, level: 0.05)),
+                    (2.6, frame(heard, wet: spoken, revised: [word], level: 0.0)),
+                    (3.2, frame(heard, revised: [word], level: 0.0)),
+                ]
+                panel.show(steps[0].1)
+                for (at, view) in steps.dropFirst() {
+                    onMain(after: .seconds(at + 1.5)) { panel.show(view) }
+                }
+            }
             return panel
         }
-        let panel = DraftPanel()
-        var buffer = Draft.Buffer()
-        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Messages.app")
-        let inputs = ["MacBook Pro Microphone", "CalDigit Thunderbolt 3 Audio"]
-        if variant == 0 {
-            buffer.settle("Look at the inspector on the left. The flex container has a gap of twelve but the cards still touch, so something is overriding it, probably the margin reset in globals.css.")
-            buffer.settle("Check whether the card component sets its own margin and if it does, remove it and use the gap instead.")
-            buffer.type(" Run the migration for user_sessions")
-            buffer.settle("and tail the log, then move the Asana card to the done column.")
-            buffer.showGhost("and ping the channel")
-            let waiting = ProcessInfo.processInfo.environment["WAIT"] == "1"
-            if waiting { buffer = Draft.Buffer() }
-            if ProcessInfo.processInfo.environment["SELECT"] == "1" {
-                buffer.clearGhost()
-                buffer.select { for _ in 0..<6 { $0.moveWordLeft() } }
+
+        static func preview(_ variant: Int) -> DraftPanel {
+            if let dry = ProcessInfo.processInfo.environment["DRY"], variant == 0 {
+                return drying(dry)
             }
-            let style: Draft.EditingStyle = ProcessInfo.processInfo.environment["STYLE"] == "vim" ? .vim : .standard
-            panel.show(DraftView(buffer: buffer, mode: .insert, editor: .insert, selection: buffer.selection,
-                                 speech: waiting ? nil : .listening(input: "MacBook Pro Microphone"),
-                                 input: "MacBook Pro Microphone",
-                                 level: Float(ProcessInfo.processInfo.environment["LEVEL"] ?? "") ?? 0.6,
-                                 inputs: inputs, systemInput: "Cypress", chosenInput: "MacBook Pro Microphone",
-                                 micOn: true,
-                                 destination: ("Messages", icon), replacing: false, style: style))
-            if ProcessInfo.processInfo.environment["MENU"] == "1" { panel.toggleInputMenu() }
-            if ProcessInfo.processInfo.environment["KEYS"] == "1" {
-                panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
+            if variant == 2 {
+                let panel = DraftPanel()
+                var buffer = Draft.Buffer()
+                let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+                buffer.settle("What does man gain by all the toil at which he toils under the sun?")
+                buffer.settle("A generation goes, and a generation comes, but the earth remains forever.")
+                buffer.settle("The sun rises, and the sun goes down,")
+                buffer.showGhost("and hastens to the place where it rises")
+                panel.show(DraftView(buffer: buffer, mode: .insert, editor: .insert,
+                                     speech: .listening(input: "Cypress"),
+                                     input: "Cypress", level: 0.55,
+                                     inputs: ["Cypress", "MacBook Pro Microphone"],
+                                     systemInput: "Cypress",
+                                     micOn: true,
+                                     destination: ("Notes", icon), replacing: false))
+                return panel
             }
-        } else {
-            buffer = Draft.Buffer(text: "The quick brown fox\njumps over the lazy dog.", cursor: 10)
-            panel.show(DraftView(buffer: buffer, mode: .normal, speech: nil,
-                                 inputs: inputs, systemInput: "Cypress",
-                                 destination: ("Messages", icon), replacing: true, style: .vim))
+            let panel = DraftPanel()
+            var buffer = Draft.Buffer()
+            let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Messages.app")
+            let inputs = ["MacBook Pro Microphone", "CalDigit Thunderbolt 3 Audio"]
+            if variant == 0 {
+                buffer.settle("Look at the inspector on the left. The flex container has a gap of twelve but the cards still touch, so something is overriding it, probably the margin reset in globals.css.")
+                buffer.settle("Check whether the card component sets its own margin and if it does, remove it and use the gap instead.")
+                buffer.type(" Run the migration for user_sessions")
+                buffer.settle("and tail the log, then move the Asana card to the done column.")
+                buffer.showGhost("and ping the channel")
+                let waiting = ProcessInfo.processInfo.environment["WAIT"] == "1"
+                if waiting {
+                    buffer = Draft.Buffer()
+                }
+                if ProcessInfo.processInfo.environment["SELECT"] == "1" {
+                    buffer.clearGhost()
+                    buffer.select { for _ in 0 ..< 6 {
+                        $0.moveWordLeft()
+                    } }
+                }
+                let style: Draft.EditingStyle = ProcessInfo.processInfo.environment["STYLE"] == "vim" ? .vim : .standard
+                panel.show(DraftView(buffer: buffer, mode: .insert, editor: .insert, selection: buffer.selection,
+                                     speech: waiting ? nil : .listening(input: "MacBook Pro Microphone"),
+                                     input: "MacBook Pro Microphone",
+                                     level: Float(ProcessInfo.processInfo.environment["LEVEL"] ?? "") ?? 0.6,
+                                     inputs: inputs, systemInput: "Cypress", chosenInput: "MacBook Pro Microphone",
+                                     micOn: true,
+                                     destination: ("Messages", icon), replacing: false, style: style))
+                if ProcessInfo.processInfo.environment["MENU"] == "1" {
+                    panel.toggleInputMenu()
+                }
+                if ProcessInfo.processInfo.environment["KEYS"] == "1" {
+                    panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
+                }
+            } else {
+                buffer = Draft.Buffer(text: "The quick brown fox\njumps over the lazy dog.", cursor: 10)
+                panel.show(DraftView(buffer: buffer, mode: .normal, speech: nil,
+                                     inputs: inputs, systemInput: "Cypress",
+                                     destination: ("Messages", icon), replacing: true, style: .vim))
+            }
+            return panel
         }
-        return panel
     }
-}
 #endif

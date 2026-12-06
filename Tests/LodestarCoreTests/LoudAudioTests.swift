@@ -1,5 +1,5 @@
-import XCTest
 @testable import LodestarCore
+import XCTest
 
 final class LoudAudioTests: XCTestCase {
     private func linear(_ bottom: Float, _ top: Float) -> (Float) -> Float? {
@@ -145,7 +145,8 @@ final class LoudAudioTests: XCTestCase {
         XCTAssertEqual(LoudAudio.callAllowance, 12, accuracy: 0.001)
         for level in LoudAudio.Level.allCases {
             guard let music = level.ceilingDecibels(fullScaleDBA: 110),
-                  let call = level.ceilingDecibels(fullScaleDBA: 110, call: true) else {
+                  let call = level.ceilingDecibels(fullScaleDBA: 110, call: true)
+            else {
                 XCTAssertNil(level.ceilingDecibels(fullScaleDBA: 110, call: true), "off holds nothing, on a call too")
                 continue
             }
@@ -159,14 +160,16 @@ final class LoudAudioTests: XCTestCase {
     func testACallIsAMeetingChatOrBrowserAppHoldingTheMicrophone() {
         for id in ["us.zoom.xos", "us.zoom.caphost", "com.apple.FaceTime", "com.apple.avconferenced",
                    "com.brave.Browser.helper", "com.google.Chrome.helper", "com.apple.WebKit.GPU",
-                   "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "org.mozilla.firefox"] {
+                   "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "org.mozilla.firefox"]
+        {
             XCTAssertTrue(LoudAudio.isCall(bundleID: id), id)
         }
     }
 
     func testOtherAppsHoldingTheMicrophoneAreNotACall() {
         for id in ["com.vaccone.lodestar", "com.henrikruscon.Alcove", "com.apple.CoreSpeech", "com.apple.Siri",
-                   "com.apple.VoiceMemos", "com.apple.Music", ""] {
+                   "com.apple.VoiceMemos", "com.apple.Music", ""]
+        {
             XCTAssertFalse(LoudAudio.isCall(bundleID: id), id)
         }
     }

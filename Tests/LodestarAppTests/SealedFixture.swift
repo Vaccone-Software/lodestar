@@ -4,6 +4,7 @@ import Foundation
 import StoicSealed
 import StoicStore
 import Synchronization
+import XCTest
 
 enum SealedFixture {
     private static let vaults = Mutex<[String: Vault]>([:])
@@ -83,7 +84,8 @@ final class LockedCustody: KeyCustody {
 extension SealedFixture {
     static func clipboardStore(_ root: URL, vault custom: Vault? = nil) -> ClipboardStore {
         let store = ClipboardStore(root: root, vault: custom ?? vault(root))
-        store.waitUntilOpen()
+        XCTAssertNotEqual(store.waitUntilOpen(), .opening,
+                          "the store never opened: called inside a main-queue block, its open cannot land until the block ends")
         return store
     }
 

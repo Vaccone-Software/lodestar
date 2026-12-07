@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 SHARDS=${TEST_SHARDS:-6}
-CORE_SHARDS=${TEST_CORE_SHARDS:-2}
+CORE_SHARDS=${TEST_CORE_SHARDS:-3}
 SHARD_SECONDS=${TEST_SHARD_SECONDS:-300}
 OUT=.build/test-shards
 RESULTS=.build/test-results

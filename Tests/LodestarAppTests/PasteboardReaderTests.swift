@@ -250,8 +250,9 @@ final class PasteboardReaderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         try await withRig { rig in
             let reader = rig.reader()
-            let (controller, store) = await MainActor.run { () -> (ClipboardController, ClipboardStore) in
-                let store = SealedFixture.clipboardStore(directory)
+            let store = await MainActor.run { ClipboardStore(root: directory, vault: SealedFixture.vault(directory)) }
+            await Self.eventually("the store opened") { DispatchQueue.main.sync { store.phase == .ready } }
+            let controller = await MainActor.run { () -> ClipboardController in
                 let controller = ClipboardController(store: store)
                 controller.frontmost = { (nil, nil) }
                 controller.reader = reader
@@ -260,7 +261,7 @@ final class PasteboardReaderTests: XCTestCase {
                 controller.capture()
                 XCTAssertTrue(store.clips.isEmpty, "the poll returned before the read answered")
                 XCTAssertTrue(controller.reader.busy)
-                return (controller, store)
+                return controller
             }
             await Self.eventually("the copy is filed when the answer lands") {
                 DispatchQueue.main.sync { store.clips.first?.preview == "read by the service" }

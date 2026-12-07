@@ -7,8 +7,13 @@ import Synchronization
 public final class HungApps: Sendable {
     public static let shared = HungApps()
 
+    private struct Mark {
+        let generation: Int
+        let probe: Task<Void, Never>
+    }
+
     private struct State {
-        var hung: [pid_t: Int] = [:]
+        var hung: [pid_t: Mark] = [:]
         var generation = 0
     }
 
@@ -17,7 +22,6 @@ public final class HungApps: Sendable {
     private let alive: @Sendable (pid_t) -> Bool
     private let isMain: @Sendable () -> Bool
     private let probeInterval: Duration
-    private let probes = DispatchQueue(label: "lodestar.ax.hung", qos: .utility, attributes: .concurrent)
 
     public init(ask: @escaping @Sendable (pid_t) -> AXError = HungApps.askRole,
                 alive: @escaping @Sendable (pid_t) -> Bool = HungApps.isRunning,
@@ -28,6 +32,12 @@ public final class HungApps: Sendable {
         self.alive = alive
         self.isMain = isMain
         self.probeInterval = probeInterval
+    }
+
+    deinit {
+        for mark in state.withLock({ $0.hung.values }) {
+            mark.probe.cancel()
+        }
     }
 
     public func isHung(_ pid: pid_t) -> Bool {
@@ -50,44 +60,58 @@ public final class HungApps: Sendable {
 
     public func heard(_ error: AXError, pid: pid_t) {
         if error == .cannotComplete {
-            let generation = state.withLock { s -> Int? in
-                guard s.hung[pid] == nil else { return nil }
+            let marked = state.withLock { s -> Bool in
+                guard s.hung[pid] == nil else { return false }
                 s.generation += 1
-                s.hung[pid] = s.generation
-                return s.generation
+                s.hung[pid] = Mark(generation: s.generation, probe: probe(pid, generation: s.generation))
+                return true
             }
-            guard let generation else { return }
+            guard marked else { return }
             Log.info("ax-unanswered", ["pid": pid])
-            probes.async { [self] in probe(pid, generation: generation, began: .now) }
         } else if Self.answered.contains(error) {
             clear(pid, generation: nil)
         }
     }
 
-    private func probe(_ pid: pid_t, generation: Int, began: ContinuousClock.Instant) {
-        guard state.withLock({ $0.hung[pid] == generation }) else { return }
+    private func probe(_ pid: pid_t, generation: Int) -> Task<Void, Never> {
+        let interval = probeInterval
+        return Task { [weak self] in
+            let began = ContinuousClock.now
+            await recur(.fixed(interval), label: "ax.hung-probe") { _ in
+                guard let self, await self.unanswered(pid, generation: generation, began: began) else { return .stop }
+                return .continue
+            }
+        }
+    }
+
+    private func unanswered(_ pid: pid_t, generation: Int, began: ContinuousClock.Instant) async -> Bool {
+        guard state.withLock({ $0.hung[pid]?.generation == generation }) else { return false }
         guard alive(pid) else {
             clear(pid, generation: generation)
-            return
+            return false
         }
-        let answer = ask(pid)
-        if Self.answered.contains(answer) {
-            if clear(pid, generation: generation) {
-                Log.info("ax-answering", ["pid": pid, "after-ms": Int(began.secondsElapsed * 1000)])
-            }
-            return
+        let ask = ask
+        let answer = try? await abandoningAfter(Self.askDeadline, label: "ax.hung-probe.\(pid)", limit: 1, qos: .utility) {
+            ask(pid)
         }
-        after(probeInterval, on: probes) { [self] in probe(pid, generation: generation, began: began) }
+        guard let answer, Self.answered.contains(answer) else { return true }
+        if clear(pid, generation: generation) {
+            Log.info("ax-answering", ["pid": pid, "after-ms": Int(began.secondsElapsed * 1000)])
+        }
+        return false
     }
 
     @discardableResult
     private func clear(_ pid: pid_t, generation: Int?) -> Bool {
-        state.withLock { s in
-            guard let held = s.hung[pid], generation == nil || held == generation else { return false }
-            s.hung.removeValue(forKey: pid)
-            return true
+        let cleared = state.withLock { s -> Mark? in
+            guard let held = s.hung[pid], generation == nil || held.generation == generation else { return nil }
+            return s.hung.removeValue(forKey: pid)
         }
+        cleared?.probe.cancel()
+        return cleared != nil
     }
+
+    private static let askDeadline: Duration = .milliseconds(Int(globalAXTimeout * 10000))
 
     /// .apiDisabled and .failure say nothing about whether the app is answering.
     private static let answered: Set<AXError> = [

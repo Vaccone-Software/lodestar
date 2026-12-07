@@ -49,6 +49,19 @@ final class HungAppsTests: XCTestCase {
         XCTAssertFalse(apps.skips(AXUIElementCreateApplication(pid)))
     }
 
+    func testAnAnswerHeardElsewhereStopsTheProbe() {
+        let asks = Mutex(0)
+        let apps = HungApps(ask: { _ in asks.withLock { $0 += 1 }; return .cannotComplete },
+                            alive: { _ in true }, isMain: { true }, probeInterval: .milliseconds(5))
+        apps.heard(.cannotComplete, pid: pid)
+        let probing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in asks.withLock { $0 } >= 2 }, object: nil)
+        wait(for: [probing], timeout: 5)
+        apps.heard(.success, pid: pid)
+        let settled = asks.withLock { $0 }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertLessThanOrEqual(asks.withLock { $0 }, settled + 1)
+    }
+
     func testAnAppThatQuitIsForgotten() {
         let apps = hung(alive: false)
         apps.heard(.cannotComplete, pid: pid)

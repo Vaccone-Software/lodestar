@@ -459,4 +459,23 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(calls.feeds.count, 1)
         XCTAssertEqual(calls.swapped, ["99.1.0"])
     }
+
+    func testAnEarlierUpdateLeftBehindDuringABusyCheckDoesNotBlockTheNextInstall() throws {
+        let calls = Calls(), said = Said(), gate = Gate()
+        let updater = controller(calls, said: said, answer: { _, _ in
+            await gate.wait()
+            return Self.stableAnswer("99.1.0")
+        })
+        let previous = install.deletingLastPathComponent().appendingPathComponent("lodestar.app.previous")
+        try FileManager.default.createDirectory(at: previous, withIntermediateDirectories: true)
+        updater.check(force: false)
+        settle("the check is asking") { calls.feeds.count == 1 }
+        updater.handoverSettled()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: previous.path), "a busy run keeps it for now")
+        gate.open()
+        settle("the build is ready") { updater.readyVersion == "99.1.0" }
+        updater.check(force: true)
+        XCTAssertEqual(calls.swapped, ["99.1.0"])
+        XCTAssertFalse(said.flashes.contains { $0.hasPrefix("⟲ An earlier update is still finishing") }, "\(said.flashes)")
+    }
 }

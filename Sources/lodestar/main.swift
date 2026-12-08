@@ -802,6 +802,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if engine.start() {
                     flashReady("\(model.windows.count) windows tracked")
                 }
+                flashBootNotices(allProblems)
                 return true
             }
             return
@@ -812,14 +813,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hud.flash("⚠ Lodestar cannot hear the keyboard\nAllow it in Privacy & Security, under Accessibility")
         }
         launchStages.finish()
+        flashBootNotices(allProblems)
+    }
+
+    private func flashBootNotices(_ problems: [String]) {
         stateWarningFlashed = store.bootWarning
         for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap(\.self) {
             onMain(after: .seconds(3)) { [hud] in
                 hud?.flash("⚠ \(warning)")
             }
         }
-        if !allProblems.isEmpty {
-            hud.flash("⚠ \(allProblems[0])" + (allProblems.count > 1 ? "\n\(allProblems.count - 1) more, listed by lodestar check" : ""))
+        if !problems.isEmpty {
+            hud.flash("⚠ \(problems[0])" + (problems.count > 1 ? "\n\(problems.count - 1) more, listed by lodestar check" : ""))
         }
     }
 

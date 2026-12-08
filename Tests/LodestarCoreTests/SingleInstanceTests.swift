@@ -278,6 +278,40 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(machine.waited, 5.0, accuracy: 0.05)
     }
 
+    func testAHolderThatOutlastsTheLaunchIsWaitedForAndItsLockTakenOnceItGoes() throws {
+        let machine = machine()
+        machine.run(400, started: 4_000_000_000)
+        var other: FileLock? = try holding(record: recordText(400, 4_000_000_000))
+        let copy = instance(machine)
+        XCTAssertEqual(copy.takeOver().standing, 400)
+        machine.onPause = { count in
+            if count == 400 {
+                machine.exit(400)
+                try? other?.release()
+                other = nil
+            }
+        }
+        let outcome = copy.awaitStanding(400, upTo: 60)
+        XCTAssertEqual(outcome, SingleInstance.Outcome(holdsLock: true, replaced: 400))
+        XCTAssertTrue(copy.holdsLock)
+        XCTAssertEqual(SingleInstance.record(in: files.lock)?.pid, me, "the lock names the successor")
+        XCTAssertEqual(pidFile(), "500")
+    }
+
+    func testAHolderThatNeverGoesIsWaitedForOnlySoLong() throws {
+        let machine = machine()
+        machine.run(400, started: 4_000_000_000)
+        let other = try holding(record: recordText(400, 4_000_000_000))
+        let copy = instance(machine)
+        _ = copy.takeOver()
+        let before = machine.waited
+        let outcome = copy.awaitStanding(400, upTo: 60)
+        XCTAssertEqual(outcome.standing, 400)
+        XCTAssertFalse(outcome.holdsLock)
+        XCTAssertEqual(machine.waited - before, 60, accuracy: 0.05)
+        _ = other
+    }
+
     func testALockThatCannotBeHadIsReportedAndTheLaunchGoesOn() throws {
         let machine = machine()
         try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)

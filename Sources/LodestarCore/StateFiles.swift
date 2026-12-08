@@ -29,6 +29,11 @@ struct StateFiles: Sendable {
         SealedValueFile(url: sealedBackupURL, name: Self.name, ring: ring, fileSystem: fileSystem)
     }
 
+    func readSaved() -> PersistedState? {
+        guard case let .value(bytes, _) = sealed.read() else { return nil }
+        return Self.decode(bytes)
+    }
+
     static func decode(_ bytes: [UInt8]) -> PersistedState? {
         try? JSONDecoder().decode(PersistedState.self, from: StateMigrations.lift(Data(bytes)))
     }

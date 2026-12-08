@@ -435,6 +435,15 @@ public final class StateStore {
     }
 
     public var parkedSpots: [CGWindowID: CGRect] {
+        Self.parkedSpots(in: state)
+    }
+
+    public func parkedSpotsOnDisk() -> [CGWindowID: CGRect]? {
+        guard isKnown, let saved = files.readSaved() else { return nil }
+        return Self.parkedSpots(in: saved)
+    }
+
+    private static func parkedSpots(in state: PersistedState) -> [CGWindowID: CGRect] {
         guard Lodestar.isCurrentBootSession(state.parkedSession) else {
             if !state.parked.isEmpty {
                 Log.info("state: dropping \(state.parked.count) parked spots from an earlier session")

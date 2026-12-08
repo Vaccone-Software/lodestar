@@ -114,6 +114,21 @@ public final class SingleInstance: Sendable {
         return outcome
     }
 
+    public func awaitStanding(_ pid: Int32, upTo wait: TimeInterval, poll: TimeInterval = 0.025) -> Outcome {
+        let deadline = clock.now().addingTimeInterval(wait)
+        while processes.isAlive(pid), clock.now() < deadline {
+            clock.pause(poll)
+        }
+        guard !processes.isAlive(pid) else {
+            Log.error("previous lodestar (pid \(pid)) is still running after \(Int(wait))s more")
+            return Outcome(holdsLock: lock.isHeld, standing: pid, unlockedBecause: lock.isHeld ? nil : "the holder did not exit")
+        }
+        Log.info("previous lodestar (pid \(pid)) exited; taking over")
+        var outcome = takeOver(wait: SingleInstance.wait, poll: poll)
+        outcome.replaced = outcome.replaced ?? pid
+        return outcome
+    }
+
     private struct Taken {
         var held: Bool
         var asked: Int32?

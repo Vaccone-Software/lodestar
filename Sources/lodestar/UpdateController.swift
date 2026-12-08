@@ -189,16 +189,7 @@ final class UpdateController {
         worker.async { Self.clearStaging() }
         firstCheck = onMain(after: .seconds(180), clock: Ambient.current.livenessClock) { [weak self] in
             guard let self else { return }
-            if case .idle = run.state, let install = installURL {
-                let previous = install.deletingLastPathComponent()
-                    .appendingPathComponent("lodestar.app.previous")
-                Log.attemptUnlessAbsent("update: could not remove the previous bundle") {
-                    try FileManager.default.removeItem(at: previous)
-                }
-                Log.attemptUnlessAbsent("update: could not remove the failed bundle a rollback set aside") {
-                    try FileManager.default.removeItem(at: previous.appendingPathExtension("failed"))
-                }
-            }
+            handoverSettled()
             check(force: false)
         }
         dailyCheck = onMain(every: .seconds(24 * 3600), label: "update.daily-check") { [weak self] in
@@ -790,6 +781,26 @@ final class UpdateController {
         }
     }
 
+    private var handoverOver = false
+
+    func handoverSettled() {
+        handoverOver = true
+        if case .idle = run.state {
+            reapLeftovers()
+        }
+    }
+
+    private func reapLeftovers() {
+        guard let installURL else { return }
+        let previous = installURL.deletingLastPathComponent().appendingPathComponent("lodestar.app.previous")
+        Log.attemptUnlessAbsent("update: could not remove the previous bundle") {
+            try FileManager.default.removeItem(at: previous)
+        }
+        Log.attemptUnlessAbsent("update: could not remove the failed bundle a rollback set aside") {
+            try FileManager.default.removeItem(at: previous.appendingPathExtension("failed"))
+        }
+    }
+
     func runTool(_ launchPath: String, _ arguments: [String],
                  within deadline: Duration = toolDeadline) -> RunOutcome
     {
@@ -811,6 +822,9 @@ final class UpdateController {
         let parent = installURL.deletingLastPathComponent()
 
         let previous = parent.appendingPathComponent("lodestar.app.previous")
+        if handoverOver {
+            reapLeftovers()
+        }
         guard !FileManager.default.fileExists(atPath: previous.path) else {
             Log.info("update", ["phase": "deferred", "reason": "an earlier swap is still unresolved"])
             if force {

@@ -134,6 +134,7 @@ public actor NemotronStream {
     private var session: Session?
     private var mel: NemotronMel?
     public private(set) var chunks = 0
+    public private(set) var take = 0
 
     public init(folder: URL) {
         self.folder = folder
@@ -203,12 +204,31 @@ public actor NemotronStream {
         mel = nil
     }
 
-    public func reset() throws {
+    @discardableResult
+    public func reset() throws -> Int {
         guard let models else { throw Failure.notLoaded }
         session = try Self.freshSession(models.config)
+        take += 1
+        return take
+    }
+
+    public func feed(_ samples: [Float], take asked: Int) async throws -> (tokens: [Token], chunks: Int)? {
+        guard asked == take else { return nil }
+        let before = chunks
+        let tokens = try heard(samples)
+        return (tokens, chunks - before)
+    }
+
+    public func finish(take asked: Int) async throws -> [Token]? {
+        guard asked == take else { return nil }
+        return try finished()
     }
 
     public func feed(_ samples: [Float]) async throws -> [Token] {
+        try heard(samples)
+    }
+
+    private func heard(_ samples: [Float]) throws -> [Token] {
         guard let models, var session else { throw Failure.notLoaded }
         session.audio.append(samples)
         var tokens: [Token] = []
@@ -222,6 +242,10 @@ public actor NemotronStream {
     }
 
     public func finish() async throws -> [Token] {
+        try finished()
+    }
+
+    private func finished() throws -> [Token] {
         guard let models, var session else { throw Failure.notLoaded }
         try Task.checkCancellation()
         var tokens: [Token] = []

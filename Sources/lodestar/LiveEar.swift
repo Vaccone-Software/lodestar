@@ -2,13 +2,27 @@ import Foundation
 import LodestarCore
 import LodestarEars
 
+protocol LiveRecognizer: Actor {
+    func load() async throws
+    func warm() async throws
+    func unload()
+    func reset() throws -> Int
+    func feed(_ samples: [Float], take: Int) async throws -> (tokens: [NemotronStream.Token], chunks: Int)?
+    func finish(take: Int) async throws -> [NemotronStream.Token]?
+}
+
+extension NemotronStream: LiveRecognizer {}
+
 actor LiveEar {
-    let stream: NemotronStream
-    private var current = 0
+    let stream: any LiveRecognizer
     private(set) var isWarm = false
 
     init(folder: URL) {
         stream = NemotronStream(folder: NemotronStream.folder(inDownload: folder))
+    }
+
+    init(stream: any LiveRecognizer) {
+        self.stream = stream
     }
 
     func prepare() async {
@@ -26,41 +40,38 @@ actor LiveEar {
 
     func unload() async {
         isWarm = false
-        current += 1
         await stream.unload()
     }
 
     func begin() async -> Int? {
         guard isWarm else { return nil }
-        current += 1
-        do { try await stream.reset() } catch { return nil }
-        return current
+        return try? await stream.reset()
     }
 
     enum Fed {
         case heard(pieces: [LivePhrases.Piece], chunks: Int)
         case notCurrent
+        case gone
         case failed(String)
     }
 
     func feed(_ id: Int, _ samples: [Float]) async -> Fed {
-        guard id == current, isWarm else { return .notCurrent }
-        let before = await stream.chunks
+        guard isWarm else { return .gone }
         do {
-            let tokens = try await stream.feed(samples)
-            let after = await stream.chunks
-            return .heard(pieces: tokens.map(Self.piece), chunks: after - before)
+            guard let fed = try await stream.feed(samples, take: id) else { return .notCurrent }
+            return .heard(pieces: fed.tokens.map(Self.piece), chunks: fed.chunks)
         } catch {
-            return .failed("\(error)")
+            return isWarm ? .failed("\(error)") : .gone
         }
     }
 
     func finish(_ id: Int) async -> Fed {
-        guard id == current, isWarm else { return .notCurrent }
+        guard isWarm else { return .gone }
         do {
-            return try await .heard(pieces: stream.finish().map(Self.piece), chunks: 0)
+            guard let tokens = try await stream.finish(take: id) else { return .notCurrent }
+            return .heard(pieces: tokens.map(Self.piece), chunks: 0)
         } catch {
-            return .failed("\(error)")
+            return isWarm ? .failed("\(error)") : .gone
         }
     }
 
@@ -70,7 +81,8 @@ actor LiveEar {
 
     nonisolated func hear(_ id: Int, from stream: AsyncStream<[Float]>,
                           onVolatile: @escaping (String) -> Void,
-                          onSettled: @escaping (Heard) -> Void) async
+                          onSettled: @escaping (Heard) -> Void,
+                          onLost: @escaping () -> Void) async
     {
         var phrases = LivePhrases()
         var tally = LiveTally()
@@ -88,6 +100,12 @@ actor LiveEar {
             tally.gave(samples)
             switch await feed(id, samples) {
             case .notCurrent: tally.notCurrent()
+            case .gone:
+                tally.failed("the live ear was let go")
+                await deliver(phrases.finish([]))
+                Log.info("draft", fields: [("live", "nemotron")] + tally.fields)
+                await MainActor.run { onLost() }
+                return
             case let .failed(error): tally.failed(error)
             case let .heard(pieces, chunks):
                 tally.heard(chunks: chunks, pieces: pieces.count)
@@ -100,7 +118,7 @@ actor LiveEar {
         }
         var last: [LivePhrases.Piece] = []
         switch await finish(id) {
-        case .notCurrent: tally.notCurrent()
+        case .notCurrent, .gone: tally.notCurrent()
         case let .failed(error): tally.failed(error)
         case let .heard(pieces, _):
             tally.heard(chunks: 0, pieces: pieces.count)

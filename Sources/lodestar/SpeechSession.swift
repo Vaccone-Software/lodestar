@@ -1266,7 +1266,8 @@ private actor AnalyzerBox {
         )
         liveContinuation = continuation
         results = Task {
-            await live.hear(id, from: stream, onVolatile: onVolatile, onSettled: onSettled)
+            await live.hear(id, from: stream, onVolatile: onVolatile, onSettled: onSettled,
+                            onLost: { Task { await self.liveLost(say: say) } })
         }
         guard !stopped else { return }
         await openMicrophone(outFormat: outFormat, yield: { buffer in
@@ -1366,6 +1367,11 @@ private actor AnalyzerBox {
         gate.openBridge()
         Log.info("draft", ["speech": "bridging", "on": AudioInput.name(of: builtIn) ?? "built-in", "for": headset])
         say(.listening(input: AudioInput.name(of: builtIn)))
+    }
+
+    private func liveLost(say: (SpeechState) -> Void) {
+        guard !stopped else { return }
+        say(.failed("the live recognizer was let go"))
     }
 
     private func lost(gate: Handover, say: (SpeechState) -> Void) {

@@ -86,6 +86,10 @@ public extension Draft {
             lastLanded = nil
         }
 
+        public mutating func relanded(_ text: String) {
+            lastLanded = String(text.drop { $0.isWhitespace })
+        }
+
         public mutating func handInterrupted() {
             trailedOff = false
             lastLanded = nil

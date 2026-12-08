@@ -59,4 +59,21 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertFalse(settings.shownTextsForTesting.contains("Reading the question"), "nothing is being read")
         XCTAssertTrue(settings.shownTextsForTesting.contains("Nothing matches"))
     }
+
+    func testAQuestionCutBelowThreeWordsIsNoLongerBeingRead() {
+        let settings = window { _ in }
+        defer { settings.close() }
+        var answers: [(String?) -> Void] = []
+        settings.ask = { _, _, answer in answers.append(answer) }
+        settings.renderForTesting(place: general)
+        settings.searchForTesting("")
+        settings.typeSearchForTesting("zqxj vbnm wxyz")
+        XCTAssertTrue(settings.shownTextsForTesting.contains("Reading the question"))
+        settings.typeSearchForTesting("zqxj vbnm")
+        XCTAssertFalse(settings.shownTextsForTesting.contains("Reading the question"), "two words are not a question")
+        XCTAssertTrue(settings.shownTextsForTesting.contains("Nothing matches"))
+        answers.forEach { $0(nil) }
+        XCTAssertFalse(settings.shownTextsForTesting.contains("Reading the question"), "the late answer changes nothing")
+        XCTAssertTrue(settings.shownTextsForTesting.contains("Nothing matches"))
+    }
 }

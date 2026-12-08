@@ -550,8 +550,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         hits = SettingsModel.search(query, in: sections)
         hitSelection = 0
         suggestion = nil
-        renderHits()
         let words = query.split(separator: " ").count
+        if words < 3, asking {
+            send(.answered)
+        }
+        renderHits()
         guard words >= 3, let ask else { return }
         send(.ask)
         renderHits()

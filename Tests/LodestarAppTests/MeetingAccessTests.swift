@@ -45,10 +45,10 @@ final class MeetingAccessTests: XCTestCase {
         XCTAssertEqual(primes([.undecided, .switchedOff, .undecided]), 2, "asked again")
     }
 
-    func testADenialIsSaidOnceUntilAccessIsHadAgain() {
+    func testADenialIsSaidOncePerSwitchingOnUntilAccessIsHadAgain() {
         let tells: ([Access.Event]) -> Int = { self.owed($0).filter { $0 == .tell }.count }
         XCTAssertEqual(tells([.refused, .refused, .undecided, .refused]), 1)
-        XCTAssertEqual(tells([.refused, .switchedOff, .refused]), 1, "switching it off and on is not news")
+        XCTAssertEqual(tells([.refused, .switchedOff, .refused]), 2, "switched on again, the toggle says why it cannot run")
         XCTAssertEqual(tells([.refused, .granted, .refused]), 2)
     }
 
@@ -88,7 +88,7 @@ final class MeetingAccessTests: XCTestCase {
             for primed in [false, true] {
                 for told in [false, true] {
                     switch phase {
-                    case .off where primed, .undecided where !primed, .refused where !told, .open where told: continue
+                    case .off where primed, .off where told, .undecided where !primed, .refused where !told, .open where told: continue
                     default: declared.insert(Access.State(phase: phase, primed: primed, told: told))
                     }
                 }
@@ -116,6 +116,7 @@ final class MeetingAccessTests: XCTestCase {
                 seen.append(event)
                 if event == .switchedOff {
                     primesSinceOn = 0
+                    tellsSinceGrant = 0
                 }
                 if event == .granted {
                     tellsSinceGrant = 0

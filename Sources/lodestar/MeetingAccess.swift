@@ -36,6 +36,7 @@ enum MeetingAccess: Lifecycle {
         case .switchedOff:
             next.phase = .off
             next.primed = false
+            next.told = false
             if state.phase != .off {
                 effects.append(.stop)
             }

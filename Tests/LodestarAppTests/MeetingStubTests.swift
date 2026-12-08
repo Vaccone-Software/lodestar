@@ -370,4 +370,21 @@ final class MeetingStubTests: XCTestCase {
         controller.advanceCountdown()
         XCTAssertTrue(controller.chipVisible, "the next second's tick shows it, not the next fetch")
     }
+
+    func testTheSecondsCountdownKeepsTheChipsKeysUnderTheHand() throws {
+        let controller = try standing(startingIn: 30)
+        defer { controller.unstage() }
+        let start = try XCTUnwrap(controller.current).occurrence.start
+        let close = try XCTUnwrap(all(ChipClose.self, in: controller.chipRoot).first)
+        let join = try XCTUnwrap(all(Keycaps.CapGroup.self, in: controller.chipRoot).first)
+        for left in [29, 28, 5, 1] {
+            controller.advanceCountdown(now: start.addingTimeInterval(-TimeInterval(left)))
+            XCTAssertTrue(controller.chipWords.contains("\(left)"), "\(left) seconds is shown")
+            XCTAssertTrue(controller.chipRoot.accessibilityLabel()?.contains("\(left) second") == true)
+            XCTAssertTrue(all(ChipClose.self, in: controller.chipRoot).first === close, "the close under the pointer stays")
+            XCTAssertTrue(all(Keycaps.CapGroup.self, in: controller.chipRoot).first === join, "and so does the chord")
+        }
+        controller.advanceCountdown(now: start)
+        XCTAssertTrue(controller.chipWords.contains("Now"), "a new legend is drawn anew")
+    }
 }

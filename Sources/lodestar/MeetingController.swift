@@ -92,6 +92,7 @@ final class MeetingController: NSObject {
     private func hideChip() {
         panel.orderOut(nil)
         shown = nil
+        face = nil
         recess.stop()
     }
 
@@ -396,15 +397,34 @@ final class MeetingController: NSObject {
         return "\(place) · \(people) people"
     }
 
+    private struct Face: Equatable {
+        let key: String
+        let title: String
+        let meta: String
+        let unit: String?
+        let lit: Bool
+        let quiet: Bool
+    }
+
+    private var face: Face?
+    private weak var countField: NSTextField?
+
     private func render(_ candidate: Meetings.Candidate) {
-        chipContent?.removeFromSuperview()
-        (root.subviews.first { $0 is PaneEdge } as? PaneEdge)?.litShape = nil
         let occurrence = candidate.occurrence
         let resolved = resolve(occurrence)
         let native = Meetings.nativeJoin(for: occurrence.link) != nil ? Self.providerName(occurrence.link.provider) : nil
         let place = native ?? (resolved.profile == nil ? "Browser" : resolved.profileLabel)
         let meta = Self.meta(place: place, people: occurrence.people)
         let stub = Self.stub(for: candidate.phase)
+        let drawn = Face(key: occurrence.key, title: occurrence.title, meta: meta,
+                         unit: stub.unit, lit: stub.lit, quiet: stub.quiet)
+        if panel.isVisible, drawn == face, let countField {
+            countField.stringValue = stub.number
+            root.setAccessibilityLabel(Self.sentence(title: occurrence.title, phase: candidate.phase) + ", " + meta)
+            return
+        }
+        chipContent?.removeFromSuperview()
+        (root.subviews.first { $0 is PaneEdge } as? PaneEdge)?.litShape = nil
 
         let content = NSView()
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -530,6 +550,8 @@ final class MeetingController: NSObject {
             recess.touch()
         }
         shown = (occurrence.key, stub.lit, stub.quiet)
+        face = drawn
+        countField = number
     }
 
     #if DEBUG

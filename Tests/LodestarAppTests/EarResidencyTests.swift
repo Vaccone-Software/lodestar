@@ -57,7 +57,9 @@ final class EarResidencyTests: XCTestCase {
     func testALoadIsNeverAskedForWhileOneIsOnItsWay() {
         everyStep { state, event, next, effects in
             guard loads(effects) else { return }
-            XCTAssertNil(state.loading, "\(state) on \(event)")
+            if case .loadEnded = event {} else {
+                XCTAssertNil(state.loading, "\(state) on \(event)")
+            }
             XCTAssertNotNil(next.loading, "\(state) on \(event): asked for and not on its way")
         }
     }
@@ -275,6 +277,13 @@ final class EarResidencyTests: XCTestCase {
         XCTAssertEqual(Set(graph.invalid.map { "\($0.state) \($0.event)" }), expected)
         XCTAssertEqual(Set(graph.states), Self.declared, "the states the definition can be in")
         XCTAssertEqual(graph.unreachable(of: Self.declared), [])
+        for state in graph.states where state.draft && state.loading == .phrase {
+            for loaded in [true, false] {
+                let (next, effects) = step(state, .loadEnded(loaded: loaded)) ?? (state, [])
+                XCTAssertEqual(next.loading, .draft, "\(state) loaded \(loaded): the open draft's ear was never asked for")
+                XCTAssertTrue(effects.contains(.load(.draft)), "\(state) loaded \(loaded)")
+            }
+        }
     }
 
     private static var declared: Set<Ears.State> {

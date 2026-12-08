@@ -293,6 +293,25 @@ final class WebMenuTests: XCTestCase {
         XCTAssertEqual(menu.rendering(in: context).compose?.problem, false)
     }
 
+    func testChoosingAnotherProfileAfterAFailedWriteLetsReturnTryAgain() {
+        var menu = WebMenu()
+        let context = context()
+        menu.toggle(on: domain, in: context)
+        _ = menu.handle(.character("a"), in: context)
+        _ = menu.handle(.enter, in: context)
+        menu.failed("could not write the config")
+        _ = menu.handle(.tab, in: context)
+        _ = menu.handle(.character("3"), in: context)
+        XCTAssertEqual(menu.rendering(in: context).compose?.problem, false, "the reason was for the old choice")
+        XCTAssertEqual(menu.handle(.enter, in: context),
+                       .addLink(name: "youtube", url: "youtube.com", profileKey: "work"))
+        menu.failed("could not write the config")
+        _ = menu.handle(.tab, in: context)
+        _ = menu.handle(.character("0"), in: context)
+        XCTAssertEqual(menu.handle(.enter, in: context),
+                       .addLink(name: "youtube", url: "youtube.com", profileKey: nil))
+    }
+
     func testAFailedRemoveSaysWhyRatherThanSwallowingIt() {
         var menu = WebMenu()
         let context = context()

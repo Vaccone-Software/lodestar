@@ -529,10 +529,11 @@ final class HotkeyEngine {
         }
         let at = EventTime.date(of: event) ?? clock.now()
         let stamp = EventTime.monotonic(of: event)
+        let happened = clock.now().addingTimeInterval(-max(0, EventTime.age(of: event) ?? 0))
         if type == .flagsChanged {
             let (lodeHeld, _) = classify(event.flags)
             let doubled = coachTaps.lodeChanged(held: lodeHeld,
-                                                at: clock.now().timeIntervalSinceReferenceDate)
+                                                at: happened.timeIntervalSinceReferenceDate)
             if doubled {
                 disarm()
                 if actingInputWasHuman {
@@ -541,7 +542,7 @@ final class HotkeyEngine {
             } else if coachTaps.justTapped, config.lodeTap, core.isIdle, !anyBarVisible,
                       actingInputWasHuman
             {
-                arm()
+                arm(at: happened)
             }
             if actingInputWasHuman {
                 noteModifier(event, at: at, stamp: stamp)
@@ -566,10 +567,8 @@ final class HotkeyEngine {
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
 
-        let armed = armedAt != nil
-        if armed {
-            disarm()
-        }
+        let armed = armedAt.map { happened.timeIntervalSince($0) < Self.armSeconds } ?? false
+        disarm()
         core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
         if isPeeking {
@@ -1483,12 +1482,12 @@ final class HotkeyEngine {
         }
     }
 
-    private func arm() {
-        armedAt = clock.now()
+    private func arm(at tapped: Date) {
+        armedAt = tapped
         armExpiry?.cancel()
         let expire = DispatchWorkItem { [weak self] in self?.disarm() }
         armExpiry = expire
-        clock.after(Self.armSeconds, expire)
+        clock.after(max(0, Self.armSeconds - clock.now().timeIntervalSince(tapped)), expire)
     }
 
     private func disarm() {

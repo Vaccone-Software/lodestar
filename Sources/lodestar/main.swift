@@ -831,11 +831,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         draftController?.cancel(reason: "quit")
-        do {
-            try launchGuard?.markCleanExit()
-        } catch {
-            Log.error("launch guard: could not record the clean exit — \(error)")
-        }
         control.stop()
         presenting.stop()
         if !Self.purged.withLock({ $0 }) {
@@ -853,6 +848,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.info("terminating: restored", ["ms": Int(restoreStarted.secondsElapsed * 1000)])
         if !Self.purged.withLock({ $0 }) {
             store?.save()
+        }
+        do {
+            try launchGuard?.markCleanExit()
+        } catch {
+            Log.error("launch guard: could not record the clean exit — \(error)")
         }
         if let text = try? String(contentsOf: Self.pidFile, encoding: .utf8),
            Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))

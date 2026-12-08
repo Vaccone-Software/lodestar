@@ -59,6 +59,58 @@ final class TapRecoveryScenarioTests: XCTestCase {
         stage.press("escape")
     }
 
+    private func watching(_ stage: Stage) -> (resets: () -> Int, stranded: () -> [KeyPress]) {
+        var resets = 0
+        var stranded: [KeyPress] = []
+        stage.engine.onTapReset = { resets += 1 }
+        stage.engine.onHumanPress = { if $0.hold == nil { stranded.append($0) } }
+        return ({ resets }, { stranded })
+    }
+
+    func testAWatchdogReviveResetsAsTheTapsOwnNoticeDoes() {
+        let stage = Stage()
+        let seen = watching(stage)
+        XCTAssertFalse(stage.keyDown("j"))
+        stage.clock.advance(by: 30)
+        stage.engine.watchTap(alive: false, revive: { true }, drop: {}, trusted: { true }, rebuild: { true })
+        XCTAssertEqual(seen.resets(), 1, "the outage is counted")
+        XCTAssertEqual(seen.stranded().count, 1, "the press whose release was lost leaves with no hold")
+    }
+
+    func testARebuiltTapResetsAsTheTapsOwnNoticeDoes() {
+        let stage = Stage()
+        let seen = watching(stage)
+        XCTAssertFalse(stage.keyDown("j"))
+        stage.clock.advance(by: 30)
+        stage.engine.watchTap(alive: false, revive: { false }, drop: {}, trusted: { true }, rebuild: { true })
+        XCTAssertEqual(seen.resets(), 1)
+        XCTAssertEqual(seen.stranded().count, 1)
+    }
+
+    func testEachKindOfLostTapIsAnnounced() {
+        let stage = Stage()
+        var lost: [BlindKind] = []
+        stage.engine.onTapLost = { kind, _ in lost.append(kind) }
+        stage.engine.watchTap(alive: nil, revive: { false }, drop: {}, trusted: { false }, rebuild: { false })
+        stage.engine.watchTap(alive: nil, revive: { false }, drop: {}, trusted: { false }, rebuild: { false })
+        stage.engine.watchTap(alive: nil, revive: { false }, drop: {}, trusted: { true }, rebuild: { false })
+        stage.engine.watchTap(alive: nil, revive: { false }, drop: {}, trusted: { true }, rebuild: { false })
+        XCTAssertEqual(lost, [.untrusted, .tapOff], "trust given back with the tap still off is a new outage, said once")
+    }
+
+    func testAKeyHeldAndRepeatingIsTimedNotStranded() {
+        let stage = Stage()
+        var timed: [KeyPress] = []
+        stage.engine.onHumanPress = { timed.append($0) }
+        stage.keyDown("j")
+        stage.clock.advance(by: 6)
+        stage.pressRepeat("j")
+        stage.clock.advance(by: 1)
+        stage.keyUp("j")
+        XCTAssertEqual(timed.count, 1, "one press, never stranded")
+        XCTAssertEqual(timed.first?.hold ?? 0, 7, accuracy: 0.01, "timed over the whole hold")
+    }
+
     func testPressesInFlightAreStrandedNotTimed() {
         let stage = Stage()
         var stranded: [KeyPress] = []

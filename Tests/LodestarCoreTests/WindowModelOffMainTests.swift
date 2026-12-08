@@ -319,6 +319,26 @@ final class WindowModelOffMainTests: XCTestCase {
         XCTAssertEqual(reader.lock.withLock { reader.reads }, 1, "one reading for both notices")
     }
 
+    func testTheOldElementOfARevivedWindowCannotBuryIt() {
+        let reader = ScriptedReader()
+        reader.ids[900_032] = 52
+        reader.ids[900_033] = 52
+        let model = model(reader)
+        var destroyed: [CGWindowID] = []
+        model.onDestroyed = { destroyed.append($0) }
+        model.receiveForTesting(kAXWindowCreatedNotification, element: window(32), pid: appPid)
+        pump { model.window(52) != nil }
+        reader.lock.withLock { reader.appWindows[appPid] = [window(33)] }
+        var done = false
+        model.refreshWindows(pids: [appPid]) { done = true }
+        pump { done }
+        model.receiveForTesting(kAXUIElementDestroyedNotification, element: window(32), pid: appPid)
+        XCTAssertEqual(model.window(52)?.isAlive, true, "the handle the app threw away does not bury the window")
+        XCTAssertTrue(destroyed.isEmpty)
+        model.receiveForTesting(kAXUIElementDestroyedNotification, element: window(33), pid: appPid)
+        XCTAssertEqual(model.window(52)?.isAlive, false, "the handle it holds now still does")
+    }
+
     func testAFreshElementForABuriedWindowRevivesIt() {
         let reader = ScriptedReader()
         let me = appPid

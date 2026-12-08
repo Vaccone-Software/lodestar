@@ -56,6 +56,18 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertEqual(stage.engine.stateDescription, "idle")
     }
 
+    func testAChainEndingLeavesAFlashThatArrivedDuringIt() {
+        let stage = Stage()
+        stage.hold()
+        stage.press("b")
+        XCTAssertEqual(stage.hud.owner, .guide)
+        stage.hud.flash("✓ Copied")
+        stage.press("escape")
+        stage.release()
+        XCTAssertEqual(stage.engine.stateDescription, "idle")
+        XCTAssertEqual(stage.hud.owner, .flash, "the chain hides its own guide, not a flash it does not own")
+    }
+
     func testThePeekTakesTheGlassAndReleaseGivesItBack() {
         let stage = Stage()
         stage.raiseChip()

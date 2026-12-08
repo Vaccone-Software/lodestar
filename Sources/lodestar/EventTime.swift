@@ -36,10 +36,12 @@ enum EventTime {
     }
 
     static func date(of event: CGEvent) -> Date? {
-        let now = mach_absolute_time()
+        age(of: event).map { Date(timeIntervalSinceNow: -$0) }
+    }
+
+    static func age(of event: CGEvent, now: UInt64 = mach_absolute_time()) -> TimeInterval? {
         guard let stamp = monotonic(of: event, now: now) else { return nil }
-        let age = (Double(now) * timebase.numer / timebase.denom - stamp) / 1e9
-        return Date(timeIntervalSinceNow: -age)
+        return (nanoseconds(ticks: now) - stamp) / 1e9
     }
 
     static func interval(from start: (date: Date, stamp: Double?), to end: (date: Date, stamp: Double?)) -> TimeInterval {

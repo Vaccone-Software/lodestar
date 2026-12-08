@@ -1,4 +1,5 @@
 @testable import lodestar
+import LodestarCore
 import Stoic
 import StoicTesting
 import XCTest
@@ -30,6 +31,15 @@ import XCTest
         await clock.advance(by: .seconds(1))
         XCTAssertTrue(held { AXWarmer.warm(one) })
         XCTAssertFalse(held { AXWarmer.warm(other) })
+    }
+
+    func testAnAppSkippedAsHungIsWarmedOnceItAnswers() {
+        let pid = getpid()
+        HungApps.shared.heard(.cannotComplete, pid: pid)
+        defer { HungApps.shared.heard(.success, pid: pid) }
+        XCTAssertFalse(held { AXWarmer.warm(pid) }, "a hung app is not asked")
+        HungApps.shared.heard(.success, pid: pid)
+        XCTAssertTrue(held { AXWarmer.warm(pid) }, "so the first focus after it answers warms it")
     }
 
     func testTheIndexIsReadAgainOnceItIsStale() async {

@@ -63,6 +63,7 @@ final class ClipboardStore {
     private(set) var bootWarning: String?
     var onNotice: ((String) -> Void)?
     var onCompacted: (() -> Void)?
+    var onSealing: (() -> Void)?
     let sealing = Mutex(false)
 
     private struct Queued {
@@ -223,6 +224,7 @@ final class ClipboardStore {
                               uniquingKeysWith: { first, _ in first })
             phase = .ready
             sealing.withLock { $0 = true }
+            onSealing?()
             if let quarantine = opened.quarantined {
                 bootWarning = "clipboard history could not be read, the old index is kept beside it"
                 Log.error("clipboard: the older index was set aside as \(quarantine)")

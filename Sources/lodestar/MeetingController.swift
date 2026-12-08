@@ -29,6 +29,7 @@ final class MeetingController: NSObject {
 
     private var refreshing = false
     private var session = 0
+    private var refreshOwed = false
     private let pendingRefresh = TaskSlot<Void, any Error>(label: "meetings.refresh")
     private var grantPoll: Task<Void, Never>?
     var flash: ((String) -> Void)?
@@ -208,7 +209,7 @@ final class MeetingController: NSObject {
         pendingRefresh.cancel()
         grantPoll?.cancel(); grantPoll = nil
         session += 1
-        refreshing = false
+        refreshOwed = false
         occurrences = []
         current = nil
         hideChip()
@@ -246,7 +247,10 @@ final class MeetingController: NSObject {
     }
 
     private func refresh() {
-        guard !refreshing else { return }
+        guard !refreshing else {
+            refreshOwed = true
+            return
+        }
         refreshing = true
         let fetch = fetching
         let now = Moment.now.date
@@ -254,8 +258,13 @@ final class MeetingController: NSObject {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let fetched = fetch(now)
             DispatchQueue.main.async {
-                guard let self, self.session == session else { return }
+                guard let self else { return }
                 self.refreshing = false
+                if self.refreshOwed {
+                    self.refreshOwed = false
+                    self.refresh()
+                }
+                guard self.session == session else { return }
                 self.occurrences = fetched
                 // EventKit can answer empty for a moment; pruning on that would bring dismissed chips back.
                 if !fetched.isEmpty {

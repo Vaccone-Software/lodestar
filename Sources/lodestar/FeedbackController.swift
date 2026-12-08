@@ -83,12 +83,13 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         case .sent, .saved: reset()
         default: break
         }
-        if status != Self.refusal {
+        let kept = status == Self.refusal || status == Self.unsaved
+        if !kept {
             status = nil
         }
         if copyOwed {
             copyOwed = false
-            if status == Self.refusal {
+            if kept {
                 copyNote()
             }
         }

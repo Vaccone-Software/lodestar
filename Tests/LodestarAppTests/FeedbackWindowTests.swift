@@ -158,6 +158,26 @@ final class FeedbackWindowTests: XCTestCase {
         }
     }
 
+    func testANoteThatCannotBeSavedWithTheWindowShutIsCopiedWhenTheWindowIsBack() async throws {
+        let blocker = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lodestar-feedback-blocked-\(UUID().uuidString)")
+        FileManager.default.createFile(atPath: blocker.path, contents: Data())
+        defer { try? FileManager.default.removeItem(at: blocker) }
+        try await FeedbackRig.run(directory: blocker) { rig, _ in
+            rig.script([FeedbackRig.thanks])
+            rig.board.setString("what was copied before", forType: .string)
+            rig.controller.fill(message: "Nowhere to keep it")
+            rig.controller.pressSend()
+            rig.controller.close()
+            await rig.controller.settled()
+            XCTAssertEqual(rig.board.string(forType: .string), "what was copied before")
+            rig.controller.show()
+            XCTAssertEqual(rig.controller.shownStatus, FeedbackController.unsaved)
+            XCTAssertEqual(rig.board.string(forType: .string)?.hasPrefix("Nowhere"), true,
+                           "the window says the note is on the clipboard, so it is")
+        }
+    }
+
     func testANoteThatCannotBeSavedIsOnTheClipboardAndInTheWindow() async throws {
         let blocker = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-feedback-blocked-\(UUID().uuidString)")

@@ -71,9 +71,12 @@ final class ClipboardStoreClearTests: XCTestCase {
         XCTAssertTrue(store.sealing.withLock { $0 })
         store.clearAllAndWait()
         XCTAssertFalse(store.sealing.withLock { $0 }, "the key is gone until a copy opens a new history")
+        var resealed = 0
+        store.onSealing = { resealed += 1 }
         fill(store, count: 1)
         store.waitUntilOpen()
         XCTAssertTrue(store.sealing.withLock { $0 })
+        XCTAssertEqual(resealed, 1, "the draft in progress is stashed again under the new key")
         store.close()
     }
 

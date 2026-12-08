@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarCore
 import Stoic
+import Synchronization
 import XCTest
 
 final class MeetingStubTests: XCTestCase {
@@ -354,6 +355,26 @@ final class MeetingStubTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertFalse(controller.chipVisible, "no timer of the stopped session is left to hide it")
         XCTAssertNil(controller.current)
+    }
+
+    func testACalendarChangeDuringAFetchIsFetchedOnceItLands() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        let gate = DispatchSemaphore(value: 0)
+        let fetches = Mutex(0)
+        controller.fetching = { _ in
+            if fetches.withLock({ $0 += 1; return $0 }) == 1 {
+                gate.wait()
+            }
+            return []
+        }
+        controller.refreshForTesting()
+        pump(until: { fetches.withLock { $0 } == 1 }, "the first fetch starts")
+        controller.refreshForTesting()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(fetches.withLock { $0 }, 1, "one fetch at a time")
+        gate.signal()
+        pump(until: { fetches.withLock { $0 } == 2 }, "the change asked for during the fetch is fetched after it")
     }
 
     func testAChipHeldBackByTheWalkStandsOnceTheWalkIsDone() {

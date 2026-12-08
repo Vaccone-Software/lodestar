@@ -470,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         clipboardStore.onCompacted = { stashQueue.async { stash.reseal() } }
+        clipboardStore.onSealing = { stashQueue.async { stash.reseal() } }
         stashKeyMayHaveReturned = { stashQueue.async { stash.keyMayHaveReturned() } }
         stashQueue.async {
             let found = stash.recover()

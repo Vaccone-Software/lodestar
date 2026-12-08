@@ -1055,8 +1055,9 @@ final class DraftController {
                     observations?.latency(surface: "draft-listen",
                                           seconds: clock.now().timeIntervalSince(openedAt))
                 }
+                micRunning = true
                 if mode == .normal || !micWanted {
-                    notePause(); speech.pause()
+                    pauseSpeech()
                 }
             }
             render()

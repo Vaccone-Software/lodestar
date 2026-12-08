@@ -305,6 +305,28 @@ final class AudioKeeperTests: XCTestCase {
         XCTAssertEqual(asked, 1, "the window, to judge the run; never the roster")
     }
 
+    func testAPausedInputIsNeverChargedForTheSilenceOfItsPause() {
+        var keeper = AudioKeeper()
+        let start = Date()
+        keeper.started(running: true, at: start)
+        keeper.pause()
+        XCTAssertNil(keeper.stopped(at: start.addingTimeInterval(60), inFlight: true, hasEngine: true,
+                                    signalled: { false }, window: { AudioInput.radioDeafnessSeconds },
+                                    device: Self.headset, roster: { [Self.headset] }))
+        XCTAssertFalse(keeper.deaf)
+        XCTAssertTrue(keeper.silentWindows.isEmpty)
+    }
+
+    func testAChangeWhilePausedWaitsForTheResume() {
+        var keeper = AudioKeeper()
+        keeper.started(running: true, at: Date())
+        XCTAssertTrue(keeper.changed(), "running: restart at once")
+        keeper.pause()
+        XCTAssertFalse(keeper.changed(), "paused: the microphone stays off")
+        XCTAssertTrue(keeper.resume(), "and the resume owes the restart")
+        XCTAssertFalse(keeper.resume(), "once")
+    }
+
     func testOnlyACleanStartLiftsTheDeafVerdict() {
         var keeper = AudioKeeper()
         let start = Date()

@@ -115,6 +115,16 @@ final class SettlingEarScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "Ask clone code to fix the panel.", "u brings the live words back")
     }
 
+    func testACorrectionSpokenAfterAnEarRewriteKeepsTheRewrite() {
+        let ear = FakeEar(answers: ["Send it to Claude on Monday.", "Send it to Claude on Tuesday."])
+        let stage = stageWithAudio(ear)
+        stage.lode(".")
+        stage.speech.settle(timed("Send it to clone on Monday.", 0, 2))
+        stage.pump(until: { stage.draft.buffer.text.contains("Claude") })
+        stage.speech.settle(timed("No wait, I mean Tuesday.", 2.5, 3.5))
+        XCTAssertEqual(stage.draft.buffer.text, "Send it to Claude on Tuesday.", "the correction reaches back to what stands")
+    }
+
     func testAReadBackOfTheListIsRefused() {
         let ear = FakeEar(answer: "Lodestar, Ghostty, Xonar, Kindora.")
         let stage = stageWithAudio(ear)
@@ -434,6 +444,22 @@ final class SettlingEarScenarioTests: XCTestCase {
         stage.pump(until: { ear.answered == 2 })
         stage.settle(turns: 20)
         XCTAssertEqual(stage.draft.buffer.text, "We want a variance in the radii. It holds the shape.")
+    }
+
+    func testACorrectionSpokenAfterAnEarRewriteAcrossASeamKeepsTheRewrite() {
+        let ear = FakeEar(answers: ["We want a variance in the radii.", "in the radii. Send it to Claude on Monday."])
+        let stage = Stage()
+        stage.draft.ear = ear
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 30), rate: 16000)
+        stage.lode(".")
+        stage.speech.settle(timed("we want a variance in the radii", 0, 10))
+        stage.pump(until: { stage.draft.buffer.text.hasSuffix(".") })
+        stage.speech.settle(timed("send it to clone on Monday", 12, 21))
+        stage.pump(until: { ear.answered == 2 })
+        stage.settle(turns: 20)
+        XCTAssertEqual(stage.draft.buffer.text, "We want a variance in the radii. Send it to Claude on Monday.")
+        stage.speech.settle(timed("No wait, I mean Tuesday.", 21.5, 22.5))
+        XCTAssertEqual(stage.draft.buffer.text, "We want a variance in the radii. Send it to Claude on Tuesday.")
     }
 
     func testARunAfterALongPauseIsHeardAlone() {

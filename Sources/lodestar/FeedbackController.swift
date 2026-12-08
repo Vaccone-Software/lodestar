@@ -34,6 +34,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
     private var phase: Phase = .writing
     private var status: String?
     private var lastNote: Feedback?
+    private var copyOwed = false
     private var sending: Task<Void, Never>?
 
     private let queue: FeedbackQueue
@@ -82,8 +83,15 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         case .sent, .saved: reset()
         default: break
         }
-        if status != Self.refusal {
+        let kept = status == Self.refusal || status == Self.unsaved
+        if !kept {
             status = nil
+        }
+        if copyOwed {
+            copyOwed = false
+            if kept {
+                copyNote()
+            }
         }
         render()
         panel.makeKeyAndOrderFront(nil)
@@ -100,6 +108,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         phase = .writing
         status = nil
         lastNote = nil
+        copyOwed = false
         textView.string = ""
         reply.stringValue = ""
         attach.state = .off
@@ -152,17 +161,25 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             phase = .saved
             status = nil
         case .refused:
-            copyNote()
+            copyWhereSeen()
             phase = .writing
             status = Self.refusal
         case .notSaved:
-            copyNote()
+            copyWhereSeen()
             phase = .writing
             status = Self.unsaved
         }
         render()
         if phase == .writing, panel.isVisible {
             panel.makeFirstResponder(textView)
+        }
+    }
+
+    private func copyWhereSeen() {
+        if panel.isVisible {
+            copyNote()
+        } else {
+            copyOwed = true
         }
     }
 

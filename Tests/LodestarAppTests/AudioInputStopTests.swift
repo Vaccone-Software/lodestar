@@ -168,6 +168,21 @@ final class AudioInputStopTests: XCTestCase {
         XCTAssertFalse(engine.running)
     }
 
+    func testAPauseIsToldToTheKeeperAndAResumeLiftsIt() {
+        let engine = Engine()
+        let input = input(engine)
+        let started = DispatchSemaphore(value: 0)
+        start(input, ticket: input.reserveTicket()) { _ in started.signal() }
+        engine.slowStart.signal()
+        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        input.pause()
+        input.drain()
+        XCTAssertTrue(input.keeperForTests.isPaused, "a paused input is not charged for its silence")
+        input.resume()
+        input.drain()
+        XCTAssertFalse(input.keeperForTests.isPaused)
+    }
+
     func testAStaleStopDoesNotSupersedeTheCurrentSessionsWaits() {
         let engine = Engine()
         let input = input(engine)

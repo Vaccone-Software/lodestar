@@ -7,6 +7,8 @@ struct AudioKeeper {
     private(set) var rebuilds = 0
     private(set) var silentWindows: [AudioDeviceID: Int] = [:]
     private(set) var silentRoster: Set<AudioDeviceID> = []
+    private(set) var isPaused = false
+    private var changedWhilePaused = false
 
     struct Charge: Equatable {
         let device: AudioDeviceID
@@ -20,11 +22,32 @@ struct AudioKeeper {
 
     mutating func started(running: Bool, at now: Date) {
         deaf = false
+        isPaused = false
+        changedWhilePaused = false
         runningSince = running ? now : nil
     }
 
     mutating func ran(running: Bool, at now: Date) {
         runningSince = running ? now : nil
+    }
+
+    mutating func pause() {
+        isPaused = true
+        runningSince = nil
+    }
+
+    mutating func resume() -> Bool {
+        defer {
+            isPaused = false
+            changedWhilePaused = false
+        }
+        return changedWhilePaused
+    }
+
+    mutating func changed() -> Bool {
+        guard isPaused else { return true }
+        changedWhilePaused = true
+        return false
     }
 
     mutating func mayRebuild() -> Bool {
@@ -53,6 +76,8 @@ struct AudioKeeper {
     {
         let ran = runningSince.map { now.timeIntervalSince($0) }
         runningSince = nil
+        isPaused = false
+        changedWhilePaused = false
         guard inFlight, hasEngine,
               AudioInput.indicts(ranFor: ran, signalled: signalled(), window: window()) else { return nil }
         deaf = true

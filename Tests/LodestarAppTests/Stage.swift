@@ -534,7 +534,25 @@ final class Stage {
         event.setIntegerValueField(.eventSourceStateID, value: Coach.hidSystemStateID)
         event.setIntegerValueField(.eventSourceUnixProcessID,
                                    value: posted ? Int64(getpid()) : 0)
+        if let stampAgo {
+            event.timestamp = Self.machStamp(ago: stampAgo)
+        }
         return event
+    }
+
+    private var stampAgo: TimeInterval?
+
+    static func machStamp(ago seconds: TimeInterval) -> CGEventTimestamp {
+        var info = mach_timebase_info()
+        mach_timebase_info(&info)
+        let nanos = Double(mach_absolute_time()) * Double(info.numer) / Double(info.denom)
+        return CGEventTimestamp(nanos - seconds * 1e9)
+    }
+
+    func happened(_ secondsAgo: TimeInterval, _ body: () -> Void) {
+        stampAgo = secondsAgo
+        defer { stampAgo = nil }
+        body()
     }
 
     private var gate = KeyGate()

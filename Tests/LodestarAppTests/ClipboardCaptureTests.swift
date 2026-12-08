@@ -210,4 +210,32 @@ final class ClipboardUnfilledCopyTests: XCTestCase {
         XCTAssertEqual(counting.reads, ClipboardController.unfilledRereads + 1, "the first read and its bounded rereads")
         XCTAssertTrue(store.clips.isEmpty)
     }
+
+    func testACopyWhoseReadFailedIsReadAgain() {
+        final class Failing: PasteboardReading {
+            var failures = 1
+            var busy: Bool {
+                false
+            }
+
+            func read(sourceBundleID: String?, excludedApps: Set<String>, done: @escaping (PasteboardSnapshot?) -> Void) {
+                if failures > 0 {
+                    failures -= 1
+                    return done(nil)
+                }
+                done(PasteboardRead.snapshot(of: SystemEvents.pasteboard, sourceBundleID: sourceBundleID, excludedApps: excludedApps))
+            }
+
+            func stop() {}
+        }
+        controller.reader = Failing()
+        let board = SystemEvents.pasteboard
+        board.clearContents()
+        board.setString("the reader dropped this", forType: .string)
+        controller.capture()
+        XCTAssertTrue(store.clips.isEmpty, "the first read failed")
+        controller.capture()
+        XCTAssertEqual(store.clips.first?.preview, "the reader dropped this",
+                       "the next tick reads the same copy again")
+    }
 }

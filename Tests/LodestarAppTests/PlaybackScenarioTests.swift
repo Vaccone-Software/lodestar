@@ -134,6 +134,42 @@ final class PlaybackHandoverTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(asks, ["Cypress"])
     }
+
+    func testARouteAnsweredAfterTheDraftClosedPausesNothing() {
+        var asks: [(Bool) -> Void] = []
+        var paused = 0
+        var presses = 0
+        let world = PlaybackPause.World(
+            sharedRoute: { _, done in asks.append(done) },
+            pausePlaying: { done in paused += 1; done([]) },
+            resumePlayers: { owed, done in done(owed) },
+            audibleTabs: { done in done(1) }, pressPlayPause: { presses += 1 },
+            outputRate: { done in done(44100) }, watchRate: { _ in {} },
+        )
+        let pause = PlaybackPause(world: world, clock: VirtualClock().clock)
+        pause.dictationBegan(input: "Cypress")
+        pause.dictationEnded()
+        asks[0](true)
+        XCTAssertEqual(paused, 0, "no draft to pause for")
+        XCTAssertEqual(presses, 0, "and no video is paused for one")
+    }
+
+    func testTabsAnsweredAfterTheDraftClosedPressNothing() {
+        var tabs: [(Int) -> Void] = []
+        var presses = 0
+        let world = PlaybackPause.World(
+            sharedRoute: { _, done in done(true) },
+            pausePlaying: { done in done([]) },
+            resumePlayers: { owed, done in done(owed) },
+            audibleTabs: { done in tabs.append(done) }, pressPlayPause: { presses += 1 },
+            outputRate: { done in done(44100) }, watchRate: { _ in {} },
+        )
+        let pause = PlaybackPause(world: world, clock: VirtualClock().clock)
+        pause.dictationBegan(input: "Cypress")
+        pause.dictationEnded()
+        tabs[0](1)
+        XCTAssertEqual(presses, 0, "the draft closed before the tabs answered")
+    }
 }
 
 final class BrowserPauseScenarioTests: XCTestCase {

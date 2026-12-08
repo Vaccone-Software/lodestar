@@ -66,6 +66,41 @@ final class ClipboardStoreClearTests: XCTestCase {
         XCTAssertEqual(custody.names, ["lodestar.ring.clipboard"])
     }
 
+    func testAClearedHistoryNoLongerSealsTheDraftStash() {
+        let store = SealedFixture.clipboardStore(directory)
+        XCTAssertTrue(store.sealing.withLock { $0 })
+        store.clearAllAndWait()
+        XCTAssertFalse(store.sealing.withLock { $0 }, "the key is gone until a copy opens a new history")
+        var resealed = 0
+        store.onSealing = { resealed += 1 }
+        fill(store, count: 1)
+        store.waitUntilOpen()
+        XCTAssertTrue(store.sealing.withLock { $0 })
+        XCTAssertEqual(resealed, 1, "the draft in progress is stashed again under the new key")
+        store.close()
+    }
+
+    func testChangesWhoseWriteFailedBeforeAClearAreNeverWrittenAfterIt() {
+        let disk = TestDisk(newFileMode: 0o600)
+        let store = ClipboardStore(root: directory, vault: vault, fileSystem: disk)
+        XCTAssertEqual(store.waitUntilOpen(), .ready)
+        fill(store, count: 3)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        disk.script.failWrite = EIO
+        store.saveNow()
+        XCTAssertTrue(store.clearAll())
+        store.flushIO()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        disk.script.failWrite = nil
+        fill(store, count: 1)
+        store.waitUntilOpen()
+        store.flushIO()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        store.close()
+        XCTAssertEqual(SealedFixture.clipboardStore(directory, vault: vault).clips.count, 1,
+                       "only the copy made after the clear")
+    }
+
     func testTheCommandLineClearWorksOnTheFilesAndTheKeyWithoutOpeningTheHistory() throws {
         let store = SealedFixture.clipboardStore(directory)
         fill(store, count: 5)

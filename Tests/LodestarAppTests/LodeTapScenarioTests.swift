@@ -110,4 +110,29 @@ final class LodeTapScenarioTests: XCTestCase {
         stage.press("a")
         XCTAssertFalse(try XCTUnwrap(stage.presses.last?.armed), "ordinary typing is not marked")
     }
+
+    func testAHoldMainOnlyHearsLateIsStillAHold() {
+        stage.happened(2.0) { stage.hold() }
+        stage.happened(0.0) { stage.release() }
+        XCTAssertFalse(stage.press("s"), "two seconds of lode is a hold, however late main reads it")
+        XCTAssertTrue(stage.actions.summoned.isEmpty)
+    }
+
+    func testAnArmIsMeasuredFromTheKeysOwnTime() {
+        stage.happened(3.0) { stage.hold() }
+        stage.happened(2.9) { stage.release() }
+        var swallowed = true
+        stage.happened(1.0) { swallowed = stage.press("s") }
+        XCTAssertFalse(swallowed, "the letter came almost two seconds after the tap")
+        XCTAssertTrue(stage.actions.summoned.isEmpty)
+    }
+
+    func testTwoTapsFarApartAreNotADoubleTapWhenReadTogether() {
+        stage.raiseChip()
+        stage.happened(3.0) { stage.hold() }
+        stage.happened(2.9) { stage.release() }
+        stage.happened(0.2) { stage.hold() }
+        stage.happened(0.1) { stage.release() }
+        XCTAssertEqual(stage.edits, [], "taps nearly three seconds apart are not one double tap")
+    }
 }

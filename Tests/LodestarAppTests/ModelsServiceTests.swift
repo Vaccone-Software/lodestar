@@ -762,6 +762,23 @@ final class ModelsServiceTests: XCTestCase {
             await eventually("nothing held, it ended") { rig.service.exits == [0] }
         }
     }
+
+    func testAnEarLetGoWhileItLoadsIsNotLeftInTheService() async throws {
+        try await withRig(earLoadParks: true) { rig in
+            let loading = Task { try await rig.client.loadEar(EarSpec(name: "qwen3-asr-1.7b", directory: "/q")) }
+            await eventually("the load is parked in the engine") { rig.gauge.parkedCount == 1 }
+            rig.client.unloadEar()
+            rig.gauge.unpark()
+            _ = try? await loading.value
+            let deadline = Date().addingTimeInterval(5)
+            var held = true
+            while held, Date() < deadline {
+                held = try await rig.client.stats().ear
+            }
+            XCTAssertFalse(held, "the ear was let go while it loaded and stays let go")
+            XCTAssertFalse(rig.client.holds)
+        }
+    }
 }
 
 private extension RecordingInstrumentation {

@@ -102,7 +102,7 @@ final class HotkeyEngine {
     private var armExpiry: DispatchWorkItem?
     static let armSeconds: TimeInterval = 1.0
     private var tapWatchdog: Timer?
-    private var tapWasDead = false
+    private var announcedDead: BlindKind?
 
     private(set) var lastActivityAt = Date.distantPast
     private(set) var lastHumanInputAt = Date.distantPast
@@ -349,49 +349,72 @@ final class HotkeyEngine {
     }
 
     private func checkTapAlive() {
-        if let tap {
-            if CGEvent.tapIsEnabled(tap: tap) {
-                tapWasDead = false
+        watchTap(alive: tap.map { CGEvent.tapIsEnabled(tap: $0) },
+                 revive: { [self] in
+                     guard let tap else { return false }
+                     CGEvent.tapEnable(tap: tap, enable: true)
+                     return CGEvent.tapIsEnabled(tap: tap)
+                 },
+                 drop: { [self] in
+                     keyTap?.stop()
+                     keyTap = nil
+                     tap = nil
+                 },
+                 trusted: { Permissions.isTrusted },
+                 rebuild: { [self] in start() })
+    }
+
+    func watchTap(alive: Bool?, revive: () -> Bool, drop: () -> Void, trusted: () -> Bool,
+                  rebuild: () -> Bool)
+    {
+        if let alive {
+            if alive {
+                announcedDead = nil
                 tapSeenAt = clock.now()
                 return
             }
-            CGEvent.tapEnable(tap: tap, enable: true)
-            if CGEvent.tapIsEnabled(tap: tap) {
+            if revive() {
                 Log.error("hotkeys: tap had stopped — re-enabled")
                 let now = clock.now()
                 onTapOutage?(tapSeenAt ?? now, now)
                 tapSeenAt = now
-                resetToIdle(reason: "tap revived")
-                tapWasDead = false
+                recover(reason: "tap revived")
+                announcedDead = nil
                 return
             }
             Log.error("hotkeys: tap would not re-enable — rebuilding")
-            keyTap?.stop()
-            keyTap = nil
-            self.tap = nil
+            drop()
         }
-        guard Permissions.isTrusted else {
+        guard trusted() else {
             announceDeadTap(.untrusted)
             return
         }
-        guard start() else {
+        guard rebuild() else {
             announceDeadTap(.tapOff)
             return
         }
-        tapWasDead = false
+        announcedDead = nil
         tapSeenAt = clock.now()
+        recover(reason: "tap rebuilt")
         onTapRestored?(clock.now())
-        resetToIdle(reason: "tap rebuilt")
         Log.error("hotkeys: tap rebuilt after being lost")
         hud.flash("✓ Gestures work again")
     }
 
     private func announceDeadTap(_ kind: BlindKind) {
-        guard !tapWasDead else { return }
-        tapWasDead = true
+        guard announcedDead != kind else { return }
+        let first = announcedDead == nil
+        announcedDead = kind
         onTapLost?(kind, tapSeenAt ?? clock.now())
-        Log.error("hotkeys: no event tap — gestures are inert until accessibility is granted")
+        Log.error("hotkeys: no event tap — gestures are inert until accessibility is granted", ["kind": kind.rawValue])
+        guard first else { return }
         hud.flash("⚠ Lodestar lost its keyboard access\nTurn it back on in Privacy & Security, under Accessibility")
+    }
+
+    private func recover(reason: String) {
+        resetToIdle(reason: reason)
+        strand(all: true, now: clock.now())
+        onTapReset?()
     }
 
     private func resetToIdle(reason: String) {
@@ -447,8 +470,8 @@ final class HotkeyEngine {
         quietObserver = observer
     }
 
-    private func strand(all: Bool = false, olderThan: TimeInterval = 5, now: Date) {
-        for (keycode, press) in pressedAt {
+    private func strand(all: Bool = false, olderThan: TimeInterval = 5, sparing: Int64? = nil, now: Date) {
+        for (keycode, press) in pressedAt where keycode != sparing {
             let ceiling = press.modifier.isEmpty ? olderThan : Self.modifierStrandSeconds
             guard all || now.timeIntervalSince(press.down) > ceiling else { continue }
             emitPress(press, keycode: keycode, hold: nil)
@@ -488,9 +511,7 @@ final class HotkeyEngine {
             return Unmanaged.passUnretained(event)
         }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            resetToIdle(reason: type == .tapDisabledByTimeout ? "tap timed out" : "tap interrupted")
-            strand(all: true, now: clock.now())
-            onTapReset?()
+            recover(reason: type == .tapDisabledByTimeout ? "tap timed out" : "tap interrupted")
             let now = clock.now()
             onTapOutage?(tapSeenAt ?? now, now)
             tapSeenAt = now
@@ -508,10 +529,11 @@ final class HotkeyEngine {
         }
         let at = EventTime.date(of: event) ?? clock.now()
         let stamp = EventTime.monotonic(of: event)
+        let happened = clock.now().addingTimeInterval(-max(0, EventTime.age(of: event) ?? 0))
         if type == .flagsChanged {
             let (lodeHeld, _) = classify(event.flags)
             let doubled = coachTaps.lodeChanged(held: lodeHeld,
-                                                at: clock.now().timeIntervalSinceReferenceDate)
+                                                at: happened.timeIntervalSinceReferenceDate)
             if doubled {
                 disarm()
                 if actingInputWasHuman {
@@ -520,7 +542,7 @@ final class HotkeyEngine {
             } else if coachTaps.justTapped, config.lodeTap, core.isIdle, !anyBarVisible,
                       actingInputWasHuman
             {
-                arm()
+                arm(at: happened)
             }
             if actingInputWasHuman {
                 noteModifier(event, at: at, stamp: stamp)
@@ -545,10 +567,8 @@ final class HotkeyEngine {
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
 
-        let armed = armedAt != nil
-        if armed {
-            disarm()
-        }
+        let armed = armedAt.map { happened.timeIntervalSince($0) < Self.armSeconds } ?? false
+        disarm()
         core.lode(held: classify(event.flags).held)
         coachTaps.keyDown()
         if isPeeking {
@@ -566,7 +586,7 @@ final class HotkeyEngine {
         if actingInputWasHuman {
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             onHumanKey?(named == "delete", repeated, at)
-            strand(now: at)
+            strand(sparing: repeated ? keycode : nil, now: at)
             if repeated {
                 pressedAt[keycode]?.repeated = true
             } else if pressedAt[keycode] == nil {
@@ -1379,7 +1399,7 @@ final class HotkeyEngine {
             case .hideGuide:
                 guideWork?.cancel()
                 guideWork = nil
-                hud.hide()
+                hud.hide(.guide)
             }
         }
         return pass ? event.map { Unmanaged.passUnretained($0) } : nil
@@ -1462,12 +1482,12 @@ final class HotkeyEngine {
         }
     }
 
-    private func arm() {
-        armedAt = clock.now()
+    private func arm(at tapped: Date) {
+        armedAt = tapped
         armExpiry?.cancel()
         let expire = DispatchWorkItem { [weak self] in self?.disarm() }
         armExpiry = expire
-        clock.after(Self.armSeconds, expire)
+        clock.after(max(0, Self.armSeconds - clock.now().timeIntervalSince(tapped)), expire)
     }
 
     private func disarm() {

@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+import Stoic
+import Synchronization
 import XCTest
 
 final class MeetingStubTests: XCTestCase {
@@ -313,5 +315,97 @@ final class MeetingStubTests: XCTestCase {
         controller.advanceCountdown(now: start.addingTimeInterval(4 * 60 + 5))
         let said = controller.chipRoot.accessibilityLabel() ?? ""
         XCTAssertTrue(said.contains("started four minutes ago"), said)
+    }
+
+    private func occurrence(startingIn offset: TimeInterval) -> Meetings.Occurrence {
+        let start = Moment.now.date.addingTimeInterval(offset)
+        return Meetings.Occurrence(eventID: "fetched", title: "Design review",
+                                   start: start, end: start.addingTimeInterval(30 * 60),
+                                   link: Meetings.Link(provider: .zoom, url: "https://zoom.us/j/987654321"),
+                                   calendar: "Work", account: "Google", people: 3)
+    }
+
+    private func pump(until condition: () -> Bool, _ what: String) {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertTrue(condition(), what)
+    }
+
+    func testAFetchThatLandsAfterTheMeetingsStoppedShowsNothing() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        let gate = DispatchSemaphore(value: 0)
+        let meeting = occurrence(startingIn: 2 * 60)
+        var landed = false
+        controller.fetching = { _ in
+            gate.wait()
+            return [meeting]
+        }
+        controller.refreshForTesting()
+        controller.stopForTesting()
+        gate.signal()
+        controller.fetching = { _ in
+            landed = true
+            return []
+        }
+        controller.refreshForTesting()
+        pump(until: { landed }, "a fresh session may fetch at once")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertFalse(controller.chipVisible, "no timer of the stopped session is left to hide it")
+        XCTAssertNil(controller.current)
+    }
+
+    func testACalendarChangeDuringAFetchIsFetchedOnceItLands() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        let gate = DispatchSemaphore(value: 0)
+        let fetches = Mutex(0)
+        controller.fetching = { _ in
+            if fetches.withLock({ $0 += 1; return $0 }) == 1 {
+                gate.wait()
+            }
+            return []
+        }
+        controller.refreshForTesting()
+        pump(until: { fetches.withLock { $0 } == 1 }, "the first fetch starts")
+        controller.refreshForTesting()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(fetches.withLock { $0 }, 1, "one fetch at a time")
+        gate.signal()
+        pump(until: { fetches.withLock { $0 } == 2 }, "the change asked for during the fetch is fetched after it")
+    }
+
+    func testAChipHeldBackByTheWalkStandsOnceTheWalkIsDone() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        var walking = true
+        controller.suppressed = { walking }
+        let meeting = occurrence(startingIn: 4 * 60)
+        controller.fetching = { _ in [meeting] }
+        controller.refreshForTesting()
+        pump(until: { controller.current != nil }, "the meeting is known")
+        XCTAssertFalse(controller.chipVisible, "the walk holds it back")
+        walking = false
+        controller.advanceCountdown()
+        XCTAssertTrue(controller.chipVisible, "the next second's tick shows it, not the next fetch")
+    }
+
+    func testTheSecondsCountdownKeepsTheChipsKeysUnderTheHand() throws {
+        let controller = try standing(startingIn: 30)
+        defer { controller.unstage() }
+        let start = try XCTUnwrap(controller.current).occurrence.start
+        let close = try XCTUnwrap(all(ChipClose.self, in: controller.chipRoot).first)
+        let join = try XCTUnwrap(all(Keycaps.CapGroup.self, in: controller.chipRoot).first)
+        for left in [29, 28, 5, 1] {
+            controller.advanceCountdown(now: start.addingTimeInterval(-TimeInterval(left)))
+            XCTAssertTrue(controller.chipWords.contains("\(left)"), "\(left) seconds is shown")
+            XCTAssertTrue(controller.chipRoot.accessibilityLabel()?.contains("\(left) second") == true)
+            XCTAssertTrue(all(ChipClose.self, in: controller.chipRoot).first === close, "the close under the pointer stays")
+            XCTAssertTrue(all(Keycaps.CapGroup.self, in: controller.chipRoot).first === join, "and so does the chord")
+        }
+        controller.advanceCountdown(now: start)
+        XCTAssertTrue(controller.chipWords.contains("Now"), "a new legend is drawn anew")
     }
 }

@@ -347,11 +347,14 @@ public struct WebMenu {
             state = .compose(draft)
         case let .chose(.profile(key)):
             draft.profileKey = key
+            draft.error = nil
             state = .compose(draft)
         case .chose(.inherit):
             draft.profileKey = nil
+            draft.error = nil
             state = .compose(draft)
         case .chose(.lastUsed), .chose(.app):
+            draft.error = nil
             state = .compose(draft)
         }
         return .nothing

@@ -94,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let memoryWatch = MemoryWatch()
     private let launchStages = LaunchStages.shared
     private var launchGuard: LaunchGuard?
+    private var olderCopyStanding: Int32?
+    private var parkedOnDiskAfterHandover = false
     private var launchMode = RunMarker.Mode.normal
 
     private func beginLaunchGuard() {
@@ -238,13 +240,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud = HUD()
 
         launchStages.enter("state store")
-        store.waitForOpen(upTo: 1.5)
+        let settledAtBoot = store.waitForOpen(upTo: 1.5)
         store.onSettled = { [weak self] in self?.stateSettled() }
         appIndex.refresh()
         appIndex.usageBoost = { [store] bundleID in store!.usageBoost(bundleID) }
 
         actions = Actions(model: model, parking: parking, layout: layout,
                           appIndex: appIndex, store: store, hud: hud)
+        actions.holdsParked = olderCopyStanding == nil
         actions.attach()
         attachFocusOutline()
         actions.observations = observationStore
@@ -470,6 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         clipboardStore.onCompacted = { stashQueue.async { stash.reseal() } }
+        clipboardStore.onSealing = { stashQueue.async { stash.reseal() } }
         stashKeyMayHaveReturned = { stashQueue.async { stash.keyMayHaveReturned() } }
         stashQueue.async {
             let found = stash.recover()
@@ -767,7 +771,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installWalk()
         installMeetings()
         installSettings()
-        settleEditingStyle()
+        if settledAtBoot {
+            stateWarningFlashed = store.bootWarning
+            stateSettled()
+        }
 
         let allProblems = problems
             + ConfigDoctor.groundTruthProblems(config)
@@ -799,6 +806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if engine.start() {
                     flashReady("\(model.windows.count) windows tracked")
                 }
+                flashBootNotices(allProblems)
                 return true
             }
             return
@@ -809,14 +817,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hud.flash("⚠ Lodestar cannot hear the keyboard\nAllow it in Privacy & Security, under Accessibility")
         }
         launchStages.finish()
+        flashBootNotices(allProblems)
+    }
+
+    private func flashBootNotices(_ problems: [String]) {
         stateWarningFlashed = store.bootWarning
         for warning in [store.bootWarning, clipboardController?.bootWarning].compactMap(\.self) {
             onMain(after: .seconds(3)) { [hud] in
                 hud?.flash("⚠ \(warning)")
             }
         }
-        if !allProblems.isEmpty {
-            hud.flash("⚠ \(allProblems[0])" + (allProblems.count > 1 ? "\n\(allProblems.count - 1) more, listed by lodestar check" : ""))
+        if !problems.isEmpty {
+            hud.flash("⚠ \(problems[0])" + (problems.count > 1 ? "\n\(problems.count - 1) more, listed by lodestar check" : ""))
         }
     }
 
@@ -1466,8 +1478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var stateWarningFlashed: String?
 
     private func stateSettled() {
+        if store.isKnown, olderCopyStanding == nil {
+            let parked = parkedOnDiskAfterHandover ? store.parkedSpotsOnDisk() : store.parkedSpots
+            parking.adopt(parked ?? [:])
+        }
         if store.isKnown {
-            parking.adopt(store.parkedSpots)
             if !store.draftModelsConsented, earHost.hasSomeModel {
                 store.setDraftModelsConsent(Moment.now.date)
             }
@@ -2589,7 +2604,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func takeOverPidFile() {
-        SingleInstance(files: .init(lock: Paths.lockFile, pid: Self.pidFile)).takeOver()
+        let instance = SingleInstance(files: .init(lock: Paths.lockFile, pid: Self.pidFile))
+        guard let standing = instance.takeOver().standing else { return }
+        olderCopyStanding = standing
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let outcome = instance.awaitStanding(standing, upTo: 60)
+            DispatchQueue.main.async { self?.olderCopyEnded(outcome) }
+        }
+    }
+
+    private func olderCopyEnded(_ outcome: SingleInstance.Outcome) {
+        actions?.holdsParked = true
+        guard outcome.standing == nil else {
+            Log.error("instance: the older copy still stands, so its parked windows stay with it")
+            actions?.saveParked()
+            return
+        }
+        olderCopyStanding = nil
+        parkedOnDiskAfterHandover = true
+        guard store != nil, let parked = store.parkedSpotsOnDisk() else { return }
+        Log.info("instance: taking up the parked windows the older copy left", [
+            "parked": "\(parked.count)", "lock": outcome.holdsLock ? "held" : "not held",
+        ])
+        parking.adopt(parked)
+        actions?.saveParked()
     }
 
     private func installSignalHandler() {

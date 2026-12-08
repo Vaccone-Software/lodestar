@@ -484,18 +484,20 @@ public final class WindowModel {
         w.isAlive = false
         w.deadAt = Moment.now.date
         windows[id] = w
-        // An AXObserver keeps each registration until it is removed, so burial unwatches the window's notifications.
-        if let observer = observers[w.pid] {
-            let element = w.element
-            queue(for: w.pid).async {
-                for notification in Self.windowNotifications {
-                    observer.unwatch(notification, on: element)
-                }
-            }
-        }
+        unwatch(w.element, pid: w.pid)
         idByElement.removeValue(forKey: ElementKey(element: w.element))
         move(.buried(id))
         onDestroyed?(id)
+    }
+
+    /// An AXObserver keeps each registration until it is removed, so a dropped element is unwatched.
+    private func unwatch(_ element: AXUIElement, pid: pid_t) {
+        guard let observer = observers[pid] else { return }
+        queue(for: pid).async {
+            for notification in Self.windowNotifications {
+                observer.unwatch(notification, on: element)
+            }
+        }
     }
 
     private func track(element: AXUIElement, app: AppInfo, seeding: Bool = false,
@@ -587,6 +589,12 @@ public final class WindowModel {
     private func revive(_ id: CGWindowID, element: AXUIElement, app: AppInfo, reading: Reading?,
                         lastFocused: Date?)
     {
+        if let old = windows[id], ElementKey(element: old.element) != ElementKey(element: element) {
+            idByElement.removeValue(forKey: ElementKey(element: old.element))
+            if old.isAlive {
+                unwatch(old.element, pid: old.pid)
+            }
+        }
         let window = Window(
             id: id,
             element: element,
@@ -688,7 +696,9 @@ public final class WindowModel {
             track(element: element, app: app)
         case kAXFocusedWindowChangedNotification:
             guard let app = appLookup(pid) else { return }
-            focusSerial += 1
+            if frontmostPid().map({ $0 == pid }) ?? true {
+                focusSerial += 1
+            }
             let serial = focusSerial
             track(element: element, app: app) { [weak self] id in
                 guard let self, serial == focusSerial else { return }

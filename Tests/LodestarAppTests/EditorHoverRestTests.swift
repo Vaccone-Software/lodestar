@@ -99,4 +99,24 @@ final class EditorHoverRestTests: XCTestCase {
         hover.moved()
         XCTAssertEqual(hover.shown, second, "no rest asked of a pointer already reading cards")
     }
+
+    func testACardHandedOffAcrossAGapStaysWhileThePointerRestsOnIt() {
+        let second = EditorController.Mark(
+            issue: EditorIssue(range: NSRange(location: 300, length: 7), original: "recieve", replacement: "receive",
+                               kind: .spelling),
+            rect: CGRect(x: 300, y: 300, width: 60, height: 18),
+        )
+        let (hover, clock, move) = rig([word, second])
+        move(CGPoint(x: 120, y: 309))
+        hover.moved()
+        clock.advance(by: EditorHover.dwell + 0.01)
+        XCTAssertEqual(hover.shown, word)
+        move(CGPoint(x: 280, y: 309))
+        hover.moved()
+        move(CGPoint(x: 330, y: 309))
+        hover.moved()
+        XCTAssertEqual(hover.shown, second)
+        clock.advance(by: EditorHover.linger + 0.1)
+        XCTAssertEqual(hover.shown, second, "the leave timer from the gap belongs to the first card")
+    }
 }

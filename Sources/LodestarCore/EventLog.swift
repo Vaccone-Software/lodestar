@@ -686,10 +686,14 @@ public final class EventLog: @unchecked Sendable {
         }
         if !closing.isEmpty {
             for (month, moved) in closing.sorted(by: { $0.key < $1.key }) {
+                let joined = Self.joinLines(moved)
+                if LineStore.read(plaintext: shardFile(for: month), ring: ring, fileSystem: fileSystem).bytes.hasSuffix(of: joined) {
+                    continue
+                }
                 let shard = LineJournal(plaintext: shardFile(for: month), ring: ring, fileSystem: fileSystem)
                 let existed = (try? fileSystem.exists(shard.path)) == true
                 do {
-                    try shard.append(lines: Self.joinLines(moved))
+                    try shard.append(lines: joined)
                     shard.close()
                     if !existed {
                         settleNew(shard.path)
@@ -795,7 +799,9 @@ public final class EventLog: @unchecked Sendable {
         case .unavailable, .unreadable:
             return false
         }
-        let joined = existing + Self.joinLines(health)
+        let adding = Self.joinLines(health)
+        guard !existing.hasSuffix(of: adding) else { return true }
+        let joined = existing + adding
         guard let deflated = try? (joined as NSData).compressed(using: .zlib) as Data else { return false }
         return archive.write([UInt8](deflated)) == .written
     }

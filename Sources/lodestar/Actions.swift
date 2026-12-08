@@ -42,6 +42,8 @@ final class Actions {
         self.hud = hud
     }
 
+    var holdsParked = true
+
     func attach() {
         model.onFocus = { [weak self] id in
             guard let self else { return }
@@ -73,13 +75,19 @@ final class Actions {
             guard let self else { return }
             layout.remove(id)
             parking.forget(id)
-            store.setParked(parking.snapshot())
+            saveParked()
         }
         layout.onChange = { [weak self] in
-            guard let self else { return }
-            store.setParked(parking.snapshot())
+            self?.saveParked()
         }
-        parking.adopt(store.parkedSpots)
+        if holdsParked {
+            parking.adopt(store.parkedSpots)
+        }
+    }
+
+    func saveParked() {
+        guard holdsParked else { return }
+        store.setParked(parking.snapshot())
     }
 
     private var chordAt: AnyClock.Instant?

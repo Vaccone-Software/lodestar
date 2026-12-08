@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+import Stoic
 import XCTest
 
 final class MeetingStubTests: XCTestCase {
@@ -313,5 +314,45 @@ final class MeetingStubTests: XCTestCase {
         controller.advanceCountdown(now: start.addingTimeInterval(4 * 60 + 5))
         let said = controller.chipRoot.accessibilityLabel() ?? ""
         XCTAssertTrue(said.contains("started four minutes ago"), said)
+    }
+
+    private func occurrence(startingIn offset: TimeInterval) -> Meetings.Occurrence {
+        let start = Moment.now.date.addingTimeInterval(offset)
+        return Meetings.Occurrence(eventID: "fetched", title: "Design review",
+                                   start: start, end: start.addingTimeInterval(30 * 60),
+                                   link: Meetings.Link(provider: .zoom, url: "https://zoom.us/j/987654321"),
+                                   calendar: "Work", account: "Google", people: 3)
+    }
+
+    private func pump(until condition: () -> Bool, _ what: String) {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertTrue(condition(), what)
+    }
+
+    func testAFetchThatLandsAfterTheMeetingsStoppedShowsNothing() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        let gate = DispatchSemaphore(value: 0)
+        let meeting = occurrence(startingIn: 2 * 60)
+        var landed = false
+        controller.fetching = { _ in
+            gate.wait()
+            return [meeting]
+        }
+        controller.refreshForTesting()
+        controller.stopForTesting()
+        gate.signal()
+        controller.fetching = { _ in
+            landed = true
+            return []
+        }
+        controller.refreshForTesting()
+        pump(until: { landed }, "a fresh session may fetch at once")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertFalse(controller.chipVisible, "no timer of the stopped session is left to hide it")
+        XCTAssertNil(controller.current)
     }
 }

@@ -28,6 +28,7 @@ final class MeetingController: NSObject {
     }
 
     private var refreshing = false
+    private var session = 0
     private let pendingRefresh = TaskSlot<Void, any Error>(label: "meetings.refresh")
     private var grantPoll: Task<Void, Never>?
     var flash: ((String) -> Void)?
@@ -205,45 +206,54 @@ final class MeetingController: NSObject {
         countdown?.invalidate(); countdown = nil
         pendingRefresh.cancel()
         grantPoll?.cancel(); grantPoll = nil
+        session += 1
+        refreshing = false
         occurrences = []
         current = nil
         hideChip()
         prime.orderOut(nil)
     }
 
+    lazy var fetching: (Date) -> [Meetings.Occurrence] = { [store] now in Self.fetch(from: store, around: now) }
+
+    private static func fetch(from store: EKEventStore, around now: Date) -> [Meetings.Occurrence] {
+        let predicate = store.predicateForEvents(
+            withStart: now.addingTimeInterval(-12 * 3600),
+            end: now.addingTimeInterval(24 * 3600), calendars: nil,
+        )
+        return store.events(matching: predicate)
+            .compactMap { event in
+                guard !event.isAllDay else { return nil }
+                if let me = event.attendees?.first(where: { $0.isCurrentUser }),
+                   me.participantStatus == .declined
+                {
+                    return nil
+                }
+                guard let link = Meetings.sniff(url: event.url?.absoluteString,
+                                                location: event.location,
+                                                notes: event.notes) else { return nil }
+                return Meetings.Occurrence(
+                    eventID: event.eventIdentifier ?? event.calendarItemIdentifier,
+                    title: event.title ?? "meeting",
+                    start: event.startDate, end: event.endDate,
+                    link: link,
+                    calendar: event.calendar?.title,
+                    account: event.calendar?.source?.title,
+                    people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count },
+                )
+            }
+    }
+
     private func refresh() {
         guard !refreshing else { return }
         refreshing = true
-        let store = store
+        let fetch = fetching
         let now = Moment.now.date
+        let session = session
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let predicate = store.predicateForEvents(
-                withStart: now.addingTimeInterval(-12 * 3600),
-                end: now.addingTimeInterval(24 * 3600), calendars: nil,
-            )
-            let fetched: [Meetings.Occurrence] = store.events(matching: predicate)
-                .compactMap { event in
-                    guard !event.isAllDay else { return nil }
-                    if let me = event.attendees?.first(where: { $0.isCurrentUser }),
-                       me.participantStatus == .declined
-                    {
-                        return nil
-                    }
-                    guard let link = Meetings.sniff(url: event.url?.absoluteString,
-                                                    location: event.location,
-                                                    notes: event.notes) else { return nil }
-                    return Meetings.Occurrence(
-                        eventID: event.eventIdentifier ?? event.calendarItemIdentifier,
-                        title: event.title ?? "meeting",
-                        start: event.startDate, end: event.endDate,
-                        link: link,
-                        calendar: event.calendar?.title,
-                        account: event.calendar?.source?.title,
-                        people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count },
-                    )
-                }
+            let fetched = fetch(now)
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.session == session else { return }
                 self.refreshing = false
                 self.occurrences = fetched
                 // EventKit can answer empty for a moment; pruning on that would bring dismissed chips back.
@@ -681,6 +691,14 @@ final class MeetingController: NSObject {
         func unstage() {
             hideChip()
             current = nil
+        }
+
+        func refreshForTesting() {
+            refresh()
+        }
+
+        func stopForTesting() {
+            stop()
         }
 
         private static var previewHost: NSPanel?

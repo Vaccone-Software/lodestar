@@ -115,6 +115,10 @@ final class PlaybackPause {
 
     private func routeAnswered(_ shared: Bool) {
         guard case .asking = state else { return }
+        guard draftOpen else {
+            state = .idle
+            return
+        }
         guard shared else {
             if let newer = newerInput, draftOpen {
                 ask(newer)
@@ -149,6 +153,10 @@ final class PlaybackPause {
 
     private func tabsAnswered(_ audible: Int) {
         guard case .asking = state else { return }
+        guard draftOpen else {
+            state = .idle
+            return
+        }
         guard audible > 0, !pressedThisDraft else {
             state = .idle
             Log.info("draft", ["playback": "nothing playing"])

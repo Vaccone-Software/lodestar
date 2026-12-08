@@ -150,6 +150,8 @@ final class EditorHover: NSObject {
     }
 
     func show(_ mark: EditorController.Mark) {
+        leaveWork?.cancel()
+        leaveWork = nil
         let panel: NSPanel
         if let existing = self.panel {
             panel = existing

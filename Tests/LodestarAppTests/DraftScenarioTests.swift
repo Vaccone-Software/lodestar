@@ -585,6 +585,27 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.speech.pauses, 2)
     }
 
+    func testASelectionWakesTheMicrophoneInADraftThatLeftInsertBeforeItListened() {
+        let stage = Stage()
+        stage.lode(".")
+        cmd(stage, "escape")
+        cmd(stage, "i")
+        stage.speech.settle("first draft")
+        cmd(stage, "return")
+        XCTAssertFalse(stage.draft.isOpen)
+        stage.speech.slowToListen = true
+        stage.lode(".")
+        for key in ["o", "n", "e", "space", "t", "w", "o"] {
+            cmd(stage, key)
+        }
+        cmd(stage, "escape")
+        stage.speech.ready()
+        let resumes = stage.speech.resumes
+        cmd(stage, "v"); cmd(stage, "b")
+        XCTAssertNotNil(stage.draft.vim.selection(in: stage.draft.buffer))
+        XCTAssertEqual(stage.speech.resumes, resumes + 1, "a selection wakes the microphone: speaking over one replaces it")
+    }
+
     func testEscapeClearsAPendingOperatorBeforeItCloses() {
         let stage = Stage()
         stage.field = DraftController.Field(selection: nil, value: "text")

@@ -49,7 +49,7 @@ final class LiveEarLiveTests: XCTestCase {
         var volatile: [String] = []
         var settled: [Heard] = []
         let hearing = Task { await live.hear(session, from: stream, onVolatile: { volatile.append($0) },
-                                             onSettled: { settled.append($0) }) }
+                                             onSettled: { settled.append($0) }, onLost: {}) }
         var i = 0
         while i < audio.count {
             continuation.yield(Array(audio[i ..< min(audio.count, i + 1280)]))

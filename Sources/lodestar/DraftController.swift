@@ -1055,8 +1055,10 @@ final class DraftController {
                     observations?.latency(surface: "draft-listen",
                                           seconds: clock.now().timeIntervalSince(openedAt))
                 }
-                if mode == .normal || !micWanted {
-                    notePause(); speech.pause()
+                micRunning = mode != .normal && micWanted
+                if !micRunning {
+                    notePause()
+                    speech.pause()
                 }
             }
             render()
@@ -1983,8 +1985,10 @@ final class DraftController {
         earChanged += 1
         let newEnd = landed.range.lowerBound + replacement.count
         if let last = lastSpoken, last.range.upperBound == landed.range.upperBound {
-            lastSpoken = (min(last.range.lowerBound, newEnd) ..< newEnd,
-                          buffer.slice(min(last.range.lowerBound, newEnd) ..< newEnd))
+            let from = min(last.range.lowerBound, newEnd)
+            let spoken = buffer.slice(from ..< newEnd)
+            lastSpoken = (from ..< newEnd, spoken)
+            settler.relanded(spoken)
         }
         if let current = run, current.start == landed.range.lowerBound, current.upper == landed.range.upperBound {
             run = (current.start, current.time, newEnd, current.end, current.heard)
@@ -2040,7 +2044,9 @@ final class DraftController {
         let newStart = markStart + split.mark.count + spacing.count - lead.count
         if let last = lastSpoken, last.range.upperBound == landed.range.upperBound {
             let from = min(max(newStart, last.range.lowerBound + (newStart - lower)), newEnd)
-            lastSpoken = (from ..< newEnd, buffer.slice(from ..< newEnd))
+            let spoken = buffer.slice(from ..< newEnd)
+            lastSpoken = (from ..< newEnd, spoken)
+            settler.relanded(spoken)
         }
         if let current = run, current.start == lower, current.upper == landed.range.upperBound {
             run = (newStart, current.time, newEnd, current.end, current.heard)

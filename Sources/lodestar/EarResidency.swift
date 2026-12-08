@@ -112,7 +112,7 @@ enum EarResidency: Lifecycle {
             } else {
                 effects.append(.restEars)
             }
-        case let .loadEnded(loaded):
+        case .loadEnded:
             guard let load = state.loading else { return .invalid("a load ended that never began") }
             next.loading = nil
             switch load {
@@ -121,8 +121,9 @@ enum EarResidency: Lifecycle {
                     effects.append(.loadModel)
                 }
             case .phrase:
-                if loaded, state.draft {
-                    effects.append(.loadModel)
+                if state.draft {
+                    next.loading = .draft
+                    effects.append(.load(.draft))
                 }
             }
             if !state.draft, state.phrases == 0 {

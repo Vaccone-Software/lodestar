@@ -406,6 +406,10 @@ final class AudioInput: @unchecked Sendable {
             currentTick()
         }
 
+        var keeperForTests: AudioKeeper {
+            queue.sync { keeper }
+        }
+
         var sessionInFlight: Bool {
             queue.sync { inFlight != nil }
         }
@@ -467,6 +471,10 @@ final class AudioInput: @unchecked Sendable {
         }
         if engine.isRunning {
             Log.info("draft", ["speech": "audio configuration changed", "running": true])
+            return
+        }
+        guard keeper.changed() else {
+            Log.info("draft", ["speech": "audio configuration changed", "paused": true])
             return
         }
         guard !rebuildPending else { return }
@@ -991,12 +999,22 @@ final class AudioInput: @unchecked Sendable {
     }
 
     func pause() {
-        queue.async { self.engine?.pause() }
+        queue.async {
+            self.keeper.pause()
+            self.engine?.pause()
+        }
     }
 
     func resume() {
         queue.async {
+            let changed = self.keeper.resume()
             guard self.tapInstalled, let engine = self.engine else { return }
+            if changed, !engine.isRunning, !self.rebuildPending {
+                self.rebuildPending = true
+                self.restart(attempt: 1, session: self.sessionNumber)
+                self.watchForSilence(generation: self.engineGeneration)
+                return
+            }
             Log.attempt("draft", ["speech": "engine did not restart after a pause"]) { try engine.start() }
             self.keeper.ran(running: engine.isRunning, at: Moment.now.date)
             self.watchForSilence(generation: self.engineGeneration)
@@ -1248,7 +1266,8 @@ private actor AnalyzerBox {
         )
         liveContinuation = continuation
         results = Task {
-            await live.hear(id, from: stream, onVolatile: onVolatile, onSettled: onSettled)
+            await live.hear(id, from: stream, onVolatile: onVolatile, onSettled: onSettled,
+                            onLost: { Task { await self.liveLost(say: say) } })
         }
         guard !stopped else { return }
         await openMicrophone(outFormat: outFormat, yield: { buffer in
@@ -1348,6 +1367,11 @@ private actor AnalyzerBox {
         gate.openBridge()
         Log.info("draft", ["speech": "bridging", "on": AudioInput.name(of: builtIn) ?? "built-in", "for": headset])
         say(.listening(input: AudioInput.name(of: builtIn)))
+    }
+
+    private func liveLost(say: (SpeechState) -> Void) {
+        guard !stopped else { return }
+        say(.failed("the live recognizer was let go"))
     }
 
     private func lost(gate: Handover, say: (SpeechState) -> Void) {

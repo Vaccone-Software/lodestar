@@ -171,6 +171,64 @@ final class EventLogShardTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: sealed(log.shardFile(for: "2026-07")).path))
     }
 
+    private func keep(_ url: URL) -> [String: Data?] {
+        let journal = sealed(url).path
+        var copies: [String: Data?] = [:]
+        for path in [url.path, journal, journal + ".snapshot"] {
+            copies[path] = FileManager.default.contents(atPath: path)
+        }
+        return copies
+    }
+
+    private func put(_ copies: [String: Data?]) {
+        for (path, bytes) in copies {
+            try? FileManager.default.removeItem(atPath: path)
+            if let bytes {
+                FileManager.default.createFile(atPath: path, contents: bytes)
+            }
+        }
+    }
+
+    func testARotationCutShortBeforeTheLiveRewriteMovesNothingTwice() {
+        let now = day("2026-09-05T12:00:00Z")
+        let log = makeLog()
+        log.append(event(at: day("2026-08-10T12:00:00Z")))
+        log.append(event(at: day("2026-08-11T12:00:00Z")))
+        log.append(event(at: now))
+        log.flush()
+        let beforeRewrite = keep(log.file)
+        log.compact(now: now)
+        put(beforeRewrite)
+
+        let relaunched = makeLog()
+        relaunched.compact(now: now)
+        XCTAssertEqual(EventLog.read(file: relaunched.shardFile(for: "2026-08"), ring: ring).count, 2,
+                       "the month's lines land in its shard once")
+        XCTAssertEqual(EventLog.read(file: relaunched.file, ring: ring).count, 1)
+        XCTAssertEqual(relaunched.readAll().count, 3)
+    }
+
+    func testARetirementCutShortBeforeTheShardIsRemovedArchivesItsHealthOnce() {
+        let log = makeLog()
+        let now = day("2026-09-05T12:00:00Z")
+        log.append(pulse(at: day("2026-06-10T12:15:00Z")))
+        log.append(event(at: day("2026-07-10T12:00:00Z")))
+        log.append(event(at: day("2026-09-01T12:00:00Z")))
+        log.flush()
+        log.compact(now: now)
+        let june = log.shardFile(for: "2026-06")
+        let beforeRemoval = keep(june)
+        log.behavioralBound = 1
+        log.compact(now: now)
+        put(beforeRemoval)
+
+        let relaunched = makeLog()
+        relaunched.behavioralBound = 1
+        relaunched.compact(now: now)
+        let archived = EventLog.healthArchive(month: "2026-06", beside: log.file, ring: SealedFixture.vault(directory).ring(.health))
+        XCTAssertEqual(archived.map(\.kind), [.pulse], "the month's health is archived once")
+    }
+
     func testShardMonthParsing() {
         XCTAssertEqual(EventLog.shardMonth(
             of: directory.appendingPathComponent("events-2026-08.jsonl"),

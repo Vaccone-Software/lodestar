@@ -593,7 +593,7 @@ final class HotkeyEngine {
 
         // Ask coachDelete before cancelPeek: the teardown retires the chip, and lode ⌫ then reaches the app as ⌘⌫.
         var dismissedChip = false
-        if classify(event.flags).held, named == "delete", core.isIdle,
+        if classify(event.flags).held || armed, named == "delete", core.isIdle,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0
         {
             dismissedChip = coachDelete?() == true

@@ -696,7 +696,9 @@ public final class WindowModel {
             track(element: element, app: app)
         case kAXFocusedWindowChangedNotification:
             guard let app = appLookup(pid) else { return }
-            focusSerial += 1
+            if frontmostPid().map({ $0 == pid }) ?? true {
+                focusSerial += 1
+            }
             let serial = focusSerial
             track(element: element, app: app) { [weak self] id in
                 guard let self, serial == focusSerial else { return }

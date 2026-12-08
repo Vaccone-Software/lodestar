@@ -191,6 +191,24 @@ final class WindowFocusTests: XCTestCase {
         XCTAssertEqual(lost, 1, "said once")
     }
 
+    func testABackgroundAppsNoticeDoesNotDropTheFrontAppsAnswer() {
+        let reader = ScriptedReader()
+        let id = listed
+        reader.ids[900_046] = id
+        reader.ids[900_047] = id + 1
+        reader.focused[finderPid] = window(46)
+        let model = WindowModel(reader: reader, appLookup: { [unowned self] pid in app(pid) })
+        model.frontmostPid = { [unowned self] in finderPid }
+        reader.lock.withLock { reader.held = [finderPid] }
+        model.activatedForTesting(app(finderPid))
+        XCTAssertEqual(reader.entered.wait(timeout: .now() + 2), .success, "Finder is being asked")
+        model.receiveForTesting(kAXFocusedWindowChangedNotification, element: window(47), pid: editorPid)
+        reader.release()
+        drain(model, finderPid)
+        pump { model.focusedID == id }
+        XCTAssertEqual(model.focus, .known(id, pid: finderPid), "the editor's notice in the background changes nothing in front")
+    }
+
     func testTheSameAppToTheFrontKeepsItsWindowWhileItIsAsked() {
         let reader = ScriptedReader()
         let id = listed

@@ -29,6 +29,8 @@ final class ModelsClient: Sendable {
     private struct Resident {
         var handles: [String: Int] = [:]
         var ear: Int?
+        var earLoads = 0
+        var earUnloads = 0
     }
 
     private let resident = Mutex(Resident())
@@ -98,9 +100,18 @@ final class ModelsClient: Sendable {
 
     func loadEar(_ spec: EarSpec) async throws -> Int? {
         await earUnloads.settled()
+        let asked = resident.withLock { resident -> Int in
+            resident.earLoads += 1
+            return resident.earUnloads
+        }
+        defer { resident.withLock { $0.earLoads -= 1 } }
         _ = try await call(ModelsAPI.loadEar, spec)
         let run = run
-        resident.withLock { resident in resident.ear = run }
+        resident.withLock { resident in
+            if resident.earUnloads == asked {
+                resident.ear = run
+            }
+        }
         return run
     }
 
@@ -109,11 +120,14 @@ final class ModelsClient: Sendable {
     }
 
     func unloadEar() {
-        let run = resident.withLock { resident -> Int? in
-            defer { resident.ear = nil }
-            return resident.ear
+        let (held, loading) = resident.withLock { resident -> (Int?, Bool) in
+            defer {
+                resident.ear = nil
+                resident.earUnloads += 1
+            }
+            return (resident.ear, resident.earLoads > 0)
         }
-        guard let run, run == self.run else { return }
+        guard let run, loading || held == run else { return }
         let peer = peer
         earUnloads.run {
             await Log.attempt("models: could not tell the service to unload the ear") {

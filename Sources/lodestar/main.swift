@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let launchStages = LaunchStages.shared
     private var launchGuard: LaunchGuard?
     private var olderCopyStanding: Int32?
+    private var parkedOnDiskAfterHandover = false
     private var launchMode = RunMarker.Mode.normal
 
     private func beginLaunchGuard() {
@@ -246,7 +247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         actions = Actions(model: model, parking: parking, layout: layout,
                           appIndex: appIndex, store: store, hud: hud)
-        actions.attach(adoptingParked: olderCopyStanding == nil)
+        actions.holdsParked = olderCopyStanding == nil
+        actions.attach()
         attachFocusOutline()
         actions.observations = observationStore
         actions.roads = roads
@@ -840,6 +842,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         draftController?.cancel(reason: "quit")
+        do {
+            try launchGuard?.markCleanExit()
+        } catch {
+            Log.error("launch guard: could not record the clean exit — \(error)")
+        }
         control.stop()
         presenting.stop()
         if !Self.purged.withLock({ $0 }) {
@@ -857,11 +864,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.info("terminating: restored", ["ms": Int(restoreStarted.secondsElapsed * 1000)])
         if !Self.purged.withLock({ $0 }) {
             store?.save()
-        }
-        do {
-            try launchGuard?.markCleanExit()
-        } catch {
-            Log.error("launch guard: could not record the clean exit — \(error)")
         }
         if let text = try? String(contentsOf: Self.pidFile, encoding: .utf8),
            Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -1476,7 +1478,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func stateSettled() {
         if store.isKnown, olderCopyStanding == nil {
-            parking.adopt(store.parkedSpots)
+            let parked = parkedOnDiskAfterHandover ? store.parkedSpotsOnDisk() : store.parkedSpots
+            parking.adopt(parked ?? [:])
         }
         if store.isKnown {
             if !store.draftModelsConsented, earHost.hasSomeModel {
@@ -2603,20 +2606,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let instance = SingleInstance(files: .init(lock: Paths.lockFile, pid: Self.pidFile))
         guard let standing = instance.takeOver().standing else { return }
         olderCopyStanding = standing
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let outcome = instance.awaitStanding(standing, upTo: 60)
-            DispatchQueue.main.async { [weak self] in self?.olderCopyEnded(outcome) }
+            DispatchQueue.main.async { self?.olderCopyEnded(outcome) }
         }
     }
 
     private func olderCopyEnded(_ outcome: SingleInstance.Outcome) {
+        actions?.holdsParked = true
+        guard outcome.standing == nil else {
+            Log.error("instance: the older copy still stands, so its parked windows stay with it")
+            actions?.saveParked()
+            return
+        }
         olderCopyStanding = nil
+        parkedOnDiskAfterHandover = true
         guard store != nil, let parked = store.parkedSpotsOnDisk() else { return }
         Log.info("instance: taking up the parked windows the older copy left", [
             "parked": "\(parked.count)", "lock": outcome.holdsLock ? "held" : "not held",
         ])
         parking.adopt(parked)
-        store.setParked(parking.snapshot())
+        actions?.saveParked()
     }
 
     private func installSignalHandler() {

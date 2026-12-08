@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum Meetings {
@@ -115,6 +116,7 @@ public enum Meetings {
 
     public struct Occurrence: Equatable {
         public let key: String
+        public let eventID: String
         public let title: String
         public let start: Date
         public let end: Date
@@ -126,7 +128,8 @@ public enum Meetings {
         public init(eventID: String, title: String, start: Date, end: Date,
                     link: Link, calendar: String?, account: String?, people: Int? = nil)
         {
-            key = "\(eventID)@\(Int(start.timeIntervalSinceReferenceDate))"
+            key = "\(Meetings.identity(of: link))@\(Int(start.timeIntervalSinceReferenceDate))"
+            self.eventID = eventID
             self.title = title
             self.start = start
             self.end = end
@@ -183,6 +186,20 @@ public enum Meetings {
 
     public static func inProgress(occurrences: [Occurrence], now: Date) -> Bool {
         occurrences.contains { now >= $0.start && now < $0.end }
+    }
+
+    static func identity(of link: Link) -> String {
+        var place = link.url
+        if let components = URLComponents(string: link.url) {
+            let host = (components.host ?? "").lowercased()
+            let parts = components.path.split(separator: "/").map(String.init)
+            if link.provider == .zoom, parts.count >= 2, ["j", "s", "w"].contains(parts[0]) {
+                place = "zoom/" + parts[1]
+            } else {
+                place = host + "/" + parts.joined(separator: "/") + (components.fragment.map { "#" + $0 } ?? "")
+            }
+        }
+        return SHA256.hash(data: Data(place.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     public static func prune(spent: Set<String>, keeping occurrences: [Occurrence]) -> Set<String> {

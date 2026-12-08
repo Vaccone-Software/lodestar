@@ -198,6 +198,49 @@ final class MeetingsTests: XCTestCase {
                           "recurrence shares an event id; the key must not")
     }
 
+    private func copy(on calendar: String, id: String, url: String, startsIn minutes: Double = 3) -> Meetings.Occurrence {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000_000 + minutes * 60)
+        return Meetings.Occurrence(
+            eventID: id, title: "Product sync", start: start, end: start.addingTimeInterval(1800),
+            link: Meetings.Link(provider: .zoom, url: url), calendar: calendar, account: calendar,
+        )
+    }
+
+    func testTheSameMeetingOnTwoCalendarsIsSpentOnce() {
+        let work = copy(on: "Work", id: "google-1", url: "https://us02web.zoom.us/j/81234567890?pwd=abc")
+        let subscribed = copy(on: "Shared", id: "exchange-9", url: "https://us02web.zoom.us/j/81234567890")
+        XCTAssertEqual(work.key, subscribed.key, "one meeting, whichever calendar it came from")
+        XCTAssertNil(Meetings.candidate(occurrences: [work, subscribed], now: now,
+                                        leadMinutes: 5, spent: [work.key]),
+                     "dismissing one copy does not raise the other")
+    }
+
+    func testTheHostsStartLinkIsTheSameMeeting() {
+        let join = copy(on: "Work", id: "a", url: "https://zoom.us/j/81234567890")
+        let start = copy(on: "Work", id: "b", url: "https://zoom.us/s/81234567890?zak=xyz")
+        XCTAssertEqual(join.key, start.key)
+    }
+
+    func testDifferentMeetingsAtOneTimeStayApart() {
+        let one = copy(on: "Work", id: "a", url: "https://zoom.us/j/81234567890")
+        let other = copy(on: "Work", id: "a", url: "https://zoom.us/j/99999999999")
+        XCTAssertNotEqual(one.key, other.key)
+        let meet = occurrence("m", startsIn: 3)
+        let teams = Meetings.Occurrence(
+            eventID: "m", title: "Standup", start: meet.start, end: meet.end,
+            link: Meetings.Link(provider: .meet, url: "https://meet.google.com/zzz-yyyy-xxx"),
+            calendar: "Work", account: "Google",
+        )
+        XCTAssertNotEqual(meet.key, teams.key)
+    }
+
+    func testTheKeyKeepsNoLinkOrPasscode() {
+        let work = copy(on: "Work", id: "google-1", url: "https://us02web.zoom.us/j/81234567890?pwd=secret")
+        for part in ["zoom", "81234567890", "secret", "google-1"] {
+            XCTAssertFalse(work.key.contains(part), "the stored key carries \(part)")
+        }
+    }
+
     func testAllSpentMeansNoChip() {
         let soon = occurrence("a", startsIn: 3)
         XCTAssertNil(Meetings.candidate(occurrences: [soon], now: now,

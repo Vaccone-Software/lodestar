@@ -55,6 +55,16 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.parkedSpots[42], CGRect(x: 10, y: 20, width: 300, height: 400))
     }
 
+    func testParkedSpotsOnDiskAreWhatTheLastWriterLeftNotWhatThisStoreLoaded() {
+        let older = SealedFixture.stateStore(file)
+        older.setParked([42: CGRect(x: 10, y: 20, width: 300, height: 400)])
+        let successor = SealedFixture.stateStore(file)
+        XCTAssertEqual(successor.parkedSpots.keys.sorted(), [42])
+        older.setParked([:])
+        XCTAssertEqual(successor.parkedSpotsOnDisk(), [:], "the older copy restored its windows")
+        XCTAssertEqual(successor.parkedSpots.keys.sorted(), [42], "the loaded state is left as it was")
+    }
+
     func testRoundTripStampsVersion() {
         let store = SealedFixture.stateStore(file)
         store.setBreath(makeBreath("q"))

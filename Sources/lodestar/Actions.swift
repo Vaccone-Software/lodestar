@@ -42,7 +42,7 @@ final class Actions {
         self.hud = hud
     }
 
-    func attach() {
+    func attach(adoptingParked: Bool = true) {
         model.onFocus = { [weak self] id in
             guard let self else { return }
             var unparked = false
@@ -79,7 +79,9 @@ final class Actions {
             guard let self else { return }
             store.setParked(parking.snapshot())
         }
-        parking.adopt(store.parkedSpots)
+        if adoptingParked {
+            parking.adopt(store.parkedSpots)
+        }
     }
 
     private var chordAt: AnyClock.Instant?

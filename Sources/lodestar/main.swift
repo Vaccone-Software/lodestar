@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let memoryWatch = MemoryWatch()
     private let launchStages = LaunchStages.shared
     private var launchGuard: LaunchGuard?
+    private var olderCopyStanding: Int32?
     private var launchMode = RunMarker.Mode.normal
 
     private func beginLaunchGuard() {
@@ -245,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         actions = Actions(model: model, parking: parking, layout: layout,
                           appIndex: appIndex, store: store, hud: hud)
-        actions.attach()
+        actions.attach(adoptingParked: olderCopyStanding == nil)
         attachFocusOutline()
         actions.observations = observationStore
         actions.roads = roads
@@ -1474,8 +1475,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var stateWarningFlashed: String?
 
     private func stateSettled() {
-        if store.isKnown {
+        if store.isKnown, olderCopyStanding == nil {
             parking.adopt(store.parkedSpots)
+        }
+        if store.isKnown {
             if !store.draftModelsConsented, earHost.hasSomeModel {
                 store.setDraftModelsConsent(Moment.now.date)
             }
@@ -2597,7 +2600,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func takeOverPidFile() {
-        SingleInstance(files: .init(lock: Paths.lockFile, pid: Self.pidFile)).takeOver()
+        let instance = SingleInstance(files: .init(lock: Paths.lockFile, pid: Self.pidFile))
+        guard let standing = instance.takeOver().standing else { return }
+        olderCopyStanding = standing
+        DispatchQueue.global(qos: .utility).async {
+            let outcome = instance.awaitStanding(standing, upTo: 60)
+            DispatchQueue.main.async { [weak self] in self?.olderCopyEnded(outcome) }
+        }
+    }
+
+    private func olderCopyEnded(_ outcome: SingleInstance.Outcome) {
+        olderCopyStanding = nil
+        guard store != nil, let parked = store.parkedSpotsOnDisk() else { return }
+        Log.info("instance: taking up the parked windows the older copy left", [
+            "parked": "\(parked.count)", "lock": outcome.holdsLock ? "held" : "not held",
+        ])
+        parking.adopt(parked)
+        store.setParked(parking.snapshot())
     }
 
     private func installSignalHandler() {

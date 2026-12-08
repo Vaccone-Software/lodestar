@@ -242,6 +242,30 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertNotNil(stage.coach.standing)
     }
 
+    func testATapThenDeleteDismissesAsTheHoldDoes() {
+        var dismissals = 0
+        let voice = Voice(assent: { false }, dismiss: { dismissals += 1; return true })
+        let stage = Stage(voices: [voice])
+
+        stage.tapLode()
+        stage.clock.advance(by: 0.2)
+
+        XCTAssertTrue(stage.press("delete"), "the tapped lode arms ⌫ as the hold would")
+        XCTAssertEqual(dismissals, 1)
+        XCTAssertFalse(stage.press("delete"), "the arm is spent, so the next ⌫ is typing")
+        XCTAssertEqual(dismissals, 1)
+    }
+
+    func testATapThenDeleteWithNothingStandingPassesThrough() {
+        let stage = Stage()
+
+        stage.tapLode()
+        stage.clock.advance(by: 0.2)
+
+        XCTAssertFalse(stage.press("delete"))
+        XCTAssertEqual(stage.hud.owner, .none)
+    }
+
     func testAVoiceThatDeclinesIsPassedOver() {
         let voice = Voice(assent: { false }, dismiss: { false })
         let stage = Stage(voices: [voice])

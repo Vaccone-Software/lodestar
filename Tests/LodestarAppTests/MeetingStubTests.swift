@@ -153,7 +153,7 @@ final class MeetingStubTests: XCTestCase {
         XCTAssertEqual(Set(chips.map { "\($0)" }).count, 1, "the chip's size is the same in every legend")
         XCTAssertEqual(Set(fitting).count, 1, "and so is the width the chip asks for")
         XCTAssertEqual(frames[0].width, MeetingController.stubWidth)
-        XCTAssertEqual(frames[0].width, 74, "the stub is as wide as it was on main, so the chip does not grow")
+        XCTAssertEqual(frames[0].width, 74, "the stub is as wide as it was on main")
     }
 
     private func pixel(of face: StubFace, atX x: CGFloat, y: CGFloat) throws -> NSColor {
@@ -240,6 +240,9 @@ final class MeetingStubTests: XCTestCase {
         let times = try XCTUnwrap(all(KeyTimes.self, in: chord).first)
         XCTAssertEqual(try Readability.contrast(rgb(XCTUnwrap(times.ink)).luminance, full.pane.luminance), 4.5,
                        accuracy: 0.01, "and its ×2 in the receded quiet ink")
+        let close = try XCTUnwrap(all(ChipClose.self, in: controller.chipRoot).first)
+        XCTAssertEqual(Readability.contrast(rgb(close.markInk).luminance, full.pane.luminance), 4.5,
+                       accuracy: 0.01, "the close's × recedes with them")
 
         controller.advanceCountdown(now: start.addingTimeInterval(3 * 60 + 1))
         XCTAssertTrue(controller.recess.receded)
@@ -272,6 +275,35 @@ final class MeetingStubTests: XCTestCase {
         XCTAssertTrue(controller.recess.receded)
         controller.recess.handKeyed()
         XCTAssertFalse(controller.recess.receded, "in the normal phase a key wakes it")
+    }
+
+    func testTheCloseSkipsTheMeetingInEveryPhase() throws {
+        for offset: TimeInterval in [4 * 60, 30, 0, -4 * 60] {
+            let controller = try standing(startingIn: offset)
+            defer { controller.unstage() }
+            var spent: Set<String> = []
+            controller.loadSpent = { spent }
+            controller.saveSpent = { spent = $0 }
+            let close = try XCTUnwrap(all(ChipClose.self, in: controller.chipRoot).first, "the close is drawn")
+            XCTAssertEqual(close.accessibilityLabel(), "Skip")
+            XCTAssertTrue(close.accessibilityPerformPress())
+            XCTAssertFalse(controller.chipVisible, "\(offset): the chip is gone")
+            XCTAssertEqual(spent.count, 1, "\(offset): and the meeting is spent, so it stays gone")
+            XCTAssertNil(controller.current)
+        }
+    }
+
+    func testTheCloseIsConcentricWithTheChipsEnd() throws {
+        let controller = try standing(startingIn: 4 * 60)
+        defer { controller.unstage() }
+        let root = controller.chipRoot
+        root.layoutSubtreeIfNeeded()
+        let close = try XCTUnwrap(all(ChipClose.self, in: root).first)
+        let circle = root.convert(close.circle, from: close)
+        let gap = Grid.close
+        XCTAssertEqual(circle.maxX, root.bounds.maxX - gap, accuracy: 0.5, "the same gap to the end")
+        XCTAssertEqual(circle.minY, root.bounds.minY + gap, accuracy: 0.5, "below")
+        XCTAssertEqual(circle.maxY, root.bounds.maxY - gap, accuracy: 0.5, "and above")
     }
 
     func testTheQuietChipReadsAsStartedMinutesAgo() throws {

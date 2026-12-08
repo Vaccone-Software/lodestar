@@ -355,4 +355,19 @@ final class MeetingStubTests: XCTestCase {
         XCTAssertFalse(controller.chipVisible, "no timer of the stopped session is left to hide it")
         XCTAssertNil(controller.current)
     }
+
+    func testAChipHeldBackByTheWalkStandsOnceTheWalkIsDone() {
+        let controller = MeetingController()
+        defer { controller.unstage() }
+        var walking = true
+        controller.suppressed = { walking }
+        let meeting = occurrence(startingIn: 4 * 60)
+        controller.fetching = { _ in [meeting] }
+        controller.refreshForTesting()
+        pump(until: { controller.current != nil }, "the meeting is known")
+        XCTAssertFalse(controller.chipVisible, "the walk holds it back")
+        walking = false
+        controller.advanceCountdown()
+        XCTAssertTrue(controller.chipVisible, "the next second's tick shows it, not the next fetch")
+    }
 }

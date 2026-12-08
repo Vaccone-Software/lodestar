@@ -188,7 +188,7 @@ final class MeetingController: NSObject {
 
     func advanceCountdown(now: Date = Moment.now.date) {
         guard let standing = current else { return }
-        guard now < standing.occurrence.end else { evaluate(); return }
+        guard now < standing.occurrence.end, chipVisible || suppressed() else { evaluate(); return }
         let phase = Meetings.phase(untilStart: standing.occurrence.start.timeIntervalSince(now))
         guard phase != standing.phase else { return }
         let updated = Meetings.Candidate(occurrence: standing.occurrence, phase: phase)

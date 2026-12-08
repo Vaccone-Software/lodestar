@@ -238,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud = HUD()
 
         launchStages.enter("state store")
-        store.waitForOpen(upTo: 1.5)
+        let settledAtBoot = store.waitForOpen(upTo: 1.5)
         store.onSettled = { [weak self] in self?.stateSettled() }
         appIndex.refresh()
         appIndex.usageBoost = { [store] bundleID in store!.usageBoost(bundleID) }
@@ -767,7 +767,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installWalk()
         installMeetings()
         installSettings()
-        settleEditingStyle()
+        if settledAtBoot {
+            stateWarningFlashed = store.bootWarning
+            stateSettled()
+        }
 
         let allProblems = problems
             + ConfigDoctor.groundTruthProblems(config)

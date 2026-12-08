@@ -464,6 +464,10 @@ final class MeetingController: NSObject {
         join.setAccessibilityLabel("Join")
         content.addSubview(join)
 
+        let close = ChipClose(recess: recess) { [weak self] in _ = self?.dismiss() }
+        close.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(close)
+
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: root.topAnchor),
             content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -484,7 +488,11 @@ final class MeetingController: NSObject {
             body.centerYAnchor.constraint(equalTo: content.centerYAnchor),
             body.widthAnchor.constraint(lessThanOrEqualToConstant: Self.bodyWidth),
             join.leadingAnchor.constraint(equalTo: body.trailingAnchor, constant: Grid.part),
-            join.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Grid.part),
+            close.leadingAnchor.constraint(equalTo: join.trailingAnchor, constant: Grid.close),
+            close.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            close.topAnchor.constraint(equalTo: content.topAnchor),
+            close.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            close.widthAnchor.constraint(equalToConstant: ChipClose.width),
             join.centerYAnchor.constraint(equalTo: content.centerYAnchor),
         ])
         root.setAccessibilityElement(true)
@@ -769,6 +777,105 @@ final class StubFace: NSView {
         guard lit, let shape else { return }
         BarTheme.accent.setFill()
         NSBezierPath(cgPath: shape).fill()
+    }
+}
+
+final class ChipClose: NSView {
+    static let diameter = MeetingController.chipHeight - Grid.close * 2
+    static let width = diameter + Grid.close
+
+    private let recess: Recess
+    private let action: () -> Void
+    private var hovering = false {
+        didSet { needsDisplay = true }
+    }
+
+    private var pressing = false {
+        didSet { needsDisplay = true }
+    }
+
+    init(recess: Recess, action: @escaping () -> Void) {
+        self.recess = recess
+        self.action = action
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("Skip")
+    }
+
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    var circle: NSRect {
+        NSRect(x: 0, y: (bounds.midY - Self.diameter / 2).rounded(), width: Self.diameter, height: Self.diameter)
+    }
+
+    var state: Keycaps.CapState {
+        pressing ? .pressed : (hovering ? .hovered : .resting)
+    }
+
+    var markInk: NSColor {
+        state == .resting ? recess.quietInk : recess.ink
+    }
+
+    override var mouseDownCanMoveWindow: Bool {
+        false
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        action()
+        return true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
+        addTrackingArea(NSTrackingArea(rect: circle, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways],
+                                       owner: self))
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        hovering = true
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        hovering = false
+        pressing = false
+    }
+
+    override func cursorUpdate(with _: NSEvent) {
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseDown(with _: NSEvent) {
+        pressing = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = circle.contains(convert(event.locationInWindow, from: nil))
+        pressing = false
+        if inside {
+            action()
+        }
+    }
+
+    override func draw(_: NSRect) {
+        let circle = circle
+        recess.ink.withAlphaComponent(state.fill).setFill()
+        NSBezierPath(ovalIn: circle).fill()
+        let arm = Self.diameter * 0.14
+        let cross = NSBezierPath()
+        cross.move(to: NSPoint(x: circle.midX - arm, y: circle.midY - arm))
+        cross.line(to: NSPoint(x: circle.midX + arm, y: circle.midY + arm))
+        cross.move(to: NSPoint(x: circle.midX - arm, y: circle.midY + arm))
+        cross.line(to: NSPoint(x: circle.midX + arm, y: circle.midY - arm))
+        cross.lineWidth = 1.75
+        cross.lineCapStyle = .round
+        markInk.setStroke()
+        cross.stroke()
     }
 }
 

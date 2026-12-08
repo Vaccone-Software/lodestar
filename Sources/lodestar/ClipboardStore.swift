@@ -4,6 +4,7 @@ import ImageIO
 import LodestarCore
 import Stoic
 import StoicSealed
+import StoicStore
 import StoicTime
 import Synchronization
 import UniformTypeIdentifiers
@@ -169,10 +170,10 @@ final class ClipboardStore {
         disk.files
     }
 
-    init(root: URL = Paths.clipboard, vault: Vault) {
+    init(root: URL = Paths.clipboard, vault: Vault, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
         self.root = root
         ring = vault.ring(.clipboard)
-        disk = SealedClipboard(root: root, ring: ring)
+        disk = SealedClipboard(root: root, ring: ring, fileSystem: fileSystem)
         beginOpening()
     }
 
@@ -328,6 +329,7 @@ final class ClipboardStore {
         guard !pendingOps.isEmpty else { return }
         let ops = pendingOps
         pendingOps = []
+        let writing = epoch
         io.async { [weak self] in
             guard let self else { return }
             let failed = unwritten.withLock { $0 }
@@ -342,7 +344,7 @@ final class ClipboardStore {
             case let .failed(why):
                 Log.error("clipboard: \(todo.count) changes could not be written (\(why)) — tried again shortly")
                 DispatchQueue.main.async { [weak self] in
-                    guard let store = self else { return }
+                    guard let store = self, store.epoch == writing else { return }
                     store.pendingOps.insert(contentsOf: todo, at: 0)
                     store.pendingSave?.cancel()
                     store.pendingSave = onMain(after: .seconds(5)) { [weak store] in store?.saveNow() }
@@ -1341,6 +1343,7 @@ final class ClipboardStore {
         forgetFilePresence()
         unwritten.withLock { $0.removeAll() }
         phase = .closed
+        sealing.withLock { $0 = false }
         io.async { [disk] in
             disk.clear()
         }

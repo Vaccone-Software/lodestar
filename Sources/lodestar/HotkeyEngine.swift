@@ -1399,7 +1399,7 @@ final class HotkeyEngine {
             case .hideGuide:
                 guideWork?.cancel()
                 guideWork = nil
-                hud.hide()
+                hud.hide(.guide)
             }
         }
         return pass ? event.map { Unmanaged.passUnretained($0) } : nil

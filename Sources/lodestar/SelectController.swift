@@ -1738,11 +1738,11 @@ final class SelectController {
 
     private func render() {
         guard let core else { return }
+        boundsGeneration += 1
         if door == .click, core.query.isEmpty {
             renderEntry()
             return
         }
-        boundsGeneration += 1
         let expected = boundsGeneration
         let matches = core.matches
         let labels = core.labels

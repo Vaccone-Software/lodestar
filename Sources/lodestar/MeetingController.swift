@@ -28,6 +28,8 @@ final class MeetingController: NSObject {
     }
 
     private var refreshing = false
+    private var session = 0
+    private var refreshOwed = false
     private let pendingRefresh = TaskSlot<Void, any Error>(label: "meetings.refresh")
     private var grantPoll: Task<Void, Never>?
     var flash: ((String) -> Void)?
@@ -91,6 +93,7 @@ final class MeetingController: NSObject {
     private func hideChip() {
         panel.orderOut(nil)
         shown = nil
+        face = nil
         recess.stop()
     }
 
@@ -187,7 +190,7 @@ final class MeetingController: NSObject {
 
     func advanceCountdown(now: Date = Moment.now.date) {
         guard let standing = current else { return }
-        guard now < standing.occurrence.end else { evaluate(); return }
+        guard now < standing.occurrence.end, chipVisible || suppressed() else { evaluate(); return }
         let phase = Meetings.phase(untilStart: standing.occurrence.start.timeIntervalSince(now))
         guard phase != standing.phase else { return }
         let updated = Meetings.Candidate(occurrence: standing.occurrence, phase: phase)
@@ -205,46 +208,63 @@ final class MeetingController: NSObject {
         countdown?.invalidate(); countdown = nil
         pendingRefresh.cancel()
         grantPoll?.cancel(); grantPoll = nil
+        session += 1
+        refreshOwed = false
         occurrences = []
         current = nil
         hideChip()
         prime.orderOut(nil)
     }
 
-    private func refresh() {
-        guard !refreshing else { return }
-        refreshing = true
-        let store = store
-        let now = Moment.now.date
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let predicate = store.predicateForEvents(
-                withStart: now.addingTimeInterval(-12 * 3600),
-                end: now.addingTimeInterval(24 * 3600), calendars: nil,
-            )
-            let fetched: [Meetings.Occurrence] = store.events(matching: predicate)
-                .compactMap { event in
-                    guard !event.isAllDay else { return nil }
-                    if let me = event.attendees?.first(where: { $0.isCurrentUser }),
-                       me.participantStatus == .declined
-                    {
-                        return nil
-                    }
-                    guard let link = Meetings.sniff(url: event.url?.absoluteString,
-                                                    location: event.location,
-                                                    notes: event.notes) else { return nil }
-                    return Meetings.Occurrence(
-                        eventID: event.eventIdentifier ?? event.calendarItemIdentifier,
-                        title: event.title ?? "meeting",
-                        start: event.startDate, end: event.endDate,
-                        link: link,
-                        calendar: event.calendar?.title,
-                        account: event.calendar?.source?.title,
-                        people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count },
-                    )
+    lazy var fetching: (Date) -> [Meetings.Occurrence] = { [store] now in Self.fetch(from: store, around: now) }
+
+    private static func fetch(from store: EKEventStore, around now: Date) -> [Meetings.Occurrence] {
+        let predicate = store.predicateForEvents(
+            withStart: now.addingTimeInterval(-12 * 3600),
+            end: now.addingTimeInterval(24 * 3600), calendars: nil,
+        )
+        return store.events(matching: predicate)
+            .compactMap { event in
+                guard !event.isAllDay else { return nil }
+                if let me = event.attendees?.first(where: { $0.isCurrentUser }),
+                   me.participantStatus == .declined
+                {
+                    return nil
                 }
+                guard let link = Meetings.sniff(url: event.url?.absoluteString,
+                                                location: event.location,
+                                                notes: event.notes) else { return nil }
+                return Meetings.Occurrence(
+                    eventID: event.eventIdentifier ?? event.calendarItemIdentifier,
+                    title: event.title ?? "meeting",
+                    start: event.startDate, end: event.endDate,
+                    link: link,
+                    calendar: event.calendar?.title,
+                    account: event.calendar?.source?.title,
+                    people: event.attendees.flatMap { $0.isEmpty ? nil : $0.count },
+                )
+            }
+    }
+
+    private func refresh() {
+        guard !refreshing else {
+            refreshOwed = true
+            return
+        }
+        refreshing = true
+        let fetch = fetching
+        let now = Moment.now.date
+        let session = session
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let fetched = fetch(now)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.refreshing = false
+                if self.refreshOwed {
+                    self.refreshOwed = false
+                    self.refresh()
+                }
+                guard self.session == session else { return }
                 self.occurrences = fetched
                 // EventKit can answer empty for a moment; pruning on that would bring dismissed chips back.
                 if !fetched.isEmpty {
@@ -386,15 +406,34 @@ final class MeetingController: NSObject {
         return "\(place) · \(people) people"
     }
 
+    private struct Face: Equatable {
+        let key: String
+        let title: String
+        let meta: String
+        let unit: String?
+        let lit: Bool
+        let quiet: Bool
+    }
+
+    private var face: Face?
+    private weak var countField: NSTextField?
+
     private func render(_ candidate: Meetings.Candidate) {
-        chipContent?.removeFromSuperview()
-        (root.subviews.first { $0 is PaneEdge } as? PaneEdge)?.litShape = nil
         let occurrence = candidate.occurrence
         let resolved = resolve(occurrence)
         let native = Meetings.nativeJoin(for: occurrence.link) != nil ? Self.providerName(occurrence.link.provider) : nil
         let place = native ?? (resolved.profile == nil ? "Browser" : resolved.profileLabel)
         let meta = Self.meta(place: place, people: occurrence.people)
         let stub = Self.stub(for: candidate.phase)
+        let drawn = Face(key: occurrence.key, title: occurrence.title, meta: meta,
+                         unit: stub.unit, lit: stub.lit, quiet: stub.quiet)
+        if panel.isVisible, drawn == face, let countField {
+            countField.stringValue = stub.number
+            root.setAccessibilityLabel(Self.sentence(title: occurrence.title, phase: candidate.phase) + ", " + meta)
+            return
+        }
+        chipContent?.removeFromSuperview()
+        (root.subviews.first { $0 is PaneEdge } as? PaneEdge)?.litShape = nil
 
         let content = NSView()
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -520,6 +559,8 @@ final class MeetingController: NSObject {
             recess.touch()
         }
         shown = (occurrence.key, stub.lit, stub.quiet)
+        face = drawn
+        countField = number
     }
 
     #if DEBUG
@@ -681,6 +722,14 @@ final class MeetingController: NSObject {
         func unstage() {
             hideChip()
             current = nil
+        }
+
+        func refreshForTesting() {
+            refresh()
+        }
+
+        func stopForTesting() {
+            stop()
         }
 
         private static var previewHost: NSPanel?

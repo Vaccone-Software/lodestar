@@ -155,6 +155,22 @@ final class SelectSessionTests: XCTestCase {
         }
     }
 
+    func testTheClickDoorsEntryIsNeverPaintedOverByAStaleQuerysChips() {
+        let select = stage.engine.select
+        XCTAssertTrue(select.enter(door: .click))
+        select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 20, y: 20, width: 400, height: 20),
+                       text: "a cat and a dog", settable: false, bounded: false, lineTier: true)])
+        XCTAssertEqual(select.key("a", shift: false), .pending)
+        settle("the query's chips are drawn") { select.shownChips.contains { $0.style == .match } }
+        select.backspace()
+        XCTAssertEqual(select.key("a", shift: false), .pending)
+        select.backspace()
+        stage.settle(turns: 20)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertFalse(select.shownChips.contains { $0.style == .match },
+                       "the emptied query shows the entry, not the chips a letter asked for")
+    }
+
     private final class Reading {
         private(set) var count = 0
         var holdsFirst = false

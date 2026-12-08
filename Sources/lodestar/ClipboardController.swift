@@ -120,12 +120,19 @@ final class ClipboardController {
             unfilled?.rereads += 1
         }
         guard !reader.busy, !store.isPaused else { return }
+        let spent = lastChangeCount
         lastChangeCount = count
         guard count != selfWrittenChangeCount else { return }
         let captureStarted = ContinuousClock.now
         let source = frontmost()
         reader.read(sourceBundleID: source.bundleID, excludedApps: excludedApps) { [weak self] snapshot in
-            guard let self, let snapshot else { return }
+            guard let self else { return }
+            guard let snapshot else {
+                if lastChangeCount == count {
+                    lastChangeCount = spent
+                }
+                return
+            }
             let ms = Int(captureStarted.secondsElapsed * 1000)
             if ms >= 250 {
                 Log.info("clipboard", ["slow-capture-ms": ms, "items": snapshot.items.count,

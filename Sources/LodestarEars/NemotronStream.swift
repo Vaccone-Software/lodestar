@@ -202,6 +202,7 @@ public actor NemotronStream {
         models = nil
         session = nil
         mel = nil
+        take += 1
     }
 
     @discardableResult

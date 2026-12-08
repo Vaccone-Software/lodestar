@@ -107,10 +107,15 @@ final class ModelsClient: Sendable {
         defer { resident.withLock { $0.earLoads -= 1 } }
         _ = try await call(ModelsAPI.loadEar, spec)
         let run = run
-        resident.withLock { resident in
+        let orphaned = resident.withLock { resident -> Bool in
             if resident.earUnloads == asked {
                 resident.ear = run
+                return false
             }
+            return resident.earLoads == 1
+        }
+        if orphaned {
+            sendUnload()
         }
         return run
     }
@@ -128,6 +133,10 @@ final class ModelsClient: Sendable {
             return (resident.ear, resident.earLoads > 0)
         }
         guard let run, loading || held == run else { return }
+        sendUnload()
+    }
+
+    private func sendUnload() {
         let peer = peer
         earUnloads.run {
             await Log.attempt("models: could not tell the service to unload the ear") {

@@ -86,9 +86,27 @@ enum AppIconArt {
     }
 
     static func current(dark: Bool, accent: NSColor) -> NSImage {
+        image(canvas: 1024, ground: dark ? .night : .clay, accent: rgb(accent))
+    }
+
+    static func bitmap(dark: Bool, accent: NSColor, pixels: Int = 512) -> NSImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let cg = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let canvas = CGFloat(pixels)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
+        image(canvas: canvas, ground: dark ? .night : .clay, accent: rgb(accent))
+            .draw(in: NSRect(x: 0, y: 0, width: canvas, height: canvas))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let rendered = cg.makeImage() else { return nil }
+        let icon = NSImage(size: NSSize(width: canvas, height: canvas))
+        icon.addRepresentation(NSBitmapImageRep(cgImage: rendered))
+        return icon
+    }
+
+    private static func rgb(_ accent: NSColor) -> Mark.RGB {
         let rgb = accent.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 1, green: 0.31, blue: 0, alpha: 1)
-        return image(canvas: 1024, ground: dark ? .night : .clay,
-                     accent: Mark.RGB(red: Double(rgb.redComponent), green: Double(rgb.greenComponent),
-                                      blue: Double(rgb.blueComponent)))
+        return Mark.RGB(red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
     }
 }

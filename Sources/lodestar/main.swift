@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clipboardController: ClipboardController!
     private var statusItem: NSStatusItem?
     private var iconObservers: [NSObjectProtocol] = []
+    private var appIcons: [Bool: NSImage] = [:]
     private var coachSuggestionItem: NSMenuItem?
     private var menuBarHideTimer: Timer?
     private var rollupDaily: Task<Void, Never>?
@@ -962,8 +963,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshAppIcon() {
-        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
-            NSApp.applicationIconImage = AppIconArt.current(dark: Tone.systemDark, accent: BarTheme.brandOrange)
+        let dark = Tone.systemDark
+        if let icon = appIcons[dark] {
+            NSApp.applicationIconImage = icon
+            return
+        }
+        let accent = BarTheme.brandOrange
+        DispatchQueue.global(qos: .utility).async {
+            let icon = AppIconArt.bitmap(dark: dark, accent: accent)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let icon else { return }
+                appIcons[dark] = icon
+                if Tone.systemDark == dark {
+                    NSApp.applicationIconImage = icon
+                }
+            }
         }
     }
 

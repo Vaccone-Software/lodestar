@@ -690,6 +690,16 @@ final class AppIconArtTests: XCTestCase {
         XCTAssertEqual(clay.blueComponent, 0xE7 / 255, accuracy: 0.02)
     }
 
+    func testTheDockIconIsAFlatBitmapOfTheSameArt() throws {
+        let orange = NSColor(srgbRed: 1, green: 0.31, blue: 0, alpha: 1)
+        let icon = try XCTUnwrap(AppIconArt.bitmap(dark: true, accent: orange))
+        XCTAssertEqual(icon.representations.count, 1)
+        XCTAssertEqual(icon.representations.first?.pixelsWide, 512)
+        let night = try XCTUnwrap(pixels(icon).colorAt(x: 40, y: 128)?.usingColorSpace(.sRGB))
+        XCTAssertEqual(night.redComponent, 0x22 / 255, accuracy: 0.02)
+        XCTAssertEqual(night.blueComponent, 0x19 / 255, accuracy: 0.02)
+    }
+
     func testTheMarkWearsTheAccent() {
         func count(_ rep: NSBitmapImageRep, _ wanted: (NSColor) -> Bool) -> Int {
             var n = 0

@@ -18,7 +18,7 @@ enum AXWarmer {
     }
 
     @discardableResult
-    static func warm(_ pid: pid_t) -> Bool {
+    static func warm(_ pid: pid_t, hung: HungApps = .shared) -> Bool {
         let now = Ambient.current.clock.now
         lock.lock()
         warmedAt = warmedAt.filter { $0.value.duration(to: now) < interval }
@@ -30,7 +30,7 @@ enum AXWarmer {
         lock.unlock()
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
-        guard ask(app, pid: pid) else {
+        guard ask(app, pid: pid, hung: hung) else {
             lock.withLock { warmedAt[pid] = nil }
             return false
         }
@@ -40,8 +40,8 @@ enum AXWarmer {
     /// Chromium browsers refuse AXManualAccessibility (-25205); AXEnhancedUserInterface builds their tree.
     /// AXEnhancedUserInterface makes macOS animate AX window moves; AXWindow drops it around each move.
     @discardableResult
-    static func ask(_ app: AXUIElement, pid: pid_t) -> Bool {
-        guard !HungApps.shared.skips(app) else { return false }
+    static func ask(_ app: AXUIElement, pid: pid_t, hung: HungApps = .shared) -> Bool {
+        guard !hung.skips(app) else { return false }
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL, isChromiumBrowser(bundle) {
             AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)

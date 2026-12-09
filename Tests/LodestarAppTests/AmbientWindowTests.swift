@@ -35,11 +35,12 @@ import XCTest
 
     func testAnAppSkippedAsHungIsWarmedOnceItAnswers() {
         let pid = getpid()
-        HungApps.shared.heard(.cannotComplete, pid: pid)
-        defer { HungApps.shared.heard(.success, pid: pid) }
-        XCTAssertFalse(held { AXWarmer.warm(pid) }, "a hung app is not asked")
-        HungApps.shared.heard(.success, pid: pid)
-        XCTAssertTrue(held { AXWarmer.warm(pid) }, "so the first focus after it answers warms it")
+        let hung = HungApps(ask: { _ in .cannotComplete })
+        hung.heard(.cannotComplete, pid: pid)
+        defer { hung.heard(.success, pid: pid) }
+        XCTAssertFalse(held { AXWarmer.warm(pid, hung: hung) }, "a hung app is not asked")
+        hung.heard(.success, pid: pid)
+        XCTAssertTrue(held { AXWarmer.warm(pid, hung: hung) }, "so the first focus after it answers warms it")
     }
 
     func testTheIndexIsReadAgainOnceItIsStale() async {

@@ -70,7 +70,7 @@ public struct SealedValueFile: Sendable {
         }
     }
 
-    public enum Written: Equatable {
+    public enum Written: Equatable, Sendable {
         case written
         case paused
         case failed(String)

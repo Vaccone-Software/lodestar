@@ -105,6 +105,14 @@ public final class StateStore {
     public private(set) var state = PersistedState()
     private var pendingSave: Task<Void, Never>?
     private var reportedSaveFailure = false
+    static let writes = DispatchQueue(label: "lodestar.state.writes", qos: .userInitiated)
+    private let newestWrite = WriteTicket()
+    private var writesAsked = 0
+    private var writesSettled = 0
+
+    private final class WriteTicket: Sendable {
+        let value = Mutex(0)
+    }
 
     public enum Condition: Equatable {
         case loading
@@ -131,7 +139,8 @@ public final class StateStore {
     }
 
     public func load() {
-        adopt(files.open())
+        let files = files
+        adopt(Self.writes.sync { files.open() })
     }
 
     private final class OpenedSlot: Sendable {
@@ -150,7 +159,7 @@ public final class StateStore {
         let slot = opened
         let group = openingGroup
         let store = MainQueueOnly(value: WeakRef(self))
-        DispatchQueue.global(qos: .userInitiated).async {
+        Self.writes.async {
             let result = files.open()
             slot.answer.withLock { $0 = result }
             group.leave()
@@ -209,11 +218,15 @@ public final class StateStore {
         onSettled?()
     }
 
-    private func encode(_ state: PersistedState) -> [UInt8]? {
-        StateFiles.encode(state)
+    public func save() {
+        write(waiting: true)
     }
 
-    public func save() {
+    private func saveAside() {
+        write(waiting: false)
+    }
+
+    private func write(waiting: Bool) {
         pendingSave?.cancel()
         pendingSave = nil
         state.version = Lodestar.stateVersion
@@ -221,13 +234,42 @@ public final class StateStore {
             unsaved = true
             return
         }
-        guard let data = encode(state) else {
+        writesAsked += 1
+        let (ticket, files, snapshot, newest) = (writesAsked, files, state, newestWrite)
+        newest.value.withLock { $0 = ticket }
+        let job: @Sendable () -> SealedValueFile.Written? = {
+            guard let data = StateFiles.encode(snapshot) else { return nil }
+            let written = files.write(data)
+            if written == .written {
+                Paths.excludeFromBackup(files.sealedURL)
+            }
+            return written
+        }
+        if waiting {
+            settle(Self.writes.sync(execute: job), ticket: ticket)
+            return
+        }
+        let store = MainQueueOnly(value: WeakRef(self))
+        Self.writes.async {
+            guard newest.value.withLock({ $0 }) == ticket else { return }
+            let written = job()
+            DispatchQueue.main.async { store.value.object?.settle(written, ticket: ticket) }
+        }
+    }
+
+    public func waitForWrites() {
+        Self.writes.sync {}
+    }
+
+    private func settle(_ written: SealedValueFile.Written?, ticket: Int) {
+        guard ticket > writesSettled else { return }
+        writesSettled = ticket
+        guard let written else {
             Log.error("state: SAVE FAILING — the state could not be encoded")
             return
         }
-        switch files.write(data) {
+        switch written {
         case .written:
-            Paths.excludeFromBackup(files.sealedURL)
             reportedSaveFailure = false
         case .paused:
             unsaved = true
@@ -251,7 +293,7 @@ public final class StateStore {
         pendingSave = onMain(after: .milliseconds(500)) {
             guard let self = store.value.object else { return }
             self.pendingSave = nil
-            self.save()
+            self.saveAside()
         }
     }
 
@@ -431,7 +473,7 @@ public final class StateStore {
     public func setParked(_ spots: [CGWindowID: CGRect]) {
         state.parked = Dictionary(uniqueKeysWithValues: spots.map { (UInt32($0.key), $0.value) })
         state.parkedSession = Lodestar.bootSession
-        save()
+        saveAside()
     }
 
     public var parkedSpots: [CGWindowID: CGRect] {
@@ -439,7 +481,8 @@ public final class StateStore {
     }
 
     public func parkedSpotsOnDisk() -> [CGWindowID: CGRect]? {
-        guard isKnown, let saved = files.readSaved() else { return nil }
+        let files = files
+        guard isKnown, let saved = Self.writes.sync(execute: { files.readSaved() }) else { return nil }
         return Self.parkedSpots(in: saved)
     }
 

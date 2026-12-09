@@ -1004,6 +1004,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let plan = UninstallPlan.live(purge: purge)
             if purge {
                 Self.purged.withLock { $0 = true }
+                self?.store?.waitForWrites()
             }
             var problems: [String] = []
             for step in plan.steps {

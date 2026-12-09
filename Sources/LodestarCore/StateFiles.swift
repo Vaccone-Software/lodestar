@@ -257,7 +257,8 @@ public extension StateStore {
     static func read(file: URL = StateStore.defaultFile, vault: Vault,
                      fileSystem: any FileSystem = OwnerOnly.fileSystem) -> Reading
     {
-        StateFiles(plain: file, ring: vault.ring(.state), fileSystem: fileSystem).peek()
+        let files = StateFiles(plain: file, ring: vault.ring(.state), fileSystem: fileSystem)
+        return writes.sync { files.peek() }
     }
 }
 

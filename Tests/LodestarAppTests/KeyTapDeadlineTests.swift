@@ -86,3 +86,35 @@ final class KeyTapDeadlineTests: XCTestCase {
         XCTAssertEqual(rig.heard, [0, 1, 2])
     }
 }
+
+final class TapWatchTests: XCTestCase {
+    private func port() -> CFMachPort {
+        CFMachPortCreate(kCFAllocatorDefault, { _, _, _, _ in }, nil, nil)!
+    }
+
+    func testMainHearsOnlyNewsAboutTheTap() {
+        var alive = true
+        let watch = TapWatch(probe: { _ in alive })
+        let tap = port()
+        watch.watch(tap)
+        let now = Date(timeIntervalSince1970: 100)
+        XCTAssertEqual(watch.tick(now: { now })?.1, true, "the first reading is news")
+        XCTAssertNil(watch.tick(now: { now }), "a tap still alive is not")
+        XCTAssertEqual(watch.seenAlive, now, "but the sighting is kept for an outage's start")
+        alive = false
+        XCTAssertEqual(watch.tick(now: { now })?.1, false)
+        XCTAssertEqual(watch.tick(now: { now })?.1, false, "a dead tap is told every turn so it is revived or rebuilt")
+        alive = true
+        XCTAssertEqual(watch.tick(now: { now })?.1, true, "and coming back is news")
+    }
+
+    func testNoTapIsToldEveryTurn() {
+        let watch = TapWatch(probe: { _ in
+            XCTFail("nothing to ask")
+            return false
+        })
+        XCTAssertNotNil(watch.tick(now: Date.init))
+        XCTAssertNotNil(watch.tick(now: Date.init))
+        XCTAssertNil(watch.tick(now: Date.init)?.0)
+    }
+}

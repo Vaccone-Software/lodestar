@@ -81,6 +81,68 @@ final class KeyTap {
     }
 }
 
+/// Asking WindowServer whether the tap is alive is a synchronous round trip, so it is asked off main and main hears only news.
+final class TapWatch {
+    private let lock = NSLock()
+    private var port: CFMachPort?
+    private var seen: Date?
+    private var reported: Bool??
+    private var timer: DispatchSourceTimer?
+    private let queue = DispatchQueue(label: "lodestar.keys.watch", qos: .utility)
+    private let probe: (CFMachPort) -> Bool
+
+    init(probe: @escaping (CFMachPort) -> Bool = { CGEvent.tapIsEnabled(tap: $0) }) {
+        self.probe = probe
+    }
+
+    func watch(_ port: CFMachPort?) {
+        lock.withLock {
+            self.port = port
+            reported = nil
+        }
+    }
+
+    var seenAlive: Date? {
+        lock.withLock { seen }
+    }
+
+    func start(every: TimeInterval, now: @escaping () -> Date,
+               news: @escaping (CFMachPort?, Bool?) -> Void)
+    {
+        timer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + every, repeating: every, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self, let (port, alive) = tick(now: now) else { return }
+            DispatchQueue.main.async { news(port, alive) }
+        }
+        timer.resume()
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    func tick(now: () -> Date) -> (CFMachPort?, Bool?)? {
+        let port = lock.withLock { self.port }
+        let alive = port.map(probe)
+        return lock.withLock { () -> (CFMachPort?, Bool?)? in
+            guard self.port === port else { return nil }
+            let previous = reported
+            reported = .some(alive)
+            if alive == true {
+                seen = now()
+                if previous == .some(true) {
+                    return nil
+                }
+            }
+            return (port, alive)
+        }
+    }
+}
+
 /// Confined to the tap's thread; the engine it reaches lives on main and is only called there, in arrival order.
 final class KeyTapListener {
     var port: CFMachPort?

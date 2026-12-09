@@ -13,6 +13,8 @@ final class KeyTap {
     private let quiet: KeyQuiet
     private let handle: Handler
 
+    static let askDeadline: DispatchTimeInterval = .milliseconds(250)
+
     init(quiet: KeyQuiet, handle: @escaping Handler) {
         self.quiet = quiet
         self.handle = handle
@@ -80,15 +82,26 @@ final class KeyTap {
 }
 
 /// Confined to the tap's thread; the engine it reaches lives on main and is only called there, in arrival order.
-private final class KeyTapListener {
+final class KeyTapListener {
     var port: CFMachPort?
     private var gate = KeyGate()
     private let quiet: KeyQuiet
     private let handle: KeyTap.Handler
+    private let main: DispatchQueue
+    private let deadline: DispatchTimeInterval
+    private let post: (CGEvent) -> Void
+    private let lock = NSLock()
+    private var owed = 0
 
-    init(quiet: KeyQuiet, handle: @escaping KeyTap.Handler) {
+    init(quiet: KeyQuiet, handle: @escaping KeyTap.Handler, main: DispatchQueue = .main,
+         deadline: DispatchTimeInterval = KeyTap.askDeadline,
+         post: @escaping (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) })
+    {
         self.quiet = quiet
         self.handle = handle
+        self.main = main
+        self.deadline = deadline
+        self.post = post
     }
 
     func heard(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -99,24 +112,89 @@ private final class KeyTapListener {
             tell(type, event)
             return Unmanaged.passUnretained(event)
         }
+        if event.getIntegerValueField(.eventSourceUserData) == KeyGate.replayMark {
+            return Unmanaged.passUnretained(event)
+        }
         let verdict = gate.verdict(type, flags: event.flags,
                                    keycode: event.getIntegerValueField(.keyboardEventKeycode),
                                    quiet: quiet.reading)
+        if lock.withLock({ owed > 0 }) {
+            queueBehind(type, event, asked: verdict == .ask)
+            return nil
+        }
         switch verdict {
         case .pass:
             tell(type, event)
             return Unmanaged.passUnretained(event)
         case .ask:
-            var answer: Unmanaged<CGEvent>?
-            DispatchQueue.main.sync { answer = handle(type, event) }
-            return answer
+            return ask(type, event)
         }
+    }
+
+    private final class Asking {
+        var answer: Unmanaged<CGEvent>?
+        var answered = false
+        var abandoned = false
+        let done = DispatchSemaphore(value: 0)
+    }
+
+    private func ask(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        let asking = Asking()
+        let handle = handle
+        main.async { [self] in
+            let answer = handle(type, event)
+            let late = lock.withLock { () -> Bool in
+                asking.answer = answer
+                asking.answered = true
+                return asking.abandoned
+            }
+            guard late else {
+                asking.done.signal()
+                return
+            }
+            replay(answer?.takeUnretainedValue())
+        }
+        if asking.done.wait(timeout: .now() + deadline) == .success {
+            return lock.withLock { asking.answer }
+        }
+        let answered = lock.withLock { () -> Unmanaged<CGEvent>?? in
+            guard !asking.answered else { return .some(asking.answer) }
+            asking.abandoned = true
+            owed += 1
+            return nil
+        }
+        if let answered {
+            return answered
+        }
+        Log.error("hotkeys: main did not answer the tap in time, the key waits for it", ["type": type.rawValue])
+        return nil
+    }
+
+    private func queueBehind(_ type: CGEventType, _ event: CGEvent, asked: Bool) {
+        lock.withLock { owed += 1 }
+        let copy = event.copy() ?? event
+        let handle = handle
+        main.async { [self] in
+            let answer = handle(type, copy)
+            if !asked, answer == nil, type == .keyDown || type == .keyUp {
+                Log.error("hotkeys: the tap passed a key the engine would have kept", ["type": type.rawValue])
+            }
+            replay(asked ? answer?.takeUnretainedValue() : copy)
+        }
+    }
+
+    private func replay(_ event: CGEvent?) {
+        if let copy = event?.copy() {
+            copy.setIntegerValueField(.eventSourceUserData, value: KeyGate.replayMark)
+            post(copy)
+        }
+        lock.withLock { owed -= 1 }
     }
 
     private func tell(_ type: CGEventType, _ event: CGEvent) {
         let copy = event.copy() ?? event
         let handle = handle
-        DispatchQueue.main.async {
+        main.async {
             guard handle(type, copy) == nil, type == .keyDown || type == .keyUp else { return }
             Log.error("hotkeys: the tap passed a key the engine would have kept", ["type": type.rawValue])
         }

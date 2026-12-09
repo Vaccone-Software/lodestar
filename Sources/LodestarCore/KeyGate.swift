@@ -46,6 +46,8 @@ public struct KeyGate {
         case ask
     }
 
+    public static let replayMark: Int64 = 0x4C4F_4452
+
     private var lodeHeld = false
     private var askNext = false
 

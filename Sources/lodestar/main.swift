@@ -240,9 +240,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("hud")
         hud = HUD()
 
-        launchStages.enter("state store")
-        let settledAtBoot = store.waitForOpen(upTo: 1.5)
-        store.onSettled = { [weak self] in self?.stateSettled() }
         appIndex.refresh()
         appIndex.usageBoost = { [store] bundleID in store!.usageBoost(bundleID) }
 
@@ -759,6 +756,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.requiresRouting = { [weak self] in self?.config.webHandleClicks ?? false }
         launchStages.enter("updater and settings")
         updater.start()
+        launchStages.enter("state store")
+        let settledAtBoot = store.waitForOpen(upTo: 1.5)
+        store.onSettled = { [weak self] in self?.stateSettled() }
         installDailyCount()
         Task { [feedbackQueue] in await feedbackQueue.resume() }
         // Installed bundle only: a swift build binary is told the installed app handles https and would record itself.

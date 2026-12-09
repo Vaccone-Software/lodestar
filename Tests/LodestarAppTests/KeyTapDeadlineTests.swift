@@ -32,17 +32,25 @@ final class KeyTapDeadlineTests: XCTestCase {
             stall.signal()
             main.sync {}
         }
-    }
 
-    private func key(_ code: CGKeyCode) -> CGEvent {
-        CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!
+        private var made: [CGEvent] = []
+
+        func key(_ code: CGKeyCode) -> CGEvent {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!
+            made.append(event)
+            return event
+        }
+
+        func passes(_ event: CGEvent) -> Bool {
+            listener.heard(.keyDown, event) != nil
+        }
     }
 
     func testAnAnswerInTimeIsTheTapsAnswer() {
         let rig = Rig()
-        XCTAssertNotNil(rig.listener.heard(.keyDown, key(0)))
+        XCTAssertTrue(rig.passes(rig.key(0)))
         rig.keeps = true
-        XCTAssertNil(rig.listener.heard(.keyDown, key(1)))
+        XCTAssertFalse(rig.passes(rig.key(1)))
         XCTAssertEqual(rig.heard, [0, 1])
         XCTAssertTrue(rig.posted.isEmpty)
     }
@@ -51,7 +59,7 @@ final class KeyTapDeadlineTests: XCTestCase {
         let rig = Rig()
         rig.stallMain()
         let started = Date()
-        XCTAssertNil(rig.listener.heard(.keyDown, key(0)), "the tap lets go of the key rather than wait")
+        XCTAssertFalse(rig.passes(rig.key(0)), "the tap lets go of the key rather than wait")
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
         rig.drain()
         XCTAssertEqual(rig.heard, [0])
@@ -59,7 +67,7 @@ final class KeyTapDeadlineTests: XCTestCase {
         let replay = rig.posted[0]
         XCTAssertEqual(replay.getIntegerValueField(.eventSourceUserData), KeyGate.replayMark)
         XCTAssertEqual(replay.getIntegerValueField(.keyboardEventKeycode), 0)
-        XCTAssertNotNil(rig.listener.heard(.keyDown, replay), "the replay passes the tap")
+        XCTAssertTrue(rig.passes(replay), "the replay passes the tap")
         rig.main.sync {}
         XCTAssertEqual(rig.heard, [0], "and the engine does not hear it again")
     }
@@ -68,7 +76,7 @@ final class KeyTapDeadlineTests: XCTestCase {
         let rig = Rig()
         rig.keeps = true
         rig.stallMain()
-        XCTAssertNil(rig.listener.heard(.keyDown, key(0)))
+        XCTAssertFalse(rig.passes(rig.key(0)))
         rig.drain()
         XCTAssertEqual(rig.heard, [0])
         XCTAssertTrue(rig.posted.isEmpty)
@@ -77,12 +85,12 @@ final class KeyTapDeadlineTests: XCTestCase {
     func testKeysBehindALateAnswerKeepTheirOrder() {
         let rig = Rig()
         rig.stallMain()
-        XCTAssertNil(rig.listener.heard(.keyDown, key(0)))
-        XCTAssertNil(rig.listener.heard(.keyDown, key(1)), "a key behind a late one waits its turn")
+        XCTAssertFalse(rig.passes(rig.key(0)))
+        XCTAssertFalse(rig.passes(rig.key(1)), "a key behind a late one waits its turn")
         rig.drain()
         XCTAssertEqual(rig.heard, [0, 1])
         XCTAssertEqual(rig.posted.map { $0.getIntegerValueField(.keyboardEventKeycode) }, [0, 1])
-        XCTAssertNotNil(rig.listener.heard(.keyDown, key(2)), "once caught up the tap asks in time again")
+        XCTAssertTrue(rig.passes(rig.key(2)), "once caught up the tap asks in time again")
         XCTAssertEqual(rig.heard, [0, 1, 2])
     }
 }

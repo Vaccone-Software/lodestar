@@ -157,7 +157,7 @@ final class KeyTapListener {
 
     init(quiet: KeyQuiet, handle: @escaping KeyTap.Handler, main: DispatchQueue = .main,
          deadline: DispatchTimeInterval = KeyTap.askDeadline,
-         post: @escaping (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) })
+         post: @escaping (CGEvent) -> Void = { SystemEvents.post($0, tap: .cgSessionEventTap) })
     {
         self.quiet = quiet
         self.handle = handle

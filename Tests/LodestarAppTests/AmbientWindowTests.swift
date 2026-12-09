@@ -62,6 +62,15 @@ import XCTest
         await eventually("and read again") { !index.scanning }
     }
 
+    func testBrowserProfilesAreReadOffTheMainThreadAndAdoptedOnce() async {
+        var adopted = 0
+        held { BrowserProfiles.prefetch(fresh: true) { adopted += 1 } }
+        XCTAssertTrue(held { BrowserProfiles.waitForPrefetch(upTo: 10) }, "the wait installs what was read")
+        XCTAssertFalse(held { BrowserProfiles.waitForPrefetch(upTo: 1) }, "nothing is left to wait for")
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(adopted, 0, "the read the wait installed is not adopted again when its turn on main comes")
+    }
+
     func testALaunchCanWaitForTheScanItStartedOffTheMainThread() {
         let index = AppIndex()
         held { index.refreshIfStale() }

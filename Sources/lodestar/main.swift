@@ -149,11 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("config")
         var (loaded, problems) = Config.load()
         launchStages.enter("browser profiles")
-        loaded.registerDetected(BrowserProfiles.detected())
         config = loaded
-        BrowserProfiles.onChange = { [weak self] in
-            self?.config.registerDetected(BrowserProfiles.detected())
-        }
+        BrowserProfiles.onChange = { [weak self] in self?.adoptDetectedProfiles() }
+        BrowserProfiles.prefetch { [weak self] in self?.adoptDetectedProfiles() }
         BrowserProfiles.observeActivations()
         BrowserProfiles.readSafariIfRunning()
         InstalledBrowsers.shared.refresh()
@@ -778,6 +776,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         appIndex.waitForScan(upTo: 2)
+        if BrowserProfiles.waitForPrefetch(upTo: 2) {
+            adoptDetectedProfiles()
+        }
         let allProblems = problems
             + ConfigDoctor.groundTruthProblems(config)
             + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
@@ -2265,12 +2266,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var loaded = result.config
         let loadProblems = result.problems
         let snapshot = result.snapshot
-        BrowserProfiles.invalidate()
+        FirefoxLocks.forget()
         InstalledBrowsers.shared.refresh()
         let problems = loadProblems
             + ConfigDoctor.groundTruthProblems(loaded)
             + ConfigDoctor.semanticWarnings(loaded, appIndex: appIndex)
         loaded.registerDetected(BrowserProfiles.detected())
+        BrowserProfiles.prefetch(fresh: true) { [weak self] in self?.adoptDetectedProfiles() }
         recordGraphEpochs(old: config, new: loaded, problems: loadProblems,
                           fileProblem: snapshot?.problem != nil)
         config = loaded
@@ -2359,6 +2361,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "problems": problems.count,
             "start-at-login": loaded.startAtLogin,
         ])
+    }
+
+    private func adoptDetectedProfiles() {
+        let before = config.browserProfiles
+        config.registerDetected(BrowserProfiles.detected())
+        guard config.browserProfiles != before else { return }
+        webBar?.config = config
+        meetings.config = config
+        walk.config = config
+        settings.config = config
     }
 
     private var epochGraphBaseline: [String: String]?

@@ -88,8 +88,8 @@ final class ClipboardController {
         handedOverFiles.removeAll()
     }
 
-    func sweepHandover() {
-        handover.sweep()
+    func sweepHandover(on queue: DispatchQueue = .global(qos: .utility)) {
+        handover.sweepAtLaunch(on: queue)
     }
 
     func keychainMayHaveUnlocked() {

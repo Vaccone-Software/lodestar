@@ -10,10 +10,18 @@ struct HandoverFolder {
         url = parent.appendingPathComponent("lodestar-handover", isDirectory: true)
     }
 
-    private func owned() -> Bool? {
+    var retired: URL {
+        parent.appendingPathComponent("lodestar-handover-retired", isDirectory: true)
+    }
+
+    private func owned(_ folder: URL) -> Bool? {
         var info = stat()
-        guard lstat(url.path, &info) == 0 else { return nil }
+        guard lstat(folder.path, &info) == 0 else { return nil }
         return (info.st_mode & S_IFMT) == S_IFDIR && info.st_uid == getuid()
+    }
+
+    private func owned() -> Bool? {
+        owned(url)
     }
 
     func prepared() -> URL? {
@@ -38,23 +46,26 @@ struct HandoverFolder {
     }
 
     func sweep() {
+        Self.empty(url, owned: owned(url) == true)
+    }
+
+    func sweepAtLaunch(on queue: DispatchQueue) {
+        if owned() == true, rename(url.path, retired.path) != 0 {
+            sweep()
+        }
+        let retired = retired
+        let owned = owned(retired) == true
+        queue.async { Self.empty(retired, owned: owned) }
+    }
+
+    private static func empty(_ folder: URL, owned: Bool) {
+        guard owned else { return }
         let fm = FileManager.default
-        if owned() == true {
-            for name in (try? fm.contentsOfDirectory(atPath: url.path)) ?? [] {
-                Log.attemptUnlessAbsent("clipboard: could not remove a handed over file") {
-                    try fm.removeItem(at: url.appendingPathComponent(name))
-                }
-            }
-            rmdir(url.path)
-        }
-        for name in (try? fm.contentsOfDirectory(atPath: parent.path)) ?? []
-            where name.hasPrefix(Clipboard.handoverPrefix) && name.hasSuffix(".\(Clipboard.pasteableImageExtension)")
-        {
-            let file = parent.appendingPathComponent(name)
-            var info = stat()
-            if lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid() {
-                Log.attemptUnlessAbsent("clipboard: could not remove a stray handed over image") { try fm.removeItem(at: file) }
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            Log.attemptUnlessAbsent("clipboard: could not remove a handed over file") {
+                try fm.removeItem(at: folder.appendingPathComponent(name))
             }
         }
+        rmdir(folder.path)
     }
 }

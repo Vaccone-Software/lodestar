@@ -119,4 +119,26 @@ final class EditorHoverRestTests: XCTestCase {
         clock.advance(by: EditorHover.linger + 0.1)
         XCTAssertEqual(hover.shown, second, "the leave timer from the gap belongs to the first card")
     }
+
+    func testThePointerIsFollowedOnlyWhileThereIsAMarkToHover() {
+        let clock = VirtualClock()
+        let hover = EditorHover(clock: clock.clock)
+        var marks: [EditorController.Mark] = []
+        hover.marks = { marks }
+        addTeardownBlock { hover.stop() }
+        hover.start()
+        XCTAssertFalse(hover.following, "an editor with nothing marked does not wake on every pointer move")
+        marks = [word]
+        hover.marksChanged()
+        XCTAssertTrue(hover.following)
+        marks = []
+        hover.marksChanged()
+        XCTAssertFalse(hover.following)
+        marks = [word]
+        hover.marksChanged()
+        hover.stop()
+        XCTAssertFalse(hover.following, "and an editor turned off never does")
+        hover.marksChanged()
+        XCTAssertFalse(hover.following)
+    }
 }

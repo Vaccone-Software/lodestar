@@ -218,6 +218,7 @@ final class DayWriter {
     }
 
     private var open: [String: OpenDay] = [:]
+    private(set) var closedBefore: String?
 
     init(prefix: String, purpose: String, directory: URL, ring: Vault.Ring, fileSystem: any FileSystem,
          wholeLength: (([UInt8]) -> Int)? = nil)
@@ -317,6 +318,9 @@ final class DayWriter {
             }
             try opened.journal.append(batch: records)
             opened.continuing = continuing
+            if let closedBefore, day < closedBefore {
+                self.closedBefore = nil
+            }
             return .written
         } catch OpenError.paused {
             return .paused
@@ -328,6 +332,13 @@ final class DayWriter {
     }
 
     func closeDays(before current: String) {
+        guard closedBefore != current else { return }
+        var clean = true
+        defer {
+            if clean {
+                closedBefore = current
+            }
+        }
         for day in DayStore.sealedDays(prefix: prefix, in: directory.path, fileSystem: fileSystem) where day < current {
             guard let size = logSize(of: path(day: day)), size > 0 else { continue }
             do {
@@ -340,6 +351,7 @@ final class DayWriter {
                 let decoded = DayCodec.decode(replay)
                 guard replay.failures.isEmpty, decoded.malformed == 0 else {
                     Log.error("\(prefix): the \(day) journal has values that do not open — not compacted")
+                    clean = false
                     forget(day)
                     continue
                 }
@@ -354,15 +366,18 @@ final class DayWriter {
                 }
                 guard packed else {
                     Log.error("\(prefix): the \(day) journal could not be deflated — not compacted")
+                    clean = false
                     forget(day)
                     continue
                 }
                 try opened.journal.compact(snapshot: DayCodec.encodeSnapshot(deflated: deflated, digests: decoded.digests))
                 forget(day)
             } catch OpenError.paused {
+                clean = false
                 return
             } catch {
                 Log.error("\(prefix): could not compact the \(day) journal (\(error))")
+                clean = false
                 forget(day)
             }
         }
@@ -378,6 +393,7 @@ final class DayWriter {
 
     func migrate(decodedCount: (([UInt8]) -> Int)? = nil) -> Migration {
         var outcome = Migration()
+        closedBefore = nil
         let plain = DayFile.segments(prefix: prefix, in: directory, fileSystem: fileSystem)
         guard !plain.isEmpty else { return outcome }
         for segment in plain {

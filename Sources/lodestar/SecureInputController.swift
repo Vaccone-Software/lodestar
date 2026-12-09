@@ -45,10 +45,10 @@ final class SecureInputController {
 
 enum SecureInputProbe {
     static func sample() -> SecureInputNotice.Sample {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         guard IsSecureEventInputEnabled() else {
-            return .init(on: false, holder: nil, frontPID: front, screenLocked: false)
+            return .init(on: false, holder: nil, frontPID: nil, screenLocked: false)
         }
+        let front = FrontmostApp.shared.current?.pid
         let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
         let locked = (session["CGSSessionScreenIsLocked"] as? Int ?? 0) != 0
         let holder = (session["kCGSSessionSecureInputPID"] as? Int).flatMap { pid -> SecureInputNotice.Holder? in

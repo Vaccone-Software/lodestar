@@ -11,6 +11,11 @@ enum AXWarmer {
     private static let timeout: Float = 0.25
     private static var warmedAt: [pid_t: AnyClock.Instant] = [:]
     private static let lock = NSLock()
+    private static let queue = DispatchQueue(label: "lodestar.axwarm", qos: .utility)
+
+    static func warmAside(_ pid: pid_t) {
+        queue.async { warm(pid) }
+    }
 
     @discardableResult
     static func warm(_ pid: pid_t) -> Bool {

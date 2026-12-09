@@ -194,4 +194,22 @@ import XCTest
             XCTAssertTrue(shown.isEmpty)
         }
     }
+
+    func testTheMouseIsWatchedOnlyWhileTheWalkIsOn() {
+        enabled = false
+        let stand = controller()
+        stand.start()
+        defer { stand.stop() }
+        XCTAssertFalse(stand.followsPointer, "a walk turned off does not watch every click and scroll")
+        enabled = true
+        stand.tick()
+        XCTAssertTrue(stand.followsPointer)
+        enabled = false
+        stand.tick()
+        XCTAssertFalse(stand.followsPointer)
+        enabled = true
+        stand.tick()
+        stand.stop()
+        XCTAssertFalse(stand.followsPointer)
+    }
 }

@@ -213,7 +213,7 @@ final class SelectController {
 
     /// Capture before any overlay exists, or our own band is captured and becomes matchable text.
     private func capture(_ window: WindowModel.Window) -> Capture {
-        AXWarmer.warm(window.pid)
+        AXWarmer.warmAside(window.pid)
         let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
         var captured: CGImage?
         var stack: [CGRect] = []

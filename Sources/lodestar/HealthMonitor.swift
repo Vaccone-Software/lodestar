@@ -1084,4 +1084,12 @@ enum AppCategories {
         }
         return category
     }
+
+    static func of(_ app: FrontmostApp.App) -> AppCategory {
+        if let known = cache.object(forKey: (app.bundleID ?? "") as NSString) {
+            return known.category
+        }
+        return NSRunningApplication(processIdentifier: app.pid).map(of)
+            ?? AppCategory.of(bundleID: app.bundleID, declared: nil)
+    }
 }

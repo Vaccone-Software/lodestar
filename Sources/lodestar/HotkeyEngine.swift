@@ -101,7 +101,7 @@ final class HotkeyEngine {
     private var armedAt: Date?
     private var armExpiry: DispatchWorkItem?
     static let armSeconds: TimeInterval = 1.0
-    private var tapWatchdog: Timer?
+    private let tapWatch = TapWatch()
     private var announcedDead: BlindKind?
 
     private(set) var lastActivityAt = Date.distantPast
@@ -329,6 +329,7 @@ final class HotkeyEngine {
         }
         self.keyTap = keyTap
         self.tap = tap
+        tapWatch.watch(tap)
         scroller.onPanesDiscovered = { [weak self] in
             guard let self, core.state == .scroll else { return }
             showScrollPill()
@@ -339,17 +340,17 @@ final class HotkeyEngine {
 
     /// macOS sends no notice when an Accessibility revoke and re-grant kills the tap, so it is polled.
     private func startTapWatchdog() {
-        tapWatchdog?.invalidate()
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            self?.checkTapAlive()
+        tapWatch.start(every: 5, now: clock.now) { [weak self] port, alive in
+            self?.checkTapAlive(port: port, alive: alive)
         }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        tapWatchdog = timer
     }
 
-    private func checkTapAlive() {
-        watchTap(alive: tap.map { CGEvent.tapIsEnabled(tap: $0) },
+    private func checkTapAlive(port: CFMachPort?, alive: Bool?) {
+        guard port === tap else { return }
+        if let seen = tapWatch.seenAlive, seen > tapSeenAt ?? .distantPast {
+            tapSeenAt = seen
+        }
+        watchTap(alive: alive,
                  revive: { [self] in
                      guard let tap else { return false }
                      CGEvent.tapEnable(tap: tap, enable: true)
@@ -359,6 +360,7 @@ final class HotkeyEngine {
                      keyTap?.stop()
                      keyTap = nil
                      tap = nil
+                     tapWatch.watch(nil)
                  },
                  trusted: { Permissions.isTrusted },
                  rebuild: { [self] in start() })

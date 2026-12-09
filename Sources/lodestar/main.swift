@@ -552,9 +552,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.health.noteBlindEnded(.tapOff, at: at)
         }
         health.context = { [weak draft] in
-            let front = NSWorkspace.shared.frontmostApplication
+            let front = FrontmostApp.shared.current
             return HealthMonitor.WindowContext(
-                app: front?.localizedName,
+                app: front?.name,
                 category: front.map(AppCategories.of),
                 dictation: draft?.isOpen ?? false,
             )

@@ -303,13 +303,32 @@ public final class WindowModel {
 
     /// Absence from the window-server list proves death, but dead windows can linger there, so this never resurrects.
     public func sweepAgainstWindowServer() {
-        let extant = CGWindows.liveIDs(onScreenOnly: false)
+        var (extant, recent) = windowServerIDs(fresh: false)
         guard !extant.isEmpty else { return }
-        let ghosts = windows.values.filter { $0.isAlive && !extant.contains($0.id) }
+        var ghosts = windows.values.filter { $0.isAlive && !extant.contains($0.id) }
+        if recent, !ghosts.isEmpty {
+            extant = windowServerIDs(fresh: true).ids
+            guard !extant.isEmpty else { return }
+            ghosts = ghosts.filter { !extant.contains($0.id) }
+        }
         for w in ghosts {
             onTrace?("ghost id=\(w.id) \(w.appName) — gone from window server")
             bury(w.id)
         }
+    }
+
+    public static let windowServerFreshness: Duration = .milliseconds(250)
+    public var listWindowServerIDs: () -> Set<CGWindowID> = { CGWindows.liveIDs(onScreenOnly: false) }
+    private var windowServerSeen: (at: AnyClock.Instant, ids: Set<CGWindowID>)?
+
+    private func windowServerIDs(fresh: Bool) -> (ids: Set<CGWindowID>, recent: Bool) {
+        let now = Ambient.current.clock.now
+        if !fresh, let seen = windowServerSeen, seen.at.duration(to: now) < Self.windowServerFreshness {
+            return (seen.ids, true)
+        }
+        let ids = listWindowServerIDs()
+        windowServerSeen = (now, ids)
+        return (ids, false)
     }
 
     public func bestWindow(pid: pid_t) -> Window? {

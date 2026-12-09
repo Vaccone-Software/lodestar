@@ -27,8 +27,8 @@ final class ClipboardController {
     var excludedApps: Set<String> = []
     var excludedPatterns: [String] = []
     var frontmost: () -> (bundleID: String?, name: String?) = {
-        let app = NSWorkspace.shared.frontmostApplication
-        return (app?.bundleIdentifier, app?.localizedName)
+        let app = FrontmostApp.shared.current
+        return (app?.bundleID, app?.name)
     }
 
     var maxBytes = 500_000_000

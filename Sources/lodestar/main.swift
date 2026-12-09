@@ -746,7 +746,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                           systemIdleSeconds: idle, now: Moment.now.date)
         }
         updater.flash = { [weak self] text in self?.hud.flash(text) }
-        updater.agentState = { [weak self] in self?.agentJobState() ?? .unknown("the app is gone") }
+        updater.agentState = { Self.agentJobState() }
         updater.voice = { [weak self] sentence, detail, mark, stands in
             self?.voice(sentence, detail: detail, mark: mark, stands: stands)
         }
@@ -2488,7 +2488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func agentJobState() -> LoginAgent.State {
+    private static func agentJobState() -> LoginAgent.State {
         let command = Command("/bin/launchctl", ["list", UninstallPlan.agentLabel],
                               environment: Programs.environment, errors: .discard)
         switch Programs.runBlocking(command, timeout: Self.launchctlDeadline) {
@@ -2504,9 +2504,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     static let launchctlDeadline: Duration = .seconds(5)
 
+    private var loginItemChecks = 0
+    private var readyAwaitingLoginItem: String?
+
     private func readoptIfUnsupervised(agent: URL, definitionChanged: Bool) {
+        loginItemChecks += 1
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let state = Self.agentJobState()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                readopt(state: state, agent: agent, definitionChanged: definitionChanged)
+                loginItemChecks -= 1
+                if loginItemChecks == 0, let detail = readyAwaitingLoginItem {
+                    readyAwaitingLoginItem = nil
+                    flashReady(detail)
+                }
+            }
+        }
+    }
+
+    private func readopt(state: LoginAgent.State, agent: URL, definitionChanged: Bool) {
         let me = ProcessInfo.processInfo.processIdentifier
-        switch LoginAgent.readoption(state: agentJobState(), definitionChanged: definitionChanged, me: me) {
+        switch LoginAgent.readoption(state: state, definitionChanged: definitionChanged, me: me) {
         case .nothing:
             return
         case let .unreadable(why):
@@ -2545,6 +2564,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var handingOverToLaunchd = false
 
     private func flashReady(_ detail: String) {
+        guard loginItemChecks == 0 else {
+            readyAwaitingLoginItem = detail
+            return
+        }
         guard !handingOverToLaunchd else {
             Log.info("ready withheld: handing over to launchd's instance")
             return

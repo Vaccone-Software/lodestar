@@ -223,4 +223,28 @@ final class DurableFileTests: XCTestCase {
         XCTAssertEqual(contents.segments.count, 1, "the rows joined the one segment")
         XCTAssertEqual(contents.segments[0].count, 64 + 12, "one header, three records")
     }
+
+    func testPastDaysAreCompactedOnceUntilANewDayOrALateRowArrives() {
+        let header = DayFile.Header(magic: Array("LDT1".utf8), version: 1, recordSize: 4, tzOffset: 0,
+                                    dayStart: 0, install: "inst", appVersion: "1.0", roster: [], bodyOffset: 64)
+        let vault = SealedFixture.vault(directory)
+        let writer = DayWriter(prefix: "unit", purpose: DayStore.purpose, directory: directory,
+                               ring: vault.ring(.health), fileSystem: OwnerOnly.fileSystem)
+        let run = DayWriter.Run(header: header, rows: [1, 2, 3, 4])
+        XCTAssertEqual(writer.append(day: "2026-10-14", runs: [run]), .written)
+        XCTAssertEqual(writer.append(day: "2026-10-15", runs: [run]), .written)
+        writer.closeDays(before: "2026-10-15")
+        XCTAssertEqual(writer.closedBefore, "2026-10-15")
+        XCTAssertEqual(writer.append(day: "2026-10-15", runs: [run]), .written)
+        XCTAssertEqual(writer.closedBefore, "2026-10-15", "today's rows leave the past days closed")
+        XCTAssertEqual(writer.append(day: "2026-10-14", runs: [run]), .written)
+        XCTAssertNil(writer.closedBefore, "a late row for a closed day opens the question again")
+        writer.closeDays(before: "2026-10-15")
+        XCTAssertEqual(writer.closedBefore, "2026-10-15")
+        writer.closeAll()
+        let contents = DayStore.read(prefix: "unit", purpose: DayStore.purpose, day: "2026-10-14", in: directory,
+                                     ring: vault.ring(.health), fileSystem: PosixFileSystem())
+        XCTAssertEqual(contents.segments.map(\.count).reduce(0, +), 64 * contents.segments.count + 8,
+                       "both rows of the closed day survive its two compactions")
+    }
 }

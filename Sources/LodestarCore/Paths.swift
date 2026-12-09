@@ -21,7 +21,7 @@ public enum Paths {
     public static let lockFile = data.appendingPathComponent("lodestar.lock")
     public static let update = config.appendingPathComponent("update", isDirectory: true)
 
-    public static func prepare() {
+    public static func prepare(sweepingOn queue: DispatchQueue? = .global(qos: .utility)) {
         let fm = FileManager.default
         Log.attempt("paths: could not make the config folder") {
             try fm.createDirectory(at: config, withIntermediateDirectories: true)
@@ -32,40 +32,51 @@ public enum Paths {
                 attributes: [.posixPermissions: 0o700],
             )
         }
-        // createDirectory leaves an existing directory's mode alone, so the mode is set every launch.
-        Log.attempt("paths: could not make the data folder owner-only") {
-            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: data.path)
+        // createDirectory leaves an existing directory's mode alone, so the mode is checked every launch.
+        if !narrow(data.path, to: 0o700) {
+            Log.error("paths: could not make the data folder owner-only")
         }
+        guard let queue, sweepIsDue() else { return }
+        queue.async { sweep() }
+    }
+
+    public static let sweptMarker = data.appendingPathComponent("swept-build")
+
+    public static let modelFolderName = "ears"
+
+    static func sweepIsDue() -> Bool {
+        (try? String(contentsOf: sweptMarker, encoding: .utf8)) != Build.id
+    }
+
+    static func sweep() {
+        let fm = FileManager.default
         var directory = data
         var values = URLResourceValues()
         values.isExcludedFromBackup = false
         Log.attempt("paths: could not clear the backup exclusion from the data folder") {
             try directory.setResourceValues(values)
         }
-        if let names = try? fm.contentsOfDirectory(atPath: data.path) {
-            for name in names {
-                let item = data.appendingPathComponent(name)
-                var isDirectory: ObjCBool = false
-                guard fm.fileExists(atPath: item.path, isDirectory: &isDirectory) else { continue }
-                if isBehavioral(name) {
-                    excludeFromBackup(item)
-                }
-                guard !isDirectory.boolValue else { continue }
-                restrict(item)
-            }
+        for name in (try? fm.contentsOfDirectory(atPath: data.path)) ?? [] where isBehavioral(name) {
+            excludeFromBackup(data.appendingPathComponent(name))
         }
         excludeFromBackup(clipboard)
-        OwnerOnly.tighten(data)
+        OwnerOnly.tighten(data, skipping: [modelFolderName])
         for sub in [KeyStore.subdirectory, PointerStore.subdirectory] {
             let folder = data.appendingPathComponent(sub, isDirectory: true)
             guard fm.fileExists(atPath: folder.path) else { continue }
-            Log.attempt("paths: could not make a health folder owner-only", ["folder": sub]) {
-                try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-            }
-            for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
-                restrict(folder.appendingPathComponent(name))
+            if !narrow(folder.path, to: 0o700) {
+                Log.error("paths: could not make a health folder owner-only", ["folder": sub])
             }
         }
+        Log.attempt("paths: could not mark the data folder swept") {
+            try PrivateFile.write(Data(Build.id.utf8), to: sweptMarker, atomically: true)
+        }
+    }
+
+    private static func narrow(_ path: String, to mode: mode_t) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return false }
+        return info.st_mode & 0o777 == mode || chmod(path, mode) == 0
     }
 
     public static func isBehavioral(_ name: String) -> Bool {

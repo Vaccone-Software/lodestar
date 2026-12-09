@@ -17,7 +17,7 @@ final class MeetingController: NSObject {
     var loadSpent: () -> Set<String> = { [] }
     var saveSpent: (Set<String>) -> Void = { _ in }
 
-    private let store = EKEventStore()
+    private lazy var store = EKEventStore()
     private var storeObserver: NSObjectProtocol?
     private var tick: Task<Void, Never>?
     private var countdown: Timer?

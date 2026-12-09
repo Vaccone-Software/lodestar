@@ -62,6 +62,15 @@ import XCTest
         await eventually("and read again") { !index.scanning }
     }
 
+    func testALaunchCanWaitForTheScanItStartedOffTheMainThread() {
+        let index = AppIndex()
+        held { index.refreshIfStale() }
+        XCTAssertTrue(index.scanning)
+        held { index.waitForScan(upTo: 10) }
+        XCTAssertFalse(index.scanning)
+        XCTAssertFalse(index.entries.isEmpty, "the scan is installed without the main queue turning")
+    }
+
     func testARepositorysNamesAreKeptTenMinutes() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-names-\(UUID().uuidString)", isDirectory: true)

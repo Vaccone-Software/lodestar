@@ -240,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("hud")
         hud = HUD()
 
-        appIndex.refresh()
+        appIndex.refreshIfStale()
         appIndex.usageBoost = { [store] bundleID in store!.usageBoost(bundleID) }
 
         actions = Actions(model: model, parking: parking, layout: layout,
@@ -777,6 +777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stateSettled()
         }
 
+        appIndex.waitForScan(upTo: 2)
         let allProblems = problems
             + ConfigDoctor.groundTruthProblems(config)
             + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)

@@ -720,6 +720,16 @@ final class AppIconArtTests: XCTestCase {
     }
 }
 
+final class SettingsPictureTests: XCTestCase {
+    func testAPictureIsReadOnceAtTwiceItsLargestSize() throws {
+        let picture = try XCTUnwrap(SettingsController.picture("place-general"))
+        XCTAssertEqual(picture.size.width / picture.size.height, 768.0 / 576.0, accuracy: 0.01)
+        XCTAssertNotNil(SettingsController.picture("door-write"))
+        XCTAssertNil(SettingsController.picture("no-such-picture"))
+        XCTAssertNil(SettingsController.picture(""))
+    }
+}
+
 final class ToneFollowsAppearanceTests: XCTestCase {
     func testAToneViewRepaintsWhenTheLookChanges() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [.borderless],

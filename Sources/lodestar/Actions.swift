@@ -65,7 +65,7 @@ final class Actions {
                                           road: roads?.road(at: now),
                                           pulled: unparked || (roads?.pulled(at: now) ?? false))
                 }
-                AXWarmer.warm(window.pid)
+                AXWarmer.warmAside(window.pid)
                 prewarmer?.focused(app: window.appName)
             }
         }

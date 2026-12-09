@@ -690,6 +690,16 @@ final class AppIconArtTests: XCTestCase {
         XCTAssertEqual(clay.blueComponent, 0xE7 / 255, accuracy: 0.02)
     }
 
+    func testTheDockIconIsAFlatBitmapOfTheSameArt() throws {
+        let orange = NSColor(srgbRed: 1, green: 0.31, blue: 0, alpha: 1)
+        let icon = try XCTUnwrap(AppIconArt.bitmap(dark: true, accent: orange))
+        XCTAssertEqual(icon.representations.count, 1)
+        XCTAssertEqual(icon.representations.first?.pixelsWide, 512)
+        let night = try XCTUnwrap(pixels(icon).colorAt(x: 40, y: 128)?.usingColorSpace(.sRGB))
+        XCTAssertEqual(night.redComponent, 0x22 / 255, accuracy: 0.02)
+        XCTAssertEqual(night.blueComponent, 0x19 / 255, accuracy: 0.02)
+    }
+
     func testTheMarkWearsTheAccent() {
         func count(_ rep: NSBitmapImageRep, _ wanted: (NSColor) -> Bool) -> Int {
             var n = 0
@@ -707,6 +717,32 @@ final class AppIconArtTests: XCTestCase {
         XCTAssertGreaterThan(count(orange) { $0.redComponent > $0.blueComponent + 0.4 }, 500)
         XCTAssertGreaterThan(count(blue) { $0.blueComponent > $0.redComponent + 0.4 }, 500)
         XCTAssertLessThan(count(blue) { $0.redComponent > $0.blueComponent + 0.4 }, 20, "no orange left in a blue icon")
+    }
+}
+
+final class SettingsPictureTests: XCTestCase {
+    func testAPictureIsReadOnceAtTwiceItsLargestSize() throws {
+        let picture = try XCTUnwrap(SettingsController.picture("place-general"))
+        XCTAssertEqual(picture.size.width / picture.size.height, 768.0 / 576.0, accuracy: 0.01)
+        XCTAssertNotNil(SettingsController.picture("door-write"))
+        XCTAssertNil(SettingsController.picture("no-such-picture"))
+        XCTAssertNil(SettingsController.picture(""))
+    }
+}
+
+final class IndexBadgePoolTests: XCTestCase {
+    func testBadgesReuseTheirPanels() throws {
+        try XCTSkipIf(Screens.primary == nil, "no display")
+        let badges = IndexBadges()
+        let items = (1 ... 4).map { (index: $0, frame: CGRect(x: CGFloat($0) * 100, y: 100, width: 80, height: 60)) }
+        badges.show(items)
+        XCTAssertEqual(badges.showing, 4)
+        badges.hide()
+        XCTAssertEqual(badges.showing, 0)
+        badges.show(Array(items.prefix(2)))
+        badges.show(items)
+        XCTAssertEqual(badges.pooled, 4, "a second show makes no new panels")
+        badges.hide()
     }
 }
 

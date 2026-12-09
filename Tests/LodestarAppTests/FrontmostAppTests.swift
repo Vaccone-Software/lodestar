@@ -13,11 +13,13 @@ final class FrontmostAppTests: XCTestCase {
         XCTAssertEqual(tracker.current?.name, me.localizedName)
     }
 
-    func testTheEditorsPollNeverAsksLaunchServices() throws {
-        let file = DesignDriftTests.appSources.appendingPathComponent("EditorController.swift")
-        let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
-        for asking in ["frontmostApplication", "NSRunningApplication(", "runningApplications"] {
-            XCTAssertFalse(code.contains(asking), "EditorController asks LaunchServices (\(asking)); read FrontmostApp.shared")
+    func testThePollsOnMainNeverAskLaunchServices() throws {
+        for name in ["EditorController", "ClipboardController"] {
+            let file = DesignDriftTests.appSources.appendingPathComponent("\(name).swift")
+            let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
+            for asking in ["frontmostApplication", "NSRunningApplication(", "runningApplications"] {
+                XCTAssertFalse(code.contains(asking), "\(name) asks LaunchServices (\(asking)); read FrontmostApp.shared")
+            }
         }
     }
 }

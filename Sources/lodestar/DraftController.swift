@@ -321,6 +321,7 @@ final class DraftController {
     private var session = 0
     private var origin: Origin?
     private var clipOrigin: (clip: Clipboard.Clip, original: String)?
+    private var clipIcon: NSImage??
     private var doorWidth: CGFloat?
     private var standsAbove: CGFloat = 0
     private var finishing = false
@@ -633,6 +634,7 @@ final class DraftController {
         door = .clip
         sessionStyle = editingStyle
         clipOrigin = (clip, text)
+        clipIcon = nil
         buffer = Draft.Buffer(text: text, cursor: 0)
         vim = Vim()
         expanded = true
@@ -2383,6 +2385,7 @@ final class DraftController {
         finishingWork?.cancel()
         finishingWork = nil
         clipOrigin = nil
+        clipIcon = nil
         doorWidth = nil
         standsAbove = 0
         stashWork?.cancel()
@@ -2474,7 +2477,7 @@ final class DraftController {
         let card: DraftView.Card? = clipOrigin.map { origin in
             let detail = Caption.line([origin.clip.sourceHost, Clipboard.age(of: origin.clip)])
             return DraftView.Card(name: origin.clip.sourceAppName ?? "Clipboard",
-                                  icon: origin.clip.sourceBundleID.flatMap(Self.appIcon),
+                                  icon: clipSourceIcon(origin.clip),
                                   detail: detail)
         }
         panel.show(DraftView(
@@ -2489,6 +2492,15 @@ final class DraftController {
             card: card, width: doorWidth, standsAbove: standsAbove, expanded: expanded,
             wet: wetRange, revised: revisedRanges, style: sessionStyle,
         ))
+    }
+
+    private func clipSourceIcon(_ clip: Clipboard.Clip) -> NSImage? {
+        if let clipIcon {
+            return clipIcon
+        }
+        let icon = clip.sourceBundleID.flatMap(Self.appIcon)
+        clipIcon = .some(icon)
+        return icon
     }
 
     private static func appIcon(_ bundleID: String) -> NSImage? {

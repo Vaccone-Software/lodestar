@@ -2178,21 +2178,44 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return TonedPicture.make(night: night, day: file(name + "-sand"))
     }
 
+    static let picturePixels = 512
+    private static var pictureFiles: [String: NSImage?] = [:]
+
     private static func file(_ name: String) -> NSImage? {
+        if let cached = pictureFiles[name] {
+            return cached
+        }
+        let image = pictureURL(name).flatMap(downsampled)
+        pictureFiles[name] = image
+        return image
+    }
+
+    private static func pictureURL(_ name: String) -> URL? {
         if let url = Bundle.main.url(forResource: name, withExtension: "png") {
-            return NSImage(contentsOf: url)
+            return url
         }
         #if DEBUG
             let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("packaging")
             for folder in ["places", "doors"] {
                 let url = packaging.appendingPathComponent(folder).appendingPathComponent("\(name).png")
-                if let image = NSImage(contentsOf: url) {
-                    return image
+                if FileManager.default.fileExists(atPath: url.path) {
+                    return url
                 }
             }
         #endif
         return nil
+    }
+
+    private static func downsampled(_ url: URL) -> NSImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: picturePixels,
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2))
     }
 
     static func card() -> NSView {

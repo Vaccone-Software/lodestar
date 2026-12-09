@@ -33,32 +33,48 @@ final class EditorHover: NSObject {
     private(set) var learnButton: RoomButton?
     private var cardFrame = CGRect.null
 
+    private var watching = false
+
+    var following: Bool {
+        globalMonitor != nil
+    }
+
     func start() {
-        guard globalMonitor == nil else { return }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.moved() }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
-            self?.moved()
-            return event
-        }
+        watching = true
+        follow()
     }
 
     func stop() {
-        if let globalMonitor {
-            NSEvent.removeMonitor(globalMonitor)
-        }
-        if let localMonitor {
-            NSEvent.removeMonitor(localMonitor)
-        }
-        globalMonitor = nil
-        localMonitor = nil
+        watching = false
         hide()
     }
 
-    func marksChanged() {
-        guard let shown else { return }
-        if !marks().contains(where: { $0.issue == shown.issue }) {
-            hide()
+    private func follow() {
+        let wanted = watching && (shown != nil || !marks().isEmpty)
+        if wanted, globalMonitor == nil {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.moved() }
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
+                self?.moved()
+                return event
+            }
+        } else if !wanted, globalMonitor != nil {
+            if let globalMonitor {
+                NSEvent.removeMonitor(globalMonitor)
+            }
+            if let localMonitor {
+                NSEvent.removeMonitor(localMonitor)
+            }
+            globalMonitor = nil
+            localMonitor = nil
         }
+    }
+
+    func marksChanged() {
+        if let shown, !marks().contains(where: { $0.issue == shown.issue }) {
+            hide()
+            return
+        }
+        follow()
     }
 
     static func systemPointer() -> CGPoint {
@@ -135,6 +151,7 @@ final class EditorHover: NSObject {
         shown = nil
         cardFrame = .null
         panel?.orderOut(nil)
+        follow()
     }
 
     static func answers(for issue: EditorIssue) -> (fix: String, written: String) {

@@ -506,4 +506,46 @@ public enum Draft {
         }
         return commit ? .saved : .kept
     }
+
+    public struct UTF16Offsets: Sendable {
+        private let prefix: [Int]
+
+        public init(_ characters: some Collection<Character>) {
+            var prefix = [0]
+            prefix.reserveCapacity(characters.count + 1)
+            var total = 0
+            for character in characters {
+                total += character.utf16.count
+                prefix.append(total)
+            }
+            self.prefix = prefix
+        }
+
+        public subscript(index: Int) -> Int {
+            prefix[min(max(index, 0), prefix.count - 1)]
+        }
+
+        public var total: Int {
+            prefix[prefix.count - 1]
+        }
+
+        public func range(_ range: Range<Int>) -> NSRange {
+            let lower = self[range.lowerBound]
+            return NSRange(location: lower, length: max(0, self[range.upperBound] - lower))
+        }
+
+        public func character(atUTF16 offset: Int) -> Int {
+            var low = 0
+            var high = prefix.count - 1
+            while low < high {
+                let middle = (low + high) / 2
+                if prefix[middle] < offset {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
+            }
+            return low
+        }
+    }
 }

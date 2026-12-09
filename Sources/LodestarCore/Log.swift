@@ -150,7 +150,7 @@ public final class AppendingFile {
             var file = url
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            // stoic:allow(discarded-try): the log cannot log its own failure (this runs inside the appender's lock, which Log.write takes, so a line from here would deadlock); a file left in backups is swept again by Paths.prepare at the next launch.
+            // stoic:allow(discarded-try): the log cannot log its own failure (this runs inside the appender's lock, which Log.write takes, so a line from here would deadlock); a file left in backups is swept again by Paths.sweep at the first launch of the next build.
             try? file.setResourceValues(values)
         }
     }

@@ -27,8 +27,8 @@ final class ClipboardController {
     var excludedApps: Set<String> = []
     var excludedPatterns: [String] = []
     var frontmost: () -> (bundleID: String?, name: String?) = {
-        let app = NSWorkspace.shared.frontmostApplication
-        return (app?.bundleIdentifier, app?.localizedName)
+        let app = FrontmostApp.shared.current
+        return (app?.bundleID, app?.name)
     }
 
     var maxBytes = 500_000_000
@@ -88,8 +88,8 @@ final class ClipboardController {
         handedOverFiles.removeAll()
     }
 
-    func sweepHandover() {
-        handover.sweep()
+    func sweepHandover(on queue: DispatchQueue = .global(qos: .utility)) {
+        handover.sweepAtLaunch(on: queue)
     }
 
     func keychainMayHaveUnlocked() {

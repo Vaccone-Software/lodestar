@@ -77,6 +77,28 @@ final class OwnerOnlyTests: XCTestCase {
         XCTAssertEqual(OwnerOnly.tighten(directory), 0, "idempotent")
     }
 
+    func testTheModelFolderIsNotWalked() throws {
+        let ears = directory.appendingPathComponent(Paths.modelFolderName)
+        try FileManager.default.createDirectory(at: ears, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        let weights = ears.appendingPathComponent("weights")
+        XCTAssertTrue(FileManager.default.createFile(atPath: weights.path, contents: Data([1]), attributes: [.posixPermissions: 0o644]))
+        XCTAssertEqual(OwnerOnly.tighten(directory, skipping: [Paths.modelFolderName]), 1, "the data folder itself, nothing in the model folder")
+        XCTAssertEqual(try mode("\(Paths.modelFolderName)/weights"), 0o644)
+    }
+
+    func testTheDataFolderIsSweptOncePerBuild() throws {
+        Paths.prepare(sweepingOn: nil)
+        try? FileManager.default.removeItem(at: Paths.sweptMarker)
+        XCTAssertTrue(Paths.sweepIsDue())
+        let loose = Paths.data.appendingPathComponent("observations.json.test-\(UUID().uuidString)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: loose.path, contents: Data([1]), attributes: [.posixPermissions: 0o644]))
+        defer { try? FileManager.default.removeItem(at: loose) }
+        Paths.sweep()
+        XCTAssertFalse(Paths.sweepIsDue())
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: loose.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(try loose.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
     func testTheFeedbackQueueIsBehavioralAndKeptOutOfBackups() {
         XCTAssertTrue(Paths.isBehavioral("feedback-outbox"))
         XCTAssertEqual(Paths.feedbackOutbox.lastPathComponent, "feedback-outbox")

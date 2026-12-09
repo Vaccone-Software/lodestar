@@ -3,6 +3,11 @@ import LodestarCore
 
 final class IndexBadges {
     private var panels: [NSPanel] = []
+    private(set) var showing = 0
+
+    var pooled: Int {
+        panels.count
+    }
 
     func show(_ items: [(index: Int, frame: CGRect)]) {
         hide()
@@ -17,9 +22,7 @@ final class IndexBadges {
                 x: (item.frame.midX - size.width / 2).rounded(),
                 y: (primaryHeight - item.frame.midY - size.height / 2).rounded(),
             )
-            let panel = Ceramic.makePanel(level: .statusBar, takesKeys: false)
-            panel.ignoresMouseEvents = true
-            panel.hasShadow = false
+            let panel = showing < panels.count ? panels[showing] : makePanel()
             let root = NSView()
             panel.contentView = root
             key.frame.origin = NSPoint(x: margin, y: margin)
@@ -27,14 +30,22 @@ final class IndexBadges {
 
             panel.setFrame(NSRect(origin: origin, size: size), display: true)
             panel.orderFrontRegardless()
-            panels.append(panel)
+            showing += 1
         }
     }
 
+    private func makePanel() -> NSPanel {
+        let panel = Ceramic.makePanel(level: .statusBar, takesKeys: false)
+        panel.ignoresMouseEvents = true
+        panel.hasShadow = false
+        panels.append(panel)
+        return panel
+    }
+
     func hide() {
-        for panel in panels {
+        for panel in panels.prefix(showing) {
             panel.orderOut(nil)
         }
-        panels.removeAll()
+        showing = 0
     }
 }

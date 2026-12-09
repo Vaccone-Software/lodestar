@@ -29,6 +29,39 @@ final class StandCueController {
             tick()
             return false
         }
+        followPointer(enabled())
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.activated(app)
+        }
+        activeApp = FrontmostApp.shared.current.map { ($0.pid, Moment.now.date) }
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        followPointer(false)
+        if let observer {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        observer = nil
+    }
+
+    var followsPointer: Bool {
+        !monitors.isEmpty
+    }
+
+    private func followPointer(_ on: Bool) {
+        guard on != followsPointer else { return }
+        guard on else {
+            for monitor in monitors {
+                NSEvent.removeMonitor(monitor)
+            }
+            monitors = []
+            return
+        }
         for mask: NSEvent.EventTypeMask in [[.leftMouseDown, .rightMouseDown, .otherMouseDown], [.scrollWheel]] {
             if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
                 guard let cg = event.cgEvent, Coach.isHumanOrigin(
@@ -40,26 +73,6 @@ final class StandCueController {
                 monitors.append(monitor)
             }
         }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
-        ) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            self?.activated(app)
-        }
-        activeApp = NSWorkspace.shared.frontmostApplication.map { ($0.processIdentifier, Moment.now.date) }
-    }
-
-    func stop() {
-        timer?.cancel()
-        timer = nil
-        for monitor in monitors {
-            NSEvent.removeMonitor(monitor)
-        }
-        monitors = []
-        if let observer {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-        }
-        observer = nil
     }
 
     func keyPressed() {
@@ -92,7 +105,11 @@ final class StandCueController {
     }
 
     func tick() {
-        guard enabled() else { return }
+        let enabled = enabled()
+        if timer != nil {
+            followPointer(enabled)
+        }
+        guard enabled else { return }
         if cue.settings.after != TimeInterval(minutes() * 60) {
             refreshSettings()
         }

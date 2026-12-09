@@ -551,7 +551,7 @@ final class DraftPanel {
               let layout = textView.layoutManager, let container = textView.textContainer,
               let storage = textView.textStorage, storage.length > 0 else { return nil }
         let text = storage.string as NSString
-        let utf16 = (String(buffer.characters[..<min(index, buffer.count)]) as NSString).length
+        let utf16 = offsets(of: buffer)[min(index, buffer.count)]
         let glyph = layout.glyphIndexForCharacter(at: min(utf16, max(0, text.length - 1)))
         var fragmentRange = NSRange()
         _ = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &fragmentRange)
@@ -562,7 +562,7 @@ final class DraftPanel {
         let neighbor = layout.lineFragmentRect(forGlyphAt: neighborGlyph, effectiveRange: &neighborRange)
         let landingGlyph = layout.glyphIndex(for: NSPoint(x: x, y: neighbor.midY), in: container)
         let landingUTF16 = layout.characterIndexForGlyph(at: landingGlyph)
-        return text.substring(to: min(landingUTF16, text.length)).count
+        return offsets(of: buffer).character(atUTF16: min(landingUTF16, text.length))
     }
 
     private func caretLine(atUTF16 offset: Int) -> (rect: NSRect, glyphs: NSRange, x: CGFloat)? {
@@ -674,21 +674,32 @@ final class DraftPanel {
         return ((lead + buffer.ghost) as NSString).length
     }
 
+    private var offsetsCache: (characters: [Character], offsets: Draft.UTF16Offsets)?
+
+    private func offsets(of buffer: Draft.Buffer) -> Draft.UTF16Offsets {
+        if let offsetsCache, offsetsCache.characters == buffer.characters {
+            return offsetsCache.offsets
+        }
+        let offsets = Draft.UTF16Offsets(buffer.characters)
+        offsetsCache = (buffer.characters, offsets)
+        return offsets
+    }
+
     private func utf16Offset(ofCharacter index: Int, in buffer: Draft.Buffer) -> Int {
         let upTo = min(max(index, 0), buffer.count)
-        let length = (String(buffer.characters[..<upTo]) as NSString).length
+        let length = offsets(of: buffer)[upTo]
         return upTo > buffer.cursor ? length + ghostLength(of: buffer) : length
     }
 
     private func characterOffset(ofUTF16 offset: Int, in buffer: Draft.Buffer) -> Int {
-        let text = String(buffer.characters) as NSString
+        let offsets = offsets(of: buffer)
         let ghost = ghostLength(of: buffer)
-        let beforeLength = (String(buffer.characters[..<buffer.cursor]) as NSString).length
+        let beforeLength = offsets[buffer.cursor]
         var u = max(0, offset)
         if ghost > 0, u > beforeLength {
             u = u < beforeLength + ghost ? beforeLength : u - ghost
         }
-        return min(buffer.count, text.substring(to: min(u, text.length)).count)
+        return min(buffer.count, offsets.character(atUTF16: min(u, offsets.total)))
     }
 
     func hit(atWindowPoint window: NSPoint) -> Draft.Pointer.Hit {
@@ -803,12 +814,11 @@ final class DraftPanel {
             attributed.append(NSAttributedString(string: lead + view.buffer.ghost, attributes: ghostAttributes))
         }
         attributed.append(NSAttributedString(string: after, attributes: settledAttributes))
+        let offsets = offsets(of: view.buffer)
         let drawable = { (range: Range<Int>) -> NSRange? in
             guard range.upperBound <= view.buffer.count,
                   view.buffer.ghost.isEmpty || range.upperBound <= view.buffer.cursor else { return nil }
-            let lower = (String(view.buffer.characters[..<range.lowerBound]) as NSString).length
-            let upper = (String(view.buffer.characters[..<range.upperBound]) as NSString).length
-            return NSRange(location: lower, length: max(0, upper - lower))
+            return offsets.range(range)
         }
         if let wet = view.wet, let range = drawable(wet) {
             attributed.addAttribute(.foregroundColor, value: Self.wetInk, range: range)
@@ -821,21 +831,14 @@ final class DraftPanel {
             ], range: range)
         }
         if let selection = view.selection, !selection.isEmpty, view.buffer.ghost.isEmpty {
-            let lower = (String(view.buffer.characters[..<selection.lowerBound]) as NSString).length
-            let upper = (String(view.buffer.characters[..<selection.upperBound]) as NSString).length
             attributed.addAttribute(.backgroundColor,
                                     value: BarTheme.inkAt(0.3),
-                                    range: NSRange(location: lower, length: max(0, upper - lower)))
+                                    range: offsets.range(selection))
         }
         if view.buffer.ghost.isEmpty {
             let accent = BarTheme.attributes(.draftMarked, color: BarTheme.readableAccent)
-            let characterRange = { (range: Range<Int>) -> NSRange in
-                let lower = (String(view.buffer.characters[..<range.lowerBound]) as NSString).length
-                let upper = (String(view.buffer.characters[..<range.upperBound]) as NSString).length
-                return NSRange(location: lower, length: max(0, upper - lower))
-            }
             for target in view.findTargets where target < view.buffer.count {
-                attributed.addAttributes(accent, range: characterRange(target ..< target + 1))
+                attributed.addAttributes(accent, range: offsets.range(target ..< target + 1))
             }
             for mark in view.editorMarks where mark.location + mark.length <= attributed.length {
                 attributed.addAttributes([
@@ -848,10 +851,8 @@ final class DraftPanel {
            view.buffer.cursor < view.buffer.count,
            view.buffer.characters[view.buffer.cursor] != "\n"
         {
-            let lower = (String(view.buffer.characters[..<view.buffer.cursor]) as NSString).length
-            let upper = (String(view.buffer.characters[...view.buffer.cursor]) as NSString).length
             attributed.addAttribute(.foregroundColor, value: Self.ground,
-                                    range: NSRange(location: lower, length: max(0, upper - lower)))
+                                    range: offsets.range(view.buffer.cursor ..< view.buffer.cursor + 1))
         }
         textView.textStorage?.setAttributedString(attributed)
         textView.frame.size.width = textWidth
@@ -863,8 +864,8 @@ final class DraftPanel {
         let maxTextHeight = max(lineHeight,
                                 screen.height - view.standsAbove - Self.margin * 2 - chrome)
 
-        let cursorUTF16 = (String(view.buffer.characters[..<view.buffer.cursor]) as NSString).length
-        let afterUTF16 = (String(view.buffer.characters[view.buffer.cursor...]) as NSString).length
+        let cursorUTF16 = offsets[view.buffer.cursor]
+        let afterUTF16 = offsets.total - cursorUTF16
         let focus = view.buffer.ghost.isEmpty ? cursorUTF16 : attributed.length - afterUTF16
         var window: (top: CGFloat, height: CGFloat)?
         var whole = expanded
@@ -1027,7 +1028,6 @@ final class DraftPanel {
         caret.isHidden = view.style == .standard && view.selection?.isEmpty == false
             && view.buffer.ghost.isEmpty
         if let layout = textView.layoutManager, let container = textView.textContainer {
-            let cursorUTF16 = (String(view.buffer.characters[..<view.buffer.cursor]) as NSString).length
             let glyph = layout.glyphIndexForCharacter(at: min(cursorUTF16, max(0, attributed.length)))
             let block = view.editor != .insert
             let bar = BarTheme.draftBarWidth

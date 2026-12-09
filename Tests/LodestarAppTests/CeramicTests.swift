@@ -730,6 +730,22 @@ final class SettingsPictureTests: XCTestCase {
     }
 }
 
+final class IndexBadgePoolTests: XCTestCase {
+    func testBadgesReuseTheirPanels() throws {
+        try XCTSkipIf(Screens.primary == nil, "no display")
+        let badges = IndexBadges()
+        let items = (1 ... 4).map { (index: $0, frame: CGRect(x: CGFloat($0) * 100, y: 100, width: 80, height: 60)) }
+        badges.show(items)
+        XCTAssertEqual(badges.showing, 4)
+        badges.hide()
+        XCTAssertEqual(badges.showing, 0)
+        badges.show(Array(items.prefix(2)))
+        badges.show(items)
+        XCTAssertEqual(badges.pooled, 4, "a second show makes no new panels")
+        badges.hide()
+    }
+}
+
 final class ToneFollowsAppearanceTests: XCTestCase {
     func testAToneViewRepaintsWhenTheLookChanges() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [.borderless],

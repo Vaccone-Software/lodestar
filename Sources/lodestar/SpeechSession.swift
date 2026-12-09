@@ -1169,14 +1169,17 @@ private actor AnalyzerBox {
                 do {
                     if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                         let progress = request.progress
-                        let ticker = Task {
-                            while !Task.isCancelled {
-                                do { try await Ambient.sleep(for: .milliseconds(500)) } catch { break }
-                                say(.preparing(progress: progress.fractionCompleted))
+                        try await withTaskScope(label: "speech.assets") { scope in
+                            scope.fork(label: "speech.assets.progress") {
+                                await recur(.fixed(.milliseconds(500)), label: "speech.assets.progress") { run in
+                                    if run.number > 1 {
+                                        say(.preparing(progress: progress.fractionCompleted))
+                                    }
+                                    return .continue
+                                }
                             }
+                            try await request.downloadAndInstall()
                         }
-                        defer { ticker.cancel() }
-                        try await request.downloadAndInstall()
                         Log.info("draft", ["speech": "assets installed"])
                     } else {
                         Log.info("draft", ["speech": "no installation request offered"])

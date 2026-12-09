@@ -5,22 +5,28 @@ public enum OwnerOnly {
     public static let fileSystem = PosixFileSystem(newFileMode: 0o600, newDirectoryMode: 0o700)
 
     @discardableResult
-    public static func tighten(_ directory: URL) -> Int {
+    public static func tighten(_ directory: URL, skipping skipped: Set<String> = []) -> Int {
         let manager = FileManager.default
         var tightened = 0
+        var info = stat()
+        if lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, narrow(directory.path, info, to: 0o700) {
+            tightened += 1
+        }
         var pending = [directory.path]
         while let folder = pending.popLast() {
-            if narrow(folder, to: 0o700, type: .typeDirectory, manager) {
-                tightened += 1
-            }
-            for name in (try? manager.contentsOfDirectory(atPath: folder)) ?? [] {
+            for name in (try? manager.contentsOfDirectory(atPath: folder)) ?? []
+                where folder != directory.path || !skipped.contains(name)
+            {
                 let path = folder + "/" + name
-                guard let attributes = try? manager.attributesOfItem(atPath: path),
-                      let type = attributes[.type] as? FileAttributeType else { continue }
-                switch type {
-                case .typeDirectory: pending.append(path)
-                case .typeRegular:
-                    if narrow(path, to: 0o600, type: .typeRegular, manager) {
+                guard lstat(path, &info) == 0 else { continue }
+                switch info.st_mode & S_IFMT {
+                case S_IFDIR:
+                    if narrow(path, info, to: 0o700) {
+                        tightened += 1
+                    }
+                    pending.append(path)
+                case S_IFREG:
+                    if narrow(path, info, to: 0o600) {
                         tightened += 1
                     }
                 default: break
@@ -30,10 +36,7 @@ public enum OwnerOnly {
         return tightened
     }
 
-    private static func narrow(_ path: String, to mode: Int, type: FileAttributeType, _ manager: FileManager) -> Bool {
-        guard let attributes = try? manager.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType == type,
-              let current = attributes[.posixPermissions] as? Int, current & 0o077 != 0 else { return false }
-        return (try? manager.setAttributes([.posixPermissions: mode], ofItemAtPath: path)) != nil
+    private static func narrow(_ path: String, _ info: stat, to mode: mode_t) -> Bool {
+        info.st_mode & 0o077 != 0 && chmod(path, mode) == 0
     }
 }

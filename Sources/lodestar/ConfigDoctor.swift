@@ -89,10 +89,11 @@ enum ConfigDoctor {
         return warnings
     }
 
-    static func emitSchema() {
+    static func emitSchema(to file: URL = Config.directory.appendingPathComponent("lodestar-schema.json")) {
+        let schema = Data(ConfigFile.jsonSchemaText().utf8)
+        guard (try? Data(contentsOf: file)) != schema else { return }
         Log.attempt("config: could not write the editor schema beside the config") {
-            try DurableFile.write(Data(ConfigFile.jsonSchemaText().utf8),
-                                  to: Config.directory.appendingPathComponent("lodestar-schema.json"))
+            try DurableFile.write(schema, to: file)
         }
     }
 

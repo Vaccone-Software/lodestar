@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clipboardController: ClipboardController!
     private var statusItem: NSStatusItem?
     private var iconObservers: [NSObjectProtocol] = []
+    private var appIcons: [Bool: NSImage] = [:]
     private var coachSuggestionItem: NSMenuItem?
     private var menuBarHideTimer: Timer?
     private var rollupDaily: Task<Void, Never>?
@@ -148,11 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("config")
         var (loaded, problems) = Config.load()
         launchStages.enter("browser profiles")
-        loaded.registerDetected(BrowserProfiles.detected())
         config = loaded
-        BrowserProfiles.onChange = { [weak self] in
-            self?.config.registerDetected(BrowserProfiles.detected())
-        }
+        BrowserProfiles.onChange = { [weak self] in self?.adoptDetectedProfiles() }
+        BrowserProfiles.prefetch { [weak self] in self?.adoptDetectedProfiles() }
         BrowserProfiles.observeActivations()
         BrowserProfiles.readSafariIfRunning()
         InstalledBrowsers.shared.refresh()
@@ -239,10 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchStages.enter("hud")
         hud = HUD()
 
-        launchStages.enter("state store")
-        let settledAtBoot = store.waitForOpen(upTo: 1.5)
-        store.onSettled = { [weak self] in self?.stateSettled() }
-        appIndex.refresh()
+        appIndex.refreshIfStale()
         appIndex.usageBoost = { [store] bundleID in store!.usageBoost(bundleID) }
 
         actions = Actions(model: model, parking: parking, layout: layout,
@@ -750,7 +746,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                           systemIdleSeconds: idle, now: Moment.now.date)
         }
         updater.flash = { [weak self] text in self?.hud.flash(text) }
-        updater.agentState = { [weak self] in self?.agentJobState() ?? .unknown("the app is gone") }
+        updater.agentState = { Self.agentJobState() }
         updater.voice = { [weak self] sentence, detail, mark, stands in
             self?.voice(sentence, detail: detail, mark: mark, stands: stands)
         }
@@ -758,6 +754,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.requiresRouting = { [weak self] in self?.config.webHandleClicks ?? false }
         launchStages.enter("updater and settings")
         updater.start()
+        launchStages.enter("state store")
+        let settledAtBoot = store.waitForOpen(upTo: 1.5)
+        store.onSettled = { [weak self] in self?.stateSettled() }
         installDailyCount()
         Task { [feedbackQueue] in await feedbackQueue.resume() }
         // Installed bundle only: a swift build binary is told the installed app handles https and would record itself.
@@ -776,6 +775,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stateSettled()
         }
 
+        appIndex.waitForScan(upTo: 2)
+        if BrowserProfiles.waitForPrefetch(upTo: 2) {
+            adoptDetectedProfiles()
+        }
         let allProblems = problems
             + ConfigDoctor.groundTruthProblems(config)
             + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
@@ -962,8 +965,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshAppIcon() {
-        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
-            NSApp.applicationIconImage = AppIconArt.current(dark: Tone.systemDark, accent: BarTheme.brandOrange)
+        let dark = Tone.systemDark
+        if let icon = appIcons[dark] {
+            NSApp.applicationIconImage = icon
+            return
+        }
+        let accent = BarTheme.brandOrange
+        DispatchQueue.global(qos: .utility).async {
+            let icon = AppIconArt.bitmap(dark: dark, accent: accent)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let icon else { return }
+                appIcons[dark] = icon
+                if Tone.systemDark == dark {
+                    NSApp.applicationIconImage = icon
+                }
+            }
         }
     }
 
@@ -2250,12 +2266,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var loaded = result.config
         let loadProblems = result.problems
         let snapshot = result.snapshot
-        BrowserProfiles.invalidate()
+        FirefoxLocks.forget()
         InstalledBrowsers.shared.refresh()
         let problems = loadProblems
             + ConfigDoctor.groundTruthProblems(loaded)
             + ConfigDoctor.semanticWarnings(loaded, appIndex: appIndex)
         loaded.registerDetected(BrowserProfiles.detected())
+        BrowserProfiles.prefetch(fresh: true) { [weak self] in self?.adoptDetectedProfiles() }
         recordGraphEpochs(old: config, new: loaded, problems: loadProblems,
                           fileProblem: snapshot?.problem != nil)
         config = loaded
@@ -2344,6 +2361,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "problems": problems.count,
             "start-at-login": loaded.startAtLogin,
         ])
+    }
+
+    private func adoptDetectedProfiles() {
+        let before = config.browserProfiles
+        config.registerDetected(BrowserProfiles.detected())
+        guard config.browserProfiles != before else { return }
+        webBar?.config = config
+        meetings.config = config
+        walk.config = config
+        settings.config = config
     }
 
     private var epochGraphBaseline: [String: String]?
@@ -2461,7 +2488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func agentJobState() -> LoginAgent.State {
+    private static func agentJobState() -> LoginAgent.State {
         let command = Command("/bin/launchctl", ["list", UninstallPlan.agentLabel],
                               environment: Programs.environment, errors: .discard)
         switch Programs.runBlocking(command, timeout: Self.launchctlDeadline) {
@@ -2477,9 +2504,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     static let launchctlDeadline: Duration = .seconds(5)
 
+    private var loginItemChecks = 0
+    private var readyAwaitingLoginItem: String?
+
     private func readoptIfUnsupervised(agent: URL, definitionChanged: Bool) {
+        loginItemChecks += 1
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let state = Self.agentJobState()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                readopt(state: state, agent: agent, definitionChanged: definitionChanged)
+                loginItemChecks -= 1
+                if loginItemChecks == 0, let detail = readyAwaitingLoginItem {
+                    readyAwaitingLoginItem = nil
+                    flashReady(detail)
+                }
+            }
+        }
+    }
+
+    private func readopt(state: LoginAgent.State, agent: URL, definitionChanged: Bool) {
         let me = ProcessInfo.processInfo.processIdentifier
-        switch LoginAgent.readoption(state: agentJobState(), definitionChanged: definitionChanged, me: me) {
+        switch LoginAgent.readoption(state: state, definitionChanged: definitionChanged, me: me) {
         case .nothing:
             return
         case let .unreadable(why):
@@ -2518,6 +2564,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var handingOverToLaunchd = false
 
     private func flashReady(_ detail: String) {
+        guard loginItemChecks == 0 else {
+            readyAwaitingLoginItem = detail
+            return
+        }
         guard !handingOverToLaunchd else {
             Log.info("ready withheld: handing over to launchd's instance")
             return

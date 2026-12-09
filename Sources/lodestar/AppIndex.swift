@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LodestarCore
 import Stoic
+import Synchronization
 
 final class AppIndex {
     struct Entry {
@@ -28,24 +29,49 @@ final class AppIndex {
         Paths.userHome.path + "/Applications",
     ]
 
+    private final class Scan: Sendable {
+        let done = DispatchGroup()
+        let clock: AnyClock
+        let found = Mutex<[String: Entry]>([:])
+
+        init(clock: AnyClock) {
+            self.clock = clock
+        }
+    }
+
+    private var pending: Scan?
+
     func refreshIfStale() {
         let clock = Ambient.current.clock
         guard lastScan.map({ $0.duration(to: clock.now) > .seconds(30) }) ?? true, !scanning else { return }
         scanning = true
+        let scan = Scan(clock: clock)
+        pending = scan
+        scan.done.enter()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = AppIndex.scanDisk()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.install(AppIndex.mergeRunning(into: found))
-                self.lastScan = clock.now
-                self.scanning = false
-            }
+            scan.found.withLock { $0 = found }
+            scan.done.leave()
+            DispatchQueue.main.async { self?.adopt(scan) }
         }
+    }
+
+    func waitForScan(upTo seconds: TimeInterval) {
+        guard let scan = pending, scan.done.wait(timeout: .now() + seconds) == .success else { return }
+        adopt(scan)
     }
 
     func refresh() {
         install(AppIndex.mergeRunning(into: AppIndex.scanDisk()))
         lastScan = Ambient.current.clock.now
+    }
+
+    private func adopt(_ scan: Scan) {
+        guard pending === scan else { return }
+        pending = nil
+        install(AppIndex.mergeRunning(into: scan.found.withLock { $0 }))
+        lastScan = scan.clock.now
+        scanning = false
     }
 
     private func install(_ fresh: [Entry]) {

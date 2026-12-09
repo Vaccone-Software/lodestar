@@ -3,6 +3,7 @@ import Foundation
 import LodestarCore
 import Stoic
 import StoicProcess
+import Synchronization
 
 enum BrowserProfiles {
     static var onChange: (() -> Void)?
@@ -11,12 +12,6 @@ enum BrowserProfiles {
     private static var lastState: [Browser: String] = [:]
     private static var refusedAt: [Browser: (asked: AnyClock.Instant, answer: ProfileListing)] = [:]
     private static let refusalPatience: Duration = .seconds(5)
-
-    static func invalidate() {
-        listings = [:]
-        refusedAt = [:]
-        FirefoxLocks.forget()
-    }
 
     static func access() -> [SettingsModel.BrowserAccess] {
         let found = InstalledBrowsers.shared.browsers
@@ -51,7 +46,63 @@ enum BrowserProfiles {
         if let failed = refusedAt[browser], failed.asked.duration(to: now) < refusalPatience {
             return failed.answer
         }
-        let read = readListing(browser)
+        return remember(browser, readListing(browser), at: now)
+    }
+
+    private final class Prefetch: Sendable {
+        let done = DispatchGroup()
+        let asked: AnyClock.Instant
+        let fresh: Bool
+        let read = Mutex<[(Browser, ProfileListing)]>([])
+
+        init(asked: AnyClock.Instant, fresh: Bool) {
+            self.asked = asked
+            self.fresh = fresh
+        }
+    }
+
+    private static let reader = DispatchQueue(label: "lodestar.browser-profiles", qos: .userInitiated)
+    private static var prefetching: Prefetch?
+
+    static func prefetch(fresh: Bool = false, then adopted: @escaping () -> Void = {}) {
+        let now = Ambient.current.clock.now
+        let wanted = Browser.allCases.filter { browser in
+            browser.family != .safari && (fresh || listings[browser] == nil
+                && refusedAt[browser].map { $0.asked.duration(to: now) >= refusalPatience } ?? true)
+        }
+        guard !wanted.isEmpty else { return adopted() }
+        let fetch = Prefetch(asked: now, fresh: fresh)
+        prefetching = fetch
+        fetch.done.enter()
+        reader.async {
+            let read = wanted.map { ($0, readListing($0)) }
+            fetch.read.withLock { $0 = read }
+            fetch.done.leave()
+            DispatchQueue.main.async {
+                if adopt(fetch) {
+                    adopted()
+                }
+            }
+        }
+    }
+
+    @discardableResult
+    static func waitForPrefetch(upTo seconds: TimeInterval) -> Bool {
+        guard let fetch = prefetching, fetch.done.wait(timeout: .now() + seconds) == .success else { return false }
+        return adopt(fetch)
+    }
+
+    private static func adopt(_ fetch: Prefetch) -> Bool {
+        guard prefetching === fetch else { return false }
+        prefetching = nil
+        for (browser, read) in fetch.read.withLock({ $0 }) where fetch.fresh || listings[browser] == nil {
+            remember(browser, read, at: fetch.asked)
+        }
+        return true
+    }
+
+    @discardableResult
+    private static func remember(_ browser: Browser, _ read: ProfileListing, at now: AnyClock.Instant) -> ProfileListing {
         if read.isTransient {
             refusedAt[browser] = (now, read)
         } else {

@@ -331,15 +331,16 @@ public final class StateStore {
     }
 
     public func touchLatestBreath(_ path: String) {
+        guard state.latestBreath != path else { return }
         state.latestBreath = path
-        save()
+        saveAside()
     }
 
     public func rebindBreathMember(path: String, oldID: UInt32, newID: UInt32, title: String) {
         guard let index = state.breaths.firstIndex(where: { $0.path == path }), let memberIndex = state.breaths[index].members.firstIndex(where: { $0.windowID == oldID }) else { return }
         state.breaths[index].members[memberIndex].windowID = newID
         state.breaths[index].members[memberIndex].title = title
-        save()
+        saveAside()
     }
 
     public var walkStep: Int? {

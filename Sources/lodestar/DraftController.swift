@@ -402,6 +402,14 @@ final class DraftController {
         pasteRefused = false
     }
 
+    private var activateObserver: NSObjectProtocol?
+
+    deinit {
+        if let activateObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activateObserver)
+        }
+    }
+
     init(speech: SpeechSession, clock: Clock = .live) {
         self.speech = speech
         self.clock = clock
@@ -432,7 +440,7 @@ final class DraftController {
             case .up: pointerUp()
             }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(
+        activateObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { [weak self] _ in self?.focusChanged() }
     }

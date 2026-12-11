@@ -20,14 +20,27 @@ public enum EditorDiff {
     }
 
     static func isReading(_ na: [String], _ nb: [String]) -> Bool {
-        guard !na.isEmpty, !nb.isEmpty, nb.count <= na.count * 3 / 2 + 3 else { return false }
-        let changed = opcodes(na, nb).filter { $0.kind != .equal }
+        readingOpcodes(na, nb) != nil
+    }
+
+    private static func readingOpcodes(_ na: [String], _ nb: [String]) -> [Opcode]? {
+        guard !na.isEmpty, !nb.isEmpty, nb.count <= na.count * 3 / 2 + 3 else { return nil }
+        let blocks = opcodes(na, nb)
+        let changed = blocks.filter { $0.kind != .equal }
             .reduce(0) { $0 + max($1.i2 - $1.i1, $1.j2 - $1.j1) }
-        return changed <= max(maxBlock, na.count * 2 / 5)
+        return changed <= max(maxBlock, na.count * 2 / 5) ? blocks : nil
     }
 
     public static func issues(text: NSString, sentence: NSRange, corrected: String,
                               guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]
+    {
+        readIssues(text: text, sentence: sentence, corrected: corrected,
+                   guards: guards, protected: protected) ?? []
+    }
+
+    /// Returns `nil` when `corrected` is not a reading of `sentence`, otherwise the extracted issues in one diff pass.
+    public static func readIssues(text: NSString, sentence: NSRange, corrected: String,
+                                  guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]?
     {
         let a = EditorText.tokens(in: text, range: sentence)
         let cleaned = clean(corrected)
@@ -35,8 +48,7 @@ public enum EditorDiff {
                                   range: NSRange(location: 0, length: (cleaned as NSString).length))
         let na = a.map { EditorText.normalized($0.0) }
         let nb = b.map { EditorText.normalized($0.0) }
-        guard isReading(na, nb) else { return [] }
-        let blocks = opcodes(na, nb)
+        guard let blocks = readingOpcodes(na, nb) else { return nil }
         let firstWord = a.firstIndex { $0.0.contains(where: \.isLetter) } ?? 0
         var out: [EditorIssue] = []
         for block in blocks where block.kind == .equal {

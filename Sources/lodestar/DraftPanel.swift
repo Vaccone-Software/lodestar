@@ -126,22 +126,42 @@ final class VoiceLight: NSView {
         }
     }
 
+    private enum ModeKind: Equatable {
+        case off
+        case waiting
+        case listening
+    }
+
+    private var lastMode: ModeKind?
+
     func show(_ state: State) {
         self.state = state
+        let mode: ModeKind
         let target: CGFloat
         switch state {
         case .off:
+            mode = .off
             target = 0
-            setAccessibilityValue("off")
         case .waiting:
-            paint(BarTheme.secondaryColor)
+            mode = .waiting
             target = Self.floor
-            setAccessibilityValue("not listening")
         case let .listening(level):
-            paint(BarTheme.readableAccent)
+            mode = .listening
             target = Motion.reduced
                 ? 1 : Self.floor + (1 - Self.floor) * CGFloat(max(0, min(1, level)))
-            setAccessibilityValue("listening")
+        }
+        if mode != lastMode {
+            lastMode = mode
+            switch mode {
+            case .off:
+                setAccessibilityValue("off")
+            case .waiting:
+                paint(BarTheme.secondaryColor)
+                setAccessibilityValue("not listening")
+            case .listening:
+                paint(BarTheme.readableAccent)
+                setAccessibilityValue("listening")
+            }
         }
         guard target != length else { return }
         let falling = target < length
@@ -323,10 +343,23 @@ final class DraftPanel {
 
     private static let measureSample = "The flex container has a gap of twelve but the cards still touch, so something is overriding it, probably the margin reset in globals.css. Check whether the card component sets its own margin and if it does, remove it."
 
+    private static var readingWidthCache: [ObjectIdentifier: CGFloat] = [:]
+
     static func readingWidth(for role: BarTheme.Role) -> CGFloat {
+        let font = role.font
+        let key = ObjectIdentifier(font)
+        if let cached = readingWidthCache[key] {
+            return cached
+        }
         let sample = measureSample as NSString
-        let average = sample.size(withAttributes: [.font: role.font]).width / CGFloat(sample.length)
-        return (average * CGFloat(measure) + padX * 2).rounded(.up)
+        let average = sample.size(withAttributes: [.font: font]).width / CGFloat(sample.length)
+        let width = (average * CGFloat(measure) + padX * 2).rounded(.up)
+        readingWidthCache[key] = width
+        return width
+    }
+
+    private static let copiedIcon: NSImage = .glyph(.copied, size: BarTheme.glyph, description: "clipboard") {
+        BarTheme.secondaryColor
     }
 
     static let margin = Grid.group
@@ -939,7 +972,9 @@ final class DraftPanel {
 
         let outset = SoftShadow.outset(frame)
         target = frame
-        panel.setFrame(outset, display: false)
+        if panel.frame != outset {
+            panel.setFrame(outset, display: false)
+        }
         root.frame = SoftShadow.inset(NSRect(origin: .zero, size: outset.size))
         backdrop?.frame = root.bounds
         voiceLight.frame = root.bounds
@@ -956,7 +991,7 @@ final class DraftPanel {
         }
         var x = Self.padX
         if let card = view.card {
-            registerIcon.image = card.icon ?? NSImage.glyph(.copied, size: BarTheme.glyph, description: "clipboard") { BarTheme.secondaryColor }
+            registerIcon.image = card.icon ?? Self.copiedIcon
             registerIcon.contentTintColor = card.icon == nil ? BarTheme.secondaryColor : nil
             registerName.stringValue = card.name
         } else if let destination = view.destination {
@@ -964,7 +999,7 @@ final class DraftPanel {
             registerIcon.contentTintColor = nil
             registerName.stringValue = destination.name
         } else {
-            registerIcon.image = NSImage.glyph(.copied, size: BarTheme.glyph, description: "clipboard") { BarTheme.secondaryColor }
+            registerIcon.image = Self.copiedIcon
             registerIcon.contentTintColor = BarTheme.secondaryColor
             registerName.stringValue = "Clipboard"
         }
@@ -1015,7 +1050,6 @@ final class DraftPanel {
         textMargin.frame = NSRect(x: 0, y: scroll.frame.minY,
                                   width: root.bounds.width, height: max(0, root.bounds.height - scroll.frame.minY))
         textView.frame = NSRect(x: 0, y: 0, width: textWidth, height: max(textHeight, used))
-        textView.layoutManager?.ensureLayout(for: textView.textContainer!)
         if let window {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: window.top))
             scroll.reflectScrolledClipView(scroll.contentView)

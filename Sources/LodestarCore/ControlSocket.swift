@@ -194,10 +194,17 @@ public final class ControlSocket: Sendable {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                close(client)
+                return
+            }
             let once = Mutex(false)
             let taken = handleLater?(arguments) { [weak self] answer in
-                guard let self, once.withLock({ done in defer { done = true }; return !done }) else { return }
+                guard once.withLock({ done in defer { done = true }; return !done }) else { return }
+                guard let self else {
+                    close(client)
+                    return
+                }
                 let bytes = Self.encode(answer)
                 queue.async { self.reply(bytes, to: client) }
             } ?? false

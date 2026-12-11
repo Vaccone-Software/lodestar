@@ -1,17 +1,27 @@
 import AppKit
 import Stoic
 import StoicTime
+import Synchronization
 
 public enum EditorSpelling {
     private static let tag = NSSpellChecker.uniqueSpellDocumentTag()
+    private static let lastVocabulary = Mutex<Set<String>?>(nil)
 
     public static func issues(in text: String, caret: Int?, language: String,
-                              guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]
+                              guards: EditorGuards, protected: [NSRange],
+                              sentences precomputedSentences: [NSRange]? = nil) -> [EditorIssue]
     {
         let checker = NSSpellChecker.shared
-        checker.setIgnoredWords(ignorable(guards.vocabulary), inSpellDocumentWithTag: tag)
+        let needsUpdate = lastVocabulary.withLock { previous -> Bool in
+            guard previous != guards.vocabulary else { return false }
+            previous = guards.vocabulary
+            return true
+        }
+        if needsUpdate {
+            checker.setIgnoredWords(ignorable(guards.vocabulary), inSpellDocumentWithTag: tag)
+        }
         let ns = text as NSString
-        let sentences = EditorText.sentences(in: text)
+        let sentences = precomputedSentences ?? EditorText.sentences(in: text)
         var out: [EditorIssue] = []
         var start = 0
         while start < ns.length {
@@ -250,21 +260,20 @@ public final class EditorSession {
             return []
         }
         let ns = text as NSString
-        let protected = EditorText.protectedRanges(in: text)
-            + EditorText.sentences(in: text).filter { EditorText.isForeign(ns.substring(with: $0)) }
         let sentences = EditorText.sentences(in: text)
+        let protected = EditorText.protectedRanges(in: text)
+            + sentences.filter { EditorText.isForeign(ns.substring(with: $0)) }
         var modelIssues: [EditorIssue] = []
         var read: [NSRange] = []
         for (position, range) in sentences.enumerated() {
             let sentence = ns.substring(with: range)
             var found: [EditorIssue] = []
             if let answer = answers[sentence], let corrected = answer,
-               EditorDiff.isReading(text: ns, sentence: range, corrected: corrected)
+               let diffIssues = EditorDiff.readIssues(text: ns, sentence: range, corrected: corrected,
+                                                      guards: guards, protected: protected)
             {
                 read.append(range)
-                for var issue in EditorDiff.issues(text: ns, sentence: range, corrected: corrected,
-                                                   guards: guards, protected: protected)
-                {
+                for var issue in diffIssues {
                     if issue.original.split(whereSeparator: \.isWhitespace).count == 1,
                        issue.replacement.split(whereSeparator: \.isWhitespace).count == 1,
                        EditorSpelling.isMisspelled(issue.original, language: language)
@@ -298,7 +307,7 @@ public final class EditorSession {
             .filter { issue in !modelIssues.contains { NSIntersectionRange($0.range, issue.range).length > 0 } }
             .filter { !dismissed($0) }
         let spelling = EditorSpelling.issues(in: text, caret: caret, language: language,
-                                             guards: guards, protected: protected)
+                                             guards: guards, protected: protected, sentences: sentences)
             .filter { issue in !(modelIssues + rules).contains { NSIntersectionRange($0.range, issue.range).length > 0 } }
             .filter { issue in
                 EditorSpelling.isSlip(issue) || !read.contains { NSIntersectionRange($0, issue.range).length > 0 }

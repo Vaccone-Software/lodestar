@@ -145,13 +145,12 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
         }
     }
 
+    private var standingInstalled = false
+
     func setupSlab() {
         wantsLayer = true
         layer?.cornerRadius = BarTheme.paneRowRadius
         layer?.masksToBounds = false
-        if let layer {
-            standing.install(in: layer)
-        }
         choose(false)
     }
 
@@ -193,6 +192,10 @@ class SlabRow: NSView, CeramicDepth, SlabSurface {
         }
         ready = true
         chosen = on
+        if on, !standingInstalled, let layer {
+            standingInstalled = true
+            standing.install(in: layer)
+        }
         if !on {
             pressed = false; standing.pressed = false
         }

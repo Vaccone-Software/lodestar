@@ -152,6 +152,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private var doctorCache: (machine: SettingsModel.MachineState,
                               problems: [String], at: AnyClock.Instant)?
+    private var detectedProfiles: [SettingsModel.DetectedProfile] = []
     private weak var paneScroll: NSScrollView?
     private var inTrack: [NSTextField] = []
 
@@ -554,8 +555,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if words < 3, asking {
             send(.answered)
         }
-        renderHits()
-        guard words >= 3, let ask else { return }
+        guard words >= 3, let ask else {
+            renderHits()
+            return
+        }
         send(.ask)
         renderHits()
         ask(query, sections) { [weak self] name in
@@ -899,6 +902,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
         machine.keyboards = attachedKeyboards()
         machine.wheels = heardWheels()
+        detectedProfiles = machine.detectedProfiles
         wheelEntries = SettingsModel.wheelSources(config: config, machine: machine)
         lit = miceOnScreen ? Set(litWheels().map { "\(SettingsModel.wheelsPath).\($0)" }) : []
         sections = SettingsModel.catalog(config: config, machine: machine,
@@ -984,6 +988,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
         private let chevron = NSImageView()
         private static let chevronImage: NSImage? = NSImage.glyph(.choose, size: BarTheme.glyph) { BarTheme.secondaryColor }
+        static let chevronWidth: CGFloat = chevronImage?.size.width ?? 0
+        private var cachedTitles: [String] = []
+        private var cachedWidest: CGFloat = 0
 
         override class var cellClass: AnyClass? {
             get { KeyPopUpCell.self }
@@ -992,9 +999,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
         override var intrinsicContentSize: NSSize {
             let size = super.intrinsicContentSize
-            let widest = itemTitles.map { BarTheme.width(of: $0, in: .control) }.max() ?? 0
-            let chevronWidth = Self.chevronImage?.size.width ?? 0
-            return NSSize(width: ceil(widest) + BarTheme.wordPadding * 2 + BarTheme.chevronGap + chevronWidth,
+            let titles = itemTitles
+            if titles != cachedTitles {
+                cachedTitles = titles
+                cachedWidest = titles.map { BarTheme.width(of: $0, in: .control) }.max() ?? 0
+            }
+            return NSSize(width: ceil(cachedWidest) + BarTheme.wordPadding * 2 + BarTheme.chevronGap + Self.chevronWidth,
                           height: max(size.height, BarTheme.fieldHeight))
         }
 
@@ -1101,7 +1111,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private final class KeyPopUpCell: NSPopUpButtonCell {
         override func titleRect(forBounds rect: NSRect) -> NSRect {
             var title = super.titleRect(forBounds: rect)
-            let chevron = NSImage.glyph(.choose, size: BarTheme.glyph).size.width
+            let chevron = KeyPopUp.chevronWidth
             title.origin.x = rect.minX + BarTheme.wordPadding
             title.size.width = max(0, rect.width - BarTheme.wordPadding * 2 - BarTheme.chevronGap - chevron)
             return title
@@ -1822,7 +1832,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func profilePair(_ name: String, inherit: Bool = false) -> ProfilePair {
-        let pair = ProfilePair(detected: machineState().detectedProfiles,
+        let pair = ProfilePair(detected: detectedProfiles,
                                defaultBrowser: config.webDefault.browser, inherit: inherit)
         profilePairs[name] = pair
         return pair

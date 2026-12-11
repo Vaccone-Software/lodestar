@@ -1223,8 +1223,58 @@ extension NSWindow {
 }
 
 final class PointerGate {
+    private final class Box {
+        weak var gate: PointerGate?
+        init(_ gate: PointerGate) { self.gate = gate }
+    }
+
+    private static var activeGates: [Box] = []
+    private static var sharedMonitors: [Any] = []
+
+    private static func register(_ gate: PointerGate) {
+        activeGates.removeAll { $0.gate == nil }
+        if !activeGates.contains(where: { $0.gate === gate }) {
+            activeGates.append(Box(gate))
+        }
+        if sharedMonitors.isEmpty, !activeGates.isEmpty {
+            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+            let watched: NSEvent.EventTypeMask = [moves, .leftMouseUp]
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: watched, handler: { event in
+                dispatch(event)
+            }) {
+                sharedMonitors.append(global)
+            }
+            if let local = NSEvent.addLocalMonitorForEvents(matching: watched, handler: { event in
+                dispatch(event)
+                return event
+            }) {
+                sharedMonitors.append(local)
+            }
+        }
+    }
+
+    private static func unregister(_ gate: PointerGate) {
+        activeGates.removeAll { $0.gate == nil || $0.gate === gate }
+        if activeGates.isEmpty, !sharedMonitors.isEmpty {
+            sharedMonitors.forEach(NSEvent.removeMonitor)
+            sharedMonitors = []
+        }
+    }
+
+    private static func dispatch(_ event: NSEvent) {
+        activeGates.removeAll { $0.gate == nil }
+        let pointer = NSEvent.mouseLocation
+        for box in activeGates {
+            box.gate?.watched(event, pointer: pointer)
+        }
+        if activeGates.isEmpty, !sharedMonitors.isEmpty {
+            sharedMonitors.forEach(NSEvent.removeMonitor)
+            sharedMonitors = []
+        }
+    }
+
     private weak var panel: NSPanel?
-    private var monitors: [Any] = []
+    private var watching = false
     private var visibility: NSObjectProtocol?
 
     init(panel: NSPanel) {
@@ -1236,7 +1286,9 @@ final class PointerGate {
     }
 
     deinit {
-        monitors.forEach(NSEvent.removeMonitor)
+        if watching {
+            Self.unregister(self)
+        }
         if let visibility {
             NotificationCenter.default.removeObserver(visibility)
         }
@@ -1244,7 +1296,7 @@ final class PointerGate {
 
     private func followVisibility() {
         guard let panel else { return }
-        if panel.isVisible {
+        if panel.isVisible, enabled {
             start()
         } else {
             stop()
@@ -1260,34 +1312,25 @@ final class PointerGate {
     }
 
     func start() {
-        if monitors.isEmpty {
-            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
-            let watched: NSEvent.EventTypeMask = [moves, .leftMouseUp]
-            if let global = NSEvent.addGlobalMonitorForEvents(matching: watched, handler: { [weak self] event in
-                self?.watched(event)
-            }) {
-                monitors.append(global)
-            }
-            if let local = NSEvent.addLocalMonitorForEvents(matching: watched, handler: { [weak self] event in
-                self?.watched(event)
-                return event
-            }) {
-                monitors.append(local)
-            }
+        if enabled, !watching {
+            watching = true
+            Self.register(self)
         }
         update()
     }
 
-    private func watched(_ event: NSEvent) {
+    private func watched(_ event: NSEvent, pointer: NSPoint) {
         if event.type == .leftMouseUp {
             held = false
         }
-        update()
+        update(pointer: pointer)
     }
 
     func stop() {
-        monitors.forEach(NSEvent.removeMonitor)
-        monitors = []
+        if watching {
+            watching = false
+            Self.unregister(self)
+        }
         held = false
         panel?.ignoresMouseEvents = true
     }
@@ -1299,6 +1342,15 @@ final class PointerGate {
     var enabled = true {
         didSet {
             if enabled != oldValue {
+                if !enabled {
+                    if watching {
+                        watching = false
+                        Self.unregister(self)
+                    }
+                } else if panel?.isVisible == true {
+                    start()
+                    return
+                }
                 update()
             }
         }

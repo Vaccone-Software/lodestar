@@ -491,8 +491,15 @@ public final class EventLog: @unchecked Sendable {
         set { state.withLock { _excludedFromBackup = newValue } }
     }
 
+    private struct PendingEvent {
+        let line: Data
+        let t: Date
+        let kind: ObservationEvent.Kind
+    }
+
     private let io = DispatchQueue(label: "lodestar.events", qos: .utility)
-    private var pending: [ObservationEvent] = []
+    private let encoder = EventLog.makeEncoder()
+    private var pending: [PendingEvent] = []
     private var droppedWhilePaused = 0
 
     private let state = NSLock()
@@ -533,14 +540,11 @@ public final class EventLog: @unchecked Sendable {
     }
 
     public func append(_ event: ObservationEvent) {
-        io.async { self.pending.append(Self.asItReadsBack(event)) }
+        io.async {
+            guard let line = try? self.encoder.encode(event) else { return }
+            self.pending.append(PendingEvent(line: line, t: event.t, kind: event.kind))
+        }
         scheduleFlush()
-    }
-
-    private static func asItReadsBack(_ event: ObservationEvent) -> ObservationEvent {
-        guard let line = try? makeEncoder().encode(event),
-              let back = try? makeDecoder().decode(ObservationEvent.self, from: line) else { return event }
-        return back
     }
 
     public func flush() {
@@ -556,8 +560,12 @@ public final class EventLog: @unchecked Sendable {
     private func flushLocked() {
         dispatchPrecondition(condition: .onQueue(io))
         guard !pending.isEmpty else { return }
-        let lines = Self.encodeLines(pending)
-        guard !lines.isEmpty else { pending = []; return }
+        var lines = Data()
+        lines.reserveCapacity(pending.reduce(0) { $0 + $1.line.count + 1 })
+        for item in pending {
+            lines.append(item.line)
+            lines.append(0x0A)
+        }
         let existed = (try? fileSystem.exists(live.path)) == true
         do {
             try live.append(lines: lines)
@@ -593,13 +601,25 @@ public final class EventLog: @unchecked Sendable {
         return events
     }
 
+    private func appendPending(since cutoff: Date? = nil, to events: inout [ObservationEvent]) {
+        guard !pending.isEmpty else { return }
+        let decoder = Self.makeDecoder()
+        for item in pending {
+            guard let event = try? decoder.decode(ObservationEvent.self, from: item.line) else { continue }
+            if let cutoff, event.t < cutoff {
+                continue
+            }
+            events.append(event)
+        }
+    }
+
     func readAll(into events: inout [ObservationEvent]) {
         io.sync {
             for month in shardMonthsLocked() {
                 readEvents(of: shardFile(for: month), into: &events)
             }
             readEvents(of: file, into: &events)
-            events.append(contentsOf: pending)
+            appendPending(to: &events)
         }
     }
 
@@ -611,7 +631,7 @@ public final class EventLog: @unchecked Sendable {
                 readEvents(of: shardFile(for: month), since: cutoff, into: &events)
             }
             readEvents(of: file, since: cutoff, into: &events)
-            events.append(contentsOf: pending.filter { $0.t >= cutoff })
+            appendPending(since: cutoff, to: &events)
             return events
         }
     }
@@ -1119,8 +1139,11 @@ extension EventLog {
                 appendFocuses(of: shardFile(for: month), since: cutoff, to: &focuses)
             }
             appendFocuses(of: file, since: cutoff, to: &focuses)
-            for event in pending where event.kind == .focus && event.t >= cutoff {
-                focuses.append(FocusStamp(t: event.t, app: event.app))
+            let decoder = Self.makeDecoder()
+            for item in pending where item.kind == .focus {
+                guard let line = try? decoder.decode(FocusLine.self, from: item.line),
+                      line.t >= cutoff else { continue }
+                focuses.append(FocusStamp(t: line.t, app: line.app))
             }
             return focuses
         }
@@ -1189,8 +1212,9 @@ extension EventLog {
                 manifest.live.insert(month)
             }
             months.formUnion(manifest.live)
-            for event in pending {
-                months.insert(Self.monthKey(event.t))
+            for item in pending {
+                let t = (try? decoder.decode(Placement.self, from: item.line))?.t ?? item.t
+                months.insert(Self.monthKey(t))
             }
             manifest.months = months.sorted()
             return manifest
@@ -1231,7 +1255,9 @@ extension EventLog {
             if manifest.live.contains(month) {
                 try take(file, segment: 1, strict: false)
             }
-            for event in pending where event.t >= from && event.t < to && kinds?.contains(event.kind) != false {
+            for item in pending where kinds?.contains(item.kind) != false {
+                guard let event = try? decoder.decode(ObservationEvent.self, from: item.line),
+                      event.t >= from, event.t < to else { continue }
                 lines.pending.append(event)
                 lines.entries.append(MonthLines.Entry(t: event.t, segment: 2, buffer: -1,
                                                       lo: lines.pending.count - 1, hi: lines.pending.count))

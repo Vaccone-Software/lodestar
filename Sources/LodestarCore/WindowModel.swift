@@ -31,10 +31,27 @@ public final class LiveWindowAXReader: WindowAXReader {
         LodestarCore.windowID(of: element)
     }
 
+    private static let readingAttributes = [
+        kAXTitleAttribute,
+        kAXPositionAttribute,
+        kAXSizeAttribute,
+        kAXMinimizedAttribute,
+        kAXSubroleAttribute,
+    ]
+    private static let frameAttributes = [kAXPositionAttribute, kAXSizeAttribute]
+
     public func reading(of element: AXUIElement) -> WindowModel.Reading? {
-        guard let ax = AXWindow(element: element) else { return nil }
-        return WindowModel.Reading(title: ax.title ?? "", frame: ax.frame ?? .zero,
-                                   isMinimized: ax.isMinimized, subrole: ax.subrole)
+        guard LodestarCore.windowID(of: element) != nil else { return nil }
+        let values = AX.copyMultiple(element, Self.readingAttributes)
+        let title = values?[0] as? String ?? ""
+        let frame: CGRect = if let p = AX.point(from: values?[1]), let s = AX.size(from: values?[2]) {
+            CGRect(origin: p, size: s)
+        } else {
+            .zero
+        }
+        let isMinimized = values?[3] as? Bool ?? false
+        let subrole = values?[4] as? String
+        return WindowModel.Reading(title: title, frame: frame, isMinimized: isMinimized, subrole: subrole)
     }
 
     public func title(of element: AXUIElement) -> String? {
@@ -42,7 +59,9 @@ public final class LiveWindowAXReader: WindowAXReader {
     }
 
     public func frame(of element: AXUIElement) -> CGRect? {
-        guard let p = AX.point(element, kAXPositionAttribute), let s = AX.size(element, kAXSizeAttribute) else { return nil }
+        guard let values = AX.copyMultiple(element, Self.frameAttributes),
+              let p = AX.point(from: values[0]),
+              let s = AX.size(from: values[1]) else { return nil }
         return CGRect(origin: p, size: s)
     }
 
@@ -118,6 +137,7 @@ public final class WindowModel {
         public var isAlive: Bool
         public var lastFocused: Date?
         public var deadAt: Date?
+        public var subrole: String?
     }
 
     private struct ElementKey: Hashable {
@@ -365,7 +385,7 @@ public final class WindowModel {
         guard let axWindows = ax.windows(), !axWindows.isEmpty else { return nil }
         let pid = app.pid
         let onTop = CGWindows.list(onScreenOnly: true).filter { $0.pid == pid && $0.layer == 0 }.map(\.id)
-        let bridged = axWindows.compactMap { w in windowID(of: w.element).map { ($0, w.element) } }
+        let bridged = axWindows.map { ($0.id, $0.element) }
         for id in onTop {
             guard let (_, element) = bridged.first(where: { $0.0 == id }),
                   let tracked = trackNow(element: element, app: app), verify(tracked) else { continue }
@@ -445,15 +465,10 @@ public final class WindowModel {
     }
 
     private func attach(_ app: AppInfo, seeding: Bool) {
-        let observer = observer(for: app)
+        observer(for: app)
         let reader = reader
         read(on: app.pid, {
-            if let observer {
-                let appElement = AXUIElementCreateApplication(app.pid)
-                observer.watch(kAXWindowCreatedNotification, on: appElement)
-                observer.watch(kAXFocusedWindowChangedNotification, on: appElement)
-            }
-            return reader.windows(of: app.pid) ?? []
+            reader.windows(of: app.pid) ?? []
         }) { model, elements in
             for element in elements {
                 model.track(element: element, app: app, seeding: seeding)
@@ -582,10 +597,11 @@ public final class WindowModel {
             isMinimized: reading?.isMinimized ?? false,
             isAlive: true,
             lastFocused: nil,
+            subrole: reading?.subrole,
         )
         windows[id] = window
         idByElement[ElementKey(element: element)] = id
-        onTrace?("track id=\(id) \(window.appName) '\(window.title.prefix(30))' bundle=\(window.bundleID ?? "nil") subrole=\((reading?.subrole ?? "?").replacingOccurrences(of: "AX", with: "")) layer=\(CGWindows.layer(of: id).map(String.init) ?? "?")")
+        onTrace?("track id=\(id) \(window.appName) '\(window.title.prefix(30))' bundle=\(window.bundleID ?? "nil") subrole=\((reading?.subrole ?? "?").replacingOccurrences(of: "AX", with: ""))")
         watch(element, app: app, id: id)
         if !seeding {
             onCreated?(id)
@@ -625,6 +641,7 @@ public final class WindowModel {
             isMinimized: reading?.isMinimized ?? false,
             isAlive: true,
             lastFocused: lastFocused,
+            subrole: reading?.subrole,
         )
         windows[id] = window
         idByElement[ElementKey(element: element)] = id

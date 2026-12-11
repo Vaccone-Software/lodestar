@@ -25,13 +25,23 @@ public enum MouseScroll {
 
         func heard(near stamp: UInt64) -> (device: String?, several: Bool) {
             var first: String?
-            for index in 0 ..< Self.capacity where !devices[index].isEmpty {
+            var offset = 1
+            while offset <= Self.capacity {
+                let index = (next - offset + Self.capacity) % Self.capacity
+                offset += 1
+                let device = devices[index]
+                if device.isEmpty {
+                    break
+                }
                 let at = stamps[index]
-                guard at + MouseScroll.reportReach >= stamp, at <= stamp + MouseScroll.reportLead else { continue }
-                if let first, first != devices[index] {
+                if at + MouseScroll.reportReach < stamp {
+                    break
+                }
+                guard at <= stamp + MouseScroll.reportLead else { continue }
+                if let first, first != device {
                     return (first, true)
                 }
-                first = devices[index]
+                first = device
             }
             return (first, false)
         }

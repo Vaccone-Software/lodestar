@@ -67,10 +67,15 @@ public struct StandCue: Sendable {
         return give(via: kind, at: now)
     }
 
-    public mutating func check(at now: Date) -> Cue? {
+    public func isDueForFallback(at now: Date) -> Bool {
         guard let due = dueAt(), elapsed(at: now) > 0,
               now.timeIntervalSince(due) >= settings.fallback,
-              let last = lastInput, now.timeIntervalSince(last) >= settings.pause else { return nil }
+              let last = lastInput, now.timeIntervalSince(last) >= settings.pause else { return false }
+        return true
+    }
+
+    public mutating func check(at now: Date) -> Cue? {
+        guard isDueForFallback(at: now) else { return nil }
         return give(via: .pause, at: now)
     }
 

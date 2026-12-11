@@ -73,6 +73,9 @@ final class EditorController: EditorLens {
     }
 
     private var lastGeometry = Date.distantPast
+    private var lastCompute = Date.distantPast
+    private var lastComputePaused = false
+    private var lastComputeModelReady = false
     private var geometryGeneration = 0
     private var ledger = EditorMarkLedger()
     private var shelf = EditorMarkShelf()
@@ -317,7 +320,8 @@ final class EditorController: EditorLens {
     }
 
     func reads(_ field: EditorField) -> Bool {
-        (EditorText.quoteStart(in: field.text) ?? field.text.utf16.count) <= Self.maxLength
+        (field.text.utf16.count <= Self.maxLength
+            || (EditorText.quoteStart(in: field.text) ?? field.text.utf16.count) <= Self.maxLength)
             && !skipApps.contains(field.bundleID?.lowercased() ?? "")
             && !skipApps.contains(field.appName.lowercased())
     }
@@ -385,6 +389,8 @@ final class EditorController: EditorLens {
                 Task { await proofreader.prepare() }
             }
         }
+        let previousFrame = field?.frame
+        let previousWindowFrame = field?.windowFrame
         let paused = now.timeIntervalSince(lastTextChange) >= Self.pause
         let changed = read.text != issuesText || read.caret != caretSeen
         fieldTextSeen = read.text
@@ -398,10 +404,19 @@ final class EditorController: EditorLens {
             }
             issuesText = read.text
         }
-        if resumed || (!changed && now.timeIntervalSince(lastGeometry) > 0.5) {
+        let geometryMoved = read.frame != previousFrame || read.windowFrame != previousWindowFrame
+        if resumed || geometryMoved || (!changed && (!issues.isEmpty || !marks.isEmpty) && now.timeIntervalSince(lastGeometry) > 2.0) {
             placeMarks()
         }
-        compute(read, issues: changed, paused: paused)
+        let modelReady = modelReadyNow && !modelHeld(at: now)
+        if changed || paused != lastComputePaused || modelReady != lastComputeModelReady
+            || now.timeIntervalSince(lastCompute) >= 5.0
+        {
+            lastCompute = now
+            lastComputePaused = paused
+            lastComputeModelReady = modelReady
+            compute(read, issues: changed, paused: paused)
+        }
     }
 
     private func schedulePauseRead() {

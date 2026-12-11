@@ -176,27 +176,71 @@ final class MeetingController: NSObject {
             guard let self else { return }
             pendingRefresh.settle(for: self, after: .seconds(1)) { $0.refresh() }
         }
-        tick = onMain(every: .seconds(30), label: "meetings.refresh") { [weak self] in
+        tick = onMain(every: .seconds(300), label: "meetings.refresh") { [weak self] in
             guard let self else { return true }
             refresh()
             return false
         }
-        countdown = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.advanceCountdown()
-        }
-        countdown?.tolerance = 0.1
         refresh()
     }
 
     func advanceCountdown(now: Date = Moment.now.date) {
-        guard let standing = current else { return }
+        guard let standing = current else {
+            evaluate()
+            return
+        }
         guard now < standing.occurrence.end, chipVisible || suppressed() else { evaluate(); return }
         let phase = Meetings.phase(untilStart: standing.occurrence.start.timeIntervalSince(now))
-        guard phase != standing.phase else { return }
-        let updated = Meetings.Candidate(occurrence: standing.occurrence, phase: phase)
-        current = updated
-        guard !suppressed() else { return }
-        render(updated)
+        if phase != standing.phase {
+            let updated = Meetings.Candidate(occurrence: standing.occurrence, phase: phase)
+            current = updated
+            if !suppressed() {
+                render(updated)
+            }
+        }
+        scheduleCountdown(now: now)
+    }
+
+    private func scheduleCountdown(now: Date = Moment.now.date) {
+        countdown?.invalidate()
+        countdown = nil
+        let delay: TimeInterval
+        if let standing = current {
+            let untilStart = standing.occurrence.start.timeIntervalSince(now)
+            let untilEnd = standing.occurrence.end.timeIntervalSince(now)
+            if untilEnd <= 0 {
+                delay = 0.1
+            } else if untilStart > 0, untilStart <= 60 {
+                // Only tick every second during the final 60s countdown.
+                let fractional = untilStart.truncatingRemainder(dividingBy: 1)
+                delay = max(0.2, fractional > 0.05 ? fractional : 1.0)
+            } else if untilStart > 60 {
+                // Jump straight to the next minute boundary (or the 60s threshold).
+                let rem = untilStart.truncatingRemainder(dividingBy: 60)
+                delay = max(0.5, rem > 0.05 ? rem : 60.0)
+            } else {
+                // In progress: wake at the next minute boundary or meeting end.
+                let elapsed = -untilStart
+                let nextMinute = 60.0 - elapsed.truncatingRemainder(dividingBy: 60)
+                delay = max(0.5, min(untilEnd, nextMinute > 0.05 ? nextMinute : 60.0))
+            }
+        } else {
+            let lead = TimeInterval(Meetings.leadMinutes * 60)
+            let spent = loadSpent()
+            let nextBoundary = occurrences
+                .filter { !spent.contains($0.key) && $0.end > now }
+                .map { $0.start.addingTimeInterval(-lead).timeIntervalSince(now) }
+                .filter { $0 > 0 }
+                .min()
+            guard let nextBoundary else { return }
+            delay = max(0.5, nextBoundary)
+        }
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            self?.advanceCountdown()
+        }
+        timer.tolerance = delay >= 10 ? min(1.0, delay * 0.05) : 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        countdown = timer
     }
 
     private func stop() {
@@ -277,10 +321,12 @@ final class MeetingController: NSObject {
     }
 
     private func evaluate() {
-        let candidate = Meetings.candidate(occurrences: occurrences, now: Moment.now.date,
+        let now = Moment.now.date
+        let candidate = Meetings.candidate(occurrences: occurrences, now: now,
                                            leadMinutes: Meetings.leadMinutes,
                                            spent: loadSpent())
         current = candidate
+        defer { scheduleCountdown(now: now) }
         guard let candidate, !suppressed() else {
             hideChip()
             return

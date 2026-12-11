@@ -180,7 +180,10 @@ final class EditorController: EditorLens {
         if polls {
             let timer = DispatchSource.makeTimerSource(queue: .main)
             timer.schedule(deadline: .now() + 0.2, repeating: Self.beat, leeway: .milliseconds(200))
-            timer.setEventHandler { [weak self] in self?.poll() }
+            timer.setEventHandler { [weak self] in
+                guard let self, !SessionActivity.shared.isQuiet else { return }
+                poll()
+            }
             timer.resume()
             self.timer = timer
             watch.changed = { [weak self] name in self?.noticed(name) }

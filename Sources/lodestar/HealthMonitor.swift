@@ -99,7 +99,10 @@ final class HealthMonitor {
     }
 
     private var enabled = false
+    private let tapLock = NSLock()
     private var tap: CFMachPort?
+    private var tapLoop: CFRunLoop?
+    private var tapStopped = false
     private var tapThread: Thread?
     private var flushTimer: Timer?
     private var pressureMonitor: Any?
@@ -165,28 +168,40 @@ final class HealthMonitor {
         var wheelY: Double
         var touch: Bool
 
-        init(type: CGEventType, event: CGEvent, now: Date = Moment.now.date) {
+        init(type: CGEventType, event: CGEvent, now: Date? = nil) {
             self.type = type
-            at = EventTime.date(of: event) ?? now
+            at = EventTime.date(of: event) ?? now ?? Moment.now.date
             location = event.location
             postingPID = event.getIntegerValueField(.eventSourceUnixProcessID)
             human = Coach.isHumanOrigin(sourceStateID: event.getIntegerValueField(.eventSourceStateID),
                                         postingPID: postingPID)
-            button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
-            dx = Double(event.getIntegerValueField(.mouseEventDeltaX))
-            dy = Double(event.getIntegerValueField(.mouseEventDeltaY))
-            precise = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
-            momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
-            if type == .scrollWheel {
-                wheelX = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2))
-                wheelY = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
-            } else {
+            switch type {
+            case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+                button = 0
+                dx = Double(event.getIntegerValueField(.mouseEventDeltaX))
+                dy = Double(event.getIntegerValueField(.mouseEventDeltaY))
+                precise = false
+                momentum = false
                 wheelX = 0
                 wheelY = 0
-            }
-            if type == .scrollWheel {
+                touch = event.getIntegerValueField(.mouseEventSubtype) == 3
+            case .scrollWheel:
+                button = 0
+                dx = 0
+                dy = 0
+                precise = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
+                momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
+                wheelX = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2))
+                wheelY = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
                 touch = momentum || event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
-            } else {
+            default:
+                button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+                dx = 0
+                dy = 0
+                precise = false
+                momentum = false
+                wheelX = 0
+                wheelY = 0
                 touch = event.getIntegerValueField(.mouseEventSubtype) == 3
             }
         }
@@ -342,7 +357,8 @@ final class HealthMonitor {
         secureSeenOffAt = nil
         sampleSecureInput()
         let timer = Timer(timeInterval: Self.secureInputInterval, repeats: true) { [weak self] _ in
-            self?.sampleSecureInput()
+            guard let self, !SessionActivity.shared.isQuiet else { return }
+            sampleSecureInput()
         }
         timer.tolerance = 0.2
         RunLoop.main.add(timer, forMode: .common)
@@ -533,6 +549,9 @@ final class HealthMonitor {
         queue.async { [self] in
             if exactOnQueue != active {
                 matcher = KeyReportMatcher()
+                if !active {
+                    reporters.removeAll()
+                }
             }
             exactOnQueue = active
         }
@@ -563,6 +582,15 @@ final class HealthMonitor {
     func sawMouse(type: CGEventType, event: CGEvent) {
         let report = MouseReport(type: type, event: event)
         queue.async { [self] in process(report) }
+    }
+
+    func sawMouseBatch(_ batch: [MouseReport]) {
+        guard !batch.isEmpty else { return }
+        queue.async { [self] in
+            for report in batch {
+                process(report)
+            }
+        }
     }
 
     func tapRevived(timedOut: Bool) {
@@ -925,7 +953,7 @@ final class HealthMonitor {
     private func startFlushTimer() {
         flushTimer?.invalidate()
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !SessionActivity.shared.isQuiet else { return }
             tick()
         }
         timer.tolerance = 10
@@ -934,6 +962,7 @@ final class HealthMonitor {
     }
 
     func tick(now: Date = Moment.now.date) {
+        var minuteIndex = 0
         queue.async { [self] in
             let events = drainPendingLocked(now: now)
             for event in events {
@@ -946,23 +975,35 @@ final class HealthMonitor {
             pointerStore.flush()
             resumeLedgerLocked(now: now)
             ledger.heartbeat(at: now)
-            saveLedgerLocked()
+            if minutes % 5 == 0 {
+                saveLedgerLocked()
+            }
             minutes += 1
             if exactOnQueue, minutes % 60 == 0, !matcher.outcomes.isEmpty {
                 Log.info("health: keyboard matches \(matcher.outcomes.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
                 matcher.resetOutcomes()
             }
         }
-        reconcileExact()
-        checkEra()
-        if enabled, listensToTheMouse, tap == nil, Permissions.isTrusted {
+        minuteIndex = tickCount
+        tickCount += 1
+        if !exactActive || minuteIndex % 10 == 0 {
+            reconcileExact()
+        }
+        if minuteIndex % 10 == 0 {
+            checkEra()
+        }
+        let hasTap = tapLock.withLock { tap != nil }
+        if enabled, listensToTheMouse, !hasTap, Permissions.isTrusted {
             tapThread = nil
             startMouseTap()
         }
     }
 
+    private var tickCount = 0
+
     private func startMouseTap() {
         guard tapThread == nil else { return }
+        tapLock.withLock { tapStopped = false }
         let thread = Thread { [weak self] in
             guard let self else { return }
             let mask = (1 << CGEventType.leftMouseDown.rawValue)
@@ -994,26 +1035,48 @@ final class HealthMonitor {
                 Log.error("health: could not create the mouse tap")
                 return
             }
+            let loop = CFRunLoopGetCurrent()
+            let stoppedEarly = tapLock.withLock { () -> Bool in
+                if self.tapStopped {
+                    return true
+                }
+                self.tap = tap
+                self.tapLoop = loop
+                return false
+            }
+            if stoppedEarly {
+                CFMachPortInvalidate(tap)
+                return
+            }
             listener.port = tap
-            self.tap = tap
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CFRunLoopAddSource(loop, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
             CFRunLoopRun()
+            listener.flushMoves()
             withExtendedLifetime(listener) {}
         }
         thread.name = "lodestar.health.tap"
-        thread.qualityOfService = .utility
+        thread.qualityOfService = .userInitiated
         thread.start()
         tapThread = thread
     }
 
     private func stopMouseTap() {
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
+        let (port, loop) = tapLock.withLock { () -> (CFMachPort?, CFRunLoop?) in
+            tapStopped = true
+            let pair = (tap, tapLoop)
+            tap = nil
+            tapLoop = nil
+            return pair
         }
-        tap = nil
+        if let port {
+            CGEvent.tapEnable(tap: port, enable: false)
+            CFMachPortInvalidate(port)
+        }
+        if let loop {
+            CFRunLoopStop(loop)
+        }
         tapThread = nil
     }
 
@@ -1045,9 +1108,22 @@ final class HealthMonitor {
 private final class MouseTapListener {
     let monitor: HealthMonitor
     var port: CFMachPort?
+    private var moves: [HealthMonitor.MouseReport] = []
+    private var lastFlush = ContinuousClock.now
+    private static let moveBatchLimit = 24
+    private static let moveBatchWindow: TimeInterval = 0.025
 
     init(monitor: HealthMonitor) {
         self.monitor = monitor
+        moves.reserveCapacity(Self.moveBatchLimit)
+    }
+
+    func flushMoves() {
+        guard !moves.isEmpty else { return }
+        let batch = moves
+        moves.removeAll(keepingCapacity: true)
+        lastFlush = ContinuousClock.now
+        monitor.sawMouseBatch(batch)
     }
 
     func heard(_ type: CGEventType, _ event: CGEvent) {
@@ -1058,7 +1134,18 @@ private final class MouseTapListener {
             monitor.tapRevived(timedOut: type == .tapDisabledByTimeout)
             return
         }
-        monitor.sawMouse(type: type, event: event)
+        switch type {
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            let report = HealthMonitor.MouseReport(type: type, event: event)
+            guard report.human else { return }
+            moves.append(report)
+            if moves.count >= Self.moveBatchLimit || lastFlush.secondsElapsed >= Self.moveBatchWindow {
+                flushMoves()
+            }
+        default:
+            flushMoves()
+            monitor.sawMouse(type: type, event: event)
+        }
     }
 }
 

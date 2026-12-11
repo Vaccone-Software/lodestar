@@ -54,11 +54,14 @@ final class MainThreadWatchdog {
     // A clock that stops while the Mac sleeps: on wall time a lid closed mid-ping aborted the app on wake.
     private let clock: AnyClock
     typealias Instant = AnyClock.Instant
-    private let pause: (TimeInterval) -> Void
+    private let pause: ((TimeInterval) -> Void)?
     private let target: DispatchQueue
 
     private var thread: Thread?
     private let lock = NSLock()
+    private let answeredSignal = DispatchSemaphore(value: 0)
+    private let wakeSignal = DispatchSemaphore(value: 0)
+    private var activityToken: UUID?
     private var answeredAt: Instant?
     private var isRunning = false
     private var running: Bool {
@@ -66,9 +69,9 @@ final class MainThreadWatchdog {
         set { lock.withLock { isRunning = newValue } }
     }
 
-    init(interval: TimeInterval = 0.5, ceiling: TimeInterval = 8, launchCeiling: TimeInterval = 60,
+    init(interval: TimeInterval = 2.0, ceiling: TimeInterval = 8, launchCeiling: TimeInterval = 60,
          lateThreshold: TimeInterval = 1, clock: AnyClock = .suspending,
-         pause: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+         pause: ((TimeInterval) -> Void)? = nil,
          target: DispatchQueue = .main)
     {
         self.clock = clock
@@ -86,6 +89,14 @@ final class MainThreadWatchdog {
             let main = StackSampler.current()
             sampler = { main.addresses() }
         }
+        if pause == nil, activityToken == nil {
+            let wake = wakeSignal
+            activityToken = SessionActivity.shared.observe { quiet in
+                if !quiet {
+                    wake.signal()
+                }
+            }
+        }
         running = true
         let thread = Thread { [weak self] in self?.loop() }
         thread.name = "lodestar.watchdog"
@@ -96,6 +107,12 @@ final class MainThreadWatchdog {
 
     func stop() {
         running = false
+        if let token = activityToken {
+            SessionActivity.shared.remove(token)
+            activityToken = nil
+        }
+        answeredSignal.signal()
+        wakeSignal.signal()
         thread = nil
     }
 
@@ -125,21 +142,41 @@ final class MainThreadWatchdog {
         var limit = launchCeiling
         var launching = true
         while running {
+            // While display is asleep or screen is locked in production, suspend watchdog pings completely.
+            if pause == nil, SessionActivity.shared.isQuiet {
+                _ = wakeSignal.wait(timeout: .distantFuture)
+                continue
+            }
+            // Drain any stale answer signal from a previous cycle before sending the next ping.
+            if pause == nil {
+                while answeredSignal.wait(timeout: .now()) == .success {}
+            }
             lock.lock()
             answeredAt = nil
             lock.unlock()
             let asked = clock.now
+            let notify = pause == nil
             target.async { [weak self] in
                 guard let self else { return }
                 lock.lock()
                 answeredAt = clock.now
                 lock.unlock()
+                if notify {
+                    answeredSignal.signal()
+                }
             }
             var verdict = Verdict.waiting
             var samples: [Sample] = []
             var nextLook = lateThreshold
             while running, verdict == .waiting {
-                pause(Self.step)
+                if let pause {
+                    pause(Self.step)
+                } else {
+                    let waitedSoFar = Self.seconds(asked.duration(to: clock.now))
+                    let nextWake = min(limit, samples.count < Self.samplesPerWait ? nextLook : limit)
+                    let remain = max(Self.step, nextWake - waitedSoFar)
+                    _ = answeredSignal.wait(timeout: .now() + remain)
+                }
                 lock.lock()
                 let answer = answeredAt
                 lock.unlock()
@@ -167,7 +204,11 @@ final class MainThreadWatchdog {
             }
             limit = ceiling
             launching = false
-            pause(interval)
+            if let pause {
+                pause(interval)
+            } else {
+                _ = wakeSignal.wait(timeout: .now() + interval)
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import Synchronization
 
 public final class LayoutController {
     public static let maxWindows = 9
@@ -172,9 +173,10 @@ public final class LayoutController {
         let touched = Set(groups.keys)
             .union(groups.values.flatMap(\.self).compactMap(display(of:)))
         recordUndo(touched.sorted())
+        var detachedDisplays: Set<CGDirectDisplayID> = []
         for (display, members) in groups {
             for id in members {
-                detach(id)
+                detachedDisplays.formUnion(detachWithoutRetile(id))
             }
             var layout = layouts[display] ?? fresh(display)
             let incoming = Set(members)
@@ -188,6 +190,10 @@ public final class LayoutController {
                 parking.claim(id)
             }
             park(previous)
+            detachedDisplays.remove(display)
+            retile(on: display)
+        }
+        for display in detachedDisplays {
             retile(on: display)
         }
         onChange?()
@@ -368,22 +374,35 @@ public final class LayoutController {
             "orientation": snapshot.layout.orientation.rawValue,
             "parking": previous,
         ])
+        var detachedDisplays: Set<CGDirectDisplayID> = []
         for id in snapshot.layout.members {
-            detach(id)
+            detachedDisplays.formUnion(detachWithoutRetile(id))
         }
         layouts[snapshot.display] = snapshot.layout
         for id in snapshot.layout.members {
             parking.claim(id)
         }
         park(previous)
+        detachedDisplays.remove(snapshot.display)
+        for display in detachedDisplays {
+            retile(on: display)
+        }
         retile(on: snapshot.display)
         onChange?()
     }
 
-    private func detach(_ id: CGWindowID) {
+    private func detachWithoutRetile(_ id: CGWindowID) -> [CGDirectDisplayID] {
+        var affected: [CGDirectDisplayID] = []
         for (display, var layout) in layouts where layout.members.contains(id) {
             layout.members.removeAll { $0 == id }
             layouts[display] = layout
+            affected.append(display)
+        }
+        return affected
+    }
+
+    private func detach(_ id: CGWindowID) {
+        for display in detachWithoutRetile(id) {
             retile(on: display)
         }
     }
@@ -404,6 +423,7 @@ public final class LayoutController {
         placed = placed.filter { everyMember.contains($0.key) && !layout.members.contains($0.key) }
         let generation = (retileGenerations[display] ?? 0) + 1
         retileGenerations[display] = generation
+        latestRetileGenerations.withLock { $0[display] = generation }
         guard !layout.members.isEmpty, let displayBounds = displays.ordered().first(where: { $0.id == display })?.bounds else { return }
         let bounds = displays.visibleFrame(displayBounds)
         tiledFrames[display] = bounds
@@ -416,7 +436,7 @@ public final class LayoutController {
         }
         let members = layout.members
         let slices = moves.map { (id: $0.0.id, slice: $0.1) }
-        perform(moves: moves) { [weak self] in
+        perform(moves: moves, display: display, generation: generation) { [weak self] in
             self?.afterReading(members, on: display, generation: generation) { controller in
                 controller.settle(slices, on: display, generation: generation)
                 let later = MainQueueOnly(value: WeakRef(controller))
@@ -471,7 +491,11 @@ public final class LayoutController {
         moveQueue.async(execute: work)
     }
 
+    private let latestRetileGenerations = Locked<[CGDirectDisplayID: Int]>([:])
+
     private func perform(moves: [(WindowModel.Window, CGRect)],
+                         display: CGDirectDisplayID,
+                         generation: Int,
                          completion: @escaping () -> Void)
     {
         guard let moveQueue else {
@@ -485,9 +509,12 @@ public final class LayoutController {
         }
         let report = MainQueueOnly(value: onMoves)
         let done = MainQueueOnly(value: completion)
+        let latest = latestRetileGenerations
         moveQueue.async { [mover] in
+            guard latest.withLock({ $0[display] }) == generation else { return }
             let began = ContinuousClock.now
             for (window, frame) in moves {
+                guard latest.withLock({ $0[display] }) == generation else { return }
                 mover.setFrame(window, frame)
             }
             let took = began.secondsElapsed
@@ -578,7 +605,7 @@ public final class LayoutController {
         }
         let members = layout.members
         let corrected = moves.map { (id: $0.0.id, slice: $0.1) }
-        perform(moves: moves) { [weak self] in
+        perform(moves: moves, display: display, generation: generation) { [weak self] in
             self?.afterReading(members, on: display, generation: generation) { controller in
                 if !controller.settle(corrected, on: display, generation: generation) {
                     controller.recordPlaced(on: display)

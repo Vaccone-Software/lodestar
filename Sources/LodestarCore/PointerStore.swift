@@ -237,26 +237,53 @@ public final class PointerStore: @unchecked Sendable {
         Date(timeIntervalSince1970: Double(micros) / 1e6)
     }
 
+    private static func writeLE(_ value: UInt16, into out: inout [UInt8], at offset: Int) {
+        out[offset] = UInt8(truncatingIfNeeded: value)
+        out[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
+    }
+
+    private static func writeLE(_ value: UInt32, into out: inout [UInt8], at offset: Int) {
+        out[offset] = UInt8(truncatingIfNeeded: value)
+        out[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
+        out[offset + 2] = UInt8(truncatingIfNeeded: value >> 16)
+        out[offset + 3] = UInt8(truncatingIfNeeded: value >> 24)
+    }
+
+    private static func writeLE(_ value: UInt64, into out: inout [UInt8], at offset: Int) {
+        var v = value.littleEndian
+        withUnsafeBytes(of: &v) { src in
+            for i in 0 ..< 8 {
+                out[offset + i] = src[i]
+            }
+        }
+    }
+
+    private static func appendLE(_ value: UInt16, to out: inout [UInt8]) {
+        out.append(UInt8(truncatingIfNeeded: value))
+        out.append(UInt8(truncatingIfNeeded: value >> 8))
+    }
+
     static func encode(_ record: Record) -> [UInt8] {
         var out = [UInt8](repeating: 0, count: recordSize)
-        func stamp(_ date: Date) {
-            out.replaceSubrange(8 ..< 16, with: DayFile.leBytes(micros(date)))
+        func stamp(_ date: Date, at offset: Int = 8) {
+            writeLE(micros(date), into: &out, at: offset)
         }
         func sampled(_ kind: UInt8, start: Date, samples: [Sample], end: Date) {
-            out[0] = kind
             let count = min(samples.count, 65535)
-            out.replaceSubrange(2 ..< 4, with: DayFile.leBytes(UInt16(count)))
+            out.reserveCapacity(recordSize * 2 + count * sampleSize)
+            out[0] = kind
+            writeLE(UInt16(count), into: &out, at: 2)
             stamp(start)
             for sample in samples.prefix(count) {
                 let tenths = UInt16(min(65535, max(0, (sample.dt * 10000).rounded())))
-                out.append(contentsOf: DayFile.leBytes(tenths))
-                out.append(contentsOf: DayFile.leBytes(Int16(clamping: sample.dx)))
-                out.append(contentsOf: DayFile.leBytes(Int16(clamping: sample.dy)))
+                appendLE(tenths, to: &out)
+                appendLE(UInt16(bitPattern: Int16(clamping: sample.dx)), to: &out)
+                appendLE(UInt16(bitPattern: Int16(clamping: sample.dy)), to: &out)
             }
-            var trailer = [UInt8](repeating: 0, count: recordSize)
-            trailer[0] = 3
-            trailer.replaceSubrange(8 ..< 16, with: DayFile.leBytes(micros(end)))
-            out.append(contentsOf: trailer)
+            let trailerStart = out.count
+            out.append(contentsOf: repeatElement(0, count: recordSize))
+            out[trailerStart] = 3
+            stamp(end, at: trailerStart + 8)
         }
         switch record {
         case let .reach(start, screen, samples, end):
@@ -278,19 +305,19 @@ public final class PointerStore: @unchecked Sendable {
             out[3] = device.rawValue
             out[4] = UInt8(min(255, max(0, index)))
             out[5] = UInt8(min(255, max(0, stage)))
-            out.replaceSubrange(6 ..< 8, with: DayFile.leBytes(UInt16(min(65535, max(0, (pressure * 1000).rounded())))))
+            writeLE(UInt16(min(65535, max(0, (pressure * 1000).rounded()))), into: &out, at: 6)
             stamp(at)
         case let .release(at, button, press):
             out[0] = 5
             out[1] = UInt8(min(255, max(0, button)))
-            out.replaceSubrange(4 ..< 8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, press * 1e6)))))
+            writeLE(UInt32(min(Double(UInt32.max), max(0, press * 1e6))), into: &out, at: 4)
             stamp(at)
         case let .scroll(start, seconds, precise, momentum, device, index):
             out[0] = 6
             out[1] = (precise ? 1 : 0) | (momentum ? 2 : 0)
             out[2] = device.rawValue
             out[3] = UInt8(min(255, max(0, index)))
-            out.replaceSubrange(4 ..< 8, with: DayFile.leBytes(UInt32(min(Double(UInt32.max), max(0, seconds * 1000)))))
+            writeLE(UInt32(min(Double(UInt32.max), max(0, seconds * 1000))), into: &out, at: 4)
             stamp(start)
         }
         return out
@@ -320,61 +347,63 @@ public final class PointerStore: @unchecked Sendable {
     static func decode(_ bytes: [UInt8]) -> [Record] {
         var out: [Record] = []
         var offset = 0
-        func slice(_ at: Int, _ length: Int) -> [UInt8]? {
-            guard at + length <= bytes.count else { return nil }
-            return Array(bytes[at ..< (at + length)])
-        }
-        while let head = slice(offset, recordSize) {
-            let stamp = date(DayFile.readLE(head, 8, UInt64.self))
-            switch head[0] {
+        let total = bytes.count
+        while offset + recordSize <= total {
+            let stamp = date(DayFile.readLE(bytes, offset + 8, UInt64.self))
+            let kind = bytes[offset]
+            switch kind {
             case 1, 2, 7:
-                let count = Int(DayFile.readLE(head, 2, UInt16.self))
+                let count = Int(DayFile.readLE(bytes, offset + 2, UInt16.self))
                 let body = offset + recordSize
-                guard let raw = slice(body, count * sampleSize) else { return out }
+                let bodyEnd = body + count * sampleSize
+                guard bodyEnd <= total else { return out }
                 var samples: [Sample] = []
                 samples.reserveCapacity(count)
+                var dtTotal = 0.0
                 for i in 0 ..< count {
-                    let s = Array(raw[(i * sampleSize) ..< ((i + 1) * sampleSize)])
+                    let s = body + i * sampleSize
+                    let dt = Double(DayFile.readLE(bytes, s, UInt16.self)) / 10000
+                    dtTotal += dt
                     samples.append(Sample(
-                        dt: Double(DayFile.readLE(s, 0, UInt16.self)) / 10000,
-                        dx: Int(Int16(bitPattern: DayFile.readLE(s, 2, UInt16.self))),
-                        dy: Int(Int16(bitPattern: DayFile.readLE(s, 4, UInt16.self))),
+                        dt: dt,
+                        dx: Int(Int16(bitPattern: DayFile.readLE(bytes, s + 2, UInt16.self))),
+                        dy: Int(Int16(bitPattern: DayFile.readLE(bytes, s + 4, UInt16.self))),
                     ))
                 }
-                var end = stamp.addingTimeInterval(samples.reduce(0) { $0 + $1.dt })
-                var next = body + count * sampleSize
-                if let trailer = slice(next, recordSize), trailer[0] == 3 {
-                    end = date(DayFile.readLE(trailer, 8, UInt64.self))
+                var end = stamp.addingTimeInterval(dtTotal)
+                var next = bodyEnd
+                if next + recordSize <= total, bytes[next] == 3 {
+                    end = date(DayFile.readLE(bytes, next + 8, UInt64.self))
                     next += recordSize
                 }
-                switch head[0] {
+                switch kind {
                 case 2:
-                    out.append(.motion(start: stamp, screen: Int(head[1]), samples: samples, end: end, held: head[4] & 1 != 0))
+                    out.append(.motion(start: stamp, screen: Int(bytes[offset + 1]), samples: samples, end: end, held: bytes[offset + 4] & 1 != 0))
                 case 7:
                     out.append(.wheel(start: stamp, samples: samples, end: end,
-                                      precise: head[1] & 1 != 0, momentum: head[1] & 2 != 0,
-                                      device: DeviceKind(rawValue: head[4]) ?? .unknown, index: Int(head[5])))
+                                      precise: bytes[offset + 1] & 1 != 0, momentum: bytes[offset + 1] & 2 != 0,
+                                      device: DeviceKind(rawValue: bytes[offset + 4]) ?? .unknown, index: Int(bytes[offset + 5])))
                 default:
-                    out.append(.reach(start: stamp, screen: Int(head[1]), samples: samples, end: end))
+                    out.append(.reach(start: stamp, screen: Int(bytes[offset + 1]), samples: samples, end: end))
                 }
                 offset = next
             case 4:
-                out.append(.click(at: stamp, button: Int(head[1]),
-                                  source: Source(rawValue: head[2]) ?? .unknown,
-                                  device: DeviceKind(rawValue: head[3]) ?? .unknown,
-                                  index: Int(head[4]), stage: Int(head[5]),
-                                  pressure: Double(DayFile.readLE(head, 6, UInt16.self)) / 1000))
+                out.append(.click(at: stamp, button: Int(bytes[offset + 1]),
+                                  source: Source(rawValue: bytes[offset + 2]) ?? .unknown,
+                                  device: DeviceKind(rawValue: bytes[offset + 3]) ?? .unknown,
+                                  index: Int(bytes[offset + 4]), stage: Int(bytes[offset + 5]),
+                                  pressure: Double(DayFile.readLE(bytes, offset + 6, UInt16.self)) / 1000))
                 offset += recordSize
             case 5:
-                out.append(.release(at: stamp, button: Int(head[1]),
-                                    press: Double(DayFile.readLE(head, 4, UInt32.self)) / 1e6))
+                out.append(.release(at: stamp, button: Int(bytes[offset + 1]),
+                                    press: Double(DayFile.readLE(bytes, offset + 4, UInt32.self)) / 1e6))
                 offset += recordSize
             case 6:
                 out.append(.scroll(start: stamp,
-                                   seconds: Double(DayFile.readLE(head, 4, UInt32.self)) / 1000,
-                                   precise: head[1] & 1 != 0, momentum: head[1] & 2 != 0,
-                                   device: DeviceKind(rawValue: head[2]) ?? .unknown,
-                                   index: Int(head[3])))
+                                   seconds: Double(DayFile.readLE(bytes, offset + 4, UInt32.self)) / 1000,
+                                   precise: bytes[offset + 1] & 1 != 0, momentum: bytes[offset + 1] & 2 != 0,
+                                   device: DeviceKind(rawValue: bytes[offset + 2]) ?? .unknown,
+                                   index: Int(bytes[offset + 3])))
                 offset += recordSize
             default:
                 offset += recordSize

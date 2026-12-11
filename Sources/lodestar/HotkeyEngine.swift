@@ -460,11 +460,10 @@ final class HotkeyEngine {
                                trigger: coreTrigger, keepsShortcut: config.clipboardEnabled))
     }
 
-    /// Surfaces also open from the menu, the control socket and timers, so the reading is refreshed every turn of main.
+    /// Surfaces also open from the menu, the control socket and timers, so the reading is refreshed at the end of each turn of main.
     private func observeQuiet() {
         guard quietObserver == nil else { return }
-        let activities = CFRunLoopActivity.beforeTimers.rawValue | CFRunLoopActivity.beforeSources.rawValue
-            | CFRunLoopActivity.beforeWaiting.rawValue
+        let activities = CFRunLoopActivity.beforeWaiting.rawValue
         let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, 0) { [weak self] _, _ in
             self?.publishQuiet()
         }
@@ -962,7 +961,10 @@ final class HotkeyEngine {
                 showLamp()
             }
         }
-        let scopeAtKey = settingsScope
+        let scopeAtKey = effects.contains(where: {
+            if case .openSettings = $0 { return true }
+            return false
+        }) ? settingsScope : nil
         var pass = false
         for effect in effects {
             if effect.claimsSurface {

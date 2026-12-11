@@ -454,9 +454,17 @@ public enum Advisor {
         return out
     }
 
+    private static func chronological(_ events: [ObservationEvent]) -> [ObservationEvent] {
+        guard events.count > 1 else { return events }
+        for i in 1 ..< events.count where events[i].t < events[i - 1].t {
+            return events.sorted { $0.t < $1.t }
+        }
+        return events
+    }
+
     static func rebindRecoveries(_ events: [ObservationEvent]) -> [String: [String: Int]] {
         var out: [String: [String: Int]] = [:]
-        let ordered = events.sorted { $0.t < $1.t }
+        let ordered = chronological(events)
         for (index, event) in ordered.enumerated() where event.kind == .wrongKey {
             guard let pressed = event.pressed else { continue }
             let prefix = event.chain.map(Observations.key) ?? ""
@@ -671,7 +679,7 @@ public enum Advisor {
         let o = context.observations
         var out: [Candidate] = []
         var rescues: [String: [String: Int]] = [:]
-        let ordered = context.events.sorted { $0.t < $1.t }
+        let ordered = chronological(context.events)
         for (index, event) in ordered.enumerated() where event.kind == .abandon {
             guard let prefix = event.chain else { continue }
             for follower in ordered.dropFirst(index + 1) {

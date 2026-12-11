@@ -357,12 +357,27 @@ public enum HealthQuery {
         default:
             return []
         }
+        let sortedEvents = events.sorted { $0.t < $1.t }
+        func lowerBound(_ date: Date) -> Int {
+            var lo = 0, hi = sortedEvents.count
+            while lo < hi {
+                let mid = (lo + hi) >> 1
+                if sortedEvents[mid].t < date {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+            return lo
+        }
         return groups.flatMap { group -> [Period] in
             guard let start = DayFile.dayStart(of: group.first, calendar: calendar),
                   let lastStart = DayFile.dayStart(of: group.last, calendar: calendar),
                   let periodEnd = calendar.date(byAdding: .day, value: 1, to: lastStart), start < now else { return [] }
             let end = min(periodEnd, now)
-            let inside = events.filter { $0.t >= start && $0.t < end }
+            let lo = lowerBound(start)
+            let hi = lowerBound(end)
+            let inside = sortedEvents[lo ..< hi]
             let pieces = timeline.pieces(from: start, to: end)
             return pieces.compactMap { piece in
                 let slice = inside.filter { $0.t >= piece.start && $0.t < piece.end }

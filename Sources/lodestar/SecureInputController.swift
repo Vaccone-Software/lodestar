@@ -15,8 +15,31 @@ final class SecureInputController {
     static let interval: TimeInterval = 0.5
     private var notice = SecureInputNotice(ownPID: ProcessInfo.processInfo.processIdentifier)
     private var timer: Timer?
+    private var running = false
+    private var activityToken: UUID?
 
     func start() {
+        guard !running else { return }
+        running = true
+        if !SessionActivity.shared.isQuiet {
+            startTimer()
+        }
+        if activityToken == nil {
+            activityToken = SessionActivity.shared.observe { [weak self] quiet in
+                DispatchQueue.main.async {
+                    guard let self, self.running else { return }
+                    if quiet {
+                        self.timer?.invalidate()
+                        self.timer = nil
+                    } else {
+                        self.startTimer()
+                    }
+                }
+            }
+        }
+    }
+
+    private func startTimer() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = 0.1
@@ -25,9 +48,16 @@ final class SecureInputController {
     }
 
     func stop() {
+        running = false
+        if let token = activityToken {
+            SessionActivity.shared.remove(token)
+            activityToken = nil
+        }
         timer?.invalidate()
         timer = nil
     }
+
+    deinit { stop() }
 
     func tick() {
         switch notice.sample(read()) {

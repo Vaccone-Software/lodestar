@@ -21,6 +21,7 @@ class DeviceRoster {
     private let matching: CFArray
     private let foreign: Set<Int>
     private var cached: [Device] = []
+    private var cachedIDs: [String] = []
     private var cachedAt = Date.distantPast
     private let lock = NSLock()
 
@@ -64,12 +65,19 @@ class DeviceRoster {
         cached = devices.map(Self.describe)
             .sorted { ($0.id, $0.keyboardType == nil ? 1 : 0) < ($1.id, $1.keyboardType == nil ? 1 : 0) }
             .filter { seen.insert($0.id).inserted }
+        cachedIDs = cached.map(\.id)
         cachedAt = now
         return cached
     }
 
     var ids: [String] {
-        current().map(\.id)
+        lock.lock()
+        defer { lock.unlock() }
+        let now = Moment.now.date
+        if now.timeIntervalSince(cachedAt) >= Self.cacheSeconds {
+            _ = reload(now: now)
+        }
+        return cachedIDs
     }
 
     var reportIntervals: [String: ReportInterval] {

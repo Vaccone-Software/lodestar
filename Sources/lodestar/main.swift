@@ -1538,13 +1538,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         focusOutline = outline
         let focus = model.onFocus, created = model.onCreated, destroyed = model.onDestroyed
         let changed = layout.onChange
-        model.onFocus = { id in focus?(id); outline.refresh() }
-        model.onFocusLost = { outline.refresh() }
-        model.onCreated = { id in created?(id); outline.refresh() }
-        model.onDestroyed = { id in destroyed?(id); outline.refresh() }
-        model.onFrameChanged = { _ in outline.refresh() }
-        layout.onChange = { changed?(); outline.refresh() }
-        layout.onPlaced = { _ in outline.refresh() }
+        model.onFocus = { id in focus?(id); outline.refreshSoon() }
+        model.onFocusLost = { outline.refreshSoon() }
+        model.onCreated = { id in created?(id); outline.refreshSoon() }
+        model.onDestroyed = { id in destroyed?(id); outline.refreshSoon() }
+        model.onFrameChanged = { _ in outline.refreshSoon() }
+        layout.onChange = { changed?(); outline.refreshSoon() }
+        layout.onPlaced = { _ in outline.refreshSoon() }
     }
 
     private func keychainMayHaveUnlocked() {
@@ -2274,6 +2274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             + ConfigDoctor.semanticWarnings(loaded, appIndex: appIndex)
         loaded.registerDetected(BrowserProfiles.detected())
         BrowserProfiles.prefetch(fresh: true) { [weak self] in self?.adoptDetectedProfiles() }
+        let oldStartAtLogin = config.startAtLogin
         recordGraphEpochs(old: config, new: loaded, problems: loadProblems,
                           fileProblem: snapshot?.problem != nil)
         config = loaded
@@ -2303,6 +2304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         observationStore?.setLogbookBound(loaded.logbookBytes)
         health.setEnabled(loaded.observationsHealth)
         health.setFingerMap(loaded.fingerMap)
+        clipboardController.checkClearRequest()
         if let clears = observationStore?.consumeClearRequest(), clears.logbook || clears.health {
             if clears.logbook {
                 observationStore?.clearLogbook()
@@ -2325,8 +2327,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             armCoachDemoIfRequested()
         #endif
         rebuildGraphAddresses()
-        ConfigDoctor.emitSchema()
-        reconcileLoginItem()
+        if loaded.startAtLogin != oldStartAtLogin {
+            reconcileLoginItem()
+        }
         if config.showMenuBar {
             menuBarHideTimer?.invalidate()
             menuBarHideTimer = nil

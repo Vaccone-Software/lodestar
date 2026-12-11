@@ -9,12 +9,17 @@ public struct SealedValueFile: Sendable {
     public let name: String
     public let ring: Vault.Ring
     public let fileSystem: any FileSystem
+    public let durability: AtomicFile.Options.Durability
 
-    public init(url: URL, name: String? = nil, ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+    public init(url: URL, name: String? = nil, ring: Vault.Ring,
+                fileSystem: any FileSystem = OwnerOnly.fileSystem,
+                durability: AtomicFile.Options.Durability = .full)
+    {
         self.url = url
         self.name = name ?? url.lastPathComponent
         self.ring = ring
         self.fileSystem = fileSystem
+        self.durability = durability
     }
 
     private var context: SealContext {
@@ -79,7 +84,8 @@ public struct SealedValueFile: Sendable {
     public func write(_ bytes: [UInt8]) -> Written {
         guard let keyring = ring.keyring() else { return .paused }
         SealedDirectory.ensure(SealedPath.directory(of: url.path), fileSystem: fileSystem)
-        let sealed = SealedFile(keyring: keyring, fileSystem: fileSystem)
+        let sealed = SealedFile(keyring: keyring, fileSystem: fileSystem,
+                                options: .init(durability: durability))
         do {
             try DurableFile.acceptingUnknownDurability(of: name) {
                 do { try sealed.write(bytes, to: url.path, context: context) } catch let SealedStoreError.store(error) { throw error }

@@ -27,7 +27,9 @@ final class StandCueController {
         guard timer == nil else { return }
         timer = onMain(every: .seconds(5), label: "walk.cue") { [weak self] in
             guard let self else { return true }
-            tick()
+            if !SessionActivity.shared.isQuiet {
+                tick()
+            }
             return false
         }
         followPointer(enabled())

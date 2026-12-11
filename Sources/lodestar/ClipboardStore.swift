@@ -959,7 +959,7 @@ final class ClipboardStore {
             .compactMap { clip in refs[clip.id].map { (id: clip.id, ref: $0) } }
         guard !wanted.isEmpty else { completion?(); return }
         let files = disk.files
-        io.async { [weak self] in
+        counting.async { [weak self] in
             guard let self else { return }
             var counted: [String: (lines: Int, characters: Int)] = [:]
             for (id, ref) in wanted {

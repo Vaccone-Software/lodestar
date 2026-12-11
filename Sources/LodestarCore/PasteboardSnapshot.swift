@@ -61,8 +61,11 @@ public struct PasteboardReadRequest: Codable, Sendable, Equatable {
 public enum PasteboardRead {
     public static let serviceName = "com.vaccone.lodestar.clipboard-reader"
 
+    public static let defaultMaxItemBytes = 20_000_000
+
     public static func snapshot(of board: NSPasteboard, sourceBundleID: String?,
-                                excludedApps: Set<String>) -> PasteboardSnapshot
+                                excludedApps: Set<String>,
+                                maxItemBytes: Int = defaultMaxItemBytes) -> PasteboardSnapshot
     {
         let changeCount = board.changeCount
         guard let boardItems = board.pasteboardItems, !boardItems.isEmpty else {
@@ -81,16 +84,38 @@ public enum PasteboardRead {
                                       items: types.map { PasteboardSnapshot.Item(types: $0) },
                                       refusal: "\(refusal)", declaredSource: declared)
         }
-        let items = boardItems.enumerated().map { offset, item in
+        var totalBytes = 0
+        var items: [PasteboardSnapshot.Item] = []
+        items.reserveCapacity(boardItems.count)
+        for (offset, item) in boardItems.enumerated() {
+            let plain = item.string(forType: .string)
+            let fileURL = item.string(forType: .fileURL)
+            if let plain {
+                totalBytes += plain.utf8.count
+            }
+            if let fileURL {
+                totalBytes += fileURL.utf8.count
+            }
+            if totalBytes > maxItemBytes {
+                return PasteboardSnapshot(changeCount: changeCount,
+                                          items: types.map { PasteboardSnapshot.Item(types: $0) },
+                                          refusal: "\(Clipboard.Refusal.tooLarge)", declaredSource: declared)
+            }
             var natives: [PasteboardSnapshot.Native] = []
             for type in types[offset] where type != NSPasteboard.PasteboardType.string.rawValue {
                 guard let data = item.data(forType: NSPasteboard.PasteboardType(type)) else { continue }
+                totalBytes += data.count
+                if totalBytes > maxItemBytes {
+                    return PasteboardSnapshot(changeCount: changeCount,
+                                              items: types.map { PasteboardSnapshot.Item(types: $0) },
+                                              refusal: "\(Clipboard.Refusal.tooLarge)", declaredSource: declared)
+                }
                 natives.append(.init(type: type, data: data))
             }
-            return PasteboardSnapshot.Item(types: types[offset],
-                                           plain: item.string(forType: .string),
-                                           fileURL: item.string(forType: .fileURL),
-                                           natives: natives)
+            items.append(PasteboardSnapshot.Item(types: types[offset],
+                                                 plain: plain,
+                                                 fileURL: fileURL,
+                                                 natives: natives))
         }
         let sourceURL = boardItems[0].string(forType: NSPasteboard.PasteboardType(Clipboard.sourceURLType))
         return PasteboardSnapshot(changeCount: changeCount, items: items, sourceURL: sourceURL,

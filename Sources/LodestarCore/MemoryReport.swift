@@ -62,7 +62,7 @@ public enum MemoryReport {
         return MemoryReading(footprintMB: own.now, peakMB: own.peak, level: .current,
                              freePercent: Int(sysctlInt32("kern.memorystatus_level") ?? -1),
                              compressorMB: compressorMB(), swapMB: swapMB(),
-                             top: largest(runningProcesses(), count: topCount))
+                             top: topCount > 0 ? largest(runningProcesses(), count: topCount) : [])
     }
 
     public static func ownFootprintMB() -> (now: Int, peak: Int) {

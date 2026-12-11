@@ -256,27 +256,45 @@ public final class SealedClipboard: @unchecked Sendable {
     @discardableResult
     public func compact(rotatingKey: Bool = true) -> Compacted {
         guard let journal else { return .closed }
+        var foldedRecords = 0
+        var foldedBytes = 0
+        var malformedCount = 0
+        var encodeFailed = false
         do {
-            let replay = try journal.replay()
-            let folded = ClipboardIndexState.fold(replay)
-            let unreadable = replay.failures.count + folded.malformed
-            if unreadable > 0 {
-                degraded = true
-                SealedFailures.note(replay.failures, file: "clipboard index")
-                return .refused(unreadable: unreadable)
+            let ran = try journal.compact(rotatingKey: rotatingKey, unreadable: .refuse) { replay in
+                let folded = ClipboardIndexState.fold(replay)
+                if folded.malformed > 0 {
+                    malformedCount = folded.malformed
+                    return nil
+                }
+                guard let snapshot = folded.state.snapshot() else {
+                    encodeFailed = true
+                    return nil
+                }
+                foldedRecords = folded.records
+                foldedBytes = snapshot.count
+                return snapshot
             }
-            guard let snapshot = folded.state.snapshot() else { return .failed("the index could not be encoded") }
-            do {
-                try journal.compact(snapshot: snapshot, rotatingKey: rotatingKey)
-            } catch let SealedStoreError.compactedButNotShredded(error) {
-                snapshotBytes = snapshot.count
-                recordsSinceSnapshot = 0
-                return .notShredded("\(error)")
+            if !ran {
+                if malformedCount > 0 {
+                    degraded = true
+                    return .refused(unreadable: malformedCount)
+                }
+                if encodeFailed {
+                    return .failed("the index could not be encoded")
+                }
             }
-            snapshotBytes = snapshot.count
+            snapshotBytes = foldedBytes
             recordsSinceSnapshot = 0
             removalsSinceSnapshot = 0
-            return .compacted(records: folded.records, bytes: snapshot.count)
+            return .compacted(records: foldedRecords, bytes: foldedBytes)
+        } catch let SealedStoreError.unreadable(count) {
+            degraded = true
+            return .refused(unreadable: count)
+        } catch let SealedStoreError.compactedButNotShredded(error) {
+            snapshotBytes = foldedBytes
+            recordsSinceSnapshot = 0
+            return .notShredded("\(error)")
         } catch {
             return .failed("\(error)")
         }

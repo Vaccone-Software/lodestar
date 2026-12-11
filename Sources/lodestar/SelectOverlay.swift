@@ -227,7 +227,9 @@ final class SelectOverlay {
         let appKit = NSRect(x: windowFrame.minX,
                             y: primaryHeight - windowFrame.maxY,
                             width: windowFrame.width, height: windowFrame.height)
-        panel.setFrame(appKit, display: true)
-        panel.orderFrontRegardless()
+        if !panel.isVisible || panel.frame != appKit {
+            panel.setFrame(appKit, display: true)
+            panel.orderFrontRegardless()
+        }
     }
 }

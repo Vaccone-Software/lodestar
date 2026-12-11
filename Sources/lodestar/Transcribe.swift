@@ -24,29 +24,60 @@ enum Transcribe {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: url) } catch { throw Failure.unreadable(url.lastPathComponent) }
         guard file.length > 0 else { throw Failure.empty }
+        let inputFormat = file.processingFormat
+        let chunkFrames: AVAudioFrameCount = 65536
+        let outChunkFrames = AVAudioFrameCount(ceil(Double(chunkFrames) * rate / inputFormat.sampleRate)) + 1024
         guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
-              let converter = AVAudioConverter(from: file.processingFormat, to: target),
-              let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
+              let converter = AVAudioConverter(from: inputFormat, to: target),
+              let input = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: chunkFrames),
+              let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outChunkFrames)
         else {
             throw Failure.unreadable(url.lastPathComponent)
         }
-        do { try file.read(into: input) } catch { throw Failure.unreadable(url.lastPathComponent) }
-        let capacity = AVAudioFrameCount(Double(input.frameLength) * rate / file.processingFormat.sampleRate) + 1024
-        guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { throw Failure.empty }
-        var fed = false
-        var problem: NSError?
-        converter.convert(to: output, error: &problem) { _, status in
-            if fed {
-                status.pointee = .endOfStream; return nil
+        let estimated = Int(Double(file.length) * rate / inputFormat.sampleRate) + 1024
+        var samples: [Float] = []
+        samples.reserveCapacity(estimated)
+        var readError: Error?
+        var eof = false
+        while !eof {
+            var problem: NSError?
+            output.frameLength = 0
+            let status = converter.convert(to: output, error: &problem) { _, outStatus in
+                if eof || file.framePosition >= file.length {
+                    eof = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                do {
+                    try file.read(into: input, frameCount: chunkFrames)
+                } catch {
+                    readError = error
+                    eof = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                if input.frameLength == 0 {
+                    eof = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                outStatus.pointee = .haveData
+                return input
             }
-            fed = true
-            status.pointee = .haveData
-            return input
+            if readError != nil || problem != nil {
+                throw Failure.unreadable(url.lastPathComponent)
+            }
+            if output.frameLength > 0, let channel = output.floatChannelData?[0] {
+                samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+            }
+            if status == .endOfStream || status == .error {
+                break
+            }
         }
-        guard problem == nil, output.frameLength > 0, let channel = output.floatChannelData?[0] else {
+        guard !samples.isEmpty else {
             throw Failure.unreadable(url.lastPathComponent)
         }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+        return samples
     }
 
     static func names(_ asked: [String], dictation: [String]) -> [String] {

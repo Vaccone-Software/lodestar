@@ -26,6 +26,9 @@ public struct NameMatcher: Sendable {
     struct Entry: Sendable {
         let term: Term
         let lower: String
+        let joinedLower: String
+        let hasMixedOrUpper: Bool
+        let entryIsCommon: Bool
         let words: [String]
         let phones: [[String]]
         let isCommon: Bool
@@ -56,8 +59,12 @@ public struct NameMatcher: Sendable {
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     let entries: [Entry]
+    let lexiconWords: Set<String>
+    let allLowerLexicon: Set<String>
     let pronouncer: Pronouncer
     let isCommon: @Sendable (String) -> Bool
+
+    private static let mixedOrUpperRegex = NSRegularExpression.constant(#"[a-z][A-Z]|[A-Z]{2}"#)
 
     public init(terms: [Term], pronouncer: Pronouncer, isCommon: @escaping @Sendable (String) -> Bool,
                 isFrequent: (@Sendable (String) -> Bool)? = nil)
@@ -65,7 +72,7 @@ public struct NameMatcher: Sendable {
         self.pronouncer = pronouncer
         self.isCommon = isCommon
         let isFrequent = isFrequent ?? isCommon
-        entries = terms.compactMap { term in
+        let built: [Entry] = terms.compactMap { term in
             let text = term.text.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { return nil }
             let words = text.split(separator: " ").map(String.init)
@@ -76,9 +83,39 @@ public struct NameMatcher: Sendable {
             let camel = text.contains { $0.isUppercase } && text.dropFirst().contains { $0.isUppercase }
                 && text.contains { $0.isLowercase }
             let common = !camel && words.allSatisfy { isFrequent($0.lowercased()) }
-            return Entry(term: term, lower: text.lowercased(), words: words.map { $0.lowercased() },
-                         phones: phones, isCommon: common)
+            let lower = text.lowercased()
+            let joinedLower = lower.replacingOccurrences(of: " ", with: "")
+            let hasMixedOrUpper = Self.mixedOrUpperRegex.firstMatch(
+                in: term.text, range: NSRange(term.text.startIndex..., in: term.text),
+            ) != nil
+            let entryIsCommon = !term.isOwn && (isCommon(term.text) || Self.commonWord(term.text, isCommon: isCommon))
+            return Entry(term: term, lower: lower, joinedLower: joinedLower,
+                         hasMixedOrUpper: hasMixedOrUpper, entryIsCommon: entryIsCommon,
+                         words: words.map { $0.lowercased() }, phones: phones, isCommon: common)
         }
+        entries = built
+        lexiconWords = Set(built.filter { !$0.lower.contains(" ") }.map(\.lower))
+        allLowerLexicon = Set(built.map(\.lower))
+    }
+
+    private static func commonWord(_ word: String, isCommon: @Sendable (String) -> Bool) -> Bool {
+        let w = word.lowercased()
+        if w.count <= 1 || isCommon(w) {
+            return true
+        }
+        if w.hasSuffix("s"), isCommon(String(w.dropLast())) {
+            return true
+        }
+        if w.hasSuffix("es"), isCommon(String(w.dropLast(2))) {
+            return true
+        }
+        if w.hasSuffix("ing"), isCommon(String(w.dropLast(3))) {
+            return true
+        }
+        if w.hasSuffix("ed"), isCommon(String(w.dropLast(2))) {
+            return true
+        }
+        return false
     }
 
     public var isEmpty: Bool {
@@ -157,7 +194,6 @@ public struct NameMatcher: Sendable {
 
     func candidates(_ tokens: [Token]) -> [Candidate] {
         var out: [Candidate] = []
-        let lexiconWords = Set(entries.filter { !$0.lower.contains(" ") }.map(\.lower))
         let parts = tokens.map { Self.split($0.text) }
         for i in tokens.indices {
             for n in 1 ... 3 where i + n <= tokens.count {
@@ -191,7 +227,9 @@ public struct NameMatcher: Sendable {
                 let confidences = (0 ..< n).compactMap { tokens[i + $0].confidence }
                 let confidence = confidences.min()
                 let allCommon = words.allSatisfy { common($0) }
+                let surfaceIsLower = surface == surface.lowercased()
                 var spanPhones: [String]?
+                var singularPhones: [String]?
                 for entry in entries {
                     if surface == entry.term.text {
                         continue
@@ -200,7 +238,7 @@ public struct NameMatcher: Sendable {
                         continue
                     }
                     if n > entry.words.count,
-                       (0 ... (n - entry.words.count)).contains(where: { Array(low[$0 ..< ($0 + entry.words.count)]) == entry.words })
+                       (0 ... (n - entry.words.count)).contains(where: { low[$0 ..< ($0 + entry.words.count)].elementsEqual(entry.words) })
                     {
                         continue
                     }
@@ -209,14 +247,11 @@ public struct NameMatcher: Sendable {
                                   lead: parts[i].lead, trail: parts[i + n - 1].trail, possessive: poss,
                                   surface: surface, allCommon: allCommon)
                     }
-                    if joined == entry.lower.replacingOccurrences(of: " ", with: "") {
+                    if joined == entry.joinedLower {
                         if entry.isCommon, n == 1, !entry.lower.contains(" ") {
                             continue
                         }
-                        if !entry.term.isOwn,
-                           !(entry.term.text.range(of: #"[a-z][A-Z]|[A-Z]{2}"#, options: .regularExpression) != nil
-                               && surface == surface.lowercased())
-                        {
+                        if !entry.term.isOwn, !(entry.hasMixedOrUpper && surfaceIsLower) {
                             continue
                         }
                         out.append(make(0, .casing, possessive))
@@ -229,7 +264,7 @@ public struct NameMatcher: Sendable {
                         spanPhones = pronouncer.phones(surface)
                     }
                     guard let heard = spanPhones, heard.count >= 2 else { continue }
-                    if !entry.term.isOwn, common(entry.term.text) || entry.phones[0].count < Self.minimumAutoPhones {
+                    if !entry.term.isOwn, entry.entryIsCommon || entry.phones[0].count < Self.minimumAutoPhones {
                         continue
                     }
                     var best = 9.0
@@ -242,7 +277,10 @@ public struct NameMatcher: Sendable {
                     if best > Self.nameDistance, possessive.isEmpty, let last = low.last, last.hasSuffix("s"),
                        !entry.lower.hasSuffix("s")
                     {
-                        let singular = pronouncer.phones((words.dropLast() + [String(words.last!.dropLast())]).joined(separator: " "))
+                        if singularPhones == nil {
+                            singularPhones = pronouncer.phones((words.dropLast() + [String(words.last!.dropLast())]).joined(separator: " "))
+                        }
+                        let singular = singularPhones!
                         for phones in entry.phones where phones.count >= Self.minimumPhones {
                             let ratio = Double(singular.count) / Double(phones.count)
                             guard ratio >= 0.6, ratio <= 1.6 else { continue }
@@ -262,8 +300,7 @@ public struct NameMatcher: Sendable {
     }
 
     func gate(_ c: Candidate) -> Bool {
-        let lexicon = Set(entries.map(\.lower))
-        if lexicon.contains(c.surface.lowercased()), c.kind != .casing {
+        if allLowerLexicon.contains(c.surface.lowercased()), c.kind != .casing {
             return false
         }
         if c.kind == .casing {

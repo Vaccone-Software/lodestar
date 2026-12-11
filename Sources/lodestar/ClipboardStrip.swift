@@ -170,6 +170,15 @@ final class ClipboardStrip {
 
     func hide() {
         panel.orderOut(nil)
+        root.subviews.forEach { $0.removeFromSuperview() }
+        shownCards = [:]
+        shownFreePlaces = [:]
+        shownBand = nil
+        shownSourceField = nil
+        shownFills = []
+        if maskings.count > 128 {
+            maskings.removeAll(keepingCapacity: false)
+        }
     }
 
     func show(recents: [Clipboard.Clip], pins: [Clipboard.Clip],
@@ -234,7 +243,9 @@ final class ClipboardStrip {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        panel.setFrame(screen, display: false)
+        if panel.frame != screen {
+            panel.setFrame(screen, display: false)
+        }
         root.frame = NSRect(origin: .zero, size: screen.size)
         let local = { (rect: NSRect) in rect.offsetBy(dx: -screen.minX, dy: -screen.minY) }
 
@@ -360,7 +371,9 @@ final class ClipboardStrip {
         NSAnimationContext.current.duration = 0
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        panel.setFrame(screen, display: false)
+        if panel.frame != screen {
+            panel.setFrame(screen, display: false)
+        }
         root.frame = NSRect(origin: .zero, size: screen.size)
         let local = { (rect: NSRect) in rect.offsetBy(dx: -screen.minX, dy: -screen.minY) }
 
@@ -1096,6 +1109,9 @@ final class ClipboardStrip {
             return kept.masked
         }
         let masked = clip.masked
+        if maskings.count >= 128 {
+            maskings.removeAll(keepingCapacity: true)
+        }
         maskings[clip.id] = (clip.preview, masked)
         return masked
     }

@@ -1661,11 +1661,22 @@ final class DraftController {
             guard let typed = Keys.character(for: key, shift: shift), let c = typed.first else { return true }
             vimKey = control ? .control(c) : .char(c)
         }
-        let settled = buffer.text
-        vim.spellMarks = editorMarks.compactMap { mark -> Range<Int>? in
-            guard let span = Range(mark, in: settled) else { return nil }
-            let lower = settled.distance(from: settled.startIndex, to: span.lowerBound)
-            return lower ..< (lower + settled[span].count)
+        if editorMarks.isEmpty {
+            vim.spellMarks = []
+        } else {
+            let needsSpellMarks = switch vimKey {
+            case .char("["), .char("]"), .char("z"), .char("s"), .char("="), .char("g"): true
+            default: false
+            }
+            if needsSpellMarks {
+                let offsets = Draft.UTF16Offsets(buffer.characters)
+                vim.spellMarks = editorMarks.compactMap { mark -> Range<Int>? in
+                    guard mark.location >= 0, mark.location + mark.length <= offsets.total else { return nil }
+                    let lower = offsets.character(atUTF16: mark.location)
+                    let upper = offsets.character(atUTF16: mark.location + mark.length)
+                    return lower <= upper ? (lower ..< upper) : nil
+                }
+            }
         }
         let marksAtKey = editorMarks
         let effects = vim.key(vimKey, buffer: &buffer, pasteboard: pasteboardForDraft)

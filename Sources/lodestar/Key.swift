@@ -75,6 +75,7 @@ enum KeyLegend {
 
     struct Measure {
         let font: NSFont
+        let line: CTLine
         let ink: CGRect
     }
 
@@ -96,7 +97,8 @@ enum KeyLegend {
         if eye {
             font = withSeriffedI(font)
         }
-        let made = Measure(font: font, ink: ink(line(legend, font: font)))
+        let builtLine = line(legend, font: font)
+        let made = Measure(font: font, line: builtLine, ink: ink(builtLine))
         lock.lock()
         cache[id] = made
         lock.unlock()
@@ -119,9 +121,10 @@ enum KeyLegend {
     static func place(_ legend: String, size: KeySize, night: Bool, in face: CGRect,
                       scale: CGFloat = 2, seriffedI: Bool = false) -> Placement
     {
-        let font = measure(legend, size: size, night: night, seriffedI: seriffedI).font
-        let line = line(legend, font: font)
-        let ink = ink(line)
+        let measured = measure(legend, size: size, night: night, seriffedI: seriffedI)
+        let font = measured.font
+        let line = measured.line
+        let ink = measured.ink
         func snap(_ value: CGFloat) -> CGFloat {
             (value * scale).rounded() / scale
         }
@@ -533,14 +536,28 @@ final class KeyTimes: NSView {
         BarTheme.isNight(effectiveAppearance)
     }
 
+    private static var metricsCache: [Bool: (line: CTLine, width: CGFloat)] = [:]
+
+    private static func metrics(night: Bool) -> (line: CTLine, width: CGFloat) {
+        if let cached = metricsCache[night] {
+            return cached
+        }
+        let font = BarTheme.Role.meta.font(night: night)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: Self.text, attributes: [
+            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+        ]))
+        let width = ceil(CTLineGetImageBounds(line, nil).maxX)
+        let entry = (line: line, width: width)
+        metricsCache[night] = entry
+        return entry
+    }
+
     var font: NSFont {
         BarTheme.Role.meta.font(night: night)
     }
 
     var width: CGFloat {
-        ceil(CTLineGetImageBounds(CTLineCreateWithAttributedString(
-            NSAttributedString(string: Self.text, attributes: [.font: font]),
-        ), nil).maxX)
+        Self.metrics(night: night).width
     }
 
     override var intrinsicContentSize: NSSize {
@@ -564,9 +581,7 @@ final class KeyTimes: NSView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: Self.text, attributes: [
-            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-        ]))
+        let line = Self.metrics(night: night).line
         context.saveGState()
         context.textMatrix = .identity
         context.setFillColor(Ceramic.resolved(ink ?? BarTheme.secondaryColor, in: self))

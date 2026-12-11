@@ -87,7 +87,7 @@ extension BarTheme {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
-    struct Style: Equatable {
+    struct Style: Hashable {
         let role: Role
         let tabular: Bool
         func font(in appearance: NSAppearance) -> NSFont {

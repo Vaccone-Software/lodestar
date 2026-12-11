@@ -27,10 +27,10 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
     public func load() async throws {
         try await onQueue {
             guard self.model == nil else { return }
+            let tokenizer = try QwenTokenizer.load(self.folder)
+            try QwenPrompt.check(tokenizer)
             try MLXGate.shared.runBlocking {
                 MLXCap.apply()
-                let tokenizer = try QwenTokenizer.load(self.folder)
-                try QwenPrompt.check(tokenizer)
                 let model = try QwenASRModel.load(self.folder)
                 _ = try Self.hear([Float](repeating: 0, count: QwenMel.sampleRate), context: ["Lodestar"],
                                   model: model, tokenizer: tokenizer, cap: 4)
@@ -83,9 +83,11 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
             tokenizer.encode(text: $0, addSpecialTokens: false)
         }
         let decoder = model.model
-        let embedded = decoder.embedTokens(MLXArray(ids.map(Int32.init)))
         guard let first = ids.firstIndex(of: QwenPrompt.audioPad) else { throw QwenEarError.badPrompt }
-        let input = concatenated([embedded[..<first], heard.asType(embedded.dtype), embedded[(first + count)...]], axis: 0)
+        // Only embed the text prefix and suffix tokens, avoiding wasted embedding of dummy audioPad placeholders.
+        let prefixEmbedded = decoder.embedTokens(MLXArray(ids[..<first].map(Int32.init)))
+        let suffixEmbedded = decoder.embedTokens(MLXArray(ids[(first + count)...].map(Int32.init)))
+        let input = concatenated([prefixEmbedded, heard.asType(prefixEmbedded.dtype), suffixEmbedded], axis: 0)
             .expandedDimensions(axis: 0)
 
         let cache = decoder.makeCache()
@@ -103,10 +105,7 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
             out.append(id)
             token = next
         }
-        let text = tokenizer.decode(tokens: out, skipSpecialTokens: true).trimmingCharacters(in: .whitespacesAndNewlines)
-        // Each phrase length leaves a new set of buffers in MLX's cache, so it is cleared after every phrase.
-        Memory.clearCache()
-        return text
+        return tokenizer.decode(tokens: out, skipSpecialTokens: true).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

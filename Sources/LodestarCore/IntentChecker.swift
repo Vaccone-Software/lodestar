@@ -181,20 +181,21 @@ public enum IntentChecker {
         re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }
     }
 
+    private static let coreSeparators: Set<Character> = [".", "/", "_", "-", "+", "@", "~", ":"]
+
     private static func splitCore(_ core: String) -> [(String, Bool)] {
         var s = core.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
         s = replace(meridiem, in: s, with: "$1m")
-        if firstMatch(initials, in: s) != nil {
+        if s.contains("."), firstMatch(initials, in: s) != nil {
             s = s.replacingOccurrences(of: ".", with: "")
         }
         s = s.replacingOccurrences(of: "&", with: " and ").replacingOccurrences(of: "%", with: " percent ")
         var out: [(String, Bit)] = []
-        let separators: Set<Character> = [".", "/", "_", "-", "+", "@", "~", ":"]
         for part in s.split(whereSeparator: \.isWhitespace) {
             var bits: [String] = []
             var text = ""
             for c in part {
-                if separators.contains(c) {
+                if coreSeparators.contains(c) {
                     bits.append(text)
                     bits.append(String(c))
                     text = ""
@@ -204,7 +205,7 @@ public enum IntentChecker {
             }
             bits.append(text)
             for (k, b) in bits.enumerated() where !b.isEmpty {
-                if b.count == 1, separators.contains(b.first!) {
+                if b.count == 1, coreSeparators.contains(b.first!) {
                     let prev = k > 0 ? bits[k - 1] : ""
                     let next = k + 1 < bits.count ? bits[k + 1] : ""
                     let between = (prev.last.map(isDigit) ?? false) && (next.first.map(isDigit) ?? false)
@@ -392,14 +393,24 @@ public enum IntentChecker {
                             best = dp[(i + 1) * width + j + 1]; how = (3, 1, 1)
                         }
                     } else {
+                        // Fast-path 1:1 token match without any string concatenation.
+                        if inLength[i] == outLength[j], inLetters[i] == outLetters[j],
+                           dp[(i + 1) * width + j + 1] < best
+                        {
+                            best = dp[(i + 1) * width + j + 1]; how = (3, 1, 1)
+                        }
                         var ostr = "", olen = 0
                         for a in 1 ... 4 {
                             if j + a > m || O[j + a - 1].sep {
                                 break
                             }
-                            ostr += outLetters[j + a - 1]
+                            if a == 1 {
+                                ostr = outLetters[j]
+                            } else {
+                                ostr += outLetters[j + a - 1]
+                            }
                             olen += outLength[j + a - 1]
-                            var istr = "", ilen = 0
+                            var ilen = 0
                             for b in 1 ..< 24 {
                                 if i + b > n {
                                     break
@@ -410,12 +421,18 @@ public enum IntentChecker {
                                     }
                                     break
                                 }
-                                istr += inLetters[i + b - 1]
                                 ilen += inLength[i + b - 1]
                                 if ilen > olen {
                                     break
                                 }
-                                if ilen == olen, istr == ostr, a == 1 || b == 1 || a == b, dp[(i + b) * width + j + a] < best {
+                                guard ilen == olen, a == 1 || b == 1 || a == b, !(a == 1 && b == 1), dp[(i + b) * width + j + a] < best else { continue }
+                                // Only concatenate input tokens when length, arity, and DP bound all pass.
+                                var istr = ""
+                                istr.reserveCapacity(ostr.utf8.count)
+                                for k in 0 ..< b where !I[i + k].sep {
+                                    istr += inLetters[i + k]
+                                }
+                                if istr == ostr {
                                     best = dp[(i + b) * width + j + a]; how = (3, b, a)
                                 }
                             }
@@ -471,7 +488,7 @@ public enum IntentChecker {
 
     private static func cue(at k: Int, in words: [String], _ cues: [[String]]) -> Int {
         var best = 0
-        for c in cues where k + c.count <= words.count && Array(words[k ..< (k + c.count)]) == c {
+        for c in cues where k + c.count <= words.count && words[k ..< (k + c.count)].elementsEqual(c) {
             best = max(best, c.count)
         }
         return best

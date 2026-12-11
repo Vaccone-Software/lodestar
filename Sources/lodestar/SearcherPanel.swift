@@ -65,7 +65,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private var firstKeyAt: ContinuousClock.Instant?
     private var rows: [Row] = []
     private var rowViews: [SearcherRowView] = []
-    private var viewCache: [String: SearcherRowView] = [:]
+    private var iconCache: [String: NSImage] = [:]
     private var selected = 0
     private var mode: Mode = .apps
     private var menuState: MenuState = .closed
@@ -271,20 +271,34 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func layoutRows() {
-        rowsStack.arrangedSubviews.forEach { rowsStack.removeArrangedSubview($0); $0.removeFromSuperview() }
-        rowViews = rows.enumerated().map { index, row in
-            let view = viewCache[row.identity] ?? SearcherRowView(rowHeight: rowHeight)
-            viewCache[row.identity] = view
-            configure(view, row: row)
-            view.setSelected(index == selected)
+        while rowViews.count < rows.count {
+            let view = SearcherRowView(rowHeight: rowHeight)
+            rowViews.append(view)
             rowsStack.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-            return view
         }
-        if viewCache.count > 60 {
+        for (index, view) in rowViews.enumerated() {
+            if index < rows.count {
+                view.isHidden = false
+                configure(view, row: rows[index])
+                view.setSelected(index == selected)
+            } else {
+                view.isHidden = true
+            }
+        }
+        if iconCache.count > 128 {
             let live = Set(rows.map(\.identity))
-            viewCache = viewCache.filter { live.contains($0.key) }
+            iconCache = iconCache.filter { live.contains($0.key) }
         }
+    }
+
+    private func cachedIcon(for identity: String, load: () -> NSImage?) -> NSImage? {
+        if let hit = iconCache[identity] {
+            return hit
+        }
+        guard let loaded = load() else { return nil }
+        iconCache[identity] = loaded
+        return loaded
     }
 
     private func configure(_ view: SearcherRowView, row: Row) {
@@ -296,7 +310,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             }
             view.configure(
                 identity: row.identity,
-                icon: { NSWorkspace.shared.icon(forFile: entry.url.path) },
+                icon: { self.cachedIcon(for: row.identity) { NSWorkspace.shared.icon(forFile: entry.url.path) } },
                 title: entry.name,
                 chips: chips,
                 showDot: entry.isRunning,
@@ -304,7 +318,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case let .window(window):
             view.configure(
                 identity: row.identity,
-                icon: { NSRunningApplication(processIdentifier: window.pid)?.icon },
+                icon: { self.cachedIcon(for: row.identity) { NSRunningApplication(processIdentifier: window.pid)?.icon } },
                 title: window.title.isEmpty ? window.appName : window.title,
                 chips: [],
                 showDot: false,
@@ -325,7 +339,10 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func reposition() {
-        panel.setFrame(SoftShadow.outset(barFrame()), display: true)
+        let next = SoftShadow.outset(barFrame())
+        if panel.frame != next {
+            panel.setFrame(next, display: true)
+        }
     }
 
     func controlTextDidChange(_: Notification) {
@@ -786,7 +803,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func selectedRowScreenFrame() -> NSRect {
-        guard rowViews.indices.contains(selected) else { return SoftShadow.inset(panel.frame) }
+        guard rowViews.indices.contains(selected), !rowViews[selected].isHidden else { return SoftShadow.inset(panel.frame) }
         let view = rowViews[selected]
         return panel.convertToScreen(view.convert(view.bounds, to: nil))
     }
@@ -824,7 +841,9 @@ private final class SearcherRowView: ListRow {
             self.identity = identity
             icon.image = iconLoader() ?? NSImage()
         }
-        self.title.stringValue = title
+        if self.title.stringValue != title {
+            self.title.stringValue = title
+        }
 
         let signature = chips.map { $0.joined(separator: ",") }.joined(separator: "|") + (showDot ? "|dot" : "")
         if signature != trailingSignature {

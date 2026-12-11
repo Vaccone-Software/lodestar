@@ -215,28 +215,30 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return context
     }
 
-    private func resolveProfile(pinned: String?, routedOn text: String) -> ProfileResolution {
+    private func resolveProfile(pinned: String?, routedOn text: String, in ctx: WebContext) -> ProfileResolution {
         if case let .profile(chosen)? = destination {
             return chosen
         }
-        return context.resolve(pinned: pinned, routedOn: text)
+        return ctx.resolve(pinned: pinned, routedOn: text)
     }
 
-    private func resolveTarget(pinned: String?, routedOn text: String) -> WebDestination {
+    private func resolveTarget(pinned: String?, routedOn text: String, in ctx: WebContext) -> WebDestination {
         if let destination {
             return destination
         }
-        return context.destination(pinned: pinned, routedOn: text)
+        return ctx.destination(pinned: pinned, routedOn: text)
     }
 
     private func requery() {
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
+        let ctx = context
         var built: [WebRow] = []
 
         let links = query.isEmpty
             ? config.webLinks
             : Fuzzy.rank(query: query, candidates: config.webLinks, key: { "\($0.name) \($0.url)" })
         for link in links.prefix(5) {
+            let routeText = "\(link.name) \(link.url)"
             built.append(WebRow(
                 kind: .link,
                 title: "\(link.name)\u{2002}\(link.url)",
@@ -244,8 +246,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 raw: link.url,
                 name: link.name,
                 pinnedProfileKey: link.profileKey,
-                resolution: resolveProfile(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)"),
-                target: resolveTarget(pinned: link.profileKey, routedOn: "\(link.name) \(link.url)"),
+                resolution: resolveProfile(pinned: link.profileKey, routedOn: routeText, in: ctx),
+                target: resolveTarget(pinned: link.profileKey, routedOn: routeText, in: ctx),
             ))
         }
         if WebRouting.isDomainLike(query) {
@@ -254,8 +256,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 title: query,
                 url: WebRouting.normalize(query),
                 raw: query,
-                resolution: resolveProfile(pinned: nil, routedOn: query),
-                target: resolveTarget(pinned: nil, routedOn: query),
+                resolution: resolveProfile(pinned: nil, routedOn: query, in: ctx),
+                target: resolveTarget(pinned: nil, routedOn: query, in: ctx),
             ))
         }
         if !query.isEmpty {
@@ -264,15 +266,15 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                 title: "Search “\(query)”",
                 url: WebRouting.searchURL(template: config.webSearchURL, query: query),
                 raw: query,
-                resolution: resolveProfile(pinned: nil, routedOn: query),
-                target: resolveTarget(pinned: nil, routedOn: query),
+                resolution: resolveProfile(pinned: nil, routedOn: query, in: ctx),
+                target: resolveTarget(pinned: nil, routedOn: query, in: ctx),
             ))
         }
 
         rows = built
         selected = keepSelection.flatMap { built.indices.contains($0) ? $0 : nil } ?? 0
         keepSelection = nil
-        let fallback = resolveTarget(pinned: nil, routedOn: "")
+        let fallback = resolveTarget(pinned: nil, routedOn: "", in: ctx)
         inferred = fallback
         if let destination {
             switch destination {
@@ -332,7 +334,10 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private func reposition() {
-        panel.setFrame(SoftShadow.outset(barFrame()), display: true)
+        let next = SoftShadow.outset(barFrame())
+        if panel.frame != next {
+            panel.setFrame(next, display: true)
+        }
     }
 
     func controlTextDidChange(_: Notification) {
@@ -377,8 +382,15 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private func moveSelection(_ delta: Int) {
         guard !rows.isEmpty else { return }
+        let previous = selected
         selected = (selected + delta + rows.count) % rows.count
-        renderRows()
+        guard selected != previous else { return }
+        if rowViews.indices.contains(previous) {
+            rowViews[previous].setSelected(false)
+        }
+        if rowViews.indices.contains(selected) {
+            rowViews[selected].setSelected(true)
+        }
     }
 
     private func pick(beside: Bool) {

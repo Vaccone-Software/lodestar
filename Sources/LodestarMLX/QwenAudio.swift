@@ -145,7 +145,7 @@ final class QwenAudioAttention: Module {
             t.reshaped(b, n, heads, -1).transposed(0, 2, 1, 3)
         }
         let attended = MLXFast.scaledDotProductAttention(
-            queries: split(q(x) * scaling), keys: split(k(x)), values: split(v(x)), scale: 1, mask: mask,
+            queries: split(q(x)), keys: split(k(x)), values: split(v(x)), scale: scaling, mask: mask,
         )
         return out(attended.transposed(0, 2, 1, 3).reshaped(b, n, width))
     }

@@ -805,8 +805,9 @@ public struct Vim {
 
     private func matchingBracket(from cursor: Int, _ buffer: Draft.Buffer) -> Int? {
         let chars = buffer.characters
+        let lineEnd = buffer.lineEnd(from: cursor)
         var i = cursor
-        while i < buffer.lineEnd(from: cursor), Self.pairs[chars[i]] == nil, Self.closers[chars[i]] == nil {
+        while i < lineEnd, Self.pairs[chars[i]] == nil, Self.closers[chars[i]] == nil {
             i += 1
         }
         guard i < chars.count else { return nil }
@@ -1373,10 +1374,17 @@ public struct Vim {
         return []
     }
 
+    private static let undoCharBudget = 2_000_000
+
     private mutating func snapshot(_ buffer: Draft.Buffer) {
         undoStack.append(Snapshot(characters: buffer.characters, cursor: buffer.cursor))
         if undoStack.count > Self.historyCap {
             undoStack.removeFirst()
+        }
+        // Keep at least 2 undo levels, but trim oldest snapshots if total retained characters exceed the budget.
+        var totalChars = undoStack.reduce(0) { $0 + $1.characters.count }
+        while undoStack.count > 2, totalChars > Self.undoCharBudget {
+            totalChars -= undoStack.removeFirst().characters.count
         }
         redoStack = []
     }

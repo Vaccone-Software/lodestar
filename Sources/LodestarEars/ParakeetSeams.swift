@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import Stoic
 
@@ -108,11 +109,22 @@ enum ParakeetSeams {
             return left + right
         }
 
-        let overlapLeft: [Indexed] = left.enumerated().compactMap { i, t in
-            start(t) + frame > rightStart - overlapSeconds ? Indexed(index: i, token: t, start: start(t)) : nil
+        let leftCutoff = rightStart - overlapSeconds
+        var overlapStart = left.count
+        while overlapStart > 0, start(left[overlapStart - 1]) + frame > leftCutoff {
+            overlapStart -= 1
         }
-        let overlapRight: [Indexed] = right.enumerated().compactMap { i, t in
-            start(t) < leftEnd + overlapSeconds ? Indexed(index: i, token: t, start: start(t)) : nil
+        let overlapLeft: [Indexed] = (overlapStart ..< left.count).map { i in
+            Indexed(index: i, token: left[i], start: start(left[i]))
+        }
+        let rightCutoff = leftEnd + overlapSeconds
+        var overlapRight: [Indexed] = []
+        for (i, t) in right.enumerated() {
+            let s = start(t)
+            if s >= rightCutoff {
+                break
+            }
+            overlapRight.append(Indexed(index: i, token: t, start: s))
         }
         guard overlapLeft.count >= 2, overlapRight.count >= 2 else {
             return mergeByMidpoint(left, right, leftEnd: leftEnd, rightStart: rightStart, spliceSafe: spliceSafe)
@@ -324,17 +336,22 @@ enum ParakeetSeams {
 
     static func speechThreshold(_ samples: [Float]) -> Float {
         let n = ParakeetTiming.samplesPerFrame
+        guard samples.count >= n else { return speechRmsCeiling }
+        let frameCount = samples.count / n
         var levels: [Float] = []
-        var offset = 0
-        while offset + n <= samples.count {
-            var sum: Float = 0
-            for k in offset ..< (offset + n) {
-                sum += samples[k] * samples[k]
+        levels.reserveCapacity(frameCount)
+        let invN = 1.0 / Float(n)
+        samples.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            var offset = 0
+            while offset + n <= samples.count {
+                var sum: Float = 0
+                vDSP_svesq(base + offset, 1, &sum, vDSP_Length(n))
+                if sum > 0 {
+                    levels.append((sum * invN).squareRoot())
+                }
+                offset += n
             }
-            if sum > 0 {
-                levels.append((sum / Float(n)).squareRoot())
-            }
-            offset += n
         }
         guard !levels.isEmpty else { return speechRmsCeiling }
         levels.sort()
@@ -344,17 +361,20 @@ enum ParakeetSeams {
 
     static func speechSeconds(_ samples: [Float], from: Int, to: Int, threshold: Float) -> Double {
         let n = ParakeetTiming.samplesPerFrame
+        guard to - from >= n else { return 0 }
+        let limit = threshold * threshold * Float(n)
         var frames = 0
-        var offset = from
-        while offset + n <= to {
-            var sum: Float = 0
-            for k in offset ..< (offset + n) {
-                sum += samples[k] * samples[k]
+        samples.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            var offset = from
+            while offset + n <= to {
+                var sum: Float = 0
+                vDSP_svesq(base + offset, 1, &sum, vDSP_Length(n))
+                if sum > limit {
+                    frames += 1
+                }
+                offset += n
             }
-            if (sum / Float(n)).squareRoot() > threshold {
-                frames += 1
-            }
-            offset += n
         }
         return Double(frames) * ParakeetTiming.secondsPerFrame
     }

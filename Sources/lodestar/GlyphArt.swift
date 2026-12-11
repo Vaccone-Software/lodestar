@@ -2,22 +2,70 @@ import AppKit
 import LodestarCore
 
 enum GlyphArt {
+    private struct CacheKey: Hashable {
+        let glyph: Glyph
+        let roundedSide: Int
+        let dark: Bool
+    }
+
+    private static var pathCache: [CacheKey: (engraving: Engraving, paths: [CGPath])] = [:]
+    private static let pathLock = NSLock()
+
+    private static func cached(_ glyph: Glyph, side: CGFloat, dark: Bool) -> (engraving: Engraving, paths: [CGPath]) {
+        let key = CacheKey(glyph: glyph, roundedSide: Int(side.rounded()), dark: dark)
+        pathLock.lock()
+        if let hit = pathCache[key] {
+            pathLock.unlock()
+            return hit
+        }
+        pathLock.unlock()
+        let engraving = glyph.engraving(side: side, night: dark)
+        let paths = engraving.layers.map(\.path)
+        let entry = (engraving: engraving, paths: paths)
+        pathLock.lock()
+        pathCache[key] = entry
+        pathLock.unlock()
+        return entry
+    }
+
     static func draw(_ glyph: Glyph, in rect: NSRect, tint: NSColor) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let appearance = NSAppearance.currentDrawing()
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let steps = BarTheme.steps(for: appearance)
-        let engraving = glyph.engraving(side: rect.width, night: dark)
+        let entry = cached(glyph, side: rect.width, dark: dark)
+        let engraving = entry.engraving
         let accent = BarTheme.accent
         let side = engraving.hatched ? steps.side.color : steps.side.color.blended(withFraction: dark ? 0.22 : 0.3, of: tint) ?? steps.side.color
+        let tintCG = tint.cgColor
+        let faceCG = steps.key.color.cgColor
+        let sideCG = side.cgColor
+        var accentCG: CGColor?
+        var accentSideCG: CGColor?
+        var accentInkCG: CGColor?
         func colour(_ paint: Engraving.Paint) -> CGColor {
             switch paint {
-            case .clear, .ink: tint.cgColor
-            case .face: steps.key.color.cgColor
-            case .side: side.cgColor
-            case .accentFace, .accent: accent.cgColor
-            case .accentSide: (accent.blended(withFraction: 0.3, of: BarTheme.darkest) ?? accent).cgColor
-            case .accentInk: (accent.blended(withFraction: 0.45, of: BarTheme.darkest) ?? accent).cgColor
+            case .clear, .ink:
+                return tintCG
+            case .face:
+                return faceCG
+            case .side:
+                return sideCG
+            case .accentFace, .accent:
+                if let cached = accentCG { return cached }
+                let resolved = accent.cgColor
+                accentCG = resolved
+                return resolved
+            case .accentSide:
+                if let cached = accentSideCG { return cached }
+                let resolved = (accent.blended(withFraction: 0.3, of: BarTheme.darkest) ?? accent).cgColor
+                accentSideCG = resolved
+                return resolved
+            case .accentInk:
+                if let cached = accentInkCG { return cached }
+                let resolved = (accent.blended(withFraction: 0.45, of: BarTheme.darkest) ?? accent).cgColor
+                accentInkCG = resolved
+                return resolved
             }
         }
         context.saveGState()
@@ -25,15 +73,21 @@ enum GlyphArt {
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: rect.width / span, y: rect.height / span)
         context.translateBy(x: Glyph.margin, y: Glyph.margin)
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
-        for layer in engraving.layers {
-            context.setBlendMode(layer.paint == .clear ? .destinationOut : .normal)
+        if engraving.hasClear {
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        for (layer, path) in zip(engraving.layers, entry.paths) {
+            if engraving.hasClear {
+                context.setBlendMode(layer.paint == .clear ? .destinationOut : .normal)
+            }
             context.setFillColor(colour(layer.paint))
-            context.addPath(layer.path)
+            context.addPath(path)
             context.fillPath()
         }
-        context.setBlendMode(.normal)
-        context.endTransparencyLayer()
+        if engraving.hasClear {
+            context.setBlendMode(.normal)
+            context.endTransparencyLayer()
+        }
         context.restoreGState()
     }
 }

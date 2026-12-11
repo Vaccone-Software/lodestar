@@ -97,10 +97,13 @@ final class LoudAudioGuard: Sendable {
                 state.withLock { $0.processList = listener }
             }
         }
-        let processes = Self.processes()
+        let processes = Self.processes().filter {
+            Self.bundle($0).map(LoudAudio.isCall) == true
+        }
+        let processSet = Set(processes)
         let (new, gone) = state.withLock { s -> ([AudioObjectID], [Listener]) in
             let new = processes.filter { s.callListeners[$0] == nil }
-            let gone = s.callListeners.filter { !processes.contains($0.key) }
+            let gone = s.callListeners.filter { !processSet.contains($0.key) }
             gone.keys.forEach { s.callListeners[$0] = nil }
             return (new, Array(gone.values))
         }
@@ -356,28 +359,30 @@ final class LoudAudioGuard: Sendable {
     }
 
     func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let port = state.withLock({ $0.tap }) {
-                CGEvent.tapEnable(tap: port, enable: true)
+        autoreleasepool {
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let port = state.withLock({ $0.tap }) {
+                    CGEvent.tapEnable(tap: port, enable: true)
+                }
+                return Unmanaged.passUnretained(event)
             }
-            return Unmanaged.passUnretained(event)
+            guard type.rawValue == Self.systemDefined, let key = NSEvent(cgEvent: event),
+                  LoudAudio.isVolumeUp(subtype: Int(key.subtype.rawValue), data1: key.data1)
+            else {
+                return Unmanaged.passUnretained(event)
+            }
+            let fine = event.flags.contains(.maskAlternate) && event.flags.contains(.maskShift)
+            let swallow = state.withLock { s in
+                s.held.map { LoudAudio.swallowsVolumeUp(at: $0.volume, step: LoudAudio.keyStep(fine: fine), ceiling: $0.ceiling) }
+                    ?? false
+            }
+            guard swallow else { return Unmanaged.passUnretained(event) }
+            if live, LoudAudio.isPress(data1: key.data1) {
+                queue.async { [weak self] in self?.raiseToCeiling() }
+            }
+            noticeOnce()
+            return nil
         }
-        guard type.rawValue == Self.systemDefined, let key = NSEvent(cgEvent: event),
-              LoudAudio.isVolumeUp(subtype: Int(key.subtype.rawValue), data1: key.data1)
-        else {
-            return Unmanaged.passUnretained(event)
-        }
-        let fine = event.flags.contains(.maskAlternate) && event.flags.contains(.maskShift)
-        let swallow = state.withLock { s in
-            s.held.map { LoudAudio.swallowsVolumeUp(at: $0.volume, step: LoudAudio.keyStep(fine: fine), ceiling: $0.ceiling) }
-                ?? false
-        }
-        guard swallow else { return Unmanaged.passUnretained(event) }
-        if live, LoudAudio.isPress(data1: key.data1) {
-            queue.async { [weak self] in self?.raiseToCeiling() }
-        }
-        noticeOnce()
-        return nil
     }
 
     private func noticeOnce() {

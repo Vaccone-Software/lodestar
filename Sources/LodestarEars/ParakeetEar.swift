@@ -58,18 +58,23 @@ public final class ParakeetEar: SettlingEar, Sendable {
         guard (0 ..< variant.blank).allSatisfy({ vocabulary[$0] != nil }) else { throw Failure.badVocabulary }
 
         // Pinned to the Neural Engine: left to .all, Core ML may use the GPU, where they crawl beside the editor's model.
-        func model(_ file: String, _ units: MLComputeUnits) async throws -> MLModel {
-            let url = folder.appendingPathComponent("\(file).mlmodelc")
+        let folderURL = folder
+        let loadModel: @Sendable (String, MLComputeUnits) async throws -> MLModel = { file, units in
+            let url = folderURL.appendingPathComponent("\(file).mlmodelc")
             guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.missing(url.path) }
             let configuration = MLModelConfiguration()
             configuration.computeUnits = units
             return try await MLModel.load(contentsOf: url, configuration: configuration)
         }
+        async let preprocessor = loadModel("Preprocessor", .cpuOnly)
+        async let encoder = loadModel("Encoder", .cpuAndNeuralEngine)
+        async let decoder = loadModel("Decoder", .cpuAndNeuralEngine)
+        async let joint = loadModel(variant.joint, .cpuAndNeuralEngine)
         let loaded = try await Models(
-            preprocessor: model("Preprocessor", .cpuOnly),
-            encoder: model("Encoder", .cpuAndNeuralEngine),
-            decoder: model("Decoder", .cpuAndNeuralEngine),
-            joint: model(variant.joint, .cpuAndNeuralEngine),
+            preprocessor: preprocessor,
+            encoder: encoder,
+            decoder: decoder,
+            joint: joint,
             vocabulary: vocabulary, blank: variant.blank,
         )
         _ = try loaded.decode(Array(repeating: 0, count: ParakeetTiming.sampleRate), declaredLength: ParakeetTiming.sampleRate,

@@ -13,7 +13,7 @@ public final class HeldAudio: Sendable {
     public init() {}
 
     public func clear() {
-        held.withLock { $0.samples.removeAll(keepingCapacity: true) }
+        held.withLock { $0.samples.removeAll(keepingCapacity: false) }
     }
 
     public func append(_ more: some Collection<Float>, rate: Double) {

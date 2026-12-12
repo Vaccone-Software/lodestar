@@ -3,6 +3,7 @@ import Stoic
 import StoicSealed
 import StoicStore
 import StoicTime
+import Synchronization
 
 public enum RecordFiles {
     public static let journalSuffix = ".sj"
@@ -213,6 +214,8 @@ public enum RecordFiles {
 }
 
 enum SealedDirectory {
+    private static let ensured = Mutex<Set<String>>([])
+
     static func makePrivate(_ path: String) {
         Log.attemptUnlessAbsent("records: could not make a folder owner-only") {
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
@@ -220,8 +223,17 @@ enum SealedDirectory {
     }
 
     static func ensure(_ path: String, fileSystem: any FileSystem) {
+        let isRealFS = fileSystem is PosixFileSystem
+        if isRealFS, ensured.withLock({ $0.contains(path) }),
+           FileManager.default.fileExists(atPath: path)
+        {
+            return
+        }
         Log.attempt("records: could not make a folder") { try fileSystem.createDirectory(path) }
         makePrivate(path)
+        if isRealFS {
+            ensured.withLock { _ = $0.insert(path) }
+        }
     }
 }
 

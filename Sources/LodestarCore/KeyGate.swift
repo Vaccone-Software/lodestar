@@ -67,8 +67,9 @@ public struct KeyGate {
         case .keyUp:
             return quiet.quiet ? .pass : .ask
         case .keyDown:
-            let opensKeep = quiet.keepsShortcut && Keys.name(for: keycode) == "v"
+            let opensKeep = quiet.keepsShortcut
                 && flags.contains(.maskCommand) && flags.contains(.maskShift)
+                && keycode == Keys.vKeycode
             if !quiet.quiet || held || askNext || opensKeep {
                 askNext = false
                 return .ask

@@ -474,15 +474,25 @@ public enum Clipboard {
                             maxBytes: Int,
                             maxItems: Int) -> [String]
     {
-        let pinned = clips.filter(\.isPinned)
-        var loose = clips.filter { !$0.isPinned }.sorted { $0.created > $1.created }
+        var looseCount = 0
+        var total = 0
+        for clip in clips {
+            total += clip.bytes
+            if !clip.isPinned {
+                looseCount += 1
+            }
+        }
+        guard looseCount > maxItems || total > maxBytes else { return [] }
 
+        var loose = clips.filter { !$0.isPinned }.sorted { $0.created > $1.created }
         var doomed: [String] = []
         if loose.count > maxItems {
-            doomed += loose[maxItems...].map(\.id)
-            loose = Array(loose[..<maxItems])
+            for clip in loose[maxItems...] {
+                doomed.append(clip.id)
+                total -= clip.bytes
+            }
+            loose.removeSubrange(maxItems...)
         }
-        var total = pinned.reduce(0) { $0 + $1.bytes } + loose.reduce(0) { $0 + $1.bytes }
         while total > maxBytes, let oldest = loose.popLast() {
             doomed.append(oldest.id)
             total -= oldest.bytes

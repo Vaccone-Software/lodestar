@@ -347,30 +347,32 @@ final class DayWriter {
                 } else {
                     try openDay(day)
                 }
-                let replay = try opened.journal.replay()
-                let decoded = DayCodec.decode(replay)
-                guard replay.failures.isEmpty, decoded.malformed == 0 else {
-                    Log.error("\(prefix): the \(day) journal has values that do not open — not compacted")
-                    clean = false
-                    forget(day)
-                    continue
-                }
-                var deflated = decoded.closed
-                var packed = true
-                for segment in decoded.open {
-                    if let blob = DayCodec.deflate(segment) {
-                        deflated.append(blob)
-                    } else {
-                        packed = false
+                var deflateFailed = false
+                let ran = try opened.journal.compact(rotatingKey: false, unreadable: .refuse) { replay in
+                    let decoded = DayCodec.decode(replay)
+                    guard decoded.malformed == 0 else {
+                        return nil
                     }
+                    var deflated = decoded.closed
+                    for segment in decoded.open {
+                        guard let blob = DayCodec.deflate(segment) else {
+                            deflateFailed = true
+                            return nil
+                        }
+                        deflated.append(blob)
+                    }
+                    return DayCodec.encodeSnapshot(deflated: deflated, digests: decoded.digests)
                 }
-                guard packed else {
-                    Log.error("\(prefix): the \(day) journal could not be deflated — not compacted")
+                if !ran {
+                    if deflateFailed {
+                        Log.error("\(prefix): the \(day) journal could not be deflated — not compacted")
+                    } else {
+                        Log.error("\(prefix): the \(day) journal has values that do not open — not compacted")
+                    }
                     clean = false
                     forget(day)
                     continue
                 }
-                try opened.journal.compact(snapshot: DayCodec.encodeSnapshot(deflated: deflated, digests: decoded.digests))
                 forget(day)
             } catch OpenError.paused {
                 clean = false

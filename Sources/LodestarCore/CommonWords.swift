@@ -6,15 +6,27 @@ public enum CommonWords {
     private struct State {
         var frequentListURL: URL?
         var frequent: [String: Int]?
-        var dictionary: Set<String>?
-        var vectors: NLEmbedding??
+        var embedding: NLEmbedding??
     }
 
     private static let state = Mutex(State())
 
+    /// Lock-free once initialized via Swift's `dispatch_once`.
+    private static let systemDictionary: Set<String> = {
+        let text = (try? String(contentsOfFile: "/usr/share/dict/words", encoding: .utf8)) ?? ""
+        return Set(text.split(separator: "\n").map(String.init))
+    }()
+
     public static var frequentListURL: URL? {
         get { state.withLock { $0.frequentListURL } }
-        set { state.withLock { $0.frequentListURL = newValue } }
+        set {
+            state.withLock {
+                if $0.frequentListURL != newValue {
+                    $0.frequentListURL = newValue
+                    $0.frequent = nil
+                }
+            }
+        }
     }
 
     public static func warm() {
@@ -23,7 +35,7 @@ public enum CommonWords {
 
     public static func isFrequent(_ word: String) -> Bool {
         let w = word.lowercased()
-        let table = state.withLock { state -> [String: Int] in
+        let result = state.withLock { state -> Bool? in
             if state.frequent == nil {
                 var table: [String: Int] = [:]
                 if let url = state.frequentListURL, let text = try? String(contentsOf: url, encoding: .utf8) {
@@ -33,29 +45,29 @@ public enum CommonWords {
                 }
                 state.frequent = table
             }
-            return state.frequent ?? [:]
+            guard let table = state.frequent, !table.isEmpty else { return nil }
+            return table[w] != nil
         }
-        if table.isEmpty {
+        guard let inTable = result else {
             return isCommon(w)
         }
-        return table[w] != nil && isCommon(w)
+        return inTable && isCommon(w)
     }
 
     public static func isCommon(_ word: String) -> Bool {
         let w = word.lowercased()
-        guard !w.isEmpty else { return false }
-        let (inDictionary, embedding) = state.withLock { state -> (Bool, NLEmbedding?) in
-            if state.dictionary == nil {
-                let text = (try? String(contentsOfFile: "/usr/share/dict/words", encoding: .utf8)) ?? ""
-                state.dictionary = Set(text.split(separator: "\n").map(String.init))
+        guard !w.isEmpty, systemDictionary.contains(w) else { return false }
+        return state.withLock { state in
+            let embedding: NLEmbedding?
+            if let cached = state.embedding {
+                embedding = cached
+            } else {
+                let loaded = NLEmbedding.wordEmbedding(for: .english)
+                state.embedding = loaded
+                embedding = loaded
             }
-            if state.vectors == nil {
-                state.vectors = .some(NLEmbedding.wordEmbedding(for: .english))
-            }
-            return (state.dictionary?.contains(w) ?? false, state.vectors ?? nil)
+            guard let embedding else { return true }
+            return embedding.contains(w)
         }
-        guard inDictionary else { return false }
-        guard let embedding else { return true }
-        return embedding.contains(w)
     }
 }

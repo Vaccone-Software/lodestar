@@ -162,14 +162,17 @@ public actor NemotronStream {
         guard FileManager.default.fileExists(atPath: tokenizerURL.path) else { throw Failure.missing(tokenizerURL.path) }
         let vocabulary = try NemotronVocabulary(json: Data(contentsOf: tokenizerURL))
 
-        func model(_ path: String) async throws -> MLModel {
-            let url = folder.appendingPathComponent(path)
+        let folderURL = folder
+        let loadModel: @Sendable (String) async throws -> MLModel = { path in
+            let url = folderURL.appendingPathComponent(path)
             guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.missing(url.path) }
             let configuration = MLModelConfiguration()
             configuration.computeUnits = .cpuAndGPU
             return try await MLModel.load(contentsOf: url, configuration: configuration)
         }
-        let loaded = try await Models(encoder: model(File.encoder), decoderJoint: model(File.decoderJoint),
+        async let encoder = loadModel(File.encoder)
+        async let decoderJoint = loadModel(File.decoderJoint)
+        let loaded = try await Models(encoder: encoder, decoderJoint: decoderJoint,
                                       vocabulary: vocabulary, config: config)
         models = loaded
         mel = NemotronMel(mels: config.melFeatures)
@@ -236,7 +239,9 @@ public actor NemotronStream {
         defer { self.session = session }
         while let chunk = session.audio.next {
             try Task.checkCancellation()
-            tokens += try hear(chunk, session: &session, models: models)
+            tokens += try autoreleasepool {
+                try hear(chunk, session: &session, models: models)
+            }
             session.audio.drop()
         }
         return tokens
@@ -251,7 +256,9 @@ public actor NemotronStream {
         try Task.checkCancellation()
         var tokens: [Token] = []
         if let tail = session.audio.tail {
-            tokens = try hear(tail, session: &session, models: models)
+            tokens = try autoreleasepool {
+                try hear(tail, session: &session, models: models)
+            }
         }
         self.session = try Self.freshSession(models.config)
         return tokens

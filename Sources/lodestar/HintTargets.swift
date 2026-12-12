@@ -126,7 +126,7 @@ enum HintTargets {
                     if pressable || textInput {
                         yielded = add(element, frame: frame,
                                       isTextInput: textInput && !pressable, viaAction: false)
-                    } else if frame.width * frame.height <= windowArea * Self.actionShareCap {
+                    } else if found.count < capacity, frame.width * frame.height <= windowArea * Self.actionShareCap {
                         var actions: CFArray?
                         AXUIElementCopyActionNames(element, &actions)
                         if (actions as? [String] ?? []).contains(kAXPressAction as String) {
@@ -166,29 +166,36 @@ enum HintTargets {
 }
 
 enum Pointer {
+    private static let queue = DispatchQueue(label: "lodestar.pointer.post", qos: .userInteractive)
     static var post: ([SyntheticPointer.Step]) -> Void = postToSystem
 
     static let postToSystem: ([SyntheticPointer.Step]) -> Void = { steps in
-        for step in steps {
-            let right = step.type == .rightMouseDown || step.type == .rightMouseUp
-                || step.type == .rightMouseDragged
-            guard let event = CGEvent(mouseEventSource: nil, mouseType: step.type,
-                                      mouseCursorPosition: step.point,
-                                      mouseButton: right ? .right : .left) else { continue }
-            event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
-            event.flags = event.flags.withoutModifiers
-            if step.type == .leftMouseDown || step.type == .leftMouseUp
-                || step.type == .rightMouseDown || step.type == .rightMouseUp
-            {
-                event.setIntegerValueField(.mouseEventClickState, value: 1)
-            }
-            SystemEvents.post(event, tap: .cghidEventTap)
-            // Warp and pause before the press: a move posted with the press arrives late and makes a drag.
-            if step.type == .mouseMoved {
-                SystemEvents.warp(step.point)
-                usleep(40000)
-            } else if step.type == .leftMouseDown || step.type == .rightMouseDown {
-                usleep(30000)
+        guard !steps.isEmpty else { return }
+        queue.async {
+            for (index, step) in steps.enumerated() {
+                let right = step.type == .rightMouseDown || step.type == .rightMouseUp
+                    || step.type == .rightMouseDragged
+                guard let event = CGEvent(mouseEventSource: nil, mouseType: step.type,
+                                          mouseCursorPosition: step.point,
+                                          mouseButton: right ? .right : .left) else { continue }
+                event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
+                event.flags = event.flags.withoutModifiers
+                if step.type == .leftMouseDown || step.type == .leftMouseUp
+                    || step.type == .rightMouseDown || step.type == .rightMouseUp
+                {
+                    event.setIntegerValueField(.mouseEventClickState, value: 1)
+                }
+                SystemEvents.post(event, tap: .cghidEventTap)
+                // Warp and pause before the press: a move posted with the press arrives late and makes a drag.
+                // Skip the pause when `.mouseMoved` is the final step (e.g. returning the cursor home).
+                if step.type == .mouseMoved {
+                    SystemEvents.warp(step.point)
+                    if index + 1 < steps.count {
+                        usleep(40000)
+                    }
+                } else if step.type == .leftMouseDown || step.type == .rightMouseDown {
+                    usleep(30000)
+                }
             }
         }
     }

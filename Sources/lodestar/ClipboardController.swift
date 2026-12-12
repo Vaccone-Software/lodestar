@@ -63,21 +63,53 @@ final class ClipboardController {
         flash("⌂ Keep cleared")
     }
 
+    private var running = false
+    private var activityToken: UUID?
+
     func setEnabled(_ enabled: Bool) {
-        guard enabled != (poll != nil) else { return }
+        guard enabled != running else { return }
         enabled ? start() : stop()
     }
 
     func start() {
+        running = true
         // Skip what is on the board at launch: its source app is unknown, so app exclusions cannot be honoured.
         lastChangeCount = SystemEvents.pasteboard.changeCount
+        checkClearRequest()
+        if !SessionActivity.shared.isQuiet {
+            startPoll()
+        }
+        if activityToken == nil {
+            activityToken = SessionActivity.shared.observe { [weak self] quiet in
+                DispatchQueue.main.async {
+                    guard let self, self.running else { return }
+                    if quiet {
+                        self.poll?.invalidate()
+                        self.poll = nil
+                    } else {
+                        self.checkClearRequest()
+                        self.startPoll()
+                    }
+                }
+            }
+        }
+        onMain(after: .seconds(30)) { [weak self] in
+            self?.store.captionImagesLackingText()
+            self?.store.backfillCounts()
+        }
+    }
+
+    private func startPoll() {
+        guard poll == nil else { return }
         poll = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             self?.capture()
         }
         poll?.tolerance = 0.1
-        onMain(after: .seconds(30)) { [weak self] in
-            self?.store.captionImagesLackingText()
-            self?.store.backfillCounts()
+    }
+
+    func checkClearRequest() {
+        if store.consumeClearRequest() {
+            clearHistory()
         }
     }
 
@@ -97,6 +129,11 @@ final class ClipboardController {
     }
 
     func stop() {
+        running = false
+        if let token = activityToken {
+            SessionActivity.shared.remove(token)
+            activityToken = nil
+        }
         poll?.invalidate()
         poll = nil
         reader.stop()
@@ -105,13 +142,6 @@ final class ClipboardController {
     deinit { stop() }
 
     func capture() {
-        clearPollTick += 1
-        if clearPollTick >= 8 {
-            clearPollTick = 0
-            if store.consumeClearRequest() {
-                clearHistory()
-            }
-        }
         let board = SystemEvents.pasteboard
         let count = board.changeCount
         let rereading = unfilled.map { $0.count == count && $0.rereads < Self.unfilledRereads } ?? false

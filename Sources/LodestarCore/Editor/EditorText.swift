@@ -65,17 +65,41 @@ public struct EditorIssue: Equatable, Hashable {
 }
 
 public enum EditorText {
+    private static let quoteRegexes: [NSRegularExpression] = [
+        "(?m)^On .{3,200}wrote:\\s*$",
+        "(?m)^-{2,}\\s*Original Message\\s*-{2,}",
+        "(?m)^_{10,}\\s*$",
+        "(?m)^From: .+\\n(?:.*\\n){0,3}?(?:Sent|Date): ",
+        "(?m)^>",
+    ].map { .constant($0) }
+
+    private static let fenceRegex = NSRegularExpression.constant("```[\\s\\S]*?(```|$)")
+    private static let inlineCodeRegex = NSRegularExpression.constant("`[^`\\n]+`")
+    private static let shortcodeRegex = NSRegularExpression.constant(":[a-z0-9_+-]+:")
+    private static let technicalRegex = NSRegularExpression.constant(
+        "(?<![\\w])(~|\\.{1,2})?/[\\w./~-]+|\\b[\\w.-]+(?:/[\\w.-]+)+|\\b\\w+_\\w+\\b|\\b\\w+\\.\\w+\\.\\w+\\b",
+    )
+    private static let linkDetector = Mutex<NSDataDetector?>(
+        {
+            do {
+                return try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+            } catch {
+                return nil
+            }
+        }(),
+    )
+
     public static func sentences(in text: String) -> [NSRange] {
         guard !text.isEmpty else { return [] }
         let ns = text as NSString
         var out: [NSRange] = []
+        let tokenizer = NLTokenizer(unit: .sentence)
         var lineStart = 0
         while lineStart <= ns.length {
             let lineRange = ns.lineRange(for: NSRange(location: lineStart, length: 0))
             let line = trimmed(lineRange, in: ns)
             if line.length > 0 {
                 let piece = ns.substring(with: line)
-                let tokenizer = NLTokenizer(unit: .sentence)
                 tokenizer.string = piece
                 tokenizer.enumerateTokens(in: piece.startIndex ..< piece.endIndex) { range, _ in
                     let local = NSRange(range, in: piece)
@@ -97,17 +121,10 @@ public enum EditorText {
 
     public static func quoteStart(in text: String) -> Int? {
         let ns = text as NSString
-        let patterns = [
-            "(?m)^On .{3,200}wrote:\\s*$",
-            "(?m)^-{2,}\\s*Original Message\\s*-{2,}",
-            "(?m)^_{10,}\\s*$",
-            "(?m)^From: .+\\n(?:.*\\n){0,3}?(?:Sent|Date): ",
-            "(?m)^>",
-        ]
+        let whole = NSRange(location: 0, length: ns.length)
         var earliest: Int?
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { continue }
+        for regex in quoteRegexes {
+            guard let match = regex.firstMatch(in: text, range: whole) else { continue }
             earliest = min(earliest ?? match.range.location, match.range.location)
         }
         return earliest
@@ -160,25 +177,27 @@ public enum EditorText {
 
     public static func protectedRanges(in text: String) -> [NSRange] {
         let ns = text as NSString
+        let whole = NSRange(location: 0, length: ns.length)
         var out: [NSRange] = []
-        if let fence = try? NSRegularExpression(pattern: "```[\\s\\S]*?(```|$)") {
-            out += fence.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
-        }
-        if let inline = try? NSRegularExpression(pattern: "`[^`\\n]+`") {
-            out += inline.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        if text.contains("`") {
+            out += fenceRegex.matches(in: text, range: whole).map(\.range)
+            out += inlineCodeRegex.matches(in: text, range: whole).map(\.range)
                 .filter { range in !out.contains { NSIntersectionRange($0, range).length > 0 } }
         }
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            out += detector.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        if text.contains(":") || text.contains(".") || text.contains("@") {
+            let links = linkDetector.withLock { detector -> [NSRange] in
+                detector?.matches(in: text, range: whole).map(\.range) ?? []
+            }
+            out += links
         }
-        if let shortcode = try? NSRegularExpression(pattern: ":[a-z0-9_+-]+:") {
-            out += shortcode.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        if text.contains(":") {
+            out += shortcodeRegex.matches(in: text, range: whole).map(\.range)
         }
         if let quote = quoteStart(in: text) {
             out.append(NSRange(location: quote, length: ns.length - quote))
         }
-        if let technical = try? NSRegularExpression(pattern: "(?<![\\w])(~|\\.{1,2})?/[\\w./~-]+|\\b[\\w.-]+(?:/[\\w.-]+)+|\\b\\w+_\\w+\\b|\\b\\w+\\.\\w+\\.\\w+\\b") {
-            out += technical.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        if text.contains("/") || text.contains("_") || text.contains(".") {
+            out += technicalRegex.matches(in: text, range: whole).map(\.range)
         }
         return out
     }

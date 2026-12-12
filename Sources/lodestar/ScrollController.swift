@@ -31,6 +31,8 @@ final class ScrollController {
 
     private var heldKeys: Set<String> = []
     private var lastKeyDown: [String: ContinuousClock.Instant] = [:]
+    private var directionKeyCodes: [String: CGKeyCode] = [:]
+    private var lastKeyStateCheck = ContinuousClock.now
     private var smoothTimer: DispatchSourceTimer?
     private var verticalRemainder: Double = 0
     private var horizontalRemainder: Double = 0
@@ -179,6 +181,14 @@ final class ScrollController {
         guard smoothTimer == nil else { return }
         verticalRemainder = 0
         horizontalRemainder = 0
+        let codes = Keys.codes
+        directionKeyCodes = [:]
+        for key in ["h", "j", "k", "l"] {
+            if let code = codes[key] {
+                directionKeyCodes[key] = CGKeyCode(code)
+            }
+        }
+        lastKeyStateCheck = ContinuousClock.now
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now(), repeating: 1.0 / 120.0,
                        leeway: .milliseconds(2))
@@ -194,12 +204,16 @@ final class ScrollController {
 
     private func smoothTick() {
         // An event tap can lose a key-up, so stop when the physical key reads up rather than scroll forever.
-        for key in heldKeys {
-            if let code = Keys.codes[key],
-               !CGEventSource.keyState(.hidSystemState, key: CGKeyCode(code)),
-               lastKeyDown[key].map({ $0.secondsElapsed > 0.8 }) ?? true
-            {
-                heldKeys.remove(key)
+        // Only poll HID key state at ~10 Hz and only for keys held past the 0.8s grace window.
+        if lastKeyStateCheck.secondsElapsed >= 0.1 {
+            lastKeyStateCheck = ContinuousClock.now
+            for key in heldKeys {
+                guard lastKeyDown[key].map({ $0.secondsElapsed > 0.8 }) ?? true else { continue }
+                if let code = directionKeyCodes[key] ?? Keys.code(for: key).map(CGKeyCode.init),
+                   !CGEventSource.keyState(.hidSystemState, key: code)
+                {
+                    heldKeys.remove(key)
+                }
             }
         }
         guard !heldKeys.isEmpty else {

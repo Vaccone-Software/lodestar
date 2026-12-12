@@ -37,8 +37,26 @@ public enum CGWindows {
     }
 
     public static func liveIDs(onScreenOnly: Bool = false) -> Set<CGWindowID> {
-        Set(rawInfo(onScreenOnly: onScreenOnly)
-            .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        var option: CGWindowListOption = [.excludeDesktopElements]
+        if onScreenOnly {
+            option.insert(.optionOnScreenOnly)
+        }
+        guard let array = CGWindowListCopyWindowInfo(option, kCGNullWindowID) else { return [] }
+        let count = CFArrayGetCount(array)
+        var ids = Set<CGWindowID>()
+        ids.reserveCapacity(count)
+        let key = Unmanaged.passUnretained(kCGWindowNumber).toOpaque()
+        for index in 0 ..< count {
+            guard let rawDict = CFArrayGetValueAtIndex(array, index) else { continue }
+            let dict = Unmanaged<CFDictionary>.fromOpaque(rawDict).takeUnretainedValue()
+            guard let rawNum = CFDictionaryGetValue(dict, key) else { continue }
+            let num = Unmanaged<CFNumber>.fromOpaque(rawNum).takeUnretainedValue()
+            var value: UInt32 = 0
+            if CFNumberGetValue(num, .sInt32Type, &value) {
+                ids.insert(value)
+            }
+        }
+        return ids
     }
 
     public static func layer(of id: CGWindowID) -> Int? {
@@ -47,6 +65,10 @@ public enum CGWindows {
     }
 
     public static func contains(_ id: CGWindowID, onScreenOnly: Bool = false) -> Bool {
-        liveIDs(onScreenOnly: onScreenOnly).contains(id)
+        if !onScreenOnly {
+            guard let array = CGWindowListCreateDescriptionFromArray([id] as CFArray) else { return false }
+            return CFArrayGetCount(array) > 0
+        }
+        return liveIDs(onScreenOnly: true).contains(id)
     }
 }

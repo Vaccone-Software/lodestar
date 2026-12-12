@@ -811,7 +811,7 @@ final class Actions {
     {
         intents.expect(.init(matches: { window in
             guard matches(window) else { return false }
-            let subrole = AXWindow(element: window.element)?.subrole
+            let subrole = window.subrole ?? AXWindow(element: window.element)?.subrole
             return Placement.isPlace(subrole: subrole)
         }, action: action, expires: Moment.now.date.addingTimeInterval(seconds)))
     }
@@ -922,6 +922,9 @@ final class Actions {
 
     private func bestAliveWindow(among candidates: [WindowModel.Window]) -> WindowModel.Window? {
         guard let anyone = candidates.first else { return nil }
+        if candidates.count == 1 {
+            return anyone
+        }
         if let best = model.bestWindow(pid: anyone.pid),
            candidates.contains(where: { $0.id == best.id })
         {

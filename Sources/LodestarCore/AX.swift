@@ -19,6 +19,46 @@ public enum AX {
         return value
     }
 
+    /// Fetch several attributes in one AX IPC. Missing or errored entries return `nil` at their slot.
+    public static func copyMultiple(_ element: AXUIElement, _ attributes: [String]) -> [CFTypeRef?]? {
+        guard !HungApps.shared.skips(element) else { return nil }
+        var values: CFArray?
+        let error = AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values)
+        HungApps.shared.heard(error, from: element)
+        guard error == .success, let values else { return nil }
+        let count = CFArrayGetCount(values)
+        var out: [CFTypeRef?] = []
+        out.reserveCapacity(count)
+        let axValueType = AXValueGetTypeID()
+        for index in 0 ..< count {
+            guard let raw = CFArrayGetValueAtIndex(values, index) else {
+                out.append(nil)
+                continue
+            }
+            let item = Unmanaged<CFTypeRef>.fromOpaque(raw).takeUnretainedValue()
+            if CFGetTypeID(item) == axValueType, AXValueGetType(item as! AXValue) == .axError {
+                out.append(nil)
+            } else {
+                out.append(item)
+            }
+        }
+        return out
+    }
+
+    public static func point(from value: CFTypeRef?) -> CGPoint? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var point = CGPoint.zero
+        guard AXValueGetValue(value as! AXValue, .cgPoint, &point) else { return nil }
+        return point
+    }
+
+    public static func size(from value: CFTypeRef?) -> CGSize? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var size = CGSize.zero
+        guard AXValueGetValue(value as! AXValue, .cgSize, &size) else { return nil }
+        return size
+    }
+
     private static func write(_ element: AXUIElement, _ attribute: String, _ value: CFTypeRef) -> Bool {
         guard !HungApps.shared.skips(element) else { return false }
         let error = AXUIElementSetAttributeValue(element, attribute as CFString, value)

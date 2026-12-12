@@ -5,7 +5,7 @@ import Stoic
 import StoicTime
 
 final class Presenting {
-    static let interval: TimeInterval = 5
+    static let interval: TimeInterval = 30
 
     var meetingInProgress: () -> Bool = { false }
     var onChange: ((Bool) -> Void)?
@@ -14,13 +14,19 @@ final class Presenting {
     private var timer: Task<Void, Never>?
     private var microphoneSince: Date?
     private var reportedCeiling = false
+    private var defaultListener: AudioObjectPropertyListenerBlock?
+    private var watchedDevice: AudioObjectID = kAudioObjectUnknown
+    private var runningListener: AudioObjectPropertyListenerBlock?
 
     func start() {
+        installAudioListeners()
         sample()
         timer?.cancel()
         timer = onMain(every: .seconds(Self.interval), label: "presenting.sample") { [weak self] in
             guard let self else { return true }
-            sample()
+            if !SessionActivity.shared.isQuiet {
+                sample()
+            }
             return false
         }
     }
@@ -28,6 +34,76 @@ final class Presenting {
     func stop() {
         timer?.cancel()
         timer = nil
+        removeAudioListeners()
+    }
+
+    deinit {
+        removeAudioListeners()
+    }
+
+    private func installAudioListeners() {
+        guard defaultListener == nil else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        )
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self, self.defaultListener != nil else { return }
+                self.watchDefaultInputDevice()
+                self.sample()
+            }
+        }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, Self.senses, block) == noErr {
+            defaultListener = block
+        }
+        watchDefaultInputDevice()
+    }
+
+    private func watchDefaultInputDevice() {
+        removeRunningListener()
+        guard let device = Microphone.defaultInputDevice() else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        )
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self, self.runningListener != nil else { return }
+                self.sample()
+            }
+        }
+        if AudioObjectAddPropertyListenerBlock(device, &address, Self.senses, block) == noErr {
+            watchedDevice = device
+            runningListener = block
+        }
+    }
+
+    private func removeRunningListener() {
+        guard watchedDevice != kAudioObjectUnknown, let runningListener else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        )
+        AudioObjectRemovePropertyListenerBlock(watchedDevice, &address, Self.senses, runningListener)
+        watchedDevice = kAudioObjectUnknown
+        self.runningListener = nil
+    }
+
+    private func removeAudioListeners() {
+        removeRunningListener()
+        if let defaultListener {
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain,
+            )
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, Self.senses, defaultListener)
+            self.defaultListener = nil
+        }
     }
 
     private static let senses = DispatchQueue(label: "com.vaccone.lodestar.presenting", qos: .utility)
@@ -78,7 +154,7 @@ enum Microphone {
         return running != 0
     }
 
-    private static func defaultInputDevice() -> AudioObjectID? {
+    static func defaultInputDevice() -> AudioObjectID? {
         var device = AudioObjectID(0)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         var address = AudioObjectPropertyAddress(

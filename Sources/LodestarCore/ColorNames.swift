@@ -1,16 +1,26 @@
 import Foundation
+import Synchronization
 
 public enum ColorNames {
     struct Entry {
         let name: String
         let lab: (l: Double, a: Double, b: Double)
-        var chroma: Double {
-            (lab.a * lab.a + lab.b * lab.b).squareRoot()
-        }
-
+        let chroma: Double
+        let hue: Double
         let vague: Bool
         let grey: Bool
+        let isNeutralGrey: Bool
+        let penaltySquared: Double
     }
+
+    private struct CacheKey: Hashable {
+        let red: UInt64
+        let green: UInt64
+        let blue: UInt64
+    }
+
+    private static let cache = Mutex<[CacheKey: String]>([:])
+    private static let maxCacheEntries = 512
 
     static let entries: [Entry] = table.split(separator: "\n").compactMap { line in
         let parts = line.split(separator: "\t")
@@ -19,11 +29,15 @@ public enum ColorNames {
         let words = Set(name.split(separator: " ").map(String.init))
         let lab = oklab(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
                         blue: Double(value & 0xFF) / 255)
-        return Entry(name: name, lab: lab,
-                     vague: name.contains("ish ") || name.hasSuffix("ish")
-                         || !words.isDisjoint(with: ["Orangey", "Browny", "Purpley", "Purply", "Greeny",
-                                                     "Bluey", "Reddy", "Yellowy", "Pinky"]),
-                     grey: !words.isDisjoint(with: ["Grey", "Black", "White", "Silver", "Charcoal"]))
+        let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
+        let hue = atan2(lab.b, lab.a) * 180 / .pi
+        let vague = name.contains("ish ") || name.hasSuffix("ish")
+            || !words.isDisjoint(with: ["Orangey", "Browny", "Purpley", "Purply", "Greeny",
+                                        "Bluey", "Reddy", "Yellowy", "Pinky"])
+        let grey = !words.isDisjoint(with: ["Grey", "Black", "White", "Silver", "Charcoal"])
+        return Entry(name: name, lab: lab, chroma: chroma, hue: hue, vague: vague, grey: grey,
+                     isNeutralGrey: grey && chroma < neutral,
+                     penaltySquared : vague ? vaguePenalty * vaguePenalty: 1)
     }
 
     private static let neutral = 0.02
@@ -32,32 +46,45 @@ public enum ColorNames {
     private static let hueReach = 45.0
 
     public static func name(for color: ClipColor) -> String {
+        let key = CacheKey(red: color.red.bitPattern, green: color.green.bitPattern, blue: color.blue.bitPattern)
+        if let cached = cache.withLock({ $0[key] }) {
+            return cached
+        }
         let lab = oklab(red: color.red, green: color.green, blue: color.blue)
         let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
         let grey = chroma < neutral || (lab.l < 0.2 && chroma < 0.04)
         let hue = atan2(lab.b, lab.a) * 180 / .pi
-        var best: (distance: Double, name: String)?
+        var bestDistanceSquared = Double.infinity
+        var bestName: String?
         for entry in entries {
-            if grey != (entry.grey && entry.chroma < neutral) {
+            if grey != entry.isNeutralGrey {
                 continue
             }
             if !grey, entry.chroma < neutral {
                 continue
             }
             if !grey, chroma >= 0.025, entry.chroma >= 0.025 {
-                var apart = abs(hue - atan2(entry.lab.b, entry.lab.a) * 180 / .pi)
+                var apart = abs(hue - entry.hue)
                 apart = min(apart, 360 - apart)
                 if apart > hueReach {
                     continue
                 }
             }
             let dl = (lab.l - entry.lab.l) * lightnessWeight, da = lab.a - entry.lab.a, db = lab.b - entry.lab.b
-            let distance = (dl * dl + da * da + db * db).squareRoot() * (entry.vague ? vaguePenalty : 1)
-            if best == nil || distance < best!.distance {
-                best = (distance, entry.name)
+            let distanceSquared = (dl * dl + da * da + db * db) * entry.penaltySquared
+            if distanceSquared < bestDistanceSquared {
+                bestDistanceSquared = distanceSquared
+                bestName = entry.name
             }
         }
-        return best?.name ?? (grey ? "Grey" : "Color")
+        let resolved = bestName ?? (grey ? "Grey" : "Color")
+        cache.withLock { store in
+            if store.count >= maxCacheEntries {
+                store.removeAll(keepingCapacity: true)
+            }
+            store[key] = resolved
+        }
+        return resolved
     }
 
     static func oklab(red: Double, green: Double, blue: Double) -> (l: Double, a: Double, b: Double) {

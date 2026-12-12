@@ -17,6 +17,7 @@ final class StandCueController {
     private var monitors: [Any] = []
     private var observer: NSObjectProtocol?
     private var seenKeyAt = Date.distantPast
+    private var lastMonitorInput = Date.distantPast
     private var activeApp: (pid: pid_t, since: Date)?
     private var draftWasOpen = false
     private var settle: Task<Void, Never>?
@@ -26,7 +27,9 @@ final class StandCueController {
         guard timer == nil else { return }
         timer = onMain(every: .seconds(5), label: "walk.cue") { [weak self] in
             guard let self else { return true }
-            tick()
+            if !SessionActivity.shared.isQuiet {
+                tick()
+            }
             return false
         }
         followPointer(enabled())
@@ -64,11 +67,14 @@ final class StandCueController {
         }
         for mask: NSEvent.EventTypeMask in [[.leftMouseDown, .rightMouseDown, .otherMouseDown], [.scrollWheel]] {
             if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
-                guard let cg = event.cgEvent, Coach.isHumanOrigin(
+                guard let self else { return }
+                let now = Moment.now.date
+                guard now.timeIntervalSince(lastMonitorInput) >= 1, let cg = event.cgEvent, Coach.isHumanOrigin(
                     sourceStateID: cg.getIntegerValueField(.eventSourceStateID),
                     postingPID: cg.getIntegerValueField(.eventSourceUnixProcessID),
                 ) else { return }
-                DispatchQueue.main.async { self?.input(at: Moment.now.date) }
+                lastMonitorInput = now
+                input(at: now)
             }) {
                 monitors.append(monitor)
             }
@@ -130,7 +136,8 @@ final class StandCueController {
             Log.info("stand", ["cue": pending.index, "taken": false])
             self.pending = nil
         }
-        if quiet(), !open, let given = cue.check(at: Moment.now.date) {
+        let now = Moment.now.date
+        if !open, cue.isDueForFallback(at: now), quiet(), let given = cue.check(at: now) {
             present(given)
         }
     }

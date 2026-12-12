@@ -10,11 +10,24 @@ public enum Log {
     private static let maxBytes = 5_000_000
     private static let keptRotations = 2
 
-    private static let formatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss.SSS"
-        return f
-    }()
+    private static func timestamp(_ date: Date) -> String {
+        let interval = date.timeIntervalSince1970
+        let whole = floor(interval)
+        let millis = max(0, min(999, Int(((interval - whole) * 1000).rounded(.down))))
+        var sec = time_t(whole)
+        var tmValue = tm()
+        localtime_r(&sec, &tmValue)
+        let h = max(0, min(99, Int(tmValue.tm_hour)))
+        let m = max(0, min(99, Int(tmValue.tm_min)))
+        let s = max(0, min(99, Int(tmValue.tm_sec)))
+        let bytes: [UInt8] = [
+            48 &+ UInt8(h / 10), 48 &+ UInt8(h % 10), 58,
+            48 &+ UInt8(m / 10), 48 &+ UInt8(m % 10), 58,
+            48 &+ UInt8(s / 10), 48 &+ UInt8(s % 10), 46,
+            48 &+ UInt8(millis / 100), 48 &+ UInt8((millis / 10) % 10), 48 &+ UInt8(millis % 10),
+        ]
+        return String(decoding: bytes, as: UTF8.self)
+    }
 
     private static let appender = Mutex(
         AppendingFile(url: file, maxBytes: UInt64(maxBytes), keptRotations: keptRotations),
@@ -74,7 +87,7 @@ public enum Log {
     }
 
     private static func write(_ level: String, _ event: String, _ fields: [(key: String, value: Any)]) {
-        var line = "\(formatter.string(from: Moment.now.date)) \(level) \(event)"
+        var line = "\(timestamp(Moment.now.date)) \(level) \(event)"
         for (key, value) in fields {
             line += " \(key)=\(format(value))"
         }
@@ -108,6 +121,7 @@ public final class AppendingFile {
     private let keptRotations: Int
     private var descriptor: Int32 = -1
     private var inode: ino_t = 0
+    private var currentSize: UInt64 = 0
 
     public init(url: URL, maxBytes: UInt64, keptRotations: Int) {
         self.url = url
@@ -125,9 +139,14 @@ public final class AppendingFile {
             closeDescriptor()
             return
         }
-        var status = stat()
-        if fstat(descriptor, &status) == 0, UInt64(status.st_size) > maxBytes {
-            rotate()
+        currentSize += UInt64(written)
+        if currentSize > maxBytes {
+            var status = stat()
+            if fstat(descriptor, &status) == 0, UInt64(status.st_size) > maxBytes {
+                rotate()
+            } else if status.st_size >= 0 {
+                currentSize = UInt64(status.st_size)
+            }
         }
     }
 
@@ -145,7 +164,13 @@ public final class AppendingFile {
         descriptor = open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { return }
         var status = stat()
-        inode = fstat(descriptor, &status) == 0 ? status.st_ino : 0
+        if fstat(descriptor, &status) == 0 {
+            inode = status.st_ino
+            currentSize = status.st_size >= 0 ? UInt64(status.st_size) : 0
+        } else {
+            inode = 0
+            currentSize = 0
+        }
         if Paths.isBehavioral(url.lastPathComponent) {
             var file = url
             var values = URLResourceValues()
@@ -160,6 +185,7 @@ public final class AppendingFile {
             close(descriptor)
         }
         descriptor = -1
+        currentSize = 0
     }
 
     private func rotate() {

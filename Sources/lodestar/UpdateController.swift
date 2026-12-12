@@ -197,10 +197,22 @@ final class UpdateController {
             check(force: false)
             return false
         }
+    }
+
+    private func startApplyPollIfReady() {
+        guard case .ready = run.state, applyPoll == nil else { return }
         applyPoll = onMain(every: .seconds(60), label: "update.apply") { [weak self] in
             guard let self else { return true }
+            guard case .ready = run.state else {
+                applyPoll = nil
+                return true
+            }
             tryApply(force: false)
-            return false
+            if case .ready = run.state {
+                return false
+            }
+            applyPoll = nil
+            return true
         }
     }
 
@@ -710,6 +722,7 @@ final class UpdateController {
             }
         case .reachedReady:
             tryApply(force: asking.withLock { $0 })
+            startApplyPollIfReady()
         }
     }
 

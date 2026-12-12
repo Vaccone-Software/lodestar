@@ -56,19 +56,44 @@ final class SafariDriver: Sendable {
         return changed
     }
 
-    private let refreshing = Mutex(false)
+    private struct RefreshState {
+        var busy = false
+        var lastPid: pid_t = 0
+        var lastAt: ContinuousClock.Instant?
+    }
+
+    private let refreshing = Mutex(RefreshState())
+    private static let refreshCooldown: TimeInterval = 60
 
     func refresh(then: @escaping () -> Void) {
         guard let pid = Self.runningPid(),
-              refreshing.withLock({ busy in defer { busy = true }; return !busy }) else { return }
+              refreshing.withLock({ state -> Bool in
+                  guard !state.busy else { return false }
+                  if state.lastPid == pid, let last = state.lastAt, last.secondsElapsed < Self.refreshCooldown {
+                      return false
+                  }
+                  state.busy = true
+                  return true
+              }) else { return }
         queue.async { [self] in
-            defer { refreshing.withLock { $0 = false } }
+            defer {
+                refreshing.withLock { state in
+                    state.busy = false
+                    state.lastPid = pid
+                    state.lastAt = ContinuousClock.now
+                }
+            }
             let app = AXUIElementCreateApplication(pid)
             let deadline = Deadline.after(.seconds(6))
             repeat {
-                let menu = SafariProfiles.menuProfiles(fromIdentifiers: Array(Self.menuItems(app).keys))
+                let items = Self.menuItems(app)
+                let menu = SafariProfiles.menuProfiles(fromIdentifiers: Array(items.keys))
                 if !menu.isEmpty {
                     remember(menu)
+                    break
+                }
+                if items[SafariProfiles.newTabMenuID] != nil {
+                    // File menu is populated; Safari simply has no additional profiles configured.
                     break
                 }
                 usleep(250_000)
@@ -150,8 +175,10 @@ final class SafariDriver: Sendable {
         }
         let deadline = Deadline.after(.milliseconds(1500))
         while !deadline.hasPassed {
-            if let field = Self.addressField(window), !CFEqual(fieldBefore, field),
-               Self.tabCount(window) > tabsBefore
+            let currentTabs = Self.tabs(window)
+            if currentTabs.count > tabsBefore,
+               let field = Self.addressField(window, tabs: currentTabs),
+               !CFEqual(fieldBefore, field)
             {
                 return Self.type(url, into: field)
             }
@@ -209,14 +236,42 @@ final class SafariDriver: Sendable {
         return found
     }
 
+    private static let menuItemAttributes = [kAXIdentifierAttribute, kAXChildrenAttribute]
+
+    private static func collectMenuItems(_ element: AXUIElement, depth: Int, into items: inout [String: AXUIElement]) {
+        let values = AX.copyMultiple(element, menuItemAttributes)
+        if let identifier = values?[0] as? String,
+           identifier == SafariProfiles.newTabMenuID
+           || identifier.contains("Window?isDefaultProfile=")
+        {
+            items[identifier] = items[identifier] ?? element
+        }
+        guard depth > 0, let children = values?[1] as? [AXUIElement] else { return }
+        for child in children {
+            collectMenuItems(child, depth: depth - 1, into: &items)
+        }
+    }
+
     private static func menuItems(_ app: AXUIElement) -> [String: AXUIElement] {
         guard let menuBar = AX.element(app, kAXMenuBarAttribute) else { return [:] }
+        // New Tab and New <Profile> Window live under the File menu (menu bar index 2: Apple, Safari, File).
+        // Walking only the File menu avoids traversing Bookmarks and History (which can hold thousands of items).
+        let topMenus = children(menuBar)
         var items: [String: AXUIElement] = [:]
-        for item in find(menuBar, depth: 5, { _ in true }) {
-            guard let identifier = string(item, kAXIdentifierAttribute),
-                  identifier == SafariProfiles.newTabMenuID
-                  || identifier.contains("Window?isDefaultProfile=") else { continue }
-            items[identifier] = items[identifier] ?? item
+        if let fileMenu = topMenus.first(where: { string($0, kAXTitleAttribute) == "File" })
+            ?? (topMenus.count > 2 ? topMenus[2] : nil)
+        {
+            collectMenuItems(fileMenu, depth: 4, into: &items)
+            if !items.isEmpty {
+                return items
+            }
+        }
+        // Fallback for localized menu titles if index 2 wasn't File.
+        for menu in topMenus.dropFirst(1).prefix(3) {
+            collectMenuItems(menu, depth: 4, into: &items)
+            if !items.isEmpty {
+                return items
+            }
         }
         return items
     }
@@ -238,11 +293,12 @@ final class SafariDriver: Sendable {
         tabs(window).count
     }
 
-    private static func addressField(_ window: AXUIElement) -> AXUIElement? {
+    private static func addressField(_ window: AXUIElement, tabs precomputedTabs: [AXUIElement]? = nil) -> AXUIElement? {
         let isField = { (element: AXUIElement) in
             string(element, kAXIdentifierAttribute) == SafariProfiles.addressFieldID
         }
-        if let active = tabs(window).first(where: {
+        let tabButtons = precomputedTabs ?? tabs(window)
+        if let active = tabButtons.first(where: {
             SafariProfiles.isActiveTab(identifier: string($0, kAXIdentifierAttribute))
         }), let field = children(active).first(where: isField) {
             return field

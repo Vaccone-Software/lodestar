@@ -57,13 +57,10 @@ public struct AXWindow {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return mutate() }
         let app = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        let enhanced = AXUIElementCopyAttributeValue(app, "AXEnhancedUserInterface" as CFString, &value) == .success
-            && (value as? Bool) == true
-        guard enhanced else { return mutate() }
-        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse)
+        guard AX.bool(app, "AXEnhancedUserInterface") == true else { return mutate() }
+        AX.set(app, "AXEnhancedUserInterface", to: false)
         let result = mutate()
-        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        AX.set(app, "AXEnhancedUserInterface", to: true)
         return result
     }
 

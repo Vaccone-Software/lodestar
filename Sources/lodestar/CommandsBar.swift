@@ -194,7 +194,10 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     private func reposition() {
-        panel.setFrame(SoftShadow.outset(barFrame()), display: true)
+        let next = SoftShadow.outset(barFrame())
+        if panel.frame != next {
+            panel.setFrame(next, display: true)
+        }
     }
 
     func controlTextDidChange(_: Notification) {
@@ -230,8 +233,15 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     private func moveSelection(_ delta: Int) {
         guard !rows.isEmpty else { return }
+        let previous = selected
         selected = (selected + delta + rows.count) % rows.count
-        renderRows()
+        guard selected != previous else { return }
+        if rowViews.indices.contains(previous) {
+            rowViews[previous].setSelected(false)
+        }
+        if rowViews.indices.contains(selected) {
+            rowViews[selected].setSelected(true)
+        }
     }
 
     private func pick() {

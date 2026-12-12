@@ -128,30 +128,55 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
             if caching {
                 try await self.ensurePrefix(prompt, context: context, additional: additional, parameters: parameters)
             }
-            var scores: [Double] = []
+            var baseCache: [KVCache]
+            let rest: [Int]
+            if caching, let prefix = self.prefixes.last(where: { $0.prompt == prompt }),
+               full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens
+            {
+                baseCache = prefix.cache.map { $0.copy() }
+                rest = Array(full.dropFirst(prefix.tokens.count))
+            } else {
+                baseCache = context.model.newCache(parameters: parameters)
+                rest = full
+            }
+            // Prefill the shared prompt suffix once, then branch per candidate answer over reply tokens only.
+            let prefillOut = context.model(LMInput.Text(tokens: MLXArray(rest))[text: .newAxis],
+                                           cache: baseCache, state: nil)
+            let lastRestLogit = prefillOut.logits[0, rest.count - 1].expandedDimensions(axis: 0)
+            var toEval: [MLXArray] = [lastRestLogit]
+            for layer in baseCache {
+                toEval.append(contentsOf: layer.state)
+            }
+            eval(toEval)
+
+            var pendingScores: [MLXArray?] = []
+            pendingScores.reserveCapacity(answers.count)
             for answer in answers {
                 let reply = context.tokenizer.encode(text: answer, addSpecialTokens: false)
-                var cache: [KVCache]
-                var rest: [Int]
-                if caching, let prefix = self.prefixes.last(where: { $0.prompt == prompt }),
-                   full.count > prefix.tokens.count, Array(full.prefix(prefix.tokens.count)) == prefix.tokens
-                {
-                    cache = prefix.cache.map { $0.copy() }
-                    rest = Array(full.dropFirst(prefix.tokens.count))
-                } else {
-                    cache = context.model.newCache(parameters: parameters)
-                    rest = full
+                guard !reply.isEmpty else {
+                    pendingScores.append(nil)
+                    continue
                 }
-                let input = rest + reply
-                let logits = context.model(LMInput.Text(tokens: MLXArray(input))[text: .newAxis],
-                                           cache: cache, state: nil).logits[0].asType(.float32)
-                let logProbs = logits - logSumExp(logits, axis: -1, keepDims: true)
-                let positions = MLXArray(Array((rest.count - 1) ..< (input.count - 1)).map(Int32.init))
-                let picked = takeAlong(logProbs[positions],
+                let predLogits: MLXArray
+                if reply.count == 1 {
+                    predLogits = lastRestLogit.asType(.float32)
+                } else {
+                    let cache = baseCache.map { $0.copy() }
+                    let tail = Array(reply.dropLast())
+                    let replyOut = context.model(LMInput.Text(tokens: MLXArray(tail))[text: .newAxis],
+                                                 cache: cache, state: nil).logits[0]
+                    predLogits = concatenated([lastRestLogit, replyOut], axis: 0).asType(.float32)
+                }
+                let logProbs = predLogits - logSumExp(predLogits, axis: -1, keepDims: true)
+                let picked = takeAlong(logProbs,
                                        MLXArray(reply.map(Int32.init))[0..., .newAxis], axis: -1)
-                scores.append(Double(picked.sum().item(Float.self)))
+                pendingScores.append(picked.sum())
             }
-            return scores
+            let arrays = pendingScores.compactMap(\.self)
+            if !arrays.isEmpty {
+                eval(arrays)
+            }
+            return pendingScores.map { $0.map { Double($0.item(Float.self)) } ?? 0.0 }
         }
     }
 

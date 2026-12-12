@@ -25,6 +25,7 @@ public enum Keys {
     }
 
     private static let tables = Mutex(Tables())
+    private static let keepKeycode = Atomic<Int64>(9) // ANSI "v"
 
     public static var names: [Int64: String] {
         tables.withLock { $0.names }
@@ -32,6 +33,11 @@ public enum Keys {
 
     public static var codes: [String: Int64] {
         tables.withLock { $0.codes }
+    }
+
+    /// Lock-free read of the keycode currently mapped to `"v"` (or `-1` if unmapped).
+    public static var vKeycode: Int64 {
+        keepKeycode.load(ordering: .relaxed)
     }
 
     public static func apply(overrides: [Int64: String]) {
@@ -59,6 +65,7 @@ public enum Keys {
         }
         t.names = names
         t.codes = reversed
+        keepKeycode.store(reversed["v"] ?? -1, ordering: .relaxed)
     }
 
     public static func layoutOverlay(translated: [Int64: String]) -> [Int64: String] {
@@ -123,6 +130,10 @@ public enum Keys {
     }
 
     public static func name(for keycode: Int64) -> String? {
-        names[keycode]
+        tables.withLock { $0.names[keycode] }
+    }
+
+    public static func code(for name: String) -> Int64? {
+        tables.withLock { $0.codes[name] }
     }
 }

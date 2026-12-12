@@ -97,7 +97,13 @@ final class MouseScrollTap {
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
         let phase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
         let momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
+        if phase != 0 || momentum != 0 {
+            return Unmanaged.passUnretained(event)
+        }
         let poster = event.getIntegerValueField(.eventSourceUnixProcessID)
+        if poster == ownPID {
+            return Unmanaged.passUnretained(event)
+        }
         let stamp = event.timestamp
         let (turn, fresh) = lock.withLock { () -> (Bool, Bool) in
             let source = MouseScroll.attribution(scrollPhase: phase, momentumPhase: momentum, postingPID: poster,

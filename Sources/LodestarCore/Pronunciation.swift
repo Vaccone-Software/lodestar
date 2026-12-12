@@ -2,11 +2,12 @@ import Foundation
 import Synchronization
 
 public final class Pronouncer: Sendable {
-    private let table: [String: [[String]]]
+    private let table: [String: [String]]
     private let cache = Mutex<[String: [String]]>([:])
+    private static let cacheCap = 4096
 
     public init(cmu: String) {
-        var table: [String: [[String]]] = [:]
+        var table: [String: [String]] = [:]
         table.reserveCapacity(140_000)
         for line in cmu.split(separator: "\n", omittingEmptySubsequences: true) {
             let content = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
@@ -16,8 +17,15 @@ public final class Pronouncer: Sendable {
             if let paren = word.firstIndex(of: "(") {
                 word = String(word[..<paren])
             }
-            let phones = parts.dropFirst().map { String($0.filter { !$0.isNumber }) }
-            table[word, default: []].append(phones)
+            // Only the primary pronunciation is ever queried; skipping alternates cuts memory and parse time.
+            guard table[word] == nil else { continue }
+            let phones = parts.dropFirst().map { part -> String in
+                if part.last?.isNumber == true {
+                    return String(part.dropLast())
+                }
+                return String(part)
+            }
+            table[word] = phones
         }
         self.table = table
     }
@@ -55,15 +63,20 @@ public final class Pronouncer: Sendable {
             out = []
         } else {
             let lower = core.lowercased()
-            if let known = table[lower]?.first {
+            if let known = table[lower] {
                 out = known
-            } else if lower.hasSuffix("'s"), let known = table[String(lower.dropLast(2))]?.first {
+            } else if lower.hasSuffix("'s"), let known = table[String(lower.dropLast(2))] {
                 out = known + ["Z"]
             } else {
                 out = composed(lower)
             }
         }
-        cache.withLock { $0[w] = out }
+        cache.withLock {
+            if $0.count >= Self.cacheCap {
+                $0.removeAll(keepingCapacity: true)
+            }
+            $0[w] = out
+        }
         return out
     }
 
@@ -73,8 +86,8 @@ public final class Pronouncer: Sendable {
         var pair: (left: [String], right: [String], score: (Int, Int))?
         if letters.count >= 6 {
             for cut in 3 ... (letters.count - 3) {
-                guard let left = table[String(letters[..<cut])]?.first,
-                      let right = table[String(letters[cut...])]?.first else { continue }
+                guard let left = table[String(letters[..<cut])],
+                      let right = table[String(letters[cut...])] else { continue }
                 let score = (min(cut, letters.count - cut), letters.count - cut)
                 if pair == nil || score > pair!.score {
                     pair = (left, right, score)
@@ -86,14 +99,14 @@ public final class Pronouncer: Sendable {
         }
         if letters.count >= 5 {
             for cut in 2 ... (letters.count - 3) {
-                if let right = table[String(letters[cut...])]?.first {
+                if let right = table[String(letters[cut...])] {
                     return Self.joined(Self.spelled(String(letters[..<cut])), right)
                 }
             }
         }
         var best: (length: Int, phones: [String])?
         for length in stride(from: letters.count - 1, through: 3, by: -1) {
-            if let known = table[String(letters[..<length])]?.first {
+            if let known = table[String(letters[..<length])] {
                 best = (length, known)
                 break
             }
@@ -330,9 +343,39 @@ public final class Pronouncer: Sendable {
 
     private static let reduced: Set<String> = ["AH", "IH", "ER", "UH", "EH"]
 
+    private static let arpaList: [String] = [
+        "AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW",
+        "B", "CH", "D", "DH", "F", "G", "HH", "JH", "K", "L", "M", "N", "NG", "P", "R", "S", "SH",
+        "T", "TH", "V", "W", "Y", "Z", "ZH",
+    ]
+    private static let arpaID: [String: Int] = Dictionary(uniqueKeysWithValues: arpaList.enumerated().map { ($1, $0) })
+    private static let arpaCount = arpaList.count
+
+    private static let subMatrix: [Double] = {
+        var matrix = [Double](repeating: 1, count: arpaCount * arpaCount)
+        for i in 0 ..< arpaCount {
+            for j in 0 ..< arpaCount {
+                let a = arpaList[i], b = arpaList[j]
+                if i == j {
+                    matrix[i * arpaCount + j] = 0
+                } else if vowels.contains(a), vowels.contains(b) {
+                    matrix[i * arpaCount + j] = reduced.contains(a) || reduced.contains(b) ? 0.3 : 0.5
+                } else if let cost = near[a + "|" + b] {
+                    matrix[i * arpaCount + j] = cost
+                }
+            }
+        }
+        return matrix
+    }()
+
+    private static let indelTable: [Double] = arpaList.map { indel($0) }
+
     static func substitution(_ a: String, _ b: String) -> Double {
         if a == b {
             return 0
+        }
+        if let ia = arpaID[a], let ib = arpaID[b] {
+            return subMatrix[ia * arpaCount + ib]
         }
         if vowels.contains(a), vowels.contains(b) {
             return reduced.contains(a) || reduced.contains(b) ? 0.3 : 0.5
@@ -347,16 +390,29 @@ public final class Pronouncer: Sendable {
     public static func distance(_ a: [String], _ b: [String]) -> Double {
         let n = a.count, m = b.count
         guard n > 0, m > 0 else { return 1 }
+        let stride = arpaCount
+        let idsA = a.map { arpaID[$0] ?? -1 }
+        let idsB = b.map { arpaID[$0] ?? -1 }
+        let indelsB = (0 ..< m).map { idsB[$0] >= 0 ? indelTable[idsB[$0]] : indel(b[$0]) }
         var previous = [Double](repeating: 0, count: m + 1)
         for j in 1 ... m {
-            previous[j] = previous[j - 1] + indel(b[j - 1])
+            previous[j] = previous[j - 1] + indelsB[j - 1]
         }
         var current = [Double](repeating: 0, count: m + 1)
         for i in 1 ... n {
-            current[0] = previous[0] + indel(a[i - 1])
+            let ia = idsA[i - 1]
+            let costA = ia >= 0 ? indelTable[ia] : indel(a[i - 1])
+            let rowBase = ia * stride
+            current[0] = previous[0] + costA
             for j in 1 ... m {
-                current[j] = min(previous[j] + indel(a[i - 1]), current[j - 1] + indel(b[j - 1]),
-                                 previous[j - 1] + substitution(a[i - 1], b[j - 1]))
+                let ib = idsB[j - 1]
+                let sub: Double = if ia >= 0, ib >= 0 {
+                    subMatrix[rowBase + ib]
+                } else {
+                    substitution(a[i - 1], b[j - 1])
+                }
+                current[j] = min(previous[j] + costA, current[j - 1] + indelsB[j - 1],
+                                 previous[j - 1] + sub)
             }
             swap(&previous, &current)
         }

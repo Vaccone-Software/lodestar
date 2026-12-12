@@ -51,14 +51,9 @@ final class NemotronMel {
 
     func logMel(_ samples: [Float]) -> (values: [Float], frames: Int) {
         let flat = timeMajor(samples)
-        var values = [Float](repeating: 0, count: flat.values.count)
         let frames = flat.frames
-        for t in 0 ..< frames {
-            let base = t * mels
-            for m in 0 ..< mels {
-                values[m * frames + t] = flat.values[base + m]
-            }
-        }
+        var values = [Float](repeating: 0, count: flat.values.count)
+        vDSP_mtrans(flat.values, 1, &values, 1, vDSP_Length(mels), vDSP_Length(frames))
         return (values, frames)
     }
 
@@ -108,8 +103,9 @@ final class NemotronMel {
                     }
                 }
             }
+            let base = index * mels
             for m in 0 ..< mels {
-                out[index * mels + m] = log(melFrame[m] + Self.logGuard)
+                out[base + m] = log(melFrame[m] + Self.logGuard)
             }
         }
         return (out, frames)

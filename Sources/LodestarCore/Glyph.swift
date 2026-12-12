@@ -319,6 +319,13 @@ public struct Engraving: Sendable {
 
     public let layers: [Layer]
     public let hatched: Bool
+    public let hasClear: Bool
+
+    public init(layers: [Layer], hatched: Bool) {
+        self.layers = layers
+        self.hatched = hatched
+        hasClear = layers.contains { $0.paint == .clear }
+    }
 }
 
 public extension Glyph {

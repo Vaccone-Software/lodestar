@@ -229,7 +229,7 @@ final class SelectController {
         if captured != nil {
             windowFrame = display
         }
-        frozen = captured
+        frozen = door == .anchor ? captured : nil
         overlay.showScanning(over: windowFrame)
         showPill(text: nil)
         return Capture(image: captured, display: display, windows: stack)

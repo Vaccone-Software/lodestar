@@ -181,7 +181,7 @@ public enum OCRSense {
         let a = appGlyphs.map(\.glyph)
         let p = pixelGlyphs.map(\.glyph)
         if p.count <= a.count {
-            for offset in 0 ... (a.count - p.count) where Array(a[offset ..< offset + p.count]) == p {
+            for offset in 0 ... (a.count - p.count) where a[offset ..< offset + p.count].elementsEqual(p) {
                 let start = appGlyphs[offset].range.lowerBound
                 let end = appGlyphs[offset + p.count - 1].range.upperBound
                 return String(app[start ..< end])
@@ -324,8 +324,14 @@ public enum OCRSense {
             .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard !crop.isEmpty, crop.width >= 4, crop.height >= 4,
               let cropped = image.cropping(to: crop) else { return nil }
-        let width = Int(CGFloat(cropped.width) * scale)
-        let height = Int(CGFloat(cropped.height) * scale)
+        let density = max(1, max(sx, sy))
+        let effectiveScale = max(1, scale / density)
+        let maxDim: CGFloat = 4096
+        let rawW = CGFloat(cropped.width) * effectiveScale
+        let rawH = CGFloat(cropped.height) * effectiveScale
+        let clamp = min(1, maxDim / max(1, max(rawW, rawH)))
+        let width = max(1, Int((rawW * clamp).rounded()))
+        let height = max(1, Int((rawH * clamp).rounded()))
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),

@@ -11,6 +11,7 @@ final class FocusOutlineSurface {
     private let shape = CAShapeLayer()
     private var shownFrame: CGRect?
     private var tokens: [any NSObjectProtocol] = []
+    private var refreshPending = false
 
     var outlined: CGRect? {
         shownFrame
@@ -26,8 +27,18 @@ final class FocusOutlineSurface {
                      NSWorkspace.didActivateApplicationNotification]
         {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.refresh()
+                self?.refreshSoon()
             })
+        }
+    }
+
+    func refreshSoon() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            refreshPending = false
+            refresh()
         }
     }
 

@@ -247,12 +247,18 @@ enum BrowserProfiles {
             if let url {
                 arguments.append(url)
             }
-            completion(launch(browser, arguments))
+            reader.async {
+                let ok = launch(browser, arguments)
+                DispatchQueue.main.async { completion(ok) }
+            }
         case .firefox:
             // Never -P (opens Firefox's profile chooser) nor -no-remote (breaks the hand-off to a running instance).
             var arguments = ["-na", browser.appName, "--args", "--profile", locator]
             arguments += url.map { [$0] } ?? ["--new-window", "about:newtab"]
-            completion(launch(browser, arguments))
+            reader.async {
+                let ok = launch(browser, arguments)
+                DispatchQueue.main.async { completion(ok) }
+            }
         case .safari:
             SafariDriver.shared.open(profile: profile.display, url: url, completion: completion)
         }

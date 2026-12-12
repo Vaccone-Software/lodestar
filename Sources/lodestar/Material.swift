@@ -278,7 +278,45 @@ private extension CeramicPane {
 extension Ceramic {
     static let overContent: CGFloat = 100
 
+    private struct RimKey: Hashable {
+        let originX: UInt
+        let originY: UInt
+        let spanW: UInt
+        let spanH: UInt
+        let corner: UInt
+        let flipped: Bool
+
+        init(rect: CGRect, radius: CGFloat, flipped: Bool) {
+            originX = rect.origin.x.bitPattern
+            originY = rect.origin.y.bitPattern
+            spanW = rect.size.width.bitPattern
+            spanH = rect.size.height.bitPattern
+            corner = radius.bitPattern
+            self.flipped = flipped
+        }
+    }
+
+    @MainActor
+    private static var rimCache: [RimKey: CGPath] = [:]
+
     static func rimPath(in rect: CGRect, radius: CGFloat, flipped: Bool = false) -> CGPath {
+        if Thread.isMainThread {
+            let key = RimKey(rect: rect, radius: radius, flipped: flipped)
+            if let cached = MainActor.assumeIsolated({ rimCache[key] }) {
+                return cached
+            }
+            let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            var down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
+            let moved = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: &down)
+            let path = shape.subtracting(moved)
+            MainActor.assumeIsolated {
+                if rimCache.count >= 256 {
+                    rimCache.removeAll(keepingCapacity: true)
+                }
+                rimCache[key] = path
+            }
+            return path
+        }
         let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         var down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
         let moved = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: &down)
@@ -737,7 +775,23 @@ final class Standing {
         layout()
     }
 
+    private struct LayoutKey: Equatable {
+        let bounds: CGRect
+        let radius: CGFloat
+        let flipped: Bool
+        let pressed: Bool
+        let outlined: Bool
+        let edgeWidth: CGFloat
+    }
+
+    private var lastLayout: LayoutKey?
+
     private func layout() {
+        guard !hidden else { return }
+        let key = LayoutKey(bounds: bounds, radius: radius, flipped: flipped,
+                            pressed: pressed, outlined: outlined, edgeWidth: edgeWidth)
+        guard key != lastLayout else { return }
+        lastLayout = key
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let face = faceFrame

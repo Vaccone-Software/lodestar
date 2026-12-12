@@ -184,7 +184,7 @@ public struct BlindLedgerFile: Sendable {
     public let file: SealedValueFile
 
     public init(url: URL, ring: Vault.Ring, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
-        file = SealedValueFile(url: url, ring: ring, fileSystem: fileSystem)
+        file = SealedValueFile(url: url, ring: ring, fileSystem: fileSystem, durability: .standard)
     }
 
     public enum Loaded {

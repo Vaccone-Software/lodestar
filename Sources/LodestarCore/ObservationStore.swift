@@ -10,7 +10,7 @@ public final class ObservationStore {
     public let vault: Vault
     private let fileSystem: any FileSystem
     private var viewFile: SealedValueFile {
-        SealedValueFile(url: file, ring: vault.ring(.logbook), fileSystem: fileSystem)
+        SealedValueFile(url: file, ring: vault.ring(.logbook), fileSystem: fileSystem, durability: .standard)
     }
 
     private let viewBlocked = Locked(false)
@@ -623,10 +623,14 @@ public final class ObservationStore {
         saveQueue.sync { [snapshot = observations] in self.write(snapshot) }
     }
 
+    private static var saveDebounce: Duration {
+        TestRun.active ? .seconds(5) : .seconds(60)
+    }
+
     private func saveSoon() {
         guard pendingSave == nil else { return }
         let store = MainQueueOnly(value: WeakRef(self))
-        pendingSave = onMain(after: .seconds(5)) {
+        pendingSave = onMain(after: Self.saveDebounce) {
             guard let self = store.value.object else { return }
             self.pendingSave = nil
             self.log.flushSoon()
@@ -646,7 +650,7 @@ public final class ObservationStore {
     {
         guard !viewBlocked.withLock({ $0 }) else { return }
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(snapshot) else { return }
         switch viewFile.write([UInt8](data)) {
         case .written:

@@ -820,8 +820,12 @@ public struct Rollup: Codable, Equatable {
         let stored = SealedValueFile(url: file, ring: ring, fileSystem: fileSystem)
         guard var archive = openArchive(stored, file: file, outcome: &outcome) else { return outcome }
         let open = monthKey(now)
+        let months = stream.months()
+        guard months.contains(where: { $0 != open && archive.months[$0] == nil }) else {
+            return outcome
+        }
         var builder = Builder(open: open)
-        for month in stream.months() {
+        for month in months {
             let built = archive.months[month] == nil && month != open
             try stream.visit(month, kinds: built ? nil : foldKinds) { event in
                 builder.add(event, keep: built)

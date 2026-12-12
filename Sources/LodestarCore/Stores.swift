@@ -429,7 +429,9 @@ public final class StateStore {
     }
 
     public func setMeetingSpent(_ spent: Set<String>) {
-        state.meetingSpent = spent.sorted()
+        let sorted = spent.sorted()
+        guard sorted != (state.meetingSpent ?? []) else { return }
+        state.meetingSpent = sorted
         saveSoon()
     }
 

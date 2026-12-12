@@ -120,7 +120,7 @@ final class BringReader {
             var texts: [String] = []
             var nodes = 0
             let deadline = ContinuousClock.now + .seconds(windowSeconds)
-            walk(window, into: &texts, nodes: &nodes, depth: 0, deadline: deadline)
+            walk(window, into: &texts, nodes: &nodes, depth: 0, deadline: deadline, stillWanted: stillWanted)
             var lines = Bring.lines(of: texts.joined(separator: "\n"))
             if lines.count > tailLines {
                 lines = Array(lines.suffix(tailLines))
@@ -138,15 +138,21 @@ final class BringReader {
     }
 
     private static func walk(_ element: AXUIElement, into texts: inout [String], nodes: inout Int,
-                             depth: Int, deadline: ContinuousClock.Instant)
+                             depth: Int, deadline: ContinuousClock.Instant,
+                             stillWanted: () -> Bool)
     {
         guard nodes < nodeBudget, depth < 60, ContinuousClock.now < deadline else { return }
+        if nodes & 31 == 0, !stillWanted() {
+            return
+        }
         nodes += 1
         let role = AX.string(element, kAXRoleAttribute as String) ?? ""
         if skipRoles.contains(role) {
             return
         }
-        if AX.string(element, kAXSubroleAttribute as String) == "AXSecureTextField" {
+        if role == "AXTextField" || role == "AXTextArea",
+           AX.string(element, kAXSubroleAttribute as String) == "AXSecureTextField"
+        {
             return
         }
         if textRoles.contains(role) {
@@ -161,7 +167,7 @@ final class BringReader {
             }
         }
         for child in AX.elements(element, kAXChildrenAttribute as String) ?? [] {
-            walk(child, into: &texts, nodes: &nodes, depth: depth + 1, deadline: deadline)
+            walk(child, into: &texts, nodes: &nodes, depth: depth + 1, deadline: deadline, stillWanted: stillWanted)
         }
     }
 }

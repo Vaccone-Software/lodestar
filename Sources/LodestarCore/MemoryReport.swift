@@ -62,7 +62,7 @@ public enum MemoryReport {
         return MemoryReading(footprintMB: own.now, peakMB: own.peak, level: .current,
                              freePercent: Int(sysctlInt32("kern.memorystatus_level") ?? -1),
                              compressorMB: compressorMB(), swapMB: swapMB(),
-                             top: largest(runningProcesses(), count: topCount))
+                             top: topCount > 0 ? largest(runningProcesses(), count: topCount) : [])
     }
 
     public static func ownFootprintMB() -> (now: Int, peak: Int) {
@@ -114,8 +114,7 @@ public enum MemoryReport {
                 }
             }
             guard read == 0, proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
-            let path = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
-            out.append((String(decoding: path, as: UTF8.self), usage.ri_phys_footprint))
+            out.append((String(cString: buffer), usage.ri_phys_footprint))
         }
         return out
     }
@@ -129,9 +128,11 @@ public enum MemoryReport {
     private static func compressorMB() -> Int {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         let result = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return -1 }

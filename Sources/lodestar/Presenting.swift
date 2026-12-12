@@ -50,7 +50,7 @@ final class Presenting {
         )
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.defaultListener != nil else { return }
                 self.watchDefaultInputDevice()
                 self.sample()
             }
@@ -70,7 +70,10 @@ final class Presenting {
             mElement: kAudioObjectPropertyElementMain,
         )
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            DispatchQueue.main.async { self?.sample() }
+            DispatchQueue.main.async {
+                guard let self, self.runningListener != nil else { return }
+                self.sample()
+            }
         }
         if AudioObjectAddPropertyListenerBlock(device, &address, Self.senses, block) == noErr {
             watchedDevice = device

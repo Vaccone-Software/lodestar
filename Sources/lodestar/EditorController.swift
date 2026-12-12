@@ -408,7 +408,7 @@ final class EditorController: EditorLens {
             issuesText = read.text
         }
         let geometryMoved = read.frame != previousFrame || read.windowFrame != previousWindowFrame
-        if resumed || geometryMoved || (!changed && (!issues.isEmpty || !marks.isEmpty) && now.timeIntervalSince(lastGeometry) > 2.0) {
+        if resumed || geometryMoved || (!changed && (!issues.isEmpty || !marks.isEmpty) && now.timeIntervalSince(lastGeometry) > 0.5) {
             placeMarks()
         }
         let modelReady = modelReadyNow && !modelHeld(at: now)

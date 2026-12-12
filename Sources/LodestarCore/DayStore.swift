@@ -347,12 +347,10 @@ final class DayWriter {
                 } else {
                     try openDay(day)
                 }
-                var malformed = false
                 var deflateFailed = false
                 let ran = try opened.journal.compact(rotatingKey: false, unreadable: .refuse) { replay in
                     let decoded = DayCodec.decode(replay)
                     guard decoded.malformed == 0 else {
-                        malformed = true
                         return nil
                     }
                     var deflated = decoded.closed
@@ -366,10 +364,10 @@ final class DayWriter {
                     return DayCodec.encodeSnapshot(deflated: deflated, digests: decoded.digests)
                 }
                 if !ran {
-                    if malformed {
-                        Log.error("\(prefix): the \(day) journal has values that do not open — not compacted")
-                    } else if deflateFailed {
+                    if deflateFailed {
                         Log.error("\(prefix): the \(day) journal could not be deflated — not compacted")
+                    } else {
+                        Log.error("\(prefix): the \(day) journal has values that do not open — not compacted")
                     }
                     clean = false
                     forget(day)

@@ -127,6 +127,23 @@ jobs:
           xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -q "Status: installed" \
             || xcodebuild -downloadComponent MetalToolchain
 
+      # release.sh runs lint.sh, which checks formatting with SwiftFormat.
+      # The runner image pre-installs an older SwiftFormat and sets
+      # HOMEBREW_NO_AUTO_UPDATE=1, so refresh Homebrew's API metadata and
+      # upgrade when already installed.
+      - name: SwiftFormat
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          HOMEBREW_FORCE_API_AUTO_UPDATE: "1"
+        run: |
+          source scripts/retry.sh
+          if brew list --formula swiftformat >/dev/null 2>&1; then
+            RELEASE_TRIES=3 RELEASE_RETRY_DELAY=15 retry brew upgrade swiftformat
+          else
+            RELEASE_TRIES=3 RELEASE_RETRY_DELAY=15 retry brew install swiftformat
+          fi
+          swiftformat --version
+
       - name: Test, build, sign, notarize, staple
         if: steps.existing.outputs.skip != 'true'
         run: ./scripts/release.sh

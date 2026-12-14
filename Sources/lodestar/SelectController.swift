@@ -69,7 +69,6 @@ final class SelectController {
 
     private var appCopyWatch: Task<Void, Never>?
     static let appCopyLooks = Schedule.fixed(.milliseconds(50)).attempts(9)
-    static let ownMark: Int64 = 0x4C4F_4445
     var copyOnComplete = true
     var commitOnUnique = false
     private var ghostContinuation: (rest: SelectCore.Continuation, fedAt: AnyClock.Instant)?
@@ -1017,7 +1016,7 @@ final class SelectController {
         ghostClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
         ) { [weak self] event in
-            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Self.ownMark else { return }
+            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != SystemEvents.ownMark else { return }
             DispatchQueue.main.async { self?.dissolveGhost() }
         }
     }
@@ -1287,7 +1286,7 @@ final class SelectController {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code),
                                       keyDown: down) else { continue }
             event.flags = .maskCommand
-            event.setIntegerValueField(.eventSourceUserData, value: ownMark)
+            event.setIntegerValueField(.eventSourceUserData, value: SystemEvents.ownMark)
             SystemEvents.post(event, tap: .cghidEventTap)
         }
     }

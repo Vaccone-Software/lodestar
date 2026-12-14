@@ -178,7 +178,7 @@ enum Pointer {
                 guard let event = CGEvent(mouseEventSource: nil, mouseType: step.type,
                                           mouseCursorPosition: step.point,
                                           mouseButton: right ? .right : .left) else { continue }
-                event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
+                event.setIntegerValueField(.eventSourceUserData, value: SystemEvents.ownMark)
                 event.flags = event.flags.withoutModifiers
                 if step.type == .leftMouseDown || step.type == .leftMouseUp
                     || step.type == .rightMouseDown || step.type == .rightMouseUp

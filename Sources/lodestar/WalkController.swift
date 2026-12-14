@@ -2,6 +2,14 @@ import AppKit
 import LodestarCore
 
 final class WalkController: NSObject {
+    static func walkEngineAnswer(_ raw: String) -> String {
+        guard let engine = EditorEngine(rawValue: raw) else { return raw }
+        if let manifest = EditorManifest.forEngine(engine) {
+            return String(format: "download %@, %.1f GB", engine.name, Double(manifest.total) / 1e9)
+        }
+        return "use \(engine.name), Apple's own model"
+    }
+
     var config = Config()
     var acceptGraph: ([StarterGraph.Proposal]) -> String? = { _ in "the graph is unavailable" }
     var persistStep: ((Int) -> Void)?
@@ -1078,7 +1086,7 @@ final class WalkController: NSObject {
                 config.graph = GraphNode()
             }
             controller.config = config
-            controller.describeEngine = { AppDelegate.walkEngineAnswer($0) }
+            controller.describeEngine = { Self.walkEngineAnswer($0) }
             let previewDoor = ProcessInfo.processInfo.environment["LODESTAR_WALK_DOOR"]
                 .flatMap(Walk.Door.init(rawValue:)) ?? .switcher
             controller.grammarOffer = { "standard" }

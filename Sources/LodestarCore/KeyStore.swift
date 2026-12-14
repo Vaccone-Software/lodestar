@@ -13,7 +13,7 @@ public final class KeyStore: @unchecked Sendable {
     public static let dayStartHour = DayFile.dayStartHour
     public static let unknownHold = UInt32.max
     public static let flushThreshold = 256
-    public static let subdirectory = "keys"
+    public static let subdirectory = Paths.keysFolderName
     static let prefix = "keys"
 
     public let directory: URL

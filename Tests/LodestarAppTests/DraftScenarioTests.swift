@@ -1152,7 +1152,7 @@ final class DraftKeysScenarioTests: XCTestCase {
 
     func testTheKeysFollowTheEditorsMode() {
         func labels(_ editor: Vim.Mode) -> [String] {
-            HotkeyEngine.draftSections(style: .vim, editor: editor, card: false).flatMap(\.rows).map(\.label)
+            DraftPanel.draftSections(style: .vim, editor: editor, card: false).flatMap(\.rows).map(\.label)
         }
         XCTAssertTrue(labels(.insert).contains("Start a new line"))
         XCTAssertTrue(labels(.normal).contains("Left, down, up, right"))

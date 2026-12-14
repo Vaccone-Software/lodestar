@@ -55,7 +55,7 @@ public enum RecordFiles {
     private static let healthWholeFiles = ["era.json", "blind.json", Person.file]
     private static let logbookWholeFiles = ["observations.json", "rollups.json"]
 
-    public static let stateSealedName = "state.sealed"
+    public static let stateSealedName = Paths.stateSealedName
     public static let statePlaintextNames = ["state.json", "state.json.bak"]
 
     private static func isStateSealedName(_ name: String) -> Bool {

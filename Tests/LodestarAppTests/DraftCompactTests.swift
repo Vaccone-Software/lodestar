@@ -103,7 +103,7 @@ final class DraftCompactTests: XCTestCase {
 
     func testKeysBringTheFoot() {
         panel.show(view("hello"))
-        panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
+        panel.showKeys(DraftPanel.draftSections(style: .standard, editor: .insert, card: false))
         XCTAssertTrue(panel.footShown)
         XCTAssertGreaterThanOrEqual(panel.textFrame.minY, panel.keysFrame.maxY)
     }

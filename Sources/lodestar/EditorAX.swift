@@ -42,7 +42,7 @@ struct AXFieldSource: EditorFieldSource {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             event.flags = event.flags.withoutModifiers
-            event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
+            event.setIntegerValueField(.eventSourceUserData, value: SystemEvents.ownMark)
             SystemEvents.post(event, toPid: pid)
             if pace > 0 {
                 usleep(pace)
@@ -56,7 +56,7 @@ struct AXFieldSource: EditorFieldSource {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
             event.flags = flags
-            event.setIntegerValueField(.eventSourceUserData, value: SelectController.ownMark)
+            event.setIntegerValueField(.eventSourceUserData, value: SystemEvents.ownMark)
             SystemEvents.post(event, toPid: pid)
             if pace > 0 {
                 usleep(pace)

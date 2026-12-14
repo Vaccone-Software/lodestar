@@ -35,7 +35,7 @@ final class DraftKeysCeilingTests: XCTestCase {
     }
 
     private var sections: [CheatSheet.Section] {
-        HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false)
+        DraftPanel.draftSections(style: .standard, editor: .insert, card: false)
     }
 
     func testAFullDraftDoesNotGrowPastTheTopOfTheScreen() {
@@ -90,7 +90,7 @@ final class DraftKeysCeilingTests: XCTestCase {
         var above = view(tall)
         above.standsAbove = 220
         panel.show(above)
-        panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: true))
+        panel.showKeys(DraftPanel.draftSections(style: .standard, editor: .insert, card: true))
         XCTAssertLessThanOrEqual(panel.frame.maxY, screen.maxY)
         XCTAssertGreaterThanOrEqual(panel.frame.minY - screen.minY, 220,
                                     "the door stands above the strip, keys or no keys (screen at \(screen.minY))")

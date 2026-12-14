@@ -19,7 +19,7 @@
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/LodestarCore/ConfigWatcher.swift",
+      "file" : "Sources/LodestarCore/MainQueueOnly.swift",
       "hash" : "e3a643476a93806d",
       "rule" : "stoic.unchecked-sendable"
     },

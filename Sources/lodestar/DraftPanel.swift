@@ -310,6 +310,65 @@ final class DraftMargin: NSView {
 }
 
 final class DraftPanel {
+    static func draftSections(style: Draft.EditingStyle, editor: Vim.Mode, card: Bool) -> [CheatSheet.Section] {
+        let commit = card ? "Save to the card" : "Paste where ⏎ lands"
+        let leave = card ? "Back to the clipboard" : "Close, kept in the clipboard"
+        switch editor {
+        case .insert:
+            return [
+                .init(header: "Draft", rows: [
+                    GuideRow(key: "⏎", label: commit),
+                    GuideRow(key: "⇧⏎", label: "Start a new line"),
+                    GuideRow(key: "esc", label: style == .vim ? "Stop typing, start editing" : leave),
+                ]),
+                .init(header: "Dictation", rows: [
+                    GuideRow(keys: ["lode", "."], label: "Turn dictation on"),
+                    GuideRow(keys: ["lode", "⇧."], label: "Turn dictation off"),
+                ] + (style == .standard && !card
+                    ? [GuideRow(key: "⇧← ⇧→", label: "Select, then speak to replace it")] : [])),
+            ]
+        case .normal:
+            return [
+                .init(header: "Draft", rows: [
+                    GuideRow(key: "⏎", label: commit),
+                    GuideRow(key: "i a", label: "Back to typing, before or after"),
+                    GuideRow(key: "zo zc", label: "The whole text · three lines"),
+                    GuideRow(key: "esc", label: leave),
+                ]),
+                .init(header: "Move", rows: [
+                    GuideRow(key: "h j k l", label: "Left, down, up, right"),
+                    GuideRow(key: "w b", label: "Forward a word · back one"),
+                    GuideRow(key: "0 $", label: "Start of the line · end of it"),
+                    GuideRow(key: "f t", label: "Onto · just before a letter"),
+                ]),
+                .init(header: "Change", rows: [
+                    GuideRow(key: "d c y", label: "Delete · change · copy, then a move"),
+                    GuideRow(key: "i a", label: "Inside · around, after a verb"),
+                    GuideRow(key: "q b", label: "Any quote · any bracket"),
+                    GuideRow(keys: ["s", "a"], label: "Wrap · sd unwrap · sr swap"),
+                    GuideRow(key: "crp crc crs", label: "A name in code: PascalCase · camelCase · snake_case · cr- kebab"),
+                ]),
+                .init(header: "Marks", rows: [
+                    GuideRow(key: "]s [s", label: "Next mark · the one before"),
+                    GuideRow(key: "z=", label: "Take its fix"),
+                    GuideRow(key: "zg", label: "Learn the word"),
+                ]),
+            ]
+        case .visual:
+            return [
+                .init(header: "Selection", rows: [
+                    GuideRow(key: "d c y", label: "Delete, change, copy it"),
+                    GuideRow(key: "h j k l", label: "Grow it · w b by word"),
+                    GuideRow(keys: ["s", "a"], label: "Wrap it in quotes or brackets"),
+                    GuideRow(key: "esc", label: "Back to normal mode"),
+                ]),
+                .init(header: "Draft", rows: [
+                    GuideRow(key: "⏎", label: commit),
+                ]),
+            ]
+        }
+    }
+
     let panel: NSPanel
     private let root = AppearanceRoot()
     private let gate: PointerGate
@@ -1340,7 +1399,7 @@ final class DraftPanel {
                     panel.toggleInputMenu()
                 }
                 if ProcessInfo.processInfo.environment["KEYS"] == "1" {
-                    panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
+                    panel.showKeys(DraftPanel.draftSections(style: .standard, editor: .insert, card: false))
                 }
             } else {
                 buffer = Draft.Buffer(text: "The quick brown fox\njumps over the lazy dog.", cursor: 10)

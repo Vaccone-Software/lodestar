@@ -52,7 +52,6 @@ let package = Package(
         .executableTarget(name: "lodestar", dependencies: [
             "LodestarCore",
             "LodestarEars",
-            .product(name: "OrderedCollections", package: "swift-collections"),
             .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicStore", package: "stoic"),
             .product(name: "StoicHTTP", package: "stoic"),

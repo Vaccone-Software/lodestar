@@ -10,7 +10,7 @@ public final class PointerStore: @unchecked Sendable {
     public static let sampleSize = 6
     public static let magic: [UInt8] = Array("LDP1".utf8)
     public static let flushThreshold = 64
-    public static let subdirectory = "pointer"
+    public static let subdirectory = Paths.pointerFolderName
     static let prefix = "pointer"
 
     public enum Source: UInt8, Codable, Equatable, Sendable {

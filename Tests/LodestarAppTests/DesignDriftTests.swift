@@ -373,7 +373,7 @@ final class DesignDriftTests: XCTestCase {
     }
 
     func testTheGuidesAndLinesDrawTheOneKey() {
-        let guide = CheatSheet.columns(HotkeyEngine.draftSections(style: .vim, editor: .normal, card: false))
+        let guide = CheatSheet.columns(DraftPanel.draftSections(style: .vim, editor: .normal, card: false))
         XCTAssertEqual(keyShapes(in: guide).count, 0, "a guide's keys are the one key")
         let line = Keycaps.line([.init(["lode", "lode"], "go"), .init(["esc"], "back")])
         XCTAssertEqual(keyShapes(in: line).count, 0)
@@ -430,7 +430,7 @@ final class DesignDriftTests: XCTestCase {
             ("Vim.swift", "text.uppercased()", "vim's gU on the text"),
             ("Vim.swift", "Character($0.uppercased())", "vim's case toggle on the text"),
             ("Keys.swift", "key.uppercased()", "what a key types with shift: data the engine matches on"),
-            ("CodeNames.swift", "$0.uppercased()", "UPPER_SNAKE for a name in code"),
+            ("CodeNamesCasing.swift", "$0.uppercased()", "UPPER_SNAKE for a name in code"),
             ("ClipTime.swift", "s.uppercased()", "reading a time"),
             ("MenuItems.swift", "char.uppercased()", "a menu shortcut's chord: modifiers, then a capital"),
             ("IntentChecker.swift", "w.uppercased()", "reading words"),

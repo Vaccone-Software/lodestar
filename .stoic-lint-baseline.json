@@ -10,7 +10,7 @@
     },
     {
       "file" : "Sources/LodestarCore/Boxed.swift",
-      "hash" : "94fdbf01bbbe1b60",
+      "hash" : "1a0804d201c58e4e",
       "rule" : "stoic.unchecked-sendable"
     },
     {

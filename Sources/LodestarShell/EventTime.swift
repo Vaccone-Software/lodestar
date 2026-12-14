@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 
 package enum EventTime {
-    private static let timebase: (numer: Double, denom: Double) = {
+    @usableFromInline static let timebase: (numer: Double, denom: Double) = {
         var info = mach_timebase_info()
         mach_timebase_info(&info)
         return (Double(info.numer), Double(info.denom))
@@ -13,11 +13,11 @@ package enum EventTime {
         ticks * timebase.numer / timebase.denom / 1e9
     }
 
-    package static func monotonic(of event: CGEvent, now: UInt64 = mach_absolute_time()) -> Double? {
+    @inlinable package static func monotonic(of event: CGEvent, now: UInt64 = mach_absolute_time()) -> Double? {
         monotonic(stamp: event.timestamp, now: now)
     }
 
-    package static func monotonic(stamp: CGEventTimestamp, now: UInt64 = mach_absolute_time()) -> Double? {
+    @inlinable package static func monotonic(stamp: CGEventTimestamp, now: UInt64 = mach_absolute_time()) -> Double? {
         guard stamp != 0 else { return nil }
         let nowNanos = Double(now) * timebase.numer / timebase.denom
         let asNanos = Double(stamp)
@@ -31,20 +31,20 @@ package enum EventTime {
         return nil
     }
 
-    static func nanoseconds(ticks: UInt64) -> Double {
+    @usableFromInline static func nanoseconds(ticks: UInt64) -> Double {
         Double(ticks) * timebase.numer / timebase.denom
     }
 
-    package static func date(of event: CGEvent) -> Date? {
+    @inlinable package static func date(of event: CGEvent) -> Date? {
         age(of: event).map { Date(timeIntervalSinceNow: -$0) }
     }
 
-    package static func age(of event: CGEvent, now: UInt64 = mach_absolute_time()) -> TimeInterval? {
+    @inlinable package static func age(of event: CGEvent, now: UInt64 = mach_absolute_time()) -> TimeInterval? {
         guard let stamp = monotonic(of: event, now: now) else { return nil }
         return (nanoseconds(ticks: now) - stamp) / 1e9
     }
 
-    package static func interval(from start: (date: Date, stamp: Double?), to end: (date: Date, stamp: Double?)) -> TimeInterval {
+    @inlinable package static func interval(from start: (date: Date, stamp: Double?), to end: (date: Date, stamp: Double?)) -> TimeInterval {
         if let a = start.stamp, let b = end.stamp {
             return (b - a) / 1e9
         }

@@ -1,4 +1,6 @@
 import AppKit
+import LodestarCore
+import LodestarWindows
 
 package extension BarTheme {
     internal static let phi: CGFloat = 1.618_033_988_75
@@ -43,7 +45,18 @@ package extension BarTheme {
 
     static let paneInset: CGFloat = Grid.part
     static let fieldInset: CGFloat = paneInset + Grid.part
-    static let topLine: CGFloat = 0.64
+    static let topLine: CGFloat = 0.71
+    static let floorRoom: CGFloat = Grid.column
+
+    static func barFrame(width: CGFloat, height: CGFloat,
+                         on screen: Screens.Screen = ActivePolicy.presentationScreen) -> NSRect
+    {
+        let visible = screen.visibleFrame
+        let x = min(max(screen.frame.midX - width / 2, visible.minX), visible.maxX - width)
+        let line = visible.minY + visible.height * topLine
+        let top = min(max(line, visible.minY + floorRoom + height), visible.maxY).rounded()
+        return NSRect(x: x.rounded(), y: top - height, width: width, height: height)
+    }
 
     static var fieldArea: CGFloat {
         paneInset + inputHeight

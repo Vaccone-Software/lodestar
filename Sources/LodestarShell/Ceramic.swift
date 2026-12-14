@@ -1070,6 +1070,11 @@ package final class FlatChip: NSView, CeramicDepth {
         tint()
     }
 
+    override package func layout() {
+        super.layout()
+        Corners.round(layer, radius: layer?.cornerRadius ?? BarTheme.controlRadius)
+    }
+
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         tint()

@@ -335,12 +335,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         let count = CGFloat(rows.count)
         let rowsArea = BarTheme.rowsArea(count: rows.count)
         let height = BarTheme.fieldArea + rowsArea + footerHeight + keys.height
-        let visible = ActivePolicy.presentationFrame
-        let origin = NSPoint(
-            x: visible.midX - panelWidth / 2,
-            y: visible.minY + visible.height * BarTheme.topLine - height,
-        )
-        return NSRect(origin: origin, size: NSSize(width: panelWidth, height: height))
+        return BarTheme.barFrame(width: panelWidth, height: height)
     }
 
     private func reposition() {

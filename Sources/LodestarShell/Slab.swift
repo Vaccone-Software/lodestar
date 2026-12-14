@@ -236,7 +236,7 @@ package class SlabRow: NSView, CeramicDepth, SlabSurface {
         let lift = standing.lift
         layer?.sublayerTransform = CATransform3DMakeTranslation(0, lift, 0)
         let corner = BarTheme.radius(radius, height: bounds.height)
-        layer?.cornerRadius = corner
+        Corners.round(layer, radius: corner)
         var shape = bounds
         if reservesTop {
             shape.size.height = max(0, shape.height - Slab.side)

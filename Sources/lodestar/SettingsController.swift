@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 import Stoic
 
 final class SettingsController: NSObject, NSTextFieldDelegate {

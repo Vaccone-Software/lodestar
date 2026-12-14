@@ -1,6 +1,7 @@
 import AppKit
 import LodestarCore
 import LodestarEngine
+import LodestarWindows
 
 final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel

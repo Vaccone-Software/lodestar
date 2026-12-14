@@ -4,6 +4,7 @@ import CoreGraphics
 import LodestarCore
 import LodestarEngine
 import LodestarText
+import LodestarWindows
 
 final class HotkeyEngine {
     weak var appEditor: EditorLens?

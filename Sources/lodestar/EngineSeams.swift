@@ -1,6 +1,7 @@
 import AppKit
 import LodestarCore
 import LodestarEngine
+import LodestarWindows
 
 protocol EngineActions: AnyObject {
     func focusedAppInfo() -> (pid: pid_t, name: String)?

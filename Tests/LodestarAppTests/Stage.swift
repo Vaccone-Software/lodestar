@@ -4,6 +4,7 @@ import AppKit
 @testable import LodestarEngine
 @testable import LodestarLanguage
 @testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class VirtualClock {

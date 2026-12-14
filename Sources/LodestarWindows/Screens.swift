@@ -1,4 +1,5 @@
 import AppKit
+import LodestarCore
 
 public enum Screens {
     public struct Screen: Equatable, Sendable {

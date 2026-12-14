@@ -1,5 +1,6 @@
 import ApplicationServices
 @testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 final class ParkingLaneTests: XCTestCase {

@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarWindows
 
 enum CaretCover {
     static func verdict(block: NSRect, primaryHeight: CGFloat) -> String {

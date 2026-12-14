@@ -1,6 +1,7 @@
 import AppKit
 import LodestarCore
 import LodestarEngine
+import LodestarWindows
 
 struct ControlVerbs {
     let actions: Actions

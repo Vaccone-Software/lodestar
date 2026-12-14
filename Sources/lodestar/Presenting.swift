@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import LodestarCore
+import LodestarWindows
 import Stoic
 import StoicTime
 

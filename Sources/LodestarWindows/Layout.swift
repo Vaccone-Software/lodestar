@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import LodestarCore
 import Synchronization
 
 public final class LayoutController {

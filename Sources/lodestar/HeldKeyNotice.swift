@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 
 final class HeldKeyNotice {
     static let height = BarTheme.pillHeight

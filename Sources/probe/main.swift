@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarWindows
 
 // AX calls block on a hung app unless a timeout is set.
 setGlobalAXTimeout(1.0)

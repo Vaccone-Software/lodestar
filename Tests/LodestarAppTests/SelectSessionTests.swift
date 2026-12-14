@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarCore
 @testable import LodestarEngine
+@testable import LodestarWindows
 import Stoic
 import StoicTesting
 import XCTest

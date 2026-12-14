@@ -1,5 +1,5 @@
 import AppKit
-@testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 final class ScreensTests: XCTestCase {

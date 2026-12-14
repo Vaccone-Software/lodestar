@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import LodestarCore
 
 /// AppKit clamps a fully off-screen frame, so a parked window keeps a 1pt sliver at its display's corner.
 public final class ParkingLot {

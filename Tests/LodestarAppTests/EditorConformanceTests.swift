@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 final class EditorConformanceTests: XCTestCase {

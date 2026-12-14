@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarWindows
 
 protocol EditorMarksDrawing: AnyObject {
     func show(_ rects: [CGRect], over window: CGRect)

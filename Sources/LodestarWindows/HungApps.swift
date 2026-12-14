@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import LodestarCore
 import Stoic
 import Synchronization
 

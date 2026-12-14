@@ -2,6 +2,7 @@ import AppKit
 import LodestarCore
 import LodestarLanguage
 import LodestarText
+import LodestarWindows
 
 struct DraftView {
     let buffer: Draft.Buffer

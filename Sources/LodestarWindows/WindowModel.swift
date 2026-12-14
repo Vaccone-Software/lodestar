@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import LodestarCore
 import Stoic
 import StoicTime
 
@@ -28,7 +29,7 @@ public extension WindowAXReader {
 public final class LiveWindowAXReader: WindowAXReader {
     public init() {}
     public func windowID(of element: AXUIElement) -> CGWindowID? {
-        LodestarCore.windowID(of: element)
+        LodestarWindows.windowID(of: element)
     }
 
     private static let readingAttributes = [
@@ -41,7 +42,7 @@ public final class LiveWindowAXReader: WindowAXReader {
     private static let frameAttributes = [kAXPositionAttribute, kAXSizeAttribute]
 
     public func reading(of element: AXUIElement) -> WindowModel.Reading? {
-        guard LodestarCore.windowID(of: element) != nil else { return nil }
+        guard LodestarWindows.windowID(of: element) != nil else { return nil }
         let values = AX.copyMultiple(element, Self.readingAttributes)
         let title = values?[0] as? String ?? ""
         let frame: CGRect = if let p = AX.point(from: values?[1]), let s = AX.size(from: values?[2]) {

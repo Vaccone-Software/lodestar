@@ -3,6 +3,7 @@ import Foundation
 import LodestarCore
 import LodestarLanguage
 import LodestarText
+import LodestarWindows
 import Stoic
 import Synchronization
 

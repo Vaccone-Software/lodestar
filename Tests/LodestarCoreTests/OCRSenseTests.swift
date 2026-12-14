@@ -1,6 +1,6 @@
 import CoreText
 import ImageIO
-@testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 final class OCRSenseTests: XCTestCase {

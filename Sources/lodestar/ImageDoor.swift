@@ -1,6 +1,6 @@
 import AppKit
 import ImageIO
-import LodestarCore
+import LodestarWindows
 import PDFKit
 import Quartz
 import UniformTypeIdentifiers

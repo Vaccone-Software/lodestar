@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import ImageIO
 import LodestarCore
+import LodestarWindows
 import Stoic
 import StoicSealed
 import StoicStore

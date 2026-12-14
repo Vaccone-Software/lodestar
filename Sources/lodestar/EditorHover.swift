@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 
 final class EditorHover: NSObject {
     var marks: () -> [EditorController.Mark] = { [] }

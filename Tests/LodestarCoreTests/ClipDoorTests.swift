@@ -1,6 +1,7 @@
 @testable import LodestarCore
 @testable import LodestarEngine
 @testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class ClipDoorGrammarTests: XCTestCase {

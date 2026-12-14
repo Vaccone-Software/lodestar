@@ -1,6 +1,7 @@
 import AppKit
 @testable import LodestarCore
 @testable import LodestarText
+@testable import LodestarWindows
 import ObjectiveC
 import XCTest
 

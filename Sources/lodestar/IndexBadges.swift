@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarWindows
 
 final class IndexBadges {
     private var panels: [NSPanel] = []

@@ -1,5 +1,5 @@
 import AppKit
-@testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 func withOverride<Owner, Value, Result>(_ keyPath: ReferenceWritableKeyPath<Owner.Type, Value>, to value: Value,

@@ -4,7 +4,7 @@
   ],
   "suppressions" : [
     {
-      "file" : "Sources/LodestarCore/AX.swift",
+      "file" : "Sources/LodestarWindows/AX.swift",
       "hash" : "e64f836ed13b475f",
       "rule" : "stoic.unchecked-sendable"
     },
@@ -74,7 +74,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/Observation.swift",
+      "file" : "Sources/LodestarWindows/Observation.swift",
       "hash" : "a819403584a4a4c0",
       "rule" : "stoic.unchecked-sendable"
     },

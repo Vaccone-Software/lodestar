@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarWindows
 
 /// Above .normal: activating an app raises all its windows over anything at the normal level.
 final class FocusOutlineSurface {

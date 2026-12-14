@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 import LodestarCore
+import LodestarWindows
 import Stoic
 import StoicProcess
 import Synchronization

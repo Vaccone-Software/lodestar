@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 
 struct GuideRow {
     let groups: [[String]]

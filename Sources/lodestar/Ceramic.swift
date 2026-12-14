@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 
 enum Tone {
     static var systemDark: Bool {

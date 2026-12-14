@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarLanguage
 @testable import LodestarText

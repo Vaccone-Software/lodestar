@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
+import LodestarConfig
 import LodestarCore
 import LodestarEngine
 import LodestarText

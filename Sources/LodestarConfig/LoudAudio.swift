@@ -1,3 +1,5 @@
+import LodestarCore
+
 public enum LoudAudio {
     public enum Level: String, CaseIterable, Equatable, Sendable {
         case off, standard, strong

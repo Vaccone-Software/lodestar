@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import StoicJSON
 
 public enum ConfigHistory {

@@ -1,5 +1,6 @@
 #if DEBUG
     import AppKit
+    import LodestarConfig
     import LodestarCore
     import LodestarText
     import LodestarWindows

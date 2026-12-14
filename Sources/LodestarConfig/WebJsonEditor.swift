@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum WebJsonEditor {
     public enum EditError: Error, Equatable, CustomStringConvertible {

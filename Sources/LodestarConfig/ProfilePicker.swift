@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct InstalledBrowser: Equatable, Sendable {
     public let bundleID: String

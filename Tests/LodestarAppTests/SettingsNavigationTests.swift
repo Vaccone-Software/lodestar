@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
 import XCTest
 
 final class SettingsNavigationTests: XCTestCase {

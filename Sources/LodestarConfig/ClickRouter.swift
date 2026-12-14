@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum ClickRoute: Equatable {
     case passThrough

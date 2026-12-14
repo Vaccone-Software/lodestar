@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarCore
 import StoicStore
 import Synchronization

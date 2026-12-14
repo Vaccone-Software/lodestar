@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LodestarConfig
 import LodestarCore
 
 final class MouseScrollTap {

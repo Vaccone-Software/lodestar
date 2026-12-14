@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import Synchronization
 
 public final class ControlSocket: Sendable {

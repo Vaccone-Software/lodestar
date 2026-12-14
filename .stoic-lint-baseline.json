@@ -14,7 +14,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/ConfigStore.swift",
+      "file" : "Sources/LodestarConfig/ConfigStore.swift",
       "hash" : "f68f71e51cf4ee7e",
       "rule" : "stoic.error-text-shown"
     },

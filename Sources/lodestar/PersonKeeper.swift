@@ -1,4 +1,5 @@
 import Foundation
+import LodestarConfig
 import LodestarCore
 import Synchronization
 

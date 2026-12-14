@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
 @testable import LodestarWindows
 import XCTest
 

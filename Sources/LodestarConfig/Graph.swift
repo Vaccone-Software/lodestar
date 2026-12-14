@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum GraphTarget: Equatable {
     case app(String)

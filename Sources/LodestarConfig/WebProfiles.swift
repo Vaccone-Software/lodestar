@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct ProfileResolution: Equatable {
     public enum Source: Equatable {

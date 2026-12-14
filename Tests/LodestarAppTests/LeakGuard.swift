@@ -1,4 +1,5 @@
 import AppKit
+@testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarText
 @testable import LodestarWindows

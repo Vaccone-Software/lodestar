@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import StoicJSON
 import StoicSchema
 import StoicSettings

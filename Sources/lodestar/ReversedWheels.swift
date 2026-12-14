@@ -1,4 +1,5 @@
 import AppKit
+import LodestarConfig
 import LodestarCore
 
 final class ReversedWheels {

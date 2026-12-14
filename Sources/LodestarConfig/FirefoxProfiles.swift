@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import LodestarCore
 import SQLite3
 
 public enum FirefoxProfiles {

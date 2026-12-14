@@ -1,5 +1,6 @@
 import AppKit
 import EventKit
+import LodestarConfig
 import LodestarCore
 import LodestarWindows
 import Stoic

@@ -1,4 +1,4 @@
-@testable import LodestarCore
+@testable import LodestarConfig
 import XCTest
 
 final class GraphJsonEditorTests: XCTestCase {

@@ -1,5 +1,6 @@
 import Foundation
 import IOKit.hid
+import LodestarConfig
 import LodestarCore
 
 final class WheelListener {

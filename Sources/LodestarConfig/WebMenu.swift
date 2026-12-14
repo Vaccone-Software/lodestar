@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct WebMenu {
     public enum RowKind: Equatable {

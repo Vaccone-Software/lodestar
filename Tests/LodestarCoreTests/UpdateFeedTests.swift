@@ -1,3 +1,4 @@
+@testable import LodestarConfig
 @testable import LodestarCore
 import Stoic
 import StoicHTTP

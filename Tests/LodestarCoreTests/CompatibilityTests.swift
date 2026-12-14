@@ -1,4 +1,5 @@
 import Foundation
+@testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarText
 import Stoic

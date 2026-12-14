@@ -1,6 +1,6 @@
 import CoreGraphics
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
 import XCTest
 
 final class ReversedWheelsTests: XCTestCase {

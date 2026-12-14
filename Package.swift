@@ -23,18 +23,28 @@ let package = Package(
             "LodestarText",
             .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicApple", package: "stoic"),
+            .product(name: "StoicProcess", package: "stoic"),
+            .product(name: "StoicSealed", package: "stoic"),
+            .product(name: "StoicSealedKeychain", package: "stoic"),
+            .product(name: "StoicStore", package: "stoic"),
+            .product(name: "StoicTime", package: "stoic"),
+            .product(name: "StoicXPC", package: "stoic"),
+        ], swiftSettings: [
+            .swiftLanguageMode(.v6),
+        ]),
+        .target(name: "LodestarConfig", dependencies: [
+            "LodestarText",
+            "LodestarCore",
+            .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicDownloads", package: "stoic"),
             .product(name: "StoicFoundation", package: "stoic"),
             .product(name: "StoicHTTP", package: "stoic"),
             .product(name: "StoicJSON", package: "stoic"),
-            .product(name: "StoicProcess", package: "stoic"),
             .product(name: "StoicSchema", package: "stoic"),
             .product(name: "StoicSealed", package: "stoic"),
-            .product(name: "StoicSealedKeychain", package: "stoic"),
             .product(name: "StoicSettings", package: "stoic"),
             .product(name: "StoicStore", package: "stoic"),
             .product(name: "StoicTime", package: "stoic"),
-            .product(name: "StoicXPC", package: "stoic"),
         ], swiftSettings: [
             .swiftLanguageMode(.v6),
         ]),
@@ -54,6 +64,7 @@ let package = Package(
         ]),
         .target(name: "LodestarWindows", dependencies: [
             "LodestarCore",
+            "LodestarConfig",
             .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicTime", package: "stoic"),
         ], swiftSettings: [
@@ -83,6 +94,7 @@ let package = Package(
         .executableTarget(name: "lodestar", dependencies: [
             "LodestarText",
             "LodestarCore",
+            "LodestarConfig",
             "LodestarLanguage",
             "LodestarEars",
             "LodestarWindows",
@@ -112,6 +124,7 @@ let package = Package(
         .executableTarget(name: "probe", dependencies: [
             "LodestarText",
             "LodestarCore",
+            "LodestarConfig",
             "LodestarLanguage",
             "LodestarEars",
             "LodestarMLX",
@@ -126,6 +139,7 @@ let package = Package(
         .testTarget(name: "LodestarCoreTests", dependencies: [
             "LodestarText",
             "LodestarCore",
+            "LodestarConfig",
             "LodestarLanguage",
             "LodestarWindows",
             "LodestarEngine",
@@ -147,6 +161,7 @@ let package = Package(
         .testTarget(name: "LodestarAppTests", dependencies: [
             "LodestarText",
             "LodestarCore",
+            "LodestarConfig",
             "LodestarLanguage",
             "LodestarEars",
             "LodestarMLX",

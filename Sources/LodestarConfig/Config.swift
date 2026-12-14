@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LodestarCore
 import LodestarText
 import StoicJSON
 

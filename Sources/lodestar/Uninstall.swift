@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LodestarConfig
 import LodestarCore
 import StoicProcess
 

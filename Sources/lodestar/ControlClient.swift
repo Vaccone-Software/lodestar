@@ -1,5 +1,5 @@
 import Foundation
-import LodestarCore
+import LodestarConfig
 
 enum ControlClient {
     static let verbs: Set<String> = ["go", "web", "layout", "breath", "state", "draft", "transcribe"]

@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import LodestarConfig
 import LodestarCore
 import LodestarEngine
 import LodestarWindows

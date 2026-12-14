@@ -398,7 +398,10 @@ package final class UpdateController {
                 records?.offered(tag, because: because)
             case let .record(event, tag, because):
                 records?.record(event, of: tag, because: because)
-            case .refuse, .say, .retrying, .reachedReady, .handOver:
+            case let .refuse(tag):
+                Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
+                                 consequence: "this release will be downloaded and refused again at the next check")
+            case .say, .retrying, .reachedReady, .handOver:
                 DispatchQueue.main.async { self?.perform(effect) }
             }
         }
@@ -709,11 +712,8 @@ package final class UpdateController {
 
     private func perform(_ effect: UpdateRun.Effect) {
         switch effect {
-        case .offer, .record, .clearStaging:
+        case .offer, .record, .refuse, .clearStaging:
             break
-        case let .refuse(tag):
-            Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
-                             consequence: "this release will be downloaded and refused again at the next check")
         case let .say(note):
             if note.always || asking.withLock({ $0 }) {
                 say(note)

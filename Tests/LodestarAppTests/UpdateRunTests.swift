@@ -16,21 +16,29 @@ final class UpdateRunTests: XCTestCase {
         Paths.update.appendingPathComponent("refused")
     }
 
+    private var updated: URL {
+        Paths.update.appendingPathComponent("updated-to")
+    }
+
     override func setUpWithError() throws {
         XCTAssertTrue(Paths.update.standardizedFileURL.path.hasPrefix(TestRun.home.standardizedFileURL.path),
                       "the update directory is the test run's own, not the person's")
         try? FileManager.default.removeItem(at: refused)
+        try? FileManager.default.removeItem(at: updated)
         root = FileManager.default.temporaryDirectory.appendingPathComponent("update-run-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: refused)
+        try? FileManager.default.removeItem(at: updated)
         try? FileManager.default.removeItem(at: root)
     }
 
     final class Calls: Sendable {
-        private let state = Mutex<(feeds: [URL], downloads: Int, staged: [String], swapped: [String])>(([], 0, [], []))
+        private let state = Mutex<(feeds: [URL], downloads: Int, staged: [String], swapped: [String], watched: [String])>(
+            ([], 0, [], [], []),
+        )
         func feed(_ url: URL) -> Int {
             state.withLock { $0.feeds.append(url); return $0.feeds.count }
         }
@@ -47,6 +55,10 @@ final class UpdateRunTests: XCTestCase {
             state.withLock { $0.swapped.append(version) }
         }
 
+        func watch(_ version: String) {
+            state.withLock { $0.watched.append(version) }
+        }
+
         var feeds: [URL] {
             state.withLock { $0.feeds }
         }
@@ -61,6 +73,10 @@ final class UpdateRunTests: XCTestCase {
 
         var swapped: [String] {
             state.withLock { $0.swapped }
+        }
+
+        var watched: [String] {
+            state.withLock { $0.watched }
         }
     }
 
@@ -124,7 +140,8 @@ final class UpdateRunTests: XCTestCase {
             return .staged(version: version, bundle: staging.appendingPathComponent("staged-\(version)/lodestar.app"))
         }
         controller.swapBundles = { _, _, _ in }
-        controller.handOver = { _, _, version in calls.swap(version) }
+        controller.startWatchdog = { _, _, version in calls.watch(version) }
+        controller.handOver = { _, version in calls.swap(version) }
         controller.flash = { said.flashes.append($0) }
         controller.voice = { sentence, _, _, _ in said.voices.append(sentence) }
         controller.engineQuiet = { false }
@@ -468,6 +485,20 @@ final class UpdateRunTests: XCTestCase {
         updater.check(force: true)
         settle("the build is handed over") { calls.swapped == ["99.1.0"] }
         XCTAssertEqual(rows(records).map(\.state), [.applying])
+    }
+
+    func testASwapLeavesItsMarkerAndWatchdogBeforeThePressReturns() {
+        let calls = Calls(), records = records()
+        let updater = controller(calls, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.check(force: false)
+        settle("the build is ready") { updater.readyVersion == "99.1.0" }
+        XCTAssertNil(try? String(contentsOf: updated, encoding: .utf8))
+        updater.check(force: true)
+        XCTAssertEqual(try? String(contentsOf: updated, encoding: .utf8), "99.1.0",
+                       "a quit before main turns again still leaves the marker")
+        XCTAssertEqual(calls.watched, ["99.1.0"], "and the watchdog that rolls back a build that cannot boot")
+        XCTAssertEqual(calls.swapped, [], "the successor starts once the apply is recorded")
+        settle("the build is handed over") { calls.swapped == ["99.1.0"] }
     }
 
     func testACheckDuringTheSwapRefusesAndNamesTheVersion() {

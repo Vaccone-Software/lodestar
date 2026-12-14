@@ -11,13 +11,12 @@ final class UpdateRunMachineTests: XCTestCase {
     private static let release = Updater.Release(tag: "v9.9.9", version: [9, 9, 9], zipName: "lodestar-9.9.9.zip",
                                                  zipURL: "https://example.com/lodestar-9.9.9.zip")
     private static let bundle = URL(fileURLWithPath: "/tmp/staged/lodestar.app")
-    private static let previous = URL(fileURLWithPath: "/Applications/lodestar.app.previous")
 
     private static func events(release: Updater.Release = release) -> [Run.Event] {
         [.check(.stable), .check(.preview), .feedUnreadable(seed: 1), .feedUnreadable(seed: 2), .nothingNewer,
          .refusedOffer(tag: "v9.9.8"), .offered(release), .downloaded, .downloadFailed(problem: "cut", seed: 1),
          .downloadFailed(problem: "cut", seed: 2), .staged(version: "9.9.9", bundle: bundle), .stageFailed("unpack failed"),
-         .incompatible(version: "9.9.9", why: "needs macOS 28"), .apply, .swapped(previous: previous, because: "swapped"),
+         .incompatible(version: "9.9.9", why: "needs macOS 28"), .apply, .swapped(because: "swapped"),
          .cannotSwap, .swapFailed("busy"),
          .turnedOff, .channel(.stable), .channel(.preview), .retryDue]
     }
@@ -128,12 +127,11 @@ final class UpdateRunMachineTests: XCTestCase {
 
     func testASwapMadeIsRecordedBeforeItIsHandedOver() {
         let applying = Run.State.applying(version: "9.9.9")
-        let (after, effects) = next(applying, .swapped(previous: Self.previous, because: "swapped in"))
+        let (after, effects) = next(applying, .swapped(because: "swapped in"))
         XCTAssertEqual(after, applying)
-        XCTAssertEqual(effects, [.record(.apply, tag: "9.9.9", because: "swapped in"),
-                                 .handOver(version: "9.9.9", previous: Self.previous)])
-        XCTAssertEqual(next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle),
-                            .swapped(previous: Self.previous, because: "swapped in")).1, [], "nothing was swapped")
+        XCTAssertEqual(effects, [.record(.apply, tag: "9.9.9", because: "swapped in"), .handOver(version: "9.9.9")])
+        XCTAssertEqual(next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .swapped(because: "swapped in")).1, [],
+                       "nothing was swapped")
     }
 
     private struct LCG {

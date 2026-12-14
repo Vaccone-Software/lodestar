@@ -39,7 +39,7 @@ public enum UpdateRun: Lifecycle {
         case stageFailed(String)
         case incompatible(version: String, why: String)
         case apply
-        case swapped(previous: URL, because: String)
+        case swapped(because: String)
         case cannotSwap
         case swapFailed(String)
         case turnedOff
@@ -74,7 +74,7 @@ public enum UpdateRun: Lifecycle {
         case say(Note)
         case retrying(after: Duration, failures: Int)
         case reachedReady
-        case handOver(version: String, previous: URL)
+        case handOver(version: String)
     }
 
     public static func transition(from state: State, on event: Event) -> Step {
@@ -121,8 +121,8 @@ public enum UpdateRun: Lifecycle {
             ])
         case let (.ready(version, _, _), .apply):
             .to(.applying(version: version), effects: [.say(.takingOver(version: version))])
-        case let (.applying(version), .swapped(previous, because)):
-            .stay(effects: [.record(.apply, tag: version, because: because), .handOver(version: version, previous: previous)])
+        case let (.applying(version), .swapped(because)):
+            .stay(effects: [.record(.apply, tag: version, because: because), .handOver(version: version)])
         case let (.ready(version, _, _), .cannotSwap):
             .to(.idle, effects: [.record(.abandon, tag: version, because: "the install can no longer be swapped"), .clearStaging])
         case let (.applying(version), .swapFailed(why)):

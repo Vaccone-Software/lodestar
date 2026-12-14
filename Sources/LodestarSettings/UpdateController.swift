@@ -146,7 +146,8 @@ package final class UpdateController {
     }
 
     var swapBundles: (_ bundle: URL, _ install: URL, _ previous: URL) throws -> Void = UpdateController.swapIn
-    var handOver: (_ install: URL, _ previous: URL, _ version: String) -> Void = { _, _, _ in }
+    var startWatchdog: (_ install: URL, _ previous: URL, _ version: String) -> Void = { _, _, _ in }
+    var handOver: (_ install: URL, _ version: String) -> Void = { _, _ in }
 
     enum StageOutcome: Equatable, Sendable {
         case staged(version: String, bundle: URL)
@@ -163,7 +164,8 @@ package final class UpdateController {
             try await UpdateDownload.fetch(release, to: UpdateController.zipPath, client: downloads, progress: progress)
         }
         stageRelease = { release, wanted in UpdateController.unpackAndVerify(release, ambient: ambient, wanted: wanted) }
-        handOver = { [weak self] install, previous, version in self?.handOverForReal(install, previous: previous, version: version) }
+        startWatchdog = { [weak self] install, previous, version in self?.spawnWatchdog(app: install, previous: previous, version: version) }
+        handOver = { [weak self] install, _ in self?.handOverForReal(install) }
     }
 
     package init() {
@@ -726,9 +728,9 @@ package final class UpdateController {
         case .reachedReady:
             tryApply(force: asking.withLock { $0 })
             startApplyPollIfReady()
-        case let .handOver(version, previous):
+        case let .handOver(version):
             guard let installURL else { return }
-            handOver(installURL, previous, version)
+            handOver(installURL, version)
         }
     }
 
@@ -865,15 +867,14 @@ package final class UpdateController {
             return
         }
 
-        run.send(.swapped(previous: previous, because:
+        Self.writeMarker(version, to: Self.updatedMarker, what: "the updated-to marker",
+                         consequence: "the new build will not announce the update")
+        startWatchdog(installURL, previous, version)
+        run.send(.swapped(because:
             "swapped in over \(Lodestar.version) by pid \(ProcessInfo.processInfo.processIdentifier); its watchdog follows"))
     }
 
-    private func handOverForReal(_ installURL: URL, previous: URL, version: String) {
-        let marker = Self.directory.appendingPathComponent("updated-to")
-        Self.writeMarker(version, to: marker, what: "the updated-to marker",
-                         consequence: "the new build will not announce the update")
-        spawnWatchdog(app: installURL, previous: previous, version: version)
+    private func handOverForReal(_ installURL: URL) {
         guard let records else {
             launchSuccessor(installURL)
             return

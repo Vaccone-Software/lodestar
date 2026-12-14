@@ -5,7 +5,7 @@ import Synchronization
 
 public enum ActivePolicy {
     private struct State {
-        var cachedPresentation: (frame: NSRect, at: Date)?
+        var cachedPresentation: (screen: Screens.Screen, at: Date)?
         var frameOverride: NSRect?
     }
 
@@ -29,17 +29,22 @@ public enum ActivePolicy {
     }
 
     public static var presentationFrame: NSRect {
+        presentationScreen.visibleFrame
+    }
+
+    public static var presentationScreen: Screens.Screen {
         if let frameOverride {
-            return frameOverride
+            return Screens.Screen(frame: frameOverride, visibleFrame: frameOverride, id: nil)
         }
         let now = Moment.now.date
         if let cached = state.withLock({ $0.cachedPresentation }), now.timeIntervalSince(cached.at) < 0.25 {
-            return cached.frame
+            return cached.screen
         }
-        let frame = (appKitScreen(fallbackFrom: nil) ?? Screens.primary)?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        state.withLock { $0.cachedPresentation = (frame, now) }
-        return frame
+        let fallback = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let screen = appKitScreen(fallbackFrom: nil) ?? Screens.primary
+            ?? Screens.Screen(frame: fallback, visibleFrame: fallback, id: nil)
+        state.withLock { $0.cachedPresentation = (screen, now) }
+        return screen
     }
 
     public static var frameOverride: NSRect? {

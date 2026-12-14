@@ -188,12 +188,7 @@ package final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWind
         let count = CGFloat(rows.count)
         let rowsArea = BarTheme.rowsArea(count: rows.count, rowHeight: rowHeight)
         let height = BarTheme.fieldArea + rowsArea + keys.height
-        let visible = ActivePolicy.presentationFrame
-        let origin = NSPoint(
-            x: visible.midX - panelWidth / 2,
-            y: visible.minY + visible.height * BarTheme.topLine - height,
-        )
-        return NSRect(origin: origin, size: NSSize(width: panelWidth, height: height))
+        return BarTheme.barFrame(width: panelWidth, height: height)
     }
 
     private func reposition() {

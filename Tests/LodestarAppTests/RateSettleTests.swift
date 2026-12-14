@@ -1,5 +1,6 @@
 import CoreAudio
 @testable import lodestar
+@testable import LodestarDraft
 import XCTest
 
 final class RateSettleTests: XCTestCase {

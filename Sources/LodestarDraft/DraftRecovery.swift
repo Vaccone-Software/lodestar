@@ -1,11 +1,11 @@
 import Foundation
 import LodestarCore
 
-enum DraftRecovery {
-    static func restore(_ stranded: String,
-                        keepCard: (String) -> Bool,
-                        pasteboard: (String) -> Void,
-                        flash: (String) -> Void)
+package enum DraftRecovery {
+    package static func restore(_ stranded: String,
+                                keepCard: (String) -> Bool,
+                                pasteboard: (String) -> Void,
+                                flash: (String) -> Void)
     {
         if keepCard(stranded) {
             flash("⌂ Your draft is in the clipboard history")

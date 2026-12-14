@@ -313,8 +313,8 @@ final class DraftMargin: NSView {
     }
 }
 
-final class DraftPanel {
-    static func draftSections(style: Draft.EditingStyle, editor: Vim.Mode, card: Bool) -> [CheatSheet.Section] {
+package final class DraftPanel {
+    package static func draftSections(style: Draft.EditingStyle, editor: Vim.Mode, card: Bool) -> [CheatSheet.Section] {
         let commit = card ? "Save to the card" : "Paste where ⏎ lands"
         let leave = card ? "Back to the clipboard" : "Close, kept in the clipboard"
         switch editor {
@@ -1188,7 +1188,7 @@ final class DraftPanel {
         }
     }
 
-    func showKeys(_ sections: [CheatSheet.Section]) {
+    package func showKeys(_ sections: [CheatSheet.Section]) {
         guard panel.isVisible, let last = lastView, !keysShown else { return }
         keysView?.removeFromSuperview()
         let columns = CheatSheet.columns(sections)
@@ -1350,7 +1350,7 @@ final class DraftPanel {
             return panel
         }
 
-        static func preview(_ variant: Int) -> DraftPanel {
+        package static func preview(_ variant: Int) -> DraftPanel {
             if let dry = ProcessInfo.processInfo.environment["DRY"], variant == 0 {
                 return drying(dry)
             }

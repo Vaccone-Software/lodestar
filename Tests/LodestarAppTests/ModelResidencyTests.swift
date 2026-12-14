@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarDraft
 @testable import LodestarEars
 @testable import LodestarEditor
 @testable import LodestarLanguage

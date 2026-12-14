@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarDraft
 import LodestarEditor
 import LodestarRecords
 import LodestarShell

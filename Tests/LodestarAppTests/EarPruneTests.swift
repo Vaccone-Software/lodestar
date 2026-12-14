@@ -1,5 +1,6 @@
 import Foundation
 @testable import lodestar
+@testable import LodestarDraft
 @testable import LodestarEars
 @testable import LodestarEditor
 import XCTest

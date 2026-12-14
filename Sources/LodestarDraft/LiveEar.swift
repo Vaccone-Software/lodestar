@@ -14,7 +14,7 @@ protocol LiveRecognizer: Actor {
 
 extension NemotronStream: LiveRecognizer {}
 
-actor LiveEar {
+package actor LiveEar {
     let stream: any LiveRecognizer
     private(set) var isWarm = false
 

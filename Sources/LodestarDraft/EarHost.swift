@@ -5,14 +5,14 @@ import LodestarEditor
 import LodestarLanguage
 import Stoic
 
-final class EarHost {
+package final class EarHost {
     static let folder = Paths.data.appendingPathComponent("ears", isDirectory: true)
     static let idle: Duration = .seconds(1800)
     static let modelIdle: Duration = .seconds(300)
 
-    private(set) var ear: SettlingEar?
-    private(set) var backgroundEar: SettlingEar?
-    private(set) var live: LiveEar?
+    package private(set) var ear: SettlingEar?
+    package private(set) var backgroundEar: SettlingEar?
+    package private(set) var live: LiveEar?
     private var liveWarm = false
     private(set) var tier: EarTier = .apple
     private var pressure: DispatchSourceMemoryPressure?
@@ -40,25 +40,25 @@ final class EarHost {
     private let modelLane = ResidencyLane()
     private let liveLane = ResidencyLane()
 
-    let download = EditorDownload(root: EarHost.folder)
-    var ready: (EarTier) -> Void = { _ in }
+    package let download = EditorDownload(root: EarHost.folder)
+    package var ready: (EarTier) -> Void = { _ in }
     private var named = ""
     private var suited: EarTier = .apple
 
-    let cleanupDownload = EditorDownload(root: EditorModels.root)
-    var editorFetching: () -> EditorManifest? = { nil }
-    var sharesEditor: (CleanupModel) -> Bool = { _ in false }
-    var prepareShared: () -> Void = {}
-    var cleanupChanged: () -> Void = {}
-    private(set) var draftModel: DraftModel?
-    var loaded: () -> Void = {}
+    package let cleanupDownload = EditorDownload(root: EditorModels.root)
+    package var editorFetching: () -> EditorManifest? = { nil }
+    package var sharesEditor: (CleanupModel) -> Bool = { _ in false }
+    package var prepareShared: () -> Void = {}
+    package var cleanupChanged: () -> Void = {}
+    package private(set) var draftModel: DraftModel?
+    package var loaded: () -> Void = {}
     var hasCleanup: (CleanupModel) -> Bool = { EditorModels.directory(for: $0.manifest) != nil }
 
-    var wantedCleanup: CleanupModel? {
+    package var wantedCleanup: CleanupModel? {
         suited.cleanup
     }
 
-    var cleanup: CleanupModel? {
+    package var cleanup: CleanupModel? {
         guard let model = tier.cleanup, hasCleanup(model) else { return nil }
         return model
     }
@@ -76,7 +76,7 @@ final class EarHost {
         cleanupDownload.fetch(.cleanup(model))
     }
 
-    init(clock: AnyClock? = nil) {
+    package init(clock: AnyClock? = nil) {
         self.clock = clock ?? Ambient.current.clock
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         pressure.setEventHandler { [weak self, weak pressure] in
@@ -129,7 +129,7 @@ final class EarHost {
         tier.engines.allSatisfy(hasEngine)
     }
 
-    var mayFetch: () -> Bool = { true }
+    package var mayFetch: () -> Bool = { true }
 
     private var missing: [EditorManifest] {
         guard suited != .apple else { return [] }
@@ -140,25 +140,25 @@ final class EarHost {
         return ears + [model].compactMap(\.self)
     }
 
-    var needsDownload: Bool {
+    package var needsDownload: Bool {
         !missing.isEmpty
     }
 
-    var hasSomeModel: Bool {
+    package var hasSomeModel: Bool {
         guard suited != .apple else { return false }
         return ([suited.liveEngine].compactMap(\.self) + suited.engines).contains(where: Self.hasEngine)
     }
 
-    var downloadSize: String {
+    package var downloadSize: String {
         let bytes = missing.reduce(0.0) { $0 + Double($1.total) }
         return String(format: "%.1f GB", bytes / 1e9)
     }
 
-    func fetchNow() {
+    package func fetchNow() {
         fetchIfMissing()
     }
 
-    func configure(_ named: String) {
+    package func configure(_ named: String) {
         self.named = named
         suited = EarTier.resolved(named, memoryGB: EditorEngine.physicalGB, hasModel: { _ in true })
         if !named.isEmpty {
@@ -230,7 +230,7 @@ final class EarHost {
         }
     }
 
-    func editorChanged() {
+    package func editorChanged() {
         adoptCleanup()
     }
 
@@ -257,7 +257,7 @@ final class EarHost {
         return removed
     }
 
-    func warm() {
+    package func warm() {
         fetchIfMissing()
         residency.send(.opened)
     }
@@ -266,7 +266,7 @@ final class EarHost {
         residency.send(.arrived)
     }
 
-    func rest() {
+    package func rest() {
         residency.send(.closed)
     }
 
@@ -282,8 +282,8 @@ final class EarHost {
         residency.send(.warning)
     }
 
-    func hear(_ samples: [Float], context: [String],
-              done: @escaping (Result<(heard: Heard, ear: String), Error>) -> Void)
+    package func hear(_ samples: [Float], context: [String],
+                      done: @escaping (Result<(heard: Heard, ear: String), Error>) -> Void)
     {
         guard let chosen = backgroundEar ?? ear else { return done(.failure(Transcribe.Failure.noEar)) }
         let cold = !chosen.isLoaded

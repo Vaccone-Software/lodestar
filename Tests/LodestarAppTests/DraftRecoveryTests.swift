@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarClipboard
+@testable import LodestarDraft
 import XCTest
 
 final class DraftRecoveryTests: XCTestCase {

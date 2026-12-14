@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarDraft
 @testable import LodestarEars
 @testable import LodestarEditor
 @testable import LodestarLanguage

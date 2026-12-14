@@ -12,12 +12,12 @@ import LodestarText
 import LodestarWindows
 import Stoic
 
-final class DraftController {
+package final class DraftController {
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
 
-    var flash: ((String) -> Void)?
-    var observations: ObservationStore?
-    var words: [String] = [] {
+    package var flash: ((String) -> Void)?
+    package var observations: ObservationStore?
+    package var words: [String] = [] {
         didSet {
             if words != oldValue {
                 rebuildMatcher()
@@ -38,16 +38,16 @@ final class DraftController {
 
     private var resultStepOpen = false
     private var handBaseline: String?
-    var learnWord: (String) -> Void = { _ in }
-    var onNamesUsed: ([String]) -> Void = { _ in }
+    package var learnWord: (String) -> Void = { _ in }
+    package var onNamesUsed: ([String]) -> Void = { _ in }
     private var revised: [(range: Range<Int>, text: String)] = []
-    var codeRepository: (Destination) -> URL? = { _ in nil }
+    package var codeRepository: (Destination) -> URL? = { _ in nil }
     var readCodeNames: (URL, @escaping (CodeNames.Index?) -> Void) -> Void = { root, done in
         RepoNames.index(for: root, done: done)
     }
 
-    var ear: SettlingEar?
-    var earContext: [String] = []
+    package var ear: SettlingEar?
+    package var earContext: [String] = []
     private var run: (start: Int, time: Double, upper: Int, end: Double, heard: Heard)?
     static let runSeconds: Double = 15
     private var runFrom: Double = 0
@@ -92,7 +92,7 @@ final class DraftController {
         Draft.Lifecycle.earSeconds
     }
 
-    var backgroundEar: SettlingEar?
+    package var backgroundEar: SettlingEar?
     private var backgroundRunning = false
     private var backgroundNext: EarJob?
     private var backgroundGeneration = 0
@@ -100,10 +100,10 @@ final class DraftController {
         (backgroundRunning ? 1 : 0) + (backgroundNext == nil ? 0 : 1)
     }
 
-    var journal: DictationJournal?
+    package var journal: DictationJournal?
     private(set) var earChanged = 0
-    var intend: ((String) async -> String?)?
-    var intentNames: [String] = []
+    package var intend: ((String) async -> String?)?
+    package var intentNames: [String] = []
     private var intentWanted = false
     private var intentInFlight = false
     private var intentGeneration = 0
@@ -129,11 +129,11 @@ final class DraftController {
     static let intentWords = 60
     private(set) var intentChanged = 0
     private(set) var settled = (names: 0, ellipses: 0, joins: 0, fillers: 0, corrections: 0)
-    var editingStyle = Draft.EditingStyle.standard
-    private(set) var sessionStyle = Draft.EditingStyle.standard
-    var inputDevice: String?
+    package var editingStyle = Draft.EditingStyle.standard
+    package private(set) var sessionStyle = Draft.EditingStyle.standard
+    package var inputDevice: String?
     var frontmost: () -> Destination?
-    var writePasteboard: (String) -> Void
+    package var writePasteboard: (String) -> Void
     var postKey: (String, CGEventFlags) -> Void
     var readField: (pid_t, Bool) -> Field?
     var selectAll: (pid_t) -> Bool
@@ -143,32 +143,32 @@ final class DraftController {
     }
 
     var readPasteboard: () -> String?
-    var onActivity: (() -> Void)?
-    var onListen: (() -> Void)?
-    var onClosed: (() -> Void)?
-    var onLanded: (() -> Void)?
+    package var onActivity: (() -> Void)?
+    package var onListen: (() -> Void)?
+    package var onClosed: (() -> Void)?
+    package var onLanded: (() -> Void)?
     // CoreAudio device enumeration blocks on the HAL while a Bluetooth headset switches profile: keep it off main.
     var enumerateInputs: (@escaping ([String], String?) -> Void) -> Void
     private static let inputQueue = DispatchQueue(label: "com.vaccone.lodestar.draft-inputs",
                                                   qos: .userInitiated)
-    var chooseInput: ((String?) -> Void)?
+    package var chooseInput: ((String?) -> Void)?
     var microphoneGranted: () -> Bool = { AVCaptureDevicePermission.granted }
     var openSettings: (URL) -> Void = { SystemEvents.open($0) }
     static let microphoneSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
-    var playback: PlaybackPause?
-    var stash: ((String?) -> Void)?
+    package var playback: PlaybackPause?
+    package var stash: ((String?) -> Void)?
     private var stashWork: DispatchWorkItem?
-    var replaceClip: ((Clipboard.Clip, String) -> Void)?
-    var fileClip: ((Clipboard.Clip, String) -> Void)?
-    var onClipDoorClosed: (() -> Void)?
+    package var replaceClip: ((Clipboard.Clip, String) -> Void)?
+    package var fileClip: ((Clipboard.Clip, String) -> Void)?
+    package var onClipDoorClosed: (() -> Void)?
     let clock: Clock
 
-    struct Destination: Equatable {
-        let pid: pid_t
+    package struct Destination: Equatable {
+        package let pid: pid_t
         let name: String
-        let bundleID: String?
+        package let bundleID: String?
         var icon: NSImage?
-        static func == (a: Destination, b: Destination) -> Bool {
+        package static func == (a: Destination, b: Destination) -> Bool {
             a.pid == b.pid
         }
     }
@@ -183,9 +183,9 @@ final class DraftController {
 
     let panel = DraftPanel()
 
-    var onTextChange: ((String, Int, Bool) -> [NSRange])?
+    package var onTextChange: ((String, Int, Bool) -> [NSRange])?
     private(set) var editorMarks: [NSRange] = []
-    var onSpellKey: ((NSRange, Bool) -> Void)?
+    package var onSpellKey: ((NSRange, Bool) -> Void)?
     private var editorTextSeen = ""
     private var editorGhostCleared = true
 
@@ -240,11 +240,11 @@ final class DraftController {
         panel.keysShown
     }
 
-    func toggleKeys(_ sections: [CheatSheet.Section]) {
+    package func toggleKeys(_ sections: [CheatSheet.Section]) {
         panel.toggleKeys(sections)
     }
 
-    func hideKeys() {
+    package func hideKeys() {
         panel.hideKeys()
     }
 
@@ -259,7 +259,7 @@ final class DraftController {
     }
 
     private var lifecycleWait: DispatchWorkItem?
-    var isOpen: Bool {
+    package var isOpen: Bool {
         lifecycle.state != .closed
     }
 
@@ -318,7 +318,7 @@ final class DraftController {
     private var pendingLanding: (text: String, destination: Destination?, ending: Draft.Ending)?
     private(set) var buffer = Draft.Buffer()
     private(set) var mode: Draft.Mode = .insert
-    private(set) var vim = Vim()
+    package private(set) var vim = Vim()
     private var door: Draft.Door = .speak
     private var micWanted = false
     private(set) var speechState: SpeechState?
@@ -355,7 +355,7 @@ final class DraftController {
     }
 
     private struct Origin {
-        let pid: pid_t
+        package let pid: pid_t
         let pulled: Bool
         let wholeField: Bool
         let token: AnyHashable?
@@ -375,7 +375,7 @@ final class DraftController {
         }
     }
 
-    var measuresVoice = false
+    package var measuresVoice = false
     private var inputsHeard: Set<String> = []
     private var listens = 0
     private var backspaces = 0
@@ -387,8 +387,8 @@ final class DraftController {
     var layoutTyper = LayoutTyper()
 
     static let pullCap = 20000
-    static let clipCap = 250_000
-    var editingClip: Clipboard.Clip? {
+    package static let clipCap = 250_000
+    package var editingClip: Clipboard.Clip? {
         clipOrigin?.clip
     }
 
@@ -416,7 +416,7 @@ final class DraftController {
         }
     }
 
-    init(speech: SpeechSession, clock: Clock = .live) {
+    package init(speech: SpeechSession, clock: Clock = .live) {
         self.speech = speech
         self.clock = clock
         frontmost = Self.systemFrontmost
@@ -451,12 +451,12 @@ final class DraftController {
         ) { [weak self] _ in self?.focusChanged() }
     }
 
-    func warmSpeech() {
+    package func warmSpeech() {
         speech.warm(input: inputDevice)
     }
 
     /// The door key's autorepeat can still arrive after lode lifts; repeats this soon after opening are not typing.
-    func justOpened(_ now: Date) -> Bool {
+    package func justOpened(_ now: Date) -> Bool {
         now.timeIntervalSince(openedAt) < 0.75
     }
 
@@ -546,7 +546,7 @@ final class DraftController {
         revised.append((lower ..< upper, buffer.slice(lower ..< upper)))
     }
 
-    var state: [String: Any] {
+    package var state: [String: Any] {
         var out: [String: Any] = ["open": isOpen]
         guard isOpen else { return out }
         out["text"] = buffer.text
@@ -578,12 +578,12 @@ final class DraftController {
         return out
     }
 
-    func feedAudio(path: String) -> Bool {
+    package func feedAudio(path: String) -> Bool {
         guard isOpen, sessionStarted else { return false }
         return speech.feed(file: URL(fileURLWithPath: path))
     }
 
-    func open(door: Draft.Door) {
+    package func open(door: Draft.Door) {
         guard !isOpen else { posture(door: door); return }
         send(.opened(door, draft: endings))
         self.door = door
@@ -642,7 +642,7 @@ final class DraftController {
         render()
     }
 
-    func openClip(_ clip: Clipboard.Clip, text: String, standsAbove: CGFloat) {
+    package func openClip(_ clip: Clipboard.Clip, text: String, standsAbove: CGFloat) {
         guard !isOpen else { return }
         send(.opened(.clip, draft: endings))
         door = .clip
@@ -675,7 +675,7 @@ final class DraftController {
         render()
     }
 
-    func posture(door: Draft.Door) {
+    package func posture(door: Draft.Door) {
         guard isOpen else { open(door: door); return }
         guard !isLanding else { return }
         if self.door == .clip {
@@ -946,7 +946,7 @@ final class DraftController {
         }
     }
 
-    var sounds = true
+    package var sounds = true
     private var peakDb: Double?
     private var voiceSeconds: TimeInterval = 0
     private var lastLevelAt: Date?
@@ -1371,8 +1371,8 @@ final class DraftController {
         }
     }
 
-    func handleKey(_ key: String, shift: Bool, command: Bool, option: Bool, control: Bool,
-                   keycode: Int64? = nil, repeating: Bool = false) -> Bool
+    package func handleKey(_ key: String, shift: Bool, command: Bool, option: Bool, control: Bool,
+                           keycode: Int64? = nil, repeating: Bool = false) -> Bool
     {
         guard isOpen else { return false }
         if case let .landing(stage, draft, _) = lifecycle.state {
@@ -1716,7 +1716,7 @@ final class DraftController {
         return true
     }
 
-    func commit() {
+    package func commit() {
         guard case let .open(_, draft, _) = lifecycle.state else { return }
         if clipOrigin != nil {
             send(.end(draft: draft))
@@ -1873,7 +1873,7 @@ final class DraftController {
         }
     }
 
-    func earLoaded() {
+    package func earLoaded() {
         guard isOpen, sessionStarted, run != nil else { return }
         if let ear, ear.isLoaded {
             if earPending == 0 {
@@ -2323,7 +2323,7 @@ final class DraftController {
         postKey("v", .maskCommand)
     }
 
-    func cancel(reason: String) {
+    package func cancel(reason: String) {
         if reason == "quit" {
             for mine in departing.keys.sorted() {
                 departing[mine]?.keep()
@@ -2655,8 +2655,8 @@ final class DraftController {
     }
 }
 
-enum AVCaptureDevicePermission {
-    static var granted: Bool {
+package enum AVCaptureDevicePermission {
+    package static var granted: Bool {
         AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     }
 }

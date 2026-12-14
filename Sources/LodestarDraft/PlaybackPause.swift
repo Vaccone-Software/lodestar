@@ -6,8 +6,8 @@ import LodestarWindows
 import Stoic
 import Synchronization
 
-final class PlaybackPause {
-    struct World {
+package final class PlaybackPause {
+    package struct World {
         var sharedRoute: (String?, @escaping (Bool) -> Void) -> Void
         var pausePlaying: (@escaping ([String]) -> Void) -> Void
         var resumePlayers: ([String], @escaping ([String]) -> Void) -> Void
@@ -87,7 +87,7 @@ final class PlaybackPause {
     private var backstop: DispatchWorkItem?
     private var stopWatching: (() -> Void)?
 
-    init(world: World = .live, clock: Clock = .live) {
+    package init(world: World = .live, clock: Clock = .live) {
         self.world = world
         self.clock = clock
     }

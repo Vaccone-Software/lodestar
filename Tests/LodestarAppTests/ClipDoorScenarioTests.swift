@@ -3,6 +3,7 @@ import AppKit
 @testable import LodestarClipboard
 @testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarDraft
 @testable import LodestarEngine
 @testable import LodestarRecords
 @testable import LodestarShell

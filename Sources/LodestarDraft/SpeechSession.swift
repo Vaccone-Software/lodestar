@@ -153,7 +153,7 @@ enum SpeechStart {
     }
 }
 
-enum SpeechState: Equatable {
+package enum SpeechState: Equatable {
     case preparing(progress: Double?)
     case listening(input: String?)
     case paused
@@ -174,7 +174,7 @@ enum SpeechState: Equatable {
     }
 }
 
-protocol SpeechSession: AnyObject {
+package protocol SpeechSession: AnyObject {
     var isAvailable: Bool { get }
     func warm(input: String?)
     func listen(input: String?,
@@ -190,33 +190,35 @@ protocol SpeechSession: AnyObject {
     func feed(file: URL) -> Bool
 }
 
-final class AnalyzerSpeechSession: SpeechSession {
+package final class AnalyzerSpeechSession: SpeechSession {
     fileprivate var box: Any?
     // One engine per process: two sessions on one input bus crash inside installTapOnBus.
     private let microphone = AudioInput()
     private let bridge = BridgeMic()
-    let held = HeldAudio()
-    var live: () -> LiveEar? = { nil }
+    package let held = HeldAudio()
+    package var live: () -> LiveEar? = { nil }
 
-    var isAvailable: Bool {
+    package init() {}
+
+    package var isAvailable: Bool {
         if #available(macOS 26, *) {
             return SpeechTranscriber.isAvailable
         }
         return false
     }
 
-    func warm(input: String?) {
+    package func warm(input: String?) {
         guard #available(macOS 26, *) else { return }
         microphone.prepare(device: input)
         Task { await AnalyzerBox.warm() }
     }
 
-    func listen(input: String?,
-                onState: @escaping (SpeechState) -> Void,
-                onLevel: @escaping (Float, Double) -> Void,
-                onAlive: @escaping () -> Void,
-                onVolatile: @escaping (String) -> Void,
-                onSettled: @escaping (Heard) -> Void)
+    package func listen(input: String?,
+                        onState: @escaping (SpeechState) -> Void,
+                        onLevel: @escaping (Float, Double) -> Void,
+                        onAlive: @escaping () -> Void,
+                        onVolatile: @escaping (String) -> Void,
+                        onSettled: @escaping (Heard) -> Void)
     {
         guard #available(macOS 26, *) else { onState(.unavailable); return }
         microphone.stop()
@@ -233,17 +235,17 @@ final class AnalyzerSpeechSession: SpeechSession {
                                 onVolatile: onVolatile, onSettled: onSettled) }
     }
 
-    func pause() {
+    package func pause() {
         microphone.pause()
         bridge.pause()
     }
 
-    func resume() {
+    package func resume() {
         microphone.resume()
         bridge.resume()
     }
 
-    func stop(completion: @escaping () -> Void) {
+    package func stop(completion: @escaping () -> Void) {
         guard #available(macOS 26, *), let box = box as? AnalyzerBox else { completion(); return }
         self.box = nil
         microphone.stop()
@@ -255,7 +257,7 @@ final class AnalyzerSpeechSession: SpeechSession {
     }
 }
 
-extension AnalyzerSpeechSession {
+package extension AnalyzerSpeechSession {
     func feed(file: URL) -> Bool {
         guard #available(macOS 26, *), let box = box as? AnalyzerBox else { return false }
         Task { await box.feed(file: file) }
@@ -265,7 +267,7 @@ extension AnalyzerSpeechSession {
 
 // Engine work stays off main: main hosts the event tap, and macOS disables a tap whose thread stops answering.
 // stoic:allow(unchecked-sendable): `engine`, `engineDevice`, `engineFormat`, `tapInstalled`, `observer`, `inFlight`, `rebuildPending`, `refusal`, `runningTicket`, `sessionNumber`, `engineGeneration` and `keeper` are touched only on `queue`, a serial queue (each method that uses them asserts `dispatchPrecondition(condition: .onQueue(queue))` or runs inside `queue.async` or `queue.sync`); `tick`, `nextTicket` and `newestTicket` only under `tickLock`; `delivered` and `signalled` only under `deliveryLock`; `stand` exists in debug builds only, and a test sets it before a session starts
-final class AudioInput: @unchecked Sendable {
+package final class AudioInput: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vaccone.lodestar.audio", qos: .userInitiated)
     private var engine: AVAudioEngine?
     // An input node fixes its formats at first sight; a new device or sample rate needs a new engine (-10868 or silence).
@@ -604,7 +606,7 @@ final class AudioInput: @unchecked Sendable {
         }
     }
 
-    static func inputDevices() -> [(id: AudioDeviceID, name: String)] {
+    package static func inputDevices() -> [(id: AudioDeviceID, name: String)] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -772,7 +774,7 @@ final class AudioInput: @unchecked Sendable {
         return device
     }
 
-    static var defaultInputName: String? {
+    package static var defaultInputName: String? {
         defaultInput().flatMap(name(of:))
     }
 

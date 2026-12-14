@@ -7,7 +7,7 @@ import LodestarWindows
 import Stoic
 import Synchronization
 
-enum RepoNames {
+package enum RepoNames {
     static let codeApps: Set<String> = [
         "com.mitchellh.ghostty", "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
         "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm",
@@ -15,7 +15,7 @@ enum RepoNames {
         "com.panic.Nova", "com.sublimetext.4", "com.jetbrains.intellij", "com.exafunction.windsurf",
     ]
 
-    static func repository(pid: pid_t, bundleID: String?) -> URL? {
+    package static func repository(pid: pid_t, bundleID: String?) -> URL? {
         guard let bundleID, codeApps.contains(bundleID) else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)

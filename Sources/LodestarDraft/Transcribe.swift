@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import LodestarLanguage
 
-enum Transcribe {
+package enum Transcribe {
     enum Failure: Error, CustomStringConvertible {
         case unreadable(String)
         case empty
@@ -19,7 +19,7 @@ enum Transcribe {
 
     static let rate: Double = 16000
 
-    static func samples(of url: URL) throws -> [Float] {
+    package static func samples(of url: URL) throws -> [Float] {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: url) } catch { throw Failure.unreadable(url.lastPathComponent) }
         guard file.length > 0 else { throw Failure.empty }
@@ -79,12 +79,12 @@ enum Transcribe {
         return samples
     }
 
-    static func names(_ asked: [String], dictation: [String]) -> [String] {
+    package static func names(_ asked: [String], dictation: [String]) -> [String] {
         var seen = Set<String>()
         return (asked + dictation).filter { seen.insert($0.lowercased()).inserted }
     }
 
-    static func answer(_ heard: Heard, ear: String, seconds: Double) -> [String: Any] {
+    package static func answer(_ heard: Heard, ear: String, seconds: Double) -> [String: Any] {
         let words: [[String: Any]] = heard.words.map { word in
             var entry: [String: Any] = ["text": word.text]
             if let start = word.start {

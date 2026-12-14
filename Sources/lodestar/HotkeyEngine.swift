@@ -4,6 +4,7 @@ import CoreGraphics
 import LodestarClipboard
 import LodestarConfig
 import LodestarCore
+import LodestarDraft
 import LodestarEditor
 import LodestarEngine
 import LodestarRecords

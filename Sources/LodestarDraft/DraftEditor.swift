@@ -4,12 +4,12 @@ import LodestarLanguage
 import LodestarRecords
 import LodestarShell
 
-final class DraftEditor: EditorLens {
-    weak var draft: DraftController?
-    var observations: ObservationStore?
-    var learnName: (String) -> Void = { _ in }
+package final class DraftEditor: EditorLens {
+    package weak var draft: DraftController?
+    package var observations: ObservationStore?
+    package var learnName: (String) -> Void = { _ in }
 
-    private(set) var enabled = false
+    package private(set) var enabled = false
     private var engine = EditorEngine.standard
     private var modelReady = false
     private let session = EditorSession()
@@ -26,7 +26,7 @@ final class DraftEditor: EditorLens {
     private var working = false
     private var pauseWork: DispatchWorkItem?
 
-    init(proofreader: EditorProofreader, clock: Clock = .live, memoryLevel: @escaping () -> MemoryLevel = { .current }) {
+    package init(proofreader: EditorProofreader, clock: Clock = .live, memoryLevel: @escaping () -> MemoryLevel = { .current }) {
         self.proofreader = proofreader
         self.clock = clock
         self.memoryLevel = memoryLevel
@@ -36,7 +36,7 @@ final class DraftEditor: EditorLens {
         proofreader.memoryHold.holds(at: clock.now(), level: memoryLevel())
     }
 
-    func apply(enabled: Bool, engine: EditorEngine, language: String, vocabulary: [String], modelReady: Bool) {
+    package func apply(enabled: Bool, engine: EditorEngine, language: String, vocabulary: [String], modelReady: Bool) {
         self.enabled = enabled
         self.engine = engine
         self.modelReady = engine.usesModel && modelReady
@@ -48,7 +48,7 @@ final class DraftEditor: EditorLens {
         refresh()
     }
 
-    func textChanged(_ text: String, caret: Int, ghost: Bool) -> [NSRange] {
+    package func textChanged(_ text: String, caret: Int, ghost: Bool) -> [NSRange] {
         let edited = text != self.text
         self.text = text
         self.caret = caret
@@ -101,18 +101,18 @@ final class DraftEditor: EditorLens {
         }
     }
 
-    var lensMarks: [EditorController.Mark] {
+    package var lensMarks: [EditorController.Mark] {
         guard enabled, !ghost, let draft else { return [] }
         let rects = draft.editorRects(for: issues.map(\.range))
         let marks = zip(issues, rects).compactMap { issue, rect in rect.map { EditorController.Mark(issue: issue, rect: $0) } }
         return EditorController.nearestFirst(marks, caret: caret)
     }
 
-    var lensCanvas: CGRect? {
+    package var lensCanvas: CGRect? {
         draft?.editorCanvas
     }
 
-    func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
+    package func fix(_ mark: EditorController.Mark, completion: @escaping (Bool) -> Void) {
         let issue = mark.issue
         guard let draft, draft.editorReplace(issue.range, expected: issue.original, with: issue.replacement) else {
             completion(false)
@@ -122,7 +122,7 @@ final class DraftEditor: EditorLens {
         completion(true)
     }
 
-    func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
+    package func fixAll(_ marks: [EditorController.Mark], completion: @escaping (Int) -> Void) {
         guard let draft else { completion(0); return }
         let order = EditorController.fixOrder(marks.map(\.issue))
         let read = draft.editorReplace(order.map { ($0.range, $0.original, $0.replacement) })
@@ -133,11 +133,11 @@ final class DraftEditor: EditorLens {
         completion(landed.count)
     }
 
-    func ignore(_ mark: EditorController.Mark) {
+    package func ignore(_ mark: EditorController.Mark) {
         settle(mark, learning: false)
     }
 
-    func learn(_ mark: EditorController.Mark) {
+    package func learn(_ mark: EditorController.Mark) {
         settle(mark, learning: true)
     }
 
@@ -155,7 +155,7 @@ final class DraftEditor: EditorLens {
         draft?.setEditorMarks(issues.map(\.range))
     }
 
-    func spellKey(on range: NSRange, keep: Bool) {
+    package func spellKey(on range: NSRange, keep: Bool) {
         guard let issue = issues.first(where: { $0.range == range }) else { return }
         let mark = EditorController.Mark(issue: issue, rect: .zero)
         if keep {

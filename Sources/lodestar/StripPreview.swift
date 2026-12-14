@@ -3,6 +3,7 @@
     import LodestarClipboard
     import LodestarConfig
     import LodestarCore
+    import LodestarDraft
     import LodestarEditor
     import LodestarLanguage
     import LodestarRecords

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 @testable import lodestar
+@testable import LodestarDraft
 import XCTest
 
 final class BridgeMicTests: XCTestCase {

@@ -144,27 +144,27 @@
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "83bd4bb24ba36946",
       "rule" : "stoic.discarded-try"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
-      "hash" : "21dc7a29d4f0ba7a",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
+      "hash" : "41f63a05dd543276",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "2dc5695c32af0016",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "dabc1b17a7387a57",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "df68b7e8cfe1cb83",
       "rule" : "stoic.unchecked-sendable"
     },

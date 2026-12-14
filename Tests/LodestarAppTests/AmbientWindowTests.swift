@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarDraft
 @testable import LodestarShell
 @testable import LodestarWindows
 import Stoic

@@ -105,7 +105,7 @@ final class NextSheetTests: XCTestCase {
     }
 
     func testNoBarCarriesALegend() throws {
-        let sources = ["SearcherPanel", "WebBar", "CommandsBar"]
+        let sources = ["SearcherPanel", "SearcherRowView", "WebBar", "WebRowView", "CommandsBar", "CommandsRowView"]
         for name in sources {
             let url = SourceTree.file("\(name).swift")
             let text = try String(contentsOf: url, encoding: .utf8)

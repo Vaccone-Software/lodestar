@@ -89,7 +89,7 @@ package enum CoachCard {
         return card
     }
 
-    final class OfferRow: ListRow {
+    package final class OfferRow: ListRow {
         init() {
             super.init(height: BarTheme.rowHeight, titleRole: .label)
             choose(true)

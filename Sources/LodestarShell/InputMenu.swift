@@ -123,7 +123,7 @@ package final class InputMenu {
     }
 }
 
-final class InputMenuRow: ListLine {
+package final class InputMenuRow: ListLine {
     let choice: InputMenu.Choice
     let current: Bool
     var onPick: (() -> Void)?
@@ -145,7 +145,7 @@ final class InputMenuRow: ListLine {
         nil
     }
 
-    override func updateTrackingAreas() {
+    override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds,
@@ -153,30 +153,30 @@ final class InputMenuRow: ListLine {
                                        owner: self))
     }
 
-    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+    override package func acceptsFirstMouse(for _: NSEvent?) -> Bool {
         true
     }
 
-    override func mouseEntered(with _: NSEvent) {
+    override package func mouseEntered(with _: NSEvent) {
         choose(true)
     }
 
-    override func mouseExited(with _: NSEvent) {
+    override package func mouseExited(with _: NSEvent) {
         choose(false)
     }
 
-    override func cursorUpdate(with _: NSEvent) {
+    override package func cursorUpdate(with _: NSEvent) {
         NSCursor.pointingHand.set()
     }
 
-    override func mouseUp(with event: NSEvent) {
+    override package func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)
         if bounds.contains(convert(event.locationInWindow, from: nil)) {
             onPick?()
         }
     }
 
-    override func accessibilityPerformPress() -> Bool {
+    override package func accessibilityPerformPress() -> Bool {
         onPick?(); return true
     }
 }

@@ -3,9 +3,9 @@ import LodestarCore
 import LodestarShell
 import LodestarWindows
 
-final class SelectOverlay {
-    struct Chip: Equatable {
-        enum Style: Equatable {
+package final class SelectOverlay {
+    package struct Chip: Equatable {
+        package enum Style: Equatable {
             case match, target
             case tag(String)
         }
@@ -27,6 +27,12 @@ final class SelectOverlay {
             }
             return nil
         }
+
+        package init(label: String, frames: [CGRect], style: Style = .match) {
+            self.label = label
+            self.frames = frames
+            self.style = style
+        }
     }
 
     private let panel: NSPanel
@@ -35,7 +41,7 @@ final class SelectOverlay {
     private let chipHost = NSView()
     private var decorations: [NSView] = []
 
-    init() {
+    package init() {
         panel = Ceramic.makePanel(level: .statusBar, takesKeys: false)
         panel.ignoresMouseEvents = true
         panel.hasShadow = false
@@ -74,7 +80,7 @@ final class SelectOverlay {
     private var shownFrame: CGRect = .null
     private var shownTyped: String?
 
-    func show(chips: [Chip], anchor: [CGRect], over windowFrame: CGRect, typed: String = "") {
+    package func show(chips: [Chip], anchor: [CGRect], over windowFrame: CGRect, typed: String = "") {
         if panel.isVisible, chips == shownChips, anchor == shownAnchor,
            windowFrame == shownFrame, typed == shownTyped
         {

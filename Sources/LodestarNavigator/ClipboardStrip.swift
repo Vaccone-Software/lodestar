@@ -8,40 +8,57 @@ import Stoic
 import StoicTime
 import UniformTypeIdentifiers
 
-final class ClipboardStrip {
+package final class ClipboardStrip {
     static let labels = Clipboard.recentLabels
 
-    enum Band {
+    package enum Band {
         case none
         case search(String)
         case actions([Action])
         case save(name: String, offered: String, folder: String)
     }
 
-    struct Action {
+    package struct Action {
         let key: String
         let label: String
         let symbol: Glyph
         var isDestructive = false
     }
 
-    enum Held: Equatable { case none, option, control, shift }
+    package enum Held: Equatable { case none, option, control, shift }
 
-    struct SourceMenu: Equatable {
-        struct Row: Equatable {
+    package struct SourceMenu: Equatable {
+        package struct Row: Equatable {
             let name: String
             let count: Int
+
+            package init(name: String, count: Int) {
+                self.name = name
+                self.count = count
+            }
         }
 
         var typed: String
         var rows: [Row]
         var selection: Int
+
+        package init(typed: String, rows: [Row], selection: Int) {
+            self.typed = typed
+            self.rows = rows
+            self.selection = selection
+        }
     }
 
-    struct Naming: Equatable {
+    package struct Naming: Equatable {
         let id: String
         var text: String
         var selected: Bool
+
+        package init(id: String, text: String, selected: Bool) {
+            self.id = id
+            self.text = text
+            self.selected = selected
+        }
     }
 
     static let gap = Grid.part
@@ -144,7 +161,7 @@ final class ClipboardStrip {
     private(set) var shownSourceRows: [String] = []
     var now: () -> Date = { Moment.now.date }
     var localZone: TimeZone = .current
-    var units = ClipQuantity.System.regional()
+    package var units = ClipQuantity.System.regional()
 
     var doorFloor: CGFloat {
         Self.doorFloor(in: ActivePolicy.presentationFrame)
@@ -165,7 +182,7 @@ final class ClipboardStrip {
         BarTheme.nested(outer: BarTheme.surfaceRadius, inset: pad, rung: rung)
     }
 
-    init() {
+    package init() {
         panel = Ceramic.makePanel(level: .statusBar)
         panel.ignoresMouseEvents = true
         panel.contentView = root
@@ -185,15 +202,15 @@ final class ClipboardStrip {
         }
     }
 
-    func show(recents: [Clipboard.Clip], pins: [Clipboard.Clip],
-              thumbnail: (String) -> NSImage?,
-              fileThumbnail: (String, Int) -> NSImage? = { _, _ in nil },
-              filesPresent: (String) -> [Bool]? = { _ in nil },
-              filePaths: @escaping (String) -> [URL]? = { _ in nil },
-              band: Band, selection: Int, actingOn: String? = nil,
-              pinsHidden: Bool = false, held: Held = .none,
-              source: String? = nil, matches: Int? = nil,
-              sourceMenu: SourceMenu? = nil, naming: Naming? = nil)
+    package func show(recents: [Clipboard.Clip], pins: [Clipboard.Clip],
+                      thumbnail: (String) -> NSImage?,
+                      fileThumbnail: (String, Int) -> NSImage? = { _, _ in nil },
+                      filesPresent: (String) -> [Bool]? = { _ in nil },
+                      filePaths: @escaping (String) -> [URL]? = { _ in nil },
+                      band: Band, selection: Int, actingOn: String? = nil,
+                      pinsHidden: Bool = false, held: Held = .none,
+                      source: String? = nil, matches: Int? = nil,
+                      sourceMenu: SourceMenu? = nil, naming: Naming? = nil)
     {
         let query: String? = if case let .search(text) = band {
             text

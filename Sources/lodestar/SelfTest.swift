@@ -5,6 +5,7 @@ import LodestarClipboard
 import LodestarCore
 import LodestarEditor
 import LodestarLanguage
+import LodestarNavigator
 import LodestarRecords
 import LodestarShell
 import Stoic

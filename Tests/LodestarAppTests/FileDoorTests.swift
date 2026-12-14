@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 @testable import lodestar
+@testable import LodestarNavigator
 @testable import LodestarShell
 import PDFKit
 import UniformTypeIdentifiers

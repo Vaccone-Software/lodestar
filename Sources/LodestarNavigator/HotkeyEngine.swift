@@ -12,39 +12,39 @@ import LodestarShell
 import LodestarText
 import LodestarWindows
 
-final class HotkeyEngine {
-    weak var appEditor: EditorLens?
-    weak var draftEditor: EditorLens?
+package final class HotkeyEngine {
+    package weak var appEditor: EditorLens?
+    package weak var draftEditor: EditorLens?
 
-    var onChainActive: ((Bool) -> Void)?
+    package var onChainActive: ((Bool) -> Void)?
     private var lampLit = false
-    var observations: ObservationStore?
-    var roads: RoadTracker?
-    var walkSignal: ((Walk.Signal) -> Void)?
-    var onOpenSettings: ((String?) -> Void)?
-    var chipScope: () -> String? = { nil }
+    package var observations: ObservationStore?
+    package var roads: RoadTracker?
+    package var walkSignal: ((Walk.Signal) -> Void)?
+    package var onOpenSettings: ((String?) -> Void)?
+    package var chipScope: () -> String? = { nil }
 
     private var chainStamps: [Date] = []
     private var chainLetters: [String] = []
     private var chainSawPeek = false
-    var onExcludeApp: ((String) -> Void)?
+    package var onExcludeApp: ((String) -> Void)?
 
-    var onLodeDoubleTap: (() -> Void)?
-    var onHumanGesture: (() -> Void)?
-    var coachDelete: (() -> Bool)?
-    var onSurfaceClaimed: (() -> Void)?
+    package var onLodeDoubleTap: (() -> Void)?
+    package var onHumanGesture: (() -> Void)?
+    package var coachDelete: (() -> Bool)?
+    package var onSurfaceClaimed: (() -> Void)?
     private var coachTaps = LodeTapDetector()
 
-    var onHumanKey: ((Bool, Bool, Date) -> Void)?
+    package var onHumanKey: ((Bool, Bool, Date) -> Void)?
 
-    var onHumanKeyHold: ((Double) -> Void)?
+    package var onHumanKeyHold: ((Double) -> Void)?
     var onHumanPress: ((KeyPress) -> Void)?
-    var onHumanPressMatch: ((KeyPress, Int64, Double?) -> Void)?
-    var onStampJitter: ((Double) -> Void)?
-    var onTapReset: (() -> Void)?
-    var onTapOutage: ((Date, Date) -> Void)?
-    var onTapLost: ((BlindKind, Date) -> Void)?
-    var onTapRestored: ((Date) -> Void)?
+    package var onHumanPressMatch: ((KeyPress, Int64, Double?) -> Void)?
+    package var onStampJitter: ((Double) -> Void)?
+    package var onTapReset: (() -> Void)?
+    package var onTapOutage: ((Date, Date) -> Void)?
+    package var onTapLost: ((BlindKind, Date) -> Void)?
+    package var onTapRestored: ((Date) -> Void)?
     private var tapSeenAt: Date?
 
     private struct Press {
@@ -113,8 +113,8 @@ final class HotkeyEngine {
     private let tapWatch = TapWatch()
     private var announcedDead: BlindKind?
 
-    private(set) var lastActivityAt = Date.distantPast
-    private(set) var lastHumanInputAt = Date.distantPast
+    package private(set) var lastActivityAt = Date.distantPast
+    package private(set) var lastHumanInputAt = Date.distantPast
     private var lastEventSourceStateID =
         Int64(CGEventSourceStateID.hidSystemState.rawValue)
     private var lastEventPostingPID: Int64 = 0
@@ -124,13 +124,13 @@ final class HotkeyEngine {
                             postingPID: lastEventPostingPID)
     }
 
-    private(set) var actingInputWasHuman = true
+    package private(set) var actingInputWasHuman = true
 
-    var isQuiet: Bool {
+    package var isQuiet: Bool {
         core.isIdle && !anyBarVisible && !isPeeking && !cheat.isVisible
     }
 
-    var config: Config {
+    package var config: Config {
         didSet { applyGrammarConfig(); applyStripConfig() }
     }
 
@@ -192,7 +192,7 @@ final class HotkeyEngine {
 
     private var stripWatch: StripWatch?
     static let watchSecondsAfterNothing: TimeInterval = 10
-    static let watchSecondsAfterPaste: TimeInterval = 5
+    package static let watchSecondsAfterPaste: TimeInterval = 5
     private var pasteSelection = 0
     private var panelClip: Clipboard.Clip?
     private var doorClip: Clipboard.Clip?
@@ -247,17 +247,17 @@ final class HotkeyEngine {
     private var clickMonitor: Any?
     private let badges = IndexBadges()
     private let cheat = CheatSheet()
-    let pill = ModePill()
+    package let pill = ModePill()
     let clock: Clock
 
     static var traceTap = ProcessInfo.processInfo.environment["LODESTAR_TRACE"] != nil
 
-    init(config: Config, actions: EngineActions, hud: HUD, searcher: SearcherSurface,
-         webBar: WebBarSurface, commandsBar: BarSurface,
-         scroller: ScrollController,
-         select: SelectController, clipboard: ClipboardController,
-         draft: DraftController,
-         clock: Clock = .live)
+    package init(config: Config, actions: EngineActions, hud: HUD, searcher: SearcherSurface,
+                 webBar: WebBarSurface, commandsBar: BarSurface,
+                 scroller: ScrollController,
+                 select: SelectController, clipboard: ClipboardController,
+                 draft: DraftController,
+                 clock: Clock = .live)
     {
         self.clock = clock
         self.draft = draft
@@ -321,7 +321,7 @@ final class HotkeyEngine {
         commandsBar.hide()
     }
 
-    func start() -> Bool {
+    package func start() -> Bool {
         let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
         startTapWatchdog()
@@ -1709,7 +1709,7 @@ final class HotkeyEngine {
         ]
     }
 
-    var settingsUp: () -> Bool = { false }
+    package var settingsUp: () -> Bool = { false }
 
     func sheetSections() -> [CheatSheet.Section] {
         if draft.isOpen {
@@ -1755,7 +1755,7 @@ final class HotkeyEngine {
         pill.hideKeys()
     }
 
-    static let everywhereSection = CheatSheet.Section(header: "Everywhere", rows: [
+    package static let everywhereSection = CheatSheet.Section(header: "Everywhere", rows: [
         GuideRow(keys: ["lode", "?"], label: "The keys of wherever you are"),
         GuideRow(keys: ["lode", ","], label: "Settings"),
         GuideRow(key: "esc", label: "Close what is open"),
@@ -1782,7 +1782,7 @@ final class HotkeyEngine {
         ]), everywhereSection,
     ]
 
-    static let askSections: [CheatSheet.Section] = [
+    package static let askSections: [CheatSheet.Section] = [
         .init(header: "Ask", rows: [
             GuideRow(key: "⏎", label: "Open"),
             GuideRow(key: "⇧⏎", label: "Open beside"),
@@ -1798,13 +1798,13 @@ final class HotkeyEngine {
         ]), everywhereSection,
     ]
 
-    func dismissSheet() -> Bool {
+    package func dismissSheet() -> Bool {
         guard cheatVisible else { return false }
         dismissKeys()
         return true
     }
 
-    var stateDescription: String {
+    package var stateDescription: String {
         switch core.state {
         case .idle: "idle\(isPeeking ? "+peek" : "")"
         case let .chain(kind, letters, deleting):
@@ -1838,7 +1838,7 @@ final class HotkeyEngine {
 }
 
 extension HotkeyEngine: EngineWorld {
-    func resolveGraph(_ letters: [String]) -> GraphResolution {
+    package func resolveGraph(_ letters: [String]) -> GraphResolution {
         switch config.graph.resolve(letters) {
         case .leaf: .leaf
         case .deeper: .deeper
@@ -1846,23 +1846,23 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    func supersededBy(_ letters: [String]) -> String? {
+    package func supersededBy(_ letters: [String]) -> String? {
         observations.map { Coach.supersededBy(observations: $0.observations, letters: letters) } ?? nil
     }
 
-    func breathGo(_ letters: [String]) -> ChainStep {
+    package func breathGo(_ letters: [String]) -> ChainStep {
         actions.breathChain(letters)
     }
 
-    func breathBind(_ letters: [String]) -> ChainStep {
+    package func breathBind(_ letters: [String]) -> ChainStep {
         actions.bindBreath(letters)
     }
 
-    func breathDelete(_ letters: [String]) -> ChainStep {
+    package func breathDelete(_ letters: [String]) -> ChainStep {
         actions.deleteBreathStep(letters)
     }
 
-    func breathUpdateLatest() -> ChainStep {
+    package func breathUpdateLatest() -> ChainStep {
         actions.updateLatestBreath()
     }
 
@@ -1940,7 +1940,7 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    func enterBring(carryingQuery: Bool) -> Bool {
+    package func enterBring(carryingQuery: Bool) -> Bool {
         guard let front = bringFront(), front != getpid() else { return false }
         bringTarget = front
         if stripSession != nil {
@@ -2135,7 +2135,7 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    static func panelActions(for clip: Clipboard.Clip, finderInFront: Bool = false) -> [ClipboardStrip.Action] {
+    package static func panelActions(for clip: Clipboard.Clip, finderInFront: Bool = false) -> [ClipboardStrip.Action] {
         var actions = [ClipboardStrip.Action(
             key: "k",
             label: clip.isPinned ? "Let go" : "Keep",
@@ -2387,7 +2387,7 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    var historyNotice: String? {
+    package var historyNotice: String? {
         clipboard.history.statusLine
     }
 
@@ -2398,7 +2398,7 @@ extension HotkeyEngine: EngineWorld {
         }
     }
 
-    func enterPaste() -> Bool {
+    package func enterPaste() -> Bool {
         guard !clipboard.history.clips.isEmpty else { return false }
         pasteQuery = nil
         pasteSelection = 0
@@ -2409,7 +2409,7 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    func pasteCardExists(address: String) -> Bool {
+    package func pasteCardExists(address: String) -> Bool {
         if let slot = Int(address) {
             return strip.shownPins[slot] != nil
         }
@@ -2417,27 +2417,27 @@ extension HotkeyEngine: EngineWorld {
         return strip.shownRecents.indices.contains(index)
     }
 
-    func pastePanelIsImage() -> Bool {
+    package func pastePanelIsImage() -> Bool {
         panelClip?.kind == .image
     }
 
-    func pastePanelIsKept() -> Bool {
+    package func pastePanelIsKept() -> Bool {
         panelClip?.isPinned == true
     }
 
-    func pastePanelIsFiles() -> Bool {
+    package func pastePanelIsFiles() -> Bool {
         panelClip?.pastesAsFiles == true
     }
 
-    func pastePanelOpens() -> Bool {
+    package func pastePanelOpens() -> Bool {
         pastePanelIsFiles() && panelClip?.itemCount == 1
     }
 
-    func pasteDoorIsFile() -> Bool {
+    package func pasteDoorIsFile() -> Bool {
         imageDoorClip?.pastesAsFiles == true
     }
 
-    func pastePanelMovesHere() -> Bool {
+    package func pastePanelMovesHere() -> Bool {
         pastePanelIsFiles() && Self.finderInFront
     }
 
@@ -2445,20 +2445,20 @@ extension HotkeyEngine: EngineWorld {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     }
 
-    func pasteQueryIsEmpty() -> Bool {
+    package func pasteQueryIsEmpty() -> Bool {
         (pasteQuery ?? "").isEmpty
     }
 
-    func pasteBestMatchExists() -> Bool {
+    package func pasteBestMatchExists() -> Bool {
         strip.shownRecents.indices.contains(pasteSelection)
     }
 
-    func bringCardExists(_ label: String) -> Bool {
+    package func bringCardExists(_ label: String) -> Bool {
         guard let index = ClipboardStrip.labels.firstIndex(of: label) else { return false }
         return strip.shownBring.indices.contains(index)
     }
 
-    func pasteReadingExists(address: String?) -> Bool {
+    package func pasteReadingExists(address: String?) -> Bool {
         let clip: Clipboard.Clip?
         if let address, let slot = Int(address) {
             clip = strip.shownPins[slot]
@@ -2491,7 +2491,7 @@ extension HotkeyEngine: EngineWorld {
         clickMonitor = nil
     }
 
-    func enterHints(sticky: Bool) -> Bool {
+    package func enterHints(sticky: Bool) -> Bool {
         guard let opening = select.opening(door: .click, sticky: sticky) else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
@@ -2501,11 +2501,11 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    func hintType(_ letter: String, shift: Bool, control: Bool) -> HintStep {
+    package func hintType(_ letter: String, shift: Bool, control: Bool) -> HintStep {
         select.clickKey(letter, shift: shift, control: control)
     }
 
-    func hintType(_ letter: String, shift: Bool, control: Bool, option: Bool) -> HintStep {
+    package func hintType(_ letter: String, shift: Bool, control: Bool, option: Bool) -> HintStep {
         select.clickKey(letter, shift: shift, control: control, option: option)
     }
 
@@ -2513,11 +2513,11 @@ extension HotkeyEngine: EngineWorld {
         draft.isOpen ? (draftEditor ?? appEditor ?? select.editor) : (appEditor ?? select.editor)
     }
 
-    var editorActive: Bool {
+    package var editorActive: Bool {
         currentEditor?.enabled == true
     }
 
-    func enterEditor() -> Bool {
+    package func enterEditor() -> Bool {
         guard let opening = select.opening(door: .editor, sticky: true, editor: currentEditor) else {
             return false
         }
@@ -2529,7 +2529,7 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    func enterSelect() -> Bool {
+    package func enterSelect() -> Bool {
         guard let opening = select.opening() else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
@@ -2540,23 +2540,23 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    func selectCopy() -> SelectStep {
+    package func selectCopy() -> SelectStep {
         select.copySelection()
     }
 
-    var selectEscapeCopies: Bool {
+    package var selectEscapeCopies: Bool {
         select.escapeCopies
     }
 
-    func selectEscapeCopy() {
+    package func selectEscapeCopy() {
         select.copyOnEscape()
     }
 
-    func selectKey(_ key: String, shift: Bool) -> SelectStep {
+    package func selectKey(_ key: String, shift: Bool) -> SelectStep {
         select.key(key, shift: shift)
     }
 
-    func enterScroll() -> Bool {
+    package func enterScroll() -> Bool {
         guard let opening = scroller.opening() else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
@@ -2566,7 +2566,7 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    func enterScrollAim() -> Bool {
+    package func enterScrollAim() -> Bool {
         guard let opening = select.opening(door: .aim) else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
@@ -2578,28 +2578,28 @@ extension HotkeyEngine: EngineWorld {
         return true
     }
 
-    var searcherVisible: Bool {
+    package var searcherVisible: Bool {
         searcher.isVisible
     }
 
-    var webBarVisible: Bool {
+    package var webBarVisible: Bool {
         webBar.isVisible
     }
 
-    var commandsBarVisible: Bool {
+    package var commandsBarVisible: Bool {
         commandsBar.isVisible
     }
 
-    var cheatVisible: Bool {
+    package var cheatVisible: Bool {
         cheat.isVisible || pill.keysShown
             || ([searcher, webBar, commandsBar] as [BarSurface]).contains { $0.keysShown }
     }
 
-    var hasFocusedApp: Bool {
+    package var hasFocusedApp: Bool {
         actions.focusedAppInfo() != nil
     }
 
-    var draftVisible: Bool {
+    package var draftVisible: Bool {
         draft.isOpen
     }
 }

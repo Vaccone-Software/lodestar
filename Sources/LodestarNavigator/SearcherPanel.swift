@@ -8,7 +8,7 @@ import LodestarWindows
 import Stoic
 import StoicTime
 
-final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
+package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private enum Row {
         case app(AppIndex.Entry)
         case window(WindowModel.Window)
@@ -57,14 +57,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let actions: Actions
     private let model: WindowModel
 
-    var graphAddress: (String) -> [String]? = { _ in nil }
-    var graphChains: (String) -> [[String]] = { _ in [] }
-    var browserBindings: (Browser, String) -> [(chain: [String], target: GraphTarget)] = { _, _ in [] }
-    var chainProblem: ([String]) -> String? = { _ in nil }
-    var addToGraph: ([String], AppIndex.Entry, BrowserProfile?) -> String? = { _, _, _ in "graph editing is unavailable" }
-    var removeFromGraph: ([String]) -> String? = { _ in "graph editing is unavailable" }
-    var observations: ObservationStore?
-    var onAbandon: () -> Void = {}
+    package var graphAddress: (String) -> [String]? = { _ in nil }
+    package var graphChains: (String) -> [[String]] = { _ in [] }
+    package var browserBindings: (Browser, String) -> [(chain: [String], target: GraphTarget)] = { _, _ in [] }
+    package var chainProblem: ([String]) -> String? = { _ in nil }
+    package var addToGraph: ([String], AppIndex.Entry, BrowserProfile?) -> String? = { _, _, _ in "graph editing is unavailable" }
+    package var removeFromGraph: ([String]) -> String? = { _ in "graph editing is unavailable" }
+    package var observations: ObservationStore?
+    package var onAbandon: () -> Void = {}
     private var confirmedRoad: String?
     private var openedAt: ContinuousClock.Instant?
     private var firstKeyAt: ContinuousClock.Instant?
@@ -84,7 +84,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         footerShown ? BarTheme.footerHeight : 0
     }
 
-    init(appIndex: AppIndex, actions: Actions, model: WindowModel) {
+    package init(appIndex: AppIndex, actions: Actions, model: WindowModel) {
         self.appIndex = appIndex
         self.actions = actions
         self.model = model
@@ -162,16 +162,16 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         ])
     }
 
-    var isVisible: Bool {
+    package var isVisible: Bool {
         panel.isVisible
     }
 
     private let keys = BarKeys()
-    var keysShown: Bool {
+    package var keysShown: Bool {
         keys.isShown
     }
 
-    func toggleKeys(_ sections: [CheatSheet.Section]) {
+    package func toggleKeys(_ sections: [CheatSheet.Section]) {
         if keys.isShown {
             hideKeys()
         } else {
@@ -186,7 +186,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         KeysSheet.open(panel, to: SoftShadow.outset(barFrame()))
     }
 
-    func hideKeys() {
+    package func hideKeys() {
         guard let view = keys.hide() else { return }
         KeysSheet.close(panel, to: SoftShadow.outset(barFrame()), removing: view)
     }
@@ -199,7 +199,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    func show() {
+    package func show() {
         appIndex.refreshIfStale()
         closeMenu()
         mode = .apps
@@ -213,7 +213,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         present()
     }
 
-    func showWindowChooser(pid: pid_t, appName: String) {
+    package func showWindowChooser(pid: pid_t, appName: String) {
         mode = .windows(pid: pid, appName: appName, cameFromApps: false)
         field.setPlaceholder("Search \(appName) windows")
         field.stringValue = ""
@@ -221,7 +221,7 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         present()
     }
 
-    func hide() {
+    package func hide() {
         keys.hide()?.removeFromSuperview()
         closeMenu()
         panel.orderOut(nil)
@@ -350,14 +350,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    func controlTextDidChange(_: Notification) {
+    package func controlTextDidChange(_: Notification) {
         if firstKeyAt == nil, !field.stringValue.isEmpty {
             firstKeyAt = ContinuousClock.now
         }
         requery()
     }
 
-    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    package func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -813,14 +813,14 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         return panel.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
-    func windowDidResignKey(_: Notification) {
+    package func windowDidResignKey(_: Notification) {
         hide()
     }
 }
 
 #if DEBUG
-    enum SearcherRowPreview {
-        static func show() -> NSPanel {
+    package enum SearcherRowPreview {
+        package static func show() -> NSPanel {
             let panel = Ceramic.makePanel(level: .statusBar)
             let height = 230 + BarTheme.fieldArea
             let root = NSView(frame: NSRect(x: 0, y: 0, width: BarTheme.panelWidth, height: height))

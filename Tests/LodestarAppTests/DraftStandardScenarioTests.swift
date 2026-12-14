@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarDraft
+@testable import LodestarNavigator
 @testable import LodestarRecords
 @testable import LodestarShell
 @testable import LodestarText

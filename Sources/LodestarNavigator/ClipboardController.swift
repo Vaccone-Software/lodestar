@@ -7,12 +7,12 @@ import LodestarShell
 import Synchronization
 
 /// macOS has no pasteboard-change notification, so changeCount is polled.
-final class ClipboardController {
+package final class ClipboardController {
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
 
     private let store: ClipboardStore
 
-    var bootWarning: String? {
+    package var bootWarning: String? {
         store.bootWarning
     }
 
@@ -21,21 +21,21 @@ final class ClipboardController {
     private var clearPollTick = 0
     private var selfWrittenChangeCount = -1
 
-    var flash: (String) -> Void = { _ in }
+    package var flash: (String) -> Void = { _ in }
     var onCapture: (() -> Void)?
-    var onCopied: (() -> Void)?
+    package var onCopied: (() -> Void)?
     var pasteboard: NSPasteboard = SystemEvents.pasteboard
     lazy var postPaste: () -> Void = { [weak self] in self?.synthesizePaste() }
     lazy var postMove: () -> Void = { [weak self] in self?.synthesizePaste(flags: [.maskCommand, .maskAlternate]) }
-    var excludedApps: Set<String> = []
-    var excludedPatterns: [String] = []
+    package var excludedApps: Set<String> = []
+    package var excludedPatterns: [String] = []
     var frontmost: () -> (bundleID: String?, name: String?) = {
         let app = FrontmostApp.shared.current
         return (app?.bundleID, app?.name)
     }
 
-    var maxBytes = 500_000_000
-    var saveFolder = "~/Downloads"
+    package var maxBytes = 500_000_000
+    package var saveFolder = "~/Downloads"
     var home = Paths.userHome.path
     private(set) var lastSavedPath: String?
     private let maxItems = 10000
@@ -45,7 +45,7 @@ final class ClipboardController {
     private var handedOverFiles: [URL] = []
     private static let handedOverLimit = 8
 
-    init(store: ClipboardStore) {
+    package init(store: ClipboardStore) {
         self.store = store
         store.onThumbnail = { [weak self] in self?.onCapture?() }
         store.onNotice = { [weak self] text in
@@ -53,11 +53,11 @@ final class ClipboardController {
         }
     }
 
-    var history: ClipboardStore {
+    package var history: ClipboardStore {
         store
     }
 
-    func clearHistory() {
+    package func clearHistory() {
         guard store.clearAll() else {
             flash("✕ Nothing was cleared — the keychain didn't open\nit is not asked again until you unlock, or at the next launch")
             return
@@ -69,7 +69,7 @@ final class ClipboardController {
     private var running = false
     private var activityToken: UUID?
 
-    func setEnabled(_ enabled: Bool) {
+    package func setEnabled(_ enabled: Bool) {
         guard enabled != running else { return }
         enabled ? start() : stop()
     }
@@ -110,24 +110,24 @@ final class ClipboardController {
         poll?.tolerance = 0.1
     }
 
-    func checkClearRequest() {
+    package func checkClearRequest() {
         if store.consumeClearRequest() {
             clearHistory()
         }
     }
 
-    func flushForQuit() {
+    package func flushForQuit() {
         reader.stop()
         store.finishForQuit()
         handover.sweep()
         handedOverFiles.removeAll()
     }
 
-    func sweepHandover(on queue: DispatchQueue = .global(qos: .utility)) {
+    package func sweepHandover(on queue: DispatchQueue = .global(qos: .utility)) {
         handover.sweepAtLaunch(on: queue)
     }
 
-    func keychainMayHaveUnlocked() {
+    package func keychainMayHaveUnlocked() {
         store.retryAfterUnlock()
     }
 
@@ -187,7 +187,7 @@ final class ClipboardController {
         return seen.count > 12 ? shown + ",+\(seen.count - 12)" : shown
     }
 
-    lazy var reader: PasteboardReading = InProcessPasteboardReader()
+    package lazy var reader: PasteboardReading = InProcessPasteboardReader()
 
     private func file(_ snapshot: PasteboardSnapshot, source: (bundleID: String?, name: String?)) {
         if snapshot.changeCount != lastChangeCount {
@@ -615,7 +615,7 @@ final class ClipboardController {
         }
     }
 
-    func keepRecovered(_ text: String) -> Bool {
+    package func keepRecovered(_ text: String) -> Bool {
         store.file(text: text) != nil
     }
 

@@ -9,7 +9,7 @@ import Stoic
 import Synchronization
 import UniformTypeIdentifiers
 
-enum FileSense {
+package enum FileSense {
     enum Read {
         static let facts = "file.facts"
         static let duration = "file.duration"
@@ -45,12 +45,12 @@ enum FileSense {
     // stoic:allow(nonisolated-unsafe): a test seam that only tests assign, on the main thread before the read that uses it begins (LeakGuard puts it back after); production never writes it, so every read sees the initial value or the one a test set before it
     nonisolated(unsafe) static var dataless: (URL, URLUbiquitousItemDownloadingStatus?) -> Bool = isDataless
 
-    struct Picture {
-        let png: Data
-        let pictured: Bool
+    package struct Picture {
+        package let png: Data
+        package let pictured: Bool
     }
 
-    static func fact(for url: URL) -> Clipboard.FileFact {
+    package static func fact(for url: URL) -> Clipboard.FileFact {
         let names = Clipboard.fileNames(of: url)
         guard let read = withDeadline(deadline, label: Read.facts, { basics(of: url) }) else {
             return Clipboard.FileFact(name: names.name, folder: names.folder, kind: "Document")
@@ -146,7 +146,7 @@ enum FileSense {
         }
     }
 
-    static func picture(of url: URL) -> Picture? {
+    package static func picture(of url: URL) -> Picture? {
         if !dataless(url, nil),
            let image = withAsyncDeadline(deadline, label: Read.picture, { [thumbnailer] in await thumbnailer(url) }),
            let png = png(image)

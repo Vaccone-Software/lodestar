@@ -6,6 +6,7 @@
     import LodestarDraft
     import LodestarEditor
     import LodestarLanguage
+    import LodestarNavigator
     import LodestarRecords
     import LodestarShell
     import LodestarText

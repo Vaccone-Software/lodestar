@@ -4,11 +4,13 @@ import LodestarEngine
 import LodestarShell
 import LodestarWindows
 
-final class BringReader {
-    struct Window {
-        let source: Bring.Source
+package final class BringReader {
+    package init() {}
+
+    package struct Window {
+        package let source: Bring.Source
         let pid: pid_t
-        let lines: [String]
+        package let lines: [String]
         let folded: [String]
 
         init(source: Bring.Source, pid: pid_t, lines: [String], folded: [String]? = nil) {
@@ -21,9 +23,9 @@ final class BringReader {
 
     private let queue = DispatchQueue(label: "com.vaccone.lodestar.bring", qos: .userInitiated)
     private var generation = 0
-    private(set) var windows: [Window] = []
-    private(set) var reading = false
-    var onUpdate: (() -> Void)?
+    package private(set) var windows: [Window] = []
+    package private(set) var reading = false
+    package var onUpdate: (() -> Void)?
 
     private static let textRoles: Set<String> = [
         "AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXLink", "AXCell",
@@ -33,7 +35,7 @@ final class BringReader {
     private static let windowSeconds = 1.2
     private static let tailLines = 3000
 
-    func start(front: pid_t, excluded: Set<String> = [], patterns: [String] = []) {
+    package func start(front: pid_t, excluded: Set<String> = [], patterns: [String] = []) {
         generation += 1
         let expected = generation
         lock.withLock { live = expected }

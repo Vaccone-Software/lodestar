@@ -12,7 +12,7 @@ import StoicTime
 import Synchronization
 import UniformTypeIdentifiers
 
-final class ClipboardStore {
+package final class ClipboardStore {
     enum Phase: Equatable {
         case opening
         case ready
@@ -65,9 +65,9 @@ final class ClipboardStore {
     private var epoch = 0
     private(set) var bootWarning: String?
     var onNotice: ((String) -> Void)?
-    var onCompacted: (() -> Void)?
-    var onSealing: (() -> Void)?
-    let sealing = Mutex(false)
+    package var onCompacted: (() -> Void)?
+    package var onSealing: (() -> Void)?
+    package let sealing = Mutex(false)
 
     private struct Queued {
         var id: String
@@ -174,7 +174,7 @@ final class ClipboardStore {
         disk.files
     }
 
-    init(root: URL = Paths.clipboard, vault: Vault, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
+    package init(root: URL = Paths.clipboard, vault: Vault, fileSystem: any FileSystem = OwnerOnly.fileSystem) {
         self.root = root
         ring = vault.ring(.clipboard)
         disk = SealedClipboard(root: root, ring: ring, fileSystem: fileSystem)
@@ -1315,7 +1315,7 @@ final class ClipboardStore {
         Self.requestClearOnDisk(root: root)
     }
 
-    static func requestClearOnDisk(root: URL = Paths.clipboard) {
+    package static func requestClearOnDisk(root: URL = Paths.clipboard) {
         Log.attempt("clipboard: could not make the folder for the clear request") {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
@@ -1362,13 +1362,13 @@ final class ClipboardStore {
         return cleared
     }
 
-    enum ClearedOnDisk: Equatable {
+    package enum ClearedOnDisk: Equatable {
         case cleared
         case clearedKeyKept
         case refused(String)
     }
 
-    static func clearOnDisk(root: URL = Paths.clipboard, vault: Vault) -> ClearedOnDisk {
+    package static func clearOnDisk(root: URL = Paths.clipboard, vault: Vault) -> ClearedOnDisk {
         let ring = vault.ring(.clipboard)
         if ring.existing() == nil, case let .paused(why) = ring.availability {
             return .refused(why.words)

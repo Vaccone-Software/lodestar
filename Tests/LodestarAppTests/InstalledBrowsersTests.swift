@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarNavigator
 import XCTest
 
 final class InstalledBrowsersTests: XCTestCase {

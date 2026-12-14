@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarClipboard
 @testable import LodestarDraft
+@testable import LodestarNavigator
 @testable import LodestarShell
 @testable import LodestarText
 @testable import LodestarWindows

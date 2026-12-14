@@ -4,22 +4,24 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-final class AppIndex {
-    struct Entry {
-        let name: String
+package final class AppIndex {
+    package init() {}
+
+    package struct Entry {
+        package let name: String
         let url: URL
         var isRunning: Bool
         var pid: pid_t?
-        var bundleID: String?
+        package var bundleID: String?
     }
 
-    private(set) var entries: [Entry] = []
+    package private(set) var entries: [Entry] = []
     private var byLowerName: [String: Entry] = [:]
     private var lastScan: AnyClock.Instant?
     private(set) var scanning = false
     private var icons: [String: NSImage?] = [:]
 
-    var usageBoost: (String?) -> Double = { _ in 0 }
+    package var usageBoost: (String?) -> Double = { _ in 0 }
 
     private static let roots = [
         "/Applications",
@@ -41,7 +43,7 @@ final class AppIndex {
 
     private var pending: Scan?
 
-    func refreshIfStale() {
+    package func refreshIfStale() {
         let clock = Ambient.current.clock
         guard lastScan.map({ $0.duration(to: clock.now) > .seconds(30) }) ?? true, !scanning else { return }
         scanning = true
@@ -56,12 +58,12 @@ final class AppIndex {
         }
     }
 
-    func waitForScan(upTo seconds: TimeInterval) {
+    package func waitForScan(upTo seconds: TimeInterval) {
         guard let scan = pending, scan.done.wait(timeout: .now() + seconds) == .success else { return }
         adopt(scan)
     }
 
-    func refresh() {
+    package func refresh() {
         install(AppIndex.mergeRunning(into: AppIndex.scanDisk()))
         lastScan = Ambient.current.clock.now
     }
@@ -155,7 +157,7 @@ final class AppIndex {
         return Array(scored.sorted { $0.1 > $1.1 }.map(\.0).prefix(limit))
     }
 
-    func entry(named name: String) -> Entry? {
+    package func entry(named name: String) -> Entry? {
         refreshIfStale()
         if let exact = byLowerName[name.lowercased()] {
             return exact

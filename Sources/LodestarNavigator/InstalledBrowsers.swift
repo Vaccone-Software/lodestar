@@ -6,8 +6,8 @@ import Stoic
 import Synchronization
 import UniformTypeIdentifiers
 
-final class InstalledBrowsers: Sendable {
-    static let shared = InstalledBrowsers()
+package final class InstalledBrowsers: Sendable {
+    package static let shared = InstalledBrowsers()
 
     private let found = Mutex<[InstalledBrowser]>([])
     private let keys: Mutex<[String: Character]>
@@ -19,7 +19,7 @@ final class InstalledBrowsers: Sendable {
         keys = Mutex(Self.loadKeys(from: Paths.data.appendingPathComponent("browser-keys.json")))
     }
 
-    var browsers: [InstalledBrowser] {
+    package var browsers: [InstalledBrowser] {
         found.withLock { $0 }
     }
 
@@ -27,7 +27,7 @@ final class InstalledBrowsers: Sendable {
         keys.withLock { $0 }
     }
 
-    func refresh() {
+    package func refresh() {
         guard asking.withLock({ busy in
             if busy {
                 return false

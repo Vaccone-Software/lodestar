@@ -1,5 +1,6 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarNavigator
 @testable import LodestarRecords
 import StoicSealed
 import XCTest

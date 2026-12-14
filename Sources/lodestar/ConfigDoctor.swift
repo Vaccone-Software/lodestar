@@ -4,6 +4,7 @@ import Foundation
 import LodestarClipboard
 import LodestarConfig
 import LodestarCore
+import LodestarNavigator
 import LodestarRecords
 import LodestarWindows
 import Stoic

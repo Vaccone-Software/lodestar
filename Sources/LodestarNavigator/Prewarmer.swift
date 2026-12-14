@@ -4,7 +4,7 @@ import LodestarRecords
 import LodestarShell
 import Stoic
 
-final class Prewarmer {
+package final class Prewarmer {
     static let settle: TimeInterval = 0.4
     static let count = 3
     static let seedInterval: TimeInterval = 30 * 60
@@ -12,8 +12,10 @@ final class Prewarmer {
     static let bootDelay: TimeInterval = 10
     static let slowBatch: TimeInterval = 0.05
 
-    var observations: ObservationStore?
-    var runningApps: () -> [String: pid_t] = { [:] }
+    package var observations: ObservationStore?
+
+    package init() {}
+    package var runningApps: () -> [String: pid_t] = { [:] }
 
     private var model = NextApp()
     private var strategy: NextApp.Strategy = .blend
@@ -35,7 +37,7 @@ final class Prewarmer {
         }
     }
 
-    func boot() {
+    package func boot() {
         onMain(after: .seconds(Self.bootDelay)) { [weak self] in
             self?.refresh()
         }

@@ -4,7 +4,7 @@ import LodestarEngine
 import LodestarShell
 import LodestarWindows
 
-final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
+package final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel
     private let root = NSView()
     private let field = InputField()
@@ -20,7 +20,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
     private let inputHeight = BarTheme.inputHeight
     private let rowHeight = BarTheme.detailRowHeight
 
-    override init() {
+    override package init() {
         panel = KeyablePanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: inputHeight),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -80,16 +80,16 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         ])
     }
 
-    var isVisible: Bool {
+    package var isVisible: Bool {
         panel.isVisible
     }
 
     private let keys = BarKeys()
-    var keysShown: Bool {
+    package var keysShown: Bool {
         keys.isShown
     }
 
-    func toggleKeys(_ sections: [CheatSheet.Section]) {
+    package func toggleKeys(_ sections: [CheatSheet.Section]) {
         if keys.isShown {
             hideKeys()
         } else {
@@ -104,7 +104,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         KeysSheet.open(panel, to: SoftShadow.outset(barFrame()))
     }
 
-    func hideKeys() {
+    package func hideKeys() {
         guard let view = keys.hide() else { return }
         KeysSheet.close(panel, to: SoftShadow.outset(barFrame()), removing: view)
     }
@@ -119,7 +119,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     private var harvestGeneration = 0
 
-    func show() {
+    package func show() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         harvestGeneration += 1
         let generation = harvestGeneration
@@ -143,7 +143,7 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
-    func hide() {
+    package func hide() {
         keys.hide()?.removeFromSuperview()
         panel.orderOut(nil)
     }
@@ -203,11 +203,11 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
-    func controlTextDidChange(_: Notification) {
+    package func controlTextDidChange(_: Notification) {
         requery()
     }
 
-    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    package func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -258,12 +258,12 @@ final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
-    func windowDidResignKey(_: Notification) {
+    package func windowDidResignKey(_: Notification) {
         hide()
     }
 
     #if DEBUG
-        static func preview(query: String, rows given: [Commands.Row]? = nil) -> CommandsBarController {
+        package static func preview(query: String, rows given: [Commands.Row]? = nil) -> CommandsBarController {
             let bar = CommandsBarController()
             let dummy = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
             func item(_ path: [String], _ shortcut: String? = nil) -> MenuItems.Item {

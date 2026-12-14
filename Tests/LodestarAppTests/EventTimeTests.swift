@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 @testable import lodestar
+@testable import LodestarNavigator
 @testable import LodestarRecords
 @testable import LodestarShell
 import XCTest

@@ -2,6 +2,7 @@
     import AppKit
     import LodestarConfig
     import LodestarCore
+    import LodestarNavigator
     import LodestarRecords
     import LodestarShell
 

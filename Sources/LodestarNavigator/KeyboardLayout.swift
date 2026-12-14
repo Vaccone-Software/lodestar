@@ -3,12 +3,12 @@ import Foundation
 import LodestarCore
 import LodestarEngine
 
-enum KeyboardLayout {
+package enum KeyboardLayout {
     private static let homeRowCodes: [Int64] = [38, 40, 37, 3, 2, 1, 0, 4, 5]
     private static let topRowCodes: [Int64] = [32, 34, 31, 35, 15, 14, 13, 12, 16, 17]
     private static let bottomRowCodes: [Int64] = [46, 45, 9, 8, 7, 6, 11]
 
-    static func install() {
+    package static func install() {
         Keys.apply(layout: Keys.layoutOverlay(translated: characterTranslations()))
     }
 

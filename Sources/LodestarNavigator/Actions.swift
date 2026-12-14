@@ -9,7 +9,7 @@ import LodestarWindows
 import Stoic
 import StoicTime
 
-final class Actions {
+package final class Actions {
     static func spoken(_ names: [String]) -> String {
         switch names.count {
         case 0: ""
@@ -23,21 +23,21 @@ final class Actions {
     private let layout: LayoutController
     private let appIndex: AppIndex
     private let store: StateStore
-    var observations: ObservationStore?
-    var coachBoundary: ((String?) -> Void)?
-    var coachWebOpen: ((String?) -> Void)?
-    var walkPick: (() -> Void)?
+    package var observations: ObservationStore?
+    package var coachBoundary: ((String?) -> Void)?
+    package var coachWebOpen: ((String?) -> Void)?
+    package var walkPick: (() -> Void)?
     private let hud: HUD
-    var roads: RoadTracker?
-    var prewarmer: Prewarmer?
+    package var roads: RoadTracker?
+    package var prewarmer: Prewarmer?
 
     private var intents = IntentQueue()
     private var placing = false
     private var sessionClaimed: Set<CGWindowID> = []
     private var pendingLinks: [String: AnyClock.Instant] = [:]
 
-    init(model: WindowModel, parking: ParkingLot, layout: LayoutController,
-         appIndex: AppIndex, store: StateStore, hud: HUD)
+    package init(model: WindowModel, parking: ParkingLot, layout: LayoutController,
+                 appIndex: AppIndex, store: StateStore, hud: HUD)
     {
         self.model = model
         self.parking = parking
@@ -47,9 +47,9 @@ final class Actions {
         self.hud = hud
     }
 
-    var holdsParked = true
+    package var holdsParked = true
 
-    func attach() {
+    package func attach() {
         model.onFocus = { [weak self] id in
             guard let self else { return }
             var unparked = false
@@ -90,7 +90,7 @@ final class Actions {
         }
     }
 
-    func saveParked() {
+    package func saveParked() {
         guard holdsParked else { return }
         store.setParked(parking.snapshot())
     }
@@ -99,8 +99,8 @@ final class Actions {
     private var lastFocusRecorded: CGWindowID?
     private var chordSummons: Int?
 
-    func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph,
-                phrase: LodePhase.Phrase? = nil)
+    package func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route = .graph,
+                        phrase: LodePhase.Phrase? = nil)
     {
         roads?.summoned(via: route)
         observations?.reached(target.label, via: route)
@@ -113,8 +113,8 @@ final class Actions {
         }
     }
 
-    func openWeb(url: String, profile: BrowserProfile, beside: Bool,
-                 row: String? = nil)
+    package func openWeb(url: String, profile: BrowserProfile, beside: Bool,
+                         row: String? = nil)
     {
         // Never log the URL: diagnose output is pasted to others, and browsing history is not diagnostics.
         Log.info("open-web", ["browser": profile.browser.rawValue,
@@ -138,7 +138,7 @@ final class Actions {
         }
     }
 
-    func openWeb(url: String, app bundleID: String, name: String, beside: Bool, row: String? = nil) {
+    package func openWeb(url: String, app bundleID: String, name: String, beside: Bool, row: String? = nil) {
         Log.info("open-web", ["app": bundleID, "beside": beside])
         let host = row == "search" ? nil : WebRouting.host(of: url)
         observations?.webOpened(host: host, profile: nil, source: "typed", row: row)
@@ -193,7 +193,7 @@ final class Actions {
         }
     }
 
-    func linkArrived(_ target: GraphTarget) {
+    package func linkArrived(_ target: GraphTarget) {
         if let window = linkWindow(for: target) {
             settleLink(target, window: window)
             return
@@ -215,10 +215,10 @@ final class Actions {
 
     private static let linkIntentSeconds: TimeInterval = 12
 
-    var onLinkHeld: ((GraphTarget) -> Void)?
+    package var onLinkHeld: ((GraphTarget) -> Void)?
 
-    var onOpening: ((_ name: String, _ icon: NSImage?) -> Void)?
-    var onOpened: (() -> Void)?
+    package var onOpening: ((_ name: String, _ icon: NSImage?) -> Void)?
+    package var onOpened: (() -> Void)?
     static let openingPatience: TimeInterval = 0.33
     private var openingWork: Task<Void, Never>?
     private var openingExpiry: Task<Void, Never>?
@@ -241,7 +241,7 @@ final class Actions {
         }
     }
 
-    var onLinkSpent: (() -> Void)?
+    package var onLinkSpent: (() -> Void)?
 
     private func settleLink(_ target: GraphTarget, window: WindowModel.Window) {
         guard let active = layout.activeDisplay() else { return }
@@ -283,7 +283,7 @@ final class Actions {
         }
     }
 
-    var revealLodestar: (() -> Void)?
+    package var revealLodestar: (() -> Void)?
 
     func pick(_ entry: AppIndex.Entry, beside: Bool,
               cost: Observations.LauncherCost? = nil)
@@ -385,7 +385,7 @@ final class Actions {
         }
     }
 
-    func maximizeFocused(beside: Bool) {
+    package func maximizeFocused(beside: Bool) {
         guard let window = model.focusedWindowNow() else {
             hud.flash("✕ No window in front to fill the screen")
             return
@@ -403,7 +403,7 @@ final class Actions {
         place(window, beside: beside)
     }
 
-    func indexBadgeItems() -> [(index: Int, frame: CGRect)] {
+    package func indexBadgeItems() -> [(index: Int, frame: CGRect)] {
         guard let active = layout.activeDisplay() else { return [] }
         let ordered = layout.orderedByPosition(on: active.id)
         guard ordered.count > 1 else { return [] }
@@ -413,7 +413,7 @@ final class Actions {
         }
     }
 
-    func graphCheatRows(_ node: GraphNode, prefix: [String] = []) -> [GuideRow] {
+    package func graphCheatRows(_ node: GraphNode, prefix: [String] = []) -> [GuideRow] {
         var rows: [GuideRow] = []
         for letter in node.children.keys.sorted() {
             let child = node.children[letter]!
@@ -431,7 +431,7 @@ final class Actions {
         return rows
     }
 
-    func undoLayout() {
+    package func undoLayout() {
         if let at = chordAt, at.duration(to: Ambient.current.clock.now) < .seconds(2) {
             Log.info("chord", ["undoneWithin": 2])
         }
@@ -445,7 +445,7 @@ final class Actions {
         }
     }
 
-    func redoLayout() {
+    package func redoLayout() {
         if let display = layout.redo() {
             focusFirst(on: display)
             hud.flash("⟲ Layout redone")
@@ -454,7 +454,7 @@ final class Actions {
         }
     }
 
-    func moveFocusedDisplay(direction: Int, beside: Bool) {
+    package func moveFocusedDisplay(direction: Int, beside: Bool) {
         guard let focused = model.focusedWindowNow() else {
             hud.flash("✕ No window in front")
             return
@@ -478,7 +478,7 @@ final class Actions {
         raise(focused)
     }
 
-    func reorderFocused(toDigit digit: Int) {
+    package func reorderFocused(toDigit digit: Int) {
         guard let focused = model.focusedWindow, model.verify(focused.id),
               let display = layout.display(of: focused.id)
         else {
@@ -498,7 +498,7 @@ final class Actions {
         raise(window)
     }
 
-    func indexJump(_ digit: Int) {
+    package func indexJump(_ digit: Int) {
         guard let active = layout.activeDisplay(),
               let id = layout.windowID(atDigit: digit, on: active.id),
               let window = model.window(id), model.verify(id)
@@ -509,13 +509,13 @@ final class Actions {
         raise(window)
     }
 
-    func flipOrientation() {
+    package func flipOrientation() {
         guard let active = layout.activeDisplay() else { return }
         layout.flipOrientation(on: active.id)
         hud.flash(layout.orientation(on: active.id) == .horizontal ? "↺ Side by side" : "↺ Stacked")
     }
 
-    func breathGuide(prefix: String) -> [GuideRow] {
+    package func breathGuide(prefix: String) -> [GuideRow] {
         store.state.breaths
             .filter { $0.path.hasPrefix(prefix) && $0.path != prefix }
             .sorted { $0.path < $1.path }
@@ -527,7 +527,7 @@ final class Actions {
             }
     }
 
-    func graphGuideRows(_ node: GraphNode) -> [GuideRow] {
+    package func graphGuideRows(_ node: GraphNode) -> [GuideRow] {
         node.guideRows().map { key, label in
             let icon: NSImage? = if label.hasPrefix("→") {
                 nil
@@ -540,16 +540,16 @@ final class Actions {
         }
     }
 
-    func icon(forAppNamed name: String) -> NSImage? {
+    package func icon(forAppNamed name: String) -> NSImage? {
         appIndex.icon(named: name)
     }
 
-    func focusedAppInfo() -> (pid: pid_t, name: String)? {
+    package func focusedAppInfo() -> (pid: pid_t, name: String)? {
         guard let focused = model.focusedWindow else { return nil }
         return (focused.pid, focused.appName)
     }
 
-    func deleteBreathStep(_ letters: [String]) -> ChainStep {
+    package func deleteBreathStep(_ letters: [String]) -> ChainStep {
         let path = letters.joined()
         if store.breath(at: path) != nil {
             OffTap.run { [weak self] in
@@ -565,7 +565,7 @@ final class Actions {
         return .failed(flash: "✕ no breath at \(path)")
     }
 
-    func breathChain(_ letters: [String]) -> ChainStep {
+    package func breathChain(_ letters: [String]) -> ChainStep {
         let path = letters.joined()
         if let record = store.breath(at: path) {
             OffTap.run { [weak self] in self?.restoreBreath(record) }
@@ -578,7 +578,7 @@ final class Actions {
         path.isEmpty ? "✕ invalid breath path" : nil
     }
 
-    func bindBreath(_ letters: [String]) -> ChainStep {
+    package func bindBreath(_ letters: [String]) -> ChainStep {
         let path = letters.joined()
         if let refusal = Self.breathPathRefusal(path) {
             return .failed(flash: refusal)
@@ -595,7 +595,7 @@ final class Actions {
         return .done(flash: nil)
     }
 
-    func updateLatestBreath() -> ChainStep {
+    package func updateLatestBreath() -> ChainStep {
         guard let latest = store.state.latestBreath, store.breath(at: latest) != nil else {
             return .failed(flash: "✕ no latest breath to update")
         }
@@ -610,7 +610,7 @@ final class Actions {
         return .done(flash: nil)
     }
 
-    func composeBreath(apps: [String], path: String) -> String? {
+    package func composeBreath(apps: [String], path: String) -> String? {
         guard store.breath(at: path) == nil else {
             return "breath \(path) is already saved"
         }
@@ -783,7 +783,7 @@ final class Actions {
         SystemEvents.openApplication(at: entry.url, configuration: configuration)
     }
 
-    func restoreAllParked() {
+    package func restoreAllParked() {
         var count = 0
         for (id, _) in parking.snapshot() {
             if let window = model.window(id), window.isAlive {

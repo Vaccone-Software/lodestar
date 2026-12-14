@@ -3,9 +3,11 @@ import LodestarRecords
 import Stoic
 import StoicTime
 
-final class RoadTracker {
+package final class RoadTracker {
     private var roads = FocusRoads()
     private let lock = NSLock()
+
+    package init() {}
 
     func summoned(via route: Observations.Route, at now: Date = Moment.now.date) {
         lock.lock()
@@ -31,7 +33,7 @@ final class RoadTracker {
         lock.unlock()
     }
 
-    func clicked(at now: Date = Moment.now.date) {
+    package func clicked(at now: Date = Moment.now.date) {
         lock.lock()
         roads.clicked(at: now)
         lock.unlock()

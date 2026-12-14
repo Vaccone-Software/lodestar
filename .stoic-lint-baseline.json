@@ -124,22 +124,22 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "b20854f221794997",
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "2e34cf1f5f03cbd7",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "7e3b38ddc2e61f20",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "fc23196cce10829c",
       "rule" : "stoic.nonisolated-unsafe"
     },

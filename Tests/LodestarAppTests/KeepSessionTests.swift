@@ -1,6 +1,7 @@
 @testable import lodestar
 @testable import LodestarClipboard
 @testable import LodestarEngine
+@testable import LodestarNavigator
 @testable import LodestarRecords
 import XCTest
 

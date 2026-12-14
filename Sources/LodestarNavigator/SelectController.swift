@@ -9,7 +9,7 @@ import LodestarShell
 import LodestarWindows
 import Stoic
 
-final class SelectController {
+package final class SelectController {
     private struct Unit {
         enum Geometry {
             case ax
@@ -38,8 +38,8 @@ final class SelectController {
     private let overlay = SelectOverlay()
 
     var letters = HintLabels.homeRow
-    var flash: (String) -> Void = { _ in }
-    var observations: ObservationStore?
+    package var flash: (String) -> Void = { _ in }
+    package var observations: ObservationStore?
 
     private var core: SelectCore?
     private var units: [Unit] = []
@@ -87,7 +87,7 @@ final class SelectController {
 
     enum Door { case anchor, click, aim, editor }
 
-    weak var editor: EditorLens?
+    package weak var editor: EditorLens?
     private var editorMarks: [EditorController.Mark] = []
     private(set) var door: Door = .anchor
     var pill: ModePill?
@@ -144,7 +144,7 @@ final class SelectController {
         "AXMenuBar", "AXToolbar", "AXScrollBar",
     ]
 
-    init(model: WindowModel) {
+    package init(model: WindowModel) {
         self.model = model
         let visit = Visit(controller: self)
         session.whileIn(.reading, label: "read") { _ in await visit.read() }

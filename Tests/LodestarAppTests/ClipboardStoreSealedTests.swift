@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarClipboard
+@testable import LodestarNavigator
 @testable import LodestarRecords
 @testable import LodestarShell
 import StoicSealed

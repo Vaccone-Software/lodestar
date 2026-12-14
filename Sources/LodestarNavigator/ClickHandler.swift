@@ -5,20 +5,22 @@ import LodestarShell
 import Stoic
 import StoicTime
 
-final class ClickHandler {
-    var context: () -> WebContext = { WebContext() }
-    var savedBrowser: () -> String = { "" }
-    var flash: (String) -> Void = { _ in }
-    var adoptIfUnconfigured: () -> Void = {}
-    var observe: (_ host: String?, _ profile: String?) -> Void = { _, _ in }
-    var arrived: (GraphTarget) -> Void = { _ in }
+package final class ClickHandler {
+    package init() {}
+
+    package var context: () -> WebContext = { WebContext() }
+    package var savedBrowser: () -> String = { "" }
+    package var flash: (String) -> Void = { _ in }
+    package var adoptIfUnconfigured: () -> Void = {}
+    package var observe: (_ host: String?, _ profile: String?) -> Void = { _, _ in }
+    package var arrived: (GraphTarget) -> Void = { _ in }
 
     private static let lastResort = "com.apple.Safari"
 
     private var loopGuard = ClickLoopGuard()
     private var lastTarget: URL?
 
-    func open(_ urls: [URL]) {
+    package func open(_ urls: [URL]) {
         for url in urls {
             open(url)
         }
@@ -100,7 +102,7 @@ final class ClickHandler {
                            "bundle": Bundle(url: application)?.bundleIdentifier ?? "?"])
     }
 
-    static func discoverBrowser() -> URL? {
+    package static func discoverBrowser() -> URL? {
         guard let probe = URL(string: "https://example.com") else { return nil }
         let ours = Lodestar.bundleID
         return NSWorkspace.shared.urlsForApplications(toOpen: probe).first {

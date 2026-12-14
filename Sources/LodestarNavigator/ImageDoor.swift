@@ -7,8 +7,8 @@ import Quartz
 import UniformTypeIdentifiers
 
 /// The door activates Lodestar: macOS delivers a pinch only to the active application.
-final class ImageDoor {
-    enum Content: Equatable {
+package final class ImageDoor {
+    package enum Content: Equatable {
         case image, pdf, preview
 
         static func of(_ type: UTType?) -> Content {
@@ -68,7 +68,7 @@ final class ImageDoor {
         scroll.magnification
     }
 
-    init() {
+    package init() {
         panel = KeyablePanel(contentRect: BarTheme.unplaced,
                              styleMask: [], backing: .buffered, defer: true)
         panel.level = .statusBar
@@ -143,7 +143,7 @@ final class ImageDoor {
         return (image, pixels)
     }
 
-    func show(image: NSImage, pixels: CGSize, caption text: String, saves: Bool = true) {
+    package func show(image: NSImage, pixels: CGSize, caption text: String, saves: Bool = true) {
         present(.image, saves: saves, caption: text) { room in
             let size = Self.fit(pixels: pixels, within: room)
             let fit = pixels.width > 0 ? size.width / pixels.width : 1
@@ -163,7 +163,7 @@ final class ImageDoor {
         }
     }
 
-    func show(pdf document: PDFDocument, caption text: String) {
+    package func show(pdf document: PDFDocument, caption text: String) {
         present(.pdf, saves: false, caption: text) { room in
             let view = PDFView(frame: NSRect(x: Self.pad, y: Self.footerHeight + Self.pad,
                                              width: room.width, height: room.height))
@@ -184,7 +184,7 @@ final class ImageDoor {
         return min(room.height * pageFill / page.height, room.width / page.width)
     }
 
-    func show(preview url: URL, caption text: String) {
+    package func show(preview url: URL, caption text: String) {
         present(.preview, saves: false, caption: text) { room in
             guard let view = QLPreviewView(frame: NSRect(x: Self.pad, y: Self.footerHeight + Self.pad,
                                                          width: room.width, height: room.height),
@@ -199,7 +199,7 @@ final class ImageDoor {
     }
 
     @discardableResult
-    func show(file url: URL, kind copied: String?, caption text: String) -> Content {
+    package func show(file url: URL, kind copied: String?, caption text: String) -> Content {
         let values = try? url.resourceValues(forKeys: [.contentTypeKey, .ubiquitousItemDownloadingStatusKey])
         let type = values?.contentType ?? copied.flatMap { UTType($0) }
         let here = !FileSense.dataless(url, values?.ubiquitousItemDownloadingStatus)

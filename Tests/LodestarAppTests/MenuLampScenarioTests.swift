@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarEngine
+@testable import LodestarNavigator
 import XCTest
 
 final class MenuLampScenarioTests: XCTestCase {

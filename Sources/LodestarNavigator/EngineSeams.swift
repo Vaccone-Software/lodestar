@@ -5,7 +5,7 @@ import LodestarRecords
 import LodestarShell
 import LodestarWindows
 
-protocol EngineActions: AnyObject {
+package protocol EngineActions: AnyObject {
     func focusedAppInfo() -> (pid: pid_t, name: String)?
     func summon(_ target: GraphTarget, beside: Bool, via route: Observations.Route,
                 phrase: LodePhase.Phrase?)
@@ -28,7 +28,7 @@ protocol EngineActions: AnyObject {
 
 extension Actions: EngineActions {}
 
-protocol BarSurface: AnyObject {
+package protocol BarSurface: AnyObject {
     var isVisible: Bool { get }
     func show()
     func hide()
@@ -42,15 +42,15 @@ extension BarSurface {
         false
     }
 
-    func toggleKeys(_: [CheatSheet.Section]) {}
+    package func toggleKeys(_: [CheatSheet.Section]) {}
     func hideKeys() {}
 }
 
-protocol SearcherSurface: BarSurface {
+package protocol SearcherSurface: BarSurface {
     func showWindowChooser(pid: pid_t, appName: String)
 }
 
-protocol WebBarSurface: BarSurface {
+package protocol WebBarSurface: BarSurface {
     var config: Config { get set }
 }
 

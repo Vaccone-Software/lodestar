@@ -8,15 +8,15 @@ import Stoic
 import StoicProcess
 import Synchronization
 
-enum BrowserProfiles {
-    static var onChange: (() -> Void)?
+package enum BrowserProfiles {
+    package static var onChange: (() -> Void)?
 
     private static var listings: [Browser: ProfileListing] = [:]
     private static var lastState: [Browser: String] = [:]
     private static var refusedAt: [Browser: (asked: AnyClock.Instant, answer: ProfileListing)] = [:]
     private static let refusalPatience: Duration = .seconds(5)
 
-    static func access() -> [SettingsModel.BrowserAccess] {
+    package static func access() -> [SettingsModel.BrowserAccess] {
         let found = InstalledBrowsers.shared.browsers
         return Browser.allCases.compactMap { browser in
             let installed = found.isEmpty
@@ -27,7 +27,7 @@ enum BrowserProfiles {
         }
     }
 
-    static func withBrowsers(_ context: WebContext) -> WebContext {
+    package static func withBrowsers(_ context: WebContext) -> WebContext {
         var context = context
         let installed = InstalledBrowsers.shared.browsers
         context.installed = installed
@@ -41,7 +41,7 @@ enum BrowserProfiles {
         return context
     }
 
-    static func listing(for browser: Browser) -> ProfileListing {
+    package static func listing(for browser: Browser) -> ProfileListing {
         if let cached = listings[browser] {
             return cached
         }
@@ -67,7 +67,7 @@ enum BrowserProfiles {
     private static let reader = DispatchQueue(label: "lodestar.browser-profiles", qos: .userInitiated)
     private static var prefetching: Prefetch?
 
-    static func prefetch(fresh: Bool = false, then adopted: @escaping () -> Void = {}) {
+    package static func prefetch(fresh: Bool = false, then adopted: @escaping () -> Void = {}) {
         let now = Ambient.current.clock.now
         let wanted = Browser.allCases.filter { browser in
             browser.family != .safari && (fresh || listings[browser] == nil
@@ -90,7 +90,7 @@ enum BrowserProfiles {
     }
 
     @discardableResult
-    static func waitForPrefetch(upTo seconds: TimeInterval) -> Bool {
+    package static func waitForPrefetch(upTo seconds: TimeInterval) -> Bool {
         guard let fetch = prefetching, fetch.done.wait(timeout: .now() + seconds) == .success else { return false }
         return adopt(fetch)
     }
@@ -118,7 +118,7 @@ enum BrowserProfiles {
         return read
     }
 
-    static func readSafariIfRunning() {
+    package static func readSafariIfRunning() {
         SafariDriver.shared.refresh { note(.safari, SafariDriver.shared.listing()) }
     }
 
@@ -150,7 +150,7 @@ enum BrowserProfiles {
 
     private static var activation: NSObjectProtocol?
 
-    static func observeActivations() {
+    package static func observeActivations() {
         guard activation == nil else { return }
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
@@ -181,21 +181,21 @@ enum BrowserProfiles {
         listed(profile)?.locator
     }
 
-    static func knownDisplayNames(for browser: Browser) -> Set<String> {
+    package static func knownDisplayNames(for browser: Browser) -> Set<String> {
         Set(listing(for: browser).profiles.map { $0.name.lowercased() })
     }
 
-    static func displayNames(for browser: Browser) -> [String] {
+    package static func displayNames(for browser: Browser) -> [String] {
         listing(for: browser).profiles.map(\.name).sorted { $0.lowercased() < $1.lowercased() }
     }
 
-    static func detected() -> [BrowserProfile] {
+    package static func detected() -> [BrowserProfile] {
         Browser.allCases.flatMap { browser in
             displayNames(for: browser).map { BrowserProfile(browser: browser, display: $0) }
         }
     }
 
-    static func matches(_ window: WindowModel.Window, _ profile: BrowserProfile) -> Bool {
+    package static func matches(_ window: WindowModel.Window, _ profile: BrowserProfile) -> Bool {
         guard window.bundleID == profile.browser.bundleID else { return false }
         switch profile.browser.family {
         case .chromium:
@@ -281,12 +281,12 @@ enum BrowserProfiles {
 
 /// Firefox titles do not reliably name the profile; the lock it holds does (a starting process holds a temp lock).
 /// Remembered by pid and start time, because macOS hands a pid out again.
-enum FirefoxLocks {
+package enum FirefoxLocks {
     private static var held: [pid_t: (started: Int64, directory: String)] = [:]
     private static var missed: [pid_t: AnyClock.Instant] = [:]
     private static let missPatience: Duration = .seconds(2)
 
-    static func forget() {
+    package static func forget() {
         held = [:]
         missed = [:]
     }

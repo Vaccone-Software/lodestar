@@ -13,30 +13,30 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
     private let well = WellView(cornerRadius: BarTheme.paneRowRadius)
     private let rowsStack = NSStackView()
 
-    var config = Config()
-    var mostRecentProfile: () -> BrowserProfile? = { nil }
-    var recentProfile: (Browser) -> BrowserProfile? = { _ in nil }
-    var performApp: (_ url: String, _ bundleID: String, _ name: String, _ beside: Bool,
-                     _ row: String) -> Void = { _, _, _, _, _ in }
-    var browsers: () -> (installed: [InstalledBrowser], unreadable: Set<Browser>, keys: [String: Character]) = {
+    package var config = Config()
+    package var mostRecentProfile: () -> BrowserProfile? = { nil }
+    package var recentProfile: (Browser) -> BrowserProfile? = { _ in nil }
+    package var performApp: (_ url: String, _ bundleID: String, _ name: String, _ beside: Bool,
+                             _ row: String) -> Void = { _, _, _, _, _ in }
+    package var browsers: () -> (installed: [InstalledBrowser], unreadable: Set<Browser>, keys: [String: Character]) = {
         ([], [], [:])
     }
 
-    var refreshBrowsers: () -> Void = {}
+    package var refreshBrowsers: () -> Void = {}
     private var destination: WebDestination?
     private var keepSelection: Int?
-    var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
-                  _ row: String) -> Void = { _, _, _, _ in }
-    var addLink: (_ name: String, _ url: String, _ profileKey: String?) -> String? = { _, _, _ in
+    package var perform: (_ url: String, _ profile: BrowserProfile, _ beside: Bool,
+                          _ row: String) -> Void = { _, _, _, _ in }
+    package var addLink: (_ name: String, _ url: String, _ profileKey: String?) -> String? = { _, _, _ in
         "link editing is unavailable"
     }
 
-    var removeLink: (_ name: String) -> String? = { _ in "link editing is unavailable" }
-    var addRoute: (_ pattern: String, _ profileKey: String) -> String? = { _, _ in
+    package var removeLink: (_ name: String) -> String? = { _ in "link editing is unavailable" }
+    package var addRoute: (_ pattern: String, _ profileKey: String) -> String? = { _, _ in
         "route editing is unavailable"
     }
 
-    var removeRoute: (_ pattern: String) -> String? = { _ in "route editing is unavailable" }
+    package var removeRoute: (_ pattern: String) -> String? = { _ in "route editing is unavailable" }
 
     private var rows: [WebRow] = []
     private var selected = 0
@@ -48,7 +48,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
     private let inputHeight = BarTheme.inputHeight
     private let rowHeight = BarTheme.rowHeight
 
-    override init() {
+    override package init() {
         panel = KeyablePanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: inputHeight),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -129,16 +129,16 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         ])
     }
 
-    var isVisible: Bool {
+    package var isVisible: Bool {
         panel.isVisible
     }
 
     private let keys = BarKeys()
-    var keysShown: Bool {
+    package var keysShown: Bool {
         keys.isShown
     }
 
-    func toggleKeys(_ sections: [CheatSheet.Section]) {
+    package func toggleKeys(_ sections: [CheatSheet.Section]) {
         if keys.isShown {
             hideKeys()
         } else {
@@ -153,7 +153,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         KeysSheet.open(panel, to: SoftShadow.outset(barFrame()))
     }
 
-    func hideKeys() {
+    package func hideKeys() {
         guard let view = keys.hide() else { return }
         KeysSheet.close(panel, to: SoftShadow.outset(barFrame()), removing: view)
     }
@@ -166,7 +166,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         }
     }
 
-    func show() {
+    package func show() {
         closeMenu()
         destination = nil
         refreshBrowsers()
@@ -177,7 +177,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         panel.makeFirstResponder(field)
     }
 
-    func hide() {
+    package func hide() {
         keys.hide()?.removeFromSuperview()
         closeMenu()
         panel.orderOut(nil)
@@ -542,7 +542,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
 
 #if DEBUG
     extension WebBarController {
-        static func preview(query: String, config: Config) -> WebBarController {
+        package static func preview(query: String, config: Config) -> WebBarController {
             let bar = WebBarController()
             bar.config = config
             return preview(bar: bar, query: query)
@@ -565,7 +565,7 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
             }
         }
 
-        func pressForPreview(_ keys: String) {
+        package func pressForPreview(_ keys: String) {
             for token in keys.split(separator: " ").map(String.init) {
                 switch token {
                 case "⌘K":

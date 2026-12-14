@@ -6,33 +6,33 @@ import Stoic
 import StoicXPC
 
 /// NSPasteboard crashes when read off its queue, and a read can block on a lazy provider, so a service reads.
-protocol PasteboardReading: AnyObject {
+package protocol PasteboardReading: AnyObject {
     func read(sourceBundleID: String?, excludedApps: Set<String>,
               done: @escaping (PasteboardSnapshot?) -> Void)
     var busy: Bool { get }
     func stop()
 }
 
-final class InProcessPasteboardReader: PasteboardReading {
+package final class InProcessPasteboardReader: PasteboardReading {
     private let board: () -> NSPasteboard
     init(board: @escaping () -> NSPasteboard = { SystemEvents.pasteboard }) {
         self.board = board
     }
 
-    var busy: Bool {
+    package var busy: Bool {
         false
     }
 
-    func read(sourceBundleID: String?, excludedApps: Set<String>,
-              done: @escaping (PasteboardSnapshot?) -> Void)
+    package func read(sourceBundleID: String?, excludedApps: Set<String>,
+                      done: @escaping (PasteboardSnapshot?) -> Void)
     {
         done(PasteboardRead.snapshot(of: board(), sourceBundleID: sourceBundleID, excludedApps: excludedApps))
     }
 
-    func stop() {}
+    package func stop() {}
 }
 
-final class XPCPasteboardReader: PasteboardReading {
+package final class XPCPasteboardReader: PasteboardReading {
     static let peer = XPCPeer(service: PasteboardRead.serviceName, build: Build.id)
 
     private let boardName: String
@@ -44,20 +44,20 @@ final class XPCPasteboardReader: PasteboardReading {
     private(set) var fellBack = false
     static let failuresBeforeFallingBack = 3
 
-    init(boardName: String, peer: XPCPeer = XPCPasteboardReader.peer,
-         fallback: InProcessPasteboardReader = InProcessPasteboardReader())
+    package init(boardName: String, peer: XPCPeer = XPCPasteboardReader.peer,
+                 fallback: InProcessPasteboardReader = InProcessPasteboardReader())
     {
         self.boardName = boardName
         self.peer = peer
         self.fallback = fallback
     }
 
-    var busy: Bool {
+    package var busy: Bool {
         pending != nil
     }
 
-    func read(sourceBundleID: String?, excludedApps: Set<String>,
-              done: @escaping (PasteboardSnapshot?) -> Void)
+    package func read(sourceBundleID: String?, excludedApps: Set<String>,
+                      done: @escaping (PasteboardSnapshot?) -> Void)
     {
         dispatchPrecondition(condition: .onQueue(.main))
         if fellBack {
@@ -115,7 +115,7 @@ final class XPCPasteboardReader: PasteboardReading {
         finish(id, nil)
     }
 
-    func stop() {
+    package func stop() {
         guard let pending else { return }
         pending.task.cancel()
         finish(pending.id, nil)

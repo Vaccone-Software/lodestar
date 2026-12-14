@@ -7,7 +7,7 @@ import LodestarShell
 import LodestarWindows
 import Stoic
 
-final class ScrollController {
+package final class ScrollController {
     private let model: WindowModel
     private var panes: [ScrollAreas.Pane] = []
     private var windowFrame: CGRect = .zero
@@ -19,7 +19,7 @@ final class ScrollController {
 
     private(set) var appName = ""
     private(set) var appIcon: NSImage?
-    var observations: ObservationStore?
+    package var observations: ObservationStore?
     var onAimed: (() -> Void)?
     private var began = ContinuousClock.now
     private var inSession = false
@@ -41,7 +41,7 @@ final class ScrollController {
     private var verticalRemainder: Double = 0
     private var horizontalRemainder: Double = 0
 
-    init(model: WindowModel) {
+    package init(model: WindowModel) {
         self.model = model
     }
 
@@ -55,7 +55,7 @@ final class ScrollController {
 
     var onPanesDiscovered: (() -> Void)?
 
-    var latency: ((String, TimeInterval) -> Void)?
+    package var latency: ((String, TimeInterval) -> Void)?
 
     var sink: ((_ dx: Int32, _ dy: Int32) -> Void)?
 

@@ -3,6 +3,7 @@
 @testable import LodestarCore
 @testable import LodestarDraft
 @testable import LodestarLanguage
+@testable import LodestarNavigator
 @testable import LodestarRecords
 @testable import LodestarShell
 @testable import LodestarText

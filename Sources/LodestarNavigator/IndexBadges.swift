@@ -2,15 +2,17 @@ import AppKit
 import LodestarShell
 import LodestarWindows
 
-final class IndexBadges {
+package final class IndexBadges {
     private var panels: [NSPanel] = []
     private(set) var showing = 0
+
+    package init() {}
 
     var pooled: Int {
         panels.count
     }
 
-    func show(_ items: [(index: Int, frame: CGRect)]) {
+    package func show(_ items: [(index: Int, frame: CGRect)]) {
         hide()
         guard let primary = Screens.primary else { return }
         let primaryHeight = primary.frame.maxY

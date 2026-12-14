@@ -79,10 +79,10 @@ enum LineCodec {
     }
 }
 
-struct LineContents {
+package struct LineContents {
     var bytes = Data()
-    var unavailable = false
-    var failures = 0
+    package var unavailable = false
+    package var failures = 0
     var imported: Set<[UInt8]> = []
 
     var whole: Bool {
@@ -90,7 +90,7 @@ struct LineContents {
     }
 }
 
-enum LineStore {
+package enum LineStore {
     static let purpose = "lodestar.events"
 
     static func journalPath(forPlaintext url: URL) -> String {
@@ -101,7 +101,7 @@ enum LineStore {
         SealContext(purpose, url.deletingPathExtension().lastPathComponent)
     }
 
-    static func read(plaintext url: URL, ring: Vault.Ring?, fileSystem: any FileSystem) -> LineContents {
+    package static func read(plaintext url: URL, ring: Vault.Ring?, fileSystem: any FileSystem) -> LineContents {
         var contents = LineContents()
         switch SealedRead.replay(
             at: journalPath(forPlaintext: url), context: context(forPlaintext: url), ring: ring,

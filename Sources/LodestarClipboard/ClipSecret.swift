@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum ClipSecret {
     public static let blocks = String(repeating: "\u{2588}", count: 6)

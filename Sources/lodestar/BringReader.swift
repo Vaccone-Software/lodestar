@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarClipboard
 import LodestarEngine
 import LodestarWindows
 

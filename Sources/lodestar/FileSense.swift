@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import ImageIO
-import LodestarCore
+import LodestarClipboard
 import PDFKit
 import QuickLookThumbnailing
 import Stoic

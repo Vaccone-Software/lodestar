@@ -1,3 +1,4 @@
+@testable import LodestarClipboard
 @testable import LodestarCore
 @testable import LodestarEngine
 @testable import LodestarText

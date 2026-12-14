@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarClipboard
 import XCTest
 
 final class ClipboardFileCardTests: XCTestCase {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes Sources/LodestarCore/ColorNameData.swift from the xkcd color survey.
+"""Writes Sources/LodestarClipboard/ColorNameData.swift from the xkcd color survey.
 
 rgb.txt is the survey's result (https://xkcd.com/color/rgb.txt, CC0): the
 949 names more than 200,000 people most often gave colors on their own screens,
@@ -16,7 +16,7 @@ already calls by that name, and Klein Blue.
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "..", "Sources", "LodestarCore", "ColorNameData.swift")
+OUT = os.path.join(HERE, "..", "..", "Sources", "LodestarClipboard", "ColorNameData.swift")
 
 DENY = {
     "booger", "booger green", "baby shit brown", "baby puke green", "shit green", "poop green",

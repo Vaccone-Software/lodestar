@@ -8,7 +8,7 @@ public struct Overhead: Equatable {
     public static let pressSeconds = 0.20
     public static let floorKeystrokes = 3.0
     public static let pasteFloorKeystrokes = 2.0
-    static let pasteCeiling = 60.0
+    package static let pasteCeiling = 60.0
     static let launcherCeiling = 30.0
     static let selectCeiling = 120.0
     public static let draftFloorWordsPerSecond = 2.5

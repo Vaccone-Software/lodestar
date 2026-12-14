@@ -1,4 +1,5 @@
 import CoreGraphics
+import LodestarClipboard
 import LodestarCore
 import LodestarText
 import LodestarWindows

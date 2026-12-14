@@ -84,7 +84,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/SealedClipboard.swift",
+      "file" : "Sources/LodestarClipboard/SealedClipboard.swift",
       "hash" : "32fc82641393099f",
       "rule" : "stoic.unchecked-sendable"
     },

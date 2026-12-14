@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import Carbon
+import LodestarClipboard
 import LodestarCore
 import LodestarEars
 import LodestarLanguage

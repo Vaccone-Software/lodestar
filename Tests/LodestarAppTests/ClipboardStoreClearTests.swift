@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarClipboard
 @testable import LodestarCore
 import StoicApple
 import StoicSealed

@@ -1,6 +1,7 @@
 import AppKit
 import EventKit
 import Foundation
+import LodestarClipboard
 import LodestarConfig
 import LodestarCore
 import LodestarWindows

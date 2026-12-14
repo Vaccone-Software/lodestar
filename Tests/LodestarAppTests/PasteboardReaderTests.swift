@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @testable import lodestar
+@testable import LodestarClipboard
 @testable import LodestarCore
 import Stoic
 import StoicTesting

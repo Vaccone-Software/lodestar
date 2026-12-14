@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import LodestarClipboard
 import LodestarCore
 import LodestarLanguage
 import Stoic

@@ -1,4 +1,4 @@
-@testable import LodestarCore
+@testable import LodestarClipboard
 import XCTest
 
 final class ClipColorTests: XCTestCase {

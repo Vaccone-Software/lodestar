@@ -1,5 +1,6 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarClipboard
 @testable import LodestarCore
 import StoicSealed
 import XCTest

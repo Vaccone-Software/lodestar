@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LodestarCore
 
 public enum ClipboardV1 {
     public struct Index: Codable {

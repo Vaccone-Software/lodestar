@@ -36,7 +36,7 @@ public enum SealedFailures {
         state.withLock { $0 = State() }
     }
 
-    static func note(_ failures: [SealedJournal.Replay.Failure], file: String) {
+    package static func note(_ failures: [SealedJournal.Replay.Failure], file: String) {
         guard !failures.isEmpty else { return }
         var tampered = 0, unknown = 0, other = 0
         for failure in failures {
@@ -58,7 +58,7 @@ public enum SealedFailures {
         }
     }
 
-    static func note(file path: String, why: String) {
+    package static func note(file path: String, why: String) {
         let first = state.withLock { state -> Bool in
             state.tally.files += 1
             return state.logged.insert(path + "#file").inserted
@@ -70,15 +70,15 @@ public enum SealedFailures {
 }
 
 /// Readers use readOnlyReplay, never open: open repairs the tail and would cut another process's append in flight.
-enum SealedRead {
-    enum Outcome {
+package enum SealedRead {
+    package enum Outcome {
         case absent
         case unavailable
         case opened(SealedJournal.Replay)
         case failed(String)
     }
 
-    static func replay(
+    package static func replay(
         at path: String, context: SealContext, ring: Vault.Ring?, fileSystem: any FileSystem,
         options: Journal.Options,
     ) -> Outcome {

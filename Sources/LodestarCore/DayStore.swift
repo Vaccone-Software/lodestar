@@ -114,16 +114,16 @@ enum DayCodec {
     }
 }
 
-struct DayContents {
+package struct DayContents {
     var segments: [[UInt8]] = []
-    var unavailable = false
-    var failures = 0
+    package var unavailable = false
+    package var failures = 0
     var imported: Set<[UInt8]> = []
     var closed: [[UInt8]] = []
 }
 
-enum DayStore {
-    static let purpose = "lodestar.days"
+package enum DayStore {
+    package static let purpose = "lodestar.days"
 
     static func journalName(prefix: String, day: String) -> String {
         "\(prefix)-\(day).sj"
@@ -133,7 +133,7 @@ enum DayStore {
         SealContext(purpose, prefix, day)
     }
 
-    static func sealedDays(prefix: String, in directory: String, fileSystem: any FileSystem) -> [String] {
+    package static func sealedDays(prefix: String, in directory: String, fileSystem: any FileSystem) -> [String] {
         var days: Set<String> = []
         for name in RecordFiles.names(in: directory, fileSystem: fileSystem)
             where name.hasPrefix(prefix + "-") && name.hasSuffix(RecordFiles.journalSuffix)
@@ -152,7 +152,7 @@ enum DayStore {
         return Array(Set(sealed).union(plain)).sorted()
     }
 
-    static func read(
+    package static func read(
         prefix: String, purpose: String, day: String, in directory: URL, ring: Vault.Ring?,
         fileSystem: any FileSystem,
     ) -> DayContents {
@@ -200,7 +200,7 @@ enum DayStore {
 
 final class DayWriter {
     let prefix: String
-    let purpose: String
+    package let purpose: String
     let directory: URL
     let ring: Vault.Ring
     let fileSystem: any FileSystem

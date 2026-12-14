@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LodestarClipboard
 import LodestarCore
 import LodestarEngine
 import Synchronization

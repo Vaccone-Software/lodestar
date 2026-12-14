@@ -20,7 +20,7 @@ public enum RecordFiles {
         return String(name[..<range.lowerBound]) + journalSuffix
     }
 
-    static func names(in directory: String, fileSystem: any FileSystem) -> [String] {
+    package static func names(in directory: String, fileSystem: any FileSystem) -> [String] {
         (try? fileSystem.list(directory: directory)) ?? []
     }
 
@@ -205,7 +205,7 @@ public enum RecordFiles {
         }
     }
 
-    static func dateStamp(_ date: Date) -> String {
+    package static func dateStamp(_ date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
@@ -213,16 +213,16 @@ public enum RecordFiles {
     }
 }
 
-enum SealedDirectory {
+package enum SealedDirectory {
     private static let ensured = Mutex<Set<String>>([])
 
-    static func makePrivate(_ path: String) {
+    package static func makePrivate(_ path: String) {
         Log.attemptUnlessAbsent("records: could not make a folder owner-only") {
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
         }
     }
 
-    static func ensure(_ path: String, fileSystem: any FileSystem) {
+    package static func ensure(_ path: String, fileSystem: any FileSystem) {
         let isRealFS = fileSystem is PosixFileSystem
         if isRealFS, ensured.withLock({ $0.contains(path) }),
            FileManager.default.fileExists(atPath: path)

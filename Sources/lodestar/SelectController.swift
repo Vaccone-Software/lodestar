@@ -3,6 +3,7 @@ import LodestarClipboard
 import LodestarCore
 import LodestarEngine
 import LodestarLanguage
+import LodestarRecords
 import LodestarWindows
 import Stoic
 

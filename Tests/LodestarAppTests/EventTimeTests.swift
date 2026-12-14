@@ -1,7 +1,7 @@
 import CoreGraphics
 import Darwin
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class EventTimeTests: XCTestCase {

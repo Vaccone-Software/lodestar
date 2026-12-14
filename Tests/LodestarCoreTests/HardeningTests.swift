@@ -2,6 +2,7 @@
 @testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarEngine
+@testable import LodestarRecords
 import XCTest
 
 final class HardeningTests: XCTestCase {

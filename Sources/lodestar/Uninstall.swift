@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LodestarConfig
 import LodestarCore
+import LodestarRecords
 import StoicProcess
 
 struct UninstallPlan {

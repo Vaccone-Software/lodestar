@@ -6,6 +6,7 @@ import LodestarClipboard
 import LodestarCore
 import LodestarEars
 import LodestarLanguage
+import LodestarRecords
 import LodestarText
 import LodestarWindows
 import Stoic

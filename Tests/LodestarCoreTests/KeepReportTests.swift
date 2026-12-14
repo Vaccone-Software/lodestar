@@ -1,5 +1,5 @@
 @testable import LodestarClipboard
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class KeepReportTests: XCTestCase {

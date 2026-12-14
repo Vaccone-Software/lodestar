@@ -1,5 +1,5 @@
 @testable import LodestarConfig
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class GraphEpochsTests: XCTestCase {

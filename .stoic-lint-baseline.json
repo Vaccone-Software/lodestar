@@ -29,17 +29,17 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/DraftStash.swift",
+      "file" : "Sources/LodestarRecords/DraftStash.swift",
       "hash" : "4a882ccad853a40d",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/EventLog.swift",
+      "file" : "Sources/LodestarRecords/EventLog.swift",
       "hash" : "0f1beff178b26a1b",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/KeyStore.swift",
+      "file" : "Sources/LodestarRecords/KeyStore.swift",
       "hash" : "792d9d2b0b114809",
       "rule" : "stoic.unchecked-sendable"
     },
@@ -79,7 +79,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/PointerStore.swift",
+      "file" : "Sources/LodestarRecords/PointerStore.swift",
       "hash" : "f01387d1590c073b",
       "rule" : "stoic.unchecked-sendable"
     },

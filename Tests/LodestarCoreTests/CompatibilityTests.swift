@@ -1,6 +1,7 @@
 import Foundation
 @testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarRecords
 @testable import LodestarText
 import Stoic
 import StoicJSON

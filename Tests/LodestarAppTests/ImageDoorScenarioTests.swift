@@ -1,8 +1,8 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarClipboard
-@testable import LodestarCore
 @testable import LodestarEngine
+@testable import LodestarRecords
 import XCTest
 
 final class ImageDoorScenarioTests: XCTestCase {

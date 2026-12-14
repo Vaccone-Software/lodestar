@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import LodestarCore
 import LodestarEngine
+import LodestarRecords
 import LodestarWindows
 import Stoic
 

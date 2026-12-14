@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct HealthMeasurement: Encodable, Equatable, Sendable {
     public enum Basis: String, Codable, Sendable {

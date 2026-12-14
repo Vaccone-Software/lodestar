@@ -1,7 +1,7 @@
 import Foundation
 @testable import lodestar
 @testable import LodestarConfig
-@testable import LodestarCore
+@testable import LodestarRecords
 import StoicSealed
 import StoicStore
 import Synchronization

@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarRecords
 import LodestarWindows
 
 enum GuideRows {

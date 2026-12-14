@@ -1,5 +1,5 @@
 import Foundation
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class ObservationRecoveryTests: XCTestCase {

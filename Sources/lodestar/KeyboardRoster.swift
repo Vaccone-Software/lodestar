@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import IOKit.hid
-import LodestarCore
+import LodestarRecords
 import Stoic
 import StoicTime
 

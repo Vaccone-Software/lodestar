@@ -5,6 +5,7 @@ import AppKit
 @testable import LodestarCore
 @testable import LodestarEngine
 @testable import LodestarLanguage
+@testable import LodestarRecords
 @testable import LodestarText
 @testable import LodestarWindows
 import XCTest

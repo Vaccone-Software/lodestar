@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LodestarCore
 import StoicSealed
 import StoicStore
 import Synchronization

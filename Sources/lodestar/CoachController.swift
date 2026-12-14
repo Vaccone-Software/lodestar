@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreMediaIO
 import LodestarCore
+import LodestarRecords
 import Stoic
 import StoicTime
 

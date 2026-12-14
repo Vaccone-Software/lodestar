@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarRecords
 @testable import LodestarText
 import XCTest
 

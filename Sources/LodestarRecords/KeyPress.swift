@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct KeyPress: Codable, Equatable, Sendable {
     public var down: Date

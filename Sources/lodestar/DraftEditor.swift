@@ -1,6 +1,6 @@
 import AppKit
-import LodestarCore
 import LodestarLanguage
+import LodestarRecords
 
 final class DraftEditor: EditorLens {
     weak var draft: DraftController?

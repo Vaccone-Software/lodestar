@@ -1,6 +1,7 @@
 import Foundation
 import LodestarConfig
 import LodestarCore
+import LodestarRecords
 import Synchronization
 
 final class PersonKeeper {

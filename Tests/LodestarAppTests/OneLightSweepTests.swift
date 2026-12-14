@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class OneLightSweepTests: XCTestCase {

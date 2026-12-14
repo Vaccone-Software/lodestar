@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 import Foundation
 import LodestarCore
+import LodestarRecords
 import Stoic
 import StoicTime
 import Synchronization

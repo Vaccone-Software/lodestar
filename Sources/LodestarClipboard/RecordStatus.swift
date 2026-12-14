@@ -1,5 +1,5 @@
 import Foundation
-import LodestarCore
+import LodestarRecords
 import StoicStore
 
 public enum RecordStatus {

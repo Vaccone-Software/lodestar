@@ -1,6 +1,6 @@
 @testable import lodestar
 @testable import LodestarClipboard
-@testable import LodestarCore
+@testable import LodestarRecords
 import StoicApple
 import StoicSealed
 import XCTest

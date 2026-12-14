@@ -1,4 +1,4 @@
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class DayBoundaryDSTTests: XCTestCase {

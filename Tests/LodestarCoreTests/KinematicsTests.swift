@@ -1,5 +1,5 @@
 import CoreGraphics
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class KinematicsTests: XCTestCase {

@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import Stoic
 import StoicApple
 import StoicSealed

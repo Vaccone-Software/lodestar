@@ -1,5 +1,5 @@
-@testable import LodestarCore
 @testable import LodestarEngine
+@testable import LodestarRecords
 import XCTest
 
 final class CoachTests: XCTestCase {

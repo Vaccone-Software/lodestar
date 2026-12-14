@@ -1,4 +1,5 @@
 @testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class KeyPressTests: XCTestCase {

@@ -3,6 +3,7 @@ import CryptoKit
 import ImageIO
 import LodestarClipboard
 import LodestarCore
+import LodestarRecords
 import LodestarWindows
 import Stoic
 import StoicSealed

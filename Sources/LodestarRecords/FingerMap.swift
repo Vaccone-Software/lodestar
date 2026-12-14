@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct FingerMap: Equatable {
     public enum Side: String, CaseIterable, Codable, Sendable {

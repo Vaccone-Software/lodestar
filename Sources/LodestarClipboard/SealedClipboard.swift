@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarRecords
 import Stoic
 import StoicSealed
 import StoicStore

@@ -1,5 +1,5 @@
-@testable import LodestarCore
 @testable import LodestarLanguage
+@testable import LodestarRecords
 import XCTest
 
 final class EditorMarkLedgerTests: XCTestCase {

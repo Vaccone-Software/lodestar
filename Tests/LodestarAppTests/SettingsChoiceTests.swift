@@ -1,7 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarConfig
-@testable import LodestarCore
+@testable import LodestarRecords
 import XCTest
 
 final class SettingsChoiceTests: XCTestCase {

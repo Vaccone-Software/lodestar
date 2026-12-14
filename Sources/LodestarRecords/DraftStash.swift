@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import StoicStore
 
 // stoic:allow(unchecked-sendable): every method is called on one serial queue (`stashQueue` in main.swift: the draft's write and clear, the history's reseal, the key's return and the launch recovery all run inside `stashQueue.async`), so the mutable fields are never touched from two threads

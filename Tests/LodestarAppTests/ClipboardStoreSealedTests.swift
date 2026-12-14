@@ -1,7 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarClipboard
-@testable import LodestarCore
+@testable import LodestarRecords
 import StoicSealed
 import XCTest
 

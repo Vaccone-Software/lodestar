@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct Person: Equatable, Sendable {
     public var born: Int?

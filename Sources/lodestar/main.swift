@@ -4,6 +4,7 @@ import LodestarConfig
 import LodestarCore
 import LodestarEngine
 import LodestarLanguage
+import LodestarRecords
 import LodestarWindows
 import Stoic
 import StoicFoundation

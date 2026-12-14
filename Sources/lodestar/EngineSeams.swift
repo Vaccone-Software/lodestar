@@ -1,7 +1,7 @@
 import AppKit
 import LodestarConfig
-import LodestarCore
 import LodestarEngine
+import LodestarRecords
 import LodestarWindows
 
 protocol EngineActions: AnyObject {

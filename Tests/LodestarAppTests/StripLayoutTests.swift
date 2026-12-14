@@ -5,6 +5,7 @@ import AppKit
 @testable import LodestarEngine
 @testable import LodestarNavigator
 @testable import LodestarShell
+@testable import LodestarWindows
 import XCTest
 
 final class StripLayoutTests: XCTestCase {
@@ -62,6 +63,15 @@ final class StripLayoutTests: XCTestCase {
         let placed = ClipboardStrip.layout(in: screen)
         let left = try XCTUnwrap(placed.places["a"]?.minX), right = try XCTUnwrap(placed.places[";"]?.maxX)
         XCTAssertEqual((left + right) / 2, screen.midX, accuracy: 1)
+    }
+
+    func testKeepCentresOnTheWholeScreenNotBesideTheDock() throws {
+        let frame = NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        let docked = Screens.Screen(frame: frame, visibleFrame: NSRect(x: 70, y: 0, width: 1850, height: 1050), id: nil)
+        let placed = ClipboardStrip.layout(on: docked)
+        let left = try XCTUnwrap(placed.places["a"]?.minX), right = try XCTUnwrap(placed.places[";"]?.maxX)
+        XCTAssertEqual((left + right) / 2, frame.midX, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(left, docked.visibleFrame.minX + ClipboardStrip.margin, "clear of the Dock")
     }
 
     func testSearchingShowsTheChordThatTakesEachMatch() {

@@ -1,5 +1,4 @@
 import Foundation
-import LodestarCore
 
 public struct EditorMarkLedger {
     public static let stand: TimeInterval = 1.0

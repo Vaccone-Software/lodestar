@@ -1,5 +1,4 @@
 import Foundation
-import LodestarCore
 import LodestarLanguage
 
 struct EditorMarkShelf {

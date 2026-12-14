@@ -1,5 +1,5 @@
 import AppKit
-import LodestarCore
+import LodestarLanguage
 import LodestarWindows
 
 final class EditorHover: NSObject {

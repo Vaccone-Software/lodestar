@@ -1,5 +1,5 @@
 @testable import LodestarConfig
-@testable import LodestarCore
+@testable import LodestarLanguage
 import XCTest
 
 final class EditorDiffTests: XCTestCase {

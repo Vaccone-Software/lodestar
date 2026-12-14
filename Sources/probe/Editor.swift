@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarLanguage
 import LodestarWindows
 import NaturalLanguage
 import Stoic

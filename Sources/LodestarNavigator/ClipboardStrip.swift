@@ -765,7 +765,7 @@ package final class ClipboardStrip {
         sheet.frame = frame
         let face = NSView(frame: sheet.bounds)
         face.wantsLayer = true
-        face.layer?.cornerRadius = Self.insideRadius(rung: BarTheme.markRadius)
+        Corners.round(face.layer, radius: Self.insideRadius(rung: BarTheme.markRadius))
         face.layer?.masksToBounds = true
         face.layer?.backgroundColor = Ceramic.resolved(BarTheme.sheet, in: card)
         let ownFace = fact?.pictured == true && picture != nil
@@ -1465,7 +1465,7 @@ final class SheetView: NSView {
         super.setFrameSize(newSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        cast.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        cast.shadowPath = Corners.path(bounds, radius: radius)
         CATransaction.commit()
     }
 

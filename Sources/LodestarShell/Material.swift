@@ -177,10 +177,10 @@ package final class CeramicPane: NSView, CeramicDepth {
             (fill == .slab ? BarTheme.slabSideFill : BarTheme.sideFill).setFill()
             let band = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - rest))
             let radius = BarTheme.radius(cornerRadius, height: band.height)
-            NSBezierPath(roundedRect: band, xRadius: radius, yRadius: radius).fill()
+            Corners.bezier(band, radius: radius).fill()
         }
         (fill == .slab ? BarTheme.slabFill : BarTheme.paneFill).setFill()
-        NSBezierPath(roundedRect: face, xRadius: faceRadius, yRadius: faceRadius).fill()
+        Corners.bezier(face, radius: faceRadius).fill()
     }
 
     fileprivate func attach(_ edge: PaneEdge) {
@@ -247,8 +247,7 @@ package final class PaneEdge: NSView {
         }
         let line = Ceramic.Edge.line
         let radius = max(0, pane.faceRadius - line / 2)
-        let edge = NSBezierPath(roundedRect: pane.face.insetBy(dx: line / 2, dy: line / 2),
-                                xRadius: radius, yRadius: radius)
+        let edge = Corners.bezier(pane.face.insetBy(dx: line / 2, dy: line / 2), radius: radius)
         edge.lineWidth = line
         BarTheme.hairline.setStroke()
         edge.stroke()
@@ -305,9 +304,9 @@ extension Ceramic {
             if let cached = MainActor.assumeIsolated({ rimCache[key] }) {
                 return cached
             }
-            let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            var down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
-            let moved = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: &down)
+            let shape = Corners.path(rect, radius: radius)
+            let down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
+            let moved = Corners.path(rect, radius: radius, transform: down)
             let path = shape.subtracting(moved)
             MainActor.assumeIsolated {
                 if rimCache.count >= 256 {
@@ -317,9 +316,9 @@ extension Ceramic {
             }
             return path
         }
-        let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        var down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
-        let moved = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: &down)
+        let shape = Corners.path(rect, radius: radius)
+        let down = CGAffineTransform(translationX: 0, y: flipped ? Edge.rim : -Edge.rim)
+        let moved = Corners.path(rect, radius: radius, transform: down)
         return shape.subtracting(moved)
     }
 
@@ -357,10 +356,9 @@ extension BarTheme {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let radius = BarTheme.radius(cornerRadius, height: bounds.height)
         BarTheme.wellFill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        Corners.bezier(bounds, radius: radius).fill()
         let line = Ceramic.Edge.line
-        let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: line / 2, dy: line / 2),
-                                xRadius: max(0, radius - line / 2), yRadius: max(0, radius - line / 2))
+        let edge = Corners.bezier(bounds.insetBy(dx: line / 2, dy: line / 2), radius: max(0, radius - line / 2))
         edge.lineWidth = line
         (focused ? BarTheme.wellEdgeFocused : BarTheme.wellEdge).setStroke()
         edge.stroke()
@@ -800,19 +798,19 @@ package final class Standing {
             flipped ? CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height) : rect
         }
         faceLayer.frame = place(face)
-        faceLayer.cornerRadius = faceRadius
+        Corners.round(faceLayer, radius: faceRadius)
         let band = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(0, bounds.height - rest))
         sideLayer.frame = place(band)
-        sideLayer.cornerRadius = BarTheme.radius(radius, height: band.height)
+        Corners.round(sideLayer, radius: BarTheme.radius(radius, height: band.height))
         sideLayer.isHidden = outlined || hidden
         sideBand.isHidden = !outlined || hidden
         if outlined {
             let bandRadius = BarTheme.radius(radius, height: band.height)
             let whole = place(band).union(faceLayer.frame)
             sideBand.frame = whole
-            var origin = CGAffineTransform(translationX: -whole.minX, y: -whole.minY)
-            let under = CGPath(roundedRect: place(band), cornerWidth: bandRadius, cornerHeight: bandRadius, transform: &origin)
-            let over = CGPath(roundedRect: faceLayer.frame, cornerWidth: faceRadius, cornerHeight: faceRadius, transform: &origin)
+            let origin = CGAffineTransform(translationX: -whole.minX, y: -whole.minY)
+            let under = Corners.path(place(band), radius: bandRadius, transform: origin)
+            let over = Corners.path(faceLayer.frame, radius: faceRadius, transform: origin)
             sideBand.path = under.subtracting(over)
         }
         for layer in [rim, edge] {
@@ -821,9 +819,7 @@ package final class Standing {
         let local = CGRect(origin: .zero, size: face.size)
         let line = edgeWidth
         edge.lineWidth = line
-        edge.path = CGPath(roundedRect: local.insetBy(dx: line / 2, dy: line / 2),
-                           cornerWidth: max(0, faceRadius - line / 2), cornerHeight: max(0, faceRadius - line / 2),
-                           transform: nil)
+        edge.path = Corners.path(local.insetBy(dx: line / 2, dy: line / 2), radius: max(0, faceRadius - line / 2))
         rim.path = Ceramic.rimPath(in: local, radius: faceRadius, flipped: flipped)
         CATransaction.commit()
     }
@@ -852,12 +848,12 @@ package final class Standing {
                                     height: max(0, bounds.height - rest)))
             let r = BarTheme.radius(radius, height: band.height)
             sideSource.setFill()
-            NSBezierPath(roundedRect: band, xRadius: r, yRadius: r).fill()
+            Corners.bezier(band, radius: r).fill()
         }
         if let faceSource {
             let r = BarTheme.radius(radius, height: face.height)
             faceSource.setFill()
-            NSBezierPath(roundedRect: place(face), xRadius: r, yRadius: r).fill()
+            Corners.bezier(place(face), radius: r).fill()
         }
     }
 
@@ -890,8 +886,8 @@ final class PaneShadow {
     func cast(outline: CGRect, radius: CGFloat) {
         guard outline.width > 0, outline.height > 0 else { return }
         layer.frame = outline
-        layer.cornerRadius = radius
-        layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        Corners.round(layer, radius: radius)
+        layer.shadowPath = Corners.path(layer.bounds, radius: radius)
     }
 
     package func paint(in view: NSView, under caster: CGColor? = nil) {

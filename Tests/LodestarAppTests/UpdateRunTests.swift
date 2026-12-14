@@ -445,9 +445,30 @@ final class UpdateRunTests: XCTestCase {
         settle("the waiting build is recorded") { rows(records).map(\.state) == [.staged] }
         XCTAssertEqual(calls.swapped, [], "not quiet: it waits")
         updater.check(force: true)
-        XCTAssertEqual(calls.swapped, ["99.1.0"])
+        settle("the build is handed over") { calls.swapped == ["99.1.0"] }
         settle("the takeover is said") { !said.voices.isEmpty }
         XCTAssertEqual(said.voices, [UpdateController.Voice.takingOver("99.1.0").0])
+        XCTAssertEqual(rows(records).map(\.state), [.applying])
+    }
+
+    func testAPressBeforeMainHearsTheBuildIsReadyRecordsItAsApplied() throws {
+        let calls = Calls(), said = Said(), records = records(), gate = DispatchSemaphore(value: 0)
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        let staging = try XCTUnwrap(root)
+        updater.stageRelease = { _, _ in
+            gate.wait()
+            return .staged(version: "99.1.0", bundle: staging.appendingPathComponent("staged-99.1.0/lodestar.app"))
+        }
+        updater.check(force: false)
+        settle("the download is recorded") { rows(records).map(\.state) == [.downloading] }
+        // From here main does not turn its run loop until the press is made, so
+        // every effect the run posts to main is still waiting when it lands.
+        gate.signal()
+        let limit = ContinuousClock.now + .seconds(5)
+        while updater.readyVersion == nil, ContinuousClock.now < limit {}
+        XCTAssertEqual(updater.readyVersion, "99.1.0")
+        updater.check(force: true)
+        settle("the build is handed over") { calls.swapped == ["99.1.0"] }
         XCTAssertEqual(rows(records).map(\.state), [.applying])
     }
 
@@ -480,7 +501,7 @@ final class UpdateRunTests: XCTestCase {
         gate.open()
         settle("the build is ready") { updater.readyVersion == "99.1.0" }
         updater.check(force: true)
-        XCTAssertEqual(calls.swapped, ["99.1.0"])
+        settle("the build is handed over") { calls.swapped == ["99.1.0"] }
         XCTAssertFalse(said.flashes.contains { $0.hasPrefix("⟲ An earlier update is still finishing") }, "\(said.flashes)")
     }
 }

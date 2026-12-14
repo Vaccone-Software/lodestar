@@ -390,12 +390,17 @@ package final class UpdateController {
     private func makeRun() -> Machine {
         let machine = Machine(UpdateRun.self, initial: .idle, label: UpdateRun.name,
                               clock: Ambient.current.livenessClock)
-        { [weak self, worker] effect in
-            if case .clearStaging = effect {
+        { [weak self, worker, records] effect in
+            switch effect {
+            case .clearStaging:
                 worker.async { Self.clearStaging() }
-                return
+            case let .offer(tag, because):
+                records?.offered(tag, because: because)
+            case let .record(event, tag, because):
+                records?.record(event, of: tag, because: because)
+            case .refuse, .say, .retrying, .reachedReady, .handOver:
+                DispatchQueue.main.async { self?.perform(effect) }
             }
-            DispatchQueue.main.async { self?.perform(effect) }
         }
         machine.whileIn(where: {
             if case .checking = $0 {
@@ -704,15 +709,11 @@ package final class UpdateController {
 
     private func perform(_ effect: UpdateRun.Effect) {
         switch effect {
-        case let .offer(tag, because):
-            records?.offered(tag, because: because)
-        case let .record(event, tag, because):
-            records?.record(event, of: tag, because: because)
+        case .offer, .record, .clearStaging:
+            break
         case let .refuse(tag):
             Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
                              consequence: "this release will be downloaded and refused again at the next check")
-        case .clearStaging:
-            break
         case let .say(note):
             if note.always || asking.withLock({ $0 }) {
                 say(note)
@@ -725,6 +726,9 @@ package final class UpdateController {
         case .reachedReady:
             tryApply(force: asking.withLock { $0 })
             startApplyPollIfReady()
+        case let .handOver(version, previous):
+            guard let installURL else { return }
+            handOver(installURL, previous, version)
         }
     }
 
@@ -861,9 +865,8 @@ package final class UpdateController {
             return
         }
 
-        records?.record(.apply, of: version,
-                        because: "swapped in over \(Lodestar.version) by pid \(ProcessInfo.processInfo.processIdentifier); its watchdog follows")
-        handOver(installURL, previous, version)
+        run.send(.swapped(previous: previous, because:
+            "swapped in over \(Lodestar.version) by pid \(ProcessInfo.processInfo.processIdentifier); its watchdog follows"))
     }
 
     private func handOverForReal(_ installURL: URL, previous: URL, version: String) {

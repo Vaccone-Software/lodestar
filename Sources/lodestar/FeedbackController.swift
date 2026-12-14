@@ -1,6 +1,7 @@
 import AppKit
 import LodestarConfig
 import LodestarCore
+import LodestarShell
 import LodestarWindows
 import Stoic
 #if DEBUG

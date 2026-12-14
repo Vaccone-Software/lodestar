@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarShell
 import XCTest
 
 enum GallerySettings {

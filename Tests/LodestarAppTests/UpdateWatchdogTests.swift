@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarShell
 import XCTest
 
 final class UpdateWatchdogTests: XCTestCase {

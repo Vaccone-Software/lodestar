@@ -3,6 +3,7 @@ import AppKit
 @testable import LodestarClipboard
 @testable import LodestarConfig
 @testable import LodestarEngine
+@testable import LodestarShell
 import XCTest
 
 final class StripLayoutTests: XCTestCase {

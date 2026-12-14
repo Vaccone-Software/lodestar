@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarShell
 import XCTest
 
 final class FlashMarkTests: XCTestCase {

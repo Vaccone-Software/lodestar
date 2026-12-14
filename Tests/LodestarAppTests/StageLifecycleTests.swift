@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class StageLifecycleTests: XCTestCase {

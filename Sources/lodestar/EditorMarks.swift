@@ -1,4 +1,5 @@
 import AppKit
+import LodestarShell
 import LodestarWindows
 
 protocol EditorMarksDrawing: AnyObject {

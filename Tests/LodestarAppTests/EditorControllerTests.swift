@@ -4,6 +4,7 @@ import AppKit
 @testable import LodestarCore
 @testable import LodestarLanguage
 @testable import LodestarRecords
+@testable import LodestarShell
 @testable import LodestarWindows
 import StoicTesting
 import XCTest

@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 @testable import lodestar
+@testable import LodestarShell
 import PDFKit
 import UniformTypeIdentifiers
 import XCTest

@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarShell
 @testable import LodestarWindows
 import Stoic
 import StoicTesting

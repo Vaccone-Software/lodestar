@@ -2,6 +2,7 @@
 @testable import LodestarCore
 @testable import LodestarEngine
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class ScrollScenarioTests: XCTestCase {

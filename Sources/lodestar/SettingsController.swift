@@ -2,6 +2,7 @@ import AppKit
 import LodestarConfig
 import LodestarCore
 import LodestarRecords
+import LodestarShell
 import LodestarWindows
 import Stoic
 
@@ -1147,12 +1148,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
         override func mouseExited(with _: NSEvent) {
             onHover?(false)
-        }
-    }
-
-    private final class HitRow: ListRow {
-        override func resetCursorRects() {
-            addCursorRect(bounds, cursor: .pointingHand)
         }
     }
 
@@ -2467,31 +2462,6 @@ extension SettingsController {
     func machineStateChanged() {
         guard panel.isVisible, layer != .editing else { return }
         render()
-    }
-}
-
-final class LandingStep: SlabRow {
-    private var held: Slab.Flip?
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        flipsLook = false
-        reservesTop = true
-    }
-
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    override func viewDidMoveToSuperview() {
-        held?.active = false
-        held = superview.map { Slab.Flip($0, active: true) }
-        super.viewDidMoveToSuperview()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        held?.settle()
     }
 }
 

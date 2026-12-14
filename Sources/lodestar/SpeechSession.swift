@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import LodestarCore
 import LodestarLanguage
+import LodestarShell
 import Speech
 import Stoic
 import StoicTime

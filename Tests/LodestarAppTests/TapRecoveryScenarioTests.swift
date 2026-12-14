@@ -1,6 +1,7 @@
 @testable import lodestar
 @testable import LodestarEngine
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class TapRecoveryScenarioTests: XCTestCase {

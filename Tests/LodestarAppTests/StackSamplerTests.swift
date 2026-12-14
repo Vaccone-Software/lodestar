@@ -1,5 +1,5 @@
 import Foundation
-@testable import lodestar
+@testable import LodestarShell
 import XCTest
 
 @inline(never)

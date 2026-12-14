@@ -2,6 +2,7 @@ import AppKit
 import LodestarConfig
 import LodestarCore
 import LodestarRecords
+import LodestarShell
 import LodestarText
 import LodestarWindows
 
@@ -1132,87 +1133,4 @@ final class WalkController: NSObject {
             return controller
         }
     #endif
-}
-
-private final class TileColumn: NSStackView, CeramicDepth, SlabSurface {
-    private let standing = Standing(rest: Ceramic.Side.row)
-    private let chosen: Bool
-    private lazy var flip = Slab.Flip(self, active: chosen)
-    var radius = BarTheme.controlRadius {
-        didSet { needsLayout = true }
-    }
-
-    var isSlab: Bool {
-        chosen
-    }
-
-    init(chosen: Bool) {
-        self.chosen = chosen
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.masksToBounds = false
-        if let layer {
-            standing.install(in: layer)
-        }
-        paint()
-    }
-
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    var depth: Ceramic.Depth {
-        .standsUp(side: standing.side)
-    }
-
-    var drawnSide: CGFloat {
-        standing.visibleSide
-    }
-
-    func press(_ down: Bool) {
-        guard down != standing.pressed else { return }
-        standing.pressed = down
-        refit()
-    }
-
-    override func layout() {
-        super.layout()
-        refit()
-    }
-
-    private func refit() {
-        let moved = standing.lift - Ceramic.Side.row / 2
-        layer?.sublayerTransform = CATransform3DMakeTranslation(0, moved, 0)
-        standing.fit(bounds.offsetBy(dx: 0, dy: -moved), radius: radius, flipped: isFlipped)
-    }
-
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        flip.settle()
-        paint()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        flip.settle()
-        paint()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()
-    }
-
-    private func paint() {
-        standing.paint(in: self, face: chosen ? BarTheme.slabFill : BarTheme.faceFill,
-                       side: chosen ? BarTheme.slabSideFill : BarTheme.sideFill, rim: BarTheme.rimFill,
-                       edge: chosen ? BarTheme.hairline : BarTheme.faceEdge)
-    }
-}
-
-private final class TileHit: HandButton {
-    override func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        (superview as? TileColumn)?.press(flag)
-    }
 }

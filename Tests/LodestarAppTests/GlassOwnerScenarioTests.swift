@@ -1,6 +1,7 @@
 @testable import lodestar
 @testable import LodestarCore
 @testable import LodestarEngine
+@testable import LodestarShell
 import XCTest
 
 final class GlassOwnerScenarioTests: XCTestCase {

@@ -7,6 +7,7 @@ import LodestarCore
 import LodestarEars
 import LodestarLanguage
 import LodestarRecords
+import LodestarShell
 import LodestarText
 import LodestarWindows
 import Stoic

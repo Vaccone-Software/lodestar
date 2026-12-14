@@ -2,6 +2,7 @@ import AppKit
 import LodestarCore
 import LodestarLanguage
 import LodestarRecords
+import LodestarShell
 import Stoic
 
 protocol EditorLens: AnyObject {

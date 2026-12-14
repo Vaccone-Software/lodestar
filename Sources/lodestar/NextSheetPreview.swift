@@ -3,6 +3,7 @@
     import LodestarConfig
     import LodestarCore
     import LodestarRecords
+    import LodestarShell
 
     enum NextSheet {
         private static var held: [AnyObject] = []

@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import ImageIO
 import LodestarClipboard
+import LodestarShell
 import PDFKit
 import QuickLookThumbnailing
 import Stoic

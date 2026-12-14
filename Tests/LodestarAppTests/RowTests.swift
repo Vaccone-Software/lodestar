@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarConfig
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class RowTests: XCTestCase {

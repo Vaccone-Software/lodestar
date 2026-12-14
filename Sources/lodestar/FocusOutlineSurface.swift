@@ -1,4 +1,5 @@
 import AppKit
+import LodestarShell
 import LodestarWindows
 
 /// Above .normal: activating an app raises all its windows over anything at the normal level.

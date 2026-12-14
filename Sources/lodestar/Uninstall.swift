@@ -3,6 +3,7 @@ import Foundation
 import LodestarConfig
 import LodestarCore
 import LodestarRecords
+import LodestarShell
 import StoicProcess
 
 struct UninstallPlan {

@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarShell
 import LodestarWindows
 import Synchronization
 

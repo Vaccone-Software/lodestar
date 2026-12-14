@@ -3,6 +3,7 @@ import CoreGraphics
 import LodestarCore
 import LodestarEngine
 import LodestarRecords
+import LodestarShell
 import LodestarWindows
 import Stoic
 

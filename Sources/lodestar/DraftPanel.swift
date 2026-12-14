@@ -1,6 +1,7 @@
 import AppKit
 import LodestarCore
 import LodestarLanguage
+import LodestarShell
 import LodestarText
 import LodestarWindows
 

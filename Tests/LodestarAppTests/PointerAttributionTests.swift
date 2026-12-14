@@ -1,6 +1,7 @@
 import CoreGraphics
 @testable import lodestar
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class PointerAttributionTests: XCTestCase {

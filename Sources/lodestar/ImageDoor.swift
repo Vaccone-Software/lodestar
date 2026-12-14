@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import LodestarShell
 import LodestarWindows
 import PDFKit
 import Quartz

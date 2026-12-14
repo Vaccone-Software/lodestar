@@ -3,6 +3,7 @@ import LodestarConfig
 import LodestarCore
 import LodestarEngine
 import LodestarRecords
+import LodestarShell
 import LodestarWindows
 import Stoic
 import StoicTime
@@ -814,70 +815,6 @@ final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     func windowDidResignKey(_: Notification) {
         hide()
-    }
-}
-
-private final class SearcherRowView: ListRow {
-    private let icon = RowIcon.view(nil)
-    private var keys: [KeyStrokes] = []
-    private let enter = Key("⏎")
-    private var dot: RowDot?
-    private var identity = ""
-    private var trailingSignature = ""
-    private var selectedState = false
-
-    init(rowHeight: CGFloat) {
-        super.init(height: rowHeight)
-        setLead(icon)
-        enter.lit = true
-        enter.isHidden = true
-        setTrailing([enter])
-    }
-
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    func configure(identity: String, icon iconLoader: () -> NSImage?, title: String,
-                   chips: [[String]], showDot: Bool)
-    {
-        if identity != self.identity {
-            self.identity = identity
-            icon.image = iconLoader() ?? NSImage()
-        }
-        if self.title.stringValue != title {
-            self.title.stringValue = title
-        }
-
-        let signature = chips.map { $0.joined(separator: ",") }.joined(separator: "|") + (showDot ? "|dot" : "")
-        if signature != trailingSignature {
-            trailingSignature = signature
-            keys = chips.map { KeyStrokes($0) }
-            setTrailing(keys + [enter])
-            if let dot {
-                titleLine.removeArrangedSubview(dot); dot.removeFromSuperview()
-            }
-            dot = nil
-            if showDot {
-                let mark = RowDot(.quiet)
-                titleLine.addArrangedSubview(mark)
-                dot = mark
-            }
-            restyle()
-        }
-    }
-
-    func setSelected(_ selected: Bool) {
-        guard selected != selectedState else { return }
-        selectedState = selected
-        restyle()
-    }
-
-    private func restyle() {
-        choose(selectedState)
-        title.textColor = BarTheme.ink
-        enter.isHidden = !selectedState
-        refreshTrailing()
     }
 }
 

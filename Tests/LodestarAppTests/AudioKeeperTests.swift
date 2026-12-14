@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 @testable import lodestar
+@testable import LodestarShell
 import XCTest
 
 final class AudioKeeperTests: XCTestCase {

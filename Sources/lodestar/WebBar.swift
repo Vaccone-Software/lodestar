@@ -2,36 +2,10 @@ import AppKit
 import LodestarConfig
 import LodestarCore
 import LodestarEngine
+import LodestarShell
 import LodestarWindows
 
-final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
-    struct WebRow {
-        enum Kind {
-            case link, domain, search
-
-            var menuKind: WebMenu.RowKind {
-                switch self {
-                case .link: .link
-                case .domain: .domain
-                case .search: .search
-                }
-            }
-        }
-
-        let kind: Kind
-        let title: String
-        let url: String
-        let raw: String
-        var name: String?
-        var pinnedProfileKey: String?
-        let resolution: ProfileResolution
-        var profile: BrowserProfile {
-            resolution.profile
-        }
-
-        let target: WebDestination
-    }
-
+package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel
     private let root = NSView()
     private let field = InputField()
@@ -343,11 +317,11 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
     }
 
-    func controlTextDidChange(_: Notification) {
+    package func controlTextDidChange(_: Notification) {
         requery()
     }
 
-    func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    package func control(_: NSControl, textView _: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if let delta = ListKeys.delta(for: commandSelector,
                                       letter: ListKeys.letter(of: NSApp.currentEvent),
                                       control: NSApp.currentEvent?.modifierFlags
@@ -561,87 +535,8 @@ final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return panel.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
-    func windowDidResignKey(_: Notification) {
+    package func windowDidResignKey(_: Notification) {
         hide()
-    }
-}
-
-private final class WebRowView: ListRow {
-    private let chipLabel = NSTextField(labelWithString: "")
-    private let chip = FlatChip()
-    private var kind: WebBarController.WebRow.Kind?
-    private var selectedState = false
-    private let enter = Key("⏎")
-
-    init(height: CGFloat) {
-        super.init(height: height)
-        enter.lit = true
-        enter.isHidden = true
-
-        chipLabel.setRole(.key)
-        chipLabel.translatesAutoresizingMaskIntoConstraints = false
-        chip.wantsLayer = true
-        chip.layer?.cornerRadius = BarTheme.controlRadius
-        chip.translatesAutoresizingMaskIntoConstraints = false
-        chip.addSubview(chipLabel)
-        NSLayoutConstraint.activate([
-            chipLabel.leadingAnchor.constraint(equalTo: chip.leadingAnchor, constant: Grid.half),
-            chipLabel.trailingAnchor.constraint(equalTo: chip.trailingAnchor, constant: -Grid.half),
-            chipLabel.topAnchor.constraint(equalTo: chip.topAnchor, constant: Grid.hair),
-            chipLabel.bottomAnchor.constraint(equalTo: chip.bottomAnchor, constant: -Grid.hair),
-        ])
-        setTrailing([chip, enter])
-        restyle()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        restyle()
-    }
-
-    required init?(coder _: NSCoder) {
-        nil
-    }
-
-    func configure(_ row: WebBarController.WebRow, showsProfile: Bool) {
-        kind = row.kind
-        if title.stringValue != row.title {
-            // An attributed title brings its own paragraph style, so tail truncation must be set again here.
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineBreakMode = .byTruncatingTail
-            var attributes = BarTheme.attributes(.title, color: BarTheme.ink)
-            attributes[.paragraphStyle] = paragraph
-            let text = NSMutableAttributedString(string: row.title, attributes: attributes)
-            if row.kind == .link, let name = row.name, row.title.hasPrefix(name) {
-                let rest = NSRange(location: (name as NSString).length,
-                                   length: (row.title as NSString).length - (name as NSString).length)
-                text.addAttribute(.foregroundColor, value: BarTheme.secondaryColor, range: rest)
-            }
-            title.attributedStringValue = text
-            title.followLook()
-        }
-        if chipLabel.stringValue != row.target.label {
-            chipLabel.stringValue = row.target.label
-        }
-        chip.isHidden = !showsProfile
-        refreshTrailing()
-    }
-
-    var showsProfile: Bool {
-        !chip.isHidden
-    }
-
-    func setSelected(_ selected: Bool) {
-        guard selected != selectedState else { return }
-        selectedState = selected
-        restyle()
-    }
-
-    private func restyle() {
-        choose(selectedState)
-        chipLabel.textColor = BarTheme.secondaryColor
-        enter.isHidden = !selectedState
-        refreshTrailing()
     }
 }
 

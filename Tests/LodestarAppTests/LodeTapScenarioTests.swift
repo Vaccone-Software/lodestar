@@ -2,6 +2,7 @@
 @testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class LodeTapScenarioTests: XCTestCase {

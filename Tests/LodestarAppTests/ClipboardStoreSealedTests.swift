@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarClipboard
 @testable import LodestarRecords
+@testable import LodestarShell
 import StoicSealed
 import XCTest
 

@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarShell
 import Stoic
 import StoicStore
 

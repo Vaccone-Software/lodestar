@@ -1,6 +1,7 @@
 import AppKit
 import LodestarClipboard
 import LodestarCore
+import LodestarShell
 import Stoic
 import StoicXPC
 

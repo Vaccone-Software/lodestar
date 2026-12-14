@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarShell
 @testable import LodestarText
 import XCTest
 
@@ -381,7 +382,7 @@ final class DesignDriftTests: XCTestCase {
     func testNoSurfaceDrawsAKeyOfItsOwn() throws {
         let homes: Set = ["Key.swift", "Ceramic.swift", "Material.swift", "Row.swift"]
         let popup: Set = ["SettingsController.swift"]
-        let readsAWord: Set = ["WebBar.swift", "CommandsBar.swift", "MeetingController.swift"]
+        let readsAWord: Set = ["WebBar.swift", "WebRowView.swift", "CommandsRowView.swift", "MeetingController.swift"]
         var offenders: [String] = []
         for (name, text) in try sources() where !homes.contains(name) {
             func has(_ pattern: String) -> Bool {

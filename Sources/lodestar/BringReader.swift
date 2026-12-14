@@ -1,6 +1,7 @@
 import AppKit
 import LodestarClipboard
 import LodestarEngine
+import LodestarShell
 import LodestarWindows
 
 final class BringReader {

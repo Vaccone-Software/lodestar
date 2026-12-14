@@ -1,4 +1,5 @@
 import AppKit
+import LodestarShell
 
 final class EditorConsent {
     static let tag = "editor-consent"

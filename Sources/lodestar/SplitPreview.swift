@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import LodestarCore
+    import LodestarShell
 
     @available(macOS 26.0, *)
     enum SplitPreview {

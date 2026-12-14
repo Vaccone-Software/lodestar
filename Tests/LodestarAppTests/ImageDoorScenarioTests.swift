@@ -3,6 +3,7 @@ import AppKit
 @testable import LodestarClipboard
 @testable import LodestarEngine
 @testable import LodestarRecords
+@testable import LodestarShell
 import XCTest
 
 final class ImageDoorScenarioTests: XCTestCase {

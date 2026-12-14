@@ -5,6 +5,7 @@ import LodestarClipboard
 import LodestarCore
 import LodestarLanguage
 import LodestarRecords
+import LodestarShell
 import Stoic
 import StoicSealed
 import StoicTime

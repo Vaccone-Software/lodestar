@@ -3,6 +3,7 @@ import EventKit
 import LodestarConfig
 import LodestarCore
 import LodestarRecords
+import LodestarShell
 import LodestarWindows
 import Stoic
 import StoicTime

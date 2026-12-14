@@ -1,4 +1,5 @@
 import AppKit
+import LodestarShell
 import LodestarWindows
 
 /// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.

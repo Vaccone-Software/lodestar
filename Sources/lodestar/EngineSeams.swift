@@ -2,6 +2,7 @@ import AppKit
 import LodestarConfig
 import LodestarEngine
 import LodestarRecords
+import LodestarShell
 import LodestarWindows
 
 protocol EngineActions: AnyObject {

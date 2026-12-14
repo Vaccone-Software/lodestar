@@ -6,6 +6,7 @@ import LodestarConfig
 import LodestarCore
 import LodestarEngine
 import LodestarRecords
+import LodestarShell
 import LodestarText
 import LodestarWindows
 

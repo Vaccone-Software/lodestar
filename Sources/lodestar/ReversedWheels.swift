@@ -1,6 +1,7 @@
 import AppKit
 import LodestarConfig
 import LodestarCore
+import LodestarShell
 
 final class ReversedWheels {
     let tap: MouseScrollTap

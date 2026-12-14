@@ -1,5 +1,6 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarShell
 import XCTest
 
 final class GeometryTests: XCTestCase {
@@ -129,7 +130,7 @@ final class GeometryTests: XCTestCase {
     private static let literal = try! NSRegularExpression(pattern: #"(?<![\w.])-?[0-9]+(?:\.[0-9]+)?(?![\w.]*\w)"#)
 
     private static let namedConstant = try! NSRegularExpression(
-        pattern: #"^\s*(?:(?:private|fileprivate|internal|public)\s+)?static\s+(?:let|var)\s"#,
+        pattern: #"^\s*(?:(?:private|fileprivate|internal|package|public)\s+)?static\s+(?:let|var)\s"#,
     )
 
     static func offenders(in text: String) throws -> [String] {

@@ -99,6 +99,15 @@ let package = Package(
         ], swiftSettings: [
             .swiftLanguageMode(.v6),
         ]),
+        .target(name: "LodestarShell", dependencies: [
+            "LodestarCore",
+            "LodestarRecords",
+            "LodestarConfig",
+            "LodestarWindows",
+            .product(name: "Stoic", package: "stoic"),
+            .product(name: "StoicProcess", package: "stoic"),
+            .product(name: "StoicTime", package: "stoic"),
+        ]),
         .target(name: "LodestarMLX", dependencies: [
             "LodestarCore",
             "LodestarLanguage",
@@ -122,6 +131,7 @@ let package = Package(
             "LodestarEars",
             "LodestarWindows",
             "LodestarEngine",
+            "LodestarShell",
             .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicDownloads", package: "stoic"),
             .product(name: "StoicFoundation", package: "stoic"),
@@ -196,6 +206,7 @@ let package = Package(
             "LodestarMLX",
             "LodestarWindows",
             "LodestarEngine",
+            "LodestarShell",
             "lodestar",
             .product(name: "MLX", package: "mlx-swift"),
             .product(name: "MLXNN", package: "mlx-swift"),

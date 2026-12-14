@@ -2,6 +2,7 @@ import AppKit
 import LodestarCore
 import LodestarEngine
 import LodestarRecords
+import LodestarShell
 import Stoic
 import StoicTime
 

@@ -22,7 +22,7 @@ final class EveryMachineHasAGraphTests: XCTestCase {
     }
 
     private static let declaration = regex(
-        #"^(\s*)(?:@\w+\s+)*(?:(?:public|internal|private|fileprivate|final|indirect)\s+)*(enum|struct|class|actor|extension)\s+([A-Za-z_][\w.]*)(.*)$"#,
+        #"^(\s*)(?:@\w+\s+)*(?:(?:public|package|open|internal|private|fileprivate|final|indirect)\s+)*(enum|struct|class|actor|extension)\s+([A-Za-z_][\w.]*)(.*)$"#,
     )
     private static let lifecycle = regex(#"^\s*(?:<[^{]*?>)?\s*:[^{]*\bLifecycle\b"#)
     private static let transition = regex(#"^(\s*).*\bstatic\s+func\s+transition\s*(?:<[^()]*>)?\s*\("#)

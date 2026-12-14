@@ -1,5 +1,5 @@
 import AppKit
-@testable import lodestar
+@testable import LodestarShell
 import XCTest
 
 struct GalleryPicture {

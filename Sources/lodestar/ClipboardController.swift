@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import LodestarClipboard
 import LodestarCore
 import LodestarEngine
+import LodestarShell
 import Synchronization
 
 /// macOS has no pasteboard-change notification, so changeCount is polled.

@@ -1,7 +1,7 @@
 import AppKit
-@testable import lodestar
 @testable import LodestarClipboard
 @testable import LodestarCore
+@testable import LodestarShell
 import XCTest
 
 enum GalleryFoundations {

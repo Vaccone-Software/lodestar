@@ -1,6 +1,7 @@
 import AppKit
 import LodestarCore
 import LodestarRecords
+import LodestarShell
 
 struct Voice {
     let assent: () -> Bool

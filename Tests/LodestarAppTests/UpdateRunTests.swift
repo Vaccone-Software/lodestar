@@ -367,11 +367,13 @@ final class UpdateRunTests: XCTestCase {
     private func rows(_ records: ReleaseRecords) -> [ReleaseRecords.Row] {
         let read = expectation(description: "the rows")
         let box = Mutex<[ReleaseRecords.Row]>([])
-        Task {
-            await records.settled()
-            let rows = await records.rows() ?? []
-            box.withLock { $0 = rows }
-            read.fulfill()
+        DispatchQueue.main.async {
+            Task {
+                await records.settled()
+                let rows = await records.rows() ?? []
+                box.withLock { $0 = rows }
+                read.fulfill()
+            }
         }
         wait(for: [read], timeout: 5)
         return box.withLock { $0 }

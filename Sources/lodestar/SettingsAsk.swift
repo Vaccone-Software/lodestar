@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarEditor
 import Stoic
 #if canImport(FoundationModels)
     import FoundationModels

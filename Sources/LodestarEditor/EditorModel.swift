@@ -23,13 +23,13 @@ enum EditorPrompt {
     }
 }
 
-enum EditorEngine: String, CaseIterable {
+package enum EditorEngine: String, CaseIterable {
     case spelling
     case minimal
     case standard
     case full
 
-    var name: String {
+    package var name: String {
         switch self {
         case .spelling: "Spelling"
         case .minimal: "Minimal"
@@ -46,7 +46,7 @@ enum EditorEngine: String, CaseIterable {
         }
     }
 
-    var usesModel: Bool {
+    package var usesModel: Bool {
         self != .spelling
     }
 
@@ -58,7 +58,7 @@ enum EditorEngine: String, CaseIterable {
         }
     }
 
-    var memoryHeld: String {
+    package var memoryHeld: String {
         switch self {
         case .spelling: "no model, and no memory held"
         case .minimal: "about 2 GB of memory while you write, managed by macOS"
@@ -79,7 +79,7 @@ enum EditorEngine: String, CaseIterable {
         self == .full ? ["enable_thinking": false] : [:]
     }
 
-    static func unavailable(_ engine: EditorEngine, memoryGB: Double, appleIntelligence: Bool) -> String? {
+    package static func unavailable(_ engine: EditorEngine, memoryGB: Double, appleIntelligence: Bool) -> String? {
         if engine == .minimal, !appleIntelligence {
             return "needs Apple Intelligence"
         }
@@ -89,7 +89,7 @@ enum EditorEngine: String, CaseIterable {
         return nil
     }
 
-    static func resolved(_ named: String, memoryGB: Double, appleIntelligence: Bool) -> EditorEngine {
+    package static func resolved(_ named: String, memoryGB: Double, appleIntelligence: Bool) -> EditorEngine {
         if let engine = EditorEngine(rawValue: named),
            unavailable(engine, memoryGB: memoryGB, appleIntelligence: appleIntelligence) == nil
         {
@@ -103,11 +103,11 @@ enum EditorEngine: String, CaseIterable {
         return .spelling
     }
 
-    static var physicalGB: Double {
+    package static var physicalGB: Double {
         Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
     }
 
-    static var appleIntelligence: Bool {
+    package static var appleIntelligence: Bool {
         #if canImport(FoundationModels)
             if #available(macOS 26.0, *) {
                 if case .available = SystemLanguageModel(guardrails: .permissiveContentTransformations).availability {
@@ -118,16 +118,16 @@ enum EditorEngine: String, CaseIterable {
         return false
     }
 
-    static func unavailable(_ engine: EditorEngine) -> String? {
+    package static func unavailable(_ engine: EditorEngine) -> String? {
         unavailable(engine, memoryGB: physicalGB, appleIntelligence: appleIntelligence)
     }
 
-    static func resolved(_ named: String) -> EditorEngine {
+    package static func resolved(_ named: String) -> EditorEngine {
         resolved(named, memoryGB: physicalGB, appleIntelligence: appleIntelligence)
     }
 }
 
-protocol EditorBackend: Sendable {
+package protocol EditorBackend: Sendable {
     func respond(to sentence: String, instructions: String) async throws -> String
     func rewrite(_ text: String, prompt: IntentPass.Prompt) async throws -> String
     func warm(_ prompt: IntentPass.Prompt) async throws
@@ -155,7 +155,7 @@ extension EditorBackend {
     }
 }
 
-protocol EditorProofreader: Sendable {
+package protocol EditorProofreader: Sendable {
     func correct(_ sentence: String) async -> String?
     func setEngine(_ engine: EditorEngine) async
     func setLanguage(_ language: String) async
@@ -176,7 +176,7 @@ extension EditorProofreader {
     }
 }
 
-final class EditorHold: Sendable {
+package final class EditorHold: Sendable {
     private struct State {
         var hold = ModelHold()
         var announced = false
@@ -193,7 +193,7 @@ final class EditorHold: Sendable {
         state.withLock { $0.hold.pressed(at: now) }
     }
 
-    func holds(at now: Date, level: @autoclosure () -> MemoryLevel) -> Bool {
+    package func holds(at now: Date, level: @autoclosure () -> MemoryLevel) -> Bool {
         let (held, changed) = state.withLock { state -> (Bool, Bool) in
             let held = state.hold.holds(at: now, level: level())
             defer { state.announced = held }
@@ -219,8 +219,8 @@ enum EditorModelError: Error, CustomStringConvertible {
 }
 
 actor EditorModel: EditorProofreader {
-    typealias Loader = @Sendable (EditorEngine) async throws -> any EditorBackend
-    enum State: Equatable { case unloaded, loading, ready, failed(String) }
+    package typealias Loader = @Sendable (EditorEngine) async throws -> any EditorBackend
+    package enum State: Equatable { case unloaded, loading, ready, failed(String) }
 
     private(set) var state: State = .unloaded
     private(set) var engine: EditorEngine
@@ -563,14 +563,14 @@ private struct AppleBackend: EditorBackend {
     }
 }
 
-enum EditorModels {
-    static let root = Paths.data.appendingPathComponent("models", isDirectory: true)
+package enum EditorModels {
+    package static let root = Paths.data.appendingPathComponent("models", isDirectory: true)
 
-    static func directory(for engine: EditorEngine, root: URL = root) -> URL? {
+    package static func directory(for engine: EditorEngine, root: URL = root) -> URL? {
         EditorManifest.forEngine(engine).flatMap { directory(for: $0, root: root) }
     }
 
-    static func directory(for manifest: EditorManifest, root: URL = root) -> URL? {
+    package static func directory(for manifest: EditorManifest, root: URL = root) -> URL? {
         let own = root.appendingPathComponent(manifest.folder, isDirectory: true)
         if isComplete(own, manifest) {
             return own
@@ -581,14 +581,14 @@ enum EditorModels {
         return isComplete(cache, manifest) ? cache : nil
     }
 
-    static func isComplete(_ directory: URL, _ manifest: EditorManifest) -> Bool {
+    package static func isComplete(_ directory: URL, _ manifest: EditorManifest) -> Bool {
         manifest.files.allSatisfy { file in
             let path = directory.appendingPathComponent(file.path).resolvingSymlinksInPath().path
             return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value == file.size
         }
     }
 
-    static func isReady(_ engine: EditorEngine) -> Bool {
+    package static func isReady(_ engine: EditorEngine) -> Bool {
         switch engine {
         case .spelling: false
         case .minimal: EditorEngine.appleIntelligence
@@ -607,8 +607,8 @@ enum EditorModels {
     }
 
     @discardableResult
-    static func removeAll(except keep: EditorEngine, alsoKeeping kept: Set<String> = [],
-                          root: URL = root) -> [(EditorEngine, Double)]
+    package static func removeAll(except keep: EditorEngine, alsoKeeping kept: Set<String> = [],
+                                  root: URL = root) -> [(EditorEngine, Double)]
     {
         var removed: [(EditorEngine, Double)] = []
         for engine in EditorEngine.allCases where engine != keep {
@@ -639,7 +639,7 @@ enum EditorModels {
         return total
     }
 
-    static func status(for engine: EditorEngine) -> String {
+    package static func status(for engine: EditorEngine) -> String {
         let name = engine.name
         if engine == .spelling {
             return "\(name) · no model"
@@ -653,10 +653,10 @@ enum EditorModels {
     }
 }
 
-enum EditorCheck {
+package enum EditorCheck {
     static let sentence = "Their going to push it."
 
-    static func run() async -> Int32 {
+    package static func run() async -> Int32 {
         let (config, _) = Config.load()
         let engine = EditorEngine.resolved(config.editorModel)
         print("engine: \(engine.name)\(config.editorModel.isEmpty ? " (chosen for this Mac)" : "")")

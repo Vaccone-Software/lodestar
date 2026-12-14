@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarEditor
 @testable import LodestarLanguage
 @testable import LodestarShell
 @testable import LodestarWindows

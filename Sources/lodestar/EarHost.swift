@@ -1,6 +1,7 @@
 import Foundation
 import LodestarCore
 import LodestarEars
+import LodestarEditor
 import LodestarLanguage
 import Stoic
 

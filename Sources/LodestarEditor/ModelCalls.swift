@@ -3,12 +3,12 @@ import LodestarLanguage
 import Stoic
 import Synchronization
 
-enum ModelAbility: Equatable, Sendable {
+package enum ModelAbility: Equatable, Sendable {
     case able
     case unable
 }
 
-final class ModelCalls: Sendable {
+package final class ModelCalls: Sendable {
     enum Asked<T: Sendable>: Sendable {
         case answer(T)
         case unanswered

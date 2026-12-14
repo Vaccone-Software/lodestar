@@ -4,7 +4,7 @@ import LodestarShell
 import LodestarWindows
 import Synchronization
 
-struct EditorField {
+package struct EditorField {
     let element: AXUIElement
     let pid: pid_t
     let appName: String
@@ -19,26 +19,26 @@ struct EditorField {
     }
 }
 
-protocol EditorFieldSource {
+package protocol EditorFieldSource {
     func focusedField(frontmost: pid_t?) -> EditorField?
     func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?]
     func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField) -> Bool
 }
 
-struct AXFieldSource: EditorFieldSource {
-    func focusedField(frontmost: pid_t?) -> EditorField? {
+package struct AXFieldSource: EditorFieldSource {
+    package func focusedField(frontmost: pid_t?) -> EditorField? {
         EditorAX.focusedField(frontmost: frontmost)
     }
 
-    func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
+    package func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
         EditorAX.rects(for: ranges, in: field)
     }
 
-    func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField) -> Bool {
+    package func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField) -> Bool {
         EditorAX.replace(range, expected: expected, with: text, in: field, post: { Self.type($0, to: field.pid) })
     }
 
-    static func type(_ text: String, to pid: pid_t, pace: useconds_t = 15000) {
+    package static func type(_ text: String, to pid: pid_t, pace: useconds_t = 15000) {
         let units = Array(text.utf16)
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
@@ -52,8 +52,8 @@ struct AXFieldSource: EditorFieldSource {
         }
     }
 
-    static func strike(_ code: CGKeyCode, to pid: pid_t, pace: useconds_t = 15000,
-                       flags: CGEventFlags = [])
+    package static func strike(_ code: CGKeyCode, to pid: pid_t, pace: useconds_t = 15000,
+                               flags: CGEventFlags = [])
     {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
@@ -67,8 +67,8 @@ struct AXFieldSource: EditorFieldSource {
     }
 }
 
-enum EditorAX {
-    static let queue = DispatchQueue(label: "com.vaccone.lodestar.editor.ax", qos: .userInitiated)
+package enum EditorAX {
+    package static let queue = DispatchQueue(label: "com.vaccone.lodestar.editor.ax", qos: .userInitiated)
     static let timeout: Float = 0.25
     private static let systemWide = AX.systemWide()
 
@@ -299,13 +299,13 @@ enum EditorAX {
         return true
     }
 
-    static func fixesByTyping(bundleID: String?, chromium: Bool, electron: Bool) -> Bool {
+    package static func fixesByTyping(bundleID: String?, chromium: Bool, electron: Bool) -> Bool {
         chromium || electron || bundleID?.lowercased() == "com.microsoft.outlook"
     }
 
     private static let typed = Mutex<[String: Bool]>([:])
 
-    static func fixesByTyping(bundleID: String?, pid: pid_t) -> Bool {
+    package static func fixesByTyping(bundleID: String?, pid: pid_t) -> Bool {
         guard let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL else {
             return fixesByTyping(bundleID: bundleID, chromium: false, electron: false)
         }

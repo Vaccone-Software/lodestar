@@ -1,6 +1,7 @@
 import AVFoundation
 @testable import lodestar
 @testable import LodestarEars
+@testable import LodestarEditor
 @testable import LodestarLanguage
 @testable import LodestarMLX
 @testable import LodestarText

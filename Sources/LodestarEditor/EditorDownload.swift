@@ -7,8 +7,8 @@ import StoicHTTP
 import StoicStore
 import Synchronization
 
-struct EditorManifest: Equatable {
-    struct File: Equatable {
+package struct EditorManifest: Equatable {
+    package struct File: Equatable {
         let path: String
         let size: Int64
         let sha256: String?
@@ -26,11 +26,11 @@ struct EditorManifest: Equatable {
     let repo: String
     let revision: String
     let files: [File]
-    var total: Int64 {
+    package var total: Int64 {
         files.reduce(0) { $0 + $1.size }
     }
 
-    var folder: String {
+    package var folder: String {
         repo.split(separator: "/").last.map(String.init) ?? repo
     }
 
@@ -38,7 +38,7 @@ struct EditorManifest: Equatable {
         URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)")!
     }
 
-    static func forEngine(_ engine: EditorEngine) -> EditorManifest? {
+    package static func forEngine(_ engine: EditorEngine) -> EditorManifest? {
         switch engine {
         case .standard: standard
         case .full: full
@@ -107,9 +107,15 @@ struct EditorManifest: Equatable {
                               stagingPath: root.appendingPathComponent(".\(folder).partial", isDirectory: true).path,
                               fileMode: 0o644, requiredFreeBytes: requiredFreeBytes)
     }
+
+    package init(repo: String, revision: String, files: [File]) {
+        self.repo = repo
+        self.revision = revision
+        self.files = files
+    }
 }
 
-enum ModelID: Hashable {
+package enum ModelID: Hashable {
     case editor(EditorEngine)
     case ear(String)
     case cleanup(CleanupModel)
@@ -131,15 +137,15 @@ enum ModelID: Hashable {
     }
 }
 
-extension EditorManifest {
+package extension EditorManifest {
     init(_ ear: EarManifest) {
         self.init(repo: ear.repo, revision: ear.revision,
                   files: ear.files.map { File(path: $0.path, size: $0.size, sha256: $0.sha256) })
     }
 }
 
-final class EditorDownload {
-    enum State: Equatable {
+package final class EditorDownload {
+    package enum State: Equatable {
         case idle
         case waiting
         case downloading(done: Int64, total: Int64)
@@ -148,7 +154,7 @@ final class EditorDownload {
         case ready
     }
 
-    private(set) var state: State = .idle {
+    package private(set) var state: State = .idle {
         didSet {
             if state != oldValue {
                 changed()
@@ -156,8 +162,8 @@ final class EditorDownload {
         }
     }
 
-    private(set) var model: ModelID?
-    var engine: EditorEngine? {
+    package private(set) var model: ModelID?
+    package var engine: EditorEngine? {
         if case let .editor(engine)? = model {
             engine
         } else {
@@ -165,10 +171,10 @@ final class EditorDownload {
         }
     }
 
-    var changed: () -> Void = {}
-    var finished: (EditorEngine) -> Void = { _ in }
-    var finishedEar: (String) -> Void = { _ in }
-    var finishedCleanup: (CleanupModel) -> Void = { _ in }
+    package var changed: () -> Void = {}
+    package var finished: (EditorEngine) -> Void = { _ in }
+    package var finishedEar: (String) -> Void = { _ in }
+    package var finishedCleanup: (CleanupModel) -> Void = { _ in }
 
     let root: URL
     private let manifests: (ModelID) -> EditorManifest?
@@ -188,14 +194,14 @@ final class EditorDownload {
     private var running: Task<Void, Never>?
     private var line: Task<Void, Never>?
 
-    init(root: URL = EditorModels.root,
-         transport: (any HTTPTransport)? = nil,
-         fileSystem: any FileSystem = PosixFileSystem(newFileMode: 0o644, newDirectoryMode: 0o755),
-         manifests: @escaping (ModelID) -> EditorManifest? = ModelID.manifest,
-         policy: DownloadPolicy = EditorDownload.retryPolicy,
-         spaceMargin: UInt64 = 2_000_000_000,
-         waitingGrace: Duration = .seconds(3),
-         onMain: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) })
+    package init(root: URL = EditorModels.root,
+                 transport: (any HTTPTransport)? = nil,
+                 fileSystem: any FileSystem = PosixFileSystem(newFileMode: 0o644, newDirectoryMode: 0o755),
+                 manifests: @escaping (ModelID) -> EditorManifest? = ModelID.manifest,
+                 policy: DownloadPolicy = EditorDownload.retryPolicy,
+                 spaceMargin: UInt64 = 2_000_000_000,
+                 waitingGrace: Duration = .seconds(3),
+                 onMain: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) })
     {
         self.root = root
         self.onMain = onMain
@@ -231,7 +237,7 @@ final class EditorDownload {
         DownloadPolicy(schedule: defaultRetrySchedule)
     }
 
-    var status: String? {
+    package var status: String? {
         guard let model else { return nil }
         let name = model.name
         func gb(_ bytes: Int64) -> String {
@@ -250,11 +256,11 @@ final class EditorDownload {
         root.appendingPathComponent(".\(manifest.folder).partial", isDirectory: true)
     }
 
-    func fetch(_ engine: EditorEngine) {
+    package func fetch(_ engine: EditorEngine) {
         fetch(.editor(engine))
     }
 
-    func fetch(_ wanted: ModelID) {
+    package func fetch(_ wanted: ModelID) {
         if wanted == model, state != .idle, !isFailed {
             return
         }
@@ -284,7 +290,7 @@ final class EditorDownload {
         }
     }
 
-    func cancel(keepingPartial: Bool = false) {
+    package func cancel(keepingPartial: Bool = false) {
         generation += 1
         let fetching = model
         model = nil

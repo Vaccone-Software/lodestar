@@ -1,6 +1,6 @@
 import Foundation
-@testable import lodestar
 @testable import LodestarCore
+@testable import LodestarEditor
 @testable import LodestarLanguage
 import Stoic
 import StoicTesting

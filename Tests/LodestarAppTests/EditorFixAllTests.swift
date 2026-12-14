@@ -1,4 +1,4 @@
-@testable import lodestar
+@testable import LodestarEditor
 @testable import LodestarLanguage
 @testable import LodestarRecords
 import XCTest

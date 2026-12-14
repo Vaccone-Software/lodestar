@@ -2,6 +2,7 @@ import AppKit
 import LodestarClipboard
 import LodestarConfig
 import LodestarCore
+import LodestarEditor
 import LodestarEngine
 import LodestarLanguage
 import LodestarRecords

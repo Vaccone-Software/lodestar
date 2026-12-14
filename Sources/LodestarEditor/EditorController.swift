@@ -5,7 +5,7 @@ import LodestarRecords
 import LodestarShell
 import Stoic
 
-protocol EditorLens: AnyObject {
+package protocol EditorLens: AnyObject {
     var enabled: Bool { get }
     var lensMarks: [EditorController.Mark] { get }
     var lensCanvas: CGRect? { get }
@@ -15,36 +15,41 @@ protocol EditorLens: AnyObject {
     func learn(_ mark: EditorController.Mark)
 }
 
-extension EditorLens {
+package extension EditorLens {
     var lensCanvas: CGRect? {
         nil
     }
 }
 
-final class EditorController: EditorLens {
-    struct Mark: Equatable {
-        let issue: EditorIssue
-        let rect: CGRect
+package final class EditorController: EditorLens {
+    package struct Mark: Equatable {
+        package let issue: EditorIssue
+        package let rect: CGRect
+
+        package init(issue: EditorIssue, rect: CGRect) {
+            self.issue = issue
+            self.rect = rect
+        }
     }
 
-    var flash: (String) -> Void = { _ in }
-    var observations: ObservationStore?
-    var onMarked: () -> Void = {}
-    var onFixed: () -> Void = {}
-    var learnName: (String) -> Void = { _ in }
+    package var flash: (String) -> Void = { _ in }
+    package var observations: ObservationStore?
+    package var onMarked: () -> Void = {}
+    package var onFixed: () -> Void = {}
+    package var learnName: (String) -> Void = { _ in }
 
-    private(set) var enabled = false
+    package private(set) var enabled = false
     private var languageSent = false
     private var skipApps: Set<String> = []
     private let session = EditorSession()
     private var language = ""
     private var computing = false
     private var pendingCompute: (read: EditorField, issues: Bool, paused: Bool)?
-    private(set) var engine = EditorEngine.standard
+    package private(set) var engine = EditorEngine.standard
 
     private let source: EditorFieldSource
     private let axQueue: DispatchQueue
-    let proofreader: EditorProofreader
+    package let proofreader: EditorProofreader
     private let drawing: EditorMarksDrawing
     let hover: EditorHover?
     private let clock: Clock
@@ -94,19 +99,19 @@ final class EditorController: EditorLens {
     private var toldSilent = false
 
     static let maxLength = 20000
-    static let pause: TimeInterval = 0.6
+    package static let pause: TimeInterval = 0.6
     static let beat: TimeInterval = 1.0
     // Chromium rebuilds AX elements behind the same text; a field silent for less than this is the same field.
     static let grace: TimeInterval = 1.5
     static let silentAfter = 3
     static let silentLine = "Grammar checking is paused. Spelling still works"
 
-    init(source: EditorFieldSource = AXFieldSource(), queue: DispatchQueue = EditorAX.queue,
-         proofreader: EditorProofreader = EditorModel(engine: .standard),
-         drawing: EditorMarksDrawing = EditorMarks(), hover: EditorHover? = EditorHover(),
-         clock: Clock = .live, polls: Bool = true,
-         modelReady: @escaping (EditorEngine) -> Bool = EditorModels.isReady,
-         memoryLevel: @escaping () -> MemoryLevel = { .current })
+    package init(source: EditorFieldSource = AXFieldSource(), queue: DispatchQueue = EditorAX.queue,
+                 proofreader: EditorProofreader = EditorModel(engine: .standard),
+                 drawing: EditorMarksDrawing = EditorMarks(), hover: EditorHover? = EditorHover(),
+                 clock: Clock = .live, polls: Bool = true,
+                 modelReady: @escaping (EditorEngine) -> Bool = EditorModels.isReady,
+                 memoryLevel: @escaping () -> MemoryLevel = { .current })
     {
         self.memoryLevel = memoryLevel
         self.source = source
@@ -148,8 +153,8 @@ final class EditorController: EditorLens {
         }
     }
 
-    func apply(enabled: Bool, engine: EditorEngine, language: String, vocabulary: [String],
-               skipApps: Set<String>)
+    package func apply(enabled: Bool, engine: EditorEngine, language: String, vocabulary: [String],
+                       skipApps: Set<String>)
     {
         if language != self.language || !languageSent {
             languageSent = true
@@ -240,7 +245,7 @@ final class EditorController: EditorLens {
         poll()
     }
 
-    func refreshModel() {
+    package func refreshModel() {
         modelReadyNow = engine.usesModel && modelReady(engine)
         issuesText = ""
     }
@@ -541,7 +546,7 @@ final class EditorController: EditorLens {
         }
     }
 
-    static func holds(_ text: String, sentence: String) -> Bool {
+    package static func holds(_ text: String, sentence: String) -> Bool {
         guard text.contains(sentence) else { return false }
         let ns = text as NSString
         return EditorText.sentences(in: text).contains { ns.substring(with: $0) == sentence }
@@ -645,11 +650,11 @@ final class EditorController: EditorLens {
         }
     }
 
-    var lensMarks: [Mark] {
+    package var lensMarks: [Mark] {
         Self.nearestFirst(marks, caret: field?.caret)
     }
 
-    static func nearestFirst(_ marks: [Mark], caret: Int?) -> [Mark] {
+    package static func nearestFirst(_ marks: [Mark], caret: Int?) -> [Mark] {
         guard let caret else { return marks }
         func rank(_ range: NSRange) -> (Int, Int) {
             if caret < range.location {
@@ -663,7 +668,7 @@ final class EditorController: EditorLens {
         }.map(\.element)
     }
 
-    func fix(_ mark: Mark, completion: @escaping (Bool) -> Void) {
+    package func fix(_ mark: Mark, completion: @escaping (Bool) -> Void) {
         fix(mark, via: "keys", completion: completion)
     }
 
@@ -692,7 +697,7 @@ final class EditorController: EditorLens {
         }
     }
 
-    func fixAll(_ marks: [Mark], completion: @escaping (Int) -> Void) {
+    package func fixAll(_ marks: [Mark], completion: @escaping (Int) -> Void) {
         guard let field, !marks.isEmpty else { completion(0); return }
         let order = Self.fixOrder(marks.map(\.issue))
         let source = source
@@ -721,7 +726,7 @@ final class EditorController: EditorLens {
         }
     }
 
-    static func fixOrder(_ issues: [EditorIssue]) -> [EditorIssue] {
+    package static func fixOrder(_ issues: [EditorIssue]) -> [EditorIssue] {
         var taken: [EditorIssue] = []
         for issue in issues.sorted(by: { $0.range.location > $1.range.location }) {
             if let lower = taken.last, issue.range.location + issue.range.length > lower.range.location {
@@ -732,11 +737,11 @@ final class EditorController: EditorLens {
         return taken
     }
 
-    func ignore(_ mark: Mark) {
+    package func ignore(_ mark: Mark) {
         ignore(mark, via: "keys")
     }
 
-    func learn(_ mark: Mark) {
+    package func learn(_ mark: Mark) {
         learn(mark, via: "keys")
     }
 
@@ -769,11 +774,11 @@ final class EditorController: EditorLens {
         record([ledger.answer(issue, .answered(learned: learns, via: via), at: clock.now())], app: field.appName)
     }
 
-    static func word(_ issue: EditorIssue) -> String {
+    package static func word(_ issue: EditorIssue) -> String {
         issue.original.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
     }
 
-    static func isName(_ issue: EditorIssue, language: String) -> Bool {
+    package static func isName(_ issue: EditorIssue, language: String) -> Bool {
         let word = word(issue)
         return issue.kind == .spelling && !word.contains(" ")
             && (word.first?.isUppercase == true || EditorSpelling.isMisspelled(word, language: language))

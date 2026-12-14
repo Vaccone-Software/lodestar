@@ -3,16 +3,16 @@ import LodestarLanguage
 import LodestarShell
 import LodestarWindows
 
-final class EditorHover: NSObject {
+package final class EditorHover: NSObject {
     var marks: () -> [EditorController.Mark] = { [] }
     var accept: (EditorController.Mark) -> Void = { _ in }
     var ignore: (EditorController.Mark) -> Void = { _ in }
     var learn: (EditorController.Mark) -> Void = { _ in }
-    var learnable: (EditorController.Mark) -> Bool = { _ in false }
+    package var learnable: (EditorController.Mark) -> Bool = { _ in false }
     var pointer: () -> CGPoint = EditorHover.systemPointer
     private let clock: Clock
 
-    init(clock: Clock = .live) {
+    package init(clock: Clock = .live) {
         self.clock = clock
         super.init()
     }
@@ -168,7 +168,7 @@ final class EditorHover: NSObject {
         return (fix, written.isEmpty ? "Keep as written" : written)
     }
 
-    func show(_ mark: EditorController.Mark) {
+    package func show(_ mark: EditorController.Mark) {
         leaveWork?.cancel()
         leaveWork = nil
         let panel: NSPanel

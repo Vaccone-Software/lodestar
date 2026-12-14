@@ -1,6 +1,7 @@
 import AppKit
 import LodestarClipboard
 import LodestarCore
+import LodestarEditor
 import LodestarEngine
 import LodestarLanguage
 import LodestarRecords

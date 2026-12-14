@@ -1,9 +1,11 @@
 import Synchronization
 
-final class ResidencyLane: Sendable {
+package final class ResidencyLane: Sendable {
     private let tail = Mutex<Task<Void, Never>?>(nil)
 
-    func run(priority: TaskPriority? = nil, _ work: @escaping @Sendable () async -> Void) {
+    package init() {}
+
+    package func run(priority: TaskPriority? = nil, _ work: @escaping @Sendable () async -> Void) {
         tail.withLock { tail in
             let previous = tail
             tail = Task(priority: priority) {
@@ -13,7 +15,7 @@ final class ResidencyLane: Sendable {
         }
     }
 
-    func settled() async {
+    package func settled() async {
         await tail.withLock { $0 }?.value
     }
 }

@@ -4,7 +4,7 @@ import LodestarEars
 import LodestarLanguage
 import Stoic
 
-enum CleanupModel: String, CaseIterable {
+package enum CleanupModel: String, CaseIterable {
     case gemma
     case qwen36
 
@@ -15,14 +15,14 @@ enum CleanupModel: String, CaseIterable {
         }
     }
 
-    var manifest: EditorManifest {
+    package var manifest: EditorManifest {
         switch self {
         case .gemma: .standard
         case .qwen36: .full
         }
     }
 
-    var editorEngine: EditorEngine {
+    package var editorEngine: EditorEngine {
         switch self {
         case .gemma: .standard
         case .qwen36: .full
@@ -34,7 +34,7 @@ enum CleanupModel: String, CaseIterable {
     }
 }
 
-extension EarTier {
+package extension EarTier {
     var cleanup: CleanupModel? {
         switch self {
         case .apple, .small: nil
@@ -44,9 +44,9 @@ extension EarTier {
     }
 }
 
-actor DraftModel {
-    typealias Loader = @Sendable (CleanupModel) async throws -> any EditorBackend
-    let model: CleanupModel
+package actor DraftModel {
+    package typealias Loader = @Sendable (CleanupModel) async throws -> any EditorBackend
+    package nonisolated let model: CleanupModel
     private var backend: (any EditorBackend)?
     private var loading: Task<Void, Never>?
     private var warmed: Set<IntentPass.Prompt> = []
@@ -58,11 +58,11 @@ actor DraftModel {
     private let holdClock: @Sendable () -> Date
     private let memoryLevel: @Sendable () -> MemoryLevel
 
-    init(model: CleanupModel, loadDeadline: TimeInterval = 60, stuckAfter: TimeInterval = ModelCalls.defaultStuckAfter,
-         gate: MLXGate = .shared, loader: @escaping Loader = DraftModel.load,
-         clearCache: @escaping @Sendable () -> Void = {},
-         holdClock: @escaping @Sendable () -> Date = { Moment.now.date },
-         memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current })
+    package init(model: CleanupModel, loadDeadline: TimeInterval = 60, stuckAfter: TimeInterval = ModelCalls.defaultStuckAfter,
+                 gate: MLXGate = .shared, loader: @escaping Loader = DraftModel.load,
+                 clearCache: @escaping @Sendable () -> Void = {},
+                 holdClock: @escaping @Sendable () -> Date = { Moment.now.date },
+                 memoryLevel: @escaping @Sendable () -> MemoryLevel = { .current })
     {
         self.model = model
         self.holdClock = holdClock
@@ -73,7 +73,7 @@ actor DraftModel {
         self.clearCache = clearCache
     }
 
-    static let load: Loader = { model in
+    package static let load: Loader = { model in
         guard let directory = EditorModels.directory(for: model.manifest) else {
             throw EditorModelError.unavailable("\(model.name) is not on this Mac")
         }
@@ -85,11 +85,11 @@ actor DraftModel {
         backend.map { !$0.isLost } ?? false
     }
 
-    nonisolated func memoryPressed() {
+    package nonisolated func memoryPressed() {
         memoryHold.pressed(at: holdClock())
     }
 
-    func load() async {
+    package func load() async {
         recoverIfStuck()
         dropIfLost()
         if backend != nil {
@@ -154,7 +154,7 @@ actor DraftModel {
         Log.info("intent", ["model": model.rawValue, "lost": "the models service ended"])
     }
 
-    func rewrite(_ text: String, prompt: IntentPass.Prompt) async -> String? {
+    package func rewrite(_ text: String, prompt: IntentPass.Prompt) async -> String? {
         recoverIfStuck()
         dropIfLost()
         guard let backend else { return nil }
@@ -175,7 +175,7 @@ actor DraftModel {
         return answer
     }
 
-    func release() {
+    package func release() {
         guard backend != nil else { return }
         backend = nil
         warmed = []

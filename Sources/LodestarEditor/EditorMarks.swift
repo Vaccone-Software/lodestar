@@ -2,17 +2,17 @@ import AppKit
 import LodestarShell
 import LodestarWindows
 
-protocol EditorMarksDrawing: AnyObject {
+package protocol EditorMarksDrawing: AnyObject {
     func show(_ rects: [CGRect], over window: CGRect)
     func hide()
 }
 
-final class EditorMarks: EditorMarksDrawing {
+package final class EditorMarks: EditorMarksDrawing {
     private let panel: NSPanel
     private let canvas = Canvas()
     private(set) var shown: [CGRect] = []
 
-    init() {
+    package init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: true)
         panel.isOpaque = false
@@ -24,7 +24,7 @@ final class EditorMarks: EditorMarksDrawing {
         panel.contentView = canvas
     }
 
-    func show(_ rects: [CGRect], over window: CGRect) {
+    package func show(_ rects: [CGRect], over window: CGRect) {
         guard !rects.isEmpty, let primary = Screens.primary else { hide(); return }
         if panel.isVisible, rects == shown, canvas.window == panel, panel.frame == appKit(window, primary) {
             return
@@ -42,7 +42,7 @@ final class EditorMarks: EditorMarksDrawing {
         }
     }
 
-    func hide() {
+    package func hide() {
         guard panel.isVisible || !shown.isEmpty else { return }
         shown = []
         panel.orderOut(nil)

@@ -1,5 +1,5 @@
 import Foundation
-@testable import lodestar
+@testable import LodestarEditor
 @testable import LodestarLanguage
 @testable import LodestarMLX
 

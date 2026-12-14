@@ -1,6 +1,7 @@
 @testable import lodestar
 @testable import LodestarConfig
 @testable import LodestarEars
+@testable import LodestarEditor
 @testable import LodestarLanguage
 @testable import LodestarShell
 import Stoic

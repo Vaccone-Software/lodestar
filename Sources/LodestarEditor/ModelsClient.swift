@@ -22,8 +22,8 @@ enum ModelsError: Error, CustomStringConvertible {
     }
 }
 
-final class ModelsClient: Sendable {
-    static let shared = ModelsClient()
+package final class ModelsClient: Sendable {
+    package static let shared = ModelsClient()
 
     let peer: XPCPeer
 
@@ -146,7 +146,7 @@ final class ModelsClient: Sendable {
         }
     }
 
-    func memoryReading(timeout: TimeInterval = 1) -> ModelsStats? {
+    package func memoryReading(timeout: TimeInterval = 1) -> ModelsStats? {
         guard holds else { return nil }
         let answer = Mailbox<ModelsStats?>()
         Task {
@@ -159,7 +159,7 @@ final class ModelsClient: Sendable {
         try await call(ModelsAPI.stats, XPCEmpty(), ifRunning: ifRunning)
     }
 
-    func check() async throws -> ModelsCheck {
+    package func check() async throws -> ModelsCheck {
         try await call(ModelsAPI.check, XPCEmpty())
     }
 
@@ -269,8 +269,8 @@ final class ServiceLanguageModel: EditorBackend, Sendable {
     deinit { client.release(handle, run: run) }
 }
 
-final class ServiceEar: SettlingEar, Sendable {
-    let name: String
+package final class ServiceEar: SettlingEar, Sendable {
+    package let name: String
     let folder: URL
     private let client: ModelsClient
     private let gate: MLXGate
@@ -283,8 +283,8 @@ final class ServiceEar: SettlingEar, Sendable {
 
     private let loading = Mutex(Loading())
 
-    init(name: String, folder: URL, client: ModelsClient = .shared, gate: MLXGate = .shared,
-         loadDeadline: TimeInterval = 120, phraseDeadline: TimeInterval = 30)
+    package init(name: String, folder: URL, client: ModelsClient = .shared, gate: MLXGate = .shared,
+                 loadDeadline: TimeInterval = 120, phraseDeadline: TimeInterval = 30)
     {
         self.name = name
         self.folder = folder
@@ -294,12 +294,12 @@ final class ServiceEar: SettlingEar, Sendable {
         self.phraseDeadline = phraseDeadline
     }
 
-    var isLoaded: Bool {
+    package var isLoaded: Bool {
         let loaded = loading.withLock { $0.loadedRun }
         return loaded != nil && loaded == client.run
     }
 
-    func load() async throws {
+    package func load() async throws {
         loading.withLock { $0.wanted = true }
         let spec = EarSpec(name: name, directory: folder.path)
         let run = try await laned(loadDeadline, "the ear did not load") { try await self.client.loadEar(spec) }
@@ -310,7 +310,7 @@ final class ServiceEar: SettlingEar, Sendable {
         }
     }
 
-    func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
+    package func transcribe(_ samples: [Float], context: [String]) async throws -> Heard {
         if !isLoaded {
             guard loading.withLock({ $0.wanted }) else { throw ModelsFailure.notLoaded }
             Log.info("draft", ["ear": name, "loading again": "the models service started afresh"])
@@ -326,7 +326,7 @@ final class ServiceEar: SettlingEar, Sendable {
         }
     }
 
-    func unload() {
+    package func unload() {
         loading.withLock {
             $0.wanted = false
             $0.loadedRun = nil

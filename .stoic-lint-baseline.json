@@ -114,12 +114,12 @@
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/lodestar/EditorAX.swift",
+      "file" : "Sources/LodestarEditor/EditorAX.swift",
       "hash" : "7c0d66418d61db21",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/EditorDownload.swift",
+      "file" : "Sources/LodestarEditor/EditorDownload.swift",
       "hash" : "e92dd73838f54a82",
       "rule" : "stoic.unchecked-sendable"
     },

@@ -1,5 +1,5 @@
 import AppKit
-@testable import lodestar
+@testable import LodestarEditor
 @testable import LodestarLanguage
 import XCTest
 

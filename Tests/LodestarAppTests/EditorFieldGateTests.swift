@@ -1,4 +1,4 @@
-@testable import lodestar
+@testable import LodestarEditor
 import XCTest
 
 final class EditorFieldGateTests: XCTestCase {

@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarLanguage
 @testable import LodestarMLX
 import MLX
 import XCTest

@@ -1,5 +1,5 @@
 import Foundation
-@testable import LodestarCore
+@testable import LodestarLanguage
 import XCTest
 
 final class ModelsPackagingTests: XCTestCase {

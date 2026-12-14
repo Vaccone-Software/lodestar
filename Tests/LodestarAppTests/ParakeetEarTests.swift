@@ -1,5 +1,5 @@
-@testable import LodestarCore
 @testable import LodestarEars
+@testable import LodestarLanguage
 import XCTest
 
 final class ParakeetEarTests: XCTestCase {

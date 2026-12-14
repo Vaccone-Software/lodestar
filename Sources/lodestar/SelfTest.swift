@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 import LodestarCore
+import LodestarLanguage
 import Stoic
 import StoicSealed
 import StoicTime

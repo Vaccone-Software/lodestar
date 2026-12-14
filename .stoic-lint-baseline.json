@@ -24,7 +24,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/DictationJournal.swift",
+      "file" : "Sources/LodestarLanguage/DictationJournal.swift",
       "hash" : "932ec7610031b661",
       "rule" : "stoic.unchecked-sendable"
     },

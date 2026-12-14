@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarLanguage
 
 struct EditorMarkShelf {
     static let keep: TimeInterval = 600

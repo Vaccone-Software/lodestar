@@ -4,6 +4,7 @@ import AVFoundation
 import Carbon
 import LodestarCore
 import LodestarEars
+import LodestarLanguage
 import LodestarText
 import Stoic
 

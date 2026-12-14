@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import LodestarCore
 import LodestarEars
+import LodestarLanguage
 import LodestarMLX
 import LodestarText
 import Speech

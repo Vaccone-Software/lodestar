@@ -1,7 +1,7 @@
 import AVFoundation
 @testable import lodestar
-@testable import LodestarCore
 @testable import LodestarEars
+@testable import LodestarLanguage
 @testable import LodestarMLX
 @testable import LodestarText
 import XCTest

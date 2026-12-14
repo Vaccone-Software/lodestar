@@ -1,6 +1,7 @@
 import Foundation
 import LodestarCore
 import LodestarEars
+import LodestarLanguage
 
 protocol LiveRecognizer: Actor {
     func load() async throws

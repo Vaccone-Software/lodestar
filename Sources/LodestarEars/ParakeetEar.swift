@@ -1,6 +1,6 @@
 import CoreML
 import Foundation
-import LodestarCore
+import LodestarLanguage
 import Synchronization
 
 /// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).

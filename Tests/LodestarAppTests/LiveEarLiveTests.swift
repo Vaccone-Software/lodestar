@@ -1,6 +1,6 @@
 import AVFoundation
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarLanguage
 import XCTest
 
 final class LiveEarLiveTests: XCTestCase {

@@ -2,6 +2,7 @@ import AppKit
 @testable import lodestar
 @testable import LodestarCore
 @testable import LodestarEars
+@testable import LodestarLanguage
 import StoicTesting
 import XCTest
 

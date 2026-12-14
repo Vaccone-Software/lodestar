@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum IntentPass {
     public struct Prompt: Hashable, Sendable, Codable {

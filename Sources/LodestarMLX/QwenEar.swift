@@ -1,6 +1,6 @@
 import Foundation
-import LodestarCore
 import LodestarEars
+import LodestarLanguage
 import MLX
 import Tokenizers
 

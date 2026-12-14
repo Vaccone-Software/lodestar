@@ -1,5 +1,5 @@
 import Foundation
-import LodestarCore
+import LodestarLanguage
 
 // Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 

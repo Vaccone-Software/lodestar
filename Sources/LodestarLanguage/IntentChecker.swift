@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public enum IntentChecker {
     public struct Verdict: Equatable, Sendable {

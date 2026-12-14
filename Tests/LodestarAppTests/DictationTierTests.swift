@@ -1,7 +1,7 @@
 import Foundation
 @testable import lodestar
-@testable import LodestarCore
 @testable import LodestarEars
+@testable import LodestarLanguage
 import XCTest
 
 final class DictationTierTests: XCTestCase {

@@ -1,6 +1,6 @@
 import AVFoundation
-@testable import LodestarCore
 @testable import LodestarEars
+@testable import LodestarLanguage
 import XCTest
 
 final class NemotronStreamTests: XCTestCase {

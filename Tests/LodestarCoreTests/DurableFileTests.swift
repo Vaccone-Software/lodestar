@@ -1,4 +1,5 @@
 @testable import LodestarCore
+@testable import LodestarLanguage
 import StoicSealed
 import StoicStore
 import XCTest

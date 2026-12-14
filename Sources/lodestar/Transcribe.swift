@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import LodestarCore
+import LodestarLanguage
 
 enum Transcribe {
     enum Failure: Error, CustomStringConvertible {

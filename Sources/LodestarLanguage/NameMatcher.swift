@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 public struct NameMatcher: Sendable {
     public struct Term: Sendable, Equatable {

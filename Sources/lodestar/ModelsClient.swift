@@ -1,6 +1,7 @@
 import Foundation
 import LodestarCore
 import LodestarEars
+import LodestarLanguage
 import Stoic
 import StoicXPC
 import Synchronization

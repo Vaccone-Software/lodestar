@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarLanguage
 import LodestarMLX
 import Stoic
 import StoicXPC

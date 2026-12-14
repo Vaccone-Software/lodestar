@@ -1,6 +1,6 @@
 import Foundation
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarLanguage
 @testable import LodestarMLX
 
 enum InProcessModels {

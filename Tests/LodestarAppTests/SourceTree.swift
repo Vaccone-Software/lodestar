@@ -27,7 +27,6 @@ enum SourceTree {
 
     static func directories(_ names: [String]) -> [URL] {
         names.map { sources.appendingPathComponent($0, isDirectory: true) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     static func swiftFiles(in directories: [URL]) -> [URL] {
@@ -52,6 +51,7 @@ final class SourceTreeTests: XCTestCase {
             .filter { !$0.hasPrefix(".") }
         let known = Set(SourceTree.appModules + SourceTree.coreModules + SourceTree.otherTargets)
         XCTAssertEqual(Set(present).subtracting(known), [], "a directory under Sources that no scan knows about")
+        XCTAssertEqual(known.subtracting(present), [], "a listed target that is not under Sources")
     }
 
     func testTheScansFindTheWholeAppAndTheWholeCore() {

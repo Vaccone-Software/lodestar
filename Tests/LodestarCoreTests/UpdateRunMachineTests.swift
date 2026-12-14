@@ -16,7 +16,8 @@ final class UpdateRunMachineTests: XCTestCase {
         [.check(.stable), .check(.preview), .feedUnreadable(seed: 1), .feedUnreadable(seed: 2), .nothingNewer,
          .refusedOffer(tag: "v9.9.8"), .offered(release), .downloaded, .downloadFailed(problem: "cut", seed: 1),
          .downloadFailed(problem: "cut", seed: 2), .staged(version: "9.9.9", bundle: bundle), .stageFailed("unpack failed"),
-         .incompatible(version: "9.9.9", why: "needs macOS 28"), .apply, .cannotSwap, .swapFailed("busy"),
+         .incompatible(version: "9.9.9", why: "needs macOS 28"), .apply, .swapped(because: "swapped"),
+         .cannotSwap, .swapFailed("busy"),
          .turnedOff, .channel(.stable), .channel(.preview), .retryDue]
     }
 
@@ -122,6 +123,15 @@ final class UpdateRunMachineTests: XCTestCase {
         {
             XCTAssertEqual(next(state, .apply).0, state, "\(state)")
         }
+    }
+
+    func testASwapMadeIsRecordedBeforeItIsHandedOver() {
+        let applying = Run.State.applying(version: "9.9.9")
+        let (after, effects) = next(applying, .swapped(because: "swapped in"))
+        XCTAssertEqual(after, applying)
+        XCTAssertEqual(effects, [.record(.apply, tag: "9.9.9", because: "swapped in"), .handOver(version: "9.9.9")])
+        XCTAssertEqual(next(.ready(version: "9.9.9", channel: .stable, bundle: Self.bundle), .swapped(because: "swapped in")).1, [],
+                       "nothing was swapped")
     }
 
     private struct LCG {

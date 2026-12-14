@@ -82,8 +82,13 @@ package final class ClipboardStrip {
         }
     }
 
-    static func layout(in screen: NSRect) -> Layout {
-        let usable = screen.width - margin * 2
+    static func layout(on place: Screens.Screen) -> Layout {
+        layout(in: place.visibleFrame, middle: place.frame.midX)
+    }
+
+    static func layout(in screen: NSRect, middle: CGFloat? = nil) -> Layout {
+        let middle = min(max(middle ?? screen.midX, screen.minX + margin), screen.maxX - margin)
+        let usable = 2 * min(middle - screen.minX, screen.maxX - middle) - margin * 2
         var wide = true
         var module = (usable - 7 * gap - gutter) / 9
         if module < minModule {
@@ -92,7 +97,7 @@ package final class ClipboardStrip {
         }
         module = floor(min(module, maxModule))
         let width = (wide ? 9 : 8) * module + (wide ? 7 : 6) * gap + gutter
-        let left = floor(screen.midX - width / 2)
+        let left = floor(middle - width / 2)
         let barTop = floor(screen.minY + screen.height * topLine)
         let barBottom = barTop - barHeight
         let base = barBottom - gap - ceil(clipHeight * rise[0])
@@ -217,8 +222,9 @@ package final class ClipboardStrip {
         } else {
             nil
         }
-        let screen = ActivePolicy.presentationFrame
-        let layout = Self.layout(in: screen)
+        let place = ActivePolicy.presentationScreen
+        let screen = place.visibleFrame
+        let layout = Self.layout(on: place)
         let opening = !panel.isVisible
         lastLayout = layout
         self.pinsHidden = pinsHidden
@@ -367,8 +373,9 @@ package final class ClipboardStrip {
     func showBring(query: String, matches: [Bring.Match], total: Int, sources: [Bring.Source],
                    reading: Bool, source: String?, sourceMenu: SourceMenu?, held: Held = .none)
     {
-        let screen = ActivePolicy.presentationFrame
-        let layout = Self.layout(in: screen)
+        let place = ActivePolicy.presentationScreen
+        let screen = place.visibleFrame
+        let layout = Self.layout(on: place)
         let opening = !panel.isVisible
         lastLayout = layout
         shownHeld = held

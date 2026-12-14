@@ -312,9 +312,10 @@ final class MaterialTests: XCTestCase {
     }
 
     func testTheSidesAreTheContractsAndTheKnobStandsOnOne() {
-        XCTAssertEqual([Ceramic.Side.control, Ceramic.Side.row, Ceramic.Side.large, Ceramic.Side.pressed], [3, 4, 5, 1])
+        XCTAssertEqual([Ceramic.Side.control, Ceramic.Side.row, Ceramic.Side.large, Ceramic.Side.pressed,
+                        Ceramic.Side.knob], [3, 4, 5, 1, 1.5])
         let knob = AccentSwitch()
-        XCTAssertEqual(knob.depth, .standsUp(side: Ceramic.Side.control))
-        XCTAssertEqual(knob.drawnSide, Ceramic.Side.control)
+        XCTAssertEqual(knob.depth, .standsUp(side: Ceramic.Side.knob), "a round face centred in the track")
+        XCTAssertEqual(knob.drawnSide, Ceramic.Side.knob)
     }
 }

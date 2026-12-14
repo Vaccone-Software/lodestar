@@ -405,9 +405,8 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(said.flashes, ["✕ The installed Lodestar is missing\nDownload it again from the site"])
         XCTAssertNil(updater.readyVersion)
         XCTAssertEqual(calls.swapped, [])
-        let all = rows(records)
-        XCTAssertEqual(all.map(\.state), [.offered])
-        XCTAssertEqual(all.map(\.because), ["the install can no longer be swapped"])
+        settle("the dropped build is recorded") { rows(records).map(\.because) == ["the install can no longer be swapped"] }
+        XCTAssertEqual(rows(records).map(\.state), [.offered])
     }
 
     func testAStageThatFailsItsCheckIsRecordedAndNotRetried() {

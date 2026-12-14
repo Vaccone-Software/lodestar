@@ -8,7 +8,7 @@ import StoicStore
 import StoicTime
 import Synchronization
 
-final class UpdateController {
+package final class UpdateController {
     private let installURL: URL?
 
     private static let directory = Paths.update
@@ -19,29 +19,29 @@ final class UpdateController {
     and certificate leaf[subject.OU] = "\(Lodestar.teamID)"
     """
 
-    var enabled = true {
+    package var enabled = true {
         didSet {
             guard !enabled, oldValue else { return }
             run.send(.turnedOff)
         }
     }
 
-    var channel = Updater.Channel.stable {
+    package var channel = Updater.Channel.stable {
         didSet {
             guard channel != oldValue else { return }
             run.send(.channel(channel))
         }
     }
 
-    var engineQuiet: () -> Bool = { false }
-    var agentState: () -> LoginAgent.State = { .unknown("not wired") }
-    var lastActivity: () -> Date = { .distantPast }
-    var flash: (String) -> Void = { _ in }
-    var voice: (_ sentence: String, _ detail: String?, _ mark: Double, _ stands: Bool) -> Void = { _, _, _, _ in }
-    var lightMark: (Double) -> Void = { _ in }
+    package var engineQuiet: () -> Bool = { false }
+    package var agentState: () -> LoginAgent.State = { .unknown("not wired") }
+    package var lastActivity: () -> Date = { .distantPast }
+    package var flash: (String) -> Void = { _ in }
+    package var voice: (_ sentence: String, _ detail: String?, _ mark: Double, _ stands: Bool) -> Void = { _, _, _, _ in }
+    package var lightMark: (Double) -> Void = { _ in }
 
-    enum Voice {
-        static func found(_ tag: String) -> (String, String) {
+    package enum Voice {
+        package static func found(_ tag: String) -> (String, String) {
             ("A newer Lodestar is on its way", "\(tag.hasPrefix("v") ? String(tag.dropFirst()) : tag) · downloading")
         }
 
@@ -49,20 +49,20 @@ final class UpdateController {
             ("This is the newest Lodestar", version)
         }
 
-        static func takingOver(_ version: String) -> (String, String) {
+        package static func takingOver(_ version: String) -> (String, String) {
             ("The new Lodestar takes over in a moment", "\(version) · downloaded and verified")
         }
 
-        static func updated(_ version: String) -> (String, String) {
+        package static func updated(_ version: String) -> (String, String) {
             ("Lodestar has updated", "Now \(version)")
         }
     }
 
-    var requiresRouting: () -> Bool = { false }
+    package var requiresRouting: () -> Bool = { false }
 
-    private(set) var justUpdated = false
+    package private(set) var justUpdated = false
 
-    func confirmRoutingHealthy() {
+    package func confirmRoutingHealthy() {
         let marker = Self.directory.appendingPathComponent("routes-ok")
         Self.writeMarker("\(ProcessInfo.processInfo.processIdentifier)", to: marker,
                          what: "the routing-healthy marker",
@@ -166,7 +166,7 @@ final class UpdateController {
         handOver = { [weak self] install, previous, version in self?.handOverForReal(install, previous: previous, version: version) }
     }
 
-    init() {
+    package init() {
         let installed = Updater.isInstalled(bundlePath: Bundle.main.bundlePath,
                                             home: Paths.userHome.path)
             ? Bundle.main.bundleURL : nil
@@ -175,13 +175,13 @@ final class UpdateController {
         reachTheWorld()
     }
 
-    init(installURL: URL?, records: ReleaseRecords?) {
+    package init(installURL: URL?, records: ReleaseRecords?) {
         self.installURL = installURL
         self.records = installURL == nil ? nil : records
         reachTheWorld()
     }
 
-    func start() {
+    package func start() {
         guard installURL != nil else { return }
         boot()
         Log.attempt("update: could not make the update folder") {
@@ -221,7 +221,7 @@ final class UpdateController {
     private static let updatedMarker = directory.appendingPathComponent("updated-to")
     private static let rolledBackMarker = directory.appendingPathComponent("rolled-back")
 
-    func acknowledgeBoot() {
+    package func acknowledgeBoot() {
         guard installURL != nil else { return }
         Log.attemptUnlessAbsent("update: could not retire the updated marker") {
             try FileManager.default.removeItem(at: Self.updatedMarker)
@@ -346,7 +346,7 @@ final class UpdateController {
         Updater.shouldOffer(release, refusedTag: refusedTag) && records?.refuses(release.tag) != true
     }
 
-    func check(force: Bool) {
+    package func check(force: Bool) {
         guard let installURL else {
             if force {
                 flash("✕ Updates apply to the installed app only")

@@ -8,6 +8,7 @@
     import LodestarLanguage
     import LodestarNavigator
     import LodestarRecords
+    import LodestarSettings
     import LodestarShell
     import LodestarText
     import LodestarWindows

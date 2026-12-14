@@ -10,8 +10,8 @@ import LodestarWindows
 import Stoic
 import StoicTime
 
-enum ConfigDoctor {
-    static func groundTruthProblems(_ config: Config) -> [String] {
+package enum ConfigDoctor {
+    package static func groundTruthProblems(_ config: Config) -> [String] {
         var problems: [String] = []
         if config.meetingsEnabled {
             let status = EKEventStore.authorizationStatus(for: .event)
@@ -79,7 +79,7 @@ enum ConfigDoctor {
         return references
     }
 
-    static func semanticWarnings(_ config: Config, appIndex: AppIndex) -> [String] {
+    package static func semanticWarnings(_ config: Config, appIndex: AppIndex) -> [String] {
         var warnings: [String] = []
         for (path, name) in appLeaves(config.graph, prefix: "") {
             let exact = appIndex.entries.contains { $0.name.lowercased() == name.lowercased() }
@@ -94,7 +94,7 @@ enum ConfigDoctor {
         return warnings
     }
 
-    static func emitSchema(to file: URL = Config.directory.appendingPathComponent("lodestar-schema.json")) {
+    package static func emitSchema(to file: URL = Config.directory.appendingPathComponent("lodestar-schema.json")) {
         let schema = Data(ConfigFile.jsonSchemaText().utf8)
         guard (try? Data(contentsOf: file)) != schema else { return }
         Log.attempt("config: could not write the editor schema beside the config") {
@@ -134,7 +134,7 @@ func collectConfigProblems() -> [String] {
         + ConfigDoctor.semanticWarnings(config, appIndex: appIndex)
 }
 
-func runConfigCheck(json: Bool) -> Never {
+package func runConfigCheck(json: Bool) -> Never {
     let all = collectConfigProblems()
     ConfigDoctor.emitSchema()
     if json {
@@ -161,7 +161,7 @@ func runConfigCheck(json: Bool) -> Never {
     exit(1)
 }
 
-func runDiagnose() -> Never {
+package func runDiagnose() -> Never {
     print(diagnoseReport())
     exit(0)
 }
@@ -241,7 +241,7 @@ func diagnoseReport() -> String {
     return lines.joined(separator: "\n")
 }
 
-func runResetConfig() -> Never {
+package func runResetConfig() -> Never {
     let stamp = ISO8601DateFormatter().string(from: Moment.now.date).replacingOccurrences(of: ":", with: "-")
     let backup = Config.directory.appendingPathComponent("\(Config.file.lastPathComponent).backup-\(stamp)")
     do {
@@ -268,7 +268,7 @@ func runResetConfig() -> Never {
     exit(0)
 }
 
-func runUninstall(dryRun: Bool, purge: Bool) -> Never {
+package func runUninstall(dryRun: Bool, purge: Bool) -> Never {
     let plan = UninstallPlan.live(purge: purge)
     let keptNote = plan.kept.isEmpty ? nil
         : "keeping \(plan.kept.map(\.path).joined(separator: " and ")) and their keys in your login keychain: your config, breaths and clipboard survive a reinstall (lodestar uninstall --purge removes them)"
@@ -301,7 +301,7 @@ func runUninstall(dryRun: Bool, purge: Bool) -> Never {
     exit(0)
 }
 
-func runConfigVerb(_ arguments: [String]) -> Never {
+package func runConfigVerb(_ arguments: [String]) -> Never {
     func userTree() -> [String: ConfigValue]? {
         Config.userTree()
     }
@@ -416,7 +416,7 @@ func runConfigVerb(_ arguments: [String]) -> Never {
     }
 }
 
-func runApps() -> Never {
+package func runApps() -> Never {
     let appIndex = AppIndex()
     appIndex.refresh()
     for name in appIndex.entries.map(\.name).sorted(by: { $0.lowercased() < $1.lowercased() }) {
@@ -425,11 +425,11 @@ func runApps() -> Never {
     exit(0)
 }
 
-func runningLodestar() -> Int32? {
+package func runningLodestar() -> Int32? {
     SingleInstance.runningCopy(files: .init(lock: Paths.lockFile, pid: Paths.pidFile))
 }
 
-func runReload() -> Never {
+package func runReload() -> Never {
     guard let pid = runningLodestar() else {
         print("✕ Lodestar is not running")
         exit(1)
@@ -447,8 +447,8 @@ func runReload() -> Never {
     exit(1)
 }
 
-func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = false,
-                     engine: Bool) -> Never
+package func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = false,
+                             engine: Bool) -> Never
 {
     Log.stdoutEnabled = false
     guard let vault = try? Vault.system() else {

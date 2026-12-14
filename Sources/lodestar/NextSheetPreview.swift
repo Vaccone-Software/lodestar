@@ -4,6 +4,7 @@
     import LodestarCore
     import LodestarNavigator
     import LodestarRecords
+    import LodestarSettings
     import LodestarShell
 
     enum NextSheet {

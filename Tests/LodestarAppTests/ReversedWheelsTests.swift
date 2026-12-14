@@ -1,6 +1,7 @@
 import CoreGraphics
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarSettings
 @testable import LodestarShell
 import XCTest
 

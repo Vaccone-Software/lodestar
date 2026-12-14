@@ -2,6 +2,7 @@ import Foundation
 @testable import lodestar
 @testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarSettings
 import Synchronization
 import XCTest
 

@@ -109,7 +109,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/ConfigDoctor.swift",
+      "file" : "Sources/LodestarSettings/ConfigDoctor.swift",
       "hash" : "ec668023ec02bda3",
       "rule" : "stoic.error-text-shown"
     },
@@ -169,7 +169,7 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/UpdateController.swift",
+      "file" : "Sources/LodestarSettings/UpdateController.swift",
       "hash" : "1a68bd3a60fbaada",
       "rule" : "stoic.unchecked-sendable"
     }

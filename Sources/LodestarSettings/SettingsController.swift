@@ -7,10 +7,10 @@ import LodestarShell
 import LodestarWindows
 import Stoic
 
-final class SettingsController: NSObject, NSTextFieldDelegate {
-    var dismissSheet: () -> Bool = { false }
+package final class SettingsController: NSObject, NSTextFieldDelegate {
+    package var dismissSheet: () -> Bool = { false }
 
-    var config = Config() {
+    package var config = Config() {
         didSet {
             if panel.isVisible {
                 render()
@@ -18,10 +18,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    var apply: ((String, ConfigValue) -> String?)?
-    var applyEntries: (([[String]], [([String], ConfigValue)]) -> String?)?
-    var machineState: () -> SettingsModel.MachineState = { .init() }
-    var editLetters: ((_ remove: [String]?, _ add: (letters: [String], app: String)?) -> String?)?
+    package var apply: ((String, ConfigValue) -> String?)?
+    package var applyEntries: (([[String]], [([String], ConfigValue)]) -> String?)?
+    package var machineState: () -> SettingsModel.MachineState = { .init() }
+    package var editLetters: ((_ remove: [String]?, _ add: (letters: [String], app: String)?) -> String?)?
     var chooseFolder: (URL) -> URL? = { start in
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -34,19 +34,19 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    var calendarChoices: () -> [String] = { [] }
-    var appDisplayName: (String) -> String? = { _ in nil }
-    var appIcon: (String) -> NSImage? = { _ in nil }
-    var problems: () -> [String] = { [] }
-    var attachedKeyboards: () -> [SettingsModel.Keyboard] = { [] }
-    var heardWheels: () -> [SettingsModel.Wheel] = { [] }
-    var litWheels: () -> Set<String> = { [] }
-    var miceShowing: (Bool) -> Void = { _ in }
-    var appChoices: () -> [(name: String, bundleID: String)] = { [] }
-    var perform: (String) -> Void = { _ in }
-    var undo: () -> Bool = { false }
-    var redo: () -> Bool = { false }
-    var ask: ((String, [SettingsModel.Section], @escaping (String?) -> Void) -> Void)?
+    package var calendarChoices: () -> [String] = { [] }
+    package var appDisplayName: (String) -> String? = { _ in nil }
+    package var appIcon: (String) -> NSImage? = { _ in nil }
+    package var problems: () -> [String] = { [] }
+    package var attachedKeyboards: () -> [SettingsModel.Keyboard] = { [] }
+    package var heardWheels: () -> [SettingsModel.Wheel] = { [] }
+    package var litWheels: () -> Set<String> = { [] }
+    package var miceShowing: (Bool) -> Void = { _ in }
+    package var appChoices: () -> [(name: String, bundleID: String)] = { [] }
+    package var perform: (String) -> Void = { _ in }
+    package var undo: () -> Bool = { false }
+    package var redo: () -> Bool = { false }
+    package var ask: ((String, [SettingsModel.Section], @escaping (String?) -> Void) -> Void)?
 
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
@@ -175,7 +175,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private static let ring = NSSize(width: 370, height: 242)
     private static let readoutWidth: CGFloat = 224
 
-    override init() {
+    override package init() {
         super.init()
         panel.level = .floating
         panel.isOpaque = false
@@ -195,7 +195,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    var isVisible: Bool {
+    package var isVisible: Bool {
         panel.isVisible
     }
 
@@ -221,18 +221,18 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         clickMonitor = nil
     }
 
-    func toggle(place name: String? = nil) {
+    package func toggle(place name: String? = nil) {
         if isVisible {
             close(); return
         }
         open(place: name.flatMap { SettingsModel.placeIndex($0) })
     }
 
-    func open(atPane index: Int) {
+    package func open(atPane index: Int) {
         open(place: index)
     }
 
-    func open(place index: Int? = nil) {
+    package func open(place index: Int? = nil) {
         send(.open(place: index.map { max(0, min($0, SettingsModel.paneKeys.count - 1)) }))
         highlightRow = nil
         armedRow = nil
@@ -549,7 +549,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         render()
     }
 
-    func controlTextDidChange(_ notification: Notification) {
+    package func controlTextDidChange(_ notification: Notification) {
         guard layer == .searching, let field = searchField,
               (notification.object as? NSTextField) === field else { return }
         let query = field.stringValue
@@ -617,8 +617,8 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
-    func control(_ control: NSControl, textView _: NSTextView,
-                 doCommandBy commandSelector: Selector) -> Bool
+    package func control(_ control: NSControl, textView _: NSTextView,
+                         doCommandBy commandSelector: Selector) -> Bool
     {
         guard commandSelector == #selector(NSResponder.insertNewline(_:)),
               let field = control as? NSTextField, field !== searchField else { return false }
@@ -626,7 +626,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         return true
     }
 
-    func controlTextDidEndEditing(_ notification: Notification) {
+    package func controlTextDidEndEditing(_ notification: Notification) {
         guard let field = notification.object as? NSTextField,
               field !== searchField,
               let path = field.identifier?.rawValue, !path.isEmpty,
@@ -2281,7 +2281,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     #if DEBUG
-        static func preview(_ index: Int) -> SettingsController {
+        package static func preview(_ index: Int) -> SettingsController {
             let controller = SettingsController()
             let (config, _) = Config.load()
             controller.config = config
@@ -2460,7 +2460,7 @@ extension SettingsController {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(in: $0, of: kind) }
     }
 
-    func machineStateChanged() {
+    package func machineStateChanged() {
         guard panel.isVisible, layer != .editing else { return }
         render()
     }

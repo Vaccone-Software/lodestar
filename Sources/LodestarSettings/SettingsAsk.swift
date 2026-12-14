@@ -6,8 +6,8 @@ import Stoic
     import FoundationModels
 #endif
 
-enum SettingsAsk {
-    static var available: Bool {
+package enum SettingsAsk {
+    package static var available: Bool {
         EditorEngine.appleIntelligence
     }
 
@@ -34,8 +34,8 @@ enum SettingsAsk {
         }
     }
 
-    static func answer(_ question: String, catalog: String, choices: [String],
-                       completion: @escaping (String?) -> Void)
+    package static func answer(_ question: String, catalog: String, choices: [String],
+                               completion: @escaping (String?) -> Void)
     {
         #if canImport(FoundationModels)
             if #available(macOS 26.0, *) {

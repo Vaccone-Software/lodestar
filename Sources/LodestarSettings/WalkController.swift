@@ -7,8 +7,8 @@ import LodestarShell
 import LodestarText
 import LodestarWindows
 
-final class WalkController: NSObject {
-    static func walkEngineAnswer(_ raw: String) -> String {
+package final class WalkController: NSObject {
+    package static func walkEngineAnswer(_ raw: String) -> String {
         guard let engine = EditorEngine(rawValue: raw) else { return raw }
         if let manifest = EditorManifest.forEngine(engine) {
             return String(format: "download %@, %.1f GB", engine.name, Double(manifest.total) / 1e9)
@@ -16,18 +16,18 @@ final class WalkController: NSObject {
         return "use \(engine.name), Apple's own model"
     }
 
-    var config = Config()
-    var acceptGraph: ([StarterGraph.Proposal]) -> String? = { _ in "the graph is unavailable" }
-    var persistStep: ((Int) -> Void)?
-    var persistDoor: ((Walk.Door) -> Void)?
-    var markCompleted: (() -> Void)?
-    var openDoor: ((Walk.Door) -> Void)?
-    var grammarOffer: () -> String? = { nil }
-    var describeEngine: (String) -> String = { $0 }
-    var chooseEngine: ((String) -> Void)?
-    var lessonCompleted: ((Curriculum.Lesson) -> Void)?
-    var lessonPassed: ((Curriculum.Lesson) -> Void)?
-    var enableEditor: (() -> Void)?
+    package var config = Config()
+    package var acceptGraph: ([StarterGraph.Proposal]) -> String? = { _ in "the graph is unavailable" }
+    package var persistStep: ((Int) -> Void)?
+    package var persistDoor: ((Walk.Door) -> Void)?
+    package var markCompleted: (() -> Void)?
+    package var openDoor: ((Walk.Door) -> Void)?
+    package var grammarOffer: () -> String? = { nil }
+    package var describeEngine: (String) -> String = { $0 }
+    package var chooseEngine: ((String) -> Void)?
+    package var lessonCompleted: ((Curriculum.Lesson) -> Void)?
+    package var lessonPassed: ((Curriculum.Lesson) -> Void)?
+    package var enableEditor: (() -> Void)?
 
     private var walk: Walk?
     private var chosen: Walk.Door?
@@ -90,7 +90,7 @@ final class WalkController: NSObject {
         return Permissions.isAdministrator
     }
 
-    override init() {
+    override package init() {
         super.init()
         door.level = .modalPanel
         door.isOpaque = false
@@ -113,19 +113,19 @@ final class WalkController: NSObject {
         door.isVisible
     }
 
-    var cardVisible: Bool {
+    package var cardVisible: Bool {
         card.isVisible
     }
 
-    var isUp: Bool {
+    package var isUp: Bool {
         doorVisible || cardVisible
     }
 
-    var showingLesson: Curriculum.Lesson? {
+    package var showingLesson: Curriculum.Lesson? {
         cardVisible ? lesson : nil
     }
 
-    func show(resumeAt: Int? = nil, door resumeDoor: Walk.Door? = nil) {
+    package func show(resumeAt: Int? = nil, door resumeDoor: Walk.Door? = nil) {
         guard !isUp else {
             if awaitingGrant {
                 stopWaiting(granted: false)
@@ -160,7 +160,7 @@ final class WalkController: NSObject {
         lessonHide?.cancel(); lessonHide = nil
     }
 
-    func showLesson(_ lesson: Curriculum.Lesson) {
+    package func showLesson(_ lesson: Curriculum.Lesson) {
         guard !isUp else { return }
         self.lesson = lesson
         lessonDone = false
@@ -202,7 +202,7 @@ final class WalkController: NSObject {
         }
     }
 
-    func notice(_ signal: Walk.Signal) {
+    package func notice(_ signal: Walk.Signal) {
         if let lesson, cardVisible {
             noticeLesson(lesson, signal)
             return
@@ -266,7 +266,7 @@ final class WalkController: NSObject {
         perform(begun.owedOnResume)
     }
 
-    func pass() -> Bool {
+    package func pass() -> Bool {
         if let lesson, cardVisible {
             if !lessonDone {
                 lessonPassed?(lesson)
@@ -289,7 +289,7 @@ final class WalkController: NSObject {
         walk = nil
     }
 
-    func assent() {
+    package func assent() {
         notice(.assent)
     }
 
@@ -1085,7 +1085,7 @@ final class WalkController: NSObject {
     }
 
     #if DEBUG
-        static func preview(_ index: Int, empty: Bool = false, config given: Config? = nil) -> WalkController {
+        package static func preview(_ index: Int, empty: Bool = false, config given: Config? = nil) -> WalkController {
             let controller = WalkController()
             var config = given ?? Config.load().0
             if empty {

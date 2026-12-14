@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarNavigator
+@testable import LodestarSettings
 @testable import LodestarShell
 @testable import LodestarWindows
 import ObjectiveC

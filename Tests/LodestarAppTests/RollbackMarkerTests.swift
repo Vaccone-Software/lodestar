@@ -1,6 +1,7 @@
 @testable import lodestar
 @testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarSettings
 import StoicStore
 import Synchronization
 import XCTest

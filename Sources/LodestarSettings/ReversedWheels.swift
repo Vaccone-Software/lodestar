@@ -3,20 +3,20 @@ import LodestarConfig
 import LodestarCore
 import LodestarShell
 
-final class ReversedWheels {
+package final class ReversedWheels {
     let tap: MouseScrollTap
     private lazy var listener = WheelListener(
         report: { [weak self] id, stamp in self?.tap.hear(device: id, stamp: stamp) },
         described: { [weak self] id, name in self?.described(device: id, name: name) },
     )
 
-    var changed: () -> Void = {}
+    package var changed: () -> Void = {}
     var canListen: () -> Bool = TestRun.active ? { false } : { Permissions.canListenToKeyboards }
     var requestListening: () -> Void = TestRun.active ? {} : { Permissions.requestKeyboardListening() }
     var trusted: () -> Bool = { Permissions.isTrusted }
     var attached: () -> [String]
 
-    private(set) var listenGranted: Bool?
+    package private(set) var listenGranted: Bool?
     private(set) var applied = WheelPlan(listens: false, tap: .off)
 
     private var ticked: [String: String] = [:]
@@ -39,7 +39,7 @@ final class ReversedWheels {
     private let queue = DispatchQueue(label: "lodestar.mice.resolve", qos: .utility)
     private let news: DispatchSourceUserDataAdd
 
-    init() {
+    package init() {
         let roster = PointerRoster()
         attached = TestRun.active ? { [] } : { roster.refresh().map(\.id) }
         let news = DispatchSource.makeUserDataAddSource(queue: queue)
@@ -63,7 +63,7 @@ final class ReversedWheels {
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
     }
 
-    func configure(_ reversed: [String: String]) {
+    package func configure(_ reversed: [String: String]) {
         let changed = reversed != ticked
         ticked = reversed
         hasAppSource = reversed.keys.contains { WheelSource.bundleID(of: $0) != nil }
@@ -74,7 +74,7 @@ final class ReversedWheels {
         refreshPermission()
     }
 
-    func setDiscovering(_ on: Bool) {
+    package func setDiscovering(_ on: Bool) {
         guard on != discovering else { return }
         discovering = on
         let wasLit = heardLock.withLock { () -> Bool in
@@ -89,15 +89,15 @@ final class ReversedWheels {
         }
     }
 
-    var lit: Set<String> {
+    package var lit: Set<String> {
         heardLock.withLock { burst.lit }
     }
 
-    func reconcile() {
+    package func reconcile() {
         refreshPermission()
     }
 
-    func sources() -> [SettingsModel.Wheel] {
+    package func sources() -> [SettingsModel.Wheel] {
         if listenGranted != true {
             refreshPermission()
         }

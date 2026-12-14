@@ -3,6 +3,7 @@ import AppKit
 @testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarDraft
+@testable import LodestarSettings
 @testable import LodestarShell
 @testable import LodestarText
 import XCTest

@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarSettings
 import XCTest
 
 final class SettingsLettersTests: XCTestCase {

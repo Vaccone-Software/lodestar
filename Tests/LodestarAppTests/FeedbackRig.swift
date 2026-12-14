@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarSettings
 import Stoic
 import StoicHTTP
 import StoicTesting

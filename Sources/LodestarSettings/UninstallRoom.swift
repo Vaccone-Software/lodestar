@@ -3,7 +3,7 @@ import LodestarCore
 import LodestarShell
 import LodestarWindows
 
-final class UninstallRoom: NSObject {
+package final class UninstallRoom: NSObject {
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
@@ -12,7 +12,7 @@ final class UninstallRoom: NSObject {
     private let everything = AccentSwitch(frame: .zero)
 
     var plan: (Bool) -> UninstallPlan = { UninstallPlan.live(purge: $0) }
-    var onUninstall: ((Bool) -> Void)?
+    package var onUninstall: ((Bool) -> Void)?
 
     private static let width: CGFloat = 480
     private static let inset = Grid.section
@@ -25,7 +25,7 @@ final class UninstallRoom: NSObject {
         everything.state == .on
     }
 
-    override init() {
+    override package init() {
         super.init()
         panel.level = .modalPanel
         panel.isOpaque = false
@@ -44,7 +44,7 @@ final class UninstallRoom: NSObject {
 
     deinit { panel.close() }
 
-    func show() {
+    package func show() {
         everything.state = .off
         render()
         SystemEvents.activateLodestar()

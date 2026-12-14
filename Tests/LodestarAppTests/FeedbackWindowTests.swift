@@ -1,5 +1,6 @@
 @testable import lodestar
 @testable import LodestarConfig
+@testable import LodestarSettings
 import Testing
 import XCTest
 

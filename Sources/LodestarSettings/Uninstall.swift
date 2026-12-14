@@ -7,9 +7,9 @@ import LodestarRecords
 import LodestarShell
 import StoicProcess
 
-struct UninstallPlan {
-    struct Step {
-        let name: String
+package struct UninstallPlan {
+    package struct Step {
+        package let name: String
         let work: () -> [String]
 
         init(name: String, run: @escaping () -> Void) {
@@ -27,15 +27,15 @@ struct UninstallPlan {
         }
 
         @discardableResult
-        func run() -> [String] {
+        package func run() -> [String] {
             work()
         }
     }
 
-    let steps: [Step]
-    let kept: [URL]
+    package let steps: [Step]
+    package let kept: [URL]
 
-    struct World {
+    package struct World {
         var agentPlist: URL
         var bundles: [URL]
         var links: [URL]
@@ -117,7 +117,7 @@ struct UninstallPlan {
         return UninstallPlan(steps: steps, kept: purge ? [] : world.dataRoots)
     }
 
-    static let agentLabel = "com.vaccone.lodestar"
+    package static let agentLabel = "com.vaccone.lodestar"
 
     static func world() -> World {
         let home = Paths.userHome
@@ -154,7 +154,7 @@ struct UninstallPlan {
         )
     }
 
-    static func live(purge: Bool) -> UninstallPlan {
+    package static func live(purge: Bool) -> UninstallPlan {
         let (config, _) = Config.load()
         var actions = Actions()
         if let browser = restoreTarget(config) {
@@ -227,11 +227,11 @@ struct UninstallPlan {
         }
     }
 
-    static let closing = "If Lodestar still appears in Privacy & Security, remove it there."
+    package static let closing = "If Lodestar still appears in Privacy & Security, remove it there."
 }
 
 /// ProcessType Interactive: without it launchd runs the job as a daemon, clamping every thread to priority 20.
-enum LoginAgent {
+package enum LoginAgent {
     /// Package managers remove the app before replacing it, so wait before treating a missing app as uninstalled.
     static let patience = 120
 
@@ -255,7 +255,7 @@ enum LoginAgent {
         """
     }
 
-    static func job(binary: String, patience: Int = patience) -> [String: Any] {
+    package static func job(binary: String, patience: Int = patience) -> [String: Any] {
         [
             "Label": UninstallPlan.agentLabel,
             "ProgramArguments": ["/bin/sh", "-c", stub(patience: patience), "lodestar", binary],
@@ -267,7 +267,7 @@ enum LoginAgent {
     }
 
     /// launchd keeps the definition a job was loaded with; reload it, retrying while the old process holds the label.
-    static let reload = """
+    package static let reload = """
     launchctl bootout "gui/$(id -u)/\(UninstallPlan.agentLabel)" 2>/dev/null
     tries=0
     until launchctl bootstrap "gui/$(id -u)" "$1" 2>/dev/null; do
@@ -279,7 +279,7 @@ enum LoginAgent {
 }
 
 extension LoginAgent {
-    enum State: Equatable {
+    package enum State: Equatable {
         case loaded(pid: pid_t)
         case notLoaded
         case unknown(String)
@@ -287,7 +287,7 @@ extension LoginAgent {
 
     static let notLoadedStatus: Int32 = 113
 
-    static func state(exitStatus: Int32, output: String?) -> State {
+    package static func state(exitStatus: Int32, output: String?) -> State {
         if exitStatus == notLoadedStatus {
             return .notLoaded
         }
@@ -301,7 +301,7 @@ extension LoginAgent {
         return .loaded(pid: 0)
     }
 
-    enum Readoption: Equatable {
+    package enum Readoption: Equatable {
         case nothing
         case reload(agentPid: pid_t)
         case kickstart(agentPid: pid_t)
@@ -309,7 +309,7 @@ extension LoginAgent {
         case unreadable(String)
     }
 
-    static func readoption(state: State, definitionChanged: Bool, me: pid_t) -> Readoption {
+    package static func readoption(state: State, definitionChanged: Bool, me: pid_t) -> Readoption {
         switch state {
         case let .unknown(why): return .unreadable(why)
         case .notLoaded: return .bootstrap
@@ -338,8 +338,8 @@ extension LoginAgent {
     }
 }
 
-enum CLILink {
-    enum Outcome: Equatable {
+package enum CLILink {
+    package enum Outcome: Equatable {
         case current
         case created
         case replaced(was: String)
@@ -359,7 +359,7 @@ enum CLILink {
         return isBundleBinary(destination)
     }
 
-    static func maintain(link: String, target: String, fileManager: FileManager = .default) -> Outcome {
+    package static func maintain(link: String, target: String, fileManager: FileManager = .default) -> Outcome {
         var info = stat()
         guard lstat(link, &info) == 0 else {
             if errno == ENOENT {

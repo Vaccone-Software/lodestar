@@ -8,7 +8,7 @@ import Stoic
     import StoicHTTP
 #endif
 
-final class FeedbackController: NSObject, NSTextViewDelegate {
+package final class FeedbackController: NSObject, NSTextViewDelegate {
     private let panel = KeyablePanel(
         contentRect: BarTheme.unplaced,
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
@@ -52,7 +52,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         panel.isVisible
     }
 
-    init(queue: FeedbackQueue) {
+    package init(queue: FeedbackQueue) {
         self.queue = queue
         super.init()
         panel.level = .modalPanel
@@ -81,7 +81,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         attach.setAccessibilityLabel("Include a diagnostic report")
     }
 
-    func show() {
+    package func show() {
         switch phase {
         case .sent, .saved: reset()
         default: break
@@ -224,7 +224,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
         }
     }
 
-    func textDidChange(_: Notification) {
+    package func textDidChange(_: Notification) {
         if status != nil {
             status = nil
             render()
@@ -416,7 +416,7 @@ final class FeedbackController: NSObject, NSTextViewDelegate {
             textView.string
         }
 
-        static func preview(_ index: Int) -> FeedbackController {
+        package static func preview(_ index: Int) -> FeedbackController {
             let transport = ScriptedTransport()
             transport.on(.post(Feedback.path, body: [], contentType: "application/json"),
                          respond: [index == 47 ? .json(#"{"ok":true}"#) : .status(503)])

@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class PaneTests: XCTestCase {
@@ -449,12 +450,8 @@ final class AccentAndChipWordsTests: XCTestCase {
 
 final class AccentDriftTests: XCTestCase {
     func testNoSurfaceReadsTheSystemAccentDirectly() throws {
-        let sources = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/lodestar")
-        let files = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "Ceramic.swift" }
-        XCTAssertGreaterThan(files.count, 20, "the sources were found")
+        let files = SourceTree.swiftFiles(in: SourceTree.app).filter { $0.lastPathComponent != "Ceramic.swift" }
+        XCTAssertGreaterThan(files.count, 120, "the sources were found")
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
             XCTAssertFalse(text.contains("controlAccentColor"),

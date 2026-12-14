@@ -1,5 +1,4 @@
 import AppKit
-@testable import lodestar
 
 enum GalleryShots {
     static var all: [GalleryShot] {

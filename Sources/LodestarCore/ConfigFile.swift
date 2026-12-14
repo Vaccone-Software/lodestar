@@ -1,4 +1,5 @@
 import Foundation
+import LodestarText
 import StoicJSON
 import StoicSchema
 
@@ -90,7 +91,7 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     public struct Draft: Sendable, Equatable {
-        public var editingStyle = LodestarCore.Draft.EditingStyle.standard
+        public var editingStyle = LodestarText.Draft.EditingStyle.standard
         public var input = ""
         public var model = ""
         public var words: [String: Bool] = [:]
@@ -322,7 +323,7 @@ extension ConfigFile {
     .readingNullAsEmpty()
 
     private static let draftSection = section(Draft.self, default: Draft()) {
-        Field("editing-style", \.editingStyle, .enumeration(LodestarCore.Draft.EditingStyle.self),
+        Field("editing-style", \.editingStyle, .enumeration(LodestarText.Draft.EditingStyle.self),
               doc: "How the draft is edited: standard, as in any Mac text field, or vim, the modal editor (esc leaves typing for normal mode).")
         Field("input", \.input, .string(),
               doc: "The microphone the draft listens to, by its name in Sound settings. Empty follows the system default input.")

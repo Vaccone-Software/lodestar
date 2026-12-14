@@ -1,6 +1,5 @@
 import Foundation
 import LodestarCore
-import LodestarEars
 import Stoic
 import Synchronization
 #if canImport(FoundationModels)

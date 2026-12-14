@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarText
 
 extension Draft.Buffer {
     mutating func applyBefore(_ change: Draft.Settler.Landing.Before, at point: Int) -> Int {

@@ -1,5 +1,5 @@
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
 @testable import LodestarEars
 import Stoic
 import StoicTesting

@@ -1,5 +1,6 @@
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class FakeIntent: @unchecked Sendable {

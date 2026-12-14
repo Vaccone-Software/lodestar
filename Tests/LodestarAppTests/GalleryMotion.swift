@@ -1,6 +1,5 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
 import XCTest
 
 extension GalleryFoundations {

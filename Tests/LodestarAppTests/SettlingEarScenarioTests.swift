@@ -1,6 +1,7 @@
 @testable import lodestar
-import LodestarCore
-import LodestarEars
+@testable import LodestarCore
+@testable import LodestarEars
+@testable import LodestarText
 import XCTest
 
 final class FakeEar: SettlingEar, @unchecked Sendable {

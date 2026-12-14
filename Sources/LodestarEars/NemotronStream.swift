@@ -1,7 +1,6 @@
 import Accelerate
 import CoreML
 import Foundation
-import LodestarCore
 
 /// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
 /// GPU, not the Neural Engine: there the int8 encoder compiles for minutes, holds 2.4 GB and drops punctuation.

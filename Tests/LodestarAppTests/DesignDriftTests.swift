@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class DesignDriftTests: XCTestCase {
@@ -10,19 +11,14 @@ final class DesignDriftTests: XCTestCase {
 
     private static let homes: Set<String> = ["Ceramic.swift", "Key.swift", "Material.swift", "ModePill.swift", "Type.swift"]
 
-    static func swiftFiles(under dir: URL) -> [URL] {
-        let files = (FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL } ?? [])
-            .filter { $0.pathExtension == "swift" }
-            .sorted { $0.path < $1.path }
-        XCTAssertGreaterThan(files.count, 20, "the sources under \(dir.lastPathComponent) were found")
+    static func swiftFiles(under directories: [URL]) -> [URL] {
+        let files = SourceTree.swiftFiles(in: directories)
+        XCTAssertGreaterThan(files.count, 120, "the sources under \(directories.map(\.lastPathComponent)) were found")
         return files
     }
 
-    static var appSources: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/lodestar")
+    static var appSources: [URL] {
+        SourceTree.app
     }
 
     static func code(_ text: String) -> String {
@@ -166,16 +162,8 @@ final class DesignDriftTests: XCTestCase {
     }
 
     func testNoHelperResetsTheProcessWideAXTimeout() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        var files: [URL] = []
-        for dir in ["Sources/lodestar", "Sources/LodestarCore"] {
-            let url = root.appendingPathComponent(dir)
-            let found = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)?
-                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "AX.swift" } ?? []
-            files += found
-        }
-        XCTAssertGreaterThan(files.count, 40, "the sources were found")
+        let files = SourceTree.swiftFiles(in: SourceTree.app + SourceTree.core).filter { $0.lastPathComponent != "AX.swift" }
+        XCTAssertGreaterThan(files.count, 340, "the sources were found")
         XCTAssertEqual(try offenders(#"AXUIElementCreateSystemWide\(\)"#, in: files), [],
                        "the system-wide element comes from AX.systemWide()")
         XCTAssertEqual(try offenders(#"AXUIElementSetMessagingTimeout\(\s*(AX\.)?system"#, in: files), [],
@@ -439,8 +427,7 @@ final class DesignDriftTests: XCTestCase {
             ("EditorDiff.swift", "words[0].uppercased()", "reading words"),
         ]
         var unexplained: [String] = [], used = Set<Int>()
-        let directories = [Self.appSources, Self.appSources.deletingLastPathComponent().appendingPathComponent("LodestarCore")]
-        for directory in directories {
+        for directory in [SourceTree.app, SourceTree.core] {
             for file in Self.swiftFiles(under: directory) {
                 let text = try Self.code(String(contentsOf: file, encoding: .utf8))
                 for line in text.components(separatedBy: "\n") where line.contains("uppercased()") {

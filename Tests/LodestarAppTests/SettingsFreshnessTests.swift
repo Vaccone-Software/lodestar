@@ -1,13 +1,9 @@
 import AppKit
-@testable import lodestar
-@testable import LodestarCore
 import XCTest
 
 final class SettingsFreshnessTests: XCTestCase {
     private func source(_ name: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/lodestar").appendingPathComponent(name)
+        let url = SourceTree.file(name)
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertGreaterThan(text.count, 200, "\(name) was found")
         return text

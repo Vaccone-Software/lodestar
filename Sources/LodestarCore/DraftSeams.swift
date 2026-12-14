@@ -1,4 +1,5 @@
 import Foundation
+import LodestarText
 
 public struct Heard: Equatable, Sendable, Codable {
     public struct Word: Equatable, Sendable, Codable {

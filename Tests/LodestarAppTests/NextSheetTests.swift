@@ -103,9 +103,7 @@ final class NextSheetTests: XCTestCase {
     func testNoBarCarriesALegend() throws {
         let sources = ["SearcherPanel", "WebBar", "CommandsBar"]
         for name in sources {
-            let url = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Sources/lodestar/\(name).swift")
+            let url = SourceTree.file("\(name).swift")
             let text = try String(contentsOf: url, encoding: .utf8)
             XCTAssertFalse(text.contains("esc close"), "\(name) keeps no legend; the keys are on the sheet")
             XCTAssertFalse(text.contains("FooterFade"), "\(name) has no legend to fade")

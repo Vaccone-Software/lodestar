@@ -1,5 +1,4 @@
 import AppKit
-import LodestarCore
 
 final class BarKeys {
     private weak var root: NSView?

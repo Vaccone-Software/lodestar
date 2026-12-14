@@ -1,4 +1,5 @@
 import Foundation
+import LodestarText
 
 public enum ControlVerb: Equatable {
     case go(query: [String], beside: Bool)

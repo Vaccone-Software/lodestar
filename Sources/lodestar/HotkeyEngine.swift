@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import LodestarCore
+import LodestarText
 
 final class HotkeyEngine {
     weak var appEditor: EditorLens?

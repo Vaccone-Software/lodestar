@@ -3,6 +3,7 @@ import Foundation
 import LodestarCore
 import LodestarEars
 import LodestarMLX
+import LodestarText
 import Speech
 import Synchronization
 

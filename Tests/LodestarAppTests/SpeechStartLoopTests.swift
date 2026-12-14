@@ -1,6 +1,6 @@
 import AVFoundation
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
 import Stoic
 import StoicTesting
 import Testing

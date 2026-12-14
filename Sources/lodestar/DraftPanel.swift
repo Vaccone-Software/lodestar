@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarText
 
 struct DraftView {
     let buffer: Draft.Buffer

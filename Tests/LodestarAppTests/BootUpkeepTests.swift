@@ -23,8 +23,7 @@ final class BootUpkeepTests: XCTestCase {
     }
 
     func testTheAppReadsAtLaunchAndTendsThroughBootUpkeep() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let main = try String(contentsOf: root.appendingPathComponent("Sources/lodestar/main.swift"), encoding: .utf8)
+        let main = try String(contentsOf: SourceTree.file("main.swift"), encoding: .utf8)
         XCTAssertTrue(main.contains("observationStore?.load(compacting: false)"))
         XCTAssertFalse(main.contains("observationStore?.load()"), "a launch read never carries the upkeep")
         XCTAssertTrue(main.contains("BootUpkeep.schedule(isResident: { [weak self] in self?.handingOverToLaunchd == false }"))

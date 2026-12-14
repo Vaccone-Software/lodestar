@@ -1,5 +1,5 @@
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
 @testable import LodestarMLX
 import MLX
 import XCTest
@@ -61,9 +61,9 @@ final class MemoryWatchTests: XCTestCase {
     }
 
     func testTheAppStartsTheWatchOffTheMainThread() throws {
-        let main = try DesignDriftTests.code(String(contentsOf: DesignDriftTests.appSources.appendingPathComponent("main.swift"), encoding: .utf8))
+        let main = try DesignDriftTests.code(String(contentsOf: SourceTree.file("main.swift"), encoding: .utf8))
         XCTAssertTrue(main.contains("memoryWatch.start()"))
-        let watch = try DesignDriftTests.code(String(contentsOf: DesignDriftTests.appSources.appendingPathComponent("MemoryWatch.swift"), encoding: .utf8))
+        let watch = try DesignDriftTests.code(String(contentsOf: SourceTree.file("MemoryWatch.swift"), encoding: .utf8))
         XCTAssertTrue(watch.contains("makeTimerSource(queue: queue)"))
         XCTAssertTrue(watch.contains("eventMask: [.normal, .warning, .critical], queue: queue"))
         XCTAssertFalse(watch.contains(".main"), "a scan of every process never runs on main")
@@ -72,8 +72,7 @@ final class MemoryWatchTests: XCTestCase {
 
 final class MLXCapTests: XCTestCase {
     func testEveryLoadTakesTheLimitAndNothingElseSetsOne() throws {
-        let app = DesignDriftTests.appSources
-        let sources = app.deletingLastPathComponent()
+        let sources = SourceTree.sources
         let editor = try DesignDriftTests.code(String(contentsOf: sources.appendingPathComponent("LodestarMLX/MLXLanguageModel.swift"), encoding: .utf8))
         let apply = try XCTUnwrap(editor.range(of: "MLXCap.apply()"))
         let load = try XCTUnwrap(editor.range(of: "LLMModelFactory.shared.loadContainer"))
@@ -83,15 +82,15 @@ final class MLXCapTests: XCTestCase {
         let earApply = try XCTUnwrap(ear.range(of: "MLXCap.apply()"))
         let earLoad = try XCTUnwrap(ear.range(of: "QwenASRModel.load"))
         XCTAssertTrue(earApply.lowerBound < earLoad.lowerBound)
-        let main = try DesignDriftTests.code(String(contentsOf: app.appendingPathComponent("main.swift"), encoding: .utf8))
+        let main = try DesignDriftTests.code(String(contentsOf: SourceTree.file("main.swift"), encoding: .utf8))
         XCTAssertFalse(main.contains("MLXCap"), "not at launch")
 
-        for directory in ["lodestar", "LodestarEars", "LodestarMLX", "LodestarModels"] {
-            let files = try FileManager.default.contentsOfDirectory(at: sources.appendingPathComponent(directory), includingPropertiesForKeys: nil)
-            for file in files where file.pathExtension == "swift" && file.lastPathComponent != "MLXCap.swift" {
-                let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
-                XCTAssertFalse(code.contains("cacheLimit"), file.lastPathComponent)
-            }
+        let directories = SourceTree.app + SourceTree.directories(["LodestarEars", "LodestarMLX", "LodestarModels"])
+        let files = SourceTree.swiftFiles(in: directories)
+        XCTAssertGreaterThan(files.count, 140, "the sources were found")
+        for file in files where file.lastPathComponent != "MLXCap.swift" {
+            let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
+            XCTAssertFalse(code.contains("cacheLimit"), file.lastPathComponent)
         }
     }
 

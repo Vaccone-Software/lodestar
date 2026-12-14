@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import LodestarCore
+    import LodestarText
     import Stoic
     import StoicTime
 

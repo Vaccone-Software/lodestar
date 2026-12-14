@@ -160,7 +160,7 @@ final class MouseScrollTapTests: XCTestCase {
     }
 
     func testTheListsAreMadeAtTheirFullSize() throws {
-        let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
+        let file = SourceTree.file("MouseScrollTap.swift")
         let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         XCTAssertTrue(code.contains("posted.reserveCapacity(Self.noticedLimit)"))
         XCTAssertTrue(code.contains("attributed.reserveCapacity(Self.noticedLimit)"))
@@ -185,7 +185,7 @@ final class MouseScrollTapTests: XCTestCase {
     }
 
     func testTheCallbacksFileNeverAsksLaunchServicesOrLogsOrWaits() throws {
-        let file = DesignDriftTests.appSources.appendingPathComponent("MouseScrollTap.swift")
+        let file = SourceTree.file("MouseScrollTap.swift")
         let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         for forbidden in ["NSRunningApplication", "NSWorkspace", "Log.", "DispatchQueue", ".sync", "runningApplications",
                           "bundleIdentifier", "localizedName", "Thread.sleep", "usleep", "semaphore.wait"]

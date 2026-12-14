@@ -1,5 +1,4 @@
 import AppKit
-import LodestarCore
 
 enum CoachCard {
     struct Offer {

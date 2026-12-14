@@ -1,6 +1,6 @@
 @testable import lodestar
-import LodestarCore
-import LodestarEars
+@testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class DraftFinishingScenarioTests: XCTestCase {

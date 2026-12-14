@@ -1,4 +1,5 @@
 import Foundation
+import LodestarText
 
 public extension Draft {
     enum Pointer {

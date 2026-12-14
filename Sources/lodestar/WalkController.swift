@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarText
 
 final class WalkController: NSObject {
     static func walkEngineAnswer(_ raw: String) -> String {

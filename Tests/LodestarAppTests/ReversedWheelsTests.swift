@@ -217,7 +217,7 @@ final class ReversedWheelsTests: XCTestCase {
     }
 
     func testLaunchServicesIsNotAskedOnMainWhenTheFeatureIsNotInUse() throws {
-        let file = DesignDriftTests.appSources.appendingPathComponent("ReversedWheels.swift")
+        let file = SourceTree.file("ReversedWheels.swift")
         let code = try DesignDriftTests.code(String(contentsOf: file, encoding: .utf8))
         XCTAssertTrue(code.contains("guard hasAppSource || discovering, let app, let bundle = app.bundleIdentifier"),
                       "the cheap condition comes before the bundle id")

@@ -1,4 +1,5 @@
 import CoreGraphics
+import LodestarText
 
 public enum ChainKind: String, Equatable {
     case graph, breath

@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarText
 import Synchronization
 
 enum DictationLexicon {

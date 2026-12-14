@@ -1,5 +1,5 @@
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
 import XCTest
 
 final class ChipAlphabetTests: XCTestCase {

@@ -196,7 +196,7 @@ final class EyeComfortTests: XCTestCase {
             }
         }
         for name in ["EyeComfortController.swift", "Recess.swift"] {
-            let text = DesignDriftTests.code((try? String(contentsOf: DesignDriftTests.appSources.appendingPathComponent(name),
+            let text = DesignDriftTests.code((try? String(contentsOf: SourceTree.file(name),
                                                           encoding: .utf8)) ?? "")
             XCTAssertFalse(text.contains(".appearance ="), "\(name) never sets the look")
             XCTAssertFalse(text.contains("NSAppearance(named"), "\(name) never names one")

@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class TypeRolesTests: XCTestCase {
@@ -71,7 +72,7 @@ final class TypeRolesTests: XCTestCase {
         var names: [String] = []
         for file in ["Ceramic.swift", "ModePill.swift"] {
             let text = try DesignDriftTests.code(String(
-                contentsOf: DesignDriftTests.appSources.appendingPathComponent(file), encoding: .utf8,
+                contentsOf: SourceTree.file(file), encoding: .utf8,
             ))
             for match in regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
                 names.append((text as NSString).substring(with: match.range(at: 1)))

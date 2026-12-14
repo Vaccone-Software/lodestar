@@ -1,5 +1,4 @@
 import AppKit
-@testable import lodestar
 import XCTest
 
 final class GalleryHostTests: XCTestCase {

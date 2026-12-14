@@ -72,7 +72,7 @@ public enum CodeNames {
         return (words.map { $0.lowercased() }, ext)
     }
 
-    static func camelWords(_ word: String) -> [String] {
+    package static func camelWords(_ word: String) -> [String] {
         var out: [String] = []
         var current = ""
         let chars = Array(word)

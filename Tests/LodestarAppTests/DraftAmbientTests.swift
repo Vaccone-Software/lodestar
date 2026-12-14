@@ -1,6 +1,6 @@
 @testable import lodestar
-import LodestarCore
-import LodestarEars
+@testable import LodestarCore
+@testable import LodestarEars
 import Stoic
 import XCTest
 

@@ -1,4 +1,5 @@
 import Foundation
+import LodestarText
 
 public extension CodeNames {
     internal static let extensions: Set<String> = [

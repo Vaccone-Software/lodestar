@@ -1,6 +1,7 @@
 import ApplicationServices
 import Foundation
 import LodestarCore
+import LodestarText
 import Stoic
 import Synchronization
 

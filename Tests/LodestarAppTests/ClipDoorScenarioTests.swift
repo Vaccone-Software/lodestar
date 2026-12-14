@@ -1,6 +1,7 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class ClipDoorScenarioTests: XCTestCase {

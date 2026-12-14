@@ -4,6 +4,7 @@ import AVFoundation
 import Carbon
 import LodestarCore
 import LodestarEars
+import LodestarText
 import Stoic
 
 final class DraftController {

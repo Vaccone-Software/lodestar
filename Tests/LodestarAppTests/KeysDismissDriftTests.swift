@@ -1,4 +1,3 @@
-@testable import lodestar
 import XCTest
 
 final class KeysDismissDriftTests: XCTestCase {
@@ -6,12 +5,8 @@ final class KeysDismissDriftTests: XCTestCase {
                             "keysView = nil", "keys = nil"]
 
     func testEverySurfaceWithKeysDropsThemWhenItHides() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/lodestar")
-        let files = try FileManager.default.contentsOfDirectory(at: root,
-                                                                includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
+        let files = SourceTree.swiftFiles(in: SourceTree.app)
+        XCTAssertGreaterThan(files.count, 120, "the app's sources were found")
         var scanned: [String] = []
         var offenders: [String] = []
         for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {

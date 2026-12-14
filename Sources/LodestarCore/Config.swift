@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LodestarText
 import StoicJSON
 
 public struct Config {

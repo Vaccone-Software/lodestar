@@ -1,6 +1,5 @@
 import AppKit
 import LodestarCore
-import LodestarEars
 import Stoic
 import StoicFoundation
 import StoicProcess

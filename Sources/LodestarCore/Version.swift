@@ -1,7 +1,7 @@
 import Foundation
 
 public enum Lodestar {
-    public static let version = "0.61.0"
+    public static let version = "0.61.1"
 
     public static let repository = "https://github.com/Vaccone-Software/lodestar"
 

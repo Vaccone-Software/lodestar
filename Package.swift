@@ -198,6 +198,7 @@ let package = Package(
             "LodestarDraft",
             "LodestarNavigator",
             "LodestarSettings",
+            .product(name: "OrderedCollections", package: "swift-collections"),
             .product(name: "Stoic", package: "stoic"),
             .product(name: "StoicFoundation", package: "stoic"),
             .product(name: "StoicHTTP", package: "stoic"),

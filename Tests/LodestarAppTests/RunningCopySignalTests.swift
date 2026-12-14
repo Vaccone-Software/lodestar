@@ -1,14 +1,12 @@
 import XCTest
 
 final class RunningCopySignalTests: XCTestCase {
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    private func source(_ name: String) throws -> String {
+        try String(contentsOf: SourceTree.file(name), encoding: .utf8)
     }
 
     func testNothingOnTheCommandLineSignalsAPidReadFromThePidFile() throws {
-        for path in ["Sources/lodestar/ConfigDoctor.swift", "Sources/lodestar/main.swift"] {
+        for path in ["ConfigDoctor.swift", "main.swift"] {
             let text = try source(path)
             let lines = text.components(separatedBy: "\n")
             for (index, line) in lines.enumerated() where line.contains("kill(pid, SIGUSR2)") {

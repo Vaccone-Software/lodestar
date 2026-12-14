@@ -1,6 +1,17 @@
 #if DEBUG
     import AppKit
+    import LodestarClipboard
+    import LodestarConfig
     import LodestarCore
+    import LodestarDraft
+    import LodestarEditor
+    import LodestarLanguage
+    import LodestarNavigator
+    import LodestarRecords
+    import LodestarSettings
+    import LodestarShell
+    import LodestarText
+    import LodestarWindows
     import Stoic
     import StoicTime
 
@@ -271,7 +282,7 @@
                 DispatchQueue.main.async {
                     let panel = DraftPanel.preview(0)
                     heldDraft = panel
-                    panel.showKeys(HotkeyEngine.draftSections(style: .standard, editor: .insert, card: false))
+                    panel.showKeys(DraftPanel.draftSections(style: .standard, editor: .insert, card: false))
                 }
                 app.run()
             }

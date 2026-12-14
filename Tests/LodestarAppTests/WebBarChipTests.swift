@@ -1,5 +1,6 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarNavigator
 import XCTest
 
 final class WebBarChipTests: XCTestCase {

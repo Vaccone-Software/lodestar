@@ -1,6 +1,10 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEditor
+@testable import LodestarLanguage
+@testable import LodestarNavigator
+@testable import LodestarShell
+@testable import LodestarWindows
 import XCTest
 
 final class EditorLensStaleRangeTests: XCTestCase {

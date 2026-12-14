@@ -1,5 +1,4 @@
 @testable import lodestar
-import LodestarCore
 import Stoic
 import StoicTesting
 import StoicTime

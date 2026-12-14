@@ -1,7 +1,7 @@
 import Foundation
-@testable import lodestar
-import LodestarCore
-import LodestarMLX
+@testable import LodestarEditor
+@testable import LodestarLanguage
+@testable import LodestarMLX
 
 enum InProcessModels {
     struct Backend: EditorBackend {

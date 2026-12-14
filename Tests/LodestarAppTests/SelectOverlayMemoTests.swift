@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarNavigator
 import XCTest
 
 final class SelectOverlayMemoTests: XCTestCase {

@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import LodestarConfig
 import LodestarCore
 import Stoic
 import Synchronization

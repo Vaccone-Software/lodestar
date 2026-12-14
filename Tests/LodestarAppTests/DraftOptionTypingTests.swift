@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarShell
+@testable import LodestarText
 import XCTest
 
 final class DraftOptionTypingTests: XCTestCase {

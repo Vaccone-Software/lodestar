@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarSettings
+@testable import LodestarShell
 import XCTest
 
 final class SettingsWheelsTests: XCTestCase {
@@ -139,7 +141,7 @@ final class SettingsWheelsTests: XCTestCase {
     }
 
     func testTheSourcesAreReadOutsideTheDoctorsMemo() throws {
-        let url = DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift")
+        let url = SourceTree.file("SettingsController.swift")
         let controller = try String(contentsOf: url, encoding: .utf8)
         guard let memo = controller.range(of: "doctorCache = (machine, findings, now)"),
               let fresh = controller.range(of: "machine.wheels = heardWheels()")
@@ -147,7 +149,7 @@ final class SettingsWheelsTests: XCTestCase {
             return XCTFail("the render's shape has moved; check the freshness still holds")
         }
         XCTAssertTrue(fresh.lowerBound > memo.lowerBound)
-        let main = try String(contentsOf: DesignDriftTests.appSources.appendingPathComponent("main.swift"), encoding: .utf8)
+        let main = try String(contentsOf: SourceTree.file("main.swift"), encoding: .utf8)
         XCTAssertFalse(main.contains("state.wheels"), "the sources belong to heardWheels, never to the memoized state")
     }
 }

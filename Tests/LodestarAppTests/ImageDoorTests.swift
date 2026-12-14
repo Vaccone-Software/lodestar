@@ -1,5 +1,6 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarNavigator
 import XCTest
 
 final class ImageDoorTests: XCTestCase {

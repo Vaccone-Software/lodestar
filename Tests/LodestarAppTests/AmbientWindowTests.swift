@@ -1,5 +1,8 @@
 @testable import lodestar
-import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarNavigator
+@testable import LodestarShell
+@testable import LodestarWindows
 import Stoic
 import StoicTesting
 import XCTest

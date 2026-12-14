@@ -1,5 +1,6 @@
-@testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEditor
+@testable import LodestarLanguage
+@testable import LodestarRecords
 import XCTest
 
 final class EditorFixAllTests: XCTestCase {

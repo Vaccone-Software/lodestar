@@ -1,6 +1,10 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarLanguage
+@testable import LodestarNavigator
+@testable import LodestarShell
+@testable import LodestarText
 import XCTest
 
 enum LeakRegistry {

@@ -295,7 +295,7 @@ LIVE_NOT_CHECKS="RenderGalleryTests"
 
 standard_model_here() {
     local pin repo revision
-    pin=$("${HELPER[@]}" pin Sources/lodestar/EditorDownload.swift standard) || return 2
+    pin=$("${HELPER[@]}" pin Sources/LodestarEditor/EditorDownload.swift standard) || return 2
     repo=${pin% *}
     revision=${pin#* }
     [ -e "$HOME/.cache/huggingface/hub/models--${repo//\//--}/snapshots/$revision/model.safetensors" ]

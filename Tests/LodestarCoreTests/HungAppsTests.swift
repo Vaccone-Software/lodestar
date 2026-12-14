@@ -1,5 +1,5 @@
 import ApplicationServices
-@testable import LodestarCore
+@testable import LodestarWindows
 import Synchronization
 import XCTest
 

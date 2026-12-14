@@ -4,42 +4,42 @@
   ],
   "suppressions" : [
     {
-      "file" : "Sources/LodestarCore/AX.swift",
+      "file" : "Sources/LodestarWindows/AX.swift",
       "hash" : "e64f836ed13b475f",
       "rule" : "stoic.unchecked-sendable"
     },
     {
       "file" : "Sources/LodestarCore/Boxed.swift",
-      "hash" : "94fdbf01bbbe1b60",
+      "hash" : "1a0804d201c58e4e",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/ConfigStore.swift",
+      "file" : "Sources/LodestarConfig/ConfigStore.swift",
       "hash" : "f68f71e51cf4ee7e",
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/LodestarCore/ConfigWatcher.swift",
-      "hash" : "e3a643476a93806d",
+      "file" : "Sources/LodestarCore/MainQueueOnly.swift",
+      "hash" : "882ea25b817bfce9",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/DictationJournal.swift",
+      "file" : "Sources/LodestarLanguage/DictationJournal.swift",
       "hash" : "932ec7610031b661",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/DraftStash.swift",
+      "file" : "Sources/LodestarRecords/DraftStash.swift",
       "hash" : "4a882ccad853a40d",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/EventLog.swift",
+      "file" : "Sources/LodestarRecords/EventLog.swift",
       "hash" : "0f1beff178b26a1b",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/KeyStore.swift",
+      "file" : "Sources/LodestarRecords/KeyStore.swift",
       "hash" : "792d9d2b0b114809",
       "rule" : "stoic.unchecked-sendable"
     },
@@ -74,17 +74,17 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/Observation.swift",
+      "file" : "Sources/LodestarWindows/Observation.swift",
       "hash" : "a819403584a4a4c0",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/PointerStore.swift",
+      "file" : "Sources/LodestarRecords/PointerStore.swift",
       "hash" : "f01387d1590c073b",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/LodestarCore/SealedClipboard.swift",
+      "file" : "Sources/LodestarClipboard/SealedClipboard.swift",
       "hash" : "32fc82641393099f",
       "rule" : "stoic.unchecked-sendable"
     },
@@ -109,67 +109,67 @@
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/ConfigDoctor.swift",
+      "file" : "Sources/LodestarSettings/ConfigDoctor.swift",
       "hash" : "ec668023ec02bda3",
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/lodestar/EditorAX.swift",
+      "file" : "Sources/LodestarEditor/EditorAX.swift",
       "hash" : "7c0d66418d61db21",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/EditorDownload.swift",
+      "file" : "Sources/LodestarEditor/EditorDownload.swift",
       "hash" : "e92dd73838f54a82",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "b20854f221794997",
       "rule" : "stoic.error-text-shown"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "2e34cf1f5f03cbd7",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "7e3b38ddc2e61f20",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/FileSense.swift",
+      "file" : "Sources/LodestarNavigator/FileSense.swift",
       "hash" : "fc23196cce10829c",
       "rule" : "stoic.nonisolated-unsafe"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "83bd4bb24ba36946",
       "rule" : "stoic.discarded-try"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
-      "hash" : "21dc7a29d4f0ba7a",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
+      "hash" : "41f63a05dd543276",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "2dc5695c32af0016",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "dabc1b17a7387a57",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/SpeechSession.swift",
+      "file" : "Sources/LodestarDraft/SpeechSession.swift",
       "hash" : "df68b7e8cfe1cb83",
       "rule" : "stoic.unchecked-sendable"
     },
     {
-      "file" : "Sources/lodestar/UpdateController.swift",
+      "file" : "Sources/LodestarSettings/UpdateController.swift",
       "hash" : "1a68bd3a60fbaada",
       "rule" : "stoic.unchecked-sendable"
     }

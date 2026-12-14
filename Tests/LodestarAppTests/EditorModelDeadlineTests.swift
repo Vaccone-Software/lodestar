@@ -1,4 +1,4 @@
-@testable import lodestar
+@testable import LodestarEditor
 import Stoic
 import StoicTesting
 import Testing

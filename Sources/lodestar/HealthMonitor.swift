@@ -4,6 +4,10 @@ import Carbon.HIToolbox
 import CoreGraphics
 import IOKit.ps
 import LodestarCore
+import LodestarNavigator
+import LodestarRecords
+import LodestarShell
+import LodestarWindows
 import Stoic
 import StoicTime
 

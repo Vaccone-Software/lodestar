@@ -1,5 +1,5 @@
 import CoreGraphics
-@testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 final class WindowCaptureTests: XCTestCase {

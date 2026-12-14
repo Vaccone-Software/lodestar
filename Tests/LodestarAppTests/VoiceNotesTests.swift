@@ -1,5 +1,8 @@
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarRecords
+@testable import LodestarSettings
+@testable import LodestarShell
 import XCTest
 
 final class VoiceNotesTests: XCTestCase {

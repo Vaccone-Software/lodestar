@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarWindows
 
 @MainActor
 func runBorder(_ args: inout [String]) {

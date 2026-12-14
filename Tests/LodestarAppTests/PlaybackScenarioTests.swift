@@ -1,5 +1,5 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarDraft
 import XCTest
 
 final class PlaybackScenarioTests: XCTestCase {

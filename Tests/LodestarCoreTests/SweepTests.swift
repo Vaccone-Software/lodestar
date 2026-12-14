@@ -1,4 +1,5 @@
-@testable import LodestarCore
+@testable import LodestarEngine
+@testable import LodestarWindows
 import XCTest
 
 final class SweepTests: XCTestCase {

@@ -1,5 +1,5 @@
 import Foundation
-import LodestarCore
+import LodestarLanguage
 import LodestarMLX
 
 func editorGEC(_ args: inout [String]) {

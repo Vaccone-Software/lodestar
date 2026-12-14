@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarSettings
+@testable import LodestarShell
 import XCTest
 
 enum GalleryRow {

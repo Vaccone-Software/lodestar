@@ -1,7 +1,7 @@
 import Foundation
-@testable import lodestar
 @testable import LodestarCore
-@testable import LodestarEars
+@testable import LodestarEditor
+@testable import LodestarLanguage
 import Stoic
 import StoicTesting
 import StoicXPC

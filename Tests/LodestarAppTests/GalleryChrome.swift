@@ -1,6 +1,11 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarSettings
+@testable import LodestarShell
+@testable import LodestarText
 import XCTest
 
 enum GalleryChrome {

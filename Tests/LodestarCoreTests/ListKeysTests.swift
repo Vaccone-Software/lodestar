@@ -1,5 +1,5 @@
 import AppKit
-@testable import LodestarCore
+@testable import LodestarEngine
 import XCTest
 
 final class ListKeysTests: XCTestCase {

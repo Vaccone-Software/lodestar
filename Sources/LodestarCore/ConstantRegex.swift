@@ -1,6 +1,6 @@
 import Foundation
 
-extension NSRegularExpression {
+package extension NSRegularExpression {
     static func constant(_ pattern: String, options: Options = []) -> NSRegularExpression {
         do {
             return try NSRegularExpression(pattern: pattern, options: options)

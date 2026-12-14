@@ -1,5 +1,5 @@
 import CoreGraphics
-@testable import LodestarCore
+@testable import LodestarEngine
 import XCTest
 
 final class KeyGateTests: XCTestCase {

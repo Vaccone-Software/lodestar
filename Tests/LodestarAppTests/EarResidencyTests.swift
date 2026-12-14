@@ -1,4 +1,5 @@
 @testable import lodestar
+@testable import LodestarDraft
 import Stoic
 import StoicTesting
 import XCTest

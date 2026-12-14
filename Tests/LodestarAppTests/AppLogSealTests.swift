@@ -1,4 +1,3 @@
-@testable import lodestar
 @testable import LodestarCore
 import XCTest
 

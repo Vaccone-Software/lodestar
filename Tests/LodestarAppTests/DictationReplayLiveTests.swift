@@ -1,8 +1,11 @@
 import AVFoundation
 @testable import lodestar
-import LodestarCore
-import LodestarEars
-import LodestarMLX
+@testable import LodestarDraft
+@testable import LodestarEars
+@testable import LodestarEditor
+@testable import LodestarLanguage
+@testable import LodestarMLX
+@testable import LodestarText
 import XCTest
 
 final class DictationReplayLiveTests: XCTestCase {

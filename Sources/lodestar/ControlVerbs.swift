@@ -1,5 +1,11 @@
 import AppKit
+import LodestarConfig
 import LodestarCore
+import LodestarDraft
+import LodestarEngine
+import LodestarNavigator
+import LodestarRecords
+import LodestarWindows
 
 struct ControlVerbs {
     let actions: Actions

@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import LodestarCore
+import LodestarRecords
 import Stoic
 import StoicProcess
 import StoicSealed

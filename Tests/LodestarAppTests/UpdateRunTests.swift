@@ -1,6 +1,8 @@
 import Foundation
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarSettings
 import Synchronization
 import XCTest
 
@@ -440,6 +442,7 @@ final class UpdateRunTests: XCTestCase {
         let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
         updater.check(force: false)
         settle("the build is ready") { updater.readyVersion == "99.1.0" }
+        settle("the waiting build is recorded") { rows(records).map(\.state) == [.staged] }
         XCTAssertEqual(calls.swapped, [], "not quiet: it waits")
         updater.check(force: true)
         XCTAssertEqual(calls.swapped, ["99.1.0"])

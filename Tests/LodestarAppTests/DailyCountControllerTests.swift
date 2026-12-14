@@ -1,6 +1,8 @@
 import Foundation
 @testable import lodestar
-import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarCore
+@testable import LodestarShell
 import Stoic
 import StoicHTTP
 import XCTest

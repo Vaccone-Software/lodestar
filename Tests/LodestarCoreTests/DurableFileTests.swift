@@ -1,4 +1,7 @@
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarLanguage
+@testable import LodestarRecords
 import StoicSealed
 import StoicStore
 import XCTest

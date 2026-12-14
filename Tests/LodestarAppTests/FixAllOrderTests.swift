@@ -1,5 +1,5 @@
-@testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEditor
+@testable import LodestarLanguage
 import XCTest
 
 final class FixAllOrderTests: XCTestCase {

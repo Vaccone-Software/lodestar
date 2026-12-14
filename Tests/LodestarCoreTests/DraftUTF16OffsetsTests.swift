@@ -1,5 +1,5 @@
 import Foundation
-@testable import LodestarCore
+@testable import LodestarText
 import XCTest
 
 final class DraftUTF16OffsetsTests: XCTestCase {

@@ -1,5 +1,5 @@
 import Foundation
-@testable import LodestarCore
+@testable import LodestarConfig
 import XCTest
 
 final class ConfigHistoryTests: XCTestCase {

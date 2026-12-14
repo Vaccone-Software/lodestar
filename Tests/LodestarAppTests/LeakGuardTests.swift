@@ -1,5 +1,9 @@
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarShell
+@testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class LeakGuardTests: XCTestCase {

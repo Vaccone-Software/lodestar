@@ -1,6 +1,16 @@
 import AppKit
+import LodestarClipboard
+import LodestarConfig
 import LodestarCore
-import LodestarEars
+import LodestarDraft
+import LodestarEditor
+import LodestarEngine
+import LodestarLanguage
+import LodestarNavigator
+import LodestarRecords
+import LodestarSettings
+import LodestarShell
+import LodestarWindows
 import Stoic
 import StoicFoundation
 import StoicProcess
@@ -1096,7 +1106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         walk.persistDoor = { [weak self] door in self?.store.setWalkDoor(door) }
         walk.openDoor = { [weak self] door in self?.openWalkDoor(door) }
         walk.grammarOffer = { Self.walkGrammarOffer() }
-        walk.describeEngine = { Self.walkEngineAnswer($0) }
+        walk.describeEngine = { WalkController.walkEngineAnswer($0) }
         walk.chooseEngine = { [weak self] engine in self?.setEditorModel(engine) }
         walk.enableEditor = { [weak self] in self?.setEditorEnabled(true, flash: "✓ the editor is on") }
         editorController?.onMarked = { [weak self] in self?.walk.notice(.editorMarked) }
@@ -1634,14 +1644,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static func walkGrammarOffer() -> String? {
         let best = EditorEngine.resolved("")
         return best == .spelling ? nil : best.rawValue
-    }
-
-    static func walkEngineAnswer(_ raw: String) -> String {
-        guard let engine = EditorEngine(rawValue: raw) else { return raw }
-        if let manifest = EditorManifest.forEngine(engine) {
-            return String(format: "download %@, %.1f GB", engine.name, Double(manifest.total) / 1e9)
-        }
-        return "use \(engine.name), Apple's own model"
     }
 
     private func setEditorModel(_ engine: String) {

@@ -1,6 +1,11 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarNavigator
+@testable import LodestarRecords
+@testable import LodestarSettings
+@testable import LodestarShell
+@testable import LodestarText
 import XCTest
 
 final class DraftStandardScenarioTests: XCTestCase {
@@ -754,7 +759,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertFalse(labels(vim).contains("Close, kept in the clipboard"))
         XCTAssertFalse(labels(vim).contains("Select, then speak to replace it"), "Vim's sheet is unchanged")
 
-        let card = HotkeyEngine.draftSections(style: .standard, editor: .insert, card: true)
+        let card = DraftPanel.draftSections(style: .standard, editor: .insert, card: true)
             .flatMap(\.rows).map(\.label)
         XCTAssertTrue(card.contains("Back to the clipboard"))
         XCTAssertFalse(card.contains("Stop typing, start editing"))

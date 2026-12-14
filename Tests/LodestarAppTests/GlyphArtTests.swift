@@ -1,6 +1,6 @@
 import AppKit
-@testable import lodestar
-import LodestarCore
+@testable import LodestarCore
+@testable import LodestarShell
 import XCTest
 
 final class GlyphArtTests: XCTestCase {

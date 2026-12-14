@@ -1,6 +1,5 @@
 import AppKit
-@testable import lodestar
-@testable import LodestarCore
+@testable import LodestarShell
 import XCTest
 
 struct GalleryLook: Equatable {

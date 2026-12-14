@@ -1,4 +1,3 @@
-@testable import LodestarCore
 import XCTest
 
 final class LaunchMemoryTests: XCTestCase {

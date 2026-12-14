@@ -1,5 +1,8 @@
 import Foundation
 import LodestarCore
+import LodestarEditor
+import LodestarLanguage
+import LodestarShell
 import Stoic
 import StoicTime
 

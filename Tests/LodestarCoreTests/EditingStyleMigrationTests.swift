@@ -1,4 +1,5 @@
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarText
 import XCTest
 
 final class EditingStyleMigrationTests: XCTestCase {

@@ -1,5 +1,5 @@
 import Foundation
-import LodestarCore
+import LodestarLanguage
 
 public protocol SettlingEar: AnyObject, Sendable {
     var name: String { get }

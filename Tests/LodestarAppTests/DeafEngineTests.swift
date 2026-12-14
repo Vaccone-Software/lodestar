@@ -1,5 +1,6 @@
 import AVFoundation
 @testable import lodestar
+@testable import LodestarDraft
 import XCTest
 
 final class DeafEngineTests: XCTestCase {

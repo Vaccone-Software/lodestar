@@ -1,6 +1,8 @@
 import AppKit
 import Carbon
 import LodestarCore
+import LodestarShell
+import LodestarWindows
 
 final class SecureInputController {
     var read: () -> SecureInputNotice.Sample = SecureInputProbe.sample

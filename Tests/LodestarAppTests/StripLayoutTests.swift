@@ -1,6 +1,10 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarClipboard
+@testable import LodestarConfig
+@testable import LodestarEngine
+@testable import LodestarNavigator
+@testable import LodestarShell
 import XCTest
 
 final class StripLayoutTests: XCTestCase {

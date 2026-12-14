@@ -1,4 +1,4 @@
-@testable import LodestarCore
+@testable import LodestarRecords
 import StoicSealed
 import XCTest
 

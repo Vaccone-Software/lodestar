@@ -1,6 +1,11 @@
 import AppKit
 @testable import lodestar
-import LodestarCore
+@testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarEars
+@testable import LodestarEditor
+@testable import LodestarLanguage
+@testable import LodestarShell
 import StoicTesting
 import XCTest
 

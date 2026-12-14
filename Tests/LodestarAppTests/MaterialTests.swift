@@ -1,6 +1,5 @@
 import AppKit
-@testable import lodestar
-@testable import LodestarCore
+@testable import LodestarShell
 import XCTest
 
 final class MaterialTests: XCTestCase {
@@ -139,7 +138,7 @@ final class MaterialTests: XCTestCase {
 
     func testNoChromeIsShadedByAGradientButTheScrollFootsMask() throws {
         let settings = try DesignDriftTests.code(String(
-            contentsOf: DesignDriftTests.appSources.appendingPathComponent("SettingsController.swift"), encoding: .utf8,
+            contentsOf: SourceTree.file("SettingsController.swift"), encoding: .utf8,
         ))
         XCTAssertEqual(settings.components(separatedBy: "CAGradientLayer()").count - 1, 1,
                        "the scroll foot's mask, and no glow")

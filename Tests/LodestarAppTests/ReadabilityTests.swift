@@ -1,6 +1,11 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarClipboard
+@testable import LodestarDraft
+@testable import LodestarNavigator
+@testable import LodestarShell
+@testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class ReadabilityTests: XCTestCase {

@@ -1,6 +1,17 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarClipboard
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarEditor
+@testable import LodestarEngine
+@testable import LodestarLanguage
+@testable import LodestarNavigator
+@testable import LodestarRecords
+@testable import LodestarShell
+@testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class VirtualClock {

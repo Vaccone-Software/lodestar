@@ -1,5 +1,12 @@
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarLanguage
+@testable import LodestarNavigator
+@testable import LodestarRecords
+@testable import LodestarShell
+@testable import LodestarText
 import XCTest
 
 final class DraftScenarioTests: XCTestCase {
@@ -1152,7 +1159,7 @@ final class DraftKeysScenarioTests: XCTestCase {
 
     func testTheKeysFollowTheEditorsMode() {
         func labels(_ editor: Vim.Mode) -> [String] {
-            HotkeyEngine.draftSections(style: .vim, editor: editor, card: false).flatMap(\.rows).map(\.label)
+            DraftPanel.draftSections(style: .vim, editor: editor, card: false).flatMap(\.rows).map(\.label)
         }
         XCTAssertTrue(labels(.insert).contains("Start a new line"))
         XCTAssertTrue(labels(.normal).contains("Left, down, up, right"))

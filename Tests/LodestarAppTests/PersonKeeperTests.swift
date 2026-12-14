@@ -1,5 +1,6 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarRecords
 import XCTest
 
 final class PersonKeeperTests: XCTestCase {

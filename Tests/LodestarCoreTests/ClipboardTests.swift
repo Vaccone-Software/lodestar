@@ -1,4 +1,6 @@
-@testable import LodestarCore
+@testable import LodestarClipboard
+@testable import LodestarEngine
+@testable import LodestarWindows
 import XCTest
 
 final class ClipboardTests: XCTestCase {

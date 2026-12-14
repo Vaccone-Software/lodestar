@@ -1,6 +1,11 @@
 #if DEBUG
     import AppKit
+    import LodestarConfig
     import LodestarCore
+    import LodestarNavigator
+    import LodestarRecords
+    import LodestarSettings
+    import LodestarShell
 
     enum NextSheet {
         private static var held: [AnyObject] = []

@@ -1,3 +1,4 @@
+@testable import LodestarConfig
 @testable import LodestarCore
 import SQLite3
 import XCTest

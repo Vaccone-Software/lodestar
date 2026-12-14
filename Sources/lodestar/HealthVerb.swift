@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import LodestarRecords
 
 func runHealthVerb(_ arguments: [String]) -> Never {
     Log.stdoutEnabled = false

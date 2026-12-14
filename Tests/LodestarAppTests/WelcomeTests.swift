@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarConfig
+@testable import LodestarSettings
+@testable import LodestarShell
 import XCTest
 
 final class WelcomeTests: XCTestCase {
@@ -51,8 +53,8 @@ final class WelcomeTests: XCTestCase {
     }
 
     func testTheGrammarOfferSaysWhatItCosts() {
-        XCTAssertEqual(AppDelegate.walkEngineAnswer("standard").hasPrefix("download Standard, "), true)
-        XCTAssertTrue(AppDelegate.walkEngineAnswer("minimal").contains("Apple"),
+        XCTAssertEqual(WalkController.walkEngineAnswer("standard").hasPrefix("download Standard, "), true)
+        XCTAssertTrue(WalkController.walkEngineAnswer("minimal").contains("Apple"),
                       "Minimal downloads nothing and says whose model it is")
     }
 }

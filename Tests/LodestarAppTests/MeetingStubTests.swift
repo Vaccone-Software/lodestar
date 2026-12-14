@@ -1,6 +1,8 @@
 import AppKit
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarShell
+@testable import LodestarWindows
 import Stoic
 import Synchronization
 import XCTest

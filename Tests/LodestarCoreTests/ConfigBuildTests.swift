@@ -1,5 +1,7 @@
 import CoreGraphics
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarText
 import StoicJSON
 import XCTest
 

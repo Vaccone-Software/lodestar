@@ -1,5 +1,6 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarSettings
+@testable import LodestarShell
 import XCTest
 
 final class LoginItemTests: XCTestCase {

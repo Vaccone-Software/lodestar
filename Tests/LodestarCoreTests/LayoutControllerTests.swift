@@ -1,4 +1,6 @@
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarWindows
 import XCTest
 
 private final class FakeWindows: WindowQuerying {

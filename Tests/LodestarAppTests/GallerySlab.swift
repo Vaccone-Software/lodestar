@@ -1,6 +1,9 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarClipboard
 @testable import LodestarCore
+@testable import LodestarNavigator
+@testable import LodestarShell
 import XCTest
 
 enum GallerySlab {

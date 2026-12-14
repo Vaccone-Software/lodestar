@@ -1,5 +1,6 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarText
 import XCTest
 
 final class NamedNavigationKeysTests: XCTestCase {

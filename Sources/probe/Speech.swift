@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import LodestarCore
 import Speech
 import Stoic
 import Synchronization

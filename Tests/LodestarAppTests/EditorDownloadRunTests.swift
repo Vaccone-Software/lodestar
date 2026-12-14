@@ -1,7 +1,6 @@
 import CryptoKit
 import Darwin
-@testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEditor
 import Stoic
 import StoicDownloads
 import StoicHTTP

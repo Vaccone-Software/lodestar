@@ -1,5 +1,7 @@
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEngine
+@testable import LodestarNavigator
+@testable import LodestarShell
 import XCTest
 
 final class ModeSheetTests: XCTestCase {

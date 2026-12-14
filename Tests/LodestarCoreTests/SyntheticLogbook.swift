@@ -1,5 +1,5 @@
 import Foundation
-@testable import LodestarCore
+@testable import LodestarRecords
 
 struct SeededRandom {
     var state: UInt64

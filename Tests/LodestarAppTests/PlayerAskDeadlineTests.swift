@@ -1,6 +1,7 @@
 import Foundation
 @testable import lodestar
 @testable import LodestarCore
+@testable import LodestarDraft
 import Stoic
 import StoicTesting
 import XCTest

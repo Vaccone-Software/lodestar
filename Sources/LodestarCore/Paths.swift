@@ -44,6 +44,12 @@ public enum Paths {
 
     public static let modelFolderName = "ears"
 
+    package static let keysFolderName = "keys"
+
+    package static let pointerFolderName = "pointer"
+
+    package static let stateSealedName = "state.sealed"
+
     static func sweepIsDue() -> Bool {
         (try? String(contentsOf: sweptMarker, encoding: .utf8)) != Build.id
     }
@@ -61,7 +67,7 @@ public enum Paths {
         }
         excludeFromBackup(clipboard)
         OwnerOnly.tighten(data, skipping: [modelFolderName])
-        for sub in [KeyStore.subdirectory, PointerStore.subdirectory] {
+        for sub in [keysFolderName, pointerFolderName] {
             let folder = data.appendingPathComponent(sub, isDirectory: true)
             guard fm.fileExists(atPath: folder.path) else { continue }
             if !narrow(folder.path, to: 0o700) {
@@ -115,7 +121,7 @@ public enum Paths {
             let old = config.appendingPathComponent(name)
             let new = data.appendingPathComponent(name)
             guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { continue }
-            if name.hasPrefix("state.json"), fm.fileExists(atPath: data.appendingPathComponent(RecordFiles.stateSealedName).path) {
+            if name.hasPrefix("state.json"), fm.fileExists(atPath: data.appendingPathComponent(stateSealedName).path) {
                 continue
             }
             do {

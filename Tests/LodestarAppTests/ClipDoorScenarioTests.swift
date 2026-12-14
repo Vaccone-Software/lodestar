@@ -1,6 +1,15 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarClipboard
+@testable import LodestarConfig
 @testable import LodestarCore
+@testable import LodestarDraft
+@testable import LodestarEngine
+@testable import LodestarNavigator
+@testable import LodestarRecords
+@testable import LodestarShell
+@testable import LodestarText
+@testable import LodestarWindows
 import XCTest
 
 final class ClipDoorScenarioTests: XCTestCase {
@@ -530,15 +539,15 @@ final class ClipDoorPanelTests: XCTestCase {
         func labels(_ sections: [CheatSheet.Section]) -> [String] {
             sections.flatMap(\.rows).map(\.label)
         }
-        let card = labels(HotkeyEngine.draftSections(style: .vim, editor: .normal, card: true))
+        let card = labels(DraftPanel.draftSections(style: .vim, editor: .normal, card: true))
         XCTAssertTrue(card.contains("Save to the card"), "\(card)")
         XCTAssertTrue(card.contains("Back to the clipboard"), "\(card)")
 
-        let draft = labels(HotkeyEngine.draftSections(style: .vim, editor: .normal, card: false))
+        let draft = labels(DraftPanel.draftSections(style: .vim, editor: .normal, card: false))
         XCTAssertTrue(draft.contains("Paste where ⏎ lands"), "\(draft)")
         XCTAssertTrue(draft.contains("Close, kept in the clipboard"), "\(draft)")
 
-        let insert = labels(HotkeyEngine.draftSections(style: .vim, editor: .insert, card: false))
+        let insert = labels(DraftPanel.draftSections(style: .vim, editor: .insert, card: false))
         XCTAssertTrue(insert.contains("Start a new line"), "\(insert)")
         XCTAssertTrue(insert.contains("Stop typing, start editing"), "\(insert)")
     }

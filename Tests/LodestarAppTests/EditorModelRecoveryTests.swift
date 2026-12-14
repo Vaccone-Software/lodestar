@@ -1,5 +1,6 @@
-@testable import lodestar
-import LodestarCore
+@testable import LodestarCore
+@testable import LodestarEditor
+@testable import LodestarLanguage
 import Stoic
 import StoicTesting
 import XCTest

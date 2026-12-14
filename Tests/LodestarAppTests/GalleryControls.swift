@@ -38,16 +38,19 @@ enum GalleryControls {
 
     static func switches(look: GalleryLook) -> (NSWindow, [AnyObject]) {
         var made: [AnyObject] = []
-        let window = GalleryHost.pane(size: NSSize(width: 400, height: 130), look: look) { root in
+        let window = GalleryHost.pane(size: NSSize(width: 620, height: 130), look: look) { root in
             let column = column(in: root)
-            func make(_ on: Bool, enabled: Bool = true) -> AccentSwitch {
+            func make(_ on: Bool, enabled: Bool = true, pressed: Bool = false) -> AccentSwitch {
                 let toggle = AccentSwitch(frame: .zero)
                 toggle.state = on ? .on : .off
                 toggle.isEnabled = enabled
+                toggle.pressing = pressed
                 made.append(toggle)
                 return toggle
             }
             column.addArrangedSubview(labelled("switches", [("off", make(false)), ("on", make(true)),
+                                                            ("pressed off", make(false, pressed: true)),
+                                                            ("pressed on", make(true, pressed: true)),
                                                             ("disabled off", make(false, enabled: false)),
                                                             ("disabled on", make(true, enabled: false))]))
         }

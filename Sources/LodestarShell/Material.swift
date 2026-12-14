@@ -7,6 +7,7 @@ package extension Ceramic {
         package static let row: CGFloat = 4
         static let large: CGFloat = 5
         static let pressed: CGFloat = 1
+        static let knob: CGFloat = 1.5
     }
 
     enum Edge {

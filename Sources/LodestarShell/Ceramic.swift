@@ -311,8 +311,37 @@ package enum BarTheme {
         EyeComfortState.shared.steps(dark: false)
     }
 
-    static var knob: NSColor {
-        lightest
+    static let knobOff = dynamic { $0.quietInk.color }
+    static let knobOn = dynamic { $0.isDark ? $0.ink.color : $0.key.color }
+
+    static var knobRim: NSColor {
+        dynamic { _ in
+            guard let tint = accent.usingColorSpace(.sRGB) else { return darkest }
+            return Readability.RGB(red: tint.redComponent, green: tint.greenComponent, blue: tint.blueComponent)
+                .scaled(luminanceBy: knobRimLuminance).color
+        }
+    }
+
+    static let knobRimLuminance = 0.42
+    static let firmEdge = dynamic { firmEdge($0).color }
+    static let edgeFloor = 3.0
+    static let edgeWidth: CGFloat = 1
+
+    static func firmEdge(_ look: Palette.Steps) -> Readability.RGB {
+        let around = [look.ground, look.pane, look.key]
+        func clears(_ edge: Readability.RGB) -> Bool {
+            around.allSatisfy { Readability.contrast(edge.luminance, $0.luminance) >= edgeFloor }
+        }
+        func toward(_ share: Double) -> Readability.RGB {
+            let a = look.key, b = look.quietInk
+            return Readability.RGB(red: a.red + (b.red - a.red) * share, green: a.green + (b.green - a.green) * share,
+                                   blue: a.blue + (b.blue - a.blue) * share)
+        }
+        var share = 0.3
+        while share < 1, !clears(toward(share)) {
+            share += 0.02
+        }
+        return toward(min(share, 1))
     }
 
     package static var lightest: NSColor {
@@ -456,7 +485,7 @@ package enum Keycaps {
             didSet { restyle() }
         }
 
-        private var pressing = false {
+        var pressing = false {
             didSet { restyle() }
         }
 
@@ -660,7 +689,7 @@ package final class RoomButton: NSButton, CeramicDepth {
         didSet { restyle() }
     }
 
-    private var pressing = false {
+    var pressing = false {
         didSet { restyle() }
     }
 
@@ -884,9 +913,19 @@ package final class ChoiceMenuItemView: NSView {
 package final class AccentSwitch: NSControl, CeramicDepth {
     private let track = CALayer()
     private let knob = CALayer()
-    private let knobStanding = Standing(rest: Ceramic.Side.control)
+    private let knobStanding = Standing(rest: Ceramic.Side.knob)
     static let size = NSSize(width: BarTheme.switchWidth, height: BarTheme.minTarget)
     private static let trackHeight = BarTheme.switchTrackHeight
+    private static let knobSize = trackHeight - Grid.tight
+    private static let stretch: CGFloat = 3
+
+    var pressing = false {
+        didSet {
+            if pressing != oldValue {
+                paint()
+            }
+        }
+    }
 
     package var state: NSControl.StateValue = .off {
         didSet { paint() }
@@ -897,10 +936,8 @@ package final class AccentSwitch: NSControl, CeramicDepth {
         wantsLayer = true
         layer?.masksToBounds = false
         track.cornerRadius = BarTheme.hairlineRadius(width: Self.trackHeight)
-        let knobSize = Self.trackHeight - Grid.tight
+        knobStanding.edgeWidth = BarTheme.edgeWidth
         knobStanding.install(in: knob)
-        knobStanding.fit(CGRect(x: 0, y: 0, width: knobSize, height: knobSize),
-                         radius: BarTheme.hairlineRadius(width: knobSize))
         layer?.addSublayer(track)
         layer?.addSublayer(knob)
         setAccessibilityElement(true)
@@ -949,19 +986,31 @@ package final class AccentSwitch: NSControl, CeramicDepth {
 
     private func paint(animated: Bool = false) {
         let on = state == .on
-        let tint = Ceramic.resolved(on ? (isEnabled ? BarTheme.accent : BarTheme.secondaryColor) : BarTheme.inkAt(0.22),
-                                    in: self)
-        knobStanding.paint(in: self, face: BarTheme.knob, side: BarTheme.sideFill, rim: nil, edge: nil)
-        let knobSize = Self.trackHeight - Grid.tight
+        let rimmed = on && isEnabled
+        knobStanding.paint(in: self,
+                           face: on ? BarTheme.knobOn : (isEnabled ? BarTheme.knobOff : BarTheme.secondaryColor),
+                           side: rimmed ? BarTheme.knobRim : BarTheme.sideFill,
+                           rim: nil,
+                           edge: rimmed ? BarTheme.knobRim : nil)
+        knobStanding.pressed = pressing
+        let knobWidth = Self.knobSize + (pressing ? Self.stretch : 0)
+        let knobHeight = Self.knobSize + knobStanding.rest
+        knobStanding.fit(CGRect(x: 0, y: 0, width: knobWidth, height: knobHeight),
+                         radius: BarTheme.hairlineRadius(width: Self.knobSize))
         let trackFrame = NSRect(x: 0, y: ((bounds.height - Self.trackHeight) / 2).rounded(),
                                 width: bounds.width, height: Self.trackHeight)
-        let knobFrame = NSRect(x: on ? bounds.width - knobSize - Grid.hair : Grid.hair,
-                               y: trackFrame.minY + Grid.hair, width: knobSize, height: knobSize)
+        let lift = knobStanding.rest / 3
+        let faceBottom = trackFrame.minY + Grid.hair + (pressing ? -lift : lift)
+        let knobFrame = NSRect(x: on ? bounds.width - knobWidth - Grid.hair : Grid.hair,
+                               y: faceBottom - knobStanding.side, width: knobWidth, height: knobHeight)
         let fromPosition = knob.presentation()?.position ?? knob.position
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         track.frame = trackFrame
-        track.backgroundColor = tint
+        let onTrack = isEnabled ? BarTheme.accent : BarTheme.secondaryColor
+        track.backgroundColor = Ceramic.resolved(on ? onTrack : BarTheme.wellFill, in: self)
+        track.borderColor = Ceramic.resolved(isEnabled ? BarTheme.firmEdge : BarTheme.secondaryColor, in: self)
+        track.borderWidth = on ? 0 : BarTheme.edgeWidth
         knob.frame = knobFrame
         CATransaction.commit()
         if animated, !Motion.reduced {
@@ -995,6 +1044,16 @@ package final class AccentSwitch: NSControl, CeramicDepth {
     }
 
     override package func mouseDown(with _: NSEvent) {
+        pressing = isEnabled
+    }
+
+    override package func mouseDragged(with event: NSEvent) {
+        pressing = isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    override package func mouseUp(with _: NSEvent) {
+        guard pressing else { return }
+        pressing = false
         flip()
     }
 

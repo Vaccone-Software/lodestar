@@ -1,4 +1,5 @@
 import CoreGraphics
+import LodestarCore
 import LodestarText
 
 public enum ChainKind: String, Equatable {

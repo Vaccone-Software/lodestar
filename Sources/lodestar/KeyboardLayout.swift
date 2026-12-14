@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import Foundation
 import LodestarCore
+import LodestarEngine
 
 enum KeyboardLayout {
     private static let homeRowCodes: [Int64] = [38, 40, 37, 3, 2, 1, 0, 4, 5]

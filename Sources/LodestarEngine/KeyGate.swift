@@ -1,4 +1,5 @@
 import CoreGraphics
+import LodestarCore
 import Synchronization
 
 public final class KeyQuiet: Sendable {

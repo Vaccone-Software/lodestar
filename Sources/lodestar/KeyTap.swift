@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import LodestarCore
+import LodestarEngine
 
 /// An active tap at the head of the session holds every keystroke on the Mac until its callback returns.
 final class KeyTap {

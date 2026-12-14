@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LodestarCore
 
 public enum SelectStep: Equatable {
     case pending

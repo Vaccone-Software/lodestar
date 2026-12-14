@@ -1,4 +1,4 @@
-@testable import LodestarCore
+@testable import LodestarEngine
 import Stoic
 import XCTest
 

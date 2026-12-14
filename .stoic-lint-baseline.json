@@ -20,7 +20,7 @@
     },
     {
       "file" : "Sources/LodestarCore/MainQueueOnly.swift",
-      "hash" : "e3a643476a93806d",
+      "hash" : "882ea25b817bfce9",
       "rule" : "stoic.unchecked-sendable"
     },
     {

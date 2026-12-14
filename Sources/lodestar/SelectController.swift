@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarEngine
 import Stoic
 
 final class SelectController {

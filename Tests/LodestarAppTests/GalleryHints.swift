@@ -1,6 +1,6 @@
 import AppKit
 @testable import lodestar
-@testable import LodestarCore
+@testable import LodestarEngine
 import XCTest
 
 final class MockPage: NSView {

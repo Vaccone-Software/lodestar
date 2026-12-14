@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import LodestarCore
+import LodestarEngine
 import Synchronization
 
 /// macOS has no pasteboard-change notification, so changeCount is polled.

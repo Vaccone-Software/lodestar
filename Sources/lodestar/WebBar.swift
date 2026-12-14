@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarEngine
 
 final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     struct WebRow {

@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 
 /// An event tap stalls every app's keyboard until it returns, and macOS disables a tap that overruns.
 public enum OffTap {

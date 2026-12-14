@@ -1,5 +1,6 @@
 import AppKit
 import LodestarCore
+import LodestarEngine
 
 func fail(_ message: String) -> Never {
     fputs("probe: \(message)\n", stderr)

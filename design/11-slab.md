@@ -108,13 +108,13 @@ Measured by rendering every gallery surface in both looks at full, evening and b
 | Slab | ink | quiet ink | orange as a fill | letter on it |
 | ---- | --- | --------- | ---------------- | ------------ |
 | day, full | 13.18 | 5.99 | 4.76 | 5.36 |
-| day, evening (88%) | 11.68 | 5.36 | 4.28 | 4.82 |
-| day, bedtime (80%) | 10.69 | 4.94 | 4.03 | 4.54 |
+| day, evening (88%) | 10.57 | 4.89 | 4.03 | 4.54 |
+| day, bedtime (80%) | 8.82 | 4.70 | 4.03 | 4.54 |
 | night, full | 14.51 | 5.65 | 4.38 | 5.01 |
 | night, evening (88%) | 12.87 | 5.01 | 4.25 | 4.86 |
 | night, bedtime (80%) | 11.77 | 4.93 | 4.25 | 4.86 |
 
-**Eye comfort inside the slab.** Each side of the slab keeps its own look's rule at the one level, and nothing was added for the slab. The slab's face is the slab step of the look around it, dimmed by that look's rule (the light look's slab is dark and is not dimmed; the dark look's slab is clay's family and dims with the night's bright things). What stands on it is the other look at the same level: on the day slab, the night's ink and quiet ink, dimmed by the night's rule (to 80% of their luminance at bedtime, never under 7 : 1 and 4.5 : 1 on the night's surfaces); on the night slab, clay's inks, deepened by clay's rule only as far as its floors on clay's surfaces take. That the floors then hold on the slab itself is not assumed: the slab is a little lighter or darker than the surfaces each rule was solved against, so the tests measure ink, quiet ink, the orange as a fill and its letter on the slab at full, evening and bedtime (the table). The tightest is the day slab's orange fill at bedtime, 4.03 against a floor of 3, and its letter, 4.54 against 4.5.
+**Eye comfort inside the slab.** Each side of the slab keeps its own look's rule at the one level, and nothing was added for the slab. The slab's face is the slab step of the look around it, dimmed by that look's rule (the light look's slab is dark and is not dimmed; the dark look's slab is clay's family and dims with the night's bright things). What stands on it is the other look at the same level: on the day slab, the night's ink and quiet ink, dimmed by the night's rule (to 65% of their luminance at bedtime, never under 7 : 1 and 4.5 : 1 on the night's surfaces); on the night slab, clay's inks, deepened by clay's rule only as far as its floors on clay's surfaces take. That the floors then hold on the slab itself is not assumed: the slab is a little lighter or darker than the surfaces each rule was solved against, so the tests measure ink, quiet ink, the orange as a fill and its letter on the slab at full, evening and bedtime (the table). The tightest is the day slab's orange fill at bedtime, 4.03 against a floor of 3, and its letter, 4.54 against 4.5.
 
 **Decided in the build** (each worth the owner's eye):
 

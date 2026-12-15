@@ -23,14 +23,16 @@ A screen is brightest when the room is darkest. Lodestar cannot dim the Mac, but
 | day                        | full                                                |
 | sunset to one hour after   | ease to 96% of their luminance                      |
 | one to three hours after   | ease to 88% of their luminance; the orange calms    |
-| bedtime until sunrise        | ease to 80% of their luminance                                   |
+| bedtime until sunrise      | ease to 80% of their luminance (the dark look's inks to 65%) |
 | sunrise to two hours after | ease back to full                                   |
 
 **Which colours dim:** the bright ones. In the light look, the surfaces (ground, pane, key, side); in the dark look, the ink, quiet ink and the clay slab. Every channel is scaled together in linear light, so hue and saturation are exactly unchanged.
 
+**The dark look's inks dim deeper.** They follow the schedule on a steeper line: 93% at 96%, 79% at 88% and 65% at bedtime (`EyeComfort.dark`). In the light look the light comes from the surfaces, and dimming them past 80% makes the pane read as dirty grey beside other, undimmed windows for a negligible cut in light: melatonin suppression follows the log of illuminance (Zeitzer et al. 2000), so 80% is only 0.1 log unit. In the dark look the light comes from the text, and what dimming it buys is less halation, the glow around light text on dark, which matters most with astigmatism. At 65% body text on the pane is about 9.9 : 1, well above the 7 : 1 floor. Quiet ink stops at about 75% of its luminance, where it meets its 4.5 : 1 floor on the night's surfaces. The clay slab still dims by the schedule's own level: it carries the light look's dark inks, which are solved at that level, and dimmed deeper their quiet ink would fall to about 4.4 : 1 on it.
+
 **In the evening, by day's look:** pane `#E9E2DB` at 88%, ink 13.7 : 1 and quiet ink 5.3 : 1. **At bedtime:** pane `#DFD9D2` at 80%, ink 12.5 : 1 and quiet ink 4.9 : 1. Clay cannot go much deeper: quiet ink reaches its floor near 72%.
 
-**The orange calms:** its chroma falls by up to 10% at the same hue, and its lightness falls just enough to keep 4.5 : 1 as text on the dimmed pane. In the dark look it dims with the ink, but never below 4.5 : 1 as text.
+**The orange calms:** its chroma falls by up to 10% at the same hue, and its lightness falls just enough to keep 4.5 : 1 as text on the dimmed pane. In the dark look it dims with the ink, but never below 4.5 : 1 as text, which it reaches by 88%.
 
 **The sun** is computed from the Mac's time zone: the zone's own coordinates from the system's zone table, then the standard solar formulas. No location is asked for. Where the sun does not set or rise, sunrise is 07:00 and sunset 21:00.
 
@@ -69,7 +71,7 @@ Until 0.57 it had a switch in Settings, General, and the config key `appearance.
 
 ## Status
 
-Built 22 October 2026. Measured: light look at 88%, pane `#E9E2DB`, ink 13.7, quiet ink 5.3, orange `#BC3406` at 4.51; at 80%, pane `#DFD9D2`, ink 12.5, quiet ink 5.2, orange `#B13106` at 4.51. Dark look at 80%: ink 12.0, quiet ink 5.5, orange `#E54E14` at 4.51. The level lives in one place; because AppKit offers no appearance pass while the look stays the same, a level step asks the surfaces with baked colours to repaint, only when the level changes. The app icon keeps the full brand orange.
+Built 22 October 2026. Measured: light look at 88%, pane `#E9E2DB`, ink 13.7, quiet ink 5.3, orange `#BC3406` at 4.51; at 80%, pane `#DFD9D2`, ink 12.5, quiet ink 5.2, orange `#B13106` at 4.51. Dark look at 80%: ink 12.0, quiet ink 5.5, orange `#E54E14` at 4.51. Since 15 December 2026 the dark look's inks go to 65% at bedtime: ink 9.9, quiet ink 5.3, orange `#E54E14` at 4.51. The level lives in one place; because AppKit offers no appearance pass while the look stays the same, a level step asks the surfaces with baked colours to repaint, only when the level changes. The app icon keeps the full brand orange.
 
 ## Prototype lessons
 
@@ -81,6 +83,7 @@ Built 22 October 2026. Measured: light look at 88%, pane `#E9E2DB`, ink 13.7, qu
 
 - No night look at bedtime; a deeper dim (80%) instead, and the Mac's appearance always chooses light or dark (22 October 2026).
 - In the dark look the ink dims too, to 80% of its luminance at bedtime (about 12 : 1, quiet ink 5.5 : 1). The orange dims with it only as far as 4.5 : 1 as text allows.
+- The dark look's inks go deeper, to 65% at bedtime (about 9.9 : 1, quiet ink 5.3 : 1), while the light look stays at 80% (15 December 2026). Light text on dark is where the glow is, and the light look's surfaces turn grey past 80% for almost no cut in light (above).
 - The meeting's quiet chip is the one surface a key does not wake (24 October 2026): the hand may be typing in the meeting, and a flash to full ink at every keystroke would be the chip asking again. A hover still brings it back, and it recedes after 20 seconds (design/15-meeting-stub.md).
 
 ## Later

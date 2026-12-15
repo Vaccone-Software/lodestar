@@ -5,6 +5,7 @@ public enum EyeComfort {
     public static let evening = 0.96
     public static let lateEvening = 0.88
     public static let bedtime = 0.80
+    public static let darkBedtime = 0.65
 
     public static let firstEase: TimeInterval = 3600
     public static let secondEase: TimeInterval = 7200
@@ -97,6 +98,10 @@ public enum EyeComfort {
         return bedtime
     }
 
+    public static func dark(_ level: Double) -> Double {
+        full - (full - min(full, max(bedtime, level))) * (full - darkBedtime) / (full - bedtime)
+    }
+
     static func smooth(_ x: Double) -> Double {
         let t = min(1, max(0, x))
         return t * t * (3 - 2 * t)
@@ -137,9 +142,10 @@ public enum EyeComfort {
 
     private static func darkLook(_ look: Palette.Steps, level: Double) -> Palette.Steps {
         let surfaces = [look.pane, look.key, look.ground, look.well]
-        let ink = dimmed(look.ink, to: level, over: surfaces, floor: inkFloor)
-        let quiet = dimmed(look.quietInk, to: level, over: surfaces, floor: quietInkFloor)
-        let orange = dimmedOrange(look.orange, to: level, text: look.pane)
+        let light = dark(level)
+        let ink = dimmed(look.ink, to: light, over: surfaces, floor: inkFloor)
+        let quiet = dimmed(look.quietInk, to: light, over: surfaces, floor: quietInkFloor)
+        let orange = dimmedOrange(look.orange, to: light, text: look.pane)
         return Palette.Steps(
             ground: look.ground, pane: look.pane, key: look.key, side: look.side, ink: ink, quietInk: quiet,
             slab: look.slab.scaled(luminanceBy: level), slabSide: look.slabSide.scaled(luminanceBy: level),

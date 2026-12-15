@@ -403,7 +403,10 @@ package final class UpdateController {
             case let .refuse(tag):
                 Self.writeMarker(tag, to: Self.refusedFile, what: "the refusal tombstone",
                                  consequence: "this release will be downloaded and refused again at the next check")
-            case .say, .retrying, .reachedReady, .handOver:
+            case let .say(note):
+                guard let self, note.always || asking.withLock({ $0 }) else { return }
+                DispatchQueue.main.async { self.say(note) }
+            case .retrying, .reachedReady, .handOver:
                 DispatchQueue.main.async { self?.perform(effect) }
             }
         }
@@ -714,12 +717,8 @@ package final class UpdateController {
 
     private func perform(_ effect: UpdateRun.Effect) {
         switch effect {
-        case .offer, .record, .refuse, .clearStaging:
+        case .offer, .record, .refuse, .clearStaging, .say:
             break
-        case let .say(note):
-            if note.always || asking.withLock({ $0 }) {
-                say(note)
-            }
         case let .retrying(delay, failures):
             Log.info("update", ["retry-in-minutes": Int(delay.inSeconds / 60), "failures": failures])
             if case .retryWait = run.state {

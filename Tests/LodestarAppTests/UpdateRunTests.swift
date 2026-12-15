@@ -466,6 +466,20 @@ final class UpdateRunTests: XCTestCase {
         XCTAssertEqual(rows(records).map(\.state), [.applying])
     }
 
+    func testAPressBeforeMainHearsAQuietCheckSaysOnlyTheTakeover() {
+        let calls = Calls(), said = Said(), records = records()
+        let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)
+        updater.check(force: false)
+        let limit = ContinuousClock.now + .seconds(5)
+        while updater.readyVersion == nil, ContinuousClock.now < limit {}
+        XCTAssertEqual(updater.readyVersion, "99.1.0")
+        updater.check(force: true)
+        settle("the build is handed over") { calls.swapped == ["99.1.0"] }
+        settle("the takeover is said") { !said.voices.isEmpty }
+        XCTAssertEqual(said.voices, [UpdateController.Voice.takingOver("99.1.0").0],
+                       "what the quiet check found stays quiet, though main heard it after the press")
+    }
+
     func testAPressBeforeMainHearsTheBuildIsReadyRecordsItAsApplied() throws {
         let calls = Calls(), said = Said(), records = records(), gate = DispatchSemaphore(value: 0)
         let updater = controller(calls, said: said, answer: { _, _ in Self.stableAnswer("99.1.0") }, records: records)

@@ -12,7 +12,7 @@ let package = Package(
         .package(url: "https://github.com/huggingface/swift-huggingface", from: "0.9.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", from: "1.3.0"),
         .package(url: "https://github.com/apple/swift-collections", "1.3.0" ..< "1.4.0"),
-        .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.9.1"), traits: ["Crypto"]),
+        .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.10.0"), traits: ["Crypto"]),
     ],
     targets: [
         .target(name: "LodestarText", dependencies: [
@@ -149,6 +149,7 @@ let package = Package(
             "LodestarEditor",
             "LodestarDraft",
             .product(name: "Stoic", package: "stoic"),
+            .product(name: "StoicFuzzy", package: "stoic"),
             .product(name: "StoicProcess", package: "stoic"),
             .product(name: "StoicSealed", package: "stoic"),
             .product(name: "StoicStore", package: "stoic"),
@@ -292,6 +293,7 @@ let package = Package(
             .product(name: "StoicXPC", package: "stoic"),
             .product(name: "StoicTime", package: "stoic"),
             .product(name: "StoicProcess", package: "stoic"),
+            .product(name: "StoicFuzzy", package: "stoic"),
         ], swiftSettings: [.enableExperimentalFeature("SymbolLinkageMarkers")]),
     ],
     swiftLanguageModes: [.v5],

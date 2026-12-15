@@ -4,6 +4,7 @@ import LodestarCore
 import LodestarEngine
 import LodestarShell
 import LodestarWindows
+import StoicFuzzy
 
 package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel
@@ -211,10 +212,8 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         let ctx = context
         var built: [WebRow] = []
 
-        let links = query.isEmpty
-            ? config.webLinks
-            : Fuzzy.rank(query: query, candidates: config.webLinks, key: { "\($0.name) \($0.url)" })
-        for link in links.prefix(5) {
+        let links = FuzzyIndex(config.webLinks) { [$0.name, $0.url] }.search(query, limit: 5).map(\.item)
+        for link in links {
             let routeText = "\(link.name) \(link.url)"
             built.append(WebRow(
                 kind: .link,

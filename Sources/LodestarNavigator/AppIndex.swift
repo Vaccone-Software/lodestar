@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LodestarCore
 import Stoic
+import StoicFuzzy
 import Synchronization
 
 package final class AppIndex {
@@ -137,9 +138,20 @@ package final class AppIndex {
     func query(_ text: String, limit: Int = 8) -> [Entry] {
         refreshIfStale()
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            let boosted = entries.map { (entry: $0, boost: usageBoost($0.bundleID)) }
-            let ranked = boosted.sorted { a, b in
+        return Self.ranked(trimmed, in: entries, usageBoost: usageBoost, limit: limit)
+    }
+
+    static func ranked(_ query: String, in entries: [Entry], usageBoost: (String?) -> Double,
+                       limit: Int) -> [Entry]
+    {
+        FuzzyIndex(preferred(entries, usageBoost: usageBoost)) { [$0.name] }
+            .search(query, limit: limit).map(\.item)
+    }
+
+    private static func preferred(_ entries: [Entry], usageBoost: (String?) -> Double) -> [Entry] {
+        entries
+            .map { (entry: $0, boost: usageBoost($0.bundleID)) }
+            .sorted { a, b in
                 if a.boost != b.boost {
                     return a.boost > b.boost
                 }
@@ -148,13 +160,7 @@ package final class AppIndex {
                 }
                 return a.entry.name.lowercased() < b.entry.name.lowercased()
             }
-            return Array(ranked.prefix(limit).map(\.entry))
-        }
-        let scored = entries.compactMap { entry -> (Entry, Double)? in
-            guard let score = Fuzzy.score(query: trimmed, candidate: entry.name) else { return nil }
-            return (entry, score + usageBoost(entry.bundleID))
-        }
-        return Array(scored.sorted { $0.1 > $1.1 }.map(\.0).prefix(limit))
+            .map(\.entry)
     }
 
     package func entry(named name: String) -> Entry? {
@@ -162,6 +168,6 @@ package final class AppIndex {
         if let exact = byLowerName[name.lowercased()] {
             return exact
         }
-        return Fuzzy.rank(query: name, candidates: entries, key: \.name).first
+        return Self.ranked(name, in: entries, usageBoost: usageBoost, limit: 1).first
     }
 }

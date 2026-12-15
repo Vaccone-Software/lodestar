@@ -6,6 +6,7 @@ import LodestarRecords
 import LodestarShell
 import LodestarWindows
 import Stoic
+import StoicFuzzy
 import StoicTime
 
 package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
@@ -240,21 +241,21 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             rows = appIndex.query(query).map(Row.app)
         case let .windows(pid, _, _):
             var windows = model.windows.values.filter { $0.isAlive && $0.pid == pid }
+            windows.sort {
+                ($0.lastFocused ?? .distantPast) > ($1.lastFocused ?? .distantPast)
+            }
             let trimmed = query.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty {
-                windows.sort {
-                    ($0.lastFocused ?? .distantPast) > ($1.lastFocused ?? .distantPast)
-                }
                 if windows.count > 1, let focusedID = model.focusedID,
                    windows.first?.id == focusedID
                 {
                     windows.append(windows.removeFirst())
                 }
+                rows = windows.prefix(10).map(Row.window)
             } else {
-                windows = Fuzzy.rank(query: trimmed, candidates: windows,
-                                     key: { $0.title.isEmpty ? $0.appName : $0.title })
+                rows = FuzzyIndex(windows) { [$0.title.isEmpty ? $0.appName : $0.title] }
+                    .search(trimmed, limit: 10).map { Row.window($0.item) }
             }
-            rows = windows.prefix(10).map(Row.window)
         }
         selected = 0
         if HotkeyEngine.traceTap {

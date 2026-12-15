@@ -111,7 +111,7 @@ enum GalleryBars {
         var rows = menus
         if mixed {
             rows.insert(Commands.Row(verb: menus[0].verb, title: "Paste history", crumb: "Keep", shortcut: nil,
-                                     source: "system", searchKey: "Paste history"), at: 1)
+                                     source: "system"), at: 1)
         }
         return try withPresentationFrame(Stage.screen) {
             try GalleryHost.surface(made: { [CommandsBarController.preview(query: query, rows: rows)] },

@@ -551,7 +551,43 @@ public enum Clipboard {
             return 1000 - Double(min(position, 800)) * 0.5
         }
         guard needle.count >= 2 else { return nil }
-        return Fuzzy.score(query: needle, candidate: preview, lengthPenalty: 0)
+        return lettersInOrder(needle, in: preview)
+    }
+
+    private static func lettersInOrder(_ needle: String, in candidate: String) -> Double? {
+        let q = Array(needle.lowercased())
+        let lower = Array(candidate.lowercased())
+        var qi = 0
+        var score = 0.0
+        var lastMatch = -10
+        var i = 0
+        var previousOriginal: Character?
+        for original in candidate {
+            defer { previousOriginal = original; i += 1 }
+            guard qi < q.count, i < lower.count, lower[i] == q[qi] else { continue }
+            var gain = 1.0
+            if i == 0 {
+                gain += 3
+            } else {
+                let previous = lower[i - 1]
+                if previous == " " || previous == "-" || previous == "." || previous == "_" {
+                    gain += 2.5
+                } else if original.isUppercase, previousOriginal?.isLowercase == true {
+                    gain += 2
+                }
+            }
+            if i == lastMatch + 1 {
+                gain += 1.5
+            }
+            score += gain
+            lastMatch = i
+            qi += 1
+        }
+        guard qi == q.count else { return nil }
+        if lower.starts(with: q) {
+            score += 2
+        }
+        return score
     }
 
     private static func literalPosition(of needle: String, in hay: String) -> Int? {

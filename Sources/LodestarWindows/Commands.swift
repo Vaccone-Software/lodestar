@@ -11,7 +11,6 @@ public enum Commands {
         public let crumb: String
         public let shortcut: String?
         public let source: String
-        public let searchKey: String
     }
 
     public static func rows(menus: [MenuItems.Item], app: String) -> [Row] {
@@ -20,8 +19,7 @@ public enum Commands {
                 title: item.path.last ?? "",
                 crumb: item.path.dropLast().joined(separator: " › "),
                 shortcut: item.shortcut,
-                source: app,
-                searchKey: item.path.joined(separator: " "))
+                source: app)
         }
     }
 

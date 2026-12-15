@@ -3,6 +3,7 @@ import LodestarCore
 import LodestarEngine
 import LodestarShell
 import LodestarWindows
+import StoicFuzzy
 
 package final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let panel: KeyablePanel
@@ -150,12 +151,7 @@ package final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWind
 
     private func requery() {
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty {
-            rows = Array(items.prefix(8))
-        } else {
-            rows = Array(Fuzzy.rank(query: query, candidates: items,
-                                    key: { $0.searchKey }).prefix(8))
-        }
+        rows = FuzzyIndex(items) { [$0.title, $0.crumb] }.search(query, limit: 8).map(\.item)
         selected = 0
         if HotkeyEngine.traceTap {
             Log.info("do: '\(query)' -> \(rows.prefix(4).map(\.title).joined(separator: " | "))")

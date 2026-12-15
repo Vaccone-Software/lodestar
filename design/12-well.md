@@ -106,9 +106,9 @@ Measured by drawing every gallery surface and reading the pixels back (`WellTest
 | Placeholder, quiet ink on the well | full | evening (88%) | bedtime (80%) |
 | ---------------------------------- | ---- | ------------- | ------------- |
 | day | 5.16 | 4.58 | 4.51 |
-| night | 7.26 | 6.50 | 5.99 |
+| night | 7.26 | 5.93 | 5.70 |
 
-The caret's accent on the well: 3.99, 3.88 and 3.88 by day, 5.77, 5.19 and 4.89 by night, over its floor of 3. The day placeholder at bedtime is the tightest, 4.51 against 4.5.
+The caret's accent on the well: 3.99, 3.88 and 3.88 by day, 5.77, 4.89 and 4.89 by night, over its floor of 3. The day placeholder at bedtime is the tightest, 4.51 against 4.5.
 
 **Decided in the build** (each worth the owner's eye):
 

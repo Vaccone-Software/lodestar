@@ -273,9 +273,9 @@ final class EyeComfortLooksTests: XCTestCase {
         XCTAssertEqual(hex(bed.pane), "#DFD9D2")
         XCTAssertEqual(contrast(bed.ink, bed.pane), 12.5, accuracy: 0.05)
         let night = resolved(Palette.night, 0.80)
-        XCTAssertEqual(night.ink.luminance, Palette.night.ink.luminance * 0.8, accuracy: 1e-9)
-        XCTAssertEqual(contrast(night.ink, night.pane), 12.0, accuracy: 0.1)
-        XCTAssertEqual(contrast(night.quietInk, night.pane), 5.5, accuracy: 0.05)
+        XCTAssertEqual(night.ink.luminance, Palette.night.ink.luminance * EyeComfort.darkBedtime, accuracy: 1e-9)
+        XCTAssertEqual(contrast(night.ink, night.pane), 9.9, accuracy: 0.1)
+        XCTAssertEqual(contrast(night.quietInk, night.pane), 5.3, accuracy: 0.05)
         XCTAssertEqual(contrast(Palette.clay.quietInk, Palette.clay.pane.scaled(luminanceBy: 0.72)), 4.5, accuracy: 0.1)
     }
 
@@ -294,9 +294,8 @@ final class EyeComfortLooksTests: XCTestCase {
             {
                 check(full, now, level: level, "clay \(name)")
             }
-            for (name, full, now) in [("ink", Palette.night.ink, night.ink), ("slab", Palette.night.slab, night.slab),
-                                      ("slab side", Palette.night.slabSide, night.slabSide)]
-            {
+            check(Palette.night.ink, night.ink, level: EyeComfort.dark(level), "espresso ink")
+            for (name, full, now) in [("slab", Palette.night.slab, night.slab), ("slab side", Palette.night.slabSide, night.slabSide)] {
                 check(full, now, level: level, "espresso \(name)")
             }
         }

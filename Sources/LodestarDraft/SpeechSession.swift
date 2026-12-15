@@ -1254,7 +1254,7 @@ private actor AnalyzerBox {
             say(.failed("the recognizer could not start")); return
         }
         guard !stopped else { return }
-        await openMicrophone(outFormat: outFormat, yield: { continuation.yield(AnalyzerInput(buffer: $0)).isDropped },
+        await openMicrophone(outFormat: outFormat, yield: { continuation.yield(AnalyzerInput(buffer: $0)).queued(limit: AudioFeed.backlogLimit) },
                              input: wanted, stillWanted: stillWanted, say: say, onLevel: onLevel, onAlive: onAlive)
     }
 
@@ -1278,13 +1278,13 @@ private actor AnalyzerBox {
         }
         guard !stopped else { return }
         await openMicrophone(outFormat: outFormat, yield: { buffer in
-            guard let floats = buffer.floatChannelData else { return false }
+            guard let floats = buffer.floatChannelData else { return .waiting(0) }
             let samples = Array(UnsafeBufferPointer(start: floats[0], count: Int(buffer.frameLength)))
-            return continuation.yield(samples).isDropped
+            return continuation.yield(samples).queued(limit: AudioFeed.backlogLimit)
         }, input: wanted, stillWanted: stillWanted, say: say, onLevel: onLevel, onAlive: onAlive)
     }
 
-    private func openMicrophone(outFormat: AVAudioFormat, yield: @escaping (AVAudioPCMBuffer) -> Bool,
+    private func openMicrophone(outFormat: AVAudioFormat, yield: @escaping (AVAudioPCMBuffer) -> Queued,
                                 input wanted: String?,
                                 stillWanted: @escaping @MainActor () -> Bool,
                                 say: @escaping (SpeechState) -> Void,
@@ -1456,6 +1456,7 @@ private actor AnalyzerBox {
         if let feed {
             Log.info("draft", ["speech": "audio summary", "buffers": feed.buffers,
                                "dropped": feed.dropped,
+                               "behindMs": Int(feed.behind * 1000),
                                "peakDb": Int(20 * log10(max(feed.peak, 1e-7)))])
         }
         continuation?.finish()
@@ -1719,7 +1720,7 @@ final class Handover: @unchecked Sendable {
 // stoic:allow(unchecked-sendable): `alive`, `converter`, `inFormat` and `lastLevelAt` are written only by `push` (and the `meter` it calls), which is reached only through `Handover`, whose lock is held around every push of both microphones' taps, or by `feed(file:)`, which stands in for the taps; `buffers` and `peak` are behind `flow`; every other stored property is a `let`
 private final class AudioFeed: @unchecked Sendable {
     private let outFormat: AVAudioFormat
-    private let yield: (AVAudioPCMBuffer) -> Bool
+    private let yield: (AVAudioPCMBuffer) -> Queued
     private let onLevel: (Float, Double) -> Void
     private let onAlive: () -> Void
     private var alive = false
@@ -1730,6 +1731,7 @@ private final class AudioFeed: @unchecked Sendable {
         var buffers = 0
         var peak: Float = 0
         var dropped = 0
+        var behind = 0.0
     }
 
     private let flow = Mutex(Flow())
@@ -1745,11 +1747,15 @@ private final class AudioFeed: @unchecked Sendable {
         flow.withLock { $0.dropped }
     }
 
+    var behind: Double {
+        flow.withLock { $0.behind }
+    }
+
     static let backlogLimit = 4096
 
     private let held: HeldAudio
 
-    init(outFormat: AVAudioFormat, yield: @escaping (AVAudioPCMBuffer) -> Bool, held: HeldAudio,
+    init(outFormat: AVAudioFormat, yield: @escaping (AVAudioPCMBuffer) -> Queued, held: HeldAudio,
          onLevel: @escaping (Float, Double) -> Void, onAlive: @escaping () -> Void)
     {
         self.outFormat = outFormat
@@ -1781,7 +1787,8 @@ private final class AudioFeed: @unchecked Sendable {
             return buffer
         }
         if error == nil, out.frameLength > 0 {
-            if yield(out) {
+            switch yield(out) {
+            case .dropped:
                 let first = flow.withLock { flow in
                     flow.dropped += 1
                     return flow.dropped == 1
@@ -1789,6 +1796,9 @@ private final class AudioFeed: @unchecked Sendable {
                 if first {
                     Log.info("draft", ["speech": "the recognizer is behind", "backlog": Self.backlogLimit])
                 }
+            case let .waiting(buffers):
+                let seconds = Double(buffers) * Double(out.frameLength) / outFormat.sampleRate
+                flow.withLock { $0.behind = max($0.behind, seconds) }
             }
             hold(out)
         }
@@ -1827,11 +1837,18 @@ private final class AudioFeed: @unchecked Sendable {
     }
 }
 
+enum Queued: Equatable {
+    case dropped
+    case waiting(Int)
+}
+
 extension AsyncStream.Continuation.YieldResult {
-    var isDropped: Bool {
-        if case .dropped = self {
-            return true
+    func queued(limit: Int) -> Queued {
+        switch self {
+        case .dropped: .dropped
+        case let .enqueued(remaining): .waiting(limit - remaining)
+        case .terminated: .waiting(0)
+        @unknown default: .waiting(0)
         }
-        return false
     }
 }

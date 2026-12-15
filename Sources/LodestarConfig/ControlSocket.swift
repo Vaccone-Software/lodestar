@@ -1,5 +1,6 @@
 import Foundation
 import LodestarCore
+import Stoic
 import Synchronization
 
 public final class ControlSocket: Sendable {
@@ -113,10 +114,8 @@ public final class ControlSocket: Sendable {
     }
 
     static func claim(_ path: String, waiting: TimeInterval) -> Bool {
-        let deadline = ContinuousClock.now + .seconds(waiting)
-        while isListening(at: path) {
-            guard ContinuousClock.now < deadline else { return false }
-            Thread.sleep(forTimeInterval: 0.05)
+        guard pollUntil(timeout: .seconds(waiting), every: .milliseconds(50), { !isListening(at: path) }) else {
+            return false
         }
         unlink(path)
         return true

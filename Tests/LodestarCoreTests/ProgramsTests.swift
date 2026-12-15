@@ -36,8 +36,9 @@ final class ProgramsTests: XCTestCase {
         ambient.instrumentation = events
         let ran = expectation(description: "ran")
         DispatchQueue(label: "test.programs").async {
-            _ = Programs.runBlocking(Programs.quiet("/usr/bin/true", []), timeout: .seconds(10),
-                                     label: "named", ambient: ambient)
+            _ = withAmbient({ $0 = ambient }) {
+                Programs.runBlocking(Programs.quiet("/usr/bin/true", []), timeout: .seconds(10), label: "named")
+            }
             ran.fulfill()
         }
         wait(for: [ran], timeout: 15)

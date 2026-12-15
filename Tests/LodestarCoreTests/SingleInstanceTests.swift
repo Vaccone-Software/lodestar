@@ -1,4 +1,5 @@
 @testable import LodestarCore
+import Stoic
 import StoicStore
 import XCTest
 
@@ -41,10 +42,11 @@ final class SingleInstanceTests: XCTestCase {
             onTerminate?(pid)
         }
 
-        var clock: InstanceClock {
-            InstanceClock(now: { [self] in lock.withLock { time } }, pause: { [self] seconds in
+        var clock: BlockingClock {
+            BlockingClock(now: { [self] in lock.withLock { .seconds(time.timeIntervalSince1970) } }, pause: { [self] pause in
                 let count: Int = lock.withLock {
-                    time = time.addingTimeInterval(seconds)
+                    time = time.addingTimeInterval(Double(pause.components.seconds)
+                        + Double(pause.components.attoseconds) / 1e18)
                     pauses += 1
                     return pauses
                 }

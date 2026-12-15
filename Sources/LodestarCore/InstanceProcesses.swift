@@ -1,6 +1,4 @@
 import Foundation
-import Stoic
-import StoicTime
 
 public struct ProcessIdentity: Equatable, Sendable {
     public var started: Int64
@@ -36,16 +34,4 @@ public struct SystemProcesses: InstanceProcesses {
     public func terminate(_ pid: Int32) {
         kill(pid, SIGTERM)
     }
-}
-
-public struct InstanceClock: Sendable {
-    public var now: @Sendable () -> Date
-    public var pause: @Sendable (TimeInterval) -> Void
-
-    public init(now: @escaping @Sendable () -> Date, pause: @escaping @Sendable (TimeInterval) -> Void) {
-        self.now = now
-        self.pause = pause
-    }
-
-    public static let system = InstanceClock(now: { Moment.now.date }, pause: { usleep(UInt32($0 * 1_000_000)) })
 }

@@ -2805,15 +2805,12 @@ if let first = cliArguments.first, ControlClient.verbs.contains(first) {
 
 if Array(cliArguments.prefix(2)) == ["editor", "check"] {
     Log.stdoutEnabled = false
-    let done = DispatchSemaphore(value: 0)
-    let code = Mutex<Int32>(1)
-    Task(priority: .medium) { @concurrent in
-        let result = await EditorCheck.run()
-        code.withLock { $0 = result }
-        done.signal()
+    do throws(PolicyError<Never>) {
+        exit(try runBlocking(timeout: .seconds(300), label: "editor.check") { await EditorCheck.run() })
+    } catch {
+        print("✕ the check could not finish: \(error)")
+        exit(1)
     }
-    done.wait()
-    exit(code.withLock { $0 })
 }
 
 if cliArguments.first == "health" {

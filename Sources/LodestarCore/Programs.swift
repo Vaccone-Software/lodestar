@@ -1,7 +1,6 @@
 public import StoicProcess
 import Foundation
 import Stoic
-import Synchronization
 
 public enum Programs {
     public static var environment: [String: String] {
@@ -13,25 +12,17 @@ public enum Programs {
     }
 
     public static func runBlocking(_ command: Command, timeout: Duration,
-                                   keepingLast: Int = 64 * 1024, label: String? = nil,
-                                   ambient: Ambient = .current) -> Result<ProcessResult, any Error>
+                                   keepingLast: Int = 64 * 1024, label: String? = nil) -> Result<ProcessResult, any Error>
     {
-        let outcome = Mutex<Result<ProcessResult, any Error>?>(nil)
-        let finished = DispatchSemaphore(value: 0)
-        Task(priority: .medium) {
-            let result: Result<ProcessResult, any Error>
-            do {
-                result = try await .success(withAmbient({ $0 = ambient }) {
-                    try await ChildProcess.run(command, timeout: timeout, keepingLast: keepingLast,
-                                               options: ChildProcess.Options(label: label))
-                })
-            } catch {
-                result = .failure(error)
-            }
-            outcome.withLock { $0 = result }
-            finished.signal()
+        let name = label ?? (command.executable as NSString).lastPathComponent
+        let options = ChildProcess.Options(label: label)
+        let stopping = options.stopGrace + options.killWait + options.drainGrace + .seconds(1)
+        do throws(PolicyError<any Error>) {
+            return try .success(Stoic.runBlocking(timeout: timeout + .seconds(1), label: "program.\(name)", backstop: stopping) {
+                try await ChildProcess.run(command, timeout: timeout, keepingLast: keepingLast, options: options)
+            })
+        } catch {
+            return .failure(error.failure ?? error)
         }
-        finished.wait()
-        return outcome.withLock { $0 } ?? .failure(CancellationError())
     }
 }

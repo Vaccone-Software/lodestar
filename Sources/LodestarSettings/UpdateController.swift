@@ -789,9 +789,10 @@ package final class UpdateController {
                     ambient: Ambient = .current) -> RunOutcome
     {
         let name = URL(fileURLWithPath: launchPath).lastPathComponent
-        switch Programs.runBlocking(Programs.quiet(launchPath, arguments), timeout: deadline,
-                                    label: "update.\(name)", ambient: ambient)
-        {
+        let ran = withAmbient({ $0 = ambient }) {
+            Programs.runBlocking(Programs.quiet(launchPath, arguments), timeout: deadline, label: "update.\(name)")
+        }
+        switch ran {
         case let .success(result) where result.timedOut:
             return .timedOut
         case let .success(result):

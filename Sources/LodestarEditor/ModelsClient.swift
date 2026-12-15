@@ -148,11 +148,9 @@ package final class ModelsClient: Sendable {
 
     package func memoryReading(timeout: TimeInterval = 1) -> ModelsStats? {
         guard holds else { return nil }
-        let answer = Mailbox<ModelsStats?>()
-        Task {
-            await answer.put(try? withTimeout(.seconds(timeout)) { try await self.stats(ifRunning: true) })
+        return try? runBlocking(timeout: .seconds(timeout), label: "models.memory") { [self] in
+            try? await stats(ifRunning: true)
         }
-        return answer.take(within: timeout + 1) ?? nil
     }
 
     func stats(ifRunning: Bool = false) async throws -> ModelsStats {
@@ -201,20 +199,6 @@ package final class ModelsClient: Sendable {
             case .refused, .protocolViolation:
                 return ModelsError.unreadable
             }
-        }
-    }
-
-    private final class Mailbox<Value: Sendable>: Sendable {
-        private let value = Mutex<Value?>(nil)
-        private let ready = DispatchSemaphore(value: 0)
-        func put(_ value: Value) {
-            self.value.withLock { $0 = value }
-            ready.signal()
-        }
-
-        func take(within timeout: TimeInterval) -> Value? {
-            guard ready.wait(timeout: .now() + timeout) == .success else { return nil }
-            return value.withLock { $0 }
         }
     }
 }

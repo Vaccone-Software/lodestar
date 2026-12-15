@@ -1,4 +1,5 @@
 import Foundation
+import Stoic
 import StoicStore
 import Synchronization
 
@@ -35,12 +36,12 @@ public final class SingleInstance: Sendable {
     public let files: Files
     let selfPid: Int32
     private let processes: any InstanceProcesses
-    private let clock: InstanceClock
+    private let clock: BlockingClock
     private let lock: FileLock
     private let fileSystem: any FileSystem
 
     public init(files: Files, selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
-                processes: any InstanceProcesses = SystemProcesses(), clock: InstanceClock = .system,
+                processes: any InstanceProcesses = SystemProcesses(), clock: BlockingClock = .real,
                 fileSystem: any FileSystem = OwnerOnly.fileSystem)
     {
         self.files = files
@@ -115,11 +116,7 @@ public final class SingleInstance: Sendable {
     }
 
     public func awaitStanding(_ pid: Int32, upTo wait: TimeInterval, poll: TimeInterval = 0.025) -> Outcome {
-        let deadline = clock.now().addingTimeInterval(wait)
-        while processes.isAlive(pid), clock.now() < deadline {
-            clock.pause(poll)
-        }
-        guard !processes.isAlive(pid) else {
+        guard exits(pid, within: wait, poll: poll) else {
             Log.error("previous lodestar (pid \(pid)) is still running after \(Int(wait))s more")
             return Outcome(holdsLock: lock.isHeld, standing: pid, unlockedBecause: lock.isHeld ? nil : "the holder did not exit")
         }
@@ -136,37 +133,34 @@ public final class SingleInstance: Sendable {
     }
 
     private func acquire(wait: TimeInterval, poll: TimeInterval) -> Taken {
-        let deadline = clock.now().addingTimeInterval(wait)
         var asked: Int32?
-        while true {
-            do {
+        do {
+            let held = try pollUntil(timeout: .seconds(wait), every: .seconds(poll), clock: clock) {
                 if try lock.tryAcquire() {
-                    return Taken(held: true, asked: asked)
+                    return true
                 }
-            } catch {
-                return Taken(held: false, asked: asked, failure: "\(error)")
+                if let holder = Self.holder(of: files, excluding: selfPid, processes: processes), holder != asked {
+                    Log.info("replacing running lodestar (pid \(holder))")
+                    processes.terminate(holder)
+                    asked = holder
+                }
+                return false
             }
-            if let holder = Self.holder(of: files, excluding: selfPid, processes: processes), holder != asked {
-                Log.info("replacing running lodestar (pid \(holder))")
-                processes.terminate(holder)
-                asked = holder
-            }
-            if clock.now() >= deadline {
-                return Taken(held: false, asked: asked)
-            }
-            clock.pause(poll)
+            return Taken(held: held, asked: asked)
+        } catch {
+            return Taken(held: false, asked: asked, failure: "\(error)")
         }
+    }
+
+    private func exits(_ pid: Int32, within wait: TimeInterval, poll: TimeInterval) -> Bool {
+        pollUntil(timeout: .seconds(wait), every: .seconds(poll), clock: clock) { !processes.isAlive(pid) }
     }
 
     private func replaceCopyWithoutLock(wait: TimeInterval, poll: TimeInterval) -> (pid: Int32, gone: Bool)? {
         guard let pid = Self.copyWithoutLock(in: files, excluding: selfPid, processes: processes) else { return nil }
         Log.info("replacing running lodestar (pid \(pid)), which holds no lock")
         processes.terminate(pid)
-        let deadline = clock.now().addingTimeInterval(wait)
-        while processes.isAlive(pid), clock.now() < deadline {
-            clock.pause(poll)
-        }
-        if processes.isAlive(pid) {
+        if !exits(pid, within: wait, poll: poll) {
             Log.error("previous lodestar (pid \(pid)) did not exit in \(Int(wait))s — continuing anyway")
             return (pid, false)
         }
@@ -246,12 +240,10 @@ public final class SingleInstance: Sendable {
     public static func awaitNoRunningCopy(files: Files, timeout: TimeInterval = 10, poll: TimeInterval = 0.05,
                                           selfPid: Int32 = ProcessInfo.processInfo.processIdentifier,
                                           processes: any InstanceProcesses = SystemProcesses(),
-                                          clock: InstanceClock = .system) -> Bool
+                                          clock: BlockingClock = .real) -> Bool
     {
-        let deadline = clock.now().addingTimeInterval(timeout)
-        while runningCopy(files: files, selfPid: selfPid, processes: processes) != nil, clock.now() < deadline {
-            clock.pause(poll)
+        pollUntil(timeout: .seconds(timeout), every: .seconds(poll), clock: clock) {
+            runningCopy(files: files, selfPid: selfPid, processes: processes) == nil
         }
-        return runningCopy(files: files, selfPid: selfPid, processes: processes) == nil
     }
 }

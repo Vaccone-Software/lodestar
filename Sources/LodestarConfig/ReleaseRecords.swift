@@ -165,19 +165,15 @@ public final class ReleaseRecords: Sendable {
         guard FileManager.default.fileExists(atPath: path) else { return ["releases: none recorded yet"] }
         let lockWait = lockWait ?? (Thread.isMainThread ? .zero : .seconds(1))
         let records = ReleaseRecords(path: path, lockWait: lockWait)
-        let done = DispatchSemaphore(value: 0)
-        let found = Mutex<[Row]?>(nil)
-        Task {
-            let rows = await records.rows()
-            found.withLock { $0 = rows }
-            done.signal()
-        }
-        let budget = Thread.isMainThread ? DispatchTimeInterval.milliseconds(500)
-            : .seconds(Int(lockWait.components.seconds) + 2)
-        guard done.wait(timeout: .now() + budget) == .success else {
+        let onMain = Thread.isMainThread
+        do {
+            let rows = try runBlocking(timeout: onMain ? .milliseconds(400) : lockWait + .seconds(1),
+                                       label: "releases.diagnosis",
+                                       backstop: onMain ? .milliseconds(100) : .seconds(1)) { await records.rows() }
+            return lines(for: rows)
+        } catch {
             return ["releases: ⚠ the records did not answer"]
         }
-        return lines(for: found.withLock { $0 })
     }
 
     static func lines(for rows: [Row]?) -> [String] {

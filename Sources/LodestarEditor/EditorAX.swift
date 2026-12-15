@@ -2,6 +2,7 @@ import AppKit
 import LodestarCore
 import LodestarShell
 import LodestarWindows
+import Stoic
 import Synchronization
 
 package struct EditorField {
@@ -338,14 +339,9 @@ package enum EditorAX {
 
     /// Some apps apply an accessibility write up to a quarter second late.
     private static func settles(_ element: AXUIElement, to target: String, within seconds: Double) -> Bool {
-        let deadline = ContinuousClock.now + .seconds(seconds)
-        repeat {
-            if AX.string(element, kAXValueAttribute as String) == target {
-                return true
-            }
-            usleep(30000)
-        } while ContinuousClock.now < deadline
-        return AX.string(element, kAXValueAttribute as String) == target
+        pollUntil(timeout: .seconds(seconds), every: .milliseconds(30)) {
+            AX.string(element, kAXValueAttribute as String) == target
+        }
     }
 }
 

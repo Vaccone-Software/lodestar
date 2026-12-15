@@ -7,10 +7,10 @@ let package = Package(
         .macOS("27.0"),
     ],
     dependencies: [
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.31.3")),
-        .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.31.6")),
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.33.0")),
+        .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.33.1")),
         .package(url: "https://github.com/huggingface/swift-huggingface", from: "0.9.0"),
-        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.3.0"),
+        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.4.0"),
         .package(url: "https://github.com/apple/swift-collections", "1.3.0" ..< "1.4.0"),
         .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.10.0"), traits: ["Crypto"]),
     ],

@@ -94,7 +94,7 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 cache = prefix.cache.map { $0.copy() }
                 rest = Array(full.dropFirst(prefix.tokens.count))
             } else {
-                cache = context.model.newCache(parameters: parameters)
+                cache = try context.model.newCache(parameters: parameters)
                 rest = full
             }
             if lookup, parameters.temperature == 0, canTrimPromptCache(cache) {
@@ -137,7 +137,7 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 baseCache = prefix.cache.map { $0.copy() }
                 rest = Array(full.dropFirst(prefix.tokens.count))
             } else {
-                baseCache = context.model.newCache(parameters: parameters)
+                baseCache = try context.model.newCache(parameters: parameters)
                 rest = full
             }
             // Prefill the shared prompt suffix once, then branch per candidate answer over reply tokens only.
@@ -187,7 +187,7 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
     static func lookupDecode(_ rest: [Int], source: [Int], cache: [KVCache], maxTokens: Int,
                              stops: Set<Int>, model: any LanguageModel) throws -> [Int]
     {
-        let logits: MLXArray = switch try model.prepare(LMInput(tokens: MLXArray(rest)), cache: cache, windowSize: 512) {
+        let logits: MLXArray = switch try model.prepare(LMInput(tokens: MLXArray(rest)), cache: cache, state: nil, prefill: .init(stepSize: 512)) {
         case let .tokens(remaining):
             model(remaining[text: .newAxis], cache: cache, state: nil).logits
         case let .logits(result):
@@ -280,8 +280,8 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
         var shared = zip(a, b).prefix { $0 == $1 }.map(\.0)
         shared = Array(shared.dropLast(2))
         guard shared.count > 8 else { return nil }
-        let cache = context.model.newCache(parameters: parameters)
-        switch try context.model.prepare(LMInput(tokens: MLXArray(shared)), cache: cache, windowSize: 512) {
+        let cache = try context.model.newCache(parameters: parameters)
+        switch try context.model.prepare(LMInput(tokens: MLXArray(shared)), cache: cache, state: nil, prefill: .init(stepSize: 512)) {
         case let .tokens(remaining):
             _ = context.model(remaining[text: .newAxis], cache: cache, state: nil)
         case .logits:

@@ -271,6 +271,33 @@ final class ClipboardFilesTests: XCTestCase {
         wait("the new size is read") { self.store.clips.first?.fileFacts?.first?.bytes == 10 }
     }
 
+    func testARecopyIsNotUndoneByTheReadBeforeItFinishingLast() throws {
+        let held = FileGate()
+        let began = DispatchSemaphore(value: 0)
+        let asked = NSLock()
+        var calls = 0
+        setOverride(\FileSense.Type.thumbnailer, to: { _ in
+            let call = asked.withLock { calls += 1; return calls }
+            if call == 1 {
+                began.signal()
+                await held.wait()
+            }
+            return Self.swatch()
+        })
+        addTeardownBlock { held.open() }
+        let url = try make("grow.txt", text: "12345")
+        copy([url])
+        let id = try XCTUnwrap(store.clips.first).id
+        XCTAssertEqual(read(id, facts: 1)[0].bytes, 5)
+        XCTAssertEqual(began.wait(timeout: .now() + 60), .success, "the first read is at its picture")
+        try Data("1234567890".utf8).write(to: url)
+        copy([url])
+        wait("the new size is read") { self.store.clips.first?.fileFacts?.first?.bytes == 10 }
+        held.open()
+        quiesce()
+        XCTAssertEqual(store.clips.first?.fileFacts?.first?.bytes, 10, "the older read, finishing last, leaves the newer size")
+    }
+
     func testTheFirstFourFilesGetAPictureEachAndNoMore() throws {
         let urls = try (0 ..< 6).map { try make("p\($0).txt") }
         copy(urls)

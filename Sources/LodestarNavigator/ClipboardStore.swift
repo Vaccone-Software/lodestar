@@ -88,6 +88,7 @@ package final class ClipboardStore {
     private var queuedBytes = 0
     private var inFlight: [String: Int] = [:]
     private let unwritten = Mutex<Set<String>>([])
+    private let fileReads = Mutex<[String: Int]>([:])
 
     private let io = DispatchQueue(label: "lodestar.clipboard.io", qos: .utility)
     private let ocr = DispatchQueue(label: "lodestar.clipboard.ocr", qos: .utility)
@@ -477,6 +478,7 @@ package final class ClipboardStore {
         let imageData = arrival.imageData
         let imageTypes = items.first?.natives.map(\.type) ?? []
         let files = disk.files
+        let fileRead = arrival.kind == .file ? beginFileRead(ref.storage) : 0
         inFlight[ref.storage, default: 0] += 1
         io.async { [weak self] in
             guard let self else { return }
@@ -503,7 +505,7 @@ package final class ClipboardStore {
             if arrival.kind == .file {
                 let urls = Clipboard.fileURLs(in: items)
                 if !urls.isEmpty {
-                    filing.async { self.readFiles(id, urls: urls, items: items, ref: ref) }
+                    filing.async { self.readFiles(id, urls: urls, items: items, ref: ref, read: fileRead) }
                 }
             }
             if imageData != nil, !known {
@@ -555,20 +557,32 @@ package final class ClipboardStore {
         onThumbnail?()
     }
 
-    private func readFiles(_ id: String, urls: [URL], items: [ClipboardContent.Item], ref: Ref) {
+    private func beginFileRead(_ storage: String) -> Int {
+        fileReads.withLock { reads in
+            reads[storage, default: 0] += 1
+            return reads[storage] ?? 0
+        }
+    }
+
+    private func isLatestRead(_ read: Int, of storage: String) -> Bool {
+        fileReads.withLock { $0[storage] == read }
+    }
+
+    private func readFiles(_ id: String, urls: [URL], items: [ClipboardContent.Item], ref: Ref, read: Int) {
         guard let key = ref.key else { return }
         let files = disk.files
         let bookmarks: [Data?] = items.prefix(Clipboard.fileBookmarksKept).map { item in
             guard let url = Clipboard.fileAddress(in: item).flatMap(Clipboard.fileURL(from:)) else { return nil }
             return FileSense.withDeadline(FileSense.deadline, label: FileSense.Read.place) { Clipboard.bookmark(for: url) }
         }
-        DispatchQueue.main.async { self.bookmarksMade(id, bookmarks, storage: ref.storage) }
+        DispatchQueue.main.async { self.bookmarksMade(id, bookmarks, storage: ref.storage, read: read) }
         var facts = urls.prefix(Clipboard.fileFactsKept).map { FileSense.fact(for: $0) }
         let early = facts
-        DispatchQueue.main.async { self.filesRead(id, facts: early, storage: ref.storage) }
+        DispatchQueue.main.async { self.filesRead(id, facts: early, storage: ref.storage, read: read) }
         var pictures = 0
         for (position, url) in urls.prefix(Clipboard.thumbnailedFiles).enumerated() {
             guard let picture = FileSense.picture(of: url) else { continue }
+            guard isLatestRead(read, of: ref.storage) else { return }
             do {
                 try files.writeThumb(storage: ref.storage, key: key, png: picture.png, index: position)
             } catch {
@@ -579,19 +593,22 @@ package final class ClipboardStore {
             pictures += 1
             let image = Self.decodedImage(from: picture.png)
             DispatchQueue.main.async {
-                if let image, self.refs[id]?.storage == ref.storage {
+                if let image, self.refs[id]?.storage == ref.storage, self.isLatestRead(read, of: ref.storage) {
                     self.cache(image, for: Self.thumbKey(id, position))
                 }
                 self.refreshSoon()
             }
         }
         let done = facts
-        DispatchQueue.main.async { self.filesRead(id, facts: done, storage: ref.storage) }
+        DispatchQueue.main.async { self.filesRead(id, facts: done, storage: ref.storage, read: read) }
         Log.info("clipboard", ["files read": urls.count, "pictures": pictures])
     }
 
-    private func filesRead(_ id: String, facts: [Clipboard.FileFact], storage: String) {
+    private func filesRead(_ id: String, facts: [Clipboard.FileFact], storage: String, read: Int) {
         dispatchPrecondition(condition: .onQueue(.main))
+        if refs[id]?.storage == storage, !isLatestRead(read, of: storage) {
+            return
+        }
         guard refs[id]?.storage == storage, let position = index.firstIndex(where: { $0.id == id }),
               index[position].kind == .file
         else {
@@ -659,9 +676,9 @@ package final class ClipboardStore {
         refreshSoon()
     }
 
-    private func bookmarksMade(_ id: String, _ bookmarks: [Data?], storage: String) {
+    private func bookmarksMade(_ id: String, _ bookmarks: [Data?], storage: String, read: Int) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard refs[id]?.storage == storage, let position = index.firstIndex(where: { $0.id == id }),
+        guard refs[id]?.storage == storage, isLatestRead(read, of: storage), let position = index.firstIndex(where: { $0.id == id }),
               index[position].kind == .file, bookmarks.contains(where: { $0 != nil }) else { return }
         index[position].fileBookmarks = bookmarks
         commitChange(at: position)
@@ -915,7 +932,8 @@ package final class ClipboardStore {
         scheduleCompaction(after: Self.deletionDelay)
         let urls = Clipboard.fileURLs(in: remaining)
         if !urls.isEmpty {
-            filing.async { self.readFiles(newID, urls: urls, items: remaining, ref: fresh) }
+            let read = beginFileRead(fresh.storage)
+            filing.async { self.readFiles(newID, urls: urls, items: remaining, ref: fresh, read: read) }
         }
         return now
     }
@@ -1299,6 +1317,11 @@ package final class ClipboardStore {
             presenceAsked.remove(id)
         }
         thumbnailOrder.removeAll { keys.contains($0) }
+        fileReads.withLock { reads in
+            for storage in storages {
+                reads[storage] = nil
+            }
+        }
         let files = disk.files
         io.async { files.remove(storages: storages) }
     }

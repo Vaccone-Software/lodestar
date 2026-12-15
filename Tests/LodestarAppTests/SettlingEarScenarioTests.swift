@@ -139,12 +139,15 @@ final class SettlingEarScenarioTests: XCTestCase {
     }
 
     func testAPhraseTheHandHasEditedIsLeftAlone() {
-        let ear = FakeEar(answer: "Ship the build tonight.", delay: 0.2)
+        let ear = FakeEar(answer: "Ship the build tonight.")
+        ear.holdFirst()
         let stage = stageWithAudio(ear)
         stage.lode(".")
         stage.speech.settle(timed("Ship the bill tonight.", 0, 2))
+        stage.pump(until: { ear.heard.count == 1 })
         stage.press("escape")
         stage.press("x")
+        ear.release()
         stage.pump(until: { ear.answered == 1 })
         stage.settle(turns: 20)
         XCTAssertFalse(stage.draft.buffer.text.contains("build"), "the hand's edit wins")

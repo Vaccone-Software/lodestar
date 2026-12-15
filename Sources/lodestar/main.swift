@@ -2806,7 +2806,7 @@ if let first = cliArguments.first, ControlClient.verbs.contains(first) {
 if Array(cliArguments.prefix(2)) == ["editor", "check"] {
     Log.stdoutEnabled = false
     do throws(PolicyError<Never>) {
-        exit(try runBlocking(timeout: .seconds(300), label: "editor.check") { await EditorCheck.run() })
+        try exit(runBlocking(timeout: .seconds(300), label: "editor.check") { await EditorCheck.run() })
     } catch {
         print("✕ the check could not finish: \(error)")
         exit(1)

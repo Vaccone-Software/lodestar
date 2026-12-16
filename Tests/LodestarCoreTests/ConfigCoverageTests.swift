@@ -104,6 +104,7 @@ final class ConfigCoverageTests: XCTestCase {
         Probe(path: ["mice", "reversed-wheels", "9639:64160:ab12cd34"], value: .string("ProtoArc EM11 NL")) {
             $0.reversedWheels["9639:64160:ab12cd34"] == "ProtoArc EM11 NL"
         },
+        Probe(path: ["lock", "enabled"], value: .bool(true)) { $0.lockEnabled },
         Probe(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: .string("Yubico YubiKey")) {
             $0.lockKeys["com.apple.pivtoken:7E68CA73"] == "Yubico YubiKey"
         },

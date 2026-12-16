@@ -69,6 +69,7 @@ public struct Config {
     public var healthHand = ""
     public var fingerMap = FingerMap()
     public var reversedWheels: [String: String] = [:]
+    public var lockEnabled = false
     public var lockKeys: [String: String] = [:]
     public var coachEnabled = true
     public var standEnabled = false
@@ -317,6 +318,7 @@ public struct Config {
                 problems.append("mice.reversed-wheels.\(id): a mouse's id as Settings, Input, Mice shows it, or app:<bundle id>")
             }
         }
+        config.lockEnabled = file.lock.enabled
         for (id, name) in file.lock.keys {
             if SecurityKeyID.isValid(id) {
                 config.lockKeys[id] = name

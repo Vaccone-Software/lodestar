@@ -433,7 +433,9 @@ public enum SettingsModel {
                 permission("Accessibility", state: machine.accessibility,
                            detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
                            pane: "accessibility", group: "Permission"),
-            ] + lockKeyRows(config: config, machine: machine), picture: "place-general",
+                autoLockRow(config: config),
+                securityKeysRow(config: config, machine: machine),
+            ], picture: "place-general",
             sentence: "Lodestar starts with your Mac and keeps itself up to date",
             status: "Startup and updates",
             attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
@@ -757,6 +759,7 @@ public enum SettingsModel {
 
     public static let keyboardsPage = "Keyboards"
     public static let wordsPage = "Names and terms"
+    public static let securityKeysPage = "Security keys"
 
     static func keyboardsSummary(config: Config, machine: MachineState) -> String {
         let named = machine.keyboards.filter { !$0.builtIn }
@@ -775,6 +778,7 @@ public enum SettingsModel {
                              view: ViewState = ViewState()) -> [Section]
     {
         [keyboardsSection(config: config, machine: machine, view: view),
+         securityKeysSection(config: config, machine: machine),
          Section(name: wordsPage, rows: [
              Row(title: "Names and terms", path: "draft.words",
                  control: .table(kind: .draftWords, entries: config.draftWords.map { TableEntry(key: $0, display: $0) }),

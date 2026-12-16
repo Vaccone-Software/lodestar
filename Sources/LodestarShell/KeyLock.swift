@@ -14,13 +14,15 @@ package final class KeyLock {
         onMain(after: delay, check)
     }
 
+    private var enabled = false
     private var chosen: [String: String] = [:]
     private var present: [String: String] = [:]
     private var watcher: TKTokenWatcher?
 
     package init() {}
 
-    package func configure(_ keys: [String: String]) {
+    package func configure(enabled: Bool, keys: [String: String]) {
+        self.enabled = enabled
         chosen = keys
     }
 
@@ -59,7 +61,7 @@ package final class KeyLock {
     func removed(_ id: String) {
         guard present.removeValue(forKey: id) != nil else { return }
         changed()
-        guard chosen[id] != nil else { return }
+        guard enabled, chosen[id] != nil else { return }
         lock()
     }
 

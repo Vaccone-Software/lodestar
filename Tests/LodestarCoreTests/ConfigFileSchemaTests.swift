@@ -40,7 +40,7 @@ final class ConfigFileSchemaTests: XCTestCase {
             "health": .table(["keyboards": .table([:])]),
             "keys": .table([:]),
             "mice": .table(["reversed-wheels": .table([:])]),
-            "lock": .table(["keys": .table([:])]),
+            "lock": .table(["enabled": .bool(false), "keys": .table([:])]),
         ]
         expected["health"] = .table(["keyboards": .table([:])])
         XCTAssertEqual(ConfigFile.defaultTree, expected)

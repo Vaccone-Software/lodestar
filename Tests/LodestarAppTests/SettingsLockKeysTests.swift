@@ -30,34 +30,63 @@ final class SettingsLockKeysTests: XCTestCase {
         settings.heardSecurityKeys = { keys }
         settings.config = config
         settings.renderForTesting(place: SettingsModel.placeIndex("General"))
+        settings.openForTesting(page: SettingsModel.securityKeysPage)
         return settings
     }
 
-    private func letter(keys: [SettingsModel.SecurityKey], config: Config = Config()) throws -> String {
+    private func machine(_ keys: [SettingsModel.SecurityKey]) -> SettingsModel.MachineState {
         var machine = SettingsModel.MachineState()
         machine.securityKeys = keys
-        let general = try XCTUnwrap(SettingsModel.catalog(config: config, machine: machine).first { $0.name == "General" })
-        let row = try XCTUnwrap(general.rows.first { $0.path.hasPrefix("\(SettingsModel.lockKeysPath).") })
-        return try XCTUnwrap(row.letter)
+        return machine
     }
 
-    func testAPluggedInKeyIsListedUnderGeneral() {
+    private func general(_ config: Config = Config(), keys: [SettingsModel.SecurityKey] = []) -> [SettingsModel.Row] {
+        SettingsModel.catalog(config: config, machine: machine(keys)).first { $0.name == "General" }?
+            .rows.filter { $0.group == "Auto-lock" } ?? []
+    }
+
+    private func page(_ config: Config = Config(), keys: [SettingsModel.SecurityKey]) -> SettingsModel.Section? {
+        SettingsModel.pages(config: config, machine: machine(keys)).first { $0.name == SettingsModel.securityKeysPage }
+    }
+
+    func testGeneralHasAnAutoLockSwitchAndAPageOfKeys() {
+        let rows = general()
+        XCTAssertEqual(rows.map(\.title), ["Auto-lock", "Security keys"])
+        XCTAssertEqual(rows.first?.path, "lock.enabled")
+        XCTAssertEqual(rows.first?.control, .toggle(false))
+        XCTAssertEqual(rows.last?.control, .page(SettingsModel.securityKeysPage))
+    }
+
+    func testTheKeysRowNamesTheChosenKeys() {
+        var config = Config()
+        config.lockKeys = [yubikey.id: yubikey.name]
+        XCTAssertEqual(general(config, keys: [yubikey]).last?.detail, "Yubico YubiKey")
+    }
+
+    func testThePageListsAPluggedInKey() {
         let settings = controller(keys: [yubikey]) { _ in }
         XCTAssertTrue(settings.shownTextsForTesting.contains("Yubico YubiKey"))
         settings.close()
     }
 
-    func testWithNoKeyGeneralSaysHowToListOne() {
-        let general = SettingsModel.catalog(config: Config(), machine: SettingsModel.MachineState()).first { $0.name == "General" }
-        let rows = general?.rows.filter { $0.group == "Security keys" } ?? []
+    func testWithNoKeyThePageSaysHowToListOne() {
+        let rows = page(keys: [])?.rows ?? []
         XCTAssertEqual(rows.map(\.title), ["No security key"])
         XCTAssertEqual(rows.first?.control, .readout("Plug in a security key to list it here", sub: nil))
+    }
+
+    func testThePageSaysWhenAutoLockIsOff() {
+        XCTAssertNotNil(page(keys: [yubikey])?.note)
+        var config = Config()
+        config.lockEnabled = true
+        XCTAssertNil(page(config, keys: [yubikey])?.note)
     }
 
     func testTheLetterChoosesTheKeyByWritingItsEntryWithTheIdWhole() throws {
         var written: [Written] = []
         let settings = controller(keys: [yubikey]) { written.append($0) }
-        XCTAssertTrue(try settings.keyForTesting(letter(keys: [yubikey])))
+        let letter = try XCTUnwrap(page(keys: [yubikey])?.rows.first?.letter)
+        XCTAssertTrue(settings.keyForTesting(letter))
         XCTAssertEqual(written, [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: .string("Yubico YubiKey"))])
         settings.close()
     }
@@ -67,7 +96,8 @@ final class SettingsLockKeysTests: XCTestCase {
         var config = Config()
         config.lockKeys = [yubikey.id: yubikey.name]
         let settings = controller(keys: [yubikey], config: config) { written.append($0) }
-        XCTAssertTrue(try settings.keyForTesting(letter(keys: [yubikey], config: config)))
+        let letter = try XCTUnwrap(page(config, keys: [yubikey])?.rows.first?.letter)
+        XCTAssertTrue(settings.keyForTesting(letter))
         XCTAssertEqual(written, [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: nil)])
         settings.close()
     }
@@ -75,8 +105,7 @@ final class SettingsLockKeysTests: XCTestCase {
     func testAChosenKeyThatIsUnpluggedStaysListedSoItCanBeTurnedOff() {
         var config = Config()
         config.lockKeys = [yubikey.id: yubikey.name]
-        let general = SettingsModel.catalog(config: config, machine: SettingsModel.MachineState()).first { $0.name == "General" }
-        let row = general?.rows.first { $0.group == "Security keys" }
+        let row = page(config, keys: [])?.rows.first
         XCTAssertEqual(row?.title, "Yubico YubiKey")
         XCTAssertEqual(row?.detail, "Not plugged in")
         XCTAssertEqual(row?.control, .toggle(true))

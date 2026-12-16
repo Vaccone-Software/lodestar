@@ -25,9 +25,9 @@ final class KeyLockTests: XCTestCase {
         }
     }
 
-    private func keyLock(_ mac: Mac, chosen: [String: String]) -> KeyLock {
+    private func keyLock(_ mac: Mac, chosen: [String: String], enabled: Bool = true) -> KeyLock {
         let lock = KeyLock()
-        lock.configure(chosen)
+        lock.configure(enabled: enabled, keys: chosen)
         lock.screenLocked = { mac.locked }
         lock.postLock = {
             mac.posted += 1
@@ -88,11 +88,20 @@ final class KeyLockTests: XCTestCase {
         XCTAssertEqual(mac.changed, 0)
     }
 
+    func testWithAutoLockOffAChosenKeyLeavesTheMacAlone() {
+        let mac = Mac()
+        let lock = keyLock(mac, chosen: [yubikey: "Yubico YubiKey"], enabled: false)
+        lock.arrived(yubikey, slot: slot)
+        lock.removed(yubikey)
+        XCTAssertEqual(mac.posted, 0)
+        XCTAssertTrue(mac.waiting.isEmpty)
+    }
+
     func testTurningTheKeyOffStopsTheLock() {
         let mac = Mac()
         let lock = keyLock(mac, chosen: [yubikey: "Yubico YubiKey"])
         lock.arrived(yubikey, slot: slot)
-        lock.configure([:])
+        lock.configure(enabled: true, keys: [:])
         lock.removed(yubikey)
         XCTAssertEqual(mac.posted, 0)
     }

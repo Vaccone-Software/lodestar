@@ -111,6 +111,7 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     public struct Lock: Sendable, Equatable {
+        public var enabled = false
         public var keys: [String: String] = [:]
     }
 }
@@ -355,9 +356,10 @@ extension ConfigFile {
 
 extension ConfigFile {
     private static let lockSection = section(Lock.self, default: Lock()) {
+        Field("enabled", \.enabled, .bool, doc: "Auto-lock: lock the Mac when a security key in keys is unplugged.")
         Field("keys", \.keys,
-              .lossyDictionary(of: .string(), valueDoc: "The name it is listed by in Settings, General."),
-              doc: "Security key → name. Unplugging a key listed here locks the Mac: a key by the token id macOS gives it (driver:instance, as com.apple.pivtoken:7E68…).")
+              .lossyDictionary(of: .string(), valueDoc: "The name it is listed by in Settings, General, Security keys."),
+              doc: "Security key → name. With auto-lock on, unplugging a key listed here locks the Mac: a key by the token id macOS gives it (driver:instance, as com.apple.pivtoken:7E68…).")
     }
     .readingNullAsEmpty()
 

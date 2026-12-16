@@ -245,9 +245,11 @@ final class ConfigBuildTests: XCTestCase {
     }
 
     func testTheLockKeysTableReadsTokenIDsWithTheirDots() throws {
-        let (config, problems) = try build(#"{"lock": {"keys": {"com.apple.pivtoken:7E68CA73": "Yubico YubiKey"}}}"#)
+        let (config, problems) = try build(#"{"lock": {"enabled": true, "keys": {"com.apple.pivtoken:7E68CA73": "Yubico YubiKey"}}}"#)
         XCTAssertEqual(problems, [])
+        XCTAssertTrue(config.lockEnabled)
         XCTAssertEqual(config.lockKeys, ["com.apple.pivtoken:7E68CA73": "Yubico YubiKey"])
+        XCTAssertFalse(Config().lockEnabled, "auto-lock is off until it is turned on")
         XCTAssertEqual(Config().lockKeys, [:], "no key locks the Mac until one is chosen")
     }
 

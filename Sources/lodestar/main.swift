@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KeyboardLayout.install()
         Keys.apply(overrides: loaded.keyOverrides)
         reversedWheels.configure(loaded.reversedWheels)
-        keyLock.configure(loaded.lockKeys)
+        keyLock.configure(enabled: loaded.lockEnabled, keys: loaded.lockKeys)
         keyLock.start()
         EyeComfortController.shared.configure(enabled: true)
         loudAudio.onHeld { level in
@@ -2290,7 +2290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         config = loaded
         Keys.apply(overrides: loaded.keyOverrides)
         reversedWheels.configure(loaded.reversedWheels)
-        keyLock.configure(loaded.lockKeys)
+        keyLock.configure(enabled: loaded.lockEnabled, keys: loaded.lockKeys)
         loudAudio.configure(level: loaded.reduceLoudAudio)
         engine.config = loaded
         webBar.config = loaded

@@ -32,15 +32,15 @@ final class SettingsLockKeysTests: XCTestCase {
         settings.machineState = { SettingsModel.MachineState() }
         settings.heardSecurityKeys = { keys }
         settings.config = config
-        settings.renderForTesting(place: SettingsModel.placeIndex("General"))
+        settings.renderForTesting(place: SettingsModel.placeIndex("Input"))
         return settings
     }
 
     private func rows(_ config: Config = Config(), keys: [SettingsModel.SecurityKey] = []) -> [SettingsModel.Row] {
         var machine = SettingsModel.MachineState()
         machine.securityKeys = keys
-        return SettingsModel.catalog(config: config, machine: machine).first { $0.name == "General" }?
-            .rows.filter { $0.group == "Auto-lock" } ?? []
+        return SettingsModel.catalog(config: config, machine: machine).first { $0.name == "Input" }?
+            .rows.filter { $0.group == "Security keys" } ?? []
     }
 
     private func active(_ name: String = "Work key") -> Config {
@@ -51,6 +51,17 @@ final class SettingsLockKeysTests: XCTestCase {
 
     func testThereIsNoSecurityKeysPage() {
         XCTAssertFalse(SettingsModel.pages(config: Config(), machine: .init()).contains { $0.name == "Security keys" })
+    }
+
+    func testSecurityKeysAreInInputAfterTheMiceAndNotInGeneral() throws {
+        let catalog = SettingsModel.catalog(config: Config(), machine: .init())
+        XCTAssertFalse(try XCTUnwrap(catalog.first { $0.name == "General" }).rows.contains { $0.path.hasPrefix("lock.") })
+        let groups = try XCTUnwrap(catalog.first { $0.name == "Input" }).rows.compactMap(\.group)
+        XCTAssertEqual(groups.suffix(2), ["Security keys", "Security keys"])
+        XCTAssertEqual(groups.dropLast(2).last, "Mice")
+        for word in ["yubikey", "security key", "auto-lock"] {
+            XCTAssertEqual(SettingsModel.search(word, in: catalog).first?.sectionName, "Input", word)
+        }
     }
 
     func testWithNoKeyAutoLockSaysHowToListOne() {

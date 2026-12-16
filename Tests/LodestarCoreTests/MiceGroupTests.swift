@@ -33,8 +33,8 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(SettingsModel.placeIndex("Input"), 7)
         let place = try input(machine())
         XCTAssertEqual(place.picture, "place-keys", "the picture stays")
-        XCTAssertEqual(place.sentence, "The key every gesture starts from, and the keyboards and mice you use")
-        XCTAssertEqual(place.status, "Keyboards and mice")
+        XCTAssertEqual(place.sentence, "The key every gesture starts from, and the keyboards, mice, and security keys you use")
+        XCTAssertEqual(place.status, "Keyboards, mice, and security keys")
         XCTAssertEqual(SettingsModel.pages(config: Config(), machine: machine()).first { $0.name == SettingsModel.keyboardsPage }?.parent,
                        "Input")
     }
@@ -67,7 +67,7 @@ final class MiceGroupTests: XCTestCase {
         }
     }
 
-    func testTheGroupIsLastAndTheLettersBeforeItNeverMove() throws {
+    func testOnlySecurityKeysFollowTheGroupAndTheLettersBeforeItNeverMove() throws {
         let bare = try input(machine())
         let withMice = try input(machine([protoarc, logi]))
         let fixed = bare.rows.prefix { $0.group != "Mice" }
@@ -76,8 +76,10 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(bare.rows[fixed.count].title, "Input Monitoring")
         XCTAssertEqual(withMice.rows[fixed.count].title, "Input Monitoring")
         XCTAssertEqual(withMice.rows[fixed.count].letter, bare.rows[fixed.count].letter)
-        XCTAssertTrue(withMice.rows.suffix(from: fixed.count).allSatisfy { $0.group == "Mice" })
-        XCTAssertEqual(withMice.rows.count, fixed.count + 3)
+        let after = withMice.rows.suffix(from: fixed.count)
+        XCTAssertEqual(after.prefix(3).map(\.group), ["Mice", "Mice", "Mice"])
+        XCTAssertTrue(after.dropFirst(3).allSatisfy { $0.group == "Security keys" })
+        XCTAssertEqual(after.count(where: { $0.group == "Mice" }), 3)
     }
 
     func testThePermissionRowOffersThePaneWhenNotGranted() throws {

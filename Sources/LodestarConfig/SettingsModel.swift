@@ -442,8 +442,7 @@ public enum SettingsModel {
                 permission("Accessibility", state: machine.accessibility,
                            detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
                            pane: "accessibility", group: "Permission"),
-                autoLockRow(config: config),
-            ] + securityKeyRows(config: config, machine: machine), picture: "place-general",
+            ], picture: "place-general",
             sentence: "Lodestar starts with your Mac and keeps itself up to date",
             status: "Startup and updates",
             attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
@@ -649,30 +648,31 @@ public enum SettingsModel {
         let remapEntries = config.keyOverrides.sorted { $0.key < $1.key }
             .map { TableEntry(key: String($0.key), display: "Keycode \($0.key)", sub: "types \($0.value)") }
         sections.append(Section(name: "Input", rows: [
-                Row(title: "Lode key", path: "lode.trigger",
-                    control: .choice(options: ["right-command", "left-command"],
-                                     labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
-                    detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
-                    isDefault: config.trigger == .rightCommand, group: "Lode"),
-                Row(title: "Tap lode", path: "lode.tap",
-                    control: .toggle(config.lodeTap),
-                    detail: "A tap arms the next key as a gesture for one second. Holding still works",
-                    isDefault: config.lodeTap, group: "Lode"),
-                gesture("settings", group: "Lode", detail: "Opens this window, at the place for what is in front of you"),
-                Row(title: "Keyboards", path: "health.keyboards",
-                    control: .page(keyboardsPage),
-                    detail: keyboardsSummary(config: config, machine: machine),
-                    isDefault: config.fingerMap.isEmpty, group: "Keyboards"),
-                Row(title: "Key remaps", path: "keys",
-                    control: .table(kind: .keyRemaps, entries: remapEntries),
-                    detail: "Keycode to key name, for keyboards the built-in table misreads",
-                    isDefault: config.keyOverrides.isEmpty, group: "Keyboards"),
-                permission("Input Monitoring", state: machine.inputMonitoring,
-                           detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
-                           pane: "input-monitoring", group: "Mice"),
-            ] + wheelRows(config: config, machine: machine), picture: "place-keys",
-            sentence: "The key every gesture starts from, and the keyboards and mice you use",
-            status: "Keyboards and mice"))
+            Row(title: "Lode key", path: "lode.trigger",
+                control: .choice(options: ["right-command", "left-command"],
+                                 labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
+                detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
+                isDefault: config.trigger == .rightCommand, group: "Lode"),
+            Row(title: "Tap lode", path: "lode.tap",
+                control: .toggle(config.lodeTap),
+                detail: "A tap arms the next key as a gesture for one second. Holding still works",
+                isDefault: config.lodeTap, group: "Lode"),
+            gesture("settings", group: "Lode", detail: "Opens this window, at the place for what is in front of you"),
+            Row(title: "Keyboards", path: "health.keyboards",
+                control: .page(keyboardsPage),
+                detail: keyboardsSummary(config: config, machine: machine),
+                isDefault: config.fingerMap.isEmpty, group: "Keyboards"),
+            Row(title: "Key remaps", path: "keys",
+                control: .table(kind: .keyRemaps, entries: remapEntries),
+                detail: "Keycode to key name, for keyboards the built-in table misreads",
+                isDefault: config.keyOverrides.isEmpty, group: "Keyboards"),
+            permission("Input Monitoring", state: machine.inputMonitoring,
+                       detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
+                       pane: "input-monitoring", group: "Mice"),
+        ] + wheelRows(config: config, machine: machine)
+            + [autoLockRow(config: config)] + securityKeyRows(config: config, machine: machine), picture: "place-keys",
+        sentence: "The key every gesture starts from, and the keyboards, mice, and security keys you use",
+        status: "Keyboards, mice, and security keys"))
 
         var observationRows: [Row] = [
             Row(title: "Reduce loud audio", path: "app.reduce-loud-audio",
@@ -884,14 +884,14 @@ public enum SettingsModel {
     }
 
     static let aliases: [String: String] = [
-        "General": "login startup updates stable preview channel release daily count usage ping sound alert menu bar accessibility permission lock security key yubikey smart card",
+        "General": "login startup updates stable preview channel release daily count usage ping sound alert menu bar accessibility permission",
         "Write": "editor grammar spelling typos proofread",
         "Switch": "windows launcher apps graph letters breaths layout maximize",
         "Keep": "clipboard copy paste history clips",
         "Speak": "dictation draft voice microphone mic speech vim editing style keys",
         "Operate": "click hints scroll select commands menus interactions screen recording",
         "Routing": "web browser default ask open in links routes rules profile profiles search engine calendar meeting meetings join zoom safari firefox zen brave chrome edge mullvad tor",
-        "Input": "keyboard mouse wheel scroll reverse direction lode trigger remap keycode",
+        "Input": "keyboard mouse wheel scroll reverse direction lode trigger remap keycode lock auto-lock security key yubikey smart card",
         "Wellbeing": "observations coach health logbook privacy data delete record reduce loud audio headphones volume hearing ears walk break stand",
     ]
 

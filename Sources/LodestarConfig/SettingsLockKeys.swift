@@ -2,6 +2,7 @@ import Foundation
 
 public extension SettingsModel {
     static let lockKeysPath = "lock.keys"
+    static let securityKeysGroup = "Security keys"
 
     struct SecurityKey: Equatable {
         public let id: String
@@ -45,14 +46,14 @@ public extension SettingsModel {
     internal static func autoLockRow(config: Config) -> Row {
         Row(title: "Auto-lock", path: "lock.enabled", control: .toggle(config.lockEnabled),
             detail: "Locks your Mac when you unplug a security key turned on below",
-            isDefault: !config.lockEnabled, group: "Auto-lock")
+            isDefault: !config.lockEnabled, group: securityKeysGroup)
     }
 
     internal static func securityKeyRows(config: Config, machine: MachineState) -> [Row] {
         let keys = lockKeySources(config: config, machine: machine)
         guard !keys.isEmpty else {
             return [Row(title: "No security key", path: lockKeysPath,
-                        control: .readout("Plug in a security key to list it here", sub: nil), group: "Auto-lock")]
+                        control: .readout("Plug in a security key to list it here", sub: nil), group: securityKeysGroup)]
         }
         return keys.map { key in
             let plugged = key.present ? "Plugged in" : "Not plugged in"
@@ -64,7 +65,7 @@ public extension SettingsModel {
                 "Locks your Mac once Auto-lock is on"
             }
             let row = Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(key.ticked),
-                          detail: "\(plugged). \(effect)", isDefault: !key.ticked, group: "Auto-lock")
+                          detail: "\(plugged). \(effect)", isDefault: !key.ticked, group: securityKeysGroup)
             return key.ticked ? row.renamed(placeholder: key.device ?? key.name) : row
         }
     }

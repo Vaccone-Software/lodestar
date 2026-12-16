@@ -88,6 +88,8 @@ public enum SettingsModel {
         public let problem: String?
         public var letter: String?
         public var action: Action?
+        /// Set when the row's title is a name the person can change: the name shown while the field is empty.
+        public var rename: String?
 
         public init(title: String, path: String = "", control: Control,
                     detail: String? = nil, keycaps: [String] = [],
@@ -112,12 +114,19 @@ public enum SettingsModel {
                           isDefault: isDefault, dimmed: dimmed, group: group, presets: presets, problem: problem)
             row.letter = letter
             row.action = action
+            row.rename = rename
             return row
         }
 
         public func doing(_ action: Action) -> Row {
             var row = self
             row.action = action
+            return row
+        }
+
+        public func renamed(placeholder: String) -> Row {
+            var row = self
+            row.rename = placeholder
             return row
         }
     }
@@ -434,8 +443,7 @@ public enum SettingsModel {
                            detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
                            pane: "accessibility", group: "Permission"),
                 autoLockRow(config: config),
-                securityKeysRow(config: config, machine: machine),
-            ], picture: "place-general",
+            ] + securityKeyRows(config: config, machine: machine), picture: "place-general",
             sentence: "Lodestar starts with your Mac and keeps itself up to date",
             status: "Startup and updates",
             attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
@@ -759,7 +767,6 @@ public enum SettingsModel {
 
     public static let keyboardsPage = "Keyboards"
     public static let wordsPage = "Names and terms"
-    public static let securityKeysPage = "Security keys"
 
     static func keyboardsSummary(config: Config, machine: MachineState) -> String {
         let named = machine.keyboards.filter { !$0.builtIn }
@@ -778,7 +785,6 @@ public enum SettingsModel {
                              view: ViewState = ViewState()) -> [Section]
     {
         [keyboardsSection(config: config, machine: machine, view: view),
-         securityKeysSection(config: config, machine: machine),
          Section(name: wordsPage, rows: [
              Row(title: "Names and terms", path: "draft.words",
                  control: .table(kind: .draftWords, entries: config.draftWords.map { TableEntry(key: $0, display: $0) }),

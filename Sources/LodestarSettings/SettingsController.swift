@@ -151,6 +151,8 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
     private var miceAreShowing = false
     private var wheelEntries: [SettingsModel.WheelEntry] = []
     private var lockKeyEntries: [SettingsModel.SecurityKeyEntry] = []
+    private var renaming: String?
+    private weak var renameField: NSTextField?
     private var lit: Set<String> = []
 
     private var current: SettingsModel.Section {
@@ -439,7 +441,11 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             return true
         }
         if place != nil || openPage != nil, let row = current.rows.firstIndex(where: { $0.letter == key }) {
-            activate(row: row)
+            if shiftHeld, current.rows[row].rename != nil {
+                startRename(row: row)
+            } else {
+                activate(row: row)
+            }
             return true
         }
         return true
@@ -633,6 +639,13 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
               field !== searchField,
               let path = field.identifier?.rawValue, !path.isEmpty,
               !path.hasPrefix("bar|") else { return }
+        if path.hasPrefix(Self.renamePrefix) {
+            guard renaming != nil else { return }
+            renaming = nil
+            send(.browse)
+            DispatchQueue.main.async { [weak self] in self?.render() }
+            return
+        }
         let movement = notification.userInfo?["NSTextMovement"] as? Int
         guard movement != NSTextMovement.return.rawValue,
               let row = fieldRow(path)
@@ -649,15 +662,19 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             performAdd(String(id.dropFirst(4)))
             return
         }
+        if let id = field.identifier?.rawValue, id.hasPrefix(Self.renamePrefix) {
+            renaming = nil
+            if let key = lockKeyID(of: String(id.dropFirst(Self.renamePrefix.count))) {
+                nameLockKey(key, field.stringValue)
+            }
+            panel.makeFirstResponder(nil)
+            send(.browse)
+            render()
+            return
+        }
         guard let path = field.identifier?.rawValue, !path.isEmpty,
               let row = fieldRow(path)
         else { return }
-        if let id = lockKeyID(of: path) {
-            nameLockKey(id, field.stringValue)
-            panel.makeFirstResponder(nil)
-            send(.browse)
-            return
-        }
         switch row.control {
         case let .number(_, low, high, _):
             let clamped = max(low, min(high, Int(field.integerValue)))
@@ -697,11 +714,23 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         }
     }
 
+    private static let renamePrefix = "name|"
+
+    private func startRename(row index: Int) {
+        guard current.rows.indices.contains(index), current.rows[index].rename != nil else { return }
+        renaming = current.rows[index].path
+        send(.edit)
+        render()
+    }
+
+    @objc private func renamePressed(_ sender: NSButton) {
+        guard let index = owningRow(of: sender) else { return }
+        startRename(row: index)
+    }
+
     private func nameLockKey(_ id: String, _ typed: String) {
-        guard let entry = lockKeyEntries.first(where: { $0.id == id && $0.ticked }) else { return }
-        guard let name = SettingsModel.lockKeyName(typed, device: entry.device), name != entry.name else {
-            return render()
-        }
+        guard let entry = lockKeyEntries.first(where: { $0.id == id && $0.ticked }),
+              let name = SettingsModel.lockKeyName(typed, device: entry.device), name != entry.name else { return }
         writeEntries(set: [(SettingsModel.lockKeysPath.split(separator: ".").map(String.init) + [id], .string(name))])
     }
 
@@ -969,6 +998,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         }
         rowViews = [:]
         fields = [:]
+        renameField = nil
         popups = [:]
         editableFields = []
         addInputs = [:]
@@ -1015,6 +1045,11 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
                 renderHits()
             }
             panel.makeFirstResponder(searchField)
+        }
+        if renaming != nil, let renameField {
+            renameField.scrollToVisible(renameField.bounds.insetBy(dx: 0, dy: -Grid.section))
+            panel.makeFirstResponder(renameField)
+            renameField.currentEditor()?.selectAll(nil)
         }
     }
 
@@ -1496,7 +1531,15 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         titleRow.orientation = .horizontal
         titleRow.alignment = .centerY
         titleRow.spacing = Grid.close
-        let title = label(row.title, role: .label, color: quiet ? BarTheme.secondaryColor : BarTheme.ink)
+        let title: NSTextField
+        if let placeholder = row.rename, renaming == row.path {
+            title = editableField(row.title, width: BarTheme.Field.regular)
+            title.identifier = NSUserInterfaceItemIdentifier(Self.renamePrefix + row.path)
+            title.setPlaceholder(placeholder)
+            renameField = title
+        } else {
+            title = label(row.title, role: .label, color: quiet ? BarTheme.secondaryColor : BarTheme.ink)
+        }
         titleRow.addArrangedSubview(title)
         if !row.keycaps.isEmpty {
             titleRow.addArrangedSubview(KeyStrokes(row.keycaps, quiet: quiet))
@@ -1558,6 +1601,9 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             if case .table = row.control {} else {
                 trailing.append(Self.dot())
             }
+        }
+        if row.rename != nil, renaming != row.path {
+            trailing.append(RoomButton(glyph: .rename, named: "Rename", target: self, action: #selector(renamePressed(_:))))
         }
         var readout: (column: NSView, first: NSView)?
         if let action = row.action {
@@ -2395,8 +2441,8 @@ extension SettingsController {
     }
 
     @discardableResult
-    func keyForTesting(_ key: String) -> Bool {
-        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+    func keyForTesting(_ key: String, shift: Bool = false) -> Bool {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: 0,
                                      windowNumber: 0, context: nil, characters: key,
                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
         return handle(key: key, event: event)

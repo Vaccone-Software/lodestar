@@ -44,47 +44,28 @@ public extension SettingsModel {
 
     internal static func autoLockRow(config: Config) -> Row {
         Row(title: "Auto-lock", path: "lock.enabled", control: .toggle(config.lockEnabled),
-            detail: "Locks your Mac when you unplug one of your security keys",
+            detail: "Locks your Mac when you unplug a security key turned on below",
             isDefault: !config.lockEnabled, group: "Auto-lock")
     }
 
-    internal static func securityKeysRow(config: Config, machine: MachineState) -> Row {
-        let chosen = lockKeySources(config: config, machine: machine).filter(\.ticked).map(\.name)
-        let detail = if !chosen.isEmpty {
-            chosen.joined(separator: ", ")
-        } else if machine.securityKeys.isEmpty {
-            "The keys that lock your Mac when unplugged. Plug one in to choose it"
-        } else {
-            "The keys that lock your Mac when unplugged. None chosen yet"
-        }
-        return Row(title: "Security keys", path: lockKeysPath, control: .page(securityKeysPage),
-                   detail: detail, isDefault: config.lockKeys.isEmpty, group: "Auto-lock")
-    }
-
-    internal static func securityKeysSection(config: Config, machine: MachineState) -> Section {
+    internal static func securityKeyRows(config: Config, machine: MachineState) -> [Row] {
         let keys = lockKeySources(config: config, machine: machine)
-        var rows: [Row] = []
-        for key in keys where key.ticked {
-            let path = "\(lockKeysPath).\(key.id)"
-            rows.append(Row(title: "Name", path: path, control: .text(key.name, placeholder: key.device ?? "Name"),
-                            detail: key.present ? "Plugged in" : "Not plugged in",
-                            isDefault: true, group: key.name))
-            rows.append(Row(title: "Active", path: path, control: .toggle(true),
-                            detail: "Unplugging it locks your Mac", isDefault: true, group: key.name))
+        guard !keys.isEmpty else {
+            return [Row(title: "No security key", path: lockKeysPath,
+                        control: .readout("Plug in a security key to list it here", sub: nil), group: "Auto-lock")]
         }
-        for key in keys where !key.ticked {
-            rows.append(Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(false),
-                            detail: "Plugged in. Turn it on to lock your Mac when you unplug it",
-                            isDefault: true, group: "Connected"))
+        return keys.map { key in
+            let plugged = key.present ? "Plugged in" : "Not plugged in"
+            let effect = if !key.ticked {
+                "Unplugging it does nothing"
+            } else if config.lockEnabled {
+                "Unplugging it locks your Mac"
+            } else {
+                "Locks your Mac once Auto-lock is on"
+            }
+            let row = Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(key.ticked),
+                          detail: "\(plugged). \(effect)", isDefault: !key.ticked, group: "Auto-lock")
+            return key.ticked ? row.renamed(placeholder: key.device ?? key.name) : row
         }
-        if !keys.contains(where: { !$0.ticked }) {
-            let other = keys.isEmpty ? "a " : "another "
-            rows.append(Row(title: keys.isEmpty ? "No security key" : "No other key",
-                            control: .readout("Plug in \(other)security key to list it here", sub: nil),
-                            group: "Connected"))
-        }
-        return Section(name: securityKeysPage, rows: rows, parent: "General", picture: "place-general",
-                       sentence: "The keys that lock your Mac when you unplug them",
-                       note: config.lockEnabled ? nil : "Auto-lock is off, so no key locks your Mac yet")
     }
 }

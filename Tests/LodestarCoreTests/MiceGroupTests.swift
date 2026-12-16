@@ -41,7 +41,7 @@ final class MiceGroupTests: XCTestCase {
 
     func testThereIsNoReversedWheelsPage() {
         XCTAssertEqual(SettingsModel.pages(config: Config(), machine: machine([protoarc])).map(\.name),
-                       [SettingsModel.keyboardsPage, SettingsModel.securityKeysPage, SettingsModel.wordsPage])
+                       [SettingsModel.keyboardsPage, SettingsModel.wordsPage])
         XCTAssertFalse(SettingsModel.catalog(config: Config(), machine: machine([protoarc]))
             .flatMap(\.rows).contains { $0.title == "Reversed wheels" })
     }

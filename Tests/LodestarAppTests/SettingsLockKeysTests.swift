@@ -12,6 +12,9 @@ final class SettingsLockKeysTests: XCTestCase {
     }
 
     private let yubikey = SettingsModel.SecurityKey(id: "com.apple.pivtoken:7E68CA73", name: "Yubico YubiKey")
+    private var entryPath: [String] {
+        ["lock", "keys", "com.apple.pivtoken:7E68CA73"]
+    }
 
     private func controller(keys: [SettingsModel.SecurityKey], config: Config = Config(),
                             written: @escaping (Written) -> Void) -> SettingsController
@@ -30,132 +33,114 @@ final class SettingsLockKeysTests: XCTestCase {
         settings.heardSecurityKeys = { keys }
         settings.config = config
         settings.renderForTesting(place: SettingsModel.placeIndex("General"))
-        settings.openForTesting(page: SettingsModel.securityKeysPage)
         return settings
     }
 
-    private func machine(_ keys: [SettingsModel.SecurityKey]) -> SettingsModel.MachineState {
+    private func rows(_ config: Config = Config(), keys: [SettingsModel.SecurityKey] = []) -> [SettingsModel.Row] {
         var machine = SettingsModel.MachineState()
         machine.securityKeys = keys
-        return machine
-    }
-
-    private func general(_ config: Config = Config(), keys: [SettingsModel.SecurityKey] = []) -> [SettingsModel.Row] {
-        SettingsModel.catalog(config: config, machine: machine(keys)).first { $0.name == "General" }?
+        return SettingsModel.catalog(config: config, machine: machine).first { $0.name == "General" }?
             .rows.filter { $0.group == "Auto-lock" } ?? []
     }
 
-    private func page(_ config: Config = Config(), keys: [SettingsModel.SecurityKey]) -> SettingsModel.Section? {
-        SettingsModel.pages(config: config, machine: machine(keys)).first { $0.name == SettingsModel.securityKeysPage }
-    }
-
-    func testGeneralHasAnAutoLockSwitchAndAPageOfKeys() {
-        let rows = general()
-        XCTAssertEqual(rows.map(\.title), ["Auto-lock", "Security keys"])
-        XCTAssertEqual(rows.first?.path, "lock.enabled")
-        XCTAssertEqual(rows.first?.control, .toggle(false))
-        XCTAssertEqual(rows.last?.control, .page(SettingsModel.securityKeysPage))
-    }
-
-    func testTheKeysRowNamesTheChosenKeys() {
+    private func active(_ name: String = "Work key") -> Config {
         var config = Config()
-        config.lockKeys = [yubikey.id: yubikey.name]
-        XCTAssertEqual(general(config, keys: [yubikey]).last?.detail, "Yubico YubiKey")
+        config.lockKeys = [yubikey.id: name]
+        return config
     }
 
-    func testThePageListsAPluggedInKey() {
-        let settings = controller(keys: [yubikey]) { _ in }
-        XCTAssertTrue(settings.shownTextsForTesting.contains("Yubico YubiKey"))
-        settings.close()
+    func testThereIsNoSecurityKeysPage() {
+        XCTAssertFalse(SettingsModel.pages(config: Config(), machine: .init()).contains { $0.name == "Security keys" })
     }
 
-    func testWithNoKeyThePageSaysHowToListOne() {
-        let rows = page(keys: [])?.rows ?? []
-        XCTAssertEqual(rows.map(\.title), ["No security key"])
-        XCTAssertEqual(rows.first?.control, .readout("Plug in a security key to list it here", sub: nil))
+    func testWithNoKeyAutoLockSaysHowToListOne() {
+        XCTAssertEqual(rows().map(\.title), ["Auto-lock", "No security key"])
+        XCTAssertEqual(rows().first?.control, .toggle(false))
+        XCTAssertEqual(rows().last?.control, .readout("Plug in a security key to list it here", sub: nil))
     }
 
-    func testThePageSaysWhenAutoLockIsOff() {
-        XCTAssertNotNil(page(keys: [yubikey])?.note)
-        var config = Config()
-        config.lockEnabled = true
-        XCTAssertNil(page(config, keys: [yubikey])?.note)
-    }
-
-    func testAPluggedInKeyThatIsNotActiveIsListedAsConnected() throws {
-        let row = try XCTUnwrap(page(keys: [yubikey])?.rows.first)
-        XCTAssertEqual(row.group, "Connected")
+    func testAPluggedInKeyIsOneRowByItsOwnNameThatCannotBeRenamedUntilOn() throws {
+        let row = try XCTUnwrap(rows(keys: [yubikey]).last)
         XCTAssertEqual(row.title, "Yubico YubiKey")
+        XCTAssertEqual(row.path, "lock.keys.com.apple.pivtoken:7E68CA73")
         XCTAssertEqual(row.control, .toggle(false))
+        XCTAssertEqual(row.detail, "Plugged in. Unplugging it does nothing")
+        XCTAssertNil(row.rename)
     }
 
-    func testAnActiveKeyHasItsOwnGroupWithItsNameAndWhetherItIsPluggedIn() {
-        var config = Config()
-        config.lockKeys = [yubikey.id: "Work key"]
-        let rows = page(config, keys: [yubikey])?.rows ?? []
-        XCTAssertEqual(rows.map(\.group), ["Work key", "Work key", "Connected"])
-        XCTAssertEqual(rows.map(\.title), ["Name", "Active", "No other key"])
-        XCTAssertEqual(rows.first?.control, .text("Work key", placeholder: "Yubico YubiKey"))
-        XCTAssertEqual(rows.first?.detail, "Plugged in")
-        XCTAssertEqual(rows.dropFirst().first?.control, .toggle(true))
-        XCTAssertEqual(general(config, keys: [yubikey]).last?.detail, "Work key", "General shows the name given")
+    func testAnActiveKeyShowsItsNameAndWhetherItIsPluggedIn() throws {
+        var config = active()
+        config.lockEnabled = true
+        let plugged = try XCTUnwrap(rows(config, keys: [yubikey]).last)
+        XCTAssertEqual(plugged.title, "Work key")
+        XCTAssertEqual(plugged.control, .toggle(true))
+        XCTAssertEqual(plugged.detail, "Plugged in. Unplugging it locks your Mac")
+        XCTAssertEqual(plugged.rename, "Yubico YubiKey")
+        let away = try XCTUnwrap(rows(config).last)
+        XCTAssertEqual(away.detail, "Not plugged in. Unplugging it locks your Mac")
+        XCTAssertEqual(away.control, .toggle(true), "an unplugged key stays listed so it can be turned off")
     }
 
-    func testTheLetterChoosesTheKeyByWritingItsEntryWithTheIdWhole() throws {
+    func testAnActiveKeySaysItWaitsForAutoLock() {
+        XCTAssertEqual(rows(active(), keys: [yubikey]).last?.detail, "Plugged in. Locks your Mac once Auto-lock is on")
+    }
+
+    func testTheLetterTurnsAKeyOnByWritingItsEntryWithTheIdWhole() throws {
         var written: [Written] = []
         let settings = controller(keys: [yubikey]) { written.append($0) }
-        let letter = try XCTUnwrap(page(keys: [yubikey])?.rows.first?.letter)
-        XCTAssertTrue(settings.keyForTesting(letter))
-        XCTAssertEqual(written, [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: .string("Yubico YubiKey"))])
-        settings.close()
+        defer { settings.close() }
+        XCTAssertTrue(try settings.keyForTesting(XCTUnwrap(rows(keys: [yubikey]).last?.letter)))
+        XCTAssertEqual(written, [Written(path: entryPath, value: .string("Yubico YubiKey"))])
     }
 
-    func testTurningOffActiveRemovesItsEntry() throws {
+    func testTheLetterTurnsAnActiveKeyOff() throws {
         var written: [Written] = []
-        var config = Config()
-        config.lockKeys = [yubikey.id: "Work key"]
-        let settings = controller(keys: [yubikey], config: config) { written.append($0) }
-        let active = try XCTUnwrap(page(config, keys: [yubikey])?.rows.first { $0.title == "Active" })
-        XCTAssertTrue(try settings.keyForTesting(XCTUnwrap(active.letter)))
-        XCTAssertEqual(written, [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: nil)])
-        settings.close()
+        let settings = controller(keys: [yubikey], config: active()) { written.append($0) }
+        defer { settings.close() }
+        XCTAssertTrue(try settings.keyForTesting(XCTUnwrap(rows(active(), keys: [yubikey]).last?.letter)))
+        XCTAssertEqual(written, [Written(path: entryPath, value: nil)])
     }
 
-    private func typeName(_ typed: String, config: Config, keys: [SettingsModel.SecurityKey]) throws -> [Written] {
+    private func renameField(_ settings: SettingsController) -> NSTextField? {
+        settings.viewsForTesting(of: NSTextField.self).first {
+            $0.identifier?.rawValue == "name|lock.keys.\(yubikey.id)"
+        }
+    }
+
+    private func rename(_ typed: String, config: Config, keys: [SettingsModel.SecurityKey]) throws -> [Written] {
         var written: [Written] = []
         let settings = controller(keys: keys, config: config) { written.append($0) }
         defer { settings.close() }
-        let field = try XCTUnwrap(settings.viewsForTesting(of: NSTextField.self).first {
-            $0.identifier?.rawValue == "lock.keys.\(yubikey.id)" && $0.isEditable
-        })
+        XCTAssertNil(renameField(settings), "the name is a title until asked")
+        let letter = try XCTUnwrap(rows(config, keys: keys).last?.letter)
+        XCTAssertTrue(settings.keyForTesting(letter, shift: true))
+        XCTAssertEqual(written, [], "Shift and the letter renames, it does not turn the key off")
+        let field = try XCTUnwrap(renameField(settings))
+        XCTAssertEqual(field.stringValue, "Work key")
         field.stringValue = typed
         XCTAssertTrue(settings.control(field, textView: NSTextView(),
                                        doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertNil(renameField(settings), "return puts the title back")
         return written
     }
 
-    func testTypingANameSavesItUnderTheWholeId() throws {
-        var config = Config()
-        config.lockKeys = [yubikey.id: yubikey.name]
-        XCTAssertEqual(try typeName("  Work key ", config: config, keys: [yubikey]),
-                       [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: .string("Work key"))])
+    func testShiftAndTheLetterRenamesAKeyInPlace() throws {
+        XCTAssertEqual(try rename("  Desk key ", config: active(), keys: [yubikey]),
+                       [Written(path: entryPath, value: .string("Desk key"))])
     }
 
     func testAnEmptyNameGoesBackToTheKeysOwn() throws {
-        var config = Config()
-        config.lockKeys = [yubikey.id: "Work key"]
-        XCTAssertEqual(try typeName("", config: config, keys: [yubikey]),
-                       [Written(path: ["lock", "keys", "com.apple.pivtoken:7E68CA73"], value: .string("Yubico YubiKey"))])
-        XCTAssertEqual(try typeName("", config: config, keys: []), [], "unplugged, it keeps the name it had")
+        XCTAssertEqual(try rename("", config: active(), keys: [yubikey]),
+                       [Written(path: entryPath, value: .string("Yubico YubiKey"))])
+        XCTAssertEqual(try rename("", config: active(), keys: []), [], "unplugged, it keeps the name it had")
     }
 
-    func testAnActiveKeyThatIsUnpluggedStaysListedSoItCanBeTurnedOff() {
-        var config = Config()
-        config.lockKeys = [yubikey.id: "Work key"]
-        let rows = page(config, keys: [])?.rows ?? []
-        XCTAssertEqual(rows.first?.detail, "Not plugged in")
-        XCTAssertEqual(rows.first?.control, .text("Work key", placeholder: "Name"))
-        XCTAssertEqual(rows.dropFirst().first?.control, .toggle(true))
-        XCTAssertEqual(rows.last?.title, "No other key")
+    func testTheRenameButtonShowsOnlyOnAnActiveKey() {
+        let off = controller(keys: [yubikey]) { _ in }
+        XCTAssertFalse(off.viewsForTesting(of: RoomButton.self).contains { $0.accessibilityLabel() == "Rename" })
+        off.close()
+        let on = controller(keys: [yubikey], config: active()) { _ in }
+        XCTAssertTrue(on.viewsForTesting(of: RoomButton.self).contains { $0.accessibilityLabel() == "Rename" })
+        on.close()
     }
 }

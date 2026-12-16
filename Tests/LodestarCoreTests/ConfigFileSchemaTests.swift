@@ -40,6 +40,7 @@ final class ConfigFileSchemaTests: XCTestCase {
             "health": .table(["keyboards": .table([:])]),
             "keys": .table([:]),
             "mice": .table(["reversed-wheels": .table([:])]),
+            "lock": .table(["keys": .table([:])]),
         ]
         expected["health"] = .table(["keyboards": .table([:])])
         XCTAssertEqual(ConfigFile.defaultTree, expected)
@@ -59,7 +60,7 @@ final class ConfigFileSchemaTests: XCTestCase {
 
     func testTheSectionsAreDeclaredInTheOrderOfTheFile() throws {
         let root = try XCTUnwrap(ConfigSchemaWalk.objects().first { $0.path.isEmpty }?.object)
-        XCTAssertEqual(root.fields.map(\.key), ConfigStore.sectionOrder + ["draft", "health", "mice"])
+        XCTAssertEqual(root.fields.map(\.key), ConfigStore.sectionOrder + ["draft", "health", "lock", "mice"])
     }
 
     func testEverySectionDeclaresItsFieldsAlphabetically() {

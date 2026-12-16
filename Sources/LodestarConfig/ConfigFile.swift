@@ -20,6 +20,7 @@ public struct ConfigFile: Sendable, Equatable {
     public var graph: JSONValue = .object(JSONObject())
     public var draft = Draft()
     public var health = Health()
+    public var lock = Lock()
     public var mice = Mice()
 
     public init() {}
@@ -108,6 +109,10 @@ public struct ConfigFile: Sendable, Equatable {
     public struct Mice: Sendable, Equatable {
         public var reversedWheels: [String: String] = [:]
     }
+
+    public struct Lock: Sendable, Equatable {
+        public var keys: [String: String] = [:]
+    }
 }
 
 public struct GestureSwitches: Sendable, Equatable {
@@ -166,6 +171,7 @@ extension ConfigFile {
         Field("draft", \.draft, draftSection, doc: "The draft: lode . speaks, lode ⇧. revises.")
         Field("health", \.health, healthSection,
               doc: "About you, for the health record. Local, optional, never sent.")
+        Field("lock", \.lock, lockSection, doc: "Locking the Mac.")
         Field("mice", \.mice, miceSection, doc: "The mice you use.")
     }
     .normalizing(
@@ -348,6 +354,13 @@ extension ConfigFile {
 }
 
 extension ConfigFile {
+    private static let lockSection = section(Lock.self, default: Lock()) {
+        Field("keys", \.keys,
+              .lossyDictionary(of: .string(), valueDoc: "The name it is listed by in Settings, General."),
+              doc: "Security key → name. Unplugging a key listed here locks the Mac: a key by the token id macOS gives it (driver:instance, as com.apple.pivtoken:7E68…).")
+    }
+    .readingNullAsEmpty()
+
     private static let miceSection = section(Mice.self, default: Mice()) {
         Field("reversed-wheels", \.reversedWheels,
               .lossyDictionary(of: .string(), valueDoc: "The name it is listed by in Settings, Input, Mice."),

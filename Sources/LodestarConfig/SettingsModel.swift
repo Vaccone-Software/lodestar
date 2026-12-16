@@ -187,6 +187,7 @@ public enum SettingsModel {
         public var defaultInput: String?
         public var keyboards: [Keyboard] = []
         public var wheels: [Wheel] = []
+        public var securityKeys: [SecurityKey] = []
         public var editorModels = ""
         public var draftModels = ""
         public var inputMonitoring = "unknown"
@@ -432,7 +433,7 @@ public enum SettingsModel {
                 permission("Accessibility", state: machine.accessibility,
                            detail: "Seeing windows, moving them and reading menus. Lodestar cannot work without it",
                            pane: "accessibility", group: "Permission"),
-            ], picture: "place-general",
+            ] + lockKeyRows(config: config, machine: machine), picture: "place-general",
             sentence: "Lodestar starts with your Mac and keeps itself up to date",
             status: "Startup and updates",
             attention: !granted(machine.accessibility) && machine.accessibility != "unknown"))
@@ -873,7 +874,7 @@ public enum SettingsModel {
     }
 
     static let aliases: [String: String] = [
-        "General": "login startup updates stable preview channel release daily count usage ping sound alert menu bar accessibility permission",
+        "General": "login startup updates stable preview channel release daily count usage ping sound alert menu bar accessibility permission lock security key yubikey smart card",
         "Write": "editor grammar spelling typos proofread",
         "Switch": "windows launcher apps graph letters breaths layout maximize",
         "Keep": "clipboard copy paste history clips",

@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = SettingsController()
     private let health = HealthMonitor(vault: AppDelegate.sealedVault)
     private let reversedWheels = ReversedWheels()
+    private let keyLock = KeyLock()
     private let loudAudio = LoudAudioGuard()
     private let roads = RoadTracker()
     private let prewarmer = Prewarmer()
@@ -169,6 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KeyboardLayout.install()
         Keys.apply(overrides: loaded.keyOverrides)
         reversedWheels.configure(loaded.reversedWheels)
+        keyLock.configure(loaded.lockKeys)
+        keyLock.start()
         EyeComfortController.shared.configure(enabled: true)
         loudAudio.onHeld { level in
             DispatchQueue.main.async { [weak self] in
@@ -1365,6 +1368,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return keyboards
         }
         settings.heardWheels = { [weak self] in self?.reversedWheels.sources() ?? [] }
+        settings.heardSecurityKeys = { [weak self] in self?.keyLock.sources() ?? [] }
+        keyLock.changed = { [weak self] in
+            guard let self else { return }
+            settings.config = config
+        }
         settings.litWheels = { [weak self] in self?.reversedWheels.lit ?? [] }
         settings.miceShowing = { [weak self] showing in self?.reversedWheels.setDiscovering(showing) }
         reversedWheels.changed = { [weak self] in
@@ -2282,6 +2290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         config = loaded
         Keys.apply(overrides: loaded.keyOverrides)
         reversedWheels.configure(loaded.reversedWheels)
+        keyLock.configure(loaded.lockKeys)
         loudAudio.configure(level: loaded.reduceLoudAudio)
         engine.config = loaded
         webBar.config = loaded

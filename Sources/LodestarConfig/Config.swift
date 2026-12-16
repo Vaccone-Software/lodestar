@@ -69,6 +69,7 @@ public struct Config {
     public var healthHand = ""
     public var fingerMap = FingerMap()
     public var reversedWheels: [String: String] = [:]
+    public var lockKeys: [String: String] = [:]
     public var coachEnabled = true
     public var standEnabled = false
     public var guideFade: Bool {
@@ -314,6 +315,13 @@ public struct Config {
                 config.reversedWheels[id] = name
             } else {
                 problems.append("mice.reversed-wheels.\(id): a mouse's id as Settings, Input, Mice shows it, or app:<bundle id>")
+            }
+        }
+        for (id, name) in file.lock.keys {
+            if SecurityKeyID.isValid(id) {
+                config.lockKeys[id] = name
+            } else {
+                problems.append("lock.keys.\(id): a security key's token id as macOS gives it, like com.apple.pivtoken:7E68CA73")
             }
         }
         config.webHandleClicks = file.web.clicks.enabled

@@ -40,6 +40,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
     package var problems: () -> [String] = { [] }
     package var attachedKeyboards: () -> [SettingsModel.Keyboard] = { [] }
     package var heardWheels: () -> [SettingsModel.Wheel] = { [] }
+    package var heardSecurityKeys: () -> [SettingsModel.SecurityKey] = { [] }
     package var litWheels: () -> Set<String> = { [] }
     package var miceShowing: (Bool) -> Void = { _ in }
     package var appChoices: () -> [(name: String, bundleID: String)] = { [] }
@@ -149,6 +150,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
     private var deviceTurns: Timer?
     private var miceAreShowing = false
     private var wheelEntries: [SettingsModel.WheelEntry] = []
+    private var lockKeyEntries: [SettingsModel.SecurityKeyEntry] = []
     private var lit: Set<String> = []
 
     private var current: SettingsModel.Section {
@@ -664,10 +666,25 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func toggle(_ row: SettingsModel.Row, to on: Bool) {
+        if let id = lockKeyID(of: row.path) {
+            return toggleLockKey(id, to: on)
+        }
         guard let id = wheelID(of: row.path) else { return write(row.path, .bool(on)) }
         guard on else { return writeEntries(remove: [wheelPath(id)]) }
         guard let name = wheelEntries.first(where: { $0.id == id })?.name else { return }
         writeEntries(set: [(wheelPath(id), .string(name))])
+    }
+
+    private func toggleLockKey(_ id: String, to on: Bool) {
+        let path = SettingsModel.lockKeysPath.split(separator: ".").map(String.init) + [id]
+        guard on else { return writeEntries(remove: [path]) }
+        guard let name = lockKeyEntries.first(where: { $0.id == id })?.name else { return }
+        writeEntries(set: [(path, .string(name))])
+    }
+
+    private func lockKeyID(of path: String) -> String? {
+        let table = SettingsModel.lockKeysPath + "."
+        return path.hasPrefix(table) ? String(path.dropFirst(table.count)) : nil
     }
 
     private func wheelID(of path: String) -> String? {
@@ -907,8 +924,10 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         }
         machine.keyboards = attachedKeyboards()
         machine.wheels = heardWheels()
+        machine.securityKeys = heardSecurityKeys()
         detectedProfiles = machine.detectedProfiles
         wheelEntries = SettingsModel.wheelSources(config: config, machine: machine)
+        lockKeyEntries = SettingsModel.lockKeySources(config: config, machine: machine)
         lit = miceOnScreen ? Set(litWheels().map { "\(SettingsModel.wheelsPath).\($0)" }) : []
         sections = SettingsModel.catalog(config: config, machine: machine,
                                          problems: findings)

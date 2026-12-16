@@ -244,6 +244,20 @@ final class ConfigBuildTests: XCTestCase {
         XCTAssertTrue(problems.allSatisfy { $0.hasPrefix("mice.reversed-wheels.") }, "\(problems)")
     }
 
+    func testTheLockKeysTableReadsTokenIDsWithTheirDots() throws {
+        let (config, problems) = try build(#"{"lock": {"keys": {"com.apple.pivtoken:7E68CA73": "Yubico YubiKey"}}}"#)
+        XCTAssertEqual(problems, [])
+        XCTAssertEqual(config.lockKeys, ["com.apple.pivtoken:7E68CA73": "Yubico YubiKey"])
+        XCTAssertEqual(Config().lockKeys, [:], "no key locks the Mac until one is chosen")
+    }
+
+    func testALockKeyThatIsNotATokenIDIsReportedAndDropped() throws {
+        let (config, problems) = try build(#"{"lock": {"keys": {"YubiKey": "x", ":7E68": "y", "com.apple.pivtoken:": "z", "a:b": "ok"}}}"#)
+        XCTAssertEqual(config.lockKeys, ["a:b": "ok"])
+        XCTAssertEqual(problems.count, 3, "\(problems)")
+        XCTAssertTrue(problems.allSatisfy { $0.hasPrefix("lock.keys.") }, "\(problems)")
+    }
+
     func testAnEntryWrittenAndRemovedRoundTrips() throws {
         let path = ["mice", "reversed-wheels", "app:com.logi.cp-dev-mgr"]
         let written = try XCTUnwrap(Json.settingEntry([:], path: path, to: .string("Logi Options+")))

@@ -16,22 +16,30 @@ public extension SettingsModel {
     struct SecurityKeyEntry: Equatable {
         public let id: String
         public let name: String
-        public let present: Bool
+        public let device: String?
         public let ticked: Bool
+
+        public var present: Bool {
+            device != nil
+        }
     }
 
     static func lockKeySources(config: Config, machine: MachineState) -> [SecurityKeyEntry] {
-        var byID: [String: (name: String, present: Bool)] = [:]
-        for key in machine.securityKeys where byID[key.id] == nil {
-            byID[key.id] = (key.name, true)
+        var devices: [String: String] = [:]
+        for key in machine.securityKeys where devices[key.id] == nil {
+            devices[key.id] = key.name
         }
-        for (id, name) in config.lockKeys where byID[id] == nil {
-            byID[id] = (name, false)
-        }
-        return byID.map { id, key in
-            SecurityKeyEntry(id: id, name: key.name, present: key.present, ticked: config.lockKeys[id] != nil)
+        let ids = Set(devices.keys).union(config.lockKeys.keys)
+        return ids.compactMap { id in
+            guard let name = config.lockKeys[id] ?? devices[id] else { return nil }
+            return SecurityKeyEntry(id: id, name: name, device: devices[id], ticked: config.lockKeys[id] != nil)
         }
         .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    static func lockKeyName(_ typed: String, device: String?) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? device : name
     }
 
     internal static func autoLockRow(config: Config) -> Row {
@@ -54,18 +62,26 @@ public extension SettingsModel {
     }
 
     internal static func securityKeysSection(config: Config, machine: MachineState) -> Section {
-        var rows = lockKeySources(config: config, machine: machine).map { key -> Row in
-            let detail = if !key.present {
-                "Not plugged in"
-            } else {
-                key.ticked ? "Unplugging it locks your Mac" : "Unplugging it does nothing"
-            }
-            return Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(key.ticked),
-                       detail: detail, isDefault: !key.ticked, group: "Keys")
+        let keys = lockKeySources(config: config, machine: machine)
+        var rows: [Row] = []
+        for key in keys where key.ticked {
+            let path = "\(lockKeysPath).\(key.id)"
+            rows.append(Row(title: "Name", path: path, control: .text(key.name, placeholder: key.device ?? "Name"),
+                            detail: key.present ? "Plugged in" : "Not plugged in",
+                            isDefault: true, group: key.name))
+            rows.append(Row(title: "Active", path: path, control: .toggle(true),
+                            detail: "Unplugging it locks your Mac", isDefault: true, group: key.name))
         }
-        if rows.isEmpty {
-            rows = [Row(title: "No security key", control: .readout("Plug in a security key to list it here", sub: nil),
-                        group: "Keys")]
+        for key in keys where !key.ticked {
+            rows.append(Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(false),
+                            detail: "Plugged in. Turn it on to lock your Mac when you unplug it",
+                            isDefault: true, group: "Connected"))
+        }
+        if !keys.contains(where: { !$0.ticked }) {
+            let other = keys.isEmpty ? "a " : "another "
+            rows.append(Row(title: keys.isEmpty ? "No security key" : "No other key",
+                            control: .readout("Plug in \(other)security key to list it here", sub: nil),
+                            group: "Connected"))
         }
         return Section(name: securityKeysPage, rows: rows, parent: "General", picture: "place-general",
                        sentence: "The keys that lock your Mac when you unplug them",

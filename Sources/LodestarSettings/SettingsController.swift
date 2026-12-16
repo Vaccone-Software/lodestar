@@ -635,7 +635,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
               !path.hasPrefix("bar|") else { return }
         let movement = notification.userInfo?["NSTextMovement"] as? Int
         guard movement != NSTextMovement.return.rawValue,
-              let row = sections.lazy.flatMap(\.rows).first(where: { $0.path == path })
+              let row = fieldRow(path)
         else { return }
         switch row.control {
         case let .number(value, _, _, _): field.stringValue = String(value)
@@ -650,8 +650,14 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             return
         }
         guard let path = field.identifier?.rawValue, !path.isEmpty,
-              let row = sections.lazy.flatMap(\.rows).first(where: { $0.path == path })
+              let row = fieldRow(path)
         else { return }
+        if let id = lockKeyID(of: path) {
+            nameLockKey(id, field.stringValue)
+            panel.makeFirstResponder(nil)
+            send(.browse)
+            return
+        }
         switch row.control {
         case let .number(_, low, high, _):
             let clamped = max(low, min(high, Int(field.integerValue)))
@@ -680,6 +686,23 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         guard on else { return writeEntries(remove: [path]) }
         guard let name = lockKeyEntries.first(where: { $0.id == id })?.name else { return }
         writeEntries(set: [(path, .string(name))])
+    }
+
+    private func fieldRow(_ path: String) -> SettingsModel.Row? {
+        (sections + pages).lazy.flatMap(\.rows).first { row in
+            switch row.control {
+            case .number, .text: row.path == path
+            default: false
+            }
+        }
+    }
+
+    private func nameLockKey(_ id: String, _ typed: String) {
+        guard let entry = lockKeyEntries.first(where: { $0.id == id && $0.ticked }) else { return }
+        guard let name = SettingsModel.lockKeyName(typed, device: entry.device), name != entry.name else {
+            return render()
+        }
+        writeEntries(set: [(SettingsModel.lockKeysPath.split(separator: ".").map(String.init) + [id], .string(name))])
     }
 
     private func lockKeyID(of path: String) -> String? {

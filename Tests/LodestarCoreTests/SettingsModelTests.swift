@@ -423,6 +423,8 @@ final class SettingsModelTests: XCTestCase {
 
 final class SettingsCoverageTests: XCTestCase {
     private static let exceptions: Set<String> = ["editor.model", "draft.model"]
+    /// Rows a fresh Mac does not show until a device arrives; testTheLockLeavesHaveRowsOnceAKeyIsSeen covers them.
+    private static let shownOnceAKeyIsSeen: Set<String> = ["lock.enabled", "lock.keys.<key>"]
 
     func testEverySchemaLeafHasARow() {
         let sections = SettingsModel.catalog(config: Config(), machine: .init())
@@ -434,11 +436,23 @@ final class SettingsCoverageTests: XCTestCase {
         }
         let declared = ConfigSchemaWalk.leafAddresses()
             .subtracting(Self.exceptions)
+            .subtracting(Self.shownOnceAKeyIsSeen)
         let uncovered = declared.filter { leaf in
             !covered.contains(where: { leaf == $0 || leaf.hasPrefix($0 + ".") })
         }
         XCTAssertEqual(uncovered.sorted(), [],
                        "config leaves with no settings row — give them one or retire them")
+    }
+
+    func testTheLockLeavesHaveRowsOnceAKeyIsSeen() {
+        XCTAssertTrue(Self.shownOnceAKeyIsSeen.isSubset(of: ConfigSchemaWalk.leafAddresses()))
+        var machine = SettingsModel.MachineState()
+        machine.securityKeys = [.init(id: "com.apple.pivtoken:7E68CA73", name: "Yubico YubiKey")]
+        let paths = SettingsModel.catalog(config: Config(), machine: machine).flatMap(\.rows).map(\.path)
+        for leaf in Self.shownOnceAKeyIsSeen {
+            let stem = leaf.replacingOccurrences(of: "<key>", with: "")
+            XCTAssertTrue(paths.contains { $0 == leaf || (stem != leaf && $0.hasPrefix(stem) && $0.count > stem.count) }, leaf)
+        }
     }
 
     func testThereIsNoAppearanceRow() {

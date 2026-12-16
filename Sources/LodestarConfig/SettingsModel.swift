@@ -670,7 +670,7 @@ public enum SettingsModel {
                        detail: "Hearing which keyboard sent a press, for the health record, and which mouse turned a wheel, so its scroll direction can be reversed",
                        pane: "input-monitoring", group: "Mice"),
         ] + wheelRows(config: config, machine: machine)
-            + [autoLockRow(config: config)] + securityKeyRows(config: config, machine: machine), picture: "place-keys",
+            + securityKeyRows(config: config, machine: machine), picture: "place-keys",
         sentence: "The key every gesture starts from, and the keyboards, mice, and security keys you use",
         status: "Keyboards, mice, and security keys"))
 

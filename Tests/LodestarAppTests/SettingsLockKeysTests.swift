@@ -54,7 +54,9 @@ final class SettingsLockKeysTests: XCTestCase {
     }
 
     func testSecurityKeysAreInInputAfterTheMiceAndNotInGeneral() throws {
-        let catalog = SettingsModel.catalog(config: Config(), machine: .init())
+        var machine = SettingsModel.MachineState()
+        machine.securityKeys = [yubikey]
+        let catalog = SettingsModel.catalog(config: Config(), machine: machine)
         XCTAssertFalse(try XCTUnwrap(catalog.first { $0.name == "General" }).rows.contains { $0.path.hasPrefix("lock.") })
         let groups = try XCTUnwrap(catalog.first { $0.name == "Input" }).rows.compactMap(\.group)
         XCTAssertEqual(groups.suffix(2), ["Security keys", "Security keys"])
@@ -64,10 +66,20 @@ final class SettingsLockKeysTests: XCTestCase {
         }
     }
 
-    func testWithNoKeyAutoLockSaysHowToListOne() {
-        XCTAssertEqual(rows().map(\.title), ["Auto-lock", "No security key"])
-        XCTAssertEqual(rows().first?.control, .toggle(false))
-        XCTAssertEqual(rows().last?.control, .readout("Plug in a security key to list it here", sub: nil))
+    func testWithNoKeySeenThereIsNoGroup() {
+        XCTAssertEqual(rows(), [])
+        var config = Config()
+        config.lockEnabled = true
+        XCTAssertEqual(rows(config), [], "the switch alone does not show the group")
+    }
+
+    func testAPluggedInKeyShowsTheGroupWithTheSwitchFirst() {
+        XCTAssertEqual(rows(keys: [yubikey]).map(\.title), ["Auto-lock", "Yubico YubiKey"])
+        XCTAssertEqual(rows(keys: [yubikey]).first?.control, .toggle(false))
+    }
+
+    func testAnActiveKeyKeepsTheGroupWhileUnplugged() {
+        XCTAssertEqual(rows(active()).map(\.title), ["Auto-lock", "Work key"])
     }
 
     func testAPluggedInKeyIsOneRowByItsOwnNameThatCannotBeRenamedUntilOn() throws {

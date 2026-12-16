@@ -220,8 +220,7 @@ final class SettingsArmedRowTests: XCTestCase {
 
     func testReturnAfterARenderRemovedTheLandedRowWorksNothing() throws {
         var written: [Written] = []
-        let more = (1 ... 3).map { SettingsModel.Wheel(id: "1:\($0):aa", name: "Mouse \($0)", present: true) }
-        var heard = [protoarc] + more + [tool]
+        var heard = [protoarc, tool]
         let settings = input(heard: { heard }) { written.append($0) }
         let place = inputPlace
         let second = try XCTUnwrap(settings.sectionsForTesting[place].rows.firstIndex {

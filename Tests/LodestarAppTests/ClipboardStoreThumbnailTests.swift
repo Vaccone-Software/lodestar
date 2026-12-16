@@ -1,6 +1,8 @@
 @testable import lodestar
 @testable import LodestarClipboard
 @testable import LodestarNavigator
+import Stoic
+import StoicTesting
 import XCTest
 
 final class ClipboardStoreThumbnailTests: XCTestCase {
@@ -44,11 +46,22 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
+    private func advance(_ time: TestClock, by step: Duration) {
+        let moved = expectation(description: "the clock moved")
+        Task { await time.advance(by: step); moved.fulfill() }
+        wait(for: [moved], timeout: 60)
+    }
+
     private func settle(_ seconds: TimeInterval = 0.15) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
     func testAColdThumbnailIsAskedForWithoutWaitingAndArrivesDecoded() throws {
+        let time = TestClock()
+        try withAmbient({ $0.clock = time.erased }) { try coldThumbnail(time) }
+    }
+
+    private func coldThumbnail(_ time: TestClock) throws {
         let id = copyImage(width: 40)
         let store = reopened()
         var arrived = 0
@@ -59,8 +72,14 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         let image = try XCTUnwrap(store.thumbnail(for: id))
         XCTAssertEqual(image.size, NSSize(width: 40, height: 20), "a thumbnail's points are its pixels")
         XCTAssertEqual(store.decodes, 1, "asked for twice while it was coming, read once")
+        let refresh = time.now.advanced(by: .milliseconds(30))
+        wait("the strip's refresh is on the clock") { time.pendingDeadlines.contains(refresh) }
+        XCTAssertEqual(arrived, 0, "not before its moment")
+        advance(time, by: .milliseconds(30))
+        wait("and the strip is told") { arrived == 1 }
+        advance(time, by: .seconds(1))
         settle()
-        XCTAssertEqual(arrived, 1, "and the strip is told")
+        XCTAssertEqual(arrived, 1, "told once")
         XCTAssertNotNil(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
     }
 

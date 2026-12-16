@@ -33,6 +33,23 @@ final class HeldMain: @unchecked Sendable {
     }
 }
 
+/// Hands each event to the recorder, then holds the recording thread a moment after a retry, so whatever
+/// else hears the event hears it late: a test that took the recorder's word that the retry was told fails here.
+private struct SlowAfterRetry: Instrumentation {
+    let base: RecordingInstrumentation
+
+    func record(_ event: Event) {
+        base.record(event)
+        if event.name == "download.retry" {
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+
+    func isEnabled(_ level: Event.Level) -> Bool {
+        base.isEnabled(level)
+    }
+}
+
 @MainActor
 final class EditorDownloadRunTests: XCTestCase {
     private var root: URL!
@@ -134,10 +151,14 @@ final class EditorDownloadRunTests: XCTestCase {
         return EditorDownload(root: root, transport: transport, manifests: manifests, waitingGrace: grace)
     }
 
-    private func run(_ body: (TestClock) async throws -> Void) async throws {
+    private func run(slowAfterRetry: Bool = false, _ body: (TestClock) async throws -> Void) async throws {
         let clock = TestClock()
         events = RecordingInstrumentation()
-        try await withTestAmbient(clock: clock, events: events) { try await body(clock) }
+        let events = events
+        try await withTestAmbient(clock: clock, events: events) {
+            guard slowAfterRetry else { return try await body(clock) }
+            try await withAmbient { $0.instrumentation = SlowAfterRetry(base: events) } operation: { try await body(clock) }
+        }
     }
 
     private func drive(_ clock: TestClock, step: Duration = .seconds(1), until done: () -> Bool,
@@ -165,12 +186,22 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    private func waitForRetries(_ count: Int, _ clock: TestClock) async {
+    /// Until the download sleeps out its `count`th retry's own delay: it starts that sleep only after everyone
+    /// listening has heard the retry, where the recorder hears it first and other sleepers may already be waiting.
+    private func waitForRetries(_ count: Int, _ clock: TestClock, file: StaticString = #filePath, line: UInt = #line) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
-        while events.events(named: "download.retry").count < count, ContinuousClock.now < limit {
+        func backoff() -> TestClock.Instant? {
+            let retries = events.events(named: "download.retry")
+            guard retries.count >= count, case let .duration(delay)? = retries[count - 1]["delay"] else { return nil }
+            return clock.now.advanced(by: delay)
+        }
+        while ContinuousClock.now < limit {
+            if let deadline = backoff(), clock.pendingDeadlines.contains(deadline) {
+                return
+            }
             await Task.yield()
         }
-        await clock.waitForSleepers()
+        XCTFail("the download never slept out retry \(count)", file: file, line: line)
     }
 
     private func gone(_ url: URL) async {
@@ -539,7 +570,7 @@ final class EditorDownloadRunTests: XCTestCase {
     }
 
     func testAReportOnItsWayWhenTheSameModelIsAskedAgainChangesNothing() async throws {
-        try await run { clock in
+        try await run(slowAfterRetry: true) { clock in
             let held = HeldMain()
             let transport = transport(weights: [.status(503), slow, .serving(weightsResource)])
             let download = download(transport, held: held)

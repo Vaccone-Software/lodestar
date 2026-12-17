@@ -1,6 +1,7 @@
 import AppKit
 import LodestarShell
 import LodestarWindows
+import Stoic
 
 /// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.
 enum BringTyping {
@@ -38,13 +39,9 @@ enum BringTyping {
               let before = AX.string(field, kAXValueAttribute as String),
               AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success
         else { return false }
-        for _ in 0 ..< 10 {
-            usleep(15000)
-            if AX.string(field, kAXValueAttribute as String) != before {
-                return true
-            }
+        return pollUntil(timeout: .milliseconds(150), every: .milliseconds(15)) {
+            AX.string(field, kAXValueAttribute as String) != before
         }
-        return false
     }
 
     static let piece = 16

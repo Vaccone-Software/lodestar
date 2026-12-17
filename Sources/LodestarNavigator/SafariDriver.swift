@@ -87,20 +87,16 @@ final class SafariDriver: Sendable {
                 }
             }
             let app = AXUIElementCreateApplication(pid)
-            let deadline = Deadline.after(.seconds(6))
-            repeat {
+            _ = pollUntil(timeout: .seconds(6), every: .milliseconds(250)) {
                 let items = Self.menuItems(app)
                 let menu = SafariProfiles.menuProfiles(fromIdentifiers: Array(items.keys))
                 if !menu.isEmpty {
                     remember(menu)
-                    break
+                    return true
                 }
-                if items[SafariProfiles.newTabMenuID] != nil {
-                    // File menu is populated; Safari simply has no additional profiles configured.
-                    break
-                }
-                usleep(250_000)
-            } while !deadline.hasPassed
+                // File menu is populated; Safari simply has no additional profiles configured.
+                return items[SafariProfiles.newTabMenuID] != nil
+            }
             DispatchQueue.main.async(execute: then)
         }
     }
@@ -146,21 +142,22 @@ final class SafariDriver: Sendable {
             Log.error("safari: could not press New \(profile.name) Window")
             return false
         }
-        let deadline = Deadline.after(.seconds(3))
-        while !deadline.hasPassed {
+        var field: AXUIElement?
+        _ = pollUntil(timeout: .seconds(3), every: .milliseconds(25)) {
             let fresh = Self.windows(app).first { window in
                 !before.contains { CFEqual($0, window) }
                     && SafariProfiles.profile(ofTitle: Self.string(window, kAXTitleAttribute) ?? "",
                                               among: names)?.lowercased() == wanted
             }
-            if let fresh, let field = Self.addressField(fresh) {
-                guard let url else { return true }
-                return Self.type(url, into: field)
-            }
-            usleep(25000)
+            field = fresh.flatMap { Self.addressField($0) }
+            return field != nil
         }
-        Log.error("safari: no \(profile.name) window appeared")
-        return false
+        guard let field else {
+            Log.error("safari: no \(profile.name) window appeared")
+            return false
+        }
+        guard let url else { return true }
+        return Self.type(url, into: field)
     }
 
     /// A new tab needs both a new tab button and a new address field: an empty field proves nothing (Start Page is empty).
@@ -176,19 +173,20 @@ final class SafariDriver: Sendable {
             Log.error("safari: could not press New Tab")
             return false
         }
-        let deadline = Deadline.after(.milliseconds(1500))
-        while !deadline.hasPassed {
+        var field: AXUIElement?
+        _ = pollUntil(timeout: .milliseconds(1500), every: .milliseconds(20)) {
             let currentTabs = Self.tabs(window)
-            if currentTabs.count > tabsBefore,
-               let field = Self.addressField(window, tabs: currentTabs),
-               !CFEqual(fieldBefore, field)
-            {
-                return Self.type(url, into: field)
-            }
-            usleep(20000)
+            guard currentTabs.count > tabsBefore,
+                  let current = Self.addressField(window, tabs: currentTabs),
+                  !CFEqual(fieldBefore, current) else { return false }
+            field = current
+            return true
         }
-        Log.error("safari: the new tab did not appear")
-        return false
+        guard let field else {
+            Log.error("safari: the new tab did not appear")
+            return false
+        }
+        return Self.type(url, into: field)
     }
 
     private func launched() -> AXUIElement? {
@@ -202,17 +200,16 @@ final class SafariDriver: Sendable {
             }
         }
         // Safari lists its profiles in the menu about two seconds after launch; six seconds covers it.
-        let deadline = Deadline.after(.seconds(6))
-        while !deadline.hasPassed {
-            if let pid = Self.runningPid() {
-                let app = AXUIElementCreateApplication(pid)
-                if !SafariProfiles.menuProfiles(fromIdentifiers: Array(Self.menuItems(app).keys)).isEmpty {
-                    return app
-                }
-            }
-            usleep(50000)
+        var listing: AXUIElement?
+        _ = pollUntil(timeout: .seconds(6), every: .milliseconds(50)) {
+            guard let pid = Self.runningPid() else { return false }
+            let app = AXUIElementCreateApplication(pid)
+            guard !SafariProfiles.menuProfiles(fromIdentifiers: Array(Self.menuItems(app).keys)).isEmpty
+            else { return false }
+            listing = app
+            return true
         }
-        return nil
+        return listing
     }
 
     private static func runningPid() -> pid_t? {

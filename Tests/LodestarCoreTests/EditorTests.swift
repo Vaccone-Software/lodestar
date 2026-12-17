@@ -898,3 +898,70 @@ final class EditorStyleTests: XCTestCase {
                        ["remove comma"])
     }
 }
+
+final class EditorSpellingAnswersTests: XCTestCase {
+    private func asked() -> Int {
+        EditorSpelling.answers.withLock { $0.asked }
+    }
+
+    private func forget() {
+        EditorSpelling.answers.withLock { $0.known.removeAll(); $0.order.removeAll() }
+    }
+
+    private func typed(_ draft: String, into session: EditorSession) -> Int {
+        let ns = draft as NSString
+        let before = asked()
+        for end in 1 ... ns.length {
+            _ = session.issues(text: ns.substring(to: end), caret: end)
+        }
+        return asked() - before
+    }
+
+    func testFinishedSentencesAreNotAskedAgainAsTheDraftGoesOn() {
+        forget()
+        let session = EditorSession()
+        let draft = "I think we shoud go. The build was definately slower. Can you reveiw it today?"
+        XCTAssertGreaterThan(typed(draft, into: session), 0)
+        XCTAssertEqual(typed(draft + " See you at noon.", into: session), 0,
+                       "three misspellings in finished sentences, a new sentence typed after them")
+        XCTAssertEqual(session.issues(text: draft, caret: nil).map(\.replacement), ["should", "definitely", "review"])
+    }
+
+    func testAnEditInTheWordsSentenceAsksAgain() {
+        forget()
+        let session = EditorSession()
+        _ = session.issues(text: "We shoud go now. Then lunch.", caret: nil)
+        var before = asked()
+        _ = session.issues(text: "We shoud go now. Then lunch later.", caret: nil)
+        XCTAssertEqual(asked() - before, 0, "another sentence changed")
+        before = asked()
+        _ = session.issues(text: "We shoud leave now. Then lunch later.", caret: nil)
+        XCTAssertEqual(asked() - before, 1, "the word's own sentence changed")
+    }
+
+    func testANewVocabularyAsksAgain() {
+        forget()
+        let session = EditorSession()
+        let text = "We shoud go now."
+        _ = session.issues(text: text, caret: nil)
+        var before = asked()
+        _ = session.issues(text: text, caret: nil)
+        XCTAssertEqual(asked() - before, 0)
+        session.guards = EditorGuards(vocabulary: ["lgtmz"])
+        before = asked()
+        _ = session.issues(text: text, caret: nil)
+        XCTAssertEqual(asked() - before, 1)
+    }
+
+    func testTheCheckersAnswerTurnsOnlyOnTheWordsSentence() {
+        let sentence = "Their going to recieve the files."
+        let surroundings = ["", "Hi Sam. ", "The build is red again, sorry. ", "Ok.\n\n", "What about the dashbord? "]
+        var seen: Set<[String]> = []
+        for before in surroundings {
+            forget()
+            let text = before + sentence
+            seen.insert(EditorSession().issues(text: text, caret: nil).filter { $0.original == "recieve" }.map(\.replacement))
+        }
+        XCTAssertEqual(seen.count, 1, "a remembered answer is the answer the checker gives fresh in any surroundings")
+    }
+}

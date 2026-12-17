@@ -12,7 +12,7 @@ let package = Package(
         .package(url: "https://github.com/huggingface/swift-huggingface", from: "0.9.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", from: "1.4.0"),
         .package(url: "https://github.com/apple/swift-collections", "1.3.0" ..< "1.4.0"),
-        .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.10.0"), traits: ["Crypto"]),
+        .package(url: "https://github.com/Vaccone-Software/stoic", .upToNextMinor(from: "0.10.1"), traits: ["Crypto"]),
     ],
     targets: [
         .target(name: "LodestarText", dependencies: [

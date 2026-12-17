@@ -1,5 +1,5 @@
 {
-  "originHash" : "6aae7751593c8171db23d25565581e23de03f2d7c644b249d301964a0db00f96",
+  "originHash" : "74894a7a86ca71060a4d2d06696a2e2dde5aaf2fa7d24974d77726c3acf9ab67",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Vaccone-Software/stoic",
       "state" : {
-        "revision" : "da7d8263d35b3007b7f98a0c9ea552598cc76cef",
-        "version" : "0.10.0"
+        "revision" : "b5b8e86a163dbcbbb56fff341316fe5d6f46dbaf",
+        "version" : "0.10.1"
       }
     },
     {

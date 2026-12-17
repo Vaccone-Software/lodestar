@@ -64,7 +64,7 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
         fail(written.timedOut ? "the writer did not finish in half an hour" : "the writer did not finish")
     }
     let vault = Vault(custody: InMemoryKeyCustody(key), directory: directory)
-    let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: vault)
+    let store = ObservationStore(file: directory.appendingPathComponent(RecordFiles.observationsFile), vault: vault)
     let now = Moment.now.date
     say("written \(events) events, by the child")
 
@@ -131,7 +131,7 @@ func runMemoryPrepare(_ args: inout [String]) {
     guard let directory else { fputs("probe: memory-prepare needs --dir\n", stderr); exit(2) }
     let custody = InMemoryKeyCustody()
     let vault = Vault(custody: custody, directory: directory)
-    let store = ObservationStore(file: directory.appendingPathComponent("observations.json"), vault: vault)
+    let store = ObservationStore(file: directory.appendingPathComponent(RecordFiles.observationsFile), vault: vault)
     let now = Moment.now.date
     MemoryProbe.write(events: events, spanDays: spanDays, now: now, store: store, health: health)
     if rotate {

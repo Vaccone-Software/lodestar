@@ -70,8 +70,8 @@ final class HealthMonitor {
                         installID: Install.id(in: directory), ring: ring)
         pointerStore = PointerStore(directory: directory.appendingPathComponent(PointerStore.subdirectory, isDirectory: true),
                                     installID: Install.id(in: directory), ring: ring)
-        eras = EraTracker(file: directory.appendingPathComponent("era.json"), ring: ring)
-        ledgerFile = BlindLedgerFile(url: directory.appendingPathComponent("blind.json"), ring: ring)
+        eras = EraTracker(file: directory.appendingPathComponent(RecordFiles.eraFile), ring: ring)
+        ledgerFile = BlindLedgerFile(url: directory.appendingPathComponent(RecordFiles.blindFile), ring: ring)
     }
 
     @discardableResult
@@ -90,7 +90,7 @@ final class HealthMonitor {
                 outcome.remaining += 1
             case let .failed(why):
                 outcome.remaining += 1
-                outcome.failed.append("blind.json")
+                outcome.failed.append(RecordFiles.blindFile)
                 Log.error("health: could not seal blind.json (\(why)) — the plaintext was kept")
             }
             return outcome

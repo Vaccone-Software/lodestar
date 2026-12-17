@@ -43,7 +43,7 @@ public enum RecordStatus {
                 }
             }
             unreadable += unreadableLogs(base: ObservationStore.healthLogBase, in: directory, ring: ring, fileSystem: fileSystem)
-            for name in ["era.json", "blind.json"] {
+            for name in RecordFiles.healthWholeFiles {
                 if case .unreadable = SealedValueFile(url: directory.appendingPathComponent(name), ring: ring,
                                                       fileSystem: fileSystem).read()
                 {
@@ -65,7 +65,7 @@ public enum RecordStatus {
         var unreadable = -1
         if verify, case .ready = key {
             unreadable = unreadableLogs(base: "events", in: directory, ring: ring, fileSystem: fileSystem)
-            for name in ["observations.json", "rollups.json"] {
+            for name in RecordFiles.logbookWholeFiles {
                 if case .unreadable = SealedValueFile(url: directory.appendingPathComponent(name), ring: ring,
                                                       fileSystem: fileSystem).read()
                 {

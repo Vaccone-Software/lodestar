@@ -58,7 +58,7 @@ public enum RecordExport {
         if logbook {
             let ring = vault.ring(.logbook)
             lines(base: "events", in: data, ring: ring, fileSystem: fileSystem, put: put, problem: { report.problems.append($0) })
-            for name in ["observations.json", "rollups.json"] {
+            for name in RecordFiles.logbookWholeFiles {
                 whole(name, in: data, ring: ring, fileSystem: fileSystem, put: put, problem: { report.problems.append($0) })
             }
         } else {
@@ -70,7 +70,7 @@ public enum RecordExport {
             lines(base: ObservationStore.healthLogBase, in: data, ring: ring, fileSystem: fileSystem, put: put,
                   problem: { report.problems.append($0) })
             archives(in: data, ring: ring, fileSystem: fileSystem, put: put, problem: { report.problems.append($0) })
-            for name in ["era.json", "blind.json", Person.file] {
+            for name in RecordFiles.healthWholeFiles {
                 whole(name, in: data, ring: ring, fileSystem: fileSystem, put: put, problem: { report.problems.append($0) })
             }
         }

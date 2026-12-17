@@ -53,8 +53,12 @@ public enum RecordFiles {
     }
 
     private static let healthDirectories = [KeyStore.subdirectory, PointerStore.subdirectory]
-    private static let healthWholeFiles = ["era.json", "blind.json", Person.file]
-    private static let logbookWholeFiles = ["observations.json", "rollups.json"]
+    public static let eraFile = "era.json"
+    public static let blindFile = "blind.json"
+    public static let observationsFile = "observations.json"
+    public static let rollupsFile = "rollups.json"
+    package static let healthWholeFiles = [eraFile, blindFile, Person.file]
+    package static let logbookWholeFiles = [observationsFile, rollupsFile]
 
     public static let stateSealedName = Paths.stateSealedName
     public static let statePlaintextNames = ["state.json", "state.json.bak"]

@@ -385,6 +385,25 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertEqual(report.unreadable, 0)
         XCTAssertEqual(RecordStatus.healthLines(report), ["health record: sealed, 1 day; migrating 1 files"])
     }
+
+    func testTheStatusOpensEveryWholeFileOfTheRecordItSeals() throws {
+        let vault = SealedFixture.vault(directory, custody: InMemoryKeyCustody())
+        for (ring, names) in [(Vault.RingName.health, RecordFiles.healthWholeFiles),
+                              (.logbook, RecordFiles.logbookWholeFiles)]
+        {
+            for name in names {
+                let url = directory.appendingPathComponent(name)
+                _ = SealedValueFile(url: url, ring: vault.ring(ring)).write(Array("{}".utf8))
+                var bytes = try [UInt8](Data(contentsOf: url))
+                bytes[bytes.count - 1] ^= 0xFF
+                try Data(bytes).write(to: url)
+            }
+        }
+        XCTAssertEqual(RecordFiles.healthWholeFiles, ["era.json", "blind.json", "person.json"])
+        XCTAssertEqual(RecordFiles.logbookWholeFiles, ["observations.json", "rollups.json"])
+        XCTAssertEqual(RecordStatus.health(vault: vault, directory: directory).unreadable, 3)
+        XCTAssertEqual(RecordStatus.logbook(vault: vault, directory: directory).unreadable, 2)
+    }
 }
 
 private final class Flag: @unchecked Sendable {

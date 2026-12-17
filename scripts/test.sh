@@ -6,6 +6,24 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# Two runs in one tree share .build/test-shards: the later deletes the earlier's
+# logs, and the earlier judges the later's half-written ones. A second run waits.
+LOCK=.build/test.sh.lock
+mkdir -p .build
+waiting=0
+until mkdir "$LOCK" 2>/dev/null; do
+    holder=$(cat "$LOCK/pid" 2>/dev/null || true)
+    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+        rm -rf "$LOCK"
+        continue
+    fi
+    [ "$waiting" -eq 0 ] && echo "→ another scripts/test.sh (pid ${holder:-starting}) is running in this tree; waiting for it"
+    waiting=1
+    sleep 1
+done
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 SHARDS=${TEST_SHARDS:-6}
 CORE_SHARDS=${TEST_CORE_SHARDS:-3}
 SHARD_SECONDS=${TEST_SHARD_SECONDS:-300}

@@ -27,6 +27,8 @@ SH
     cat > "$root/fake/xbin/xcrun" <<'SH'
 #!/bin/bash
 while [ $# -gt 0 ]; do [ "$1" = -XCTest ] && list=$2; shift; done
+# A slow shard has not written its log yet, as xctest writes it test by test.
+[ -f "$FAKE/slow" ] && sleep "$(cat "$FAKE/slow")"
 for l in .build/test-shards/*.list; do [ "$(cat "$l")" = "$list" ] && name=$(basename "$l" .list); done
 cat "$FAKE/$name.log"
 # A shard that crashes leaves the system's report of it, under its own pid.
@@ -201,6 +203,26 @@ fresh hang
 touch "$root/fake/app0.hang"
 SECONDS_LIMIT=2 run
 expect "a shard whose log stops moving is a hang, and is stopped" 1 "app0 has not moved in 2s"
+
+echo "two runs in one tree"
+fresh overlap
+echo 3 > "$root/fake/slow"
+(cd "$root" && PATH="$root/fake/xbin:$PATH" FAKE="$root/fake" TEST_SHARD_PLAN="$root/fake/plan" CI= scripts/test.sh) \
+    > "$root/first.txt" 2>&1 &
+first=$!
+sleep 1
+run
+wait "$first"
+first_status=$?
+expect "a second run waits for the first instead of running over its shards" 0 "waiting for it" "✓ 4 tests passed"
+if [ "$first_status" -eq 0 ] && grep -q "✓ 4 tests passed" "$root/first.txt"; then
+    echo "  ok   the first run finishes on its own shards"
+else
+    echo "  FAIL the first run, status $first_status:"
+    sed 's/^/       | /' "$root/first.txt" | tail -10
+    broken=$((broken + 1))
+fi
+[ -e "$root/.build/test.sh.lock" ] && { echo "  FAIL the lock was left behind"; broken=$((broken + 1)); }
 
 echo "the shipped quarantine file"
 if python3 "$here/test-results.py" quarantine "$here/../Tests/quarantine.txt" "$fix/tests.txt" --today "$(day 0)" > "$work/shipped.txt" 2>&1; then

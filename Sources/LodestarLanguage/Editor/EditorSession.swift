@@ -7,6 +7,21 @@ public enum EditorSpelling {
     private static let tag = NSSpellChecker.uniqueSpellDocumentTag()
     private static let lastVocabulary = Mutex<Set<String>?>(nil)
 
+    struct Answer {
+        let correction: String?
+        let guesses: [String]
+    }
+
+    struct Answers {
+        var known: [String: Answer] = [:]
+        var order: [String] = []
+        var asked = 0
+    }
+
+    /// macOS answers a word from its own sentence, so the answer is kept while that sentence stands.
+    static let answers = Mutex(Answers())
+    private static let answersCapacity = 1024
+
     public static func issues(in text: String, caret: Int?, language: String,
                               guards: EditorGuards, protected: [NSRange],
                               sentences precomputedSentences: [NSRange]? = nil) -> [EditorIssue]
@@ -19,6 +34,7 @@ public enum EditorSpelling {
         }
         if needsUpdate {
             checker.setIgnoredWords(ignorable(guards.vocabulary), inSpellDocumentWithTag: tag)
+            answers.withLock { $0.known.removeAll(); $0.order.removeAll() }
         }
         let ns = text as NSString
         let sentences = precomputedSentences ?? EditorText.sentences(in: text)
@@ -53,14 +69,42 @@ public enum EditorSpelling {
             {
                 continue
             }
-            let correction = checker.correction(forWordRange: range, in: text, language: language,
-                                                inSpellDocumentWithTag: tag)
-            let guesses = checker.guesses(forWordRange: range, in: text, language: language,
-                                          inSpellDocumentWithTag: tag) ?? []
-            guard let suggestion = fix(for: word, correction: correction, guesses: guesses) else { continue }
+            let answer = answer(for: range, in: ns, sentences: sentences, language: language) {
+                Answer(correction: checker.correction(forWordRange: range, in: text, language: language,
+                                                      inSpellDocumentWithTag: tag),
+                       guesses: checker.guesses(forWordRange: range, in: text, language: language,
+                                                inSpellDocumentWithTag: tag) ?? [])
+            }
+            guard let suggestion = fix(for: word, correction: answer.correction, guesses: answer.guesses) else { continue }
             out.append(EditorIssue(range: range, original: word, replacement: suggestion, kind: .spelling))
         }
         return out
+    }
+
+    static func answer(for range: NSRange, in text: NSString, sentences: [NSRange], language: String,
+                       ask: () -> Answer) -> Answer
+    {
+        guard let sentence = sentences.first(where: {
+            NSLocationInRange(range.location, $0) && NSMaxRange(range) <= NSMaxRange($0)
+        }) else {
+            answers.withLock { $0.asked += 1 }
+            return ask()
+        }
+        let key = "\(language) \(range.location - sentence.location) \(range.length) " + text.substring(with: sentence)
+        if let known = answers.withLock({ $0.known[key] }) {
+            return known
+        }
+        let answer = ask()
+        answers.withLock {
+            $0.asked += 1
+            if $0.known.updateValue(answer, forKey: key) == nil {
+                $0.order.append(key)
+            }
+            if $0.order.count > answersCapacity {
+                $0.known[$0.order.removeFirst()] = nil
+            }
+        }
+        return answer
     }
 
     public static func isSlip(_ issue: EditorIssue) -> Bool {

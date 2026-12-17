@@ -6,7 +6,7 @@ import StoicStore
 import StoicTime
 
 public final class ObservationStore {
-    public static let defaultFile = Paths.data.appendingPathComponent("observations.json")
+    public static let defaultFile = Paths.data.appendingPathComponent(RecordFiles.observationsFile)
 
     public let file: URL
     public let vault: Vault
@@ -490,7 +490,7 @@ public final class ObservationStore {
     }
 
     public var rollupFile: URL {
-        file.deletingLastPathComponent().appendingPathComponent("rollups.json")
+        file.deletingLastPathComponent().appendingPathComponent(RecordFiles.rollupsFile)
     }
 
     public func rollupSoon(now: Date = Moment.now.date) {
@@ -546,14 +546,14 @@ public final class ObservationStore {
                 }
             }
         }
-        for name in [KeyStore.subdirectory, PointerStore.subdirectory, "era.json", "blind.json", Person.file, Install.file,
-                     ".health-split"]
+        for name in [KeyStore.subdirectory, PointerStore.subdirectory] + RecordFiles.healthWholeFiles
+            + [Install.file, ".health-split"]
         {
             Log.attemptUnlessAbsent("observations: could not remove a health file", ["name": name]) {
                 try fileSystem.removeTree(root + "/" + name)
             }
         }
-        for stray in ["era.json.sealing", "blind.json.sealing", Person.file + ".sealing"] {
+        for stray in RecordFiles.healthWholeFiles.map({ $0 + ".sealing" }) {
             Log.attemptUnlessAbsent("observations: could not remove a health file", ["name": stray]) {
                 try fileSystem.remove(root + "/" + stray)
             }

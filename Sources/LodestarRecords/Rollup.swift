@@ -6,7 +6,7 @@ import StoicTime
 
 public struct Rollup: Codable, Equatable {
     public static let currentVersion = 2
-    public static let defaultFile = Paths.data.appendingPathComponent("rollups.json")
+    public static let defaultFile = Paths.data.appendingPathComponent(RecordFiles.rollupsFile)
 
     public var version = Rollup.currentVersion
     public var months: [String: Month] = [:]

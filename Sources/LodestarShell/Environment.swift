@@ -79,7 +79,7 @@ package final class EraTracker {
     private let stored: SealedValueFile
     private let cached = Mutex<(loaded: Bool, value: Stored?)>((false, nil))
 
-    package init(file: URL = Paths.data.appendingPathComponent("era.json"), ring: Vault.Ring) {
+    package init(file: URL = Paths.data.appendingPathComponent(RecordFiles.eraFile), ring: Vault.Ring) {
         self.file = file
         stored = SealedValueFile(url: file, ring: ring)
     }
@@ -102,7 +102,7 @@ package final class EraTracker {
             outcome.remaining = 1
         case let .failed(why):
             outcome.remaining = 1
-            outcome.failed = ["era.json"]
+            outcome.failed = [RecordFiles.eraFile]
             Log.error("era: could not seal era.json (\(why)) — the plaintext was kept")
         }
         return outcome

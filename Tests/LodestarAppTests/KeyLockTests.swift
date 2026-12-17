@@ -12,6 +12,8 @@ final class KeyLockTests: XCTestCase {
         var posted = 0
         var slept = 0
         var changed = 0
+        var awake = false
+        var awakeChanges = 0
         var waiting: [@MainActor @Sendable () -> Void] = []
 
         func settle() {
@@ -38,6 +40,10 @@ final class KeyLockTests: XCTestCase {
         lock.sleepDisplay = { mac.slept += 1 }
         lock.confirm = { _, check in mac.waiting.append(check) }
         lock.changed = { mac.changed += 1 }
+        lock.keepAwake = {
+            mac.awake = $0
+            mac.awakeChanges += 1
+        }
         return lock
     }
 
@@ -117,6 +123,46 @@ final class KeyLockTests: XCTestCase {
         lock.removed(yubikey)
         XCTAssertEqual(lock.sources(), [])
         XCTAssertEqual(mac.changed, 2)
+    }
+
+    func testAChosenKeyKeepsTheMacAwakeWhilePluggedIn() {
+        let mac = Mac()
+        let lock = keyLock(mac, chosen: [yubikey: "Yubico YubiKey"])
+        XCTAssertFalse(mac.awake)
+        lock.arrived(yubikey, slot: slot)
+        XCTAssertTrue(mac.awake)
+        lock.removed(yubikey)
+        XCTAssertFalse(mac.awake)
+        XCTAssertEqual(mac.awakeChanges, 2)
+    }
+
+    func testAKeyThatWasNotChosenNeverKeepsTheMacAwake() {
+        let mac = Mac()
+        let lock = keyLock(mac, chosen: ["com.apple.pivtoken:OTHER": "Other key"])
+        lock.arrived(yubikey, slot: slot)
+        XCTAssertFalse(mac.awake)
+        XCTAssertEqual(mac.awakeChanges, 0)
+    }
+
+    func testWithAutoLockOffAChosenKeyNeverKeepsTheMacAwake() {
+        let mac = Mac()
+        let lock = keyLock(mac, chosen: [yubikey: "Yubico YubiKey"], enabled: false)
+        lock.arrived(yubikey, slot: slot)
+        XCTAssertFalse(mac.awake)
+    }
+
+    func testChangingSettingsWhilePluggedInFollowsAtOnce() {
+        let mac = Mac()
+        let lock = keyLock(mac, chosen: [:])
+        lock.arrived(yubikey, slot: slot)
+        XCTAssertFalse(mac.awake)
+        lock.configure(enabled: true, keys: [yubikey: "Yubico YubiKey"])
+        XCTAssertTrue(mac.awake)
+        lock.configure(enabled: false, keys: [yubikey: "Yubico YubiKey"])
+        XCTAssertFalse(mac.awake)
+        lock.configure(enabled: true, keys: [yubikey: "Yubico YubiKey"])
+        lock.configure(enabled: true, keys: [yubikey: "Work key"])
+        XCTAssertEqual(mac.awakeChanges, 3, "a rename is not a second hold")
     }
 
     func testTheSlotNameLosesItsInterfaces() {

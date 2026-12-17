@@ -97,15 +97,15 @@ final class SettingsLockKeysTests: XCTestCase {
         let plugged = try XCTUnwrap(rows(config, keys: [yubikey]).last)
         XCTAssertEqual(plugged.title, "Work key")
         XCTAssertEqual(plugged.control, .toggle(true))
-        XCTAssertEqual(plugged.detail, "Plugged in. Unplugging it locks your Mac")
+        XCTAssertEqual(plugged.detail, "Plugged in. Plugging it in keeps your Mac awake, and unplugging it locks your Mac")
         XCTAssertEqual(plugged.rename, "Yubico YubiKey")
         let away = try XCTUnwrap(rows(config).last)
-        XCTAssertEqual(away.detail, "Not plugged in. Unplugging it locks your Mac")
+        XCTAssertEqual(away.detail, "Not plugged in. Plugging it in keeps your Mac awake, and unplugging it locks your Mac")
         XCTAssertEqual(away.control, .toggle(true), "an unplugged key stays listed so it can be turned off")
     }
 
     func testAnActiveKeySaysItWaitsForAutoLock() {
-        XCTAssertEqual(rows(active(), keys: [yubikey]).last?.detail, "Plugged in. Locks your Mac once Auto-lock is on")
+        XCTAssertEqual(rows(active(), keys: [yubikey]).last?.detail, "Plugged in. Keeps your Mac awake and locks it once Auto-lock is on")
     }
 
     func testTheLetterTurnsAKeyOnByWritingItsEntryWithTheIdWhole() throws {

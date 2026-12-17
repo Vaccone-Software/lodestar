@@ -45,7 +45,7 @@ public extension SettingsModel {
 
     internal static func autoLockRow(config: Config) -> Row {
         Row(title: "Auto-lock", path: "lock.enabled", control: .toggle(config.lockEnabled),
-            detail: "Locks your Mac when you unplug a security key turned on below",
+            detail: "Keeps your Mac awake while a security key turned on below is plugged in, and locks it when you unplug the key",
             isDefault: !config.lockEnabled, group: securityKeysGroup)
     }
 
@@ -58,9 +58,9 @@ public extension SettingsModel {
             let effect = if !key.ticked {
                 "Unplugging it does nothing"
             } else if config.lockEnabled {
-                "Unplugging it locks your Mac"
+                "Plugging it in keeps your Mac awake, and unplugging it locks your Mac"
             } else {
-                "Locks your Mac once Auto-lock is on"
+                "Keeps your Mac awake and locks it once Auto-lock is on"
             }
             let row = Row(title: key.name, path: "\(lockKeysPath).\(key.id)", control: .toggle(key.ticked),
                           detail: "\(plugged). \(effect)", isDefault: !key.ticked, group: securityKeysGroup)

@@ -1,5 +1,6 @@
 import AppKit
 import CryptoTokenKit
+import IOKit.pwr_mgt
 import LodestarConfig
 import LodestarCore
 
@@ -10,6 +11,7 @@ package final class KeyLock {
     var screenLocked: () -> Bool = KeyLock.sessionLocked
     var postLock: () -> Void = KeyLock.postLockShortcut
     var sleepDisplay: () -> Void = KeyLock.sleepDisplayNow
+    var keepAwake: (Bool) -> Void = KeepAwake.hold
     var confirm: (_ delay: Duration, _ check: @escaping @MainActor @Sendable () -> Void) -> Void = { delay, check in
         onMain(after: delay, check)
     }
@@ -18,12 +20,14 @@ package final class KeyLock {
     private var chosen: [String: String] = [:]
     private var present: [String: String] = [:]
     private var watcher: TKTokenWatcher?
+    private var awake = false
 
     package init() {}
 
     package func configure(enabled: Bool, keys: [String: String]) {
         self.enabled = enabled
         chosen = keys
+        settleAwake()
     }
 
     package func start() {
@@ -54,15 +58,25 @@ package final class KeyLock {
         guard present[id] == nil, let slot else { return false }
         present[id] = SecurityKeyID.displayName(slot: slot)
         Log.info("key lock", ["arrived": present[id] ?? "", "chosen": chosen[id] != nil])
+        settleAwake()
         changed()
         return true
     }
 
     func removed(_ id: String) {
         guard present.removeValue(forKey: id) != nil else { return }
+        settleAwake()
         changed()
         guard enabled, chosen[id] != nil else { return }
         lock()
+    }
+
+    private func settleAwake() {
+        let wanted = enabled && present.keys.contains { chosen[$0] != nil }
+        guard wanted != awake else { return }
+        awake = wanted
+        Log.info("key lock", ["awake": wanted])
+        keepAwake(wanted)
     }
 
     private func lock() {
@@ -104,6 +118,28 @@ package final class KeyLock {
                                    timeout: .seconds(5), what: "key lock display sleep")
         } catch {
             Log.error("key lock", ["display sleep": "\(error)"])
+        }
+    }
+}
+
+private enum KeepAwake {
+    private static var assertion: IOPMAssertionID?
+
+    static func hold(_ on: Bool) {
+        if on {
+            guard assertion == nil else { return }
+            var id = IOPMAssertionID(0)
+            let result = IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString,
+                                                     IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                                     "Lodestar: a security key is plugged in" as CFString, &id)
+            if result == kIOReturnSuccess {
+                assertion = id
+            } else {
+                Log.error("key lock", ["awake": "refused \(result)"])
+            }
+        } else if let id = assertion {
+            IOPMAssertionRelease(id)
+            assertion = nil
         }
     }
 }

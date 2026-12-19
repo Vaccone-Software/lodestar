@@ -40,8 +40,11 @@ package final class StarMapView: Canvas {
     static let unit: CGFloat = 68
     static let gap: CGFloat = Grid.close
     static let rise: CGFloat = Grid.part
-    static let margin: CGFloat = 20
+    static let margin: CGFloat = Grid.group + Grid.tight
     static let units: CGFloat = 14.5
+    private static let command: CGFloat = 1.25
+    private static let mark: CGFloat = 40
+    private static let text: CGFloat = 18
 
     private enum Cap {
         case code(Int64, CGFloat)
@@ -71,7 +74,7 @@ package final class StarMapView: Canvas {
 
     static func size(unit: CGFloat) -> NSSize {
         NSSize(width: span(units, unit: unit) + margin * 2,
-               height: unit * 5 + rise * 4 + margin * 2 + Grid.tight)
+               height: unit * CGFloat(rows.count) + rise * CGFloat(rows.count - 1) + margin * 2 + Grid.tight)
     }
 
     package init(_ map: StarMap, widest: CGFloat = .greatestFiniteMagnitude) {
@@ -104,10 +107,10 @@ package final class StarMapView: Canvas {
                     sunk(text, in: box, low: true)
                     x = box.maxX + Self.gap
                 case let .command(left):
-                    let box = NSRect(x: x, y: y, width: Self.span(1.25, unit: unit), height: unit)
+                    let box = NSRect(x: x, y: y, width: Self.span(Self.command, unit: unit), height: unit)
                     if left == (map.trigger == .leftCommand) {
                         slab(box, .star, pressed: true)
-                        star(centre: NSPoint(x: box.midX, y: box.midY + Grid.tight), size: 40, onSlab: true)
+                        star(centre: NSPoint(x: box.midX, y: box.midY + Grid.tight), size: Self.mark, onSlab: true)
                     } else {
                         sunk("⌘", in: box, low: true)
                     }
@@ -127,8 +130,8 @@ package final class StarMapView: Canvas {
 
     private func sunk(_ legend: String, in box: NSRect, low: Bool = false) {
         well(box)
-        let line = NSRect(x: box.minX + Grid.close, y: low ? box.maxY - 26 : box.minY + Grid.half,
-                          width: box.width - Grid.close, height: 18)
+        let line = NSRect(x: box.minX + Grid.close, y: low ? box.maxY - Self.text - Grid.close : box.minY + Grid.half,
+                          width: box.width - Grid.close, height: Self.text)
         words(legend, in: line, role: .meta, color: BarTheme.secondaryColor)
     }
 
@@ -142,10 +145,10 @@ package final class StarMapView: Canvas {
         }
         slab(box)
         let inset = Grid.close
-        words(legend, in: NSRect(x: box.minX + inset, y: box.minY + Grid.half, width: box.width - inset, height: 18),
+        words(legend, in: NSRect(x: box.minX + inset, y: box.minY + Grid.half, width: box.width - inset, height: Self.text),
               role: .heading, color: BarTheme.secondaryColor)
         if let name {
-            words(name, in: NSRect(x: box.minX + inset, y: box.maxY - 26, width: box.width, height: 18), role: .heading)
+            words(name, in: NSRect(x: box.minX + inset, y: box.maxY - Self.text - Grid.close, width: box.width, height: Self.text), role: .heading)
             drawn[key] = name
         }
         guard !apps.isEmpty else { return }

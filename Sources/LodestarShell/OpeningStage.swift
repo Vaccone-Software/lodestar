@@ -154,6 +154,8 @@ package final class OpeningStage {
 }
 
 final class OpeningPanel: CeramicPanel {
+    static let skip = NSSize(width: 260, height: 120)
+
     var onInput: ((OpeningRun.Input) -> Void)?
     var trigger: () -> Config.Trigger = { .rightCommand }
 
@@ -191,9 +193,9 @@ final class OpeningPanel: CeramicPanel {
             guard event.keyCode == (trigger() == .leftCommand ? 55 : 54) else { return }
             onInput?(.star(down: event.modifierFlags.contains(.command)))
         case .leftMouseDown:
-            let top = frame.height - event.locationInWindow.y < 120
-            let right = event.locationInWindow.x > frame.width - 260
-            onInput?(top && right ? .key("escape") : .advance)
+            let skips = NSRect(x: frame.width - Self.skip.width, y: frame.height - Self.skip.height,
+                               width: Self.skip.width, height: Self.skip.height)
+            onInput?(skips.contains(event.locationInWindow) ? .key("escape") : .advance)
         default:
             super.sendEvent(event)
         }

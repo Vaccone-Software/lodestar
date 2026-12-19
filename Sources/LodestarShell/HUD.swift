@@ -106,7 +106,7 @@ package final class HUD {
         content?.removeFromSuperview()
         voiceSentence = nil
         titleSymbol = nil
-        titleText = KeyLegend.star
+        titleText = "lode"
         titleWay = nil
         let board = StarMapView(map, widest: ActivePolicy.presentationFrame.width - Grid.margin * 2)
         var gestures = [Keycaps.Gesture(["lode", "?"], "Every key")]

@@ -161,9 +161,17 @@ package extension Canvas {
         let y = centred ? rect.midY - height / 2 : rect.minY
         mark { [weak self] in
             self?.laid(text, role: role, color: color, align: align)
-                .draw(with: NSRect(x: rect.minX, y: y, width: rect.width, height: height + 2), options: options)
+                .draw(with: NSRect(x: rect.minX, y: y, width: rect.width, height: height + Grid.hair), options: options)
         }
         return height
+    }
+
+    @discardableResult
+    func line(_ text: String, at point: NSPoint, role: BarTheme.Role = .body, color: NSColor = BarTheme.ink) -> NSSize {
+        let size = laid(text, role: role, color: color, align: .left).size()
+        let room = NSSize(width: ceil(size.width) + Grid.hair, height: ceil(size.height))
+        words(text, in: NSRect(origin: point, size: room), role: role, color: color)
+        return room
     }
 
     @discardableResult
@@ -180,7 +188,7 @@ package extension Canvas {
         mark { [weak self] in
             guard let self else { return }
             laid(BarTheme.isNight(effectiveAppearance))
-                .draw(with: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: height + 4), options: options)
+                .draw(with: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: height + Grid.tight), options: options)
         }
         return height
     }

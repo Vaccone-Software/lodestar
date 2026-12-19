@@ -85,12 +85,15 @@ package final class DoorKeysView: Canvas {
     static let width: CGFloat = 344
     private static let keys: CGFloat = 110
     private static let inset = Grid.section
+    private static let ring: CGFloat = 20
+    private static let lead: CGFloat = 22
+    private static let drop: CGFloat = 5
 
     package init(_ door: DoorKeys) {
         super.init(size: NSSize(width: Self.width, height: 1))
         var y = Self.inset
         glyph(door.glyph, at: NSPoint(x: Self.inset, y: y))
-        words(door.name, in: NSRect(x: Self.inset + 34, y: y - 2, width: 240, height: 24), role: .roomTitle)
+        line(door.name, at: NSPoint(x: Self.inset + Grid.margin, y: y - Grid.hair), role: .roomTitle)
         y += Grid.margin + Grid.tight
         for part in door.parts {
             y = place(part, at: y)
@@ -114,46 +117,47 @@ package final class DoorKeysView: Canvas {
         switch part {
         case let .heading(title):
             let top = y + Grid.group
-            words(title, in: NSRect(x: Self.inset, y: top, width: Self.width, height: 18), role: .heading,
-                  color: BarTheme.secondaryColor)
-            return top + 22
+            line(title, at: NSPoint(x: Self.inset, y: top), role: .heading, color: BarTheme.secondaryColor)
+            return top + Self.lead
         case let .step(number, title):
             let top = y + Grid.part
-            let ring = NSRect(x: Self.inset, y: top, width: 20, height: 20)
+            let ring = NSRect(x: Self.inset, y: top, width: Self.ring, height: Self.ring)
             outline(ring, radius: ring.height / 2)
             words("\(number)", in: ring, role: .heading, color: BarTheme.secondaryColor, align: .centre, centred: true)
-            words(title, in: NSRect(x: ring.maxX + Grid.close, y: top, width: 270, height: 20), role: .label)
-            return top + 24
+            line(title, at: NSPoint(x: ring.maxX + Grid.close, y: top), role: .label)
+            return top + Grid.section
         case let .row(tokens, title, detail):
+            let keys = y + Self.drop
             var x = Self.inset
             for token in tokens {
                 switch token {
                 case let .key(legend):
-                    x += key(legend, at: NSPoint(x: x, y: y + 5)).width
+                    x += key(legend, at: NSPoint(x: x, y: keys)).width
                 case let .any(word):
-                    x += self.token(word, at: NSPoint(x: x, y: y + 5)).width
+                    x += self.token(word, at: NSPoint(x: x, y: keys)).width
                 case let .word(word):
                     let width = BarTheme.width(of: word, in: .meta)
-                    words(word, in: NSRect(x: x, y: y + 5, width: width, height: KeySize.standard.faceHeight), role: .meta,
+                    words(word, in: NSRect(x: x, y: keys, width: width, height: KeySize.standard.faceHeight), role: .meta,
                           color: BarTheme.secondaryColor, centred: true)
                     x += width
                 }
                 x += Grid.tight + 1
             }
             let room = Self.width - text - Self.inset + Grid.close
-            var bottom = y + 6 + words(title, in: NSRect(x: text, y: y + 6, width: room, height: 20), role: .label)
+            var bottom = y + Grid.half
+            bottom += line(title, at: NSPoint(x: text, y: bottom), role: .label).height
             if let detail {
-                bottom += 1 + words(detail, in: NSRect(x: text, y: bottom + 1, width: room, height: 100), role: .meta,
+                bottom += 1 + words(detail, in: NSRect(x: text, y: bottom + 1, width: room, height: room), role: .meta,
                                     color: BarTheme.secondaryColor)
             }
-            return max(bottom, y + 29) + Grid.tight
+            return max(bottom, keys + KeySize.standard.height) + Grid.tight
         case let .pair(first, firstName, second, secondName):
             for (index, half) in [(first, firstName), (second, secondName)].enumerated() {
                 let x = Self.inset + CGFloat(index) * (Self.width - Self.inset * 2) / 2
-                let width = key(half.0, at: NSPoint(x: x, y: y + 5)).width
-                words(half.1, in: NSRect(x: x + width + Grid.close, y: y + 6, width: 120, height: 20), role: .label)
+                let width = key(half.0, at: NSPoint(x: x, y: y + Self.drop)).width
+                line(half.1, at: NSPoint(x: x + width + Grid.close, y: y + Grid.half), role: .label)
             }
-            return y + 33
+            return y + Self.drop + KeySize.standard.height + Grid.tight
         }
     }
 }

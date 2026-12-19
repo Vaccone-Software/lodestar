@@ -604,8 +604,8 @@ package enum KeyMark {
         !typed.isEmpty && text.lowercased().hasPrefix(typed.lowercased()) ? typed.count : 0
     }
 
-    package static func key(_ text: String, typed: String = "") -> NSView {
-        let key = Key(text, overContent: true, seriffedI: true)
+    package static func key(_ text: String, typed: String = "", lit: Bool = false) -> NSView {
+        let key = Key(text, state: lit ? .lit : .resting, overContent: true, seriffedI: true)
         key.quietPrefix = done(text, typed: typed)
         return run([key])
     }

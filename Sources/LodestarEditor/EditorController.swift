@@ -101,7 +101,6 @@ package final class EditorController: EditorLens {
     static let maxLength = 20000
     package static let pause: TimeInterval = 0.6
     static let beat: TimeInterval = 1.0
-    // Chromium rebuilds AX elements behind the same text; a field silent for less than this is the same field.
     static let grace: TimeInterval = 1.5
     static let silentAfter = 3
     static let silentLine = "Grammar checking is paused. Spelling still works"
@@ -596,7 +595,6 @@ package final class EditorController: EditorLens {
         }
     }
 
-    /// Telegram's composer reports no AXWindow, so the field's own frame is the canvas.
     private func redraw(over field: EditorField) {
         if let canvas = field.windowFrame ?? field.frame?.insetBy(dx: -Grid.close, dy: -Grid.close), !marks.isEmpty {
             drawing.show(marks.map(\.rect), over: canvas)

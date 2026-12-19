@@ -54,7 +54,6 @@ enum CameraProbe {
     }
 }
 
-/// CGEventPost resets the system idle clock (both taps, both state IDs), so presence reads hardware-only input.
 enum PresenceProbe {
     static func userIsPresent(humanIdle: TimeInterval) -> Bool {
         var locked = false

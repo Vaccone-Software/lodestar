@@ -84,7 +84,6 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
         }
         let decoder = model.model
         guard let first = ids.firstIndex(of: QwenPrompt.audioPad) else { throw QwenEarError.badPrompt }
-        // Only embed the text prefix and suffix tokens, avoiding wasted embedding of dummy audioPad placeholders.
         let prefixEmbedded = decoder.embedTokens(MLXArray(ids[..<first].map(Int32.init)))
         let suffixEmbedded = decoder.embedTokens(MLXArray(ids[(first + count)...].map(Int32.init)))
         let input = concatenated([prefixEmbedded, heard.asType(prefixEmbedded.dtype), suffixEmbedded], axis: 0)
@@ -95,7 +94,6 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
         asyncEval(token)
         var out: [Int] = []
         for _ in 0 ..< (cap ?? QwenPrompt.tokenCap(seconds: Double(samples.count) / Double(QwenMel.sampleRate))) {
-            // Queue the next step before reading this one, so the GPU works while the CPU waits on the value.
             let next = argMax(decoder.lastLogits(decoder.embedTokens(token.reshaped(1, 1)), cache: cache), axis: -1)
             asyncEval(next)
             let id = token.item(Int.self)

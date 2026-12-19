@@ -1,6 +1,5 @@
 import Foundation
 
-/// An engine built while a headset flips to hands-free is refused (-10868) or hears nothing.
 enum RateSettle {
     static let quiet: TimeInterval = 0.3
     static let deadline: TimeInterval = 3.5

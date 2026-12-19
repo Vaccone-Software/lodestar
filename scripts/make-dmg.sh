@@ -50,7 +50,6 @@ else
 fi
 
 echo "→ laying out the window"
-# Finder persists the frame of the window's final close, so bounds are set again after the reopen.
 osascript <<OSA
 tell application "Finder"
     tell disk "$VOLUME"

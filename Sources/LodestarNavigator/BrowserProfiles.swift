@@ -232,7 +232,6 @@ package enum BrowserProfiles {
 
     private static func open(_ profile: BrowserProfile, url: String?, completion: @escaping (Bool) -> Void) {
         let browser = profile.browser
-        // A trashed browser leaves its profile list behind, so check the app still exists before opening.
         guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) != nil else {
             Log.error("\(browser.rawValue): app is not installed")
             completion(false)
@@ -255,9 +254,7 @@ package enum BrowserProfiles {
                 DispatchQueue.main.async { completion(ok) }
             }
         case .firefox:
-            // Never -P (opens Firefox's profile chooser) nor -no-remote (breaks the hand-off to a running instance).
-            var arguments = ["-na", browser.appName, "--args", "--profile", locator]
-            arguments += url.map { [$0] } ?? ["--new-window", "about:newtab"]
+            let arguments = firefoxArguments(app: browser.appName, profile: locator, url: url)
             reader.async {
                 let ok = launch(browser, arguments)
                 DispatchQueue.main.async { completion(ok) }
@@ -265,6 +262,10 @@ package enum BrowserProfiles {
         case .safari:
             SafariDriver.shared.open(profile: profile.display, url: url, completion: completion)
         }
+    }
+
+    static func firefoxArguments(app: String, profile: String, url: String?) -> [String] {
+        ["-na", app, "--args", "--profile", profile] + (url.map { [$0] } ?? ["--new-window", "about:newtab"])
     }
 
     private static func launch(_ browser: Browser, _ arguments: [String]) -> Bool {
@@ -279,8 +280,6 @@ package enum BrowserProfiles {
     }
 }
 
-/// Firefox titles do not reliably name the profile; the lock it holds does (a starting process holds a temp lock).
-/// Remembered by pid and start time, because macOS hands a pid out again.
 package enum FirefoxLocks {
     private static var held: [pid_t: (started: Int64, directory: String)] = [:]
     private static var missed: [pid_t: AnyClock.Instant] = [:]

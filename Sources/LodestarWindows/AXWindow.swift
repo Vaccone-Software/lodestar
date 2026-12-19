@@ -41,7 +41,6 @@ public struct AXWindow {
         withoutMoveAnimation { AX.set(element, kAXPositionAttribute, to: point) }
     }
 
-    /// macOS clamps a size to the display the window is on now, so a cross-display move sets size, position, size.
     @discardableResult
     public func setFrame(_ frame: CGRect) -> Bool {
         withoutMoveAnimation {
@@ -52,7 +51,6 @@ public struct AXWindow {
         }
     }
 
-    /// With AXEnhancedUserInterface on (VoiceOver and similar), macOS animates AX moves; drop it for the move.
     private func withoutMoveAnimation(_ mutate: () -> Bool) -> Bool {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return mutate() }

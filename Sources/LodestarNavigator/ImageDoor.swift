@@ -6,7 +6,6 @@ import PDFKit
 import Quartz
 import UniformTypeIdentifiers
 
-/// The door activates Lodestar: macOS delivers a pinch only to the active application.
 package final class ImageDoor {
     package enum Content: Equatable {
         case image, pdf, preview
@@ -77,7 +76,6 @@ package final class ImageDoor {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
-        // Unhandled keys are swallowed: a key window beeps at each one.
         panel.onKeyDown = { _ in true }
         SoftShadow.host(root, in: panel, cornerRadius: BarTheme.surfaceRadius)
         backdrop = Ceramic.installPane(in: root, cornerRadius: BarTheme.surfaceRadius)
@@ -190,7 +188,6 @@ package final class ImageDoor {
                                                          width: room.width, height: room.height),
                                            style: .normal) else { return }
             view.autostarts = true
-            // The window is hidden, never closed, so a preview must be closed here or it keeps playing.
             view.shouldCloseWithWindow = false
             view.previewItem = url as NSURL
             root.addSubview(view)
@@ -231,7 +228,6 @@ package final class ImageDoor {
         view.backgroundColor = .clear
         view.acceptsDraggedFiles = false
         view.document = document
-        // Overlay scrollers: with Always show scroll bars a legacy scroller takes width from the fitted pages.
         if let scroll = view.documentView?.enclosingScrollView {
             scroll.scrollerStyle = .overlay
             scroll.tile()

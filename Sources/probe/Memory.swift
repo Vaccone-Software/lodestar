@@ -39,7 +39,6 @@ func runMemory(_ args: inout [String], rollup: Bool, coach: Bool = false) {
         }
     }
     defer { removeScratch() }
-    // exit runs no defer, so a failure removes the folder first.
     func fail(_ why: String) -> Never {
         fputs("probe: \(why)\n", stderr)
         removeScratch()
@@ -180,7 +179,6 @@ enum MemoryProbe {
 
     private static let peakRestarted = Mutex(false)
 
-    /// proc_reset_footprint_interval is exported by libproc but not declared in its header.
     static func restartPeak() {
         typealias Reset = @convention(c) (Int32) -> Int32
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_reset_footprint_interval") else { return }

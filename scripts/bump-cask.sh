@@ -10,7 +10,6 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 if [ -n "${TAP_TOKEN:-}" ]; then
-    # Single-quoted: git runs the helper with TAP_TOKEN in its environment, so the token is never in an argv.
     export TAP_TOKEN
     HELPER='!f() { echo username=x-access-token; echo "password=$TAP_TOKEN"; }; f'
     IDENTITY=(-c user.name=lodestar-release -c user.email=release@lodestar.invalid)
@@ -47,7 +46,6 @@ if git -C "$STAGE/tap" diff --quiet; then
     echo "✓ cask already → $VERSION ($SHA)"
     exit 0
 fi
-# macOS bash 3.2 under set -u treats an empty array as unbound.
 git -C "$STAGE/tap" ${IDENTITY[@]+"${IDENTITY[@]}"} commit -qam "Lodestar $VERSION"
 git -C "$STAGE/tap" -c credential.helper="$HELPER" push -q origin main
 echo "✓ cask → $VERSION ($SHA)"

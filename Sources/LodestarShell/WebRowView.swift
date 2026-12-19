@@ -80,7 +80,6 @@ package final class WebRowView: ListRow {
     package func configure(_ row: WebRow, showsProfile: Bool) {
         kind = row.kind
         if title.stringValue != row.title {
-            // An attributed title brings its own paragraph style, so tail truncation must be set again here.
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
             var attributes = BarTheme.attributes(.title, color: BarTheme.ink)

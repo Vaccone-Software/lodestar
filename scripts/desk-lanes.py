@@ -64,23 +64,17 @@ LANES = ("tsan", "coverage", "live")
 
 
 def results_parser():
-    """test-results.py's log parser (the name has a hyphen, so it is loaded
-    by path)."""
     spec = importlib.util.spec_from_file_location("test_results", os.path.join(HERE, "test-results.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-# ------------------------------------------------------------------ races ----
 FRAME = re.compile(r"^\s*#\d+ (?P<fn>.*?) (?P<file>[^\s()]+\.swift)(?::(?P<line>\d+))? \(")
 FRAME_ANY = re.compile(r"^\s*#\d+ (?P<fn>\S.*?)(?: \(| \S+:\d+|$)")
 
 
 def race_blocks(text):
-    """(kind, summary, lines) for each report. A block runs from its WARNING
-    line to its SUMMARY line, or to the next report or the end of the log
-    when a process died in the middle of writing one."""
     blocks, current = [], None
     for line in text.splitlines():
         m = re.search(r"WARNING: ThreadSanitizer: (.*?)(?: \(pid=\d+\))?$", line)
@@ -113,7 +107,6 @@ def top_frame(block):
 
 
 def source_index(root):
-    """Swift file name -> its paths under root/Sources and root/Tests."""
     index = {}
     for top in ("Sources", "Tests"):
         for folder, _, names in os.walk(os.path.join(root, top)):
@@ -124,9 +117,6 @@ def source_index(root):
 
 
 def repo_frame(block, index):
-    """The first frame in a file of this repository's Sources or Tests, which
-    is where the fix is. TSan names the file without its folder, so the name
-    is looked up (a name in two folders gives both)."""
     for line in block["lines"]:
         m = FRAME.match(line)
         if m and m.group("file") in index:
@@ -171,7 +161,6 @@ def races(args):
     return 0
 
 
-# ------------------------------------------------------------------ tests ----
 def tests(paths):
     parser = results_parser()
     merged = OrderedDict()
@@ -193,7 +182,6 @@ def tests(paths):
     return 0
 
 
-# --------------------------------------------------------------- coverage ----
 AREAS = OrderedDict([
     ("taps", dict(files=r"(Tap|KeyboardListener|WheelListener|HotkeyEngine|HealthMonitor|MouseScroll)\w*\.swift$",
                   functions=None)),
@@ -207,7 +195,6 @@ AREAS = OrderedDict([
 
 
 def demangle(names):
-    """Swift names, readable. A missing demangler leaves them as they are."""
     if not names:
         return {}
     try:
@@ -254,15 +241,12 @@ def coverage(export_path, root):
     readable = demangle(sorted({n for names in uncalled.values() for n in names}))
 
     def named(mangled):
-        """The function's name with its signature, or None for a closure,
-        a default argument or a helper nested in another function."""
         shown = re.sub(r"\s+", " ", readable.get(mangled, mangled))
         if re.match(r"(closure|implicit closure|default argument|variable initialization|key path)", shown) or " in " in shown:
             return None
         return shown[:120]
 
     def base(shown):
-        """What the function is called, without its type, labels or arguments."""
         return re.split(r"[ .]", shown.split("(")[0])[-1]
 
     def uncalled_in(file_name):
@@ -295,9 +279,7 @@ def coverage(export_path, root):
     return 0
 
 
-# -------------------------------------------------------------- allowlist ----
 def allow_rules(path):
-    """(where, rule, after the timing lane comment) for each rule in the file."""
     out, in_timing = [], False
     for raw in open(path):
         if raw.lstrip().startswith("#"):
@@ -340,7 +322,6 @@ def names(path):
     return 0
 
 
-# ---------------------------------------------------------------- summary ----
 def read_status(folder, lane):
     path = os.path.join(folder, f"{lane}.status")
     if not os.path.exists(path):
@@ -364,8 +345,6 @@ def read_results(folder, lane):
 
 
 def failing_since(reports, today, lane, name):
-    """The date of the oldest consecutive earlier run of the lane that this
-    name failed in, or None when the run before it did not fail it."""
     since = None
     earlier = sorted((d for d in os.listdir(reports) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and d < today), reverse=True)
     for day in earlier:

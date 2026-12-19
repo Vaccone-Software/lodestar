@@ -227,5 +227,7 @@ final class UpdateWatchdogRunTests: XCTestCase {
         XCTAssertEqual(which, "new")
         XCTAssertNil(rolledBack)
         XCTAssertEqual(opens, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markers.appendingPathComponent("updated-to").path),
+                       "the handover failed, so no boot may announce it, with or without a build to put back")
     }
 }

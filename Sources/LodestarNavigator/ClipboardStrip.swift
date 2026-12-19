@@ -258,7 +258,6 @@ package final class ClipboardStrip {
         let chosenID: String? = sourceMenu != nil ? nil
             : naming?.id ?? actingOn ?? (shownRecents.indices.contains(query != nil ? selection : 0)
                 ? shownRecents[query != nil ? selection : 0].id : nil)
-        // Last wins, never uniqueKeysWithValues: a hand-edited index can put two clips in one place.
         shownPins = Dictionary(pins.compactMap { clip in
             clip.pinnedSlot.map { ($0, clip) }
         }, uniquingKeysWith: { _, second in second })
@@ -988,7 +987,6 @@ package final class ClipboardStrip {
     {
         let preview = NSTextField(wrappingLabelWithString: "")
         preview.textColor = BarTheme.secondaryColor
-        // Not .byTruncatingTail: on NSTextField it forces a single line whatever the line limit says.
         preview.lineBreakMode = .byWordWrapping
         let line = Self.lineHeight(of: role)
         preview.maximumNumberOfLines = max(1, Int(body.height / line))

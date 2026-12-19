@@ -121,7 +121,6 @@ public final class ControlSocket: Sendable {
         return true
     }
 
-    /// A probe that connects and hangs up can raise SIGPIPE in the listener, so it sends a verbless request and waits.
     private static func isListening(at path: String) -> Bool {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -147,8 +146,8 @@ public final class ControlSocket: Sendable {
         guard result == 0 else {
             return errno != ECONNREFUSED && errno != ENOENT
         }
-        let request = Array("{\"args\":[]}\n".utf8)
-        guard send(fd, request, request.count, 0) == request.count else { return true }
+        let verblessRequest = Array("{\"args\":[]}\n".utf8)
+        guard send(fd, verblessRequest, verblessRequest.count, 0) == verblessRequest.count else { return true }
         var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         _ = poll(&ready, 1, probeWait)
         var buffer = [UInt8](repeating: 0, count: 256)
@@ -169,7 +168,6 @@ public final class ControlSocket: Sendable {
         var timeout = timeval(tv_sec: Self.readTimeout, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout,
                    socklen_t(MemoryLayout<timeval>.size))
-        // A write to a closed socket raises SIGPIPE, which ends the process; a peer that refuses SO_NOSIGPIPE is dropped.
         var noSignal: Int32 = 1
         guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal,
                          socklen_t(MemoryLayout<Int32>.size)) == 0

@@ -1,7 +1,6 @@
 import AppKit
 import LodestarWindows
 
-// AX calls block on a hung app unless a timeout is set.
 setGlobalAXTimeout(1.0)
 
 var arguments = Array(CommandLine.arguments.dropFirst())

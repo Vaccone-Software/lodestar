@@ -5,7 +5,6 @@ import LodestarRecords
 import Stoic
 import StoicTime
 
-/// The HID manager is only enumerated: opening it would ask the person for Input Monitoring.
 package class DeviceRoster {
     package struct Device: Equatable {
         package let id: String
@@ -52,7 +51,6 @@ package class DeviceRoster {
         return reload(now: now)
     }
 
-    /// A manager not scheduled on a run loop keeps the device list it was made with, so each read makes one.
     private func reload(now: Date) -> [Device] {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatchingMultiple(manager, matching)
@@ -157,7 +155,6 @@ package class DeviceRoster {
         return words.contains { $0.contains("virtual") || $0.contains("karabiner") }
     }
 
-    /// The keyboard type is on the event service below the device, not on the device itself.
     static func subinterface(of device: IOHIDDevice) -> Int? {
         let found = IORegistryEntrySearchCFProperty(
             IOHIDDeviceGetService(device), kIOServicePlane, "HIDEventServiceProperties" as CFString,

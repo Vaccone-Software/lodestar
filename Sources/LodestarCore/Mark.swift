@@ -1,6 +1,5 @@
 import Foundation
 
-/// make-icon.sh, make-pictures.sh and swift-with-mark.sh compile this file alone: Foundation only, no Lodestar types.
 public enum Mark {
     public struct Point: Equatable, Sendable {
         public let x: Double, y: Double

@@ -63,7 +63,6 @@ func run(_ bundle: URL, cpus: Int?, memoryGB: Int?, window: Bool) -> Never {
     network.attachment = VZNATNetworkDeviceAttachment()
     network.macAddress = mac
     vm.networkDevices = [network]
-    // Not the bundle's display: Tart writes its own window's size there (1024 by 768), a screen no Mac has.
     let graphics = VZMacGraphicsDeviceConfiguration()
     graphics.displays = [VZMacGraphicsDisplayConfiguration(widthInPixels: 2880, heightInPixels: 1800,
                                                            pixelsPerInch: 220)]
@@ -169,7 +168,6 @@ func clone(_ from: URL, _ to: URL) {
     print(to.path)
 }
 
-/// The DHCP leases file writes each MAC address byte without its leading zero.
 func ip(_ bundle: URL) {
     let mac = readConfig(bundle).config.macAddress.lowercased()
         .split(separator: ":").map { String(Int($0, radix: 16) ?? 0, radix: 16) }.joined(separator: ":")

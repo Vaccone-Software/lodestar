@@ -54,7 +54,6 @@ package final class WalkController: NSObject {
     private enum Page { case welcome, permission, waiting }
     private var page: Page = .welcome
 
-    // macOS shows the Accessibility prompt once per app; after that only the settings pane grants it.
     private var prompted = false
     private var awaitingGrant = false
     private var settingsIsOurs = false

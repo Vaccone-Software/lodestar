@@ -68,15 +68,12 @@ public enum Coach {
     public static let settleSeconds: TimeInterval = 5
     public static let presenceCeiling: TimeInterval = 120
 
-    /// The raw value of kCGEventSourceStateHIDSystemState, so this layer need not import CoreGraphics.
     public static let hidSystemStateID: Int64 = 1
 
-    /// The system stamps the posting pid and a poster cannot forge it; the source id can be forged to 1.
     public static func isHumanOrigin(sourceStateID: Int64, postingPID: Int64) -> Bool {
         postingPID == 0 && sourceStateID == hidSystemStateID
     }
 
-    /// Posted events reset CGEventSource's idle clock, so humanIdle must come from a clock only hardware events stamp.
     public static func isPresent(humanIdle: TimeInterval, screenLocked: Bool,
                                  displayAsleep: Bool, onConsole: Bool) -> Bool
     {

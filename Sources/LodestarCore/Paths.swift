@@ -15,7 +15,6 @@ public enum Paths {
 
     public static let feedbackOutbox = data.appendingPathComponent("feedback-outbox", isDirectory: true)
 
-    /// Stays in ~/.config: the previous release's update watchdog polls this exact path.
     public static let pidFile = config.appendingPathComponent("lodestar.pid")
 
     public static let lockFile = data.appendingPathComponent("lodestar.lock")
@@ -32,7 +31,6 @@ public enum Paths {
                 attributes: [.posixPermissions: 0o700],
             )
         }
-        // createDirectory leaves an existing directory's mode alone, so the mode is checked every launch.
         if !narrow(data.path, to: 0o700) {
             Log.error("paths: could not make the data folder owner-only")
         }

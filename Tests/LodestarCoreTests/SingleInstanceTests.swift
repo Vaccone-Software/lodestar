@@ -376,4 +376,15 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertFalse(identity.name.isEmpty)
         XCTAssertNil(SystemProcesses().identity(of: 0x7FFF_FFF0), "no such process")
     }
+
+    func testThePidFileStaysWhereTheLastReleasesUpdateWatchdogPollsForIt() {
+        XCTAssertEqual(Paths.pidFile, Paths.userHome.appendingPathComponent(".config/lodestar/lodestar.pid"),
+                       "elsewhere, the release being replaced never sees its successor and rolls it back")
+    }
+
+    func testAClockStepIsTheSameLoginSessionAndAReopenedMacIsNot() throws {
+        let boot = try XCTUnwrap(Double(Lodestar.bootSession))
+        XCTAssertTrue(Lodestar.isCurrentBootSession("\(Int(boot) - 5)"), "NTP nudges kern.boottime by seconds")
+        XCTAssertFalse(Lodestar.isCurrentBootSession("\(Int(boot) - 600)"))
+    }
 }

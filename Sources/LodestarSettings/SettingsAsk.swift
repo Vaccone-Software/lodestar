@@ -11,7 +11,6 @@ package enum SettingsAsk {
         EditorEngine.appleIntelligence
     }
 
-    /// Apple's on-device model answers in about 1 s when loaded and about 3 s when macOS must load it.
     static let deadline: Duration = .seconds(5)
 
     static let instructions = """

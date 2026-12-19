@@ -5,7 +5,6 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-/// Volume-up is swallowed: the keys step from the system's own count, which setting the volume does not move.
 final class LoudAudioGuard: Sendable {
     private struct Held {
         var device: AudioObjectID
@@ -172,7 +171,6 @@ final class LoudAudioGuard: Sendable {
         }
         state.withLock { $0.settling = 0 }
         let volume = elements.compactMap { Self.scalar(device, $0) }.max() ?? 0
-        // A Bluetooth headset swaps its volume controls and curve when a call opens its microphone.
         let (unchanged, stale) = state.withLock { s -> (Bool, [Listener]) in
             let unchanged = s.held?.device == device && s.held?.elements == elements && s.held?.ceiling == ceiling
             if s.held?.device != device {
@@ -470,7 +468,6 @@ final class LoudAudioGuard: Sendable {
         }
     }
 
-    // NX_SYSDEFINED: the event type media keys arrive as.
     private static let systemDefined: UInt32 = 14
 
     private static let system = AudioObjectID(kAudioObjectSystemObject)
@@ -537,7 +534,6 @@ final class LoudAudioGuard: Sendable {
         return ends.joined(separator: "…")
     }
 
-    /// Not kAudioDevicePropertyVolumeDecibels, which misreads Bluetooth headsets (−75 on a −40…0 range).
     private static func decibels(_ device: AudioObjectID, _ element: UInt32, scalar: Float32) -> Float32? {
         read(device, address(kAudioDevicePropertyVolumeScalarToDecibels, output, element), scalar)
     }

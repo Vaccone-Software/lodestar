@@ -56,12 +56,11 @@ public final class SingleInstance: Sendable {
         lock.isHeld
     }
 
-    /// A FileLock releases when dropped, so every holding instance is kept for the life of the process.
-    private static let holders = Mutex<[SingleInstance]>([])
+    private static let heldForTheLifeOfTheProcess = Mutex<[SingleInstance]>([])
 
     public func release() {
         Log.attempt("instance lock: could not release it") { try lock.release() }
-        Self.holders.withLock { $0.removeAll { $0 === self } }
+        Self.heldForTheLifeOfTheProcess.withLock { $0.removeAll { $0 === self } }
     }
 
     @discardableResult
@@ -81,8 +80,8 @@ public final class SingleInstance: Sendable {
         let taken = acquire(wait: wait, poll: poll)
         outcome.holdsLock = taken.held
         if taken.held {
-            Self.holders.withLock { $0.append(self) }
-            writeRecord()
+            Self.heldForTheLifeOfTheProcess.withLock { $0.append(self) }
+            overwriteRecordInPlace()
             outcome.replaced = taken.asked
             if let older = replaceCopyWithoutLock(wait: wait, poll: poll) {
                 if older.gone {
@@ -168,8 +167,7 @@ public final class SingleInstance: Sendable {
         return (pid, true)
     }
 
-    /// Written in place, never replaced: a new inode under this name would be a different flock.
-    private func writeRecord() {
+    private func overwriteRecordInPlace() {
         guard let me = processes.identity(of: selfPid) else {
             Log.error("instance lock: this process could not be identified, so a later launch cannot ask it to quit")
             return

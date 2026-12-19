@@ -107,7 +107,6 @@ package actor DraftModel {
         let calls = calls
         let clear = clearCache
         let deadline = loadDeadline
-        // Store inside the task: a second awaiter may resume before the starter and find nothing loaded.
         let task = Task { () in
             let asked = await calls.ask(deadline: deadline, wait: deadline) { () -> Result<any EditorBackend, Error>? in
                 calls.clearIfPending(clear)

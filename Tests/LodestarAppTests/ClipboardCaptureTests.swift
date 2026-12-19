@@ -39,6 +39,18 @@ final class ClipboardCaptureTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
+    func testWhatIsOnTheBoardAtLaunchIsNeverKept() {
+        let board = SystemEvents.pasteboard
+        board.clearContents()
+        board.setString("copied before Lodestar ran", forType: .string)
+        controller.start()
+        defer { controller.stop() }
+        controller.capture()
+        XCTAssertTrue(store.clips.isEmpty, "its source app is unknown, so an excluded app's copy could be kept")
+        copy("copied after")
+        XCTAssertEqual(store.clips.map(\.preview), ["copied after"])
+    }
+
     func testAShortTextIsCountedAtOnce() throws {
         copy("one\ntwo\nthree")
         let clip = try XCTUnwrap(store.clips.first)

@@ -61,7 +61,6 @@ enum KeyLegend {
         measure(legend, size: size, night: night, seriffedI: seriffedI).font
     }
 
-    /// OpenType cv05 is SF Pro's seriffed capital I; the plain I reads as an L at a key's size.
     private static func withSeriffedI(_ font: NSFont) -> NSFont {
         let settings: [[CFString: Any]] = [[
             kCTFontOpenTypeFeatureTag: "cv05" as CFString,

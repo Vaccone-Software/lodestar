@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Synthesize the dictation corpus with macOS `say` and write manifest.json.
-
-Outputs (relative to this folder):
-  corpus/utterances.json         ground truth per utterance (voice independent)
-  audio/synthetic/<uid>__<voice>.wav
-  audio/typing/<uid>__<voice>__typing.wav   pause items with keyboard clicks in the pauses
-  audio/longform/long<k>__<voice>.wav       60-120 s concatenations
-  manifest.synthetic.json        entries for all of the above
-  manifest.json                  synthetic + human (if manifest.human.json exists)
-
-Pure standard library (wave, array, random). 16 kHz mono 16-bit PCM.
-"""
 import array, json, math, os, random, re, subprocess, sys, tempfile, wave, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,9 +6,9 @@ sys.path.insert(0, HERE)
 from corpus_src import UTTERANCES, USER_NAMES, EXTRA_NAMES, TERMS, PRONUNCIATION  # noqa: E402
 
 SR = 16000
-PAD_MS = 250            # silence before and after each clip
-NOISE_SIGMA = 8.0       # ~ -72 dBFS noise floor so no clip is digital zero
-PAUSE_MIN_MS = 1000     # silence runs this long are the inserted pauses
+PAD_MS = 250
+NOISE_SIGMA = 8.0
+PAUSE_MIN_MS = 1000
 
 VOICES = [
     ("samantha", "Samantha", "en-US", "F", "compact (AVSpeech quality 1)"),
@@ -37,7 +25,6 @@ MARK = re.compile(r"\{(p|trail)(\d+)\}")
 rng = random.Random(20261002)
 
 
-# ---------------------------------------------------------------- text ----
 def strip_marks(text):
     return re.sub(r"\s+", " ", MARK.sub(" ", text)).strip()
 
@@ -66,7 +53,7 @@ def name_spans(text):
     for name in sorted(USER_NAMES + EXTRA_NAMES, key=len, reverse=True):
         for m in re.finditer(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", text):
             if any(s["start"] < m.end() and m.start() < s["end"] for s in out):
-                continue  # inside a longer name already tagged
+                continue
             out.append({"name": name, "start": m.start(), "end": m.end(), "in_user_list": name in USER_NAMES})
     return sorted(out, key=lambda s: s["start"])
 
@@ -77,8 +64,6 @@ def terms_in(text):
 
 
 def pause_anchors(text):
-    """For each pause marker: index of the whitespace token just before it in
-    the marker-free text, plus the words around it."""
     anchors, tokens = [], []
     for piece in re.split(r"(\{(?:p|trail)\d+\})", text):
         m = MARK.fullmatch(piece)
@@ -93,7 +78,6 @@ def pause_anchors(text):
     return anchors
 
 
-# --------------------------------------------------------------- audio ----
 def read_wav(path):
     with wave.open(path) as w:
         assert w.getframerate() == SR and w.getnchannels() == 1 and w.getsampwidth() == 2, path
@@ -150,7 +134,6 @@ def add_noise(a, sigma=NOISE_SIGMA, seed=0):
 
 
 def mix_typing(a, windows, seed):
-    """Keyboard-like clicks (press + release transients) inside each window (s)."""
     r = random.Random(seed)
     out = array.array("h", a)
     for (t0, t1) in windows:
@@ -161,7 +144,7 @@ def mix_typing(a, windows, seed):
                 prev = 0.0
                 for k in range(int(0.014 * SR)):
                     n = r.uniform(-1, 1)
-                    hp = n - 0.85 * prev; prev = n          # brighten the noise
+                    hp = n - 0.85 * prev; prev = n
                     v = amp * hp * math.exp(-k / (0.0022 * SR))
                     j = i0 + k
                     if 0 <= j < len(out):
@@ -174,8 +157,6 @@ _cache = {}
 
 
 def render(u, voice_key):
-    """Render utterance u in a voice. Returns (samples, pauses) with pause
-    times in seconds relative to the returned samples (already padded)."""
     key = (u["id"], voice_key)
     if key in _cache:
         return _cache[key]
@@ -185,7 +166,7 @@ def render(u, voice_key):
     runs = silence_runs(body, PAUSE_MIN_MS)
     trailing = [a for a in anchors if a["kind"] == "trailing"]
     mids = [a for a in anchors if a["kind"] == "mid"]
-    if trailing:   # trim_edges ate the trailing silence: put it back
+    if trailing:
         body = body + silence(trailing[0]["planned_ms"])
     if len(runs) != len(mids):
         print(f"WARN {u['id']} {voice_key}: {len(runs)} silence runs for {len(mids)} pauses: {runs}")
@@ -202,7 +183,6 @@ def render(u, voice_key):
     return _cache[key]
 
 
-# ------------------------------------------------------------ manifest ----
 def ground_truth(u):
     verbatim = strip_marks(u["text"])
     clean = u["clean"] or verbatim

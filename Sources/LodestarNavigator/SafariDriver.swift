@@ -94,7 +94,6 @@ final class SafariDriver: Sendable {
                     remember(menu)
                     return true
                 }
-                // File menu is populated; Safari simply has no additional profiles configured.
                 return items[SafariProfiles.newTabMenuID] != nil
             }
             DispatchQueue.main.async(execute: then)
@@ -160,14 +159,12 @@ final class SafariDriver: Sendable {
         return Self.type(url, into: field)
     }
 
-    /// A new tab needs both a new tab button and a new address field: an empty field proves nothing (Start Page is empty).
     private func newTab(in window: AXUIElement, pressing item: AXUIElement, url: String) -> Bool? {
         let tabsBefore = Self.tabCount(window)
         guard tabsBefore > 0, let fieldBefore = Self.addressField(window) else {
             Log.info("safari: the window shows no tabs, so a new window instead")
             return nil
         }
-        // File ▸ New Tab acts on Safari's main window; setting kAXMain picks it without bringing Safari forward.
         AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
         guard AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else {
             Log.error("safari: could not press New Tab")
@@ -199,7 +196,6 @@ final class SafariDriver: Sendable {
                 return nil
             }
         }
-        // Safari lists its profiles in the menu about two seconds after launch; six seconds covers it.
         var listing: AXUIElement?
         _ = pollUntil(timeout: .seconds(6), every: .milliseconds(50)) {
             guard let pid = Self.runningPid() else { return false }
@@ -254,19 +250,17 @@ final class SafariDriver: Sendable {
 
     private static func menuItems(_ app: AXUIElement) -> [String: AXUIElement] {
         guard let menuBar = AX.element(app, kAXMenuBarAttribute) else { return [:] }
-        // New Tab and New <Profile> Window live under the File menu (menu bar index 2: Apple, Safari, File).
-        // Walking only the File menu avoids traversing Bookmarks and History (which can hold thousands of items).
         let topMenus = children(menuBar)
+        let fileMenuAfterAppleAndSafari = 2
         var items: [String: AXUIElement] = [:]
         if let fileMenu = topMenus.first(where: { string($0, kAXTitleAttribute) == "File" })
-            ?? (topMenus.count > 2 ? topMenus[2] : nil)
+            ?? (topMenus.count > fileMenuAfterAppleAndSafari ? topMenus[fileMenuAfterAppleAndSafari] : nil)
         {
             collectMenuItems(fileMenu, depth: 4, into: &items)
             if !items.isEmpty {
                 return items
             }
         }
-        // Fallback for localized menu titles if index 2 wasn't File.
         for menu in topMenus.dropFirst(1).prefix(3) {
             collectMenuItems(menu, depth: 4, into: &items)
             if !items.isEmpty {

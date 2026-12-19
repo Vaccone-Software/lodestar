@@ -2,8 +2,8 @@ import Accelerate
 import CoreML
 import Foundation
 
-/// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
-/// GPU, not the Neural Engine: there the int8 encoder compiles for minutes, holds 2.4 GB and drops punctuation.
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+
 public actor NemotronStream {
     public enum Failure: Error, CustomStringConvertible {
         case missing(String)
@@ -11,7 +11,6 @@ public actor NemotronStream {
         case badMetadata
         case notLoaded
         case badOutput(String)
-        /// Core ML can fail to instantiate the encoder silently and answer only zeros.
         case deadEncoder
 
         public var description: String {
@@ -346,8 +345,8 @@ public actor NemotronStream {
             return array
         }
         let length = try zeros([1], .int32)
-        // 1, not 0: a zero-length slice fails the encoder's Core ML shape inference.
-        length[0] = 1
+        let shortestSliceCoreMLAccepts: NSNumber = 1
+        length[0] = shortestSliceCoreMLAccepts
         return try Session(cacheChannel: zeros(config.cacheChannelShape), cacheTime: zeros(config.cacheTimeShape),
                            cacheLen: length, melCache: nil,
                            h: zeros([config.decoderLayers, 1, config.decoderHidden]),
@@ -411,7 +410,6 @@ public actor NemotronStream {
         let dim = encoded.shape[1].intValue
         let s1 = encoded.strides[1].intValue, s2 = encoded.strides[2].intValue
         let step = try MLMultiArray(shape: [1, NSNumber(value: dim), 1], dataType: .float32)
-        // Read through the strides: a GPU output may be laid out padded.
         let source = encoded.dataPointer.bindMemory(to: Float.self, capacity: encoded.count)
         step.withUnsafeMutableBufferPointer(ofType: Float.self) { destination, _ in
             for d in 0 ..< dim {

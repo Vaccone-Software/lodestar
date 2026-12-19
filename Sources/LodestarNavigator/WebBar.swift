@@ -381,7 +381,6 @@ package final class WebBarController: NSObject, NSTextFieldDelegate, NSWindowDel
         }
     }
 
-    /// AppKit routes ⌘-chords to performKeyEquivalent before sendEvent, so ⌘K must close the card here too.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]) == .command,
               event.charactersIgnoringModifiers?.lowercased() == "k" else { return false }

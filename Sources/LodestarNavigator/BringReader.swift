@@ -163,7 +163,6 @@ package final class BringReader {
         if textRoles.contains(role) {
             if let value = AX.string(element, kAXValueAttribute as String), !value.isEmpty {
                 texts.append(value)
-                // An AX text area or field's value holds all its text; its children only repeat it.
                 if role == "AXTextArea" || role == "AXTextField" {
                     return
                 }

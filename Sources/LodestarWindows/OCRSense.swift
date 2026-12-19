@@ -3,7 +3,6 @@ import Foundation
 import ImageIO
 import Vision
 
-/// Vision's language correction is off because it "fixes" identifiers, and a copied UUID must stay exact.
 public enum OCRSense {
     public struct Line {
         public let text: String

@@ -422,7 +422,6 @@ public struct EngineCore {
         case rightCommand, leftCommand
     }
 
-    // NX_DEVICERCMDKEYMASK and NX_DEVICELCMDKEYMASK from IOKit's IOLLEvent.h.
     public static let rightCommandBit: UInt64 = 0x0010
     public static let leftCommandBit: UInt64 = 0x0008
     public static let meh: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]

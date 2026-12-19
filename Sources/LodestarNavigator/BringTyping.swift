@@ -3,13 +3,11 @@ import LodestarShell
 import LodestarWindows
 import Stoic
 
-/// Apps silently drop the tail of a long CGEvent unicode string, so text is posted in short pieces.
 enum BringTyping {
     private static let queue = DispatchQueue(label: "com.vaccone.lodestar.bring.land", qos: .userInteractive)
     private static let editable: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
 
     static func land(_ text: String, into pid: pid_t) {
-        // Chromium and Electron update AXValue late, so an AX insert cannot be confirmed and could land twice.
         let lateTree = NSRunningApplication(processIdentifier: pid)?.bundleURL.map(reportsLate) ?? true
         queue.async {
             if !lateTree, insert(text, into: pid) {

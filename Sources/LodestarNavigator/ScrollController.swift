@@ -207,8 +207,6 @@ package final class ScrollController {
     }
 
     private func smoothTick() {
-        // An event tap can lose a key-up, so stop when the physical key reads up rather than scroll forever.
-        // Only poll HID key state at ~10 Hz and only for keys held past the 0.8s grace window.
         if lastKeyStateCheck.secondsElapsed >= 0.1 {
             lastKeyStateCheck = ContinuousClock.now
             for key in heldKeys {
@@ -285,11 +283,9 @@ package final class ScrollController {
     func toEnd(bottom: Bool) {
         cancelGlide()
         ends += 1
-        // The scrollbar write is AX into the app and runs off the tap: a wedged app would hold every key for the AX timeout.
         let expected = discoveryGeneration
         OffTap.run { [weak self] in
             guard let self, discoveryGeneration == expected else { return }
-            // Synthetic wheel deltas past about 500 px are dropped or page-jump, so set the scrollbar directly when one exists.
             if let pane = aimedPane,
                ScrollAreas.jumpToEnd(pane.element, bottom: bottom)
             {
@@ -378,7 +374,6 @@ package final class ScrollController {
         }
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
                                   wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
-        // Strip modifiers: apps read a shifted wheel event as horizontal scrolling.
         event.flags = event.flags.withoutModifiers
         SystemEvents.post(event, tap: .cghidEventTap)
     }

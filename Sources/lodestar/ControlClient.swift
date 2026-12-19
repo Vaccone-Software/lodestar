@@ -7,7 +7,6 @@ enum ControlClient {
     static func run(_ arguments: [String]) -> Never {
         let wantsJSON = arguments.contains("--json")
         let verb = arguments.filter { $0 != "--json" }
-        // Parakeet's first load on a Mac compiles it for the Neural Engine, about 30 s, so transcribe waits longer.
         let timeout = verb.first == "transcribe" ? 90 : 15
         guard let reply = ControlSocket.ask(verb, timeout: timeout) else {
             FileHandle.standardError.write(Data(

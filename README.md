@@ -89,6 +89,26 @@ The gesture grammar, layout engine, and state stores are pure and tested in
 `lodestar diagnose`, `reload`, `reset-config`, and friends work from any
 shell.
 
+A skipped test fails the run unless `Tests/allowed-skips.txt` names it, because
+a precondition that quietly went missing turns a test into a pass that tested
+nothing. A line is `<where> <Class>.<test>` (or `<Class>.*`), where `any` is
+everywhere, `ci` only on CI (the desk must run it), `desk` only off CI, and
+`vm` only in `scripts/vm-test.sh`'s virtual Mac, added once a run there has
+shown the skip. A hosted runner has no GPU and no Accessibility, and neither it
+nor the virtual Mac reads text with Vision's accurate model. The `ci` rules
+under the timing lane are about real time, which a shared runner cannot give.
+A flaky test is parked in `Tests/quarantine.txt`, whose rules
+`scripts/test-results.py --help` prints.
+
+`scripts/desk-lanes.sh all` runs what CI cannot: the Thread Sanitizer, coverage
+and the live tests. It takes the screen, plays sound and holds several cores
+for about half an hour. `scripts/com.vaccone.lodestar.desk-lanes.plist` is a
+template for running it weekly, and nothing installs it: copy it to
+`~/Library/LaunchAgents`, replace each `/Users/YOU` (launchd expands neither
+`~` nor `$HOME`), make the log folder it names, and load it. launchd does not
+wake a sleeping Mac, and its jobs have no Accessibility, so the live tests that
+need it report "not run".
+
 ### The mark
 
 The mark is defined once, in `Sources/LodestarCore/Mark.swift`, and every
@@ -125,8 +145,7 @@ version and committed, no tag or release of that version yet, local main
 not behind origin, CI green on HEAD and on main (a red main blocks, whoever
 broke it), Stoic pinned to a version tag, the notary profile and signing
 certificate, gh allowed to push. A loaded Mac only warns, because the
-smoke's 250 ms p99 fails on one. The header of `scripts/ship.sh` has the
-rest.
+smoke's 250 ms p99 fails on one.
 
 ## License
 

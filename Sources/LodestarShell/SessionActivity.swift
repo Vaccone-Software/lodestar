@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import Synchronization
 
-/// Tracks display sleep, system sleep, and screen lock so polling timers can pause completely while the Mac is idle.
 package final class SessionActivity: Sendable {
     package static let shared = SessionActivity()
 
@@ -50,12 +49,10 @@ package final class SessionActivity: Sendable {
         }
     }
 
-    /// Lock-free check suitable from any thread (including background watchdogs and timers).
     package var isQuiet: Bool {
         quietFlag.load(ordering: .relaxed)
     }
 
-    /// Observes quiet-state transitions (`true` when screen locks/sleeps, `false` when active again).
     @discardableResult
     package func observe(_ handler: @escaping @Sendable (Bool) -> Void) -> UUID {
         let id = UUID()

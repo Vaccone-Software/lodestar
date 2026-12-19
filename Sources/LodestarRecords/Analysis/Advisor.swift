@@ -119,7 +119,6 @@ public enum Advisor {
     static let horizonHalfLife = 12.0
     static let probabilityGate = 0.9
 
-    /// hashValue is randomized per process; FNV-1a keeps the Monte Carlo seed the same on every run.
     static func seed(_ text: String) -> UInt64 {
         var hash: UInt64 = 0xCBF2_9CE4_8422_2325
         for byte in text.utf8 {

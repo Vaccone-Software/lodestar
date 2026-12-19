@@ -92,4 +92,15 @@ final class KeyPressTests: XCTestCase {
         XCTAssertEqual(first.count, 36)
         XCTAssertEqual(Install.id(in: dir), first)
     }
+
+    func testEachHandHoldsTheKeysATouchTypistGivesIt() {
+        func typed(_ hand: Set<Int64>) -> Set<String> {
+            Set(hand.compactMap { Keys.ansi[$0] })
+        }
+        let leftModifiers: Set<Int64> = [55, 56, 58, 59, 63], rightModifiers: Set<Int64> = [54, 60, 61, 62]
+        XCTAssertEqual(typed(Keys.leftHand), Set("`12345qwertasdfgzxcvb".map(String.init)))
+        XCTAssertEqual(typed(Keys.rightHand), Set(#"67890-=yuiop[]\hjkl;'nm,./"#.map(String.init)))
+        XCTAssertTrue(Keys.leftHand.isSuperset(of: leftModifiers), "left ⌘ ⇧ ⌥ ⌃ and fn")
+        XCTAssertTrue(Keys.rightHand.isSuperset(of: rightModifiers), "right ⌘ ⇧ ⌥ ⌃")
+    }
 }

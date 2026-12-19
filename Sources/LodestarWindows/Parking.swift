@@ -2,7 +2,6 @@ import AppKit
 import CoreGraphics
 import LodestarCore
 
-/// AppKit clamps a fully off-screen frame, so a parked window keeps a 1pt sliver at its display's corner.
 public final class ParkingLot {
     public private(set) var spots: [CGWindowID: CGRect] = [:]
 
@@ -32,14 +31,12 @@ public final class ParkingLot {
         guard spots[window.id] == nil else { return true }
         guard window.isAlive else { return false }
         let allBounds = bounds()
-        // With no display attached (around sleep) the union is CGRect.null, and AX accepts the (inf, inf) it yields.
         guard let display = allBounds.first(where: { $0.intersects(window.frame) })
             ?? allBounds.first
         else {
             Log.error("park: no display to park onto", ["window": window.id])
             return false
         }
-        // Through the mover: its setters suppress the AXEnhancedUserInterface move animation, so a park snaps.
         let target = Self.parkPosition(on: display)
         let original = window.frame
         spots[window.id] = original

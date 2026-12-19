@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 package enum Corners {
-    /// Core Animation's continuous corner and SwiftUI's agree only up to this share of the short side; past it they part ways and a capsule stops being round.
     package static let continuousLimit: CGFloat = 1 / (2 * 1.528_664_83)
 
     package static func isContinuous(radius: CGFloat, size: CGSize) -> Bool {

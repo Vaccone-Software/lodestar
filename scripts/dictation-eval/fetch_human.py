@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Fetch a small set of REAL human speech clips through the Hugging Face
-datasets-server API (no datasets library), convert to 16 kHz mono 16-bit WAV
-and write manifest.human.json.
-
-  earnings22 (distil-whisper/earnings22, config chunked, split test)
-    earnings calls, accented English, company/product names, natural
-    disfluency. License: CC BY-SA 4.0 (Rev.com Earnings-22, del Rio et al. 2022).
-  AMI (edinburghcstr/ami, config ihm, split test)
-    close-talk headset meeting speech, spontaneous, self-corrections.
-    License: CC BY 4.0. Transcripts are upper case with no punctuation.
-"""
 import json, os, random, re, subprocess, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +14,7 @@ def rows(dataset, config, split, offset, length=100):
         try:
             with urllib.request.urlopen(API + q, timeout=60) as r:
                 return json.load(r)
-        except Exception as e:  # rate limits happen
+        except Exception as e:
             print("retry", dataset, offset, e); time.sleep(3 + 3 * attempt)
     raise SystemExit("datasets-server unavailable")
 
@@ -44,7 +33,6 @@ def fetch_audio(url, out):
 
 
 def auto_names(text):
-    """Capitalized words that do not start a sentence: a rough entity tag."""
     out = []
     for m in re.finditer(r"[A-Z][A-Za-z0-9&'\-]*(?:\s+[A-Z][A-Za-z0-9&'\-]*)*", text):
         word = m.group(0)

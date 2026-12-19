@@ -1,5 +1,3 @@
-// keypost w x
-// keypost space .m .u .s .return
 import CoreGraphics
 import Foundation
 

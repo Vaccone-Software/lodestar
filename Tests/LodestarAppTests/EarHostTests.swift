@@ -496,7 +496,6 @@ private struct Quiet: EditorBackend {
     func testALoadThatJoinsAnotherReturnsWithTheModelIn() async {
         let door = Door()
         let model = DraftModel(model: .qwen36, gate: MLXGate(), loader: { _ in await door.wait(); return Quiet() }, clearCache: {})
-        // Never .background: macOS throttles that QoS, and on a loaded runner such a task may not start for a minute.
         let first = Task.detached(priority: .utility) { await model.load() }
         await eventually("the first load reaches the loader") { door.held == 1 }
         let joined = Task(priority: .userInitiated) { () -> Bool in

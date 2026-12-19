@@ -77,7 +77,6 @@ package final class ClickHandler {
                 return
             }
             flash("✕ That link would not open")
-            // Log the error's domain and code only: its localizedDescription can embed the URL.
             let failure = error as NSError
             Log.error("click", ["handoff-failed": "\(failure.domain) \(failure.code)"])
         }

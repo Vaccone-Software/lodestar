@@ -1,6 +1,5 @@
 import AppKit
 
-/// Titled with a hidden title bar: a borderless key window gets a square shadow and hairline around rounded glass.
 package final class KeyablePanel: CeramicPanel {
     override package var canBecomeKey: Bool {
         true

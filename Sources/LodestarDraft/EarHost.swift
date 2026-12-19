@@ -332,7 +332,6 @@ package final class EarHost {
     private func loadEars() {
         let cold = [ear, backgroundEar].compactMap(\.self).filter { !$0.isLoaded }
         guard !cold.isEmpty else { return residency.send(.loadEnded(loaded: true)) }
-        // Not detached (keeps Stoic's ambient context); .medium because a Task inherits the main thread's priority.
         Task(priority: .medium) { [weak self] in
             for ear in cold {
                 let began = ContinuousClock.now

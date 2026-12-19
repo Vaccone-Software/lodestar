@@ -25,7 +25,8 @@ public enum Keys {
     }
 
     private static let tables = Mutex(Tables())
-    private static let keepKeycode = Atomic<Int64>(9) // ANSI "v"
+    private static let ansiV: Int64 = 9
+    private static let keepKeycode = Atomic<Int64>(ansiV)
 
     public static var names: [Int64: String] {
         tables.withLock { $0.names }
@@ -35,7 +36,6 @@ public enum Keys {
         tables.withLock { $0.codes }
     }
 
-    /// Lock-free read of the keycode currently mapped to `"v"` (or `-1` if unmapped).
     public static var vKeycode: Int64 {
         keepKeycode.load(ordering: .relaxed)
     }

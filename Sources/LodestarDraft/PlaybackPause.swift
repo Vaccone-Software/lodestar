@@ -58,10 +58,9 @@ package final class PlaybackPause {
     }
 
     static let resumeBackstop: TimeInterval = 3.0
-    /// Hands-free profiles run at 8 to 24 kHz; a rate at or above this is a music profile again.
     static let musicRate: Double = 32000
-    // A browser tab's Audio playing label outlives the sound by about three seconds.
-    static let tabCheck: TimeInterval = 4.0
+    static let audioPlayingLabelLinger: TimeInterval = 3.0
+    static let tabCheck: TimeInterval = audioPlayingLabelLinger + 1
     static let playerCheck: TimeInterval = 1.0
 
     private enum Owed {
@@ -260,7 +259,6 @@ package final class PlaybackPause {
     }
 }
 
-/// A player that is not running is never sent script, which would launch it; Apple Events wait minutes.
 enum Players {
     static let known = ["com.apple.Music", "com.spotify.client"]
 
@@ -383,15 +381,16 @@ enum BrowserTabs {
 }
 
 enum MediaKey {
-    private static let playPause = 16 // NX_KEYTYPE_PLAY
-    private static let subtype: Int16 = 8 // NX_SUBTYPE_AUX_CONTROL_BUTTONS
+    private static let nxKeytypePlay = 16
+    private static let nxSubtypeAuxControlButtons: Int16 = 8
+    private static let keyDown = 0xA, keyUp = 0xB
 
     static func pressPlayPause() {
-        for state in [0xA, 0xB] { // key down, key up
+        for state in [keyDown, keyUp] {
             let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
                                            modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
-                                           timestamp: 0, windowNumber: 0, context: nil, subtype: subtype,
-                                           data1: (playPause << 16) | (state << 8), data2: -1)
+                                           timestamp: 0, windowNumber: 0, context: nil, subtype: nxSubtypeAuxControlButtons,
+                                           data1: (nxKeytypePlay << 16) | (state << 8), data2: -1)
             SystemEvents.post(event?.cgEvent, tap: .cghidEventTap)
         }
     }
@@ -451,7 +450,6 @@ enum SystemAudio {
             || transport == kAudioDeviceTransportTypeBluetoothLE
     }
 
-    /// One Bluetooth radio is two devices whose UIDs share the root before the last colon.
     private static func uidRoot(_ id: AudioDeviceID) -> String? {
         guard let uid = readString(id, address(kAudioDevicePropertyDeviceUID)) else { return nil }
         guard let colon = uid.lastIndex(of: ":") else { return uid }
@@ -460,7 +458,6 @@ enum SystemAudio {
 
     static func sharedBluetoothRoute(input name: String?) -> Bool {
         var wanted = name.flatMap { name in AudioInput.inputDevices().first { $0.name == name }?.id }
-        // An engine on the system default reports a private aggregate device; it stands for the default input.
         if let id = wanted, transport(id) == kAudioDeviceTransportTypeAggregate {
             wanted = nil
         }

@@ -106,6 +106,37 @@ final class ControlSocketTests: XCTestCase {
         XCTAssertEqual(ask(["state"])?["message"] as? String, "3")
     }
 
+    func testAClientThatHangsUpBeforeItsAnswerDoesNotEndTheProcess() {
+        let asked = DispatchSemaphore(value: 0), hungUp = DispatchSemaphore(value: 0)
+        socket.handle = { args in
+            if args == ["slow"] {
+                asked.signal()
+                hungUp.wait()
+            }
+            return ["ok": true, "message": "still here"]
+        }
+        socket.start()
+        let client = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        XCTAssertGreaterThanOrEqual(client, 0)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.path.utf8) }
+        let size = socklen_t(MemoryLayout<sockaddr_un>.size)
+        let connected = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, size) }
+        }
+        XCTAssertEqual(connected, 0)
+        let request = Data("{\"args\":[\"slow\"]}\n".utf8)
+        XCTAssertEqual(request.withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) }, request.count)
+        DispatchQueue.global().async {
+            asked.wait()
+            close(client)
+            hungUp.signal()
+        }
+        XCTAssertEqual(ask(["state"])?["message"] as? String, "still here",
+                       "the answer went to a closed socket, whose SIGPIPE would have ended the process")
+    }
+
     func testStopClosesTheDoorAndTakesTheNodeWithIt() {
         socket.handle = { _ in ["ok": true] }
         socket.start()

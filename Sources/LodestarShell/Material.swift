@@ -15,7 +15,6 @@ package extension Ceramic {
         package static let line: CGFloat = 0.5
     }
 
-    /// Core Animation's shadow radius is half the blur.
     internal enum Shadow {
         static let blur: CGFloat = 24
         static let drop: CGFloat = 8
@@ -590,7 +589,6 @@ package final class WellText: NSTextView {
 
 private var editorKey = 0
 
-/// The well is its own view: a scroll view's clip view paints over any layer the scroll view is given.
 package final class NoteWell: WellView {
     package let text = WellText(frame: .zero)
     private let scroll = NSScrollView()

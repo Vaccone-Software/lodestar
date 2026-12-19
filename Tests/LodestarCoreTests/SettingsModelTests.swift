@@ -423,7 +423,6 @@ final class SettingsModelTests: XCTestCase {
 
 final class SettingsCoverageTests: XCTestCase {
     private static let exceptions: Set<String> = ["editor.model", "draft.model"]
-    /// Rows a fresh Mac does not show until a device arrives; testTheLockLeavesHaveRowsOnceAKeyIsSeen covers them.
     private static let shownOnceAKeyIsSeen: Set<String> = ["lock.enabled", "lock.keys.<key>"]
 
     func testEverySchemaLeafHasARow() {

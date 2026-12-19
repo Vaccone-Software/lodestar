@@ -72,7 +72,6 @@ enum SurfaceWiring {
         }
     }
 
-    /// Write on the next main-loop turn: a write inside the engine keystroke trips Swift exclusivity enforcement.
     static func wireEditors(engine: HotkeyEngine, draft: DraftController, app: EditorController,
                             inDraft: DraftEditor, learn: @escaping (String) -> Void)
     {

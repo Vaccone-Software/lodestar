@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""What the system wrote down when a test shard died: the crash report macOS
-keeps for the process, read and summarised so a failed CI run's log says
-which thread, which call and which message ended it.
-
-  scripts/crash-report.py --pid 4242 --since 1762553000 --keep shard.crash.ips
-
-A process that dies on a signal (an abort, a trap, a bad access) leaves a
-report named xctest-<date>.ips in DiagnosticReports, and the shard's own log
-holds nothing of it: the app's log lines are on a buffered stdout, which an
-abort does not flush, and what Swift or Foundation said when it died goes to
-the system's log, not to the shard's stderr. The report names the exception,
-the signal, the message the dying library left (`asi`), and every thread's
-stack, and it is the only place any of that is.
-
-The report is waited for (up to --wait seconds, none by default in a test):
-the system writes it after the process has died and, on a busy runner,
-takes seconds. Only a report for this pid, written since --since, is read.
-Standard library only. Exit status: 0 when a report was found and printed, 1
-when there was none.
-"""
 import argparse
 import glob
 import json
@@ -45,14 +25,13 @@ def find(pid, since, dirs):
 
 
 def parse(path):
-    """An .ips file is two JSON documents: a header line, then the report."""
     with open(path, encoding="utf-8", errors="replace") as handle:
         text = handle.read()
     _, _, rest = text.partition("\n")
     try:
         body = json.loads(rest)
     except ValueError:
-        body = json.loads(text)  # one document, from another macOS
+        body = json.loads(text)
     return body
 
 

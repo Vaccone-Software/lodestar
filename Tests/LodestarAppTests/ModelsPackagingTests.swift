@@ -53,7 +53,6 @@ final class ModelsPackagingTests: XCTestCase {
         }
     }
 
-    /// Each target's dependency list as written, and the targets of this package it names.
     static func targetDependencies(_ package: String) throws -> [String: (text: String, targets: [String])] {
         var out: [String: (text: String, targets: [String])] = [:]
         let target = try NSRegularExpression(pattern: #"\.(?:target|executableTarget|testTarget)\(name: "(\w+)", dependencies: \[([^\]]*)\]"#)

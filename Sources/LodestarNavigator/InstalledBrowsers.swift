@@ -37,7 +37,6 @@ package final class InstalledBrowsers: Sendable {
         }) else { return }
         queue.async { [self] in
             let answer = Self.ask()
-            // An empty answer is LaunchServices not answering, not a Mac without browsers.
             if !answer.isEmpty {
                 found.withLock { $0 = answer }
                 remember(answer)
@@ -93,7 +92,6 @@ package final class InstalledBrowsers: Sendable {
         return answer
     }
 
-    /// Safari answers from the system cryptex, not from an Applications folder.
     static func isInstalled(_ path: String) -> Bool {
         let roots = ["/Applications/", Paths.userHome.appendingPathComponent("Applications").path + "/",
                      "/System/Applications/", "/System/Volumes/Preboot/Cryptexes/"]

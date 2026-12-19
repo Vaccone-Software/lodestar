@@ -344,10 +344,8 @@ final class Stage {
         if Self.live == nil {
             Self.before = (ActivePolicy.frameOverride, NSApplication.shared.appearance)
         }
-        // A runner's virtual display is narrower than a desk's; this off-screen frame also keeps panels off the person's screen.
         ActivePolicy.frameOverride = Self.screen
         DisplayScale.pin()
-        // AppKit measures words in the process's look but draws them in the window's; when they differ, labels clip.
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("lodestar-stage-\(UUID().uuidString)", isDirectory: true)
@@ -368,7 +366,6 @@ final class Stage {
             store: SealedFixture.clipboardStore(directory.appendingPathComponent("clipboard")),
         )
         clipboard.frontmost = { (nil, nil) }
-        // A locked screen turns on Secure Keyboard Entry (loginwindow holds it), so every paste would read as secure.
         clipboard.secureInput = { false }
         self.clipboard = clipboard
         scroller = ScrollController(model: model)
@@ -508,7 +505,6 @@ final class Stage {
         health.setEnabled(false)
         clipboard.stop()
         hud.hide()
-        // AppKit keeps a panel that was only ordered out, never released, in the window list; every run-loop turn then pays for it.
         if Self.live == nil || Self.live == ObjectIdentifier(self) {
             for window in NSApplication.shared.windows {
                 window.close()

@@ -209,7 +209,6 @@ package final class ModePill {
         keys?.removeFromSuperview()
         let columns = CheatSheet.columns(sections)
         root.addSubview(columns)
-        // Below the window-size priority, or AppKit sizes the window itself first and the row sits off centre.
         let width = columns.fittingSize.width
         let edges = [
             columns.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.inset),

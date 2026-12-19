@@ -10,7 +10,6 @@ enum DayCodec {
     static let snapshotVersion: UInt8 = 1
     static let digestSize = 32
 
-    /// The record size is part of what a frame on disk is valid as: never lower it, or existing day journals stop reading.
     static let options = Journal.Options(maxRecordSize: 256 << 20)
 
     static func start(header: [UInt8], rows: [UInt8]) -> [UInt8] {

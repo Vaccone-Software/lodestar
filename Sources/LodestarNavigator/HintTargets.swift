@@ -35,14 +35,12 @@ enum HintTargets {
             }
     }
 
-    /// A real click, not AXPress: AXPress reports success even when the element did nothing.
     static func fire(_ target: Target, rightClick: Bool) {
         let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
         Pointer.post(SyntheticPointer.click(at: point, right: rightClick))
         Log.info("hint", ["action": rightClick ? "right-click" : "click", "text": target.isTextInput])
     }
 
-    /// Electron apps build their accessibility tree only after AXManualAccessibility is set.
     static func harvest(window: WindowModel.Window, capacity: Int,
                         completion: @escaping ([Target]) -> Void)
     {
@@ -188,8 +186,6 @@ enum Pointer {
                     event.setIntegerValueField(.mouseEventClickState, value: 1)
                 }
                 SystemEvents.post(event, tap: .cghidEventTap)
-                // Warp and pause before the press: a move posted with the press arrives late and makes a drag.
-                // Skip the pause when `.mouseMoved` is the final step (e.g. returning the cursor home).
                 if step.type == .mouseMoved {
                     SystemEvents.warp(step.point)
                     if index + 1 < steps.count {

@@ -49,7 +49,6 @@ public extension SettingsModel {
             isDefault: !config.lockEnabled, group: securityKeysGroup)
     }
 
-    /// Empty until a key is plugged in or turned on, so a Mac with no security key never sees the group.
     internal static func securityKeyRows(config: Config, machine: MachineState) -> [Row] {
         let keys = lockKeySources(config: config, machine: machine)
         guard !keys.isEmpty else { return [] }

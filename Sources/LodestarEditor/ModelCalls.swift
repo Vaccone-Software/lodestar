@@ -105,7 +105,6 @@ package final class ModelCalls: Sendable {
         self.stuckAfter = .seconds(stuckAfter)
     }
 
-    /// The clear holds the lane: MLX's allocator is not known safe against an evaluation on another thread.
     func clearCacheSoon(_ clear: @escaping @Sendable () -> Void) {
         clearPending.withLock { $0 = true }
         Task { [self] in

@@ -1,5 +1,4 @@
 #!/bin/bash
-# release.sh build | publish    (no argument: both, back to back)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PHASE="${1:-all}"

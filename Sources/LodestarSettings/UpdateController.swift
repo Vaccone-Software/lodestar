@@ -94,7 +94,6 @@ package final class UpdateController {
     private var firstCheck: Task<Void, Never>?
     private var dailyCheck: Task<Void, Never>?
     private var applyPoll: Task<Void, Never>?
-    // Not URLSession.shared: a trickling response would hold the run in checking for days.
     private let feedClient = UpdateFeed.client()
     private let downloads = UpdateDownload.client()
     private let worker = DispatchQueue(label: "lodestar.update", qos: .utility)
@@ -655,7 +654,6 @@ package final class UpdateController {
         Log.attemptUnlessAbsent("update: could not remove the downloaded zip") { try FileManager.default.removeItem(at: zip) }
         let bundle = staging.appendingPathComponent("lodestar.app")
 
-        // We are the gate: a zip this process downloads has no quarantine, so Gatekeeper never assesses it.
         if let failed = step("codesign integrity check",
                              "/usr/bin/codesign", "--verify", "--strict", "--deep", bundle.path)
         {
@@ -959,7 +957,6 @@ package final class UpdateController {
 
     static let watchdogScript = """
     #!/bin/bash
-    # lodestar update watchdog: bless the new build or put the old one back.
     APP="$1"; PREVIOUS="$2"; OLDPID="$3"; VERSION="$4"; MARKERS="$5"; PIDFILE="$6"
     ROUTING="$7"
     CLI="$APP/Contents/MacOS/lodestar"
@@ -967,16 +964,9 @@ package final class UpdateController {
         sleep 5
         PID=$(cat "$PIDFILE" 2>/dev/null)
         if [ -n "$PID" ] && [ "$PID" != "$OLDPID" ] && kill -0 "$PID" 2>/dev/null; then
-            # Alive is not enough: the successor has to answer on its
-            # control socket, from its main thread, inside three seconds.
-            # A frozen main thread holds the pid and answers nothing.
             if ! perl -e 'alarm shift; exec @ARGV' 3 "$CLI" state --json >/dev/null 2>&1; then
                 continue
             fi
-            # While Lodestar holds the browser role, booting is not proof.
-            # The successor has to say its router answered, in its own
-            # voice: the marker carries the new pid, so a stale one from
-            # the build being replaced cannot bless anything.
             if [ "$ROUTING" = "1" ] && [ "$(cat "$MARKERS/routes-ok" 2>/dev/null)" != "$PID" ]; then
                 continue
             fi
@@ -985,20 +975,8 @@ package final class UpdateController {
         fi
     done
     rm -f "$MARKERS/routes-ok"
-    # The handover failed, whatever happens next: drop the success
-    # marker first, above the rollback gate. Left behind, it would fire
-    # a false "updated" flash whenever that version finally does boot.
     rm -f "$MARKERS/updated-to"
-    # Roll back only while the old bundle is still there to restore.
-    # If .previous is gone, another actor already resolved this swap —
-    # deleting the app with nothing to put back is never the answer.
     [ -d "$PREVIOUS" ] || exit 0
-    # The failed build steps aside, and is deleted only once the old one
-    # stands in its place. Deleting it first left no app at the path for
-    # as long as the delete took, and a watchdog stopped inside it left
-    # half an app with the old build stranded beside it. If the old build
-    # will not move back, the failed one returns: an app at the path,
-    # even the wrong one, is still something to launch.
     FAILED="$PREVIOUS.failed"
     rm -rf "$FAILED"
     mv "$APP" "$FAILED" || exit 1
@@ -1007,9 +985,6 @@ package final class UpdateController {
         exit 1
     fi
     printf '%s' "$VERSION" > "$MARKERS/rolled-back"
-    # -n: launch a fresh instance even though the old process may still
-    # be running — its boot takes the pid file and announces the marker.
-    # -g: behind the app in front, so keys typed meanwhile never reach it.
     open -g -n "$APP"
     rm -rf "$FAILED"
     """

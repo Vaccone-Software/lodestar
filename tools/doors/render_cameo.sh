@@ -1,5 +1,4 @@
 #!/bin/zsh
-# FONT_DIR=<fonts> tools/doors/render_cameo.sh [picture ...]
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${FONT_DIR:?FONT_DIR must hold Inter-Medium.ttf and Newsreader_ital_wght_1_400.ttf (STYLE.md, Fonts)}"

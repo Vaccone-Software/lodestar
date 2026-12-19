@@ -190,6 +190,17 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertEqual(stage.hud.owner, .flash, "the small flash is the receipt")
     }
 
+    func testLodeDeleteFromAPeekIsSwallowedWhenPuttingThePeekAwayRetiresTheChip() {
+        let stage = Stage()
+        stage.hold()
+        stage.clock.advance(by: 2)
+        XCTAssertTrue(stage.engine.isPeeking)
+        stage.engine.coachDelete = { [unowned stage] in stage.engine.isPeeking }
+        XCTAssertTrue(stage.press("delete"), "the chip is asked before the peek goes, or the app in front gets ⌘⌫")
+        XCTAssertFalse(stage.engine.isPeeking, "the peek was put away")
+        stage.release()
+    }
+
     func testLodeDeleteWithNothingStandingPassesThrough() {
         let stage = Stage()
 

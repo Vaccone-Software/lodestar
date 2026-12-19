@@ -116,7 +116,6 @@ package final class Actions {
     package func openWeb(url: String, profile: BrowserProfile, beside: Bool,
                          row: String? = nil)
     {
-        // Never log the URL: diagnose output is pasted to others, and browsing history is not diagnostics.
         Log.info("open-web", ["browser": profile.browser.rawValue,
                               "profile": profile.display, "beside": beside])
         let host = row == "search" ? nil : WebRouting.host(of: url)
@@ -948,7 +947,6 @@ package final class Actions {
         return model.aliveWindows(appNamed: appName)
     }
 
-    /// aliveWindows order is Swift dictionary order, reseeded per process: break ties with mostCurrent, not first.
     private func bestTitleMatch(_ target: String, in candidates: [WindowModel.Window]) -> WindowModel.Window? {
         guard !candidates.isEmpty else { return nil }
         let scored = candidates.map { ($0, Fuzzy.titleAffinity(of: $0.title, against: target)) }

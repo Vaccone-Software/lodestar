@@ -1,6 +1,4 @@
 #!/bin/bash
-# ./tools/health/fetch-datasets.sh
-# LODESTAR_DATASETS=/somewhere ./tools/health/fetch-datasets.sh
 set -euo pipefail
 ROOT="${LODESTAR_DATASETS:-$HOME/.cache/lodestar-datasets}"
 mkdir -p "$ROOT"

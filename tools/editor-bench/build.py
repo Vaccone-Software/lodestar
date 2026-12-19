@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""The editor's accuracy fixture: sentences written for Lodestar (no
-borrowed text), a third left clean, the rest given one slip of the kind a
-hand makes, plus slips written by hand. The model's answers are recorded
-into the fixture by an env-gated test (see README.md); the core test then
-scores the filter against those answers on every run.
-
-    python3 tools/editor-bench/build.py   # rewrites the fixture's cases, keeps recorded answers
-"""
 import json, os, random, re
 
 random.seed(2026)

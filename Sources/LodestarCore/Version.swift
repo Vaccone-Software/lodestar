@@ -7,12 +7,10 @@ public enum Lodestar {
 
     public static let teamID = "2PZMN57974"
 
-    /// A constant: Bundle.main.bundleIdentifier is nil outside a .app, and a != nil comparison then passes.
     public static let bundleID = "com.vaccone.lodestar"
 
     public static let stateVersion = 1
 
-    /// Window ids restart each login session; boot time also matches a self-update successor, which keeps the parks.
     public static let bootSession: String = {
         var boot = timeval()
         var size = MemoryLayout<timeval>.size
@@ -22,13 +20,13 @@ public enum Lodestar {
         return "\(boot.tv_sec)"
     }()
 
-    /// Compared with slack: NTP clock steps nudge kern.boottime by seconds within one session.
     public static func isCurrentBootSession(_ recorded: String?) -> Bool {
         guard let recorded, recorded != "unknown", bootSession != "unknown" else { return false }
         guard let then = Double(recorded), let now = Double(bootSession) else {
             return recorded == bootSession
         }
-        return abs(now - then) < 120
+        let clockStepSlack = 120.0
+        return abs(now - then) < clockStepSlack
     }
 }
 

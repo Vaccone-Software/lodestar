@@ -197,4 +197,8 @@ final class UpdaterTests: XCTestCase {
         XCTAssertTrue(Updater.shouldOffer(next, refusedTag: "v0.9.12"),
                       "the fix ships as a new tag and must be offered")
     }
+
+    func testPreviewReadsTheWholeListBecauseGitHubsLatestLeavesOutPrereleases() {
+        XCTAssertTrue(Updater.previewURL.path.hasSuffix("/releases"), "not /releases/latest")
+    }
 }

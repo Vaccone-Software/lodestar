@@ -22,13 +22,14 @@ public enum Permissions {
         IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
     }
 
-    /// gid 80 is macOS's admin group.
+    private static let macOSAdminGroup: gid_t = 80
+
     public static var isAdministrator: Bool {
         isAdministrator(groups: currentGroups())
     }
 
     static func isAdministrator(groups: [gid_t]) -> Bool {
-        groups.contains(80)
+        groups.contains(macOSAdminGroup)
     }
 
     private static func currentGroups() -> [gid_t] {

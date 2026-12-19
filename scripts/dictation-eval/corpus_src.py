@@ -1,14 +1,3 @@
-"""Ground truth for the synthetic dictation corpus.
-
-Text conventions
-- Written form is the ideal text a perfect dictation would paste into Claude
-  Code: canonical name casing, code identifiers as written, numerals.
-- {pNNNN}    a mid-sentence pause of NNNN ms (the speaker stops, then goes on).
-- {trailNNNN} the speaker trails off and stays silent NNNN ms (end of clip).
-- Disfluent items give the verbatim text (what was said) and the clean text
-  (what the speaker meant). Pause markers only appear in fluent items.
-"""
-
 USER_NAMES = [
     "Lodestar", "Ghostty", "Xonar", "Kindora", "Vaccone", "Supabase", "Asana",
     "MongoDB Compass", "UAT", "Proton Pass", "Claude Code", "SwiftUI", "MLX",

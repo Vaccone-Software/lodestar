@@ -3,6 +3,7 @@ import AppKit
 @testable import LodestarClipboard
 @testable import LodestarEngine
 @testable import LodestarNavigator
+@testable import LodestarSettings
 @testable import LodestarShell
 import Stoic
 import StoicTesting
@@ -54,12 +55,10 @@ final class ClipboardFilesTests: XCTestCase {
         controller = ClipboardController(store: store)
         controller.frontmost = { (nil, nil) }
         controller.pasteboard = board
-        // A locked screen holds Secure Input, which would stop the paste to ask for a manual Cmd-V.
         controller.secureInput = { false }
         store.prunesGoneFiles = false
         setOverride(\FileSense.Type.thumbnailer, to: { _ in Self.swatch() })
         setOverride(\FileSense.Type.clock, to: deadlines.erased)
-        // XCTest runs teardown blocks last in, first out, so this one drains the deadlines before the overrides above go back.
         addTeardownBlock { [deadlines, store] in
             await deadlines.advance(by: .seconds(1_000_000))
             store?.flushBackground()
@@ -502,7 +501,6 @@ final class ClipboardFilesTests: XCTestCase {
     private func finderReferenceCopy(_ urls: [URL]) throws -> Clipboard.Clip {
         board.clearContents()
         let items = try urls.map { url -> NSPasteboardItem in
-            // Through NSURL: bridged to a Swift URL, a file reference URL turns back into a path URL.
             let reference = try XCTUnwrap((url as NSURL).perform(#selector(NSURL.fileReferenceURL))?
                 .takeUnretainedValue() as? NSURL)
             let address = try XCTUnwrap(reference.absoluteString)
@@ -886,5 +884,11 @@ final class ClipboardFilesTests: XCTestCase {
         quiesce()
         XCTAssertNil(store.filesPresent(id), "the answer that arrived after the reopening was dropped, so this asks afresh")
         wait("and the new answer comes") { self.store.filesPresent(id) != nil }
+    }
+
+    func testGoneFilesAreKeptUntilAnUpdateCanNoLongerRollBack() {
+        let script = UpdateController.watchdogScript
+        XCTAssertTrue(script.contains("for _ in 1 2 3 4 5 6 7 8 9; do\n    sleep 5"), "45 s, and up to 3 s a try for the answer")
+        XCTAssertGreaterThan(ClipboardStore.prunePeriod, 9 * (5 + 3), "an older build put back cannot read a shrunk file card")
     }
 }

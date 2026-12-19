@@ -1,5 +1,4 @@
 #!/bin/bash
-# ./scripts/site-sync.sh [path/to/lodestar.app]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="${1:-dist/lodestar.app}"

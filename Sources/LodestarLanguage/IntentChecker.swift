@@ -394,7 +394,6 @@ public enum IntentChecker {
                             best = dp[(i + 1) * width + j + 1]; how = (3, 1, 1)
                         }
                     } else {
-                        // Fast-path 1:1 token match without any string concatenation.
                         if inLength[i] == outLength[j], inLetters[i] == outLetters[j],
                            dp[(i + 1) * width + j + 1] < best
                         {
@@ -427,7 +426,6 @@ public enum IntentChecker {
                                     break
                                 }
                                 guard ilen == olen, a == 1 || b == 1 || a == b, !(a == 1 && b == 1), dp[(i + b) * width + j + a] < best else { continue }
-                                // Only concatenate input tokens when length, arity, and DP bound all pass.
                                 var istr = ""
                                 istr.reserveCapacity(ostr.utf8.count)
                                 for k in 0 ..< b where !I[i + k].sep {

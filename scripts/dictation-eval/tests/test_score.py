@@ -13,7 +13,6 @@ def one(item_id, hyp):
 
 
 def break_at_pauses(item, sep=". ", cap=True):
-    """Reference text with a sentence break inserted at every mid pause."""
     toks = item["reference_clean"].split()
     for p in sorted((p for p in item["pauses"] if p["kind"] == "mid"), key=lambda p: -p["after_token"]):
         k = p["after_token"]
@@ -61,7 +60,7 @@ class Items(unittest.TestCase):
         it = "d01__karen"
         r = one(it, "Schedule the UAT review for Tuesday at 10 AM.")
         self.assertEqual(r["wer_clean_err"], 0)
-        self.assertGreater(r["wer_err"], 0)          # verbatim had "Monday, no wait, I mean"
+        self.assertGreater(r["wer_err"], 0)
 
     def test_spoken_form_hyp_is_wer_clean_but_misses_terms(self):
         r = one("n01__samantha", "Open draft controller dot swift and find where settle ghost as seen is called, "

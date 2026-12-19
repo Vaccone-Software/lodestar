@@ -5,7 +5,6 @@ import MLXNN
 
 // Ported from mlx-audio's qwen3_asr.py (MIT License, Copyright Prince Canuma and contributors).
 // Checked against speech-swift's Qwen3ASR (Apache License 2.0, Copyright soniqo).
-// A 400-point FFT as Whisper's extractor takes, not a padded 512: the model was trained on these features.
 
 enum QwenMel {
     static let sampleRate = 16000

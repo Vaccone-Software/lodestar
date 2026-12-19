@@ -1,4 +1,3 @@
-# Blender -b -P scene3.py -- <write|move|keep|speak|markroot|still> <outdir> [width] [samples]
 import bpy, bmesh, math, sys, os, random, json
 from mathutils import Vector, Euler
 
@@ -11,9 +10,9 @@ FRAME_T = float(argv[4]) if len(argv) > 4 else 0.0
 
 FONT_DIR = os.environ.get("FONT_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 FONTS = {
-    "sans": os.path.join(FONT_DIR, "Inter-Medium.ttf"),            # rsms/inter v4.1, extras/ttf/Inter-Medium.ttf
-    "mono": "/Users/vac/Library/Fonts/JetBrainsMono-Regular.ttf",  # JetBrains Mono, static
-    "serif": os.path.join(FONT_DIR, "Newsreader_ital_wght_1_400.ttf"),  # Google Fonts css2 Newsreader:ital,wght@1,400
+    "sans": os.path.join(FONT_DIR, "Inter-Medium.ttf"),
+    "mono": "/Users/vac/Library/Fonts/JetBrainsMono-Regular.ttf",
+    "serif": os.path.join(FONT_DIR, "Newsreader_ital_wght_1_400.ttf"),
 }
 
 def lin(hexs):
@@ -21,7 +20,6 @@ def lin(hexs):
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
 
-# ---------- scene ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
@@ -57,7 +55,6 @@ wl.new(lp.outputs["Is Camera Ray"], mixn.inputs[0])
 wl.new(bg_amb.outputs[0], mixn.inputs[1]); wl.new(bg_cam.outputs[0], mixn.inputs[2])
 wl.new(mixn.outputs[0], out.inputs[0])
 
-# ---------- materials ----------
 def mat(name, color, rough=0.6, emit=None, emit_strength=0.0, coat=0.0, spec=0.5):
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -107,7 +104,6 @@ def empty(name, loc, rot):
     return link(e)
 
 def rrect(name, w, h, depth, radius, material, parent, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.012):
-    """A rounded rectangle in the XZ plane, `depth` thick in Y, its front at -Y."""
     radius = min(radius, w / 2 - 1e-4, h / 2 - 1e-4)
     pts = []
     seg = 10
@@ -213,12 +209,11 @@ def own(base, name):
     m = M[base].copy(); m.name = name; return m
 def alpha(m, v): m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = max(0.0, min(1.0, v))
 def color(m, c): m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = c
-ADV = 0.6  # JetBrains Mono's advance, in ems
+ADV = 0.6
 
 POSES = {}
 BASE = {}
 def floating(g, t, T, amp=(1.2, 1.6, 0.03), phase=0.0):
-    """A slow sway, whole cycles only, so it closes with the loop."""
     loc, rot = BASE[g.name]
     w = 2 * math.pi * t / T
     g.location = (loc[0], loc[1], loc[2] + amp[2] * math.sin(w + phase))
@@ -283,7 +278,7 @@ def door_move(g):
         t %= T
         k = int(t // 3); y = t - 3 * k; u = ramp(y, 0.5, 1.7)
         for i, (w, bar) in enumerate(wins):
-            a = (i + k) % 3; b = (a + 2) % 3  # the back one comes to the front
+            a = (i + k) % 3; b = (a + 2) % 3
             if a == 2: b = 0
             else: b = a + 1
             sa, sb = SLOTS[a], SLOTS[b]
@@ -439,7 +434,6 @@ area("fill", (7, -6, -3), (0, 0, 0.5), 450, 8, "#dfe6ff")
 P = bpy.data.lights.new("core", "POINT"); P.energy = 90; P.color = lin("#ff5a14")[:3]; P.shadow_soft_size = 0.6
 link(bpy.data.objects.new("core", P)).location = Vector((0, -0.6, 1.25))
 
-# ---------- camera ----------
 cam = bpy.data.cameras.new("cam"); cam.lens = 50
 cob = link(bpy.data.objects.new("cam", cam)); scene.camera = cob
 cob.location = (0, -17, 1.6)

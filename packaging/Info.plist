@@ -24,13 +24,8 @@
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<!-- Every real Cocoa app declares this; an SPM binary in a hand-written
-	     bundle does not get it for free. Lodestar has always used NSApplication
-	     (main.swift builds one), so this states what was already true. -->
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
-	<!-- Meetings at the door. Read access only, asked for the first time
-	     the feature is enabled, never at install. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Lodestar listens while the draft is open so you can speak text into the app you are in. Recognition runs on this Mac; no audio is kept or sent anywhere.</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -39,27 +34,6 @@
 	<string>Lodestar reads your calendar to offer the next meeting a few minutes before it starts. Nothing about your events leaves your Mac.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Lodestar reads your calendar to offer the next meeting a few minutes before it starts. Nothing about your events leaves your Mac.</string>
-
-	<!-- Standing as the http handler, so a clicked link lands in the profile
-	     your rules name. Declaring this only makes Lodestar *eligible*:
-	     nothing changes until it is chosen, and macOS raises its own
-	     confirmation panel for the browser role.
-
-	     The three keys below are one unit, copied from Finicky, which does
-	     exactly this job and works on current macOS. Declaring http and https
-	     used to be enough; it stopped being enough around Big Sur, when apps
-	     that only claimed the schemes quietly vanished from the default
-	     browser picker. What Apple appears to want is an app that looks like
-	     a browser in full: it views HTML documents, and it declares the
-	     web-browsing activity type. Neither is a claim Lodestar can honor by
-	     rendering anything — it chooses a browser rather than being one — but
-	     eligibility is what they gate, and a link handed straight to Brave is
-	     still a link viewed.
-
-	     Deliberately absent: LSHandlerRank (Finicky omits it; Alternate is
-	     actively wrong, since it means "do not consider me a default"), and
-	     ASWebAuthenticationSessionWebBrowserSupportCapabilities, which would
-	     route other apps' sign-in flows to us and we cannot present them. -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

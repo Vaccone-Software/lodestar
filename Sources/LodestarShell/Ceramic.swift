@@ -10,7 +10,6 @@ package enum Tone {
 }
 
 package extension Ceramic {
-    /// NSColor.cgColor resolves in the current appearance, not the view's; a colour with alpha applied is not dynamic.
     static func resolved(_ color: @autoclosure () -> NSColor, in view: NSView? = nil) -> CGColor {
         var resolved = NSColor.clear.cgColor
         (view?.effectiveAppearance ?? NSApp.effectiveAppearance).performAsCurrentDrawingAppearance {
@@ -77,7 +76,6 @@ package final class ToneView: NSView {
         nil
     }
 
-    /// Only the layer pass runs under the view's own appearance; painting from the change callback alone goes stale.
     override package var wantsUpdateLayer: Bool {
         true
     }
@@ -125,7 +123,6 @@ enum Accessibility {
 
 package enum Ceramic {
     package static func makePanel(level: NSWindow.Level, takesKeys: Bool = true) -> NSPanel {
-        // Titled: the window server etches a hairline round a key window that is not titled.
         let frame = BarTheme.unplaced
         let style: NSWindow.StyleMask = [.titled, .fullSizeContentView, .nonactivatingPanel]
         let panel: CeramicPanel = takesKeys
@@ -202,7 +199,6 @@ package class CeramicPanel: NSPanel {
         MainActor.assumeIsolated { TestKeys.release(self) }
     }
 
-    /// AppKit slides a titled window below the menu bar and keeps the height; these panels place themselves.
     override package func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
         frameRect
     }
@@ -419,7 +415,6 @@ package enum Movable {
     }
 }
 
-/// A tracking area, not resetCursorRects: cursor rects need a key window, and these panels never become key.
 package class HandButton: NSButton {
     override package var intrinsicContentSize: NSSize {
         var size = super.intrinsicContentSize
@@ -909,7 +904,6 @@ package final class ChoiceMenuItemView: NSView {
     }
 }
 
-/// NSSwitch takes the system accent and cannot be re-tinted, so this switch is drawn by hand.
 package final class AccentSwitch: NSControl, CeramicDepth {
     private let track = CALayer()
     private let knob = CALayer()
@@ -1154,7 +1148,6 @@ package final class FlatChip: NSView, CeramicDepth {
     }
 }
 
-/// The system window shadow cannot follow a custom outline, so the panel casts its own in a margin.
 package enum SoftShadow {
     static let margin = Grid.column + Grid.group
 
@@ -1455,7 +1448,6 @@ final class ShadowHostView: NSView {
         nil
     }
 
-    /// A frame change on a view without constraints does not always trigger layout.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         place()
@@ -1498,7 +1490,6 @@ final class ShadowHostView: NSView {
 package extension BarTheme {
     enum Outline {
         package static let width: CGFloat = 1.5
-        /// The corner radius macOS draws on a standard window.
         package static let corner: CGFloat = 14
     }
 }

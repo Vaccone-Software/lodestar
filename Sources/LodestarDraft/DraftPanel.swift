@@ -493,7 +493,6 @@ package final class DraftPanel {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = false
         scroll.borderType = .noBorder
-        // AppKit insets a scroll view's content on its own, which clipped a line at each end of the fold.
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsetsZero
 
@@ -506,7 +505,6 @@ package final class DraftPanel {
         {
             root.addSubview(view)
         }
-        // A frame animation runs no layout pass; autoresizing masks carry the frame-placed views through it.
         root.autoresizesSubviews = true
         backdrop?.autoresizingMask = [.width, .height]
         for view in [registerIcon, registerName, registerNote, inputButton] {
@@ -1151,7 +1149,6 @@ package final class DraftPanel {
             let converted = textView.convert(rect, to: root)
             caret.frame = converted.insetBy(dx: 0, dy: 1)
             caret.layer?.cornerRadius = block ? BarTheme.markRadius : BarTheme.hairlineRadius(width: bar)
-            // Resolve in the panel's appearance: a dynamic colour turned into a CGColor off the draw pass takes the wrong one.
             caret.layer?.backgroundColor = Ceramic.resolved(block ? BarTheme.ink : BarTheme.readableAccent,
                                                             in: root)
         }
@@ -1192,7 +1189,6 @@ package final class DraftPanel {
         guard panel.isVisible, let last = lastView, !keysShown else { return }
         keysView?.removeFromSuperview()
         let columns = CheatSheet.columns(sections)
-        // Stack views default to constraints; a frame-placed stack is zeroed by the first layout pass without this.
         columns.translatesAutoresizingMaskIntoConstraints = true
         columns.frame = NSRect(x: Self.padX, y: Self.footHeight,
                                width: columns.fittingSize.width,

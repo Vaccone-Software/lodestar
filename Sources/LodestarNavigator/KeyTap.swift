@@ -4,7 +4,6 @@ import LodestarCore
 import LodestarEngine
 import LodestarShell
 
-/// An active tap at the head of the session holds every keystroke on the Mac until its callback returns.
 final class KeyTap {
     typealias Handler = (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
 
@@ -83,7 +82,6 @@ final class KeyTap {
     }
 }
 
-/// Asking WindowServer whether the tap is alive is a synchronous round trip, so it is asked off main and main hears only news.
 final class TapWatch {
     private let lock = NSLock()
     private var port: CFMachPort?
@@ -145,7 +143,6 @@ final class TapWatch {
     }
 }
 
-/// Confined to the tap's thread; the engine it reaches lives on main and is only called there, in arrival order.
 final class KeyTapListener {
     var port: CFMachPort?
     private var gate = KeyGate()

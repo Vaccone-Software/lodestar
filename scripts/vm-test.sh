@@ -1,6 +1,4 @@
 #!/bin/bash
-# scripts/vm-test.sh [--fresh | --import <dir>]
-# TEST_SHARDS=4 scripts/vm-test.sh
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -51,7 +49,7 @@ case "${1:-}" in
     [ -n "${2:-}" ] && [ -f "$2/config.json" ] || { say "usage: scripts/vm-test.sh --import <bundle dir>"; exit 64; }
     [ -e "$BASE" ] && { say "✕ $BASE already exists: remove it first"; exit 1; }
     "$TOOL" clone "$2" "$BASE" >/dev/null
-    rm -rf "$WORK" "$KNOWN"   # a new base is a new machine, with a new host key
+    rm -rf "$WORK" "$KNOWN"
     say "base: $BASE"
     exit 0 ;;
 --fresh)

@@ -31,7 +31,6 @@ package final class Prewarmer {
     func focused(app: String) {
         model.observe(app)
         settling.settle(for: self, after: .seconds(Self.settle)) { $0.warmPredicted() }
-        // `focused(app:)` already feeds `model.observe(app)` live; only re-read the 28-day log when retuning is due.
         if tunedAt.map({ $0.secondsElapsed >= Self.tuneInterval }) == true {
             refresh()
         }

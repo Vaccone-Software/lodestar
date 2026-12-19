@@ -138,7 +138,6 @@ public enum Clipboard {
         return out
     }
 
-    /// The nspasteboard.org markers and the older ones that page lists; a copy carrying any is refused before reading.
     public static let refusedTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
         "org.nspasteboard.TransientType",
@@ -150,7 +149,6 @@ public enum Clipboard {
         "net.antelle.keeweb",
     ]
 
-    /// Older and store bundle ids are listed on purpose: an id that is wrong or retired only fails to match.
     public static let passwordApps: Set<String> = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.agilebits.onepassword-osx",
         "com.1password.safari",

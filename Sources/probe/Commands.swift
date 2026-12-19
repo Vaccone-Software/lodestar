@@ -70,7 +70,6 @@ func findWindow(id: CGWindowID) -> (AXApplication, AXWindow)? {
     return nil
 }
 
-/// Some apps apply AX position changes asynchronously.
 func settlePosition(_ window: AXWindow, expecting point: CGPoint, timeout: TimeInterval = 1.5) -> CGPoint? {
     let deadline = ContinuousClock.now + .seconds(timeout)
     var last: CGPoint?
@@ -400,7 +399,6 @@ func runSelection(_ args: inout [String]) {
     {
         let app = AXUIElementCreateApplication(running.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
-        // Chromium and Electron build no AX tree until AXManualAccessibility is set, and need a moment after.
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         usleep(300_000)
         guard let windows = AX.elements(app, kAXWindowsAttribute as String), !windows.isEmpty

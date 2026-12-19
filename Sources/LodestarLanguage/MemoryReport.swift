@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 
-/// Read from sysctl because the kernel signals only a few processes per pressure warning, so a dispatch source can miss one.
 public enum MemoryLevel: Int, Sendable {
     case normal = 1
     case warning = 2
@@ -105,7 +104,8 @@ public enum MemoryReport {
         guard found > 0 else { return [] }
         var out: [(path: String, bytes: UInt64)] = []
         out.reserveCapacity(Int(found))
-        var buffer = [CChar](repeating: 0, count: 4096) // PROC_PIDPATHINFO_MAXSIZE
+        let procPidPathInfoMaxSize = 4096
+        var buffer = [CChar](repeating: 0, count: procPidPathInfoMaxSize)
         for pid in pids.prefix(Int(found)) where pid > 0 {
             var usage = rusage_info_v4()
             let read = withUnsafeMutablePointer(to: &usage) {

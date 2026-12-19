@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 
-/// Between suspend and resume nothing may allocate, log or look up symbols: the suspended thread may hold that lock.
 struct StackSampler {
     let thread: thread_t
     let stackLow: UInt
@@ -48,15 +47,15 @@ struct StackSampler {
         return Array(buffer[0 ..< count])
     }
 
-    /// Strip pointer-authentication bits from return addresses: a user address fits in 47 bits.
     static func strip(_ address: UInt) -> UInt {
-        address & 0x0000_7FFF_FFFF_FFFF
+        let userAddressBits: UInt = 0x0000_7FFF_FFFF_FFFF
+        return address & userAddressBits
     }
 
-    /// Return addresses point just past their call, so each is looked up one byte back.
     static func names(_ addresses: [UInt]) -> [String] {
         addresses.enumerated().map { index, address in
-            name(of: index == 0 ? address : address &- 1)
+            let insideTheCallItReturnsTo = address &- 1
+            return name(of: index == 0 ? address : insideTheCallItReturnsTo)
         }
     }
 

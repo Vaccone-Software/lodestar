@@ -280,7 +280,6 @@ final class MainThreadWatchdogTests: XCTestCase {
         watchdog.onStall = { _ in stalled.fulfill() }
         watchdog.start()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
-        // Sleep well past the ceiling: the watchdog's utility-QoS thread is scheduled late when every shard is running.
         Thread.sleep(forTimeInterval: 1.5)
         wait(for: [stalled], timeout: 3)
         watchdog.stop()

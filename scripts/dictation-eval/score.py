@@ -46,28 +46,25 @@ ELLIPSIS = re.compile(r"\.\.\.|…")
 SENT_END = re.compile(r"[.!?…]['\")\]]*$")
 
 
-# ------------------------------------------------------------ normalize ----
 def _split_raw(token):
-    """One whitespace token -> list of word pieces, case preserved."""
     s = token.replace("’", "'").replace("‘", "'")
     s = ELLIPSIS.sub(" ", s)
     s = re.sub(r"\b([ap])\.m\.", r"\1m", s, flags=re.I)
-    s = re.sub(r"\b((?:[A-Za-z]\.){2,})", lambda m: m.group(1).replace(".", ""), s)   # U.A.T. -> UAT
-    s = re.sub(r"(?<=[A-Za-z])\.(?=[A-Za-z])", " dot ", s)                              # file.swift
+    s = re.sub(r"\b((?:[A-Za-z]\.){2,})", lambda m: m.group(1).replace(".", ""), s)
+    s = re.sub(r"(?<=[A-Za-z])\.(?=[A-Za-z])", " dot ", s)
     s = re.sub(r"(?<=\w)/(?=\w)", " slash ", s)
     s = re.sub(r"(?<=\w)_(?=\w)", " underscore ", s)
     s = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", s)
-    s = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)                 # camelCase
-    s = re.sub(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)", " ", s)                       # 10AM
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)
+    s = re.sub(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)", " ", s)
     s = s.replace("&", " and ").replace("%", " percent ").replace("-", " ").replace("—", " ").replace("–", " ")
-    s = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", s)                                           # periods, keep 0.39
+    s = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", s)
     s = re.sub(r"[^\w.' ]", " ", s)
     s = re.sub(r"(?<![a-zA-Z])'|'(?![a-zA-Z])", " ", s)
     return s.split()
 
 
 def _numbers(toks):
-    """toks: list of (word, owner). Number words -> digits, 'X point Y' -> 'X.Y'."""
     out, i = [], 0
     while i < len(toks):
         if ORD.get(toks[i][0], toks[i][0]) not in UNITS and ORD.get(toks[i][0], toks[i][0]) not in TENS:
@@ -102,11 +99,10 @@ def _numbers(toks):
 
 
 def normalize(text, drop_fillers=True):
-    """-> list of (normalized token, index of the whitespace token it came from)."""
     raw = ELLIPSIS.sub(lambda m: m.group(0) + " ", text).split()
     pieces = [(p, i) for i, r in enumerate(raw) for p in _split_raw(r)]
-    all_caps = text.upper() == text and len(re.findall(r"[A-Za-z]{2,}", text)) >= 4   # AMI-style refs
-    if not all_caps:  # join runs of single capitals: U A T -> UAT
+    all_caps = text.upper() == text and len(re.findall(r"[A-Za-z]{2,}", text)) >= 4
+    if not all_caps:
         joined = []
         for p, i in pieces:
             if len(p) == 1 and p.isupper() and joined and joined[-1][2]:
@@ -125,7 +121,6 @@ def raw_tokens(text):
     return ELLIPSIS.sub(lambda m: m.group(0) + " ", text).split()
 
 
-# ------------------------------------------------------------- metrics ----
 def edit_distance(ref, hyp):
     prev = list(range(len(hyp) + 1))
     for i, r in enumerate(ref, 1):
@@ -159,7 +154,6 @@ def name_scores(names, hyp):
 
 
 def pause_checks(item, hyp):
-    """Spurious sentence breaks / ellipses at each mid-sentence pause."""
     out = {"n": 0, "break": 0, "ellipsis": 0, "unaligned": 0}
     mids = [p for p in item.get("pauses", []) if p.get("kind") == "mid"]
     if not mids:
@@ -180,7 +174,7 @@ def pause_checks(item, hyp):
         if pos is None or pos not in ref_to_hyp:
             out["unaligned"] += 1
             continue
-        h = hyp_n[ref_to_hyp[pos]][1]          # raw hyp token holding the word after the pause
+        h = hyp_n[ref_to_hyp[pos]][1]
         before = hyp_raw[h - 1] if h > 0 else ""
         word = hyp_raw[h]
         ref_word = ref_raw[nxt] if nxt < len(ref_raw) else ""
@@ -246,7 +240,7 @@ def aggregate(rows):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("hyps")
     ap.add_argument("--manifest", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json"))
     ap.add_argument("--json", help="write per-item and aggregate results here")

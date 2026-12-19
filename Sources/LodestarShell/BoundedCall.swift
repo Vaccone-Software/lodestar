@@ -3,8 +3,6 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-/// An ordinary Task, not detached: Stoic's ambient context is task-local and a detached task loses it.
-/// The cooperative pool may have no thread to start the task, so the caller waits at most backstop past it.
 package enum BoundedCall {
     package typealias Start = (@escaping @Sendable () async -> Void) -> Void
     static let task: Start = { work in Task { await work() } }

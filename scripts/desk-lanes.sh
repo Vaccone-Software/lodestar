@@ -1,9 +1,4 @@
 #!/bin/bash
-# scripts/desk-lanes.sh all | tsan | coverage | live | summary
-# DESK_LANES_TSAN_APP=all scripts/desk-lanes.sh tsan
-# DESK_LANES_COVERAGE_FILTER=LodestarCoreTests scripts/desk-lanes.sh coverage
-# DESK_LANES_DOWNLOAD=1 scripts/desk-lanes.sh live
-# FORCE=1 scripts/desk-lanes.sh live
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -53,7 +48,6 @@ if [ "${lanes[0]}" != summary ]; then
     trap 'rm -rf "$LOCK"' EXIT
 fi
 
-# ---------------------------------------------------------------- helpers ----
 run_watched() {
     local log=$1 stall=$2
     shift 2
@@ -114,7 +108,6 @@ find_bundles() {
     [ -d "$APP_BUNDLE" ] && [ -d "$CORE_BUNDLE" ]
 }
 
-# ------------------------------------------------------------------- tsan ----
 lane_tsan() {
     begin_lane tsan
     local scratch=.build-tsan log
@@ -211,7 +204,6 @@ lane_tsan() {
     fi
 }
 
-# --------------------------------------------------------------- coverage ----
 lane_coverage() {
     begin_lane coverage
     local scratch=.build-cov log
@@ -273,7 +265,6 @@ lane_coverage() {
     fi
 }
 
-# ------------------------------------------------------------------- live ----
 live_recipes() {
     cat <<'RECIPES'
 core|WindowModelLiveTests|LODESTAR_LIVE_MODEL=1|idle
@@ -474,7 +465,6 @@ dictation_eval() {
     result "dictation-eval" pass "${all:-scored}"
 }
 
-# ------------------------------------------------------------------- main ----
 overall=0
 for lane in "${lanes[@]}"; do
     case "$lane" in

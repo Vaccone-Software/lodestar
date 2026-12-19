@@ -1187,7 +1187,6 @@ final class EditorHoverTests: XCTestCase {
     }
 
     private func click(_ view: NSView?, file: StaticString = #filePath, line: UInt = #line) {
-        // NSButton's own mouse tracking waits for a mouse-up a test never sends, so press buttons with performClick.
         if let button = view as? NSButton {
             button.performClick(nil); return
         }

@@ -1073,6 +1073,11 @@ final class DraftScenarioTests: XCTestCase {
         XCTAssertEqual(stage.draft.state["listening"] as? Bool, true)
         XCTAssertEqual(stage.speech.openSessions, 1)
     }
+
+    func testARunsLeadCoversNemotronsLatestWordStamp() {
+        let latestStampAfterTheVoiceBegan = 1.4
+        XCTAssertGreaterThan(DraftController.runLeadSeconds, latestStampAfterTheVoiceBegan, "or the first words are cut")
+    }
 }
 
 final class DraftHearsNothingScenarioTests: XCTestCase {

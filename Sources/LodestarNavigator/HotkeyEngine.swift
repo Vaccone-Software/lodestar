@@ -1107,10 +1107,6 @@ package final class HotkeyEngine {
                 pasteQuery = ""
                 pasteSelection = 0
                 renderStrip()
-            case .pasteSearchEnd:
-                pasteQuery = nil
-                pasteSource = nil
-                renderStrip()
             case let .pasteSearchType(text):
                 noteStripKey()
                 stripSession?.typed += text.count
@@ -1565,17 +1561,18 @@ package final class HotkeyEngine {
         case .scrollAim:
             return [.init(header: "Aim", rows: [
                 GuideRow(key: "a…z", label: "Type a word you can see · a unique match lands on its own"),
-                GuideRow(key: "⇧A…Z", label: "Pick a chip when several match"),
+                GuideRow(key: "⏎", label: "Land on the best match · ⌥ and a letter another"),
                 GuideRow(key: "⌫", label: "Back one letter"),
                 GuideRow(key: "⌘V", label: "Search for what the pasteboard says"),
                 GuideRow(key: "?", label: "This sheet"),
-                GuideRow(key: "esc", label: "Back to scroll, aim unchanged"),
+                GuideRow(key: "esc", label: "Leave scroll"),
             ])]
         case .hints:
             return [.init(header: "Click", rows: [
                 GuideRow(key: "A…Z", label: "Click what wears that letter"),
                 GuideRow(key: "⇧A…Z", label: "Click it and stay for another"),
                 GuideRow(key: "⌃A…Z", label: "Right click it"),
+                GuideRow(key: "⌘A…Z", label: "Command click it: a link opens in a new tab"),
                 GuideRow(key: "/", label: "Search for a word · ⏎ clicks the best match · ⌥ and a letter another"),
                 GuideRow(key: "⌫", label: "Back one letter"),
                 GuideRow(key: "⌘V", label: "Search for what the pasteboard says"),
@@ -1617,7 +1614,8 @@ package final class HotkeyEngine {
         case .select:
             return [.init(header: "Select", rows: [
                 GuideRow(key: "a…z", label: "Type what you see · a unique match anchors on its own"),
-                GuideRow(key: "⇧A…Z", label: "Anchor the start · again for the far end"),
+                GuideRow(key: "⏎", label: "Start at the best match · again for the far end"),
+                GuideRow(key: "⌥A…Z", label: "Take another match"),
                 GuideRow(key: "⌘C", label: "Take the anchored word and leave"),
                 GuideRow(key: "⌫", label: "Back one letter"),
                 GuideRow(key: "⌘V", label: "Search for what the pasteboard says"),
@@ -1686,7 +1684,7 @@ package final class HotkeyEngine {
             row("\\", "Flip layout orientation", gesture: "flip-orientation"),
             row("`", "Scroll mode: j/k · h/l · d/u · gg/G · 0/$ · / aims · ⇧ for more", gesture: "scroll"),
             row(";", "Click hints: a letter clicks · ⇧ stays for more · / searches", gesture: "hints"),
-            row("/", "Select text: ⇧letter anchors · ⌘C takes that word", gesture: "select"),
+            row("/", "Select text: type the start, ⏎, then the end, ⏎ · ⌘C takes one word", gesture: "select"),
             row("← →", "Undo · redo the layout", gesture: "layout-undo"),
             row("⇧1…9", "Slide the focused window to that position"),
             row("[ ]", "Move window to prev/next display · ⇧ beside", gesture: "display-move"),
@@ -2487,10 +2485,6 @@ extension HotkeyEngine: EngineWorld {
         clickMonitor = nil
     }
 
-    package func hintEscape() -> Bool {
-        select.leaveSearch()
-    }
-
     package func enterHints() -> Bool {
         guard let opening = select.opening(door: .click) else { return false }
         pendingEntry = { [weak self] in
@@ -2552,8 +2546,8 @@ extension HotkeyEngine: EngineWorld {
         select.copyOnEscape()
     }
 
-    package func selectKey(_ key: String, shift: Bool) -> SelectStep {
-        select.key(key, shift: shift)
+    package func selectKey(_ key: String, shift: Bool, option: Bool) -> SelectStep {
+        select.key(key, shift: shift, option: option)
     }
 
     package func enterScroll() -> Bool {

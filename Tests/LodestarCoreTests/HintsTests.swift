@@ -188,18 +188,17 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    func testEscapeLeavesTheSearchBeforeItLeavesTheLens() {
+    func testEscapeLeavesTheLensFromItsSearchToo() {
         _ = press(";")
-        world.hintSearching = true
-        XCTAssertEqual(press("escape", held: false), [])
-        XCTAssertEqual(core.state, .hints, "the letters are back")
-        XCTAssertEqual(press("escape", held: false), [.exitHints])
+        XCTAssertEqual(press("/", held: false), [])
+        XCTAssertEqual(press("s", held: false), [])
+        XCTAssertEqual(press("escape", held: false), [.exitHints], "one escape, however deep")
         XCTAssertEqual(core.state, .idle)
     }
 
     func testTheBestMatchIsWhatPressesThenWhatStartsAWordThenWhatReadsFirst() {
-        func candidate(_ visible: Bool, _ pressable: Bool, _ startsWord: Bool) -> HintLabels.Candidate {
-            .init(visible: visible, pressable: pressable, startsWord: startsWord)
+        func candidate(_ visible: Bool, _ preferred: Bool, _ startsWord: Bool) -> HintLabels.Candidate {
+            .init(visible: visible, preferred: preferred, startsWord: startsWord)
         }
         XCTAssertNil(HintLabels.best(among: []))
         XCTAssertNil(HintLabels.best(among: [candidate(false, true, true)]), "what is not drawn is never the best")

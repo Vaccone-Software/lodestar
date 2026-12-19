@@ -59,17 +59,17 @@ public enum HintLabels {
 
     public struct Candidate: Equatable {
         public let visible: Bool
-        public let pressable: Bool
+        public let preferred: Bool
         public let startsWord: Bool
 
-        public init(visible: Bool, pressable: Bool, startsWord: Bool) {
+        public init(visible: Bool, preferred: Bool, startsWord: Bool) {
             self.visible = visible
-            self.pressable = pressable
+            self.preferred = preferred
             self.startsWord = startsWord
         }
 
         fileprivate var rank: Int {
-            (pressable ? 2 : 0) + (startsWord ? 1 : 0)
+            (preferred ? 2 : 0) + (startsWord ? 1 : 0)
         }
     }
 

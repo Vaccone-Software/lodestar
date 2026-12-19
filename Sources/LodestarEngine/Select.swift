@@ -455,6 +455,10 @@ public struct SelectCore {
         return Array(hits[start ..< (start + Self.displayCap)])
     }
 
+    public func followsAnchor(_ match: Match) -> Bool {
+        anchor.map { !precedes(match, $0) } ?? false
+    }
+
     private func precedes(_ a: Match, _ b: Match) -> Bool {
         guard let left = order[a.element], let right = order[b.element] else { return false }
         if left != right {

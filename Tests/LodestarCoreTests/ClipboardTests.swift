@@ -490,13 +490,16 @@ final class PasteModeTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    func testEscapeStepsBackOneThingAtATime() {
+    func testEscapeClosesKeepFromItsSearchToo() {
         open()
         XCTAssertEqual(press("/"), [.pasteSearchBegin])
-        XCTAssertEqual(press("escape"), [.pasteSearchEnd])
-        XCTAssertEqual(core.state, .paste(searching: false), "search closes, mode stays")
         XCTAssertEqual(press("escape"), [.exitPaste])
-        XCTAssertEqual(core.state, .idle)
+        XCTAssertEqual(core.state, .idle, "one escape, however deep")
+        open()
+        XCTAssertEqual(press("/"), [.pasteSearchBegin])
+        world.cheatVisible = true
+        XCTAssertEqual(press("escape"), [.dismissCheat], "escape is the sheet's while it is up")
+        XCTAssertEqual(core.state, .paste(searching: true))
     }
 
     func testSearchTypesAndCommits() {

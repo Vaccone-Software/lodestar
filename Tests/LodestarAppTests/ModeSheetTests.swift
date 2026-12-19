@@ -22,7 +22,7 @@ final class ModeSheetTests: XCTestCase {
         let stage = Stage()
         let sections = stage.engine.cheatSections(for: .scrollAim)
         XCTAssertEqual(sections.map(\.header), ["Aim"])
-        for key in ["⇧A…Z", "⌫", "⌘V", "esc"] {
+        for key in ["⏎", "⌫", "⌘V", "esc"] {
             XCTAssertTrue(keys(sections).contains(key))
         }
     }
@@ -30,9 +30,9 @@ final class ModeSheetTests: XCTestCase {
     func testClickAndSelectSheets() {
         let stage = Stage()
         let click = keys(stage.engine.cheatSections(for: .hints))
-        XCTAssertTrue(click.contains("A…Z") && click.contains("⇧A…Z") && click.contains("/") && click.contains("esc"))
+        XCTAssertTrue(click.contains("A…Z") && click.contains("⇧A…Z") && click.contains("⌃A…Z") && click.contains("⌘A…Z") && click.contains("/") && click.contains("esc"))
         let select = keys(stage.engine.cheatSections(for: .select))
-        XCTAssertTrue(select.contains("⌘C") && select.contains("⇧A…Z") && select.contains("esc"))
+        XCTAssertTrue(select.contains("⌘C") && select.contains("⏎") && select.contains("⌥A…Z") && select.contains("esc"))
     }
 
     func testTheStripsSheet() {

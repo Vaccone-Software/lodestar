@@ -31,8 +31,8 @@ final class WorldStub: EngineWorld {
         return selectEnterSucceeds
     }
 
-    func selectKey(_ key: String, shift: Bool) -> SelectStep {
-        let name = "selectKey:\(shift ? "S" : "")\(key)"
+    func selectKey(_ key: String, shift: Bool, option: Bool) -> SelectStep {
+        let name = "selectKey:\(shift ? "S" : "")\(option ? "O" : "")\(key)"
         calls.append(name)
         return selectOutcomes[name] ?? .pending
     }
@@ -161,12 +161,6 @@ final class WorldStub: EngineWorld {
     func pastePanelIsKept() -> Bool {
         calls.append("pastePanelIsKept")
         return panelIsKept
-    }
-
-    var hintSearching = false
-    func hintEscape() -> Bool {
-        defer { hintSearching = false }
-        return hintSearching
     }
 
     func enterHints() -> Bool {
@@ -717,9 +711,13 @@ final class EngineTests: XCTestCase {
 
     func testAimPickStepsBackToScroll() {
         enterAim()
-        world.selectOutcomes["selectKey:Sa"] = .done
-        XCTAssertEqual(press("a", held: false, shift: true), [.scrollAimEnd, .scrollGuide])
+        world.selectOutcomes["selectKey:Oa"] = .done
+        XCTAssertEqual(core.keyDown(key: "a", held: false, shift: false, option: true, world: world),
+                       [.scrollAimEnd, .scrollGuide])
         XCTAssertEqual(core.state, .scroll, "the pointer moved; the wheel is scroll's again")
+        XCTAssertEqual(press("/", held: false), [.scrollCancelPendingG, .hideGuide])
+        world.selectOutcomes["selectKey:return"] = .done
+        XCTAssertEqual(press("return", held: false), [.scrollAimEnd, .scrollGuide])
     }
 
     func testAimLandingOffTheKeystrokeStepsBack() {
@@ -729,10 +727,18 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.aimLanded(), [], "a no-op from scroll itself")
     }
 
-    func testAimEscapeStepsBackToScroll() {
+    func testAPickThatLandsOffTheKeystrokeEndsSelect() {
+        _ = press("/")
+        XCTAssertEqual(core.state, .select)
+        XCTAssertEqual(core.lensDone(), [.exitSelect])
+        XCTAssertEqual(core.state, .idle)
+        XCTAssertEqual(core.lensDone(), [])
+    }
+
+    func testAimEscapeEndsScrollingToo() {
         enterAim()
-        XCTAssertEqual(press("escape", held: false), [.scrollAimEnd, .scrollGuide])
-        XCTAssertEqual(core.state, .scroll)
+        XCTAssertEqual(press("escape", held: false), [.scrollAimEnd, .scrollExit(reason: .escape), .hideGuide])
+        XCTAssertEqual(core.state, .idle, "one escape, however deep")
     }
 
     func testAimBackspaceAndPasteAreSelects() {

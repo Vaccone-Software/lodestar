@@ -394,12 +394,11 @@ final class ClipDoorScenarioTests: XCTestCase {
         stage.press("n")
         stage.press("e")
         stage.press("escape")
-        stage.press("escape")
         XCTAssertEqual(stage.engine.grammarState, .idle)
         XCTAssertEqual(stage.lastPaste?.action, "abandoned")
         XCTAssertEqual(stage.lastPaste?.typed, 2)
         XCTAssertEqual(stage.lastPaste?.matches, 1, "what the last query answered")
-        XCTAssertEqual(stage.lastPaste?.visible, 2, "what was on show at the end")
+        XCTAssertEqual(stage.lastPaste?.visible, 1, "what was on show at the end, the search still up")
         XCTAssertEqual(stage.lastPaste?.recents, 2)
         XCTAssertNil(stage.lastPaste?.depth)
     }

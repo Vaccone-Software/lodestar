@@ -78,11 +78,16 @@ package final class SelectController {
     static let appCopyLooks = Schedule.fixed(.milliseconds(50)).attempts(9)
     var copyOnComplete = true
     var commitOnUnique = false
-    private var ghostContinuation: (rest: SelectCore.Continuation, fedAt: AnyClock.Instant)?
+    private struct Tail {
+        var rest: SelectCore.Continuation?
+        var fedAt: AnyClock.Instant
+    }
+
+    private var pickedEarly: Tail?
     static let tailPatience: Duration = .milliseconds(1500)
 
     private func startTail(_ rest: SelectCore.Continuation?) {
-        ghostContinuation = rest.map { ($0, Ambient.current.clock.now) }
+        pickedEarly = Tail(rest: rest, fedAt: Ambient.current.clock.now)
     }
 
     enum Door { case anchor, click, aim, editor }
@@ -115,9 +120,9 @@ package final class SelectController {
     private var bestMatch: Int?
     private var heldReturn: HeldReturn?
     private struct HeldReturn {
-        let generation: Int
+        let generation: Int?
         let shift: Bool
-        let control: Bool
+        let press: ClickPress
     }
 
     private var lettersDrawnAt: AnyClock.Instant?
@@ -335,7 +340,7 @@ package final class SelectController {
         pill?.show(ModePill.State(mode: mode, app: appName,
                                   icon: NSRunningApplication(processIdentifier: focusedPid)?.icon,
                                   listening: door != .click || searching, text: text, anchored: anchored,
-                                  offer: offer ?? (door == .click && !searching ? Self.searchOffer : nil)))
+                                  offer: offer))
     }
 
     private func anchoredWord(_ anchor: SelectCore.Match?, in units: [Unit]) -> String? {
@@ -362,6 +367,7 @@ package final class SelectController {
     func paste(_ text: String) {
         let query = Clipboard.pastedQuery(text)
         guard !query.isEmpty else { return }
+        heldReturn = nil
         if firstKeyAt == nil {
             firstKeyAt = ContinuousClock.now
         }
@@ -418,9 +424,10 @@ package final class SelectController {
             return
         }
         if door == .click, core?.query.isEmpty != false, pendingKeys.isEmpty {
-            _ = leaveSearch()
+            leaveSearch()
             return
         }
+        heldReturn = nil
         guard core != nil else {
             _ = pendingKeys.popLast()
             return
@@ -436,9 +443,6 @@ package final class SelectController {
         if door == .click, !searching {
             return letterKey(key, shift: shift)
         }
-        if door == .click, key == "return" {
-            return clickBest(shift: shift)
-        }
         if door == .editor {
             if settling {
                 return hold(key, shift: shift, option: option)
@@ -453,9 +457,13 @@ package final class SelectController {
             guard key.count == 1, key.first?.isLetter == true else { return .pending }
             return editorPick(letter: key, answer: option ? .learn : shift ? .ignore : .fix)
         }
+        if key == "return" {
+            return takeBest(shift: shift)
+        }
+        heldReturn = nil
+        let letter = key.count == 1 && key.first?.isLetter == true
         guard core != nil else {
-            let letter = key.count == 1 && key.first?.isLetter == true
-            if !shift || (door == .click && letter), !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
+            if !shift || letter, !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
                 pendingKeys.append((key: key, shift: false))
                 if door == .click {
                     renderSearch()
@@ -465,10 +473,10 @@ package final class SelectController {
         }
         let labelUnderway = !core!.typedLabel.isEmpty
         let queryBefore = (core!.query as NSString).length
-        let letter = key.count == 1 && key.first?.isLetter == true
-        let picks = door == .click && letter ? option : shift
-        let effect = core!.key(key, shift: picks)
-        if !picks, !labelUnderway {
+        let picks = letter && option
+        let typed = !picks && !labelUnderway
+        let effect = core!.key(key, shift: letter ? option : shift)
+        if typed {
             switch effect {
             case .updated:
                 typedInMode += 1
@@ -485,7 +493,9 @@ package final class SelectController {
         lastMatchCount = core!.totalMatches
         switch effect {
         case let .selected(pieces):
-            startTail(core?.lastAutoContinuation)
+            if typed {
+                startTail(core?.lastAutoContinuation)
+            }
             commit(pieces: pieces)
             return .done
         case .anchored:
@@ -494,7 +504,9 @@ package final class SelectController {
                 return .done
             }
             if door == .aim, let anchor = core!.anchor {
-                startTail(core?.anchorContinuation)
+                if typed {
+                    startTail(core?.anchorContinuation)
+                }
                 performAim(on: anchor)
                 return .done
             }
@@ -816,12 +828,13 @@ package final class SelectController {
     }
 
     func clickKey(_ letter: String, shift: Bool, control: Bool, option: Bool = false) -> HintStep {
-        if door == .click, keyFlags.contains(.maskCommand) {
+        let command = keyFlags.contains(.maskCommand)
+        if door == .click, command, !commandClicks(letter, option: option) {
             return .handBack
         }
-        controlAtPick = control
+        pressAtPick = ClickPress(control: control, command: command)
         firedTextInput = false
-        defer { controlAtPick = false }
+        defer { pressAtPick = .plain }
         let step = key(letter, shift: shift, option: option)
         if handingBack {
             handingBack = false
@@ -837,11 +850,17 @@ package final class SelectController {
         }
     }
 
-    private var controlAtPick = false
+    private var pressAtPick = ClickPress.plain
     private var firedTextInput = false
 
-    private static let searchOffer = ModePill.Offer(key: "/", words: "Search", lit: false)
-    private static let clickOffer = ModePill.Offer(key: "⏎", words: "Click", lit: true)
+    private func commandClicks(_ key: String, option: Bool) -> Bool {
+        let letter = key.count == 1 && key.first?.isLetter == true
+        if searching {
+            return key == "return" || (letter && option)
+        }
+        return letter && !entryLabels.isEmpty
+            && HintLabels.match(typed: entryTyped + key, labels: entryLabels) != .none
+    }
 
     private func letterKey(_ key: String, shift: Bool) -> SelectStep {
         if key == "/", !shift {
@@ -859,40 +878,65 @@ package final class SelectController {
         return lettersDrawnAt.map { Ambient.current.clock.now >= $0.advanced(by: Self.lettersLand) } ?? true
     }
 
-    func leaveSearch() -> Bool {
-        guard door == .click, searching else { return false }
+    private func leaveSearch() {
         searching = false
         pendingKeys = []
         bestMatch = nil
         boundsGeneration += 1
         _ = core?.seed(query: "")
         renderEntry()
-        return true
     }
 
-    private func clickBest(shift: Bool) -> SelectStep {
-        guard let core, !core.query.isEmpty else { return .pending }
-        guard let bestMatch else {
-            heldReturn = HeldReturn(generation: boundsGeneration, shift: shift, control: controlAtPick)
+    private func takeBest(shift: Bool) -> SelectStep {
+        guard let core else {
+            if !pendingKeys.isEmpty {
+                heldReturn = HeldReturn(generation: nil, shift: shift, press: pressAtPick)
+            }
             return .pending
         }
-        guard case .anchored? = self.core?.take(bestMatch), let anchor = self.core?.anchor else { return .pending }
-        performClick(on: anchor)
-        return .done
+        guard !core.query.isEmpty else { return .pending }
+        guard let bestMatch else {
+            heldReturn = HeldReturn(generation: boundsGeneration, shift: shift, press: pressAtPick)
+            return .pending
+        }
+        heldReturn = nil
+        switch self.core?.take(bestMatch) {
+        case let .selected(pieces)?:
+            commit(pieces: pieces)
+            return .done
+        case .anchored?:
+            guard let anchor = self.core?.anchor else { return .pending }
+            switch door {
+            case .click:
+                performClick(on: anchor)
+                return .done
+            case .aim:
+                performAim(on: anchor)
+                return .done
+            case .anchor, .editor:
+                render()
+                return .pending
+            }
+        default:
+            return .pending
+        }
     }
 
     private func settleHeldReturn(at generation: Int) {
         guard let held = heldReturn else { return }
+        if held.generation == nil, bestMatch == nil {
+            return
+        }
         heldReturn = nil
-        guard held.generation == generation, bestMatch != nil else { return }
-        controlAtPick = held.control
+        guard held.generation.map({ $0 == generation }) ?? true, bestMatch != nil else { return }
+        pressAtPick = held.press
         firedTextInput = false
-        defer { controlAtPick = false }
-        guard clickBest(shift: held.shift) == .done else { return }
-        if held.shift, !firedTextInput {
-            rescanClick()
-        } else {
-            onLensDone?()
+        defer { pressAtPick = .plain }
+        guard takeBest(shift: held.shift) == .done else { return }
+        switch door {
+        case .click where held.shift && !firedTextInput: rescanClick()
+        case .aim: onAimLanded?()
+        case .click, .anchor, .editor: onLensDone?()
         }
     }
 
@@ -906,12 +950,12 @@ package final class SelectController {
         switch HintLabels.match(typed: candidate, labels: entryLabels) {
         case let .exact(index):
             let target = entryLabeled[index]
-            let rightClick = controlAtPick
-            firedTextInput = target.isTextInput && !rightClick
+            let press = pressAtPick
+            firedTextInput = target.isTextInput && press != .right
             entryTyped = ""
             committedOutcome = "entry"
-            Log.info("select", ["outcome": "entry-fired", "right": rightClick])
-            OffTap.run { HintTargets.fire(target, rightClick: rightClick) }
+            Log.info("select", ["outcome": "entry-fired", "press": press.rawValue])
+            OffTap.run { HintTargets.fire(target, press: press) }
             return .done
         case .partial:
             entryTyped = candidate
@@ -985,7 +1029,7 @@ package final class SelectController {
         let unit = units[match.element]
         let range = match.range
         let owners = entryTargets
-        let rightClick = controlAtPick
+        let press = pressAtPick
         committedOutcome = "clicked"
         var resolvedPoint: CGPoint?
         if case .ocr = unit.geometry,
@@ -994,10 +1038,10 @@ package final class SelectController {
             let point = CGPoint(x: rect.midX, y: rect.midY)
             resolvedPoint = point
             let owner = HintTargets.owner(of: point, among: owners)
-            firedTextInput = (owner?.isTextInput ?? false) && !rightClick
+            firedTextInput = (owner?.isTextInput ?? false) && press != .right
         }
         Log.info("select", ["outcome": "clicked", "chars": range.length,
-                            "right": rightClick])
+                            "press": press.rawValue])
         OffTap.run { [weak self] in
             guard let self else { return }
             let point: CGPoint
@@ -1008,14 +1052,10 @@ package final class SelectController {
             } else {
                 return
             }
-            Self.click(at: point, right: rightClick)
-            Log.info("hint", ["action": rightClick ? "right-click" : "click",
+            Pointer.post(press.steps(at: point))
+            Log.info("hint", ["action": press.rawValue,
                               "text": HintTargets.owner(of: point, among: owners)?.isTextInput ?? false])
         }
-    }
-
-    private static func click(at point: CGPoint, right: Bool) {
-        Pointer.post(SyntheticPointer.click(at: point, right: right))
     }
 
     private func performAim(on match: SelectCore.Match) {
@@ -1063,36 +1103,31 @@ package final class SelectController {
     }
 
     var holdsKeys: Bool {
-        ghost != nil || ghostContinuation != nil
+        ghost != nil || pickedEarly != nil
+    }
+
+    private func finishesEarlyPick(key: String, held: Bool, flags: CGEventFlags) -> Bool {
+        guard let tail = pickedEarly else { return false }
+        let now = Ambient.current.clock.now
+        pickedEarly = nil
+        guard now < tail.fedAt.advanced(by: Self.tailPatience), !held,
+              !flags.contains(.maskCommand), !flags.contains(.maskControl) else { return false }
+        let option = flags.contains(.maskAlternate)
+        let letter = key.count == 1 && key.first?.isLetter == true
+        var rest = tail.rest
+        if key == "return" || (option && letter && rest?.consumePlannedPick() == true) {
+            Log.info("select", ["auto": "planned-pick", "swallowed": true])
+            return true
+        }
+        guard !option, letter || !flags.contains(.maskShift),
+              let character = SelectCore.searchCharacter(for: key), rest?.consume(character) == true else { return false }
+        pickedEarly = Tail(rest: rest?.exhausted == true ? nil : rest, fedAt: now)
+        return true
     }
 
     func ghostHandleKey(key: String, held: Bool, flags: CGEventFlags) -> Bool {
-        if let tail = ghostContinuation,
-           Ambient.current.clock.now >= tail.fedAt.advanced(by: Self.tailPatience)
-        {
-            ghostContinuation = nil
-        }
-        if ghostContinuation != nil {
-            let chord = flags.contains(.maskCommand) || flags.contains(.maskControl)
-                || flags.contains(.maskAlternate)
-            let shifted = flags.contains(.maskShift)
-            if !held, !chord, let character = SelectCore.searchCharacter(for: key) {
-                if !shifted, ghostContinuation!.rest.consume(character) {
-                    ghostContinuation!.fedAt = Ambient.current.clock.now
-                    if ghostContinuation!.rest.exhausted {
-                        ghostContinuation = nil
-                    }
-                    return true
-                }
-                if shifted, key.count == 1, key.first?.isLetter == true,
-                   ghostContinuation!.rest.consumePlannedPick()
-                {
-                    ghostContinuation = nil
-                    Log.info("select", ["auto": "planned-pick", "swallowed": true])
-                    return true
-                }
-            }
-            ghostContinuation = nil
+        if finishesEarlyPick(key: key, held: held, flags: flags) {
+            return true
         }
         guard let ghost else { return false }
         if held {
@@ -1137,7 +1172,7 @@ package final class SelectController {
     }
 
     private func dissolveGhost() {
-        ghostContinuation = nil
+        pickedEarly = nil
         if let monitor = ghostClickMonitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -1412,7 +1447,7 @@ package final class SelectController {
 
     func copySelection() -> SelectStep {
         guard let anchor = core?.anchor, units.indices.contains(anchor.element) else {
-            flash("✕ Nothing is selected yet\n[⇧] and a letter selects, then [⌘][C] copies")
+            flash("✕ Nothing is selected yet\nType a word and [⏎] selects, then [⌘][C] copies")
             return .pending
         }
         return copy(anchor: anchor, via: nil)
@@ -1865,8 +1900,7 @@ package final class SelectController {
         let anchor = core.anchor
         let snapshot = units
         let clicking = door == .click
-        showPill(text: core.query.isEmpty ? nil : core.query, anchored: anchoredWord(anchor, in: units),
-                 offer: clicking && !matches.isEmpty ? Self.clickOffer : nil)
+        showPill(text: core.query.isEmpty ? nil : core.query, anchored: anchoredWord(anchor, in: units))
         let typed = core.typedLabel
         let pressables = clicking ? entryTargets.filter { !$0.isTextInput } : []
 
@@ -1878,10 +1912,10 @@ package final class SelectController {
             }
 
             let placed = matches.map(rects)
-            let best = clicking && typed.isEmpty ? HintLabels.best(among: zip(matches, placed).map { match, frames in
+            let best = typed.isEmpty ? HintLabels.best(among: zip(matches, placed).map { match, frames in
                 HintLabels.Candidate(
                     visible: !frames.isEmpty,
-                    pressable: frames.first.map {
+                    preferred: core.followsAnchor(match) || frames.first.map {
                         HintTargets.owner(of: CGPoint(x: $0.midX, y: $0.midY), among: pressables) != nil
                     } ?? false,
                     startsWord: HintLabels.startsWord(match.range, in: snapshot[match.element].run.text as NSString),
@@ -1890,7 +1924,7 @@ package final class SelectController {
             let chips: [SelectOverlay.Chip] = zip(labels, placed).enumerated().compactMap { index, pair in
                 guard !pair.1.isEmpty else { return nil }
                 return SelectOverlay.Chip(label: pair.0, frames: pair.1, style: index == best ? .best : .match,
-                                          modifier: clicking && typed.isEmpty ? "⌥" : "")
+                                          modifier: typed.isEmpty ? "⌥" : "")
             }
             let anchorFrames = anchor.map(rects) ?? []
 

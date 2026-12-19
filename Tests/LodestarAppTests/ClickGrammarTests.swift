@@ -145,7 +145,7 @@ final class ClickGrammarTests: XCTestCase {
             select.adopt([line("Share Save", CGRect(x: 100, y: 20, width: 200, height: 20))])
             XCTAssertEqual(select.clickKey("s", shift: false, control: false), .pending)
             XCTAssertFalse(select.searching)
-            XCTAssertEqual(select.pill?.state?.offer?.key, "/", "the pill names the search's door")
+            XCTAssertNil(select.pill?.state?.offer, "the pill is the mode and the app, and no instruction")
             XCTAssertNil(select.pill?.state?.text)
         }
     }
@@ -157,7 +157,6 @@ final class ClickGrammarTests: XCTestCase {
             let best = select.shownChips.filter { $0.style == .best }
             XCTAssertEqual(best.map(\.frames), [[save]], "the one that presses, not the one that reads first")
             XCTAssertEqual(best.first?.legend, "⏎")
-            XCTAssertEqual(select.pill?.state?.offer?.key, "⏎")
             XCTAssertEqual(select.shownChips.filter { $0.style == .match }.map(\.legend), ["⌥J"],
                            "the others say the whole of what picks them")
             XCTAssertEqual(select.clickKey("return", shift: false, control: false), .fired)
@@ -192,24 +191,54 @@ final class ClickGrammarTests: XCTestCase {
         }
     }
 
-    func testEscapeAndDeleteBringTheLettersBack() {
+    func testDeleteOnAnEmptySearchBringsTheLettersBack() {
         withLetters([target(share)]) { _ in
-            XCTAssertFalse(select.leaveSearch(), "no search to leave")
             _ = select.clickKey("/", shift: false, control: false)
             XCTAssertTrue(select.shownChips.isEmpty, "the letters step aside for the search")
-            XCTAssertTrue(select.leaveSearch())
-            XCTAssertEqual(select.shownChips.map(\.label), ["j"])
-            _ = select.clickKey("/", shift: false, control: false)
             select.backspace()
             XCTAssertEqual(select.shownChips.map(\.label), ["j"])
             XCTAssertEqual(select.clickKey("j", shift: false, control: false), .fired)
         }
     }
 
-    func testACommandKeyGoesToTheApp() {
+    private func commandClicked(_ frame: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        settle("the click", file: file, line: line) { !stage.clicks.isEmpty }
+        XCTAssertEqual(stage.clicks.first,
+                       SyntheticPointer.click(at: CGPoint(x: frame.midX, y: frame.midY), command: true),
+                       file: file, line: line)
+    }
+
+    func testCommandClicksWhatWearsTheLetter() {
         withLetters([target(share)]) { _ in
             select.keyFlags = .maskCommand
-            XCTAssertEqual(select.clickKey("j", shift: false, control: false), .handBack)
+            XCTAssertEqual(select.clickKey("j", shift: false, control: false), .fired)
+            commandClicked(share)
+        }
+    }
+
+    func testCommandAndShiftClickAndStayForTheNextLink() {
+        withLetters([target(share)]) { _ in
+            select.keyFlags = [.maskCommand, .maskShift]
+            XCTAssertEqual(select.clickKey("j", shift: true, control: false), .firedStaying)
+            commandClicked(share)
+        }
+    }
+
+    func testCommandReturnClicksTheBestMatch() {
+        withLetters([target(save)]) { _ in
+            select.adopt([line("Save", save)])
+            searchLands("save")
+            select.keyFlags = .maskCommand
+            XCTAssertEqual(select.clickKey("s", shift: false, control: false), .handBack, "a shortcut is the app's")
+            XCTAssertEqual(select.clickKey("return", shift: false, control: false), .fired)
+            commandClicked(save)
+        }
+    }
+
+    func testACommandKeyNoLetterWearsGoesToTheApp() {
+        withLetters([target(share)]) { _ in
+            select.keyFlags = .maskCommand
+            XCTAssertEqual(select.clickKey("w", shift: false, control: false), .handBack)
             XCTAssertTrue(stage.clicks.isEmpty)
         }
     }

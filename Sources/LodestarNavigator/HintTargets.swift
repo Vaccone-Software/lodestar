@@ -35,10 +35,10 @@ enum HintTargets {
             }
     }
 
-    static func fire(_ target: Target, rightClick: Bool) {
+    static func fire(_ target: Target, press: ClickPress) {
         let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
-        Pointer.post(SyntheticPointer.click(at: point, right: rightClick))
-        Log.info("hint", ["action": rightClick ? "right-click" : "click", "text": target.isTextInput])
+        Pointer.post(press.steps(at: point))
+        Log.info("hint", ["action": press.rawValue, "text": target.isTextInput])
     }
 
     static func harvest(window: WindowModel.Window, capacity: Int,
@@ -165,6 +165,20 @@ enum HintTargets {
     }
 }
 
+enum ClickPress: String {
+    case plain = "click"
+    case right = "right-click"
+    case command = "command-click"
+
+    init(control: Bool, command: Bool) {
+        self = control ? .right : command ? .command : .plain
+    }
+
+    func steps(at point: CGPoint) -> [SyntheticPointer.Step] {
+        SyntheticPointer.click(at: point, right: self == .right, command: self == .command)
+    }
+}
+
 enum Pointer {
     private static let queue = DispatchQueue(label: "lodestar.pointer.post", qos: .userInteractive)
     static var post: ([SyntheticPointer.Step]) -> Void = postToSystem
@@ -179,7 +193,7 @@ enum Pointer {
                                           mouseCursorPosition: step.point,
                                           mouseButton: right ? .right : .left) else { continue }
                 event.setIntegerValueField(.eventSourceUserData, value: SystemEvents.ownMark)
-                event.flags = event.flags.withoutModifiers
+                event.flags = event.flags.withoutModifiers.union(step.flags)
                 if step.type == .leftMouseDown || step.type == .leftMouseUp
                     || step.type == .rightMouseDown || step.type == .rightMouseUp
                 {

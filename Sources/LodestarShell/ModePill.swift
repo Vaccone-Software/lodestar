@@ -83,8 +83,7 @@ package final class ModePill {
             } else if state.listening {
                 center.append(.caret)
             }
-            let offers = state.offer.map { [Piece.offer($0)] } ?? []
-            return [.symbol(state.mode.symbol)] + center + offers + [tail]
+            return [.symbol(state.mode.symbol)] + center + [tail]
         }
         var pieces: [Piece] = [.symbol(state.mode.symbol), .modeWord(state.mode.word)]
         if state.listening {

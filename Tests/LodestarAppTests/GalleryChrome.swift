@@ -166,10 +166,10 @@ enum GalleryChrome {
             chrome("pill", "scroll-standing") { try pill(state(.scroll)) },
             chrome("pill", "click-listening") { try pill(state(.click, listening: true)) },
             chrome("pill", "click-letters") {
-                try pill(state(.click, offer: .init(key: "/", words: "Search", lit: false)))
+                try pill(state(.click))
             },
             chrome("pill", "click-searching") {
-                try pill(state(.click, listening: true, text: "pro", offer: .init(key: "⏎", words: "Click", lit: true)))
+                try pill(state(.click, listening: true, text: "pro"))
             },
             chrome("pill", "select-typing") { try pill(state(.select, listening: true, text: "thr")) },
             chrome("pill", "select-anchored") { try pill(state(.select, listening: true, anchored: "Threads")) },

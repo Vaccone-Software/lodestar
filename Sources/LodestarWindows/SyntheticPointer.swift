@@ -5,17 +5,20 @@ public enum SyntheticPointer {
     public struct Step: Equatable {
         public let type: CGEventType
         public let point: CGPoint
+        public let flags: CGEventFlags
 
-        public init(_ type: CGEventType, _ point: CGPoint) {
+        public init(_ type: CGEventType, _ point: CGPoint, flags: CGEventFlags = []) {
             self.type = type
             self.point = point
+            self.flags = flags
         }
     }
 
-    public static func click(at point: CGPoint, right: Bool = false) -> [Step] {
-        [Step(.mouseMoved, point),
-         Step(right ? .rightMouseDown : .leftMouseDown, point),
-         Step(right ? .rightMouseUp : .leftMouseUp, point)]
+    public static func click(at point: CGPoint, right: Bool = false, command: Bool = false) -> [Step] {
+        let flags: CGEventFlags = command && !right ? .maskCommand : []
+        return [Step(.mouseMoved, point),
+                Step(right ? .rightMouseDown : .leftMouseDown, point, flags: flags),
+                Step(right ? .rightMouseUp : .leftMouseUp, point, flags: flags)]
     }
 
     public static func drag(from start: CGPoint, to end: CGPoint) -> [Step] {

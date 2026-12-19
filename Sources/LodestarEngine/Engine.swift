@@ -71,7 +71,6 @@ public enum EngineEffect: Equatable {
     case pasteRecent(label: String, action: PasteAction)
     case pastePinned(slot: Int, action: PasteAction)
     case pasteSearchBegin
-    case pasteSearchEnd
     case pasteSearchType(String)
     case pasteSearchPaste
     case pasteSearchDelete(SearchDeletion)
@@ -155,7 +154,6 @@ public protocol EngineWorld: AnyObject {
     func enterScroll() -> Bool
     func enterScrollAim() -> Bool
     func enterHints() -> Bool
-    func hintEscape() -> Bool
     var editorActive: Bool { get }
     func enterEditor() -> Bool
     func enterPaste() -> Bool
@@ -175,7 +173,7 @@ public protocol EngineWorld: AnyObject {
     func bringCardExists(_ label: String) -> Bool
     func pasteReadingExists(address: String?) -> Bool
     func pasteBestMatchExists() -> Bool
-    func selectKey(_ key: String, shift: Bool) -> SelectStep
+    func selectKey(_ key: String, shift: Bool, option: Bool) -> SelectStep
     func selectCopy() -> SelectStep
     var selectEscapeCopies: Bool { get }
     func selectEscapeCopy()
@@ -188,10 +186,6 @@ public protocol EngineWorld: AnyObject {
 }
 
 public extension EngineWorld {
-    func hintEscape() -> Bool {
-        false
-    }
-
     var editorActive: Bool {
         false
     }
@@ -821,14 +815,14 @@ public struct EngineCore {
         }
         switch key {
         case "escape":
-            state = .scroll
-            return [.scrollAimEnd, .scrollGuide]
+            state = .idle
+            return [.scrollAimEnd, .scrollExit(reason: .escape), .hideGuide]
         case "delete":
             return [.selectBackspace]
         case "v" where command && !shift && !option:
             return [.selectPaste]
         default:
-            switch world.selectKey(key, shift: shift) {
+            switch world.selectKey(key, shift: shift, option: option) {
             case .done:
                 state = .scroll
                 return [.scrollAimEnd, .scrollGuide]
@@ -845,9 +839,16 @@ public struct EngineCore {
     }
 
     public mutating func lensDone() -> [EngineEffect] {
-        guard case .hints = state else { return [] }
-        state = .idle
-        return [.exitHints]
+        switch state {
+        case .hints:
+            state = .idle
+            return [.exitHints]
+        case .select:
+            state = .idle
+            return [.exitSelect]
+        default:
+            return []
+        }
     }
 
     private mutating func hintsPress(key: String, held: Bool, shift: Bool,
@@ -869,9 +870,6 @@ public struct EngineCore {
         }
         switch key {
         case "escape":
-            if world.hintEscape() {
-                return []
-            }
             state = .idle
             return [.exitHints]
         case "delete":
@@ -931,7 +929,7 @@ public struct EngineCore {
         case "v" where command && !shift && !option:
             return [.selectPaste]
         default:
-            switch world.selectKey(key, shift: shift) {
+            switch world.selectKey(key, shift: shift, option: option) {
             case .done:
                 state = .idle
                 return [.exitSelect]
@@ -966,9 +964,11 @@ public struct EngineCore {
 
         if searching {
             switch key {
+            case "escape" where world.cheatVisible:
+                return [.dismissCheat]
             case "escape":
-                state = .paste(searching: false)
-                return [.pasteSearchEnd]
+                state = .idle
+                return [.exitPaste]
             case "return":
                 guard world.pasteBestMatchExists() else { return [] }
                 if action == .panel {

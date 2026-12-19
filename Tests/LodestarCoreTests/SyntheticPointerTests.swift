@@ -33,6 +33,14 @@ final class SyntheticPointerTests: XCTestCase {
         XCTAssertEqual(steps.map(\.type), [.mouseMoved, .rightMouseDown, .rightMouseUp])
     }
 
+    func testACommandClickHoldsCommandOnThePressAndNotOnTheWalk() {
+        let steps = SyntheticPointer.click(at: a, command: true)
+        assertWalksBeforePressing(steps)
+        XCTAssertEqual(steps.map(\.type), [.mouseMoved, .leftMouseDown, .leftMouseUp])
+        XCTAssertEqual(steps.map(\.flags), [[], .maskCommand, .maskCommand])
+        XCTAssertTrue(SyntheticPointer.click(at: a).allSatisfy(\.flags.isEmpty))
+    }
+
     func testADragWalksToTheStartAndReleasesAtTheEnd() {
         let steps = SyntheticPointer.drag(from: a, to: b)
         assertWalksBeforePressing(steps)

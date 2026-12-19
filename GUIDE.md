@@ -24,7 +24,7 @@ Lode is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`).
 | `lode .`                       | The draft, listening: speak and type into one cursor, `⏎` pastes where yours was, `⇧⏎` new line, `esc` closes it and keeps it in the clipboard (in the Vim style the first `esc` goes to normal mode) |
 | `lode ⇧.`                      | The draft, editing: the field's text (or selection) pulled in, silent, typing, `⏎` puts it back, `esc` closes it (in the Vim style, normal mode first) |
 | `` lode `  ``                  | Scroll mode: `j/k` `h/l` · `d/u` half-page · `⇧` 3× / full page · `gg`/`⇧G` `0`/`$` edges · `/` aims at a word |
-| `lode ;` / `lode ⇧;`           | Click by reading — type what you see, `⇧letter` clicks; `⇧;` chains clicks   |
+| `lode ;`                       | Click: a letter clicks what wears it, `⇧letter` stays for more, `/` searches |
 | `lode /`                       | Select text by typing it — `⇧letter` anchors, `⌘C` takes the anchored word   |
 | `lode [` / `lode ]`            | Move the focused window to the prev/next display (`⇧` = arrive beside)       |
 | `lode ←` / `lode →`            | Undo / redo the layout (summons, besides, flips, breaths)                    |
@@ -99,11 +99,11 @@ In a password field macOS blocks synthetic keystrokes outright, so Lodestar puts
 
 ## Click hints
 
-`lode ;` is select's machine wearing the click verb: same capture, same pixel sensor, same grammar, and the door you entered through decides what a capital does. **Lowercase always aims** — type a few characters of anything you can read, matches highlight and wear capital chips — and **a capital always fires**: `⇧letter` clicks the word you picked, `⌃⇧letter` right-clicks it (the element's own context-menu action when the tree knows it, a synthetic right-click at the word otherwise; on a two-letter chip, the last key decides the button). Because the sensor is the screen itself, this works identically in a terminal, a browser, an Electron app, or anything else with visible text — clickability is not asked of the app, it is declared by your pick.
+`lode ;` puts a letter on what you can click, and **pressing the letter clicks it**. `⇧letter` clicks and stays, with the window read and lettered again, so a form or a wizard never leaves the mode; a plain letter or `esc` ends it. `⌃letter` right-clicks. On a two letter chip the last key decides. A text input takes focus and ends the mode, so what you type next goes there.
 
-Before you type, the elements the accessibility tree _can_ name — buttons, links, checkboxes, text inputs — wear corner-pinned chips immediately, so a dialog's three buttons cost one capital with no typing at all, and icon-only controls stay reachable. Typing hands the glass to the search universe; backspacing to nothing hands it back. Wherever your pick lands inside a tree-known element, the click is the app's own press rather than a synthetic one; text inputs focus, putting your typing there.
+Letters go to the elements the accessibility tree can name: every one of them while single letters last, and past that the ones with no word painted on them. For anything else you can read, **`/` searches**. Type a few characters of it, and the best match wears a lit `⏎`: something that presses before plain text, the start of a word before its middle, then reading order. `⏎` clicks it, and `⇧⏎` clicks and stays. The other matches wear `⌥letter`, the same grammar as Keep's search. Because the sensor is the screen itself, this works identically in a terminal, a browser, an Electron app, or anything else with visible text. `esc`, or `⌫` on an empty search, brings the letters back.
 
-`lode ⇧;` is the **chain-click lens**: every fire re-captures and relabels after a beat, so a click that changed the app — opened a panel, revealed a menu — gets a fresh read. Filling a form or clicking through a wizard never leaves the mode. Same exit rules as scroll: `esc` (or `lode ;` again) closes, any other lode verb exits and executes.
+A letter does nothing until its chip has been on screen long enough to read, so a key pressed early never clicks a thing you could not see. A `⌘` key leaves the mode and goes to the app.
 
 The tree harvest stays asynchronous and bounded — a heavy Chromium page can never stall the overlay — and Electron apps get `AXManualAccessibility` woken automatically. The first `lode ;` may ask for Screen Recording, the same permission select already earned; until granted, the tree-named chips still answer.
 

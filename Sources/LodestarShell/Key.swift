@@ -45,7 +45,7 @@ enum KeyLegend {
     package static let star = "lode"
 
     static func starSize(_ size: KeySize) -> CGFloat {
-        size == .standard ? 16 : 24
+        size == .standard ? 18 : 26
     }
 
     static func band(of legend: String) -> Band {
@@ -230,7 +230,7 @@ package final class Key: NSView, CeramicDepth {
     }
 
     package var lit: Bool {
-        get { state == .lit }
+        get { state == .lit && !isStar }
         set {
             if newValue {
                 state = .lit
@@ -354,13 +354,12 @@ package final class Key: NSView, CeramicDepth {
             legendView.color = BarTheme.secondaryColor
             legendView.starColor = BarTheme.secondaryColor
         } else {
-            let lit = state == .lit
             standing.paint(in: self, face: BarTheme.face(lit: lit, state: pointer),
                            side: lit ? BarTheme.litSideFill : BarTheme.sideFill,
                            rim: lit ? BarTheme.litRimFill : BarTheme.rimFill,
                            edge: lit ? nil : (overContent ? BarTheme.hairline : BarTheme.faceEdge))
             legendView.color = lit ? BarTheme.onAccent : (restingInk ?? BarTheme.ink)
-            legendView.starColor = lit ? BarTheme.onAccent : (restingInk ?? BarTheme.accent)
+            legendView.starColor = restingInk ?? BarTheme.accent
         }
         legendView.frame = standing.faceFrame
         legendView.needsDisplay = true

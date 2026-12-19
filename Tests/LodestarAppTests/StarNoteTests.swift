@@ -45,6 +45,21 @@ final class StarNoteTests: XCTestCase {
         XCTAssertEqual(Keycaps.strokes(["lode", "N"], double: true).accessibilityLabel(), "star N twice")
     }
 
+    func testTheStarLooksTheSameWhenItIsTheKeyToPress() {
+        for look in GalleryLook.all {
+            let resting = KeyTests.draw("lode", state: .resting, look: look)
+            let lit = KeyTests.draw("lode", state: .lit, look: look)
+            XCTAssertEqual(resting.ink, lit.ink, look.name)
+        }
+        let star = Key("lode", state: .lit), letter = Key("N", state: .lit)
+        XCTAssertFalse(star.lit)
+        XCTAssertTrue(letter.lit)
+        XCTAssertEqual(star.standing.faceColor, Key("lode").standing.faceColor)
+        XCTAssertNotEqual(letter.standing.faceColor, Key("N").standing.faceColor)
+        XCTAssertEqual(star.legendColor, Key("lode").legendColor)
+        XCTAssertNotEqual(letter.legendColor, Key("N").legendColor)
+    }
+
     func testTheNoteStandsUnderTheSurfaceAndLeavesWithIt() {
         withPresentationFrame(Stage.screen(1400, 900)) {
             let kept = Kept(), hud = hud(kept)

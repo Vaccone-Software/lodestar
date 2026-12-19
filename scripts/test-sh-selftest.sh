@@ -1,5 +1,4 @@
 #!/bin/bash
-# scripts/test-sh-selftest.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 fix="$here/test-sh-fixtures"
@@ -27,11 +26,9 @@ SH
     cat > "$root/fake/xbin/xcrun" <<'SH'
 #!/bin/bash
 while [ $# -gt 0 ]; do [ "$1" = -XCTest ] && list=$2; shift; done
-# A slow shard has not written its log yet, as xctest writes it test by test.
 [ -f "$FAKE/slow" ] && sleep "$(cat "$FAKE/slow")"
 for l in .build/test-shards/*.list; do [ "$(cat "$l")" = "$list" ] && name=$(basename "$l" .list); done
 cat "$FAKE/$name.log"
-# A shard that crashes leaves the system's report of it, under its own pid.
 [ -f "$FAKE/$name.crash" ] && { mkdir -p "$CRASH_REPORT_DIRS"; sed "s/@PID@/$$/" "$FAKE/$name.crash" > "$CRASH_REPORT_DIRS/xctest-$$.ips"; }
 [ -f "$FAKE/$name.hang" ] && exec sleep 60
 exit "$(cat "$FAKE/$name.exit" 2>/dev/null || echo 0)"

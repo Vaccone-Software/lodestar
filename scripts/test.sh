@@ -1,13 +1,7 @@
 #!/bin/bash
-# scripts/test.sh
-# TEST_SHARDS=8 scripts/test.sh
-# TEST_LIGHT=1 scripts/test.sh
-# TEST_SHARD_PLAN=.build/test-shards-failed scripts/test.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-# Two runs in one tree share .build/test-shards: the later deletes the earlier's
-# logs, and the earlier judges the later's half-written ones. A second run waits.
 LOCK=.build/test.sh.lock
 mkdir -p .build
 waiting=0
@@ -37,7 +31,6 @@ build_tests() { build=$(swift build --build-tests 2>&1); }
 built=1
 if ! build_tests; then
     built=0
-    # macOS remounts the Metal toolchain under a new path; the cached build plan keeps the old one.
     if grep -q "MetalToolchain.*No such file" <<<"$build"; then
         echo "→ the Metal toolchain moved; rebuilding the build plan"
         rm -rf .build/out/Intermediates.noindex/XCBuildData
@@ -72,7 +65,7 @@ if [ "$expected" -eq 0 ]; then
     exit 1
 fi
 if ! python3 scripts/test-results.py quarantine Tests/quarantine.txt "$OUT/tests.txt" --today "$(date +%Y-%m-%d)"; then
-    echo "✕ Tests/quarantine.txt breaks its own rules (see its header)"
+    echo "✕ Tests/quarantine.txt breaks its own rules (see scripts/test-results.py --help)"
     exit 1
 fi
 
@@ -106,7 +99,6 @@ for c in sorted(core, key=lambda c: -known.get(c, 0.0)):
     heapq.heappush(heap, (load + known.get(c, 0.5), i, members))
 for load, i, members in heap:
     if members:
-        # The first is `core`, as it always was; the others are core1, core2.
         open(f"{out}/core{i or ''}.list", "w").write(",".join(members))
 PY
 fi

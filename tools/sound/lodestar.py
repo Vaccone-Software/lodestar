@@ -1,27 +1,7 @@
-"""Lodestar's alert sound: one strike, partials at 1 : φ : φ², the pill's
-proportion table as pitch. Pure sines under an envelope, no reverb, no
-sample of a real thing, so it names no object. Chosen by ear on
-2026-09-15 from five candidates (Star, Lode, Settle, Wind, Glass) and
-four refinements of Star; the shipped one combines a rounded attack with
-a 25-cent settle (something touched, not switched on), a quiet long tail
-on the fundamental alone (short to the hand, finished to the room), and a
-third of a millisecond of stereo width. Star φ, everything derived by φ
-including loudness, was tried and set aside: brighter and thinner, and
-the ear outranks the rule.
-
-    python3 tools/sound/lodestar.py && afconvert -f AIFF -d BEI16 Lodestar.wav packaging/Lodestar.aiff
-
-Peak -9 dBFS, matched to the alerts it sits beside; body 20 dB down by
-~200 ms; 44.1 kHz 16-bit stereo. It ships in the bundle's Resources and
-installs to ~/Library/Sounds, which is where Sound settings looks.
-"""
 import math, wave, struct
 SR = 44100; PHI = (1 + 5 ** 0.5) / 2; A5 = 880.0; TAU = 0.11
 
 def partial(f, amp, tau, attack=0.003, shaped=False, drop_cents=0.0, drop_ms=0.0, delay=0.0, tail=None):
-    """One partial. `tail` = (level, tau) adds a quiet second decay stage.
-    `drop_cents` over `drop_ms`: the pitch settles down onto f, the way a
-    struck thing does. `delay` shifts it in time (for stereo width)."""
     dur = tau * 6 if tail is None else tail[1] * 5
     def sample(t):
         t -= delay

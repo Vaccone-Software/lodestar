@@ -6,7 +6,6 @@ import LodestarEngine
 import LodestarShell
 import Synchronization
 
-/// macOS has no pasteboard-change notification, so changeCount is polled.
 package final class ClipboardController {
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
 
@@ -76,7 +75,6 @@ package final class ClipboardController {
 
     func start() {
         running = true
-        // Skip what is on the board at launch: its source app is unknown, so app exclusions cannot be honoured.
         lastChangeCount = SystemEvents.pasteboard.changeCount
         checkClearRequest()
         if !SessionActivity.shared.isQuiet {
@@ -369,7 +367,6 @@ package final class ClipboardController {
             }
         }
 
-        // Image data goes on the pasteboard before the file path, so apps that take images still get the image.
         var handedOverAsFile = false
         if items.count == 1, let content = stored.first, Clipboard.pastesAsFilePath(
             kind: clip.kind,
@@ -501,7 +498,6 @@ package final class ClipboardController {
             return url
         }
 
-        // Write a real PNG: the reading tool checks both the extension and the bytes.
         let png: Data? = if first.type == NSPasteboard.PasteboardType.png.rawValue {
             first.data
         } else {
@@ -524,7 +520,6 @@ package final class ClipboardController {
         return url
     }
 
-    /// Set flags explicitly: a still-held Shift would post Shift-Cmd-V and reopen the strip.
     private func synthesizePaste(flags: CGEventFlags = .maskCommand) {
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let vCode = Keys.codes["v"] else { return }
@@ -532,8 +527,8 @@ package final class ClipboardController {
         let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(vCode), keyDown: false)
         down?.flags = flags
         up?.flags = flags
-        // Some apps read the pasteboard lazily; a Cmd-V posted at once pastes the previous clip.
-        onMain(after: .milliseconds(20)) {
+        let lazyPasteboardReaderSettle: Duration = .milliseconds(20)
+        onMain(after: lazyPasteboardReaderSettle) {
             SystemEvents.post(down, tap: .cgSessionEventTap)
             SystemEvents.post(up, tap: .cgSessionEventTap)
         }

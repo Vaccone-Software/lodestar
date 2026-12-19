@@ -4,6 +4,22 @@
 import XCTest
 
 final class InstalledBrowsersTests: XCTestCase {
+    func testFirefoxIsOpenedOnItsProfileAndNothingElse() {
+        XCTAssertEqual(BrowserProfiles.firefoxArguments(app: "Firefox", profile: "/p/work", url: "https://example.com"),
+                       ["-na", "Firefox", "--args", "--profile", "/p/work", "https://example.com"],
+                       "-P opens the profile chooser, and -no-remote keeps the link from the Firefox already running")
+        XCTAssertEqual(BrowserProfiles.firefoxArguments(app: "Firefox", profile: "/p/work", url: nil),
+                       ["-na", "Firefox", "--args", "--profile", "/p/work", "--new-window", "about:newtab"])
+    }
+
+    func testTheAppNeverOffersToHandleOtherAppsSignIns() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let plist = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("packaging/Info.plist")))
+        XCTAssertNotNil(plist["CFBundleURLTypes"])
+        XCTAssertNil(plist["ASWebAuthenticationSessionWebBrowserSupportCapabilities"],
+                     "macOS would send other apps' sign-in pages here, and Lodestar cannot show one")
+    }
+
     func testOnlyInstalledCopiesCount() {
         XCTAssertTrue(InstalledBrowsers.isInstalled("/Applications/Mullvad Browser.app"))
         XCTAssertTrue(InstalledBrowsers.isInstalled(Paths.userHome.appendingPathComponent("Applications/Tor Browser.app").path))

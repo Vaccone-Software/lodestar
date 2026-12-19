@@ -11,7 +11,6 @@ import LodestarWindows
 import Stoic
 import StoicTime
 
-/// Tap callbacks never take a lock: macOS disables an event tap whose callback blocks.
 final class HealthMonitor {
     var observations: ObservationStore?
 
@@ -115,7 +114,6 @@ final class HealthMonitor {
     private var secureSeenOffAt: Date?
     private var sleepObservers: [NSObjectProtocol] = []
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
-    /// Secure input posts no notification and hides every key from the tap, so it is polled.
     static let secureInputInterval: TimeInterval = 2
 
     private struct PendingClick {
@@ -875,7 +873,6 @@ final class HealthMonitor {
         observations?.healthWindow(event)
     }
 
-    /// cfprefsd and IORegistry reads can hang for good, so they run off main; a hang there kills the app.
     private func checkEra() {
         guard !eraInFlight else { return }
         eraInFlight = true
@@ -1108,7 +1105,6 @@ final class HealthMonitor {
     }
 }
 
-/// Confined to the tap's thread: the port is set before the run loop starts, and only the callback reads it after.
 private final class MouseTapListener {
     let monitor: HealthMonitor
     var port: CFMachPort?

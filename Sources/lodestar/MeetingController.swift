@@ -215,15 +215,12 @@ final class MeetingController: NSObject {
             if untilEnd <= 0 {
                 delay = 0.1
             } else if untilStart > 0, untilStart <= 60 {
-                // Only tick every second during the final 60s countdown.
                 let fractional = untilStart.truncatingRemainder(dividingBy: 1)
                 delay = max(0.2, fractional > 0.05 ? fractional : 1.0)
             } else if untilStart > 60 {
-                // Jump straight to the next minute boundary (or the 60s threshold).
                 let rem = untilStart.truncatingRemainder(dividingBy: 60)
                 delay = max(0.5, rem > 0.05 ? rem : 60.0)
             } else {
-                // In progress: wake at the next minute boundary or meeting end.
                 let elapsed = -untilStart
                 let nextMinute = 60.0 - elapsed.truncatingRemainder(dividingBy: 60)
                 delay = max(0.5, min(untilEnd, nextMinute > 0.05 ? nextMinute : 60.0))
@@ -314,7 +311,6 @@ final class MeetingController: NSObject {
                 }
                 guard self.session == session else { return }
                 self.occurrences = fetched
-                // EventKit can answer empty for a moment; pruning on that would bring dismissed chips back.
                 if !fetched.isEmpty {
                     self.saveSpent(Meetings.prune(spent: self.loadSpent(), keeping: fetched))
                     self.offered.formIntersection(fetched.map(\.key))

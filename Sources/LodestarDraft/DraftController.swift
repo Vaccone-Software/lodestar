@@ -56,7 +56,6 @@ package final class DraftController {
     private var runContext: Double?
     static let seamContextSeconds: Double = 6
     static let seamContextPause: Double = 3
-    /// Nemotron stamps a word when emitted, 0.4 to 1.4 s after the voice began it; a shorter lead cuts first words.
     static let runLeadSeconds: Double = 3.0
 
     static let previousTailSeconds: Double = 0.5
@@ -147,7 +146,6 @@ package final class DraftController {
     package var onListen: (() -> Void)?
     package var onClosed: (() -> Void)?
     package var onLanded: (() -> Void)?
-    // CoreAudio device enumeration blocks on the HAL while a Bluetooth headset switches profile: keep it off main.
     var enumerateInputs: (@escaping ([String], String?) -> Void) -> Void
     private static let inputQueue = DispatchQueue(label: "com.vaccone.lodestar.draft-inputs",
                                                   qos: .userInitiated)
@@ -455,9 +453,9 @@ package final class DraftController {
         speech.warm(input: inputDevice)
     }
 
-    /// The door key's autorepeat can still arrive after lode lifts; repeats this soon after opening are not typing.
     package func justOpened(_ now: Date) -> Bool {
-        now.timeIntervalSince(openedAt) < 0.75
+        let doorKeyAutorepeatTail = 0.75
+        return now.timeIntervalSince(openedAt) < doorKeyAutorepeatTail
     }
 
     var wetRange: Range<Int>? {
@@ -1917,7 +1915,6 @@ package final class DraftController {
 
     private func launch(_ job: EarJob) {
         earRunning = true
-        // Not detached: a detached task drops Stoic's ambient context; .medium avoids inheriting main's priority.
         Task(priority: .medium) { [weak self] in
             let began = ContinuousClock.now
             let again = try? await job.ear.transcribe(job.samples, context: job.context)
@@ -2553,14 +2550,13 @@ package final class DraftController {
         let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
         down?.flags = flags
         up?.flags = flags
-        // Some apps read the pasteboard lazily; let it settle before posting Cmd-V.
-        onMain(after: .milliseconds(20)) {
+        let lazyPasteboardReaderSettle: Duration = .milliseconds(20)
+        onMain(after: lazyPasteboardReaderSettle) {
             SystemEvents.post(down, tap: .cgSessionEventTap)
             SystemEvents.post(up, tap: .cgSessionEventTap)
         }
     }
 
-    /// AX calls here block the main thread, which hosts the event tap, so a hung app must fail fast.
     private static let axTimeout: Float = 0.3
 
     private static func readFieldAX(pid: pid_t, wholeValue: Bool) -> Field? {
@@ -2600,7 +2596,6 @@ package final class DraftController {
 
     private static func probeTargetAX(pid: pid_t, done: @escaping (Draft.Target) -> Void) {
         targetQueue.async {
-            // Web engines answer "nothing focused" while their composer is focused, so their negative is never trusted.
             if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL, hostsWebEngine(bundle) {
                 DispatchQueue.main.async { done(.unknown) }
                 return

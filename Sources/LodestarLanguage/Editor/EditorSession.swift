@@ -18,7 +18,6 @@ public enum EditorSpelling {
         var asked = 0
     }
 
-    /// macOS answers a word from its own sentence, so the answer is kept while that sentence stands.
     static let answers = Mutex(Answers())
     private static let answersCapacity = 1024
 

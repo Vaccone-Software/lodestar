@@ -35,7 +35,6 @@ package final class MainThreadWatchdog {
     var onLate: (TimeInterval, Bool, [Sample]) -> Void = { seconds, launch, samples in
         Log.error("main thread late", ["ms": Int(seconds * 1000), "during": launch ? "launch" : "run",
                                        "samples": samples.count])
-        // Symbols are looked up only after main answers: the lookup can wait on a lock main holds.
         for sample in samples {
             Log.error("main thread was", ["after-ms": Int(sample.after * 1000),
                                           "stack": StackSampler.names(sample.addresses).joined(separator: " ← ")])
@@ -51,7 +50,6 @@ package final class MainThreadWatchdog {
     static let sampleEvery: TimeInterval = 1
     static let samplesPerWait = 4
 
-    // A clock that stops while the Mac sleeps: on wall time a lid closed mid-ping aborted the app on wake.
     private let clock: AnyClock
     typealias Instant = AnyClock.Instant
     private let pause: ((TimeInterval) -> Void)?
@@ -142,12 +140,10 @@ package final class MainThreadWatchdog {
         var limit = launchCeiling
         var launching = true
         while running {
-            // While display is asleep or screen is locked in production, suspend watchdog pings completely.
             if pause == nil, SessionActivity.shared.isQuiet {
                 _ = wakeSignal.wait(timeout: .distantFuture)
                 continue
             }
-            // Drain any stale answer signal from a previous cycle before sending the next ping.
             if pause == nil {
                 while answeredSignal.wait(timeout: .now()) == .success {}
             }

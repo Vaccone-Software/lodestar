@@ -5,7 +5,6 @@ import LodestarShell
 import Stoic
 import StoicXPC
 
-/// NSPasteboard crashes when read off its queue, and a read can block on a lazy provider, so a service reads.
 package protocol PasteboardReading: AnyObject {
     func read(sourceBundleID: String?, excludedApps: Set<String>,
               done: @escaping (PasteboardSnapshot?) -> Void)

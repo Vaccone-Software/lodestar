@@ -33,8 +33,6 @@ final class HeldMain: @unchecked Sendable {
     }
 }
 
-/// Hands each event to the recorder, then holds the recording thread a moment after a retry, so whatever
-/// else hears the event hears it late: a test that took the recorder's word that the retry was told fails here.
 private struct SlowAfterRetry: Instrumentation {
     let base: RecordingInstrumentation
 
@@ -186,8 +184,6 @@ final class EditorDownloadRunTests: XCTestCase {
         }
     }
 
-    /// Until the download sleeps out its `count`th retry's own delay: it starts that sleep only after everyone
-    /// listening has heard the retry, where the recorder hears it first and other sleepers may already be waiting.
     private func waitForRetries(_ count: Int, _ clock: TestClock, file: StaticString = #filePath, line: UInt = #line) async {
         let limit = ContinuousClock.now.advanced(by: .seconds(30))
         func backoff() -> TestClock.Instant? {

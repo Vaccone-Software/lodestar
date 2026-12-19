@@ -1,6 +1,4 @@
 #!/bin/bash
-# ./scripts/channel.sh            where both channels stand
-# ./scripts/channel.sh --version  only the stable version, checked (exit 1 on any bad answer)
 set -euo pipefail
 URL="${LODESTAR_STABLE_URL:-https://lodestar.vaccone.software/api/stable}"
 MODE="${1:-status}"

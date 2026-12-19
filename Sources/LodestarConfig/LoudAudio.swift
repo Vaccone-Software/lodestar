@@ -28,8 +28,11 @@ public enum LoudAudio {
 
     public static let bluetoothFullScaleDBA = 110.0
     public static let wiredFullScaleDBA = 120.0
-    /// CoreAudio transport types 'blue' (Bluetooth) and 'blea' (Bluetooth LE).
-    public static let bluetoothTransports: Set<UInt32> = [0x626C_7565, 0x626C_6561]
+    public static let bluetoothTransports: Set<UInt32> = [fourCharacterCode("blue"), fourCharacterCode("blea")]
+
+    private static func fourCharacterCode(_ code: StaticString) -> UInt32 {
+        code.withUTF8Buffer { $0.reduce(0) { $0 << 8 | UInt32($1) } }
+    }
 
     public static func isBluetooth(transport: UInt32?) -> Bool {
         transport.map(bluetoothTransports.contains) == true
@@ -71,13 +74,11 @@ public enum LoudAudio {
 
     public static let tolerance: Float = 0.0005
 
-    /// CoreAudio terminal type 'hdph' (headphones), which Bluetooth headphones report without Bluetooth permission.
-    public static let headphonesTerminal: UInt32 = 0x6864_7068
-    /// CoreAudio data source 'hdpn': the built-in output with headphones in the jack.
-    public static let headphonesDataSource: UInt32 = 0x6864_706E
+    public static let headphonesTerminal: UInt32 = fourCharacterCode("hdph")
+    public static let headphonesInTheJackDataSource: UInt32 = fourCharacterCode("hdpn")
 
     public static func isHeadphones(terminal: UInt32?, dataSource: UInt32?) -> Bool {
-        terminal == headphonesTerminal || dataSource == headphonesDataSource
+        terminal == headphonesTerminal || dataSource == headphonesInTheJackDataSource
     }
 
     public static let minimumCurveSpan: Float = 20
@@ -128,14 +129,12 @@ public enum LoudAudio {
         volume + step > ceiling + tolerance
     }
 
-    /// NX_KEYTYPE_SOUND_UP, carried in a system-defined event's data1.
     public static let soundUpKey = 0
-    // NX_SUBTYPE_AUX_CONTROL_BUTTONS: the system-defined event subtype that carries a media key.
     public static let mediaKeySubtype = 8
+    private static let mediaKeyDown = 0xA
 
-    /// A media key's data1 key state is 0xA on press and 0xB on release.
     public static func isPress(data1: Int) -> Bool {
-        (data1 & 0xFF00) >> 8 == 0xA
+        (data1 & 0xFF00) >> 8 == mediaKeyDown
     }
 
     public static func isVolumeUp(subtype: Int, data1: Int) -> Bool {

@@ -17,7 +17,6 @@ public final class Pronouncer: Sendable {
             if let paren = word.firstIndex(of: "(") {
                 word = String(word[..<paren])
             }
-            // Only the primary pronunciation is ever queried; skipping alternates cuts memory and parse time.
             guard table[word] == nil else { continue }
             let phones = parts.dropFirst().map { part -> String in
                 if part.last?.isNumber == true {

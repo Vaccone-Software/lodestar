@@ -34,7 +34,6 @@ public enum ClipboardSealed {
         return String(parts[0])
     }
 
-    /// The record size is part of what a frame on disk is valid as: never lower it, or existing journals stop reading.
     public static let journalOptions = Journal.Options(maxRecordSize: 64 << 20)
 
     public static func newStorage() -> String {

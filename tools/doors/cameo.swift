@@ -1,7 +1,5 @@
 import AppKit
 
-// swift cameo.swift <relief.png> <mask.png> <out-night.png> <out-day.png>
-
 let arguments = CommandLine.arguments
 func load(_ path: String) -> NSBitmapImageRep {
     NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: path)))!

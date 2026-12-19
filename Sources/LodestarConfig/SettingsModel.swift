@@ -88,7 +88,6 @@ public enum SettingsModel {
         public let problem: String?
         public var letter: String?
         public var action: Action?
-        /// Set when the row's title is a name the person can change: the name shown while the field is empty.
         public var rename: String?
 
         public init(title: String, path: String = "", control: Control,

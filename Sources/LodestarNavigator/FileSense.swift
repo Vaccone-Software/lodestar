@@ -113,7 +113,8 @@ package enum FileSense {
         }
         var info = stat()
         guard stat(url.path, &info) == 0 else { return false }
-        return info.st_flags & 0x4000_0000 != 0 // SF_DATALESS
+        let sfDataless: UInt32 = 0x4000_0000
+        return info.st_flags & sfDataless != 0
     }
 
     private static func detail(of url: URL, type: UTType) -> (detail: String?, title: String?)? {

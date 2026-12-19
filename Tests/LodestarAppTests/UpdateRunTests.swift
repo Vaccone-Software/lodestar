@@ -490,8 +490,6 @@ final class UpdateRunTests: XCTestCase {
         }
         updater.check(force: false)
         settle("the download is recorded") { rows(records).map(\.state) == [.downloading] }
-        // From here main does not turn its run loop until the press is made, so
-        // every effect the run posts to main is still waiting when it lands.
         gate.signal()
         let limit = ContinuousClock.now + .seconds(5)
         while updater.readyVersion == nil, ContinuousClock.now < limit {}

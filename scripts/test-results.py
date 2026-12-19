@@ -24,7 +24,16 @@ fixture logs.
 
   test-results.py quarantine FILE TESTS --today YYYY-MM-DD
       Checks Tests/quarantine.txt against `swift test list`'s output.
-      Prints PROBLEM lines, and exits 1 when there are any.
+      Prints PROBLEM lines, and exits 1 when there are any. An entry is
+
+        <Class>.<test> <expires YYYY-MM-DD> <reason>
+
+      one per test, no wildcards. It may expire at most 14 days from today,
+      and it must name a test that exists, so a test is fixed or its entry is
+      deleted, never kept. It is for a test scripts/flake-history.sh shows to
+      be flaky, never for one that is simply red, and the reason says what
+      the history showed. The test still runs; only a recorded failure is
+      excused, never a hang or a crash.
 """
 import argparse
 import datetime
@@ -44,8 +53,6 @@ ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
 def short(name):
-    """LodestarAppTests.SlabTests + testX -> SlabTests.testX, the name the
-    allowlists use."""
     return name.split(".", 1)[-1]
 
 
@@ -54,7 +61,6 @@ def clean(text):
 
 
 def parse_quarantine(path):
-    """(entries, problems). An entry: name -> (expires date, reason, line)."""
     entries, problems = OrderedDict(), []
     try:
         lines = open(path).read().splitlines()
@@ -106,9 +112,6 @@ def check_quarantine(path, tests_path, today):
 
 
 def parse_log(path):
-    """The tests of one shard's log, in the order they started: a dict of
-    full name -> {class, test, status, time, errors, skip}. status is
-    passed, failed, skipped, or None for a test that never finished."""
     tests, executed = OrderedDict(), None
     for line in open(path, errors="replace"):
         line = line.rstrip("\n")

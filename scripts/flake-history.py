@@ -61,7 +61,6 @@ def gh(*args):
 
 
 def short(cls, test):
-    """LodestarAppTests.SlabTests + testX -> SlabTests.testX"""
     return f"{cls.split('.', 1)[-1]}.{test}"
 
 
@@ -70,17 +69,16 @@ def parse_time(text):
 
 
 class Run:
-    """One attempt of one run of ci.yml."""
 
     def __init__(self, id, attempt, sha, branch, event, created, conclusion):
         self.id, self.attempt, self.sha, self.branch = id, attempt, sha, branch
         self.event, self.created, self.conclusion = event, parse_time(created), conclusion
-        self.source = None           # artifact | green | log | none
-        self.failed = {}             # test -> (kind, file or None); kind: fail, hang, crash
-        self.passed = set()          # tests known to have passed here (artifact)
-        self.all_passed = False      # a green run without an artifact
-        self.step = None             # the failing step of a red run
-        self.cause = None            # tests | infra | gate | unknown
+        self.source = None
+        self.failed = {}
+        self.passed = set()
+        self.all_passed = False
+        self.step = None
+        self.cause = None
 
     def passes(self, test):
         return self.all_passed or test in self.passed
@@ -111,7 +109,6 @@ def list_runs(repo, limit):
 
 
 def from_artifact(repo, run):
-    """The run's JUnit file, or False when it has none."""
     name = f"test-results-{run.attempt}"
     code, out, _ = gh("api", f"repos/{repo}/actions/runs/{run.id}/artifacts", "--jq",
                       f'.artifacts[] | select(.name == "{name}" and (.expired | not)) | .name')
@@ -143,7 +140,6 @@ def parse_junit(run, root):
 
 
 def from_log(repo, run, keep_source=False):
-    """A red run: which step failed, and the tests its log names."""
     args = ["-R", repo, "--attempt", str(run.attempt)]
     code, out, _ = gh("run", "view", str(run.id), *args, "--json", "jobs")
     steps = []
@@ -200,7 +196,6 @@ _changed = {}
 
 
 def file_changed(repo, a, b, path):
-    """Did `path` change between two commits? None when that cannot be told."""
     if a == b:
         return False
     if (a, b, path) in _changed:
@@ -221,7 +216,6 @@ def file_changed(repo, a, b, path):
 
 
 def file_of(test, known):
-    """Where a test lives: the file a failure named, else a file named for its class."""
     if known.get(test):
         return known[test]
     cls = test.split(".")[0]

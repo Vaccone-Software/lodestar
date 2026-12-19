@@ -187,7 +187,6 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.isReleasedWhenClosed = false
         panel.isMovable = true
         panel.isMovableByWindowBackground = true
-        // Activating panel: popup menus do not track clicks in a nonactivating panel.
         panel.styleMask.remove(.nonactivatingPanel)
         panel.autorecalculatesKeyViewLoop = true
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
@@ -345,7 +344,6 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             let inBar = addBars.contains { control.isDescendant(of: $0) }
             switch key {
             case "space", "return":
-                // A focused NSButton takes space but not return on its own, so press it here for both.
                 control.performClick(nil)
                 return true
             case "up", "down", "left", "right", "tab":
@@ -940,7 +938,6 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         config.browserProfiles[key]?.reference ?? key
     }
 
-    // Removing a focused field ends its editing, which can ask for another render mid-render; latch it.
     private var inRender = false
     private var renderQueued = false
 
@@ -987,7 +984,6 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
                                     view: SettingsModel.ViewState(selectedKeyboard: selectedKeyboard))
         recycledSwitches = switches
         switches = [:]
-        // End editing before removing views, or the field editor keeps drawing ghost text.
         if let responder = panel.firstResponder as? NSView,
            responder !== root, responder.isDescendant(of: root)
         {
@@ -2344,7 +2340,6 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         field.setRole(.body)
         field.textColor = quiet ? BarTheme.secondaryColor : BarTheme.ink
         field.delegate = self
-        // No target/action: NSTextField fires its action on every end of editing, so return commits via the delegate.
         field.widthAnchor.constraint(equalToConstant: width).isActive = true
         editableFields.append(field)
         return field

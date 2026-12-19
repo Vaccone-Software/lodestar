@@ -5,7 +5,6 @@ import LodestarWindows
 import Stoic
 import Synchronization
 
-/// Chromium and Electron build their AX tree lazily and drop it after idle minutes, so re-assert on every focus.
 package enum AXWarmer {
     private static let interval: Duration = .seconds(30)
     private static let timeout: Float = 0.25
@@ -37,8 +36,6 @@ package enum AXWarmer {
         return true
     }
 
-    /// Chromium browsers refuse AXManualAccessibility (-25205); AXEnhancedUserInterface builds their tree.
-    /// AXEnhancedUserInterface makes macOS animate AX window moves; AXWindow drops it around each move.
     @discardableResult
     package static func ask(_ app: AXUIElement, pid: pid_t, hung: HungApps = .shared) -> Bool {
         guard !hung.skips(app) else { return false }

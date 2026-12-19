@@ -5,7 +5,6 @@ import CoreGraphics
 extension AXUIElement: @retroactive @unchecked Sendable {}
 
 public enum AX {
-    /// A timeout set on the system-wide element becomes the whole process's AX timeout; set it on the element returned.
     public static func systemWide() -> AXUIElement {
         AXUIElementCreateSystemWide()
     }
@@ -19,7 +18,6 @@ public enum AX {
         return value
     }
 
-    /// Fetch several attributes in one AX IPC. Missing or errored entries return `nil` at their slot.
     public static func copyMultiple(_ element: AXUIElement, _ attributes: [String]) -> [CFTypeRef?]? {
         guard !HungApps.shared.skips(element) else { return nil }
         var values: CFArray?
@@ -127,7 +125,6 @@ public enum AX {
     }
 }
 
-/// The AX timeout is process-wide; 0.25 s keeps ~11 calls to one hung app inside the main-thread watchdog.
 public let globalAXTimeout: Float = 0.25
 
 public func setGlobalAXTimeout(_ seconds: Float = globalAXTimeout) {

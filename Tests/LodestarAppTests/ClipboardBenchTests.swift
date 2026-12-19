@@ -159,7 +159,6 @@ final class ClipboardBenchTests: XCTestCase {
 
     private func seedV1(imageKilobytes: Int) throws {
         var rng = SplitMix(state: 20_261_017)
-        // Distinct thumbnails: the system caches decoded images, so identical bytes would make every decode after the first free.
         let thumbnails = (0 ..< 24).map { ClipboardStore.thumbnail(from: Self.png(width: 1440, height: 900, seed: UInt64($0 + 7)))! }
         let blob = Data((0 ..< imageKilobytes * 1024).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
         let imageEvery = 4200 / 400

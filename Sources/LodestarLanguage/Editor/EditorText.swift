@@ -131,7 +131,6 @@ public enum EditorText {
         return earliest
     }
 
-    /// Cached per sentence: the recognizer costs about 2 ms a sentence on the tap's thread, and macOS disables a slow tap.
     public static func isForeign(_ sentence: String) -> Bool {
         if let known = foreign.withLock({ $0.known[sentence] }) {
             return known

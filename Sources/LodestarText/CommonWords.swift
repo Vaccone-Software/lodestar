@@ -11,7 +11,6 @@ public enum CommonWords {
 
     private static let state = Mutex(State())
 
-    /// Lock-free once initialized via Swift's `dispatch_once`.
     private static let systemDictionary: Set<String> = {
         let text = (try? String(contentsOfFile: "/usr/share/dict/words", encoding: .utf8)) ?? ""
         return Set(text.split(separator: "\n").map(String.init))

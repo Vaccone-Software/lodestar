@@ -1,20 +1,15 @@
 import Foundation
 import XCTest
 
-/// The sources by where they came from: the app target and LodestarCore were split into modules, and a check that
-/// reads "the app" or "the core" reads every module now holding what used to be there.
 enum SourceTree {
     static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let sources = root.appendingPathComponent("Sources")
 
-    /// What was the `lodestar` target.
     static let appModules = ["LodestarShell", "LodestarEditor", "LodestarDraft", "LodestarNavigator", "LodestarSettings",
                              "lodestar"]
-    /// What was LodestarCore.
     static let coreModules = ["LodestarText", "LodestarCore", "LodestarRecords", "LodestarClipboard", "LodestarConfig",
                               "LodestarLanguage", "LodestarWindows", "LodestarEngine"]
-    /// The rest of Sources.
     static let otherTargets = ["LodestarEars", "LodestarMLX", "LodestarModels", "LodestarClipboardReader", "probe"]
 
     static var app: [URL] {
@@ -37,7 +32,6 @@ enum SourceTree {
         }.sorted { $0.path < $1.path }
     }
 
-    /// The one file of this name among the app's and the core's modules.
     static func file(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> URL {
         let found = swiftFiles(in: app + core).filter { $0.lastPathComponent == name }
         XCTAssertEqual(found.count, 1, "one \(name) among the app's and the core's sources", file: file, line: line)

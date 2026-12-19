@@ -1,5 +1,4 @@
 #!/bin/bash
-# tools/draft-functional.sh [recording.aiff]
 set -euo pipefail
 L=${LODESTAR:-$HOME/Applications/lodestar.app/Contents/MacOS/lodestar}
 FILE="${1:-}"

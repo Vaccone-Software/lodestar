@@ -100,3 +100,33 @@ The first field auto-update: three presses of Check for Updates within 90 second
 - The repeat presses were rational: the force path flashed once at apply and went silent, so "nothing happened" invited another press.
 - Fixes, in the order they matter: a phase machine (`idle → checking → ready → applying`, applying terminal for the process — a repeated press joins the run and says so in a flash); swap preflight (install must exist, `.previous` must be absent — a lingering `.previous` means an unresolved story, stand down, never delete it); watchdog rollback gated on `[ -d "$PREVIOUS" ]` — deleting the app with nothing to put back is never the answer.
 - Recovery lesson: the release pipeline's `dist/` holds the exact notarized bundle — reinstall is one `ditto -x -k` away.
+
+## 10. What breaks if it is undone (2026-12-19)
+
+Facts the code depends on and cannot show. Undoing any of these loses data, hangs, crashes or kills the app, leaks something private, drops a security check, or sends the person's input to the wrong place. One that a test can catch belongs in the test.
+
+- **Event taps.** An active tap holds every keystroke on the Mac until its callback returns, and macOS disables one that overruns. The keyboard tap reaches main, so nothing on main or in a tap callback may take a contended lock, call AX without a short timeout, start audio, list audio devices, or read the pasteboard.
+- **The main-thread watchdog.** Its clock stops while the Mac sleeps. On wall time, a lid closed in the middle of a ping aborts the app on wake.
+- **Reads that never return.** cfprefsd and IORegistry reads can hang for good, so they run off main. A file on a dead mount can too, so the clipboard's file reads share a concurrent queue: on a serial one, no later copied file would be read.
+- **Signals.** SIGUSR1 and SIGUSR2 are ignored before their dispatch sources are made. Their default action ends the process, and `lodestar reload` sends SIGUSR2.
+- **The AX timeout.** A timeout set on the system-wide element becomes the whole process's timeout. Set it on the element it returns.
+- **Swift exclusivity.** Vim's `visualLine` runs while `key` holds the shell's buffer `inout`, and the engine is held the same way during a keystroke. Read the buffer passed in, and write back on the next turn of main; otherwise the process aborts.
+- **Stack sampling.** Between suspending main and resuming it, `StackSampler` may not allocate, log or look up a symbol: the suspended thread may hold that lock. The watchdog names symbols only after main has answered, for the same reason.
+- **AVAudioEngine.** Two engines on one input bus crash in `installTapOnBus`, so a process has one `AudioInput`. Its change notice arrives on the engine's own queue, which waits, so the handler only hops to another. A discarded engine is kept for five minutes, because AVFAudio still sends property changes to it. An input node fixes its formats at first sight, so a new device or rate needs a new engine, and one built for the built-in mic beside a default headset fails, which is why `BridgeMic` uses an AudioQueue.
+- **A wedged speech or audio call never returns,** cancelled or not. Only an abandoning deadline gets past it; a task group or a race waits for the loser.
+- **MLX.** The allocator is not known to be safe against an evaluation on another thread, so clearing its cache goes through the lane that evaluations use.
+- **Sealed journals.** Read another process's journal with `readOnlyReplay`. `open` repairs the tail, and would cut an append in flight.
+- **The instance lock.** The holder's record is written into the locked file in place. Replacing the file makes a new inode, which is a different lock.
+- **The keychain.** The rings live in the login keychain: the data-protection keychain refuses a Developer ID app that has no application identifier.
+- **The pasteboard.** NSPasteboard crashes when read off its queue, and a read can wait for ever on a lazy provider, so a service reads it.
+- **Quitting.** The main-thread watchdog stops before parked windows are restored; otherwise it aborts the restore and launchd relaunches the app.
+- **Core ML.** Its outputs are autoreleased, so Parakeet decodes each window in its own pool. Without one, a caller that never suspends leaks them all.
+- **Key effects.** An effect that posts ⌘V runs inside the keystroke that asked for it, while window moves wait a turn of main. Nothing orders a dispatched block against the next key, so a paste that waited could land after it.
+- **Posted clicks.** The pointer is warped to the point, then given a moment, before the press. A move posted with the press arrives late and makes the click a drag.
+- **Listing keyboards** only enumerates the HID manager. Opening it would ask the person for Input Monitoring.
+- **Links.** No log line carries a URL, nor an error's `localizedDescription` from opening one, which can embed it: log its domain and code. People paste the log to others.
+- **Downloaded updates.** A zip this process downloads has no quarantine flag, so Gatekeeper never assesses it. The two `codesign` checks before the swap are the only gate.
+- **The update watchdog** is spawned detached, in a session of its own. launchd ends the rest of the job when the old build goes, and then nothing would put it back.
+- **Releases.** A published release is immutable, so `ship.sh` uploads a draft and `verify-build.yml` starts it on the oldest macOS it claims before it is public. 0.37.0 ran on the Mac that built it and on nothing older.
+- **The Homebrew cask.** `promote.yml` takes only a version from the site and downloads that tag's zip from GitHub, never from a URL the site supplied. `bump-cask.sh` hands git the token through the environment, because any process can read an argument.
+- **Model deadlines.** A short, non-repeatable XPC method is shielded from its caller's cancellation, so the models service's slow methods are declared `.long`.

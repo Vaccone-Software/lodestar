@@ -24,7 +24,6 @@ fi
 
 VERSION=$(grep 'public static let version' Sources/LodestarCore/Version.swift | cut -d'"' -f2)
 
-# The remote is read with ls-remote: a fetch would move origin/main.
 BLOCKERS=0
 ok() { echo "✓ $*"; }
 note() { echo "→ $*"; }
@@ -56,7 +55,6 @@ preflight() {
             "git status --short   then commit them, or git restore them"
     fi
 
-    # git diff does not see an untracked file, so the notes must be checked as committed.
     notes_version=$(basename "$NOTES" .md)
     notes_version="${notes_version#v}"
     if [ ! -f "$NOTES" ]; then

@@ -71,7 +71,6 @@ extension GalleryShot {
     }
 }
 
-/// A window nobody sees reports the main display's backingScaleFactor; pinned so a 1x runner draws like a 2x desk.
 enum DisplayScale {
     private nonisolated(unsafe) static var pinned = false
     private nonisolated(unsafe) static var nativeKey = 0

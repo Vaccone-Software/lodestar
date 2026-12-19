@@ -58,7 +58,6 @@ public enum Updater {
                        zipDigest: answer.zip.digest)
     }
 
-    /// Never releases/latest: GitHub excludes prereleases from it.
     public static func parseFeed(_ data: Data) -> Release? {
         releases(in: data).first
     }

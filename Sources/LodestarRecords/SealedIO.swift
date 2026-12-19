@@ -70,7 +70,6 @@ public enum SealedFailures {
     }
 }
 
-/// Readers use readOnlyReplay, never open: open repairs the tail and would cut another process's append in flight.
 package enum SealedRead {
     package enum Outcome {
         case absent

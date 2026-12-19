@@ -217,7 +217,6 @@ package final class SelectController {
         return .read
     }
 
-    /// Capture before any overlay exists, or our own band is captured and becomes matchable text.
     private func capture(_ window: WindowModel.Window) -> Capture {
         AXWarmer.warmAside(window.pid)
         let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
@@ -1264,7 +1263,6 @@ package final class SelectController {
         return dragSafeRoles.contains(role)
     }
 
-    /// Walk the pointer to the press point first: Ghostty takes a press's position from the last move event.
     private func dragSelect(_ rects: [CGRect]) -> Bool {
         guard let first = rects.first, let last = rects.last,
               first.width > 4, last.width > 4 else { return false }
@@ -1385,7 +1383,6 @@ package final class SelectController {
                             "app": appName])
     }
 
-    /// Skip windows below the desktop or at screen-saver level and up: system overlays are invisible but claim pixels.
     private static func windowStack() -> [CGRect] {
         let own = ProcessInfo.processInfo.processIdentifier
         let overlayLevel = Int(CGWindowLevelForKey(.screenSaverWindow))
@@ -1475,7 +1472,6 @@ package final class SelectController {
 
     static let harvestPasses = 5
 
-    /// Chromium builds its AX tree lazily after AXManualAccessibility, so re-walk until two passes agree.
     fileprivate static func walk(_ window: WindowModel.Window) -> HarvestPass {
         let windowElement = window.element
         let windowFrame = window.frame

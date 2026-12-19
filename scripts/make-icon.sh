@@ -1,5 +1,4 @@
 #!/bin/bash
-# ./scripts/make-icon.sh [--accent '#RRGGBB' | --preset <name> | --all | --install]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 INSTALL=0

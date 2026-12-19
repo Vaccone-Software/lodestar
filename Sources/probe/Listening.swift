@@ -93,7 +93,6 @@ enum ListeningProbe {
         }
     }
 
-    /// Bluetooth devices have no main volume element, only channels 1 and 2.
     static func volumeElements(_ id: AudioObjectID) -> [UInt32] {
         [0, 1, 2].filter { element in
             var address = address(kAudioDevicePropertyVolumeScalar, output, element)
@@ -112,7 +111,6 @@ enum ListeningProbe {
         return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
-    /// kAudioDevicePropertyVolumeDecibels misreads on Bluetooth; use the device's own scalar-to-dB translation.
     static func decibels(_ id: AudioObjectID, _ element: UInt32, scalar: Float32) -> Float32? {
         read(id, address(kAudioDevicePropertyVolumeScalarToDecibels, output, element), scalar)
     }
@@ -366,8 +364,8 @@ enum ListeningProbe {
         }
     }
 
-    static let soundUp = 0 // NX_KEYTYPE_SOUND_UP
-    static let soundDown = 1 // NX_KEYTYPE_SOUND_DOWN
+    static let soundUp = 0
+    static let soundDown = 1
 
     static func processCPU() -> Double {
         var usage = rusage()
@@ -583,12 +581,13 @@ enum SwallowTap {
     }
 
     private static let state = Mutex(State())
+    private static let systemDefined: UInt32 = 14
 
     static func start(atCeiling: @escaping @Sendable () -> Bool, note: @escaping @Sendable (String) -> Void) -> Bool {
-        let mask = CGEventMask(1) << 14 // NX_SYSDEFINED
+        let mask = CGEventMask(1) << systemDefined
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: { _, type, event, _ in
-                                               guard type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
+                                               guard type.rawValue == SwallowTap.systemDefined, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
                                                    return Unmanaged.passUnretained(event)
                                                }
                                                let key = (ns.data1 & 0xFFFF_0000) >> 16

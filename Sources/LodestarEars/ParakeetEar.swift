@@ -3,7 +3,8 @@ import Foundation
 import LodestarLanguage
 import Synchronization
 
-/// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+// Ported from FluidAudio (Apache License 2.0, Copyright FluidInference).
+
 public final class ParakeetEar: SettlingEar, Sendable {
     public struct Variant: Sendable, Equatable {
         public let name: String
@@ -57,7 +58,6 @@ public final class ParakeetEar: SettlingEar, Sendable {
         let vocabulary = try ParakeetVocabulary(json: data)
         guard (0 ..< variant.blank).allSatisfy({ vocabulary[$0] != nil }) else { throw Failure.badVocabulary }
 
-        // Pinned to the Neural Engine: left to .all, Core ML may use the GPU, where they crawl beside the editor's model.
         let folderURL = folder
         let loadModel: @Sendable (String, MLComputeUnits) async throws -> MLModel = { file, units in
             let url = folderURL.appendingPathComponent("\(file).mlmodelc")
@@ -197,7 +197,6 @@ private final class Models: @unchecked Sendable {
         return working
     }
 
-    /// Core ML autoreleases its outputs; without a pool per window a caller that never suspends leaks them.
     func decode(_ samples: [Float], declaredLength: Int, audioFrames: Int, startFrame: Int,
                 frameOffset: Int, isLast: Bool) throws -> [ParakeetToken]
     {

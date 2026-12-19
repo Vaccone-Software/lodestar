@@ -287,7 +287,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         searcher.chainProblem = { [weak self] letters in self?.chainProblem(letters) }
-        // No optional chaining with ??: these closures return nil on success.
         searcher.addToGraph = { [weak self] letters, entry, profile in
             guard let self else { return "lodestar is shutting down" }
             guard let profile else { return addAppToGraph(letters, entry: entry) }
@@ -325,7 +324,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         webBar.perform = { [weak self] url, profile, beside, row in
             self?.actions.openWeb(url: url, profile: profile, beside: beside, row: row)
         }
-        // No optional chaining with ??: this closure returns nil on success.
         webBar.addLink = { [weak self] name, url, profileKey in
             guard let self else { return "lodestar is shutting down" }
             return addWebLink(name: name, url: url, profileKey: profileKey)
@@ -772,7 +770,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.onSettled = { [weak self] in self?.stateSettled() }
         installDailyCount()
         Task { [feedbackQueue] in await feedbackQueue.resume() }
-        // Installed bundle only: a swift build binary is told the installed app handles https and would record itself.
         if isInstalledBundle {
             rememberDefaultBrowser()
             adoptBrowserRoleIfNeeded()
@@ -873,7 +870,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             observationStore?.flush()
             clipboardController?.flushForQuit()
         }
-        // Stop the watchdog before the restore, or it aborts mid-restore and launchd relaunches the app just quit.
         watchdog.stop()
         Log.info("terminating: restoring parked windows")
         let restoreStarted = ContinuousClock.now
@@ -1858,7 +1854,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.openDefaultBrowserSettings()
                     return
                 }
-                // Ask http's own handler: probing https right after the claim already answers us.
                 if let http = self.handler(forScheme: "http"),
                    http != Lodestar.bundleID
                 {
@@ -2705,14 +2700,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         source.resume()
         signalSource = source
 
-        // Ignored so the dispatch source receives SIGUSR1; its default action would terminate the process.
         signal(SIGUSR1, SIG_IGN)
         let dump = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
         dump.setEventHandler { [weak self] in self?.dumpState() }
         dump.resume()
         dumpSource = dump
 
-        // Ignored so the dispatch source receives SIGUSR2; its default action would terminate the process.
         signal(SIGUSR2, SIG_IGN)
         let reload = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
         reload.setEventHandler { [weak self] in
@@ -2798,7 +2791,6 @@ if !cliArguments.isEmpty {
     Log.stdoutEnabled = false
 }
 
-// Parentage, not TTY: piped shells and agents have no TTY either.
 if cliArguments.isEmpty && getppid() != 1 {
     printUsage()
     exit(0)

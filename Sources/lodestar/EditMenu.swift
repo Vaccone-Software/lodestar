@@ -1,10 +1,8 @@
 import AppKit
 
-/// AppKit routes Cmd-X/C/V/A/Z through the main menu; an accessory app needs this hidden Edit menu for them.
 enum EditMenu {
     static func make() -> NSMenu {
         let main = NSMenu(title: "Main")
-        // AppKit treats the first main-menu item as the application menu and wants one there.
         let application = NSMenuItem(title: "Lodestar", action: nil, keyEquivalent: "")
         application.submenu = NSMenu(title: "Lodestar")
         main.addItem(application)

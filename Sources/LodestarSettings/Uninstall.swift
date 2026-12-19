@@ -70,7 +70,6 @@ package struct UninstallPlan {
         if let browser = world.browserToRestore {
             steps.append(Step(name: "restore \(browser) as your default browser", run: actions.restoreBrowser))
         }
-        // While the bundle still exists: tccutil looks the identifier up through it.
         steps.append(Step(name: "ask macOS to forget Lodestar's permissions") {
             actions.forgetPermissions(world.bundleID)
         })
@@ -230,9 +229,7 @@ package struct UninstallPlan {
     package static let closing = "If Lodestar still appears in Privacy & Security, remove it there."
 }
 
-/// ProcessType Interactive: without it launchd runs the job as a daemon, clamping every thread to priority 20.
 package enum LoginAgent {
-    /// Package managers remove the app before replacing it, so wait before treating a missing app as uninstalled.
     static let patience = 120
 
     static func stub(patience: Int = patience) -> String {
@@ -266,7 +263,6 @@ package enum LoginAgent {
         ]
     }
 
-    /// launchd keeps the definition a job was loaded with; reload it, retrying while the old process holds the label.
     package static let reload = """
     launchctl bootout "gui/$(id -u)/\(UninstallPlan.agentLabel)" 2>/dev/null
     tries=0
@@ -349,7 +345,6 @@ package enum CLILink {
 
     private static let bundleBinarySuffix = "/lodestar.app/contents/macos/lodestar"
 
-    /// Compared case-insensitively: the boot volume ignores case.
     private static func isBundleBinary(_ destination: String) -> Bool {
         destination.lowercased().hasSuffix(bundleBinarySuffix)
     }

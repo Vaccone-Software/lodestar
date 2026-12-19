@@ -25,7 +25,6 @@ enum ParakeetSeams {
         }
     }
 
-    // Three: the Neural Engine takes one prediction at a time, so more windows only hold cooperative-pool threads.
     static let hearingLimit = 3
 
     static func hear(_ windows: [Window], limit: Int = hearingLimit,

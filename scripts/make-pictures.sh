@@ -1,5 +1,4 @@
 #!/bin/bash
-# ./scripts/make-pictures.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d)

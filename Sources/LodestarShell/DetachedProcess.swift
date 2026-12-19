@@ -2,7 +2,6 @@ import Foundation
 import LodestarCore
 import StoicProcess
 
-/// A setsid child survives launchd's kickstart -k and bootout of this job; it must not inherit ignored SIGTERM.
 package enum DetachedProcess {
     @discardableResult
     package static func spawn(_ arguments: [String]) -> ChildProcess? {

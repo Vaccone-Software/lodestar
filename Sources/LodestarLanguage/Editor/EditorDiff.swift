@@ -38,7 +38,6 @@ public enum EditorDiff {
                    guards: guards, protected: protected) ?? []
     }
 
-    /// Returns `nil` when `corrected` is not a reading of `sentence`, otherwise the extracted issues in one diff pass.
     public static func readIssues(text: NSString, sentence: NSRange, corrected: String,
                                   guards: EditorGuards, protected: [NSRange]) -> [EditorIssue]?
     {

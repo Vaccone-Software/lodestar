@@ -4,7 +4,6 @@ import LodestarCore
 import Stoic
 import Synchronization
 
-/// A hung app answers .cannotComplete only after the whole AX timeout, and main hosts the keyboard tap.
 public final class HungApps: Sendable {
     public static let shared = HungApps()
 
@@ -114,7 +113,6 @@ public final class HungApps: Sendable {
 
     private static let askDeadline: Duration = .milliseconds(Int(globalAXTimeout * 10000))
 
-    /// .apiDisabled and .failure say nothing about whether the app is answering.
     private static let answered: Set<AXError> = [
         .success, .noValue, .attributeUnsupported, .actionUnsupported,
         .parameterizedAttributeUnsupported, .invalidUIElement, .notImplemented, .illegalArgument,

@@ -65,7 +65,6 @@ install_published() {
     [ "$(version_of "$app")" = "$version" ] || { echo "✕ release $version's app says it is $(version_of "$app")"; return 1; }
     ! is_development "$app" || { echo "✕ release $version's app is a development build"; return 1; }
     codesign --verify --strict "$app" 2>/dev/null || { echo "✕ release $version's signature does not verify"; return 1; }
-    # grep -q exits at its match, codesign dies on SIGPIPE, and under pipefail a match reads as a failure.
     local team
     team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
     [ "$team" = "$TEAM" ] || { echo "✕ release $version is not signed by Lodestar's team"; return 1; }

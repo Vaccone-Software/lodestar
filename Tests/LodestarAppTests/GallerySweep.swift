@@ -132,7 +132,6 @@ enum GalleryPixels {
     }
 }
 
-/// Regions draw with keys: false: only one window on the Mac holds key, and waiting for it stalls up to 3 s.
 struct GalleryRegion {
     let rep: NSBitmapImageRep
     let name: String

@@ -101,7 +101,6 @@ public extension Clipboard {
 
     enum FilePlace: Equatable, Sendable {
         case here(URL)
-        // The Finder will not paste a file from the Trash (it pastes the next board item), so a trashed file has no url.
         case trashed(URL)
         case gone
         case away

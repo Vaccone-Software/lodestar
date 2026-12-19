@@ -30,7 +30,6 @@ unstash() {
 start() {
     [ -d "$APP" ] || { echo "✕ no $APP — run ./scripts/release.sh build first"; exit 1; }
     stash
-    # launchd's KeepAlive would restart the installed app and take the pid file from the build under test.
     launchctl bootout "gui/$(id -u)/com.vaccone.lodestar" 2>/dev/null || true
     for _ in $(seq 1 60); do
         pgrep -f "/Applications/lodestar.app/Contents/MacOS/lodestar" >/dev/null || break
@@ -42,7 +41,6 @@ start() {
 }
 
 restore() {
-    # launchd keeps the job definition it last loaded until the job is booted out and loaded afresh.
     local domain="gui/$(id -u)"
     pkill -f "$PWD/$APP/Contents/MacOS/lodestar" 2>/dev/null || true
     for _ in $(seq 1 60); do

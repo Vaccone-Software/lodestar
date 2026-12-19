@@ -141,4 +141,11 @@ final class BlindnessTests: XCTestCase {
         XCTAssertEqual(BlindSummary.line(rows), "2h 09m unseen · asleep 2h 05m (1) · secure input 4m (2)")
         XCTAssertNil(BlindSummary.line([]))
     }
+
+    func testASpanOfAKindANewerBuildAddedStillDecodes() throws {
+        let newer = Data(#"{"kind":"aKindFromALaterBuild","end":0}"#.utf8)
+        let span = try JSONDecoder().decode(BlindSpan.self, from: newer)
+        XCTAssertEqual(span.kind, "aKindFromALaterBuild")
+        XCTAssertNil(span.blindKind)
+    }
 }

@@ -1,6 +1,4 @@
 #!/bin/bash
-# scripts/format.sh
-# scripts/format.sh --lint
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

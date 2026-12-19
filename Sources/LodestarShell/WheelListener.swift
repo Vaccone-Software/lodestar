@@ -9,9 +9,8 @@ package final class WheelListener {
     private var manager: IOHIDManager?
     private var thread: Thread?
     private var runLoop: CFRunLoop?
-    /// The device is retained so its address, the dictionary key, is never reused.
     private struct Identity {
-        let device: IOHIDDevice
+        let retainedSoItsAddressStaysUnique: IOHIDDevice
         let id: String
         let name: String
         let virtual: Bool
@@ -46,7 +45,6 @@ package final class WheelListener {
             return false
         }
         let context = Unmanaged.passUnretained(self).toOpaque()
-        // Registered before scheduling, so the callback also fires for devices already attached.
         IOHIDManagerRegisterDeviceMatchingCallback(manager, { context, _, _, device in
             guard let context else { return }
             _ = Unmanaged<WheelListener>.fromOpaque(context).takeUnretainedValue().identity(of: device)
@@ -105,7 +103,7 @@ package final class WheelListener {
             return known
         }
         let named = DeviceRoster.describe(device)
-        let made = Identity(device: device, id: named.id, name: named.name, virtual: DeviceRoster.isVirtual(device))
+        let made = Identity(retainedSoItsAddressStaysUnique: device, id: named.id, name: named.name, virtual: DeviceRoster.isVirtual(device))
         identityLock.withLock { identities[key] = made }
         if !made.virtual {
             described(made.id, made.name)

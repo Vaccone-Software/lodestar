@@ -1,6 +1,4 @@
 #!/bin/bash
-# scripts/render-gallery.sh [outdir]
-# LODESTAR_RENDER_ONLY=launcher,keep-source scripts/render-gallery.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

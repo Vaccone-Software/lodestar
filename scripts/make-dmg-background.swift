@@ -1,16 +1,11 @@
 import AppKit
 
-// Finder sets icon names in black on a background picture, even in dark mode, so names need a light surface.
-// Finder composites a transparent background over white, and its path bar covers the window's last 30 points.
-// swift scripts/make-dmg-background.swift <output-dir> <minimum-macos>
-
 let outputDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 let floor = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "27"
 
 let width: CGFloat = 660
 let height: CGFloat = 400
 
-// Finder centres an icon on the position it is given; make-dmg.sh sets the same positions.
 let iconY: CGFloat = 214
 let appX: CGFloat = 190
 let folderX: CGFloat = 470

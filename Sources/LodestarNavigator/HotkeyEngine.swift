@@ -347,7 +347,6 @@ package final class HotkeyEngine {
         return true
     }
 
-    /// macOS sends no notice when an Accessibility revoke and re-grant kills the tap, so it is polled.
     private func startTapWatchdog() {
         tapWatch.start(every: 5, now: clock.now) { [weak self] port, alive in
             self?.checkTapAlive(port: port, alive: alive)
@@ -469,7 +468,6 @@ package final class HotkeyEngine {
                                trigger: coreTrigger, keepsShortcut: config.clipboardEnabled))
     }
 
-    /// Surfaces also open from the menu, the control socket and timers, so the reading is refreshed at the end of each turn of main.
     private func observeQuiet() {
         guard quietObserver == nil else { return }
         let activities = CFRunLoopActivity.beforeWaiting.rawValue
@@ -621,7 +619,6 @@ package final class HotkeyEngine {
                                "flags": String(event.flags.rawValue, radix: 16)])
         }
 
-        // Ask coachDelete before cancelPeek: the teardown retires the chip, and lode ⌫ then reaches the app as ⌘⌫.
         var dismissedChip = false
         if classify(event.flags).held || armed, named == "delete", core.isIdle,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0
@@ -805,8 +802,6 @@ package final class HotkeyEngine {
         }
     }
 
-    /// An AX call can block for its whole messaging timeout, and this tap runs on main: window moves wait a turn.
-    /// Effects that post ⌘V stay synchronous: a run-loop source and a dispatched block have no order.
     private static func mutatesWindows(_ effect: EngineEffect) -> Bool {
         switch effect {
         case .summonGraph, .maximizeFocused, .indexJump, .reorder,

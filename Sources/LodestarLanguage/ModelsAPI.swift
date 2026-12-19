@@ -22,7 +22,6 @@ public extension Backend {
     static let modelsControl = Backend.system("models.control")
 }
 
-/// Handle-naming methods are .long: a non-repeatable .brief attempt is shielded from caller cancellation, so deadlines could not stop it.
 public enum ModelsAPI {
     public static let stuckAfter: Duration = .seconds(20)
     public static let earStuckAfter: Duration = .seconds(5)

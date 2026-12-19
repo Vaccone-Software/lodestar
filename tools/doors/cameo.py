@@ -1,12 +1,10 @@
-# FONT_DIR=<fonts> Blender -b -P cameo.py -- <picture> <out.png>
-# MASK=1 FONT_DIR=<fonts> Blender -b -P cameo.py -- <picture> <out.png>
 import bpy, math, os, sys
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[sys.argv.index("--") + 1:]
-PICTURE, TARGET = argv[0], os.path.abspath(argv[1])   # not OUT: scene3 sets its own
-os.environ["STILL"] = "1"   # door_write shows its typo marked, not crossing over
+PICTURE, TARGET = argv[0], os.path.abspath(argv[1])
+os.environ["STILL"] = "1"
 
 MODELS = {
     "door-write": ("write-door", 2.0), "door-switch": ("switch-door", 0.0),
@@ -57,7 +55,7 @@ clay = matte("clay", (0.42, 0.42, 0.42))
 glaze = matte("glaze", (1.0, 0.09, 0.0), rough=0.55)
 inlay = matte("inlay", (0.0, 0.05, 0.9), rough=0.7)
 onglaze = matte("onglaze", (0.0, 0.8, 0.05), rough=0.7)
-marks = matte("marks", (0.8, 0.0, 0.8), rough=0.7)   # a page's lines and rules: quiet ink, keyed by magenta
+marks = matte("marks", (0.8, 0.0, 0.8), rough=0.7)
 
 def orange(m):
     name = m.name.lower()
@@ -68,7 +66,7 @@ for ob in meshes:
     for slot in ob.material_slots:
         old = slot.material
         quiet = old is not None and old.name.split(".")[0] in ("bar", "ghost")
-        inked = old is not None and old.name.split(".")[0] == "ink"   # a tick, a clock's hand: drawn in ink
+        inked = old is not None and old.name.split(".")[0] == "ink"
         if ob.type == "FONT": slot.material = onglaze if old and "orangeink" in old.name.lower() else marks if quiet else inlay
         elif inked: slot.material = inlay
         elif old and orange(old): slot.material = glaze

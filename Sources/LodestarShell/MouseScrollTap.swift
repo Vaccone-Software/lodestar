@@ -89,7 +89,6 @@ package final class MouseScrollTap {
 
     func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // Re-enabled on every event: macOS turns off a tap it judges slow.
             if let port = lock.withLock({ self.tap }) {
                 CGEvent.tapEnable(tap: port, enable: true)
             }

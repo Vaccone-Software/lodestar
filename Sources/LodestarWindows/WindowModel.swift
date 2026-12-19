@@ -301,14 +301,12 @@ public final class WindowModel {
         return ids.filter { verify($0) }.compactMap { windows[$0] }
     }
 
-    /// Window ids are monotonic within a login session, so the highest id is the youngest window.
     public static func mostCurrent(_ candidates: [Window]) -> Window? {
         candidates.max {
             ($0.lastFocused ?? .distantPast, $0.id) < ($1.lastFocused ?? .distantPast, $1.id)
         }
     }
 
-    /// Chromium never posts kAXUIElementDestroyed; only .invalidUIElement means dead, a hung app's .cannotComplete is alive.
     @discardableResult
     public func verify(_ id: CGWindowID) -> Bool {
         guard let w = windows[id], w.isAlive else { return false }
@@ -322,7 +320,6 @@ public final class WindowModel {
         return false
     }
 
-    /// Absence from the window-server list proves death, but dead windows can linger there, so this never resurrects.
     public func sweepAgainstWindowServer() {
         var (extant, recent) = windowServerIDs(fresh: false)
         guard !extant.isEmpty else { return }
@@ -525,7 +522,6 @@ public final class WindowModel {
         onDestroyed?(id)
     }
 
-    /// An AXObserver keeps each registration until it is removed, so a dropped element is unwatched.
     private func unwatch(_ element: AXUIElement, pid: pid_t) {
         guard let observer = observers[pid] else { return }
         queue(for: pid).async {
@@ -664,7 +660,6 @@ public final class WindowModel {
     private func syncFocus(of info: AppInfo) {
         pruneDead()
         sweepAgainstWindowServer()
-        // No .regular filter: accessory apps have real windows. Self is excluded by pid, as a dev binary has no bundle id.
         guard info.pid != ProcessInfo.processInfo.processIdentifier else { return }
         focusSerial += 1
         move(.activated(info.pid))

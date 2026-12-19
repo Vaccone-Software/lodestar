@@ -5,7 +5,6 @@ enum CaretCover {
     static func verdict(block: NSRect, primaryHeight: CGFloat) -> String {
         let system = AX.systemWide()
         guard let focused = AX.element(system, kAXFocusedUIElementAttribute as String) else { return "unknown" }
-        // AX rects are measured from the primary display's top-left; AppKit's from its bottom-left.
         func flipped(_ rect: CGRect) -> NSRect {
             NSRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
         }

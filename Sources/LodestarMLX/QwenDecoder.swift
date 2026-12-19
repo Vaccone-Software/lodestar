@@ -5,8 +5,6 @@ import MLXLMCommon
 import MLXNN
 
 // Layer shapes and weight names follow mlx-swift-lm's Qwen3Model and mlx-audio's qwen3_asr.py TextModel (MIT).
-// A copy of mlx-swift-lm's Qwen3Model, which takes only token ids and keeps its layers file-private.
-// Plain RoPE is right: with text and audio on one time axis every mRoPE section gets the same position.
 
 struct QwenTextConfig: Equatable {
     var hidden: Int
@@ -180,7 +178,6 @@ final class QwenASRModel: Module {
         }
         try model.update(parameters: ModuleParameters.unflattened(weights), verify: [.all])
         eval(model)
-        // Evaluate MLX's global random key: each load's weight init leaves an unevaluated split chain that is never freed.
         eval(MLXRandom.globalState)
         return model
     }

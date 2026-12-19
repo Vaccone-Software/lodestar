@@ -2,7 +2,6 @@ import AppKit
 import LodestarShell
 import LodestarWindows
 
-/// Above .normal: activating an app raises all its windows over anything at the normal level.
 final class FocusOutlineSurface {
     private let model: WindowModel
     private let layout: LayoutController

@@ -1,7 +1,6 @@
 import CoreGraphics
 import Darwin
 
-/// Looked up at run time: the SDK marks CGWindowListCreateImage unavailable, but CoreGraphics still exports it.
 public enum WindowCapture {
     private typealias Create = @convention(c) (
         CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption

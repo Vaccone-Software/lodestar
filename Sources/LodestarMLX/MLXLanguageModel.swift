@@ -140,7 +140,6 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
                 baseCache = try context.model.newCache(parameters: parameters)
                 rest = full
             }
-            // Prefill the shared prompt suffix once, then branch per candidate answer over reply tokens only.
             let prefillOut = context.model(LMInput.Text(tokens: MLXArray(rest))[text: .newAxis],
                                            cache: baseCache, state: nil)
             let lastRestLogit = prefillOut.logits[0, rest.count - 1].expandedDimensions(axis: 0)
@@ -272,13 +271,13 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
         }
     }
 
-    /// Two tokens dropped: a word's first BPE piece can merge with the header's last token.
     private func buildPrefix(context: ModelContext, parameters: GenerateParameters,
                              tokens: (String) async throws -> [Int]) async throws -> (tokens: [Int], cache: [KVCache])?
     {
         let a = try await tokens("Alpha."), b = try await tokens("Zulu?")
         var shared = zip(a, b).prefix { $0 == $1 }.map(\.0)
-        shared = Array(shared.dropLast(2))
+        let tokensTheFirstWordCanMergeWith = 2
+        shared = Array(shared.dropLast(tokensTheFirstWordCanMergeWith))
         guard shared.count > 8 else { return nil }
         let cache = try context.model.newCache(parameters: parameters)
         switch try context.model.prepare(LMInput(tokens: MLXArray(shared)), cache: cache, state: nil, prefill: .init(stepSize: 512)) {
@@ -288,10 +287,9 @@ public final class MLXLanguageModel: ServedLanguageModel, @unchecked Sendable {
             break
         }
         eval(cache)
-        // State-space layers keep a running state and report offset 0; only attention layers count tokens.
-        let counted = cache.map(\.offset).filter { $0 > 0 }
-        guard !counted.isEmpty, counted.allSatisfy({ $0 == shared.count }) else {
-            Log.error("editor: instruction cache holds \(counted) of \(shared.count) tokens; not used")
+        let attentionOffsets = cache.map(\.offset).filter { $0 > 0 }
+        guard !attentionOffsets.isEmpty, attentionOffsets.allSatisfy({ $0 == shared.count }) else {
+            Log.error("editor: instruction cache holds \(attentionOffsets) of \(shared.count) tokens; not used")
             return nil
         }
         Log.info("editor", ["instructions-cached": shared.count, "engine": label])

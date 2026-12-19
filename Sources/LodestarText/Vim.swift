@@ -38,7 +38,6 @@ public struct Vim {
     private var surroundFrom: Character?
     private var wrapRange: Range<Int>?
     private var lastFind: (key: Character, target: Character)?
-    // Runs inside key, which holds the shell's buffer inout: use the buffer passed in, or exclusivity aborts the process.
     public var visualLine: ((Draft.Buffer, Int, Bool) -> Int?)?
     public var isWord: (String) -> Bool = { CommonWords.isCommon($0) }
 
@@ -1381,7 +1380,6 @@ public struct Vim {
         if undoStack.count > Self.historyCap {
             undoStack.removeFirst()
         }
-        // Keep at least 2 undo levels, but trim oldest snapshots if total retained characters exceed the budget.
         var totalChars = undoStack.reduce(0) { $0 + $1.characters.count }
         while undoStack.count > 2, totalChars > Self.undoCharBudget {
             totalChars -= undoStack.removeFirst().characters.count

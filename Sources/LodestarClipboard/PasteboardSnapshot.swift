@@ -133,7 +133,6 @@ public enum PasteboardReaderAPI {
     )
 }
 
-/// Under XPCHost.run (dispatchMain) main-queue blocks run off the main thread; only one-queue serialization matters.
 public final class PasteboardReaderService: Sendable {
     public typealias Reader = @Sendable (PasteboardReadRequest) -> PasteboardSnapshot
 

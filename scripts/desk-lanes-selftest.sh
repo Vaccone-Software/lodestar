@@ -1,5 +1,4 @@
 #!/bin/bash
-# scripts/desk-lanes-selftest.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)

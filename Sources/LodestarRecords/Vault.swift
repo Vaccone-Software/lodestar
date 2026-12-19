@@ -8,7 +8,6 @@ import StoicStore
 import StoicTime
 import Synchronization
 
-/// Login keychain, not data-protection: a Developer ID app without an application identifier gets missingEntitlement.
 public final class Vault: Sendable {
     public enum RingName: String, CaseIterable, Sendable {
         case health

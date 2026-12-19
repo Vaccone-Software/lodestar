@@ -93,7 +93,6 @@ package final class ClipboardStore {
     private let io = DispatchQueue(label: "lodestar.clipboard.io", qos: .utility)
     private let ocr = DispatchQueue(label: "lodestar.clipboard.ocr", qos: .utility)
     private let counting = DispatchQueue(label: "lodestar.clipboard.counts", qos: .utility)
-    // Concurrent: one file on a dead mount must not block the next copy.
     private let filing = DispatchQueue(label: "lodestar.clipboard.files", qos: .utility, attributes: .concurrent)
     private let checking = DispatchQueue(label: "lodestar.clipboard.presence", qos: .utility, attributes: .concurrent)
     private var presence: [String: [Bool]] = [:]
@@ -248,7 +247,6 @@ package final class ClipboardStore {
             }
             Log.info("clipboard: loaded \(index.count) clips", ["seconds": String(format: "%.2f", opened.seconds),
                                                                 "unreadable": opened.unreadable])
-            // Wait past the update watchdog's rollback window: an older build put back cannot read a shrunk file card.
             pruneGoneFilesSoon(after: Self.prunePeriod)
             let waiting = queued
             queued.removeAll()
@@ -1075,7 +1073,6 @@ package final class ClipboardStore {
         return CGSize(width: width, height: height)
     }
 
-    /// ImageIO, not NSImage: it is safe off the main thread and downsamples without a full decode.
     static func thumbnail(from data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [

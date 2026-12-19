@@ -23,7 +23,6 @@ struct GalleryLook: Equatable {
         settleMain()
     }
 
-    /// Only an event loop takes queued .appKitDefined events (a run-loop run does not); left, they stall the next XCTest wait.
     static func settleMain(limit: TimeInterval = 30) {
         let deadline = Date().addingTimeInterval(limit)
         var quiet = 0
@@ -108,7 +107,6 @@ enum GalleryRender {
         return rep
     }
 
-    /// cacheDisplay draws a view whose children each stand on their own glass with only its last child, so draw each singly.
     static func bitmapBySiblings(of view: NSView, scale: CGFloat = GalleryRender.scale,
                                  room: CGFloat = 40) -> NSBitmapImageRep
     {

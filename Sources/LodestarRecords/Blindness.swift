@@ -27,7 +27,6 @@ public enum BlindKind: String, Codable, CaseIterable, Sendable {
 }
 
 public struct BlindSpan: Codable, Equatable, Sendable {
-    // A String, not BlindKind, so an older build still reads a kind a newer build added.
     public var kind: String
     public var end: Date
     public var startBound: Bool?

@@ -9,7 +9,6 @@ import StoicTime
 import Synchronization
 
 enum SpeechStart {
-    // A cold Bluetooth hands-free link can take about 2.5 s to start; the budget must stay under the draft's watchdog.
     static let deadline: TimeInterval = 2.5
     static let attempts = 2
     static let settleSeconds: TimeInterval = 0.65
@@ -17,7 +16,6 @@ enum SpeechStart {
         Double(attempts) * deadline + Double(attempts - 1) * settleSeconds
     }
 
-    // prepareToAnalyze and start(inputSequence:) never return while the speech stack is wedged, as after an OS update.
     static let prepareDeadline: TimeInterval = 3
     static let minimumStart: TimeInterval = 0.25
 
@@ -64,7 +62,6 @@ enum SpeechStart {
         try await withDeadline(seconds, label: Label.start, work)
     }
 
-    /// Not a task group: it waits for every child, so a start stuck in a continuation would hold the deadline.
     static func withDeadline<T: Sendable>(
         _ seconds: TimeInterval,
         label: String,
@@ -192,7 +189,6 @@ package protocol SpeechSession: AnyObject {
 
 package final class AnalyzerSpeechSession: SpeechSession {
     fileprivate var box: Any?
-    // One engine per process: two sessions on one input bus crash inside installTapOnBus.
     private let microphone = AudioInput()
     private let bridge = BridgeMic()
     package let held = HeldAudio()
@@ -265,12 +261,10 @@ package extension AnalyzerSpeechSession {
     }
 }
 
-// Engine work stays off main: main hosts the event tap, and macOS disables a tap whose thread stops answering.
 // stoic:allow(unchecked-sendable): `engine`, `engineDevice`, `engineFormat`, `tapInstalled`, `observer`, `inFlight`, `rebuildPending`, `refusal`, `runningTicket`, `sessionNumber`, `engineGeneration` and `keeper` are touched only on `queue`, a serial queue (each method that uses them asserts `dispatchPrecondition(condition: .onQueue(queue))` or runs inside `queue.async` or `queue.sync`); `tick`, `nextTicket` and `newestTicket` only under `tickLock`; `delivered` and `signalled` only under `deliveryLock`; `stand` exists in debug builds only, and a test sets it before a session starts
 package final class AudioInput: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vaccone.lodestar.audio", qos: .userInitiated)
     private var engine: AVAudioEngine?
-    // An input node fixes its formats at first sight; a new device or sample rate needs a new engine (-10868 or silence).
     private var engineDevice: AudioDeviceID?
     private var engineFormat: (rate: Double, channels: UInt32)?
     private var tapInstalled = false
@@ -450,7 +444,6 @@ package final class AudioInput: @unchecked Sendable {
         Self.deafnessWindow(bluetooth: engineDevice.map(Self.isBluetooth) ?? false)
     }
 
-    /// The change notice arrives on the engine IO queue, which waits: only hop, never call the engine or keep the object.
     private func observe(_ fresh: AVAudioEngine) {
         if let observer {
             NotificationCenter.default.removeObserver(observer)
@@ -464,7 +457,6 @@ package final class AudioInput: @unchecked Sendable {
         }
     }
 
-    /// Restart in place: rebuilding on every change makes each new engine post another change.
     private func configurationChanged(generation: Int) {
         dispatchPrecondition(condition: .onQueue(queue))
         guard let engine, generation == engineGeneration else { return }
@@ -555,7 +547,6 @@ package final class AudioInput: @unchecked Sendable {
 
     private func discard() {
         dispatchPrecondition(condition: .onQueue(queue))
-        // Unregister before teardown: tearing an engine down posts the same notice.
         if let observer {
             NotificationCenter.default.removeObserver(observer)
             self.observer = nil
@@ -573,7 +564,6 @@ package final class AudioInput: @unchecked Sendable {
         tapInstalled = false
     }
 
-    /// Keep a discarded engine five minutes: AVFAudio sends in-flight property changes to a freed engine and crashes.
     private func retire(_ engine: AVAudioEngine) {
         after(.seconds(Self.retirement), on: queue) { withExtendedLifetime(engine) {} }
     }
@@ -583,7 +573,6 @@ package final class AudioInput: @unchecked Sendable {
     private func build(for target: AudioDeviceID?) -> AVAudioEngine {
         dispatchPrecondition(condition: .onQueue(queue))
         let fresh = AVAudioEngine()
-        // Set the device before the node reports a format, so the formats it fixes are this device's.
         if let target, let unit = fresh.inputNode.audioUnit {
             _ = Self.use(target, on: unit)
         }
@@ -917,7 +906,6 @@ package final class AudioInput: @unchecked Sendable {
                 throw NSError(domain: "draft", code: 4,
                               userInfo: [NSLocalizedDescriptionKey: "the input has no usable format"])
             }
-            // Small tap buffers: 4096 frames at 16 kHz holds a quarter second back from the recognizer.
             input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
                 if let self {
                     deliveryLock.lock()
@@ -978,7 +966,6 @@ package final class AudioInput: @unchecked Sendable {
 
     private func watchForSilence(generation: Int) {
         let window = deafnessWindow
-        // On the liveness clock, so a lid closed mid-draft does not fire the watch at wake.
         after(.seconds(window), on: queue, clock: Ambient.current.livenessClock) { [weak self] in
             guard let self else { return }
             let watching = engineGeneration == generation && inFlight != nil
@@ -1033,7 +1020,6 @@ package final class AudioInput: @unchecked Sendable {
         }
     }
 
-    /// Stop the engine fully: a paused graph keeps the device it had.
     func stop() {
         bumpTick()
         queue.async { self.stopNow() }
@@ -1296,7 +1282,6 @@ private actor AnalyzerBox {
         self.feed = feed
         let gate = Handover(push: { feed.push($0) })
         await openBridge(for: wanted, gate: gate, say: say)
-        // A Bluetooth headset on its music profile fails the first start with -10868 during the switch to hands-free.
         let began = ContinuousClock.now
         starting = true
         defer { starting = false }
@@ -1335,7 +1320,6 @@ private actor AnalyzerBox {
             }
             return
         }
-        // Release the bridge at the headset's first buffer with signal: its link comes up silent before it comes up live.
         let input = started.name
         Log.info("draft", ["speech": "audio", "input": input ?? "unknown",
                            "hz": Int(started.format.sampleRate),
@@ -1403,7 +1387,6 @@ private actor AnalyzerBox {
                                         sink: @escaping (AVAudioPCMBuffer) -> Void) async throws
         -> (format: AVAudioFormat, name: String?)
     {
-        // Bounded: a CoreAudio queue wedged by a device transition never runs the completion.
         let until = Moment.now.date.addingTimeInterval(seconds)
         return try await SpeechStart.startAudio(within: seconds) {
             try await withCheckedThrowingContinuation { continuation in
@@ -1464,7 +1447,6 @@ private actor AnalyzerBox {
         liveContinuation?.finish()
         liveContinuation = nil
         if let analyzer {
-            // abandoningAsyncAfter, not race: race awaits its cancelled loser, and a wedged recognizer never returns.
             let finished: Bool
             do {
                 try await abandoningAsyncAfter(.milliseconds(700), label: "speech.finish", limit: 4) {
@@ -1492,7 +1474,6 @@ private actor AnalyzerBox {
     }
 }
 
-// An AudioQueue, not AVAudioEngine: an engine on the built-in mic while a headset is default keeps 16 kHz and fails.
 // stoic:allow(unchecked-sendable): `opened` and `openTicket` are touched only on `queue`, a serial queue (`start`, `pause`, `resume`, `stop` and `stop(ticket:)` all do their work inside `queue.async`, and `stopNow` is called only from there); `nextTicket` only under `ticketLock`; `opener` is a `let`
 final class BridgeMic: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vaccone.lodestar.audio.bridge", qos: .userInitiated)

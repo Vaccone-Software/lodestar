@@ -508,6 +508,18 @@ final class StripSecretTests: XCTestCase {
         stage.press("escape")
     }
 
+    func testTwoKeepsakesInOnePlaceDrawOneInsteadOfCrashing() {
+        let stage = Stage()
+        let pins = ["first", "second"].map { text in
+            var clip = stage.seedClip(text)
+            clip.pinnedSlot = 1
+            return clip
+        }
+        stage.engine.strip.show(recents: [], pins: pins, thumbnail: { _ in nil }, band: .none, selection: 0)
+        defer { stage.engine.strip.hide() }
+        XCTAssertTrue(stage.engine.strip.isVisible, "an index edited by hand can say so")
+    }
+
     func testReturnPastesTheLatestClip() {
         let stage = Stage()
         stage.seedClip("the older clip")

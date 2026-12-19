@@ -1,4 +1,3 @@
-# FONT_DIR=<fonts> Blender -b -P places.py -- <name> <out.png> [samples]
 import bpy, bmesh, math, os, sys
 from mathutils import Vector, Euler
 
@@ -18,7 +17,6 @@ def disc(name, d, depth, material, parent, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0
     return rrect(name, d, d, depth, d / 2, material, parent, loc=loc, rot=rot, bevel=bevel)
 
 def torus(name, R, r, material, parent, loc=(0, 0, 0), rot=(0, 0, 0), arc=360.0, a0=0.0, seg=72, ring=14):
-    """A ring in the XZ plane (facing -Y), optionally only an arc of it."""
     bm = bmesh.new(); rows = []
     n = max(8, int(seg * arc / 360))
     for i in range(n + 1):
@@ -71,8 +69,7 @@ def tab(parent, w, h, material, loc):
 def sub(parent, loc, rot=(0, 0, 0)):
     e = empty("part", loc, rot); e.parent = parent; return e
 
-# ---------- General ----------
-def general_1(g):  # sliders
+def general_1(g):
     rrect("panel", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
     for i, (k, orange) in enumerate(((0.62, False), (0.28, True), (0.8, False))):
         z = 0.38 - i * 0.38
@@ -80,7 +77,7 @@ def general_1(g):  # sliders
         rrect("fill", 1.6 * k, 0.05, 0.02, 0.025, M["orange"] if orange else M["title"], g, loc=(-0.8 + 0.8 * k, -0.034, z), bevel=0)
         disc("knob", 0.22, 0.09, M["orange"] if orange else M["clay"], g, loc=(-0.8 + 1.6 * k, -0.07, z), bevel=0.03)
 
-def general_2(g):  # one toggle
+def general_2(g):
     rrect("panel", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
     rrect("track", 1.1, 0.56, 0.08, 0.28, M["orange"], g, loc=(0.32, -0.05, 0.12), bevel=0.02)
     disc("knob", 0.46, 0.14, M["clay"], g, loc=(0.56, -0.12, 0.12), bevel=0.05)
@@ -89,14 +86,13 @@ def general_2(g):  # one toggle
     disc("knob2", 0.25, 0.09, M["clay"], g, loc=(0.4, -0.08, -0.4), bevel=0.03)
     bars(g, -0.86, -0.36, (0.7,), step=0.17)
 
-def general_3(g):  # gears
+def general_3(g):
     gear("gear", 0.62, 0.5, 12, 0.14, M["clay"], g, loc=(-0.3, 0, 0.05), rot=(0, 7, 0))
     disc("hub", 0.34, 0.18, M["orange"], g, loc=(-0.3, -0.03, 0.05), bevel=0.03)
     gear("gear2", 0.38, 0.3, 9, 0.12, M["title"], g, loc=(0.62, 0.06, -0.42), rot=(0, -12, 0))
     disc("hub2", 0.18, 0.15, M["clay"], g, loc=(0.62, 0.03, -0.42), bevel=0.02)
 
-# ---------- Operate ----------
-def operate_1(g):  # a button wearing its letter
+def operate_1(g):
     rrect("panel", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
     bars(g, -0.86, 0.42, (1.3, 0.9), step=0.17)
     rrect("button", 0.9, 0.34, 0.06, 0.1, M["title"], g, loc=(-0.3, -0.04, -0.2), bevel=0.015)
@@ -104,7 +100,7 @@ def operate_1(g):  # a button wearing its letter
     c = sub(g, (0.24, -0.26, 0.02), (6, 0, -10))
     chip("F", c, (0, 0, 0), s=0.26, orange=True)
 
-def operate_2(g):  # controls, each with a letter
+def operate_2(g):
     rrect("panel", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
     rrect("box", 0.2, 0.2, 0.04, 0.04, M["title"], g, loc=(-0.72, -0.03, 0.36), bevel=0.008)
     rrect("tick", 0.11, 0.035, 0.02, 0.017, M["ink"], g, loc=(-0.74, -0.06, 0.34), rot=(0, -45, 0), bevel=0)
@@ -119,7 +115,7 @@ def operate_2(g):  # controls, each with a letter
     text("Save", "sans", 0.09, M["ink"], g, (-0.52, -0.06, -0.38), align="CENTER")
     chip("D", g, (0.62, -0.06, -0.38), s=0.15)
 
-def operate_3(g):  # a selection in text
+def operate_3(g):
     rrect("sheet", 2.1, 1.45, 0.05, 0.05, M["clay"], g, bevel=0.02)
     X = -0.86
     s0, s1 = extent("Move the review", "sans", 0.17, g); w0, w1 = extent("review", "sans", 0.17, g)
@@ -131,8 +127,7 @@ def operate_3(g):  # a selection in text
     rrect("caret", 0.016, 0.24, 0.012, 0.008, M["ink"], g, loc=(xa + wb + 0.06, -0.04, 0.36), bevel=0)
     bars(g, X, -0.2, (1.5, 1.1, 1.3), step=0.17)
 
-# ---------- Web ----------
-def web_1(g):  # an address and the profile it opens in
+def web_1(g):
     w = sub(g, (0.2, 0.3, 0.28), (0, 3, 0))
     rrect("win", 2.0, 1.25, 0.05, 0.07, M["clay"], w, bevel=0.018)
     bars(w, -0.8, -0.05, (1.4, 1.1, 1.25), step=0.17)
@@ -141,7 +136,7 @@ def web_1(g):  # an address and the profile it opens in
     rrect("tag", 0.56, 0.24, 0.05, 0.12, M["orange"], g, loc=(0.74, -0.255, 0.42), bevel=0.012)
     text("Work", "sans", 0.1, M["orangeInk"], g, (0.74, -0.285, 0.42), align="CENTER")
 
-def web_2(g):  # a globe and a route
+def web_2(g):
     sphere(0.72, M["clay"], g, (0, 0, 0))
     for tilt in (0, 60, 120):
         torus("meridian", 0.725, 0.012, M["bar"], g, rot=(0, 0, tilt))
@@ -151,7 +146,7 @@ def web_2(g):  # a globe and a route
     torus("route", 0.92, 0.03, M["orange"], g, rot=(22, 0, -18), arc=150, a0=20)
     sphere(0.06, M["orange"], g, (0.92 * math.cos(math.radians(20)), -0.1, 0.92 * math.sin(math.radians(20)) * 0.9))
 
-def web_3(g):  # windows and their tabs
+def web_3(g):
     for i, (dx, dy, dz, ry, active) in enumerate(((-0.3, 0.3, 0.2, -4, None), (0.2, 0.0, -0.1, 3, 1))):
         w = sub(g, (dx, dy, dz), (0, ry, 0))
         rrect("win", 1.9, 1.15, 0.05, 0.07, M["clay"], w, bevel=0.018)
@@ -161,8 +156,7 @@ def web_3(g):  # windows and their tabs
             if active == j: text("Docs", "sans", 0.075, M["orangeInk"], w, (-0.62 + j * 0.56, -0.05, 0.52), align="CENTER")
         bars(w, -0.78, 0.22, (1.3, 1.0, 1.15, 0.8), step=0.17)
 
-# ---------- Meetings ----------
-def meetings_1(g):  # a day and one block in it
+def meetings_1(g):
     rrect("card", 1.8, 1.55, 0.05, 0.08, M["clay"], g, bevel=0.02)
     rrect("head", 1.8, 0.3, 0.056, 0.08, M["title"], g, loc=(0, -0.004, 0.625), bevel=0.012)
     rrect("headfix", 1.8, 0.12, 0.057, 0.0, M["title"], g, loc=(0, -0.004, 0.53), bevel=0)
@@ -175,7 +169,7 @@ def meetings_1(g):  # a day and one block in it
     text("Standup", "sans", 0.09, M["orangeInk"], g, (-0.36, -0.09, 0.24))
     text("10:00", "mono", 0.065, M["orangeInk"], g, (-0.36, -0.09, 0.12))
 
-def meetings_2(g):  # a clock before a calendar
+def meetings_2(g):
     c = sub(g, (0.35, 0.35, 0.15), (0, 4, 0))
     rrect("cal", 1.4, 1.3, 0.05, 0.08, M["clay"], c, bevel=0.02)
     rrect("head", 1.4, 0.26, 0.056, 0.08, M["title"], c, loc=(0, -0.004, 0.52), bevel=0.012)
@@ -191,7 +185,7 @@ def meetings_2(g):  # a clock before a calendar
     rrect("minute", 0.03, 0.42, 0.02, 0.015, M["orange"], g, loc=(-0.38, -0.335, -0.12 + 0.19), rot=(0, 0, 0), bevel=0)
     disc("pin", 0.07, 0.04, M["ink"], g, loc=(-0.38, -0.345, -0.12), bevel=0.01)
 
-def meetings_3(g):  # a camera, on
+def meetings_3(g):
     rrect("body", 1.5, 1.0, 0.5, 0.18, M["clay"], g, loc=(-0.2, 0, 0), bevel=0.04)
     disc("lensring", 0.62, 0.14, M["title"], g, loc=(-0.2, -0.3, 0), bevel=0.03)
     disc("lens", 0.4, 0.1, M["cap"], g, loc=(-0.2, -0.36, 0), bevel=0.03)
@@ -199,13 +193,12 @@ def meetings_3(g):  # a camera, on
     rrect("wing", 0.5, 0.7, 0.4, 0.12, M["clay"], g, loc=(0.82, 0.02, 0), rot=(0, 0, 0), bevel=0.04)
     sphere(0.065, M["orange"], g, (0.3, -0.27, 0.34))
 
-# ---------- Keys ----------
-def keys_1(g):  # one key
+def keys_1(g):
     rrect("base", 1.3, 1.15, 0.36, 0.2, M["clay"], g, bevel=0.05)
     rrect("top", 1.04, 0.88, 0.1, 0.17, M["clay"], g, loc=(0, -0.22, 0.04), bevel=0.04)
     text("esc", "sans", 0.2, M["orange"], g, (-0.36, -0.275, 0.22))
 
-def keys_2(g):  # a split board
+def keys_2(g):
     for side, ry in ((-1, 10), (1, -10)):
         h = sub(g, (side * 0.62, 0, 0), (0, ry * side * -1, 0))
         rrect("half", 1.05, 0.78, 0.08, 0.1, M["clay"], h, bevel=0.025)
@@ -215,7 +208,7 @@ def keys_2(g):  # a split board
                 x = -0.4 + k * 0.2; z = 0.24 - r * 0.2
                 rrect("k", 0.16, 0.16, 0.05, 0.035, M["orange"] if orange else M["cap"], h, loc=(x, -0.06, z), bevel=0.01)
 
-def keys_3(g):  # a row, one modifier
+def keys_3(g):
     rrect("strip", 2.4, 0.6, 0.06, 0.1, M["clay"], g, bevel=0.02)
     xs = [(-0.92, 0.32, "A"), (-0.56, 0.32, "S"), (-0.2, 0.32, "D"), (0.16, 0.32, "F")]
     for x, w, L in xs:
@@ -224,22 +217,21 @@ def keys_3(g):  # a row, one modifier
     rrect("shift", 0.62, 0.32, 0.06, 0.07, M["orange"], g, loc=(0.71, -0.06, 0), bevel=0.012)
     text("shift", "sans", 0.1, M["orangeInk"], g, (0.71, -0.096, 0), align="CENTER")
 
-# ---------- Observations ----------
-def observations_1(g):  # a logbook, open
+def observations_1(g):
     for side in (-1, 1):
         p = sub(g, (side * 0.49, 0.0, 0), (0, 0, -side * 18))
         rrect("page", 1.0, 1.36, 0.04, 0.06, M["clay"], p, bevel=0.015)
         bars(p, -0.36, 0.42, (0.72, 0.56, 0.66, 0.48, 0.62), step=0.16, h=0.04)
     rrect("ribbon", 0.08, 0.95, 0.016, 0.02, M["orange"], g, loc=(0.06, 0.1, -0.42), bevel=0)
 
-def observations_2(g):  # a rhythm
+def observations_2(g):
     rrect("card", 2.1, 1.3, 0.05, 0.08, M["clay"], g, bevel=0.02)
     text("Tuesday", "sans", 0.11, M["bar"], g, (-0.86, -0.03, 0.44))
     hs = [0.22, 0.38, 0.3, 0.52, 0.44, 0.6, 0.35, 0.48, 0.26, 0.4, 0.56, 0.32, 0.2]
     for i, h in enumerate(hs):
         rrect("b", 0.075, h, 0.02, 0.0375, M["orange"] if i == 5 else M["bar"], g, loc=(-0.78 + i * 0.13, -0.034, -0.42 + h / 2), bevel=0)
 
-def observations_3(g):  # a lens over the page
+def observations_3(g):
     rrect("card", 2.1, 1.4, 0.05, 0.08, M["clay"], g, bevel=0.02)
     bars(g, -0.86, 0.42, (1.5, 1.2, 1.4, 0.9, 1.3), step=0.19)
     torus("rim", 0.36, 0.045, M["orange"], g, loc=(0.25, -0.3, 0.05), rot=(0, 0, 0))
@@ -247,7 +239,6 @@ def observations_3(g):  # a lens over the page
 
 
 def tube(name, pts, r, material, parent, smooth=True):
-    """A rounded rod along points given in the group's frame (x, y, z)."""
     cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"
     cu.bevel_depth = r; cu.bevel_resolution = 6; cu.use_fill_caps = True
     if smooth:
@@ -261,7 +252,6 @@ def tube(name, pts, r, material, parent, smooth=True):
     return link(ob, parent)
 
 def curved(name, w, h, sag, thick, material, parent, loc=(0, 0, 0), rot=(0, 0, 0), nx=24):
-    """A page that curls: a sheet in XZ whose depth follows a sine across its width."""
     bm = bmesh.new(); rows = []
     for i in range(nx + 1):
         x = -w / 2 + w * i / nx
@@ -289,7 +279,7 @@ def wedge(name, r, a0, a1, depth, material, parent, loc=(0, 0, 0)):
     ob.location = loc
     return link(ob, parent)
 
-def operate_4(g):  # the controls themselves, floating, each wearing its letter
+def operate_4(g):
     a = sub(g, (-0.78, 0.25, 0.42), (0, -8, 0))
     rrect("box", 0.5, 0.5, 0.16, 0.1, M["clay"], a, bevel=0.03)
     rrect("tick", 0.26, 0.07, 0.04, 0.035, M["ink"], a, loc=(0.04, -0.1, -0.02), rot=(0, -48, 0), bevel=0.01)
@@ -304,7 +294,7 @@ def operate_4(g):  # the controls themselves, floating, each wearing its letter
     text("Save", "sans", 0.13, M["ink"], c, (0, -0.1, 0), align="CENTER")
     chip("D", c, (0.48, -0.16, 0.22), s=0.16)
 
-def operate_5(g):  # a panel, its letters lifted off it toward you
+def operate_5(g):
     rrect("panel", 2.1, 1.4, 0.06, 0.08, M["clay"], g, bevel=0.02)
     rrect("box", 0.22, 0.22, 0.05, 0.05, M["title"], g, loc=(-0.7, -0.035, 0.36), bevel=0.01)
     bars(g, -0.5, 0.36, (0.55,))
@@ -317,7 +307,7 @@ def operate_5(g):  # a panel, its letters lifted off it toward you
         c = sub(g, (x, -lift, z), (8, 0, -6))
         chip(L, c, (0, 0, 0), s=0.2 if o else 0.15, orange=o)
 
-def meetings_4(g):  # a clock with a bezel, before a bound calendar
+def meetings_4(g):
     c = sub(g, (0.4, 0.4, 0.2), (0, 5, 0))
     rrect("cal", 1.45, 1.35, 0.07, 0.08, M["clay"], c, bevel=0.02)
     rrect("head", 1.45, 0.28, 0.076, 0.08, M["title"], c, loc=(0, -0.004, 0.535), bevel=0.012)
@@ -336,7 +326,7 @@ def meetings_4(g):  # a clock with a bezel, before a bound calendar
     rrect("minute", 0.036, 0.4, 0.025, 0.018, M["orange"], g, loc=(-0.4, -0.40, -0.14 + 0.18), bevel=0)
     sphere(0.05, M["ink"], g, (-0.4, -0.42, -0.14))
 
-def meetings_5(g):  # the day, its meeting lifted off it
+def meetings_5(g):
     rrect("card", 1.8, 1.55, 0.07, 0.08, M["clay"], g, bevel=0.02)
     rrect("head", 1.8, 0.3, 0.076, 0.08, M["title"], g, loc=(0, -0.004, 0.625), bevel=0.012)
     text("Thursday", "sans", 0.11, M["ink"], g, (-0.75, -0.05, 0.625))
@@ -371,11 +361,11 @@ def half(g, side, loc, rot, orange_thumb=False, lifted=None):
         keycap("", h, (x, -0.1, -0.5), s=0.17, material=M["orange"] if o else None)
     return h
 
-def keys_4(g):  # a tented split board, an orange thumb key
+def keys_4(g):
     half(g, -1, (-0.66, 0.05, 0.02), (0, 9, 18))
     half(g, 1, (0.66, 0.05, 0.02), (0, -9, -18), orange_thumb=True)
 
-def keys_5(g):  # one key lifted out of its board
+def keys_5(g):
     half(g, -1, (-0.64, 0.1, 0), (0, 6, 14))
     h = half(g, 1, (0.64, 0.1, 0), (0, -6, -14), lifted=(1, 1))
     hole = (-0.42 + 1 * 0.21, -0.07, 0.25 - 0.21)
@@ -383,7 +373,7 @@ def keys_5(g):  # one key lifted out of its board
     k = sub(h, (hole[0], -0.55, hole[2] + 0.12), (14, 8, -10))
     keycap("J", k, (0, 0, 0), s=0.24, material=M["orange"], ink=M["orangeInk"])
 
-def observations_4(g):  # a pulse drawn across the logbook's pages
+def observations_4(g):
     for i, (dx, dy, dz, ry) in enumerate(((-0.35, 0.3, 0.15, -10), (0.0, 0.15, 0.0, -2), (0.35, 0.0, -0.15, 7))):
         c = sub(g, (dx, dy, dz), (0, ry, 0))
         rrect("page", 1.3, 0.92, 0.04, 0.07, M["clay"], c, bevel=0.015)
@@ -391,7 +381,7 @@ def observations_4(g):  # a pulse drawn across the logbook's pages
     pts = [(-1.15, -0.32, -0.05), (-0.55, -0.32, -0.05), (-0.42, -0.34, 0.25), (-0.28, -0.36, -0.42), (-0.12, -0.36, 0.5), (0.04, -0.34, -0.2), (0.16, -0.32, -0.05), (1.15, -0.32, -0.05)]
     tube("pulse", pts, 0.035, M["orange"], g, smooth=False)
 
-def observations_5(g):  # a scope: rings, a sweep, one blip
+def observations_5(g):
     disc("base", 1.7, 0.18, M["clay"], g, bevel=0.05)
     for r in (0.28, 0.52, 0.76):
         torus("ring", r, 0.014, M["bar"], g, loc=(0, -0.1, 0))
@@ -401,7 +391,7 @@ def observations_5(g):  # a scope: rings, a sweep, one blip
     sphere(0.035, M["bar"], g, (-0.4, -0.11, -0.3))
     sphere(0.03, M["bar"], g, (0.55, -0.11, -0.35))
 
-def observations_6(g):  # keys pressed to different depths: a rhythm of the hands
+def observations_6(g):
     rrect("deck", 2.4, 0.62, 0.14, 0.12, M["clay"], g, bevel=0.03)
     for i in range(9):
         press = 0.5 + 0.5 * math.sin(i * 0.9 + 0.4)
@@ -412,8 +402,6 @@ def observations_6(g):  # keys pressed to different depths: a rhythm of the hand
         rrect("hold", 0.06, h, 0.06, 0.03, M["orange"] if o else M["bar"], g, loc=(x, 0.0, 0.3 + h / 2), bevel=0.01)
 
 def ribbon(name, path, width, material, parent, thick=0.008, fork=0.06):
-    """A flat bookmark ribbon lying along `path` (in the page's plane, facing -Y),
-    its free end cut into a fork."""
     bm = bmesh.new(); left = []; right = []
     P = [Vector(q) for q in path]
     for i, q in enumerate(P):
@@ -433,7 +421,6 @@ def ribbon(name, path, width, material, parent, thick=0.008, fork=0.06):
     return link(ob, parent)
 
 def prism(name, r1, r2, length, segments, material, parent, x0, bevel=0.006, turn=0.0):
-    """A solid of revolution (or a prism) along +X from x0, `length` long."""
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments, radius1=r1, radius2=max(r2, 1e-4), depth=length)
     bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Euler((0, 0, math.radians(turn))).to_matrix())
@@ -461,7 +448,7 @@ def pencil(parent, length=1.15, r=0.05):
     prism("wood", r, 0.016, tipL - leadL, 6, M["wood"], parent, x, bevel=0.0, turn=30); x += tipL - leadL
     prism("lead", 0.016, 0.002, leadL, 12, M["ink"], parent, x, bevel=0.0)
 
-def observations_7(g):  # a logbook, open: its pages curling, a ribbon, a pencil
+def observations_7(g):
     rrect("cover", 2.32, 1.52, 0.07, 0.08, M["title"], g, loc=(0, 0.16, 0), bevel=0.022)
     for side in (-1, 1):
         for k, (dy, inset) in enumerate(((0.1, 0.03), (0.06, 0.018), (0.0, 0.0))):

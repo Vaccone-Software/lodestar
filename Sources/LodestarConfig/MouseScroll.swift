@@ -4,9 +4,9 @@ public enum MouseScroll {
     public static let reportReach: UInt64 = 50_000_000
     public static let reportLead: UInt64 = 5_000_000
 
-    /// HID Generic Desktop (0x01) Wheel (0x38) only; a sideways pan (Consumer 0x0C, AC Pan 0x238) is never turned.
     public static func isVerticalWheel(page: UInt32, usage: UInt32) -> Bool {
-        page == 0x01 && usage == 0x38
+        let genericDesktopPage: UInt32 = 0x01, wheelUsage: UInt32 = 0x38
+        return page == genericDesktopPage && usage == wheelUsage
     }
 
     public struct Reports {

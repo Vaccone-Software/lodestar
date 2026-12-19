@@ -68,19 +68,19 @@ public enum MenuItems {
         guard let char = AX.string(item, kAXMenuItemCmdCharAttribute), !char.isEmpty else {
             return nil
         }
-        // Carbon menu modifier mask: 0 = ⌘ alone; +1 ⇧, +2 ⌥, +4 ⌃, +8 = no ⌘.
+        let shift = 1, option = 2, control = 4, noCommand = 8
         let mask = AX.int(item, kAXMenuItemCmdModifiersAttribute) ?? 0
         var parts = ""
-        if mask & 4 != 0 {
+        if mask & control != 0 {
             parts += "⌃"
         }
-        if mask & 2 != 0 {
+        if mask & option != 0 {
             parts += "⌥"
         }
-        if mask & 1 != 0 {
+        if mask & shift != 0 {
             parts += "⇧"
         }
-        if mask & 8 == 0 {
+        if mask & noCommand == 0 {
             parts += "⌘"
         }
         return parts + char.uppercased()

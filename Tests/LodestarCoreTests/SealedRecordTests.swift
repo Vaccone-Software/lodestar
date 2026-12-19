@@ -404,6 +404,13 @@ final class SealedRecordTests: XCTestCase {
         XCTAssertEqual(RecordStatus.health(vault: vault, directory: directory).unreadable, 3)
         XCTAssertEqual(RecordStatus.logbook(vault: vault, directory: directory).unreadable, 2)
     }
+
+    func testNoJournalTakesSmallerRecordsThanTheOnesAlreadyOnDisk() {
+        let why = "a lower limit makes the frames already written unreadable"
+        XCTAssertGreaterThanOrEqual(DayCodec.options.maxRecordSize, 256 << 20, why)
+        XCTAssertGreaterThanOrEqual(LineCodec.options.maxRecordSize, 256 << 20, why)
+        XCTAssertGreaterThanOrEqual(ClipboardSealed.journalOptions.maxRecordSize, 64 << 20, why)
+    }
 }
 
 private final class Flag: @unchecked Sendable {

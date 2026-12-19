@@ -75,7 +75,6 @@ package enum EditorAX {
 
     static func focusedField(frontmost: pid_t? = nil) -> EditorField? {
         dispatchPrecondition(condition: .onQueue(queue))
-        // System-wide AXFocusedUIElement can fail (-25204), so the frontmost app is asked instead.
         guard var element = AX.element(systemWide, kAXFocusedUIElementAttribute as String)
             ?? frontmost.flatMap({ pid -> AXUIElement? in
                 let app = AXUIElementCreateApplication(pid)
@@ -88,7 +87,6 @@ package enum EditorAX {
         let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         guard !EditorFieldGate.refusesApp(bundleID) else { return nil }
         AXUIElementSetMessagingTimeout(element, timeout)
-        // Rich web editors focus a node inside the field; AXEditableAncestor names the field itself.
         if let ancestor = AX.element(element, "AXEditableAncestor") {
             element = ancestor
             AXUIElementSetMessagingTimeout(element, timeout)
@@ -209,7 +207,6 @@ package enum EditorAX {
         return rect
     }
 
-    /// Some web apps answer every range's bounds with its whole line; then the text nodes inside are measured.
     static func rects(for ranges: [NSRange], in field: EditorField) -> [CGRect?] {
         dispatchPrecondition(condition: .onQueue(queue))
         guard !ranges.isEmpty else { return [] }
@@ -267,7 +264,6 @@ package enum EditorAX {
         }
     }
 
-    /// Chromium, Electron and Outlook ignore AX writes to selected text; select the range and type instead.
     static func replace(_ range: NSRange, expected: String, with text: String, in field: EditorField,
                         post: (String) -> Void) -> Bool
     {
@@ -321,7 +317,6 @@ package enum EditorAX {
         return answer
     }
 
-    /// Chromium applies typed text late and moves the caret after a restore, so the caret is re-asserted briefly.
     private static func settleCaret(_ element: AXUIElement, at wanted: NSRange) {
         select(element, wanted)
         let deadline = ContinuousClock.now + .seconds(0.25)
@@ -337,7 +332,6 @@ package enum EditorAX {
         }
     }
 
-    /// Some apps apply an accessibility write up to a quarter second late.
     private static func settles(_ element: AXUIElement, to target: String, within seconds: Double) -> Bool {
         pollUntil(timeout: .seconds(seconds), every: .milliseconds(30)) {
             AX.string(element, kAXValueAttribute as String) == target

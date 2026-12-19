@@ -19,8 +19,8 @@ Free tools that stay on your Mac: Write, Switch, Keep and Speak.
   any Mac text field or with Vim keys if you choose them, and `⏎` puts it where
   your cursor was. Turned into text on this Mac, and no audio is kept.
 
-The first launch asks which one you came for and walks you through it. The
-rest arrive later, one lesson at a time, when they would help.
+The first launch is a short opening you play with the keys themselves. Each
+door shows you how it works the first time you open it.
 
 Underneath all four is one grammar on one key. Lode is your right ⌘: hold it,
 press a letter, and you are there. The same key reaches click hints

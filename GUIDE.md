@@ -1,6 +1,6 @@
 # Lodestar — the reference
 
-Lode is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`).
+Lode is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`). On screen its key is drawn as the star, Lodestar's mark, and the first few cards that show it say which key that is.
 
 ## Gestures
 

@@ -52,6 +52,7 @@ package struct GuideRow {
 
 package final class HUD {
     package var onTakeover: (() -> Void)?
+    package var starNote: StarNote?
 
     package private(set) var owner: SurfaceOwner = .none
     package private(set) var voiceSentence: String?
@@ -72,6 +73,12 @@ package final class HUD {
     private(set) var titleWay: String?
     private var cameFromCoach = false
     private let clock: Clock
+
+    #if DEBUG
+        var window: NSWindow {
+            panel
+        }
+    #endif
 
     package init(clock: Clock = .live) {
         self.clock = clock
@@ -95,6 +102,7 @@ package final class HUD {
                            owner: SurfaceOwner = .coach, seconds: TimeInterval? = nil, tag: String? = nil,
                            mark: Double? = nil)
     {
+        let fresh = !(panel.isVisible && self.owner == owner && voiceSentence == sentence)
         handOver(to: owner)
         voiceTag = tag
         hideWork?.cancel()
@@ -103,6 +111,7 @@ package final class HUD {
         voiceMark = mark.map { LitMark(lit: $0) }
         buildVoice(sentence: sentence, keymap: keymap, detail: detail, rows: rows)
         present()
+        starNote?.surfaceShown(panel, fresh: fresh)
         guard let seconds else { return }
         let work = DispatchWorkItem { [weak self] in self?.hide() }
         hideWork = work
@@ -115,6 +124,7 @@ package final class HUD {
     }
 
     package func showCoach(_ offer: CoachCard.Offer) {
+        let fresh = !(panel.isVisible && owner == .coach && voiceSentence == offer.sentence)
         handOver(to: .coach)
         voiceTag = nil
         hideWork?.cancel()
@@ -133,6 +143,7 @@ package final class HUD {
         ])
         content = card
         present()
+        starNote?.surfaceShown(panel, fresh: fresh)
     }
 
     package func flash(_ text: String, icon: NSImage? = nil) {
@@ -176,6 +187,9 @@ package final class HUD {
         let previous = owner
         cameFromCoach = previous == .coach
         owner = next
+        if next != previous {
+            starNote?.surfaceHidden(panel)
+        }
         let offering = next == .coach
         gate.enabled = offering
         panel.isMovable = offering

@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var feedback = FeedbackController(queue: feedbackQueue)
     private let meetings = MeetingController()
     private let linkChip = LinkChip()
+    private let starNote = StarNote()
     private let presenting = Presenting()
     private let stand = StandCueController()
     private let secureInput = SecureInputController()
@@ -618,6 +619,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         hud.appIcon = { [weak self] name in self?.actions.icon(forAppNamed: name) }
+        starNote.lesson = { [weak self] in self?.store.starLesson ?? StarLesson() }
+        starNote.setLesson = { [weak self] in self?.store.starLesson = $0 }
+        starNote.trigger = { [weak self] in self?.config.trigger ?? .rightCommand }
+        hud.starNote = starNote
+        linkChip.starNote = starNote
+        meetings.starNote = starNote
+        engine.onLodePress = { [weak self] in self?.starNote.starPressed() }
         SurfaceWiring.wire(engine: engine, hud: hud, coach: coach, voices: [
             Voice(assent: { [weak self] in
                       guard let self, walk.cardVisible else { return false }

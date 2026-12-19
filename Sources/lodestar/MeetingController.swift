@@ -38,6 +38,7 @@ final class MeetingController: NSObject {
     private var grantPoll: Task<Void, Never>?
     var flash: ((String) -> Void)?
     var onChipShown: () -> Void = {}
+    var starNote: StarNote?
 
     private(set) var current: Meetings.Candidate?
 
@@ -95,6 +96,7 @@ final class MeetingController: NSObject {
     }
 
     private func hideChip() {
+        starNote?.surfaceHidden(panel)
         panel.orderOut(nil)
         shown = nil
         face = nil
@@ -593,6 +595,7 @@ final class MeetingController: NSObject {
                            y: (visible.maxY - size.height - Grid.section).rounded())
         }
         panel.orderFrontRegardless()
+        starNote?.surfaceShown(panel, fresh: !wasVisible)
         if !wasVisible {
             onChipShown()
         }
@@ -759,8 +762,15 @@ final class MeetingController: NSObject {
             evaluate()
         }
 
-        static func staged(title: String = "Product sync", startingIn offset: TimeInterval) -> MeetingController {
+        var chipWindow: NSWindow {
+            panel
+        }
+
+        static func staged(title: String = "Product sync", startingIn offset: TimeInterval,
+                           starNote: StarNote? = nil) -> MeetingController
+        {
             let controller = MeetingController()
+            controller.starNote = starNote
             controller.stage(title: title, startingIn: offset)
             return controller
         }

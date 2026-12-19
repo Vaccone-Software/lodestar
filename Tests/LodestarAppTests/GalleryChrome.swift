@@ -83,6 +83,53 @@ enum GalleryChrome {
         }
     }
 
+    static func starNote<Surface: AnyObject>(_ look: GalleryLook, over surface: (StarNote) -> Surface,
+                                             window: (Surface) -> NSWindow,
+                                             close: (Surface) -> Void) throws -> (NSView, [AnyObject])
+    {
+        try withPresentationFrame(Stage.screen(1400, 900)) {
+            let note = StarNote()
+            let kept = surface(note)
+            defer { close(kept) }
+            let host = window(kept)
+            let windows = [host, note.panel]
+            for window in windows {
+                window.appearance = NSAppearance(named: look.appearance)
+            }
+            let whole = host.frame.union(note.panel.frame)
+            let stage = NSView(frame: NSRect(origin: .zero, size: whole.size))
+            for window in windows {
+                let content = try XCTUnwrap(window.contentView)
+                content.layoutSubtreeIfNeeded()
+                let shot = GalleryRender.bitmap(of: content)
+                let image = NSImage(size: content.bounds.size)
+                image.addRepresentation(shot)
+                let view = NSImageView(image: image)
+                view.frame = window.frame.offsetBy(dx: -whole.minX, dy: -whole.minY)
+                stage.addSubview(view)
+            }
+            let shown = GalleryHost.window(stage, size: whole.size, look: look)
+            return (stage, [shown, note, kept])
+        }
+    }
+
+    static func starNoteOnMeeting(_ look: GalleryLook) throws -> (NSView, [AnyObject]) {
+        try starNote(look, over: { note in MeetingController.staged(startingIn: 0, starNote: note) },
+                     window: { $0.chipWindow }, close: { $0.stopForTesting() })
+    }
+
+    static func starNoteOnCoach(_ look: GalleryLook) throws -> (NSView, [AnyObject]) {
+        let notes = icon("/System/Applications/Notes.app").map { [$0] } ?? []
+        return try starNote(look, over: { note in
+            let hud = HUD()
+            hud.starNote = note
+            hud.showCoach(CoachCard.Offer(sentence: "Notes could be one key away", icons: notes, name: "Notes",
+                                          address: ["lode", "N"], record: "Searched 31 times across 6 weeks",
+                                          accept: {}, decline: {}))
+            return hud
+        }, window: { $0.window }, close: { $0.hide() })
+    }
+
     static let wrappedRecord = CoachCard.record(from: "Activity Monitor and Brave Browser travel together 124×, 12 times more than chance")
 
     static func coachWrapped() throws -> (NSView, [AnyObject]) {
@@ -192,6 +239,8 @@ enum GalleryChrome {
             chrome("coach", "one-app") { try coach(false) },
             chrome("coach", "two-apps") { try coach(true) },
             chrome("coach", "record-wraps") { try coachWrapped() },
+            GalleryShot(surface: "star-note", state: "meeting", looks: GalleryLook.all) { try starNoteOnMeeting($0) },
+            GalleryShot(surface: "star-note", state: "coach", looks: GalleryLook.all) { try starNoteOnCoach($0) },
             chrome("note", "flash-fact-and-way") {
                 try note("✕ No profile named Work in Brave\nTry [lode][,] to see the profiles")
             },

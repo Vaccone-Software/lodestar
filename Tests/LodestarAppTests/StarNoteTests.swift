@@ -1,0 +1,161 @@
+import AppKit
+@testable import lodestar
+@testable import LodestarConfig
+@testable import LodestarShell
+@testable import LodestarWindows
+import XCTest
+
+final class StarNoteTests: XCTestCase {
+    override func tearDown() {
+        GalleryLook.reset()
+    }
+
+    private final class Kept {
+        var lesson = StarLesson()
+        let note = StarNote()
+
+        init() {
+            note.lesson = { [unowned self] in lesson }
+            note.setLesson = { [unowned self] in lesson = $0 }
+        }
+    }
+
+    private func offer(_ sentence: String) -> CoachCard.Offer {
+        CoachCard.Offer(sentence: sentence, icons: [], name: "Notes", address: ["lode", "N"],
+                        record: "Searched 31 times", accept: {}, decline: {})
+    }
+
+    private func hud(_ kept: Kept) -> HUD {
+        let hud = HUD()
+        hud.starNote = kept.note
+        return hud
+    }
+
+    func testTheLodeKeyDrawsTheMarkAndIsSpokenAsStar() {
+        for look in GalleryLook.all {
+            for state in KeyTests.states {
+                let drawn = KeyTests.draw("lode", state: state, look: look)
+                XCTAssertFalse(drawn.ink.isNull, "\(state) \(look.name)")
+                XCTAssertGreaterThan(drawn.ink.height, KeyLegend.starSize(.standard) * 0.8,
+                                     "\(state) \(look.name): the mark is nearly as tall as it is wide, a word is not")
+                XCTAssertEqual(drawn.ink.midY, drawn.face.midY, accuracy: 1, "\(state) \(look.name)")
+            }
+        }
+        XCTAssertEqual(KeyLegend.spoken("lode"), "star")
+        XCTAssertEqual(Keycaps.strokes(["lode", "N"], double: true).accessibilityLabel(), "star N twice")
+    }
+
+    func testTheNoteStandsUnderTheSurfaceAndLeavesWithIt() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            hud.showCoach(offer("Notes could be one key away"))
+            XCTAssertTrue(kept.note.isUp)
+            XCTAssertEqual(kept.note.words, "This is the right Command key")
+            XCTAssertEqual(kept.lesson.shown, 1)
+            hud.hide()
+            XCTAssertFalse(kept.note.isUp)
+            XCTAssertFalse(kept.note.panel.isVisible)
+        }
+    }
+
+    func testTheNoteNamesTheKeyThatIsSet() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            kept.note.trigger = { .leftCommand }
+            hud.showCoach(offer("A"))
+            XCTAssertEqual(kept.note.words, "This is the left Command key")
+            hud.hide()
+        }
+    }
+
+    func testTheSameSurfaceDrawnAgainCountsOnce() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            hud.showCoach(offer("A"))
+            hud.showCoach(offer("A"))
+            XCTAssertEqual(kept.lesson.shown, 1)
+            XCTAssertTrue(kept.note.isUp)
+            hud.hide()
+        }
+    }
+
+    func testASurfaceThatNamesNoStarGetsNoNote() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            hud.showVoice(sentence: "The loud part is over", detail: nil, rows: [])
+            XCTAssertFalse(kept.note.isUp)
+            XCTAssertEqual(kept.lesson.shown, 0)
+            hud.hide()
+        }
+    }
+
+    func testTheNoteIsShownSixTimesAndNoMore() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            for time in 1 ... 8 {
+                hud.showCoach(offer("Offer \(time)"))
+                XCTAssertEqual(kept.note.isUp, time <= StarLesson.mostShown, "time \(time)")
+                hud.hide()
+            }
+            XCTAssertEqual(kept.lesson.shown, StarLesson.mostShown)
+        }
+    }
+
+    func testThreeAnswersEndItAndOneSurfaceIsAnsweredOnce() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            kept.note.starPressed()
+            XCTAssertEqual(kept.lesson.answered, 0, "star pressed with no note up is not an answer")
+            for time in 1 ... 4 {
+                hud.showCoach(offer("Offer \(time)"))
+                XCTAssertEqual(kept.note.isUp, time <= StarLesson.enoughAnswers, "time \(time)")
+                kept.note.starPressed()
+                kept.note.starPressed()
+                hud.hide()
+            }
+            XCTAssertEqual(kept.lesson.answered, StarLesson.enoughAnswers)
+        }
+    }
+
+    func testTheMeetingChipWearsTheNoteAndKeepsItWhileItCountsDown() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept()
+            let controller = MeetingController.staged(startingIn: 30, starNote: kept.note)
+            XCTAssertTrue(kept.note.isUp)
+            controller.advanceCountdown()
+            XCTAssertTrue(kept.note.isUp)
+            XCTAssertEqual(kept.lesson.shown, 1)
+            controller.stopForTesting()
+            XCTAssertFalse(kept.note.isUp)
+        }
+    }
+
+    func testTheNoteKeepsOnTheScreenAndItsLineMeetsItsBox() {
+        let visible = NSRect(x: 0, y: 0, width: 1400, height: 900)
+        let cases: [(name: String, key: NSRect, surface: NSRect)] = [
+            ("top right", NSRect(x: 1300, y: 840, width: 32, height: 24), NSRect(x: 1080, y: 826, width: 310, height: 48)),
+            ("left", NSRect(x: 12, y: 500, width: 32, height: 24), NSRect(x: 4, y: 480, width: 400, height: 120)),
+            ("on the floor", NSRect(x: 700, y: 20, width: 32, height: 24), NSRect(x: 500, y: 6, width: 400, height: 90)),
+        ]
+        for (name, key, surface) in cases {
+            let placed = StarNote.place(key: key, surface: surface, width: 240, within: visible)
+            XCTAssertTrue(visible.contains(placed.box), "\(name): \(placed.box)")
+            XCTAssertFalse(placed.box.intersects(surface), "\(name): the box clears the surface")
+            XCTAssertGreaterThan(placed.line.height, 0, name)
+            XCTAssertTrue(placed.line.minX > placed.box.minX && placed.line.maxX < placed.box.maxX, "\(name): the line lands on the box")
+            XCTAssertTrue(placed.line.maxY == placed.box.minY || placed.line.minY == placed.box.maxY, "\(name): and touches it")
+            XCTAssertFalse(placed.line.intersects(key), "\(name): the line stops short of the key")
+        }
+    }
+
+    func testTheLessonIsKeptInTheStateFile() throws {
+        var state = PersistedState()
+        XCTAssertNil(state.starLesson)
+        var lesson = StarLesson()
+        lesson.noteShown()
+        lesson.noteAnswered()
+        state.starLesson = lesson
+        let back = try JSONDecoder().decode(PersistedState.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(back.starLesson, lesson)
+    }
+}

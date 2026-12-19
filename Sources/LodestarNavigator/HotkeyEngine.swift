@@ -30,6 +30,7 @@ package final class HotkeyEngine {
     package var onExcludeApp: ((String) -> Void)?
 
     package var onLodeDoubleTap: (() -> Void)?
+    package var onLodePress: (() -> Void)?
     package var onHumanGesture: (() -> Void)?
     package var coachDelete: (() -> Bool)?
     package var onSurfaceClaimed: (() -> Void)?
@@ -1417,6 +1418,9 @@ package final class HotkeyEngine {
         core.lode(held: held)
         if freshHold {
             disarm()
+            if actingInputWasHuman {
+                onLodePress?()
+            }
         }
         if case .scroll = core.state {
             scroller.shiftChanged(event.flags.contains(.maskShift))

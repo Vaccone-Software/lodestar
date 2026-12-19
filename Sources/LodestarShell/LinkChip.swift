@@ -10,6 +10,7 @@ package final class LinkChip {
     package var summon: (() -> Void)?
     package var onShown: () -> Void = {}
     package var suppressed: () -> Bool = { false }
+    package var starNote: StarNote?
 
     private let panel = Ceramic.makePanel(level: .floating, takesKeys: false)
     private let root = NSView()
@@ -53,6 +54,7 @@ package final class LinkChip {
     package func hide() {
         expiry?.cancel()
         expiry = nil
+        starNote?.surfaceHidden(panel)
         panel.orderOut(nil)
     }
 
@@ -108,6 +110,7 @@ package final class LinkChip {
                            y: visible.maxY - size.height - Grid.section)
         }
         panel.orderFrontRegardless()
+        starNote?.surfaceShown(panel, fresh: !wasVisible)
         if !wasVisible {
             onShown()
         }

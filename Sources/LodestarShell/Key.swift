@@ -42,6 +42,12 @@ enum KeyLegend {
         isPunctuation(legend) && legend != "/"
     }
 
+    package static let star = "lode"
+
+    static func starSize(_ size: KeySize) -> CGFloat {
+        size == .standard ? 16 : 24
+    }
+
     static func band(of legend: String) -> Band {
         !isPunctuation(legend) && !legend.isEmpty && legend.allSatisfy { $0.isLetter && $0.isLowercase }
             ? .xHeight : .capHeight
@@ -97,7 +103,9 @@ enum KeyLegend {
             font = withSeriffedI(font)
         }
         let builtLine = line(legend, font: font)
-        let made = Measure(font: font, line: builtLine, ink: ink(builtLine))
+        let side = starSize(size)
+        let made = Measure(font: font, line: builtLine,
+                           ink: legend == star ? CGRect(x: 0, y: 0, width: side, height: side) : ink(builtLine))
         lock.lock()
         cache[id] = made
         lock.unlock()
@@ -143,6 +151,7 @@ enum KeyLegend {
             "⏎": "return", "↵": "return", "⌫": "delete", "⇧": "shift", "⌘": "command", "⌥": "option",
             "⌃": "control", "⇥": "tab", "↑": "up arrow", "↓": "down arrow", "←": "left arrow", "→": "right arrow",
         ]
+        guard legend != star else { return "star" }
         guard legend.count > 1 || legend.first.map({ names[$0] != nil }) == true else { return legend }
         var out: [String] = []
         var rest = Substring(legend)
@@ -248,6 +257,10 @@ package final class Key: NSView, CeramicDepth {
         }
     }
 
+    var isStar: Bool {
+        legend == KeyLegend.star
+    }
+
     package var depth: Ceramic.Depth {
         state == .quiet ? .outlined(side: standing.side) : .standsUp(side: standing.side)
     }
@@ -339,6 +352,7 @@ package final class Key: NSView, CeramicDepth {
             standing.paint(in: self, face: overContent ? BarTheme.paneFill : nil, side: BarTheme.hairline, rim: nil,
                            edge: BarTheme.hairline)
             legendView.color = BarTheme.secondaryColor
+            legendView.starColor = BarTheme.secondaryColor
         } else {
             let lit = state == .lit
             standing.paint(in: self, face: BarTheme.face(lit: lit, state: pointer),
@@ -346,6 +360,7 @@ package final class Key: NSView, CeramicDepth {
                            rim: lit ? BarTheme.litRimFill : BarTheme.rimFill,
                            edge: lit ? nil : (overContent ? BarTheme.hairline : BarTheme.faceEdge))
             legendView.color = lit ? BarTheme.onAccent : (restingInk ?? BarTheme.ink)
+            legendView.starColor = lit ? BarTheme.onAccent : (restingInk ?? BarTheme.accent)
         }
         legendView.frame = standing.faceFrame
         legendView.needsDisplay = true
@@ -360,6 +375,10 @@ private final class KeyLegendView: NSView {
     let size: KeySize
     let seriffedI: Bool
     var color: NSColor = BarTheme.ink {
+        didSet { needsDisplay = true }
+    }
+
+    var starColor: NSColor = BarTheme.accent {
         didSet { needsDisplay = true }
     }
 
@@ -390,6 +409,11 @@ private final class KeyLegendView: NSView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext, !legend.isEmpty else { return }
+        guard legend != KeyLegend.star else {
+            let color = NSColor(cgColor: Ceramic.resolved(starColor, in: self)) ?? starColor
+            MarkArt.draw(in: bounds, size: KeyLegend.starSize(size), color: color)
+            return
+        }
         let placement = KeyLegend.place(legend, size: size, night: BarTheme.isNight(effectiveAppearance), in: bounds,
                                         scale: window?.backingScaleFactor ?? 2, seriffedI: seriffedI)
         context.saveGState()

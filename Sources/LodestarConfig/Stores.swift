@@ -70,6 +70,7 @@ public struct PersistedState: Codable, Sendable {
     public var curriculum: [String: Curriculum.Record]?
     public var editingStyleSettled: Bool?
     public var dailyCount: DailyCount.Record?
+    public var starLesson: StarLesson?
 }
 
 public final class StateStore {
@@ -409,6 +410,15 @@ public final class StateStore {
 
     public var meetingSpent: Set<String> {
         Set(state.meetingSpent ?? [])
+    }
+
+    public var starLesson: StarLesson {
+        get { state.starLesson ?? StarLesson() }
+        set {
+            guard newValue != state.starLesson else { return }
+            state.starLesson = newValue
+            saveSoon()
+        }
     }
 
     public func setMeetingSpent(_ spent: Set<String>) {

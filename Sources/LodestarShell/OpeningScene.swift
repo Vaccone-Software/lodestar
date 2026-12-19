@@ -15,7 +15,7 @@ package final class OpeningScene: Canvas {
     private static let barLine: CGFloat = 758
     private static let barHeight: CGFloat = 52
     private static let laidShelf = NSPoint(x: 690, y: 450)
-    private static let raisedShelf = NSPoint(x: 690, y: 566)
+    private static let shelfOverMail = NSPoint(x: 690, y: 566)
     private static let cardSize = NSSize(width: 206, height: 180)
     private static let foundSize = NSSize(width: 236, height: 180)
     private static let cardStep: CGFloat = 235
@@ -179,7 +179,7 @@ package final class OpeningScene: Canvas {
             desk(front: "Mail")
             mail(said: true, fixed: true, address: step == 2)
             if step == 1 {
-                shelf(chosen: 0, at: Self.raisedShelf, lit: true)
+                shelf(chosen: 0, at: Self.shelfOverMail, lit: true)
             }
         case .hints:
             desk(front: step == 2 ? "Notes" : "Mail")

@@ -153,6 +153,29 @@ enum GalleryChrome {
         try hud { $0.showVoice(sentence: sentence, detail: detail, rows: [], owner: .flash, mark: mark) }
     }
 
+    static func map(trigger: Config.Trigger = .rightCommand) throws -> (NSView, [AnyObject]) {
+        let places: [(String, [String])] = [
+            ("t", ["/System/Applications/Utilities/Terminal.app"]), ("s", ["/Applications/Safari.app"]),
+            ("f", ["/System/Library/CoreServices/Finder.app"]), ("n", ["/System/Applications/Notes.app"]),
+            ("m", ["/System/Applications/Mail.app", "/System/Applications/Messages.app"]),
+            ("l", ["/System/Applications/Calendar.app"]),
+        ]
+        let apps = Dictionary(uniqueKeysWithValues: places.map { ($0.0, $0.1.compactMap(icon)) })
+        return try hud {
+            $0.showMap(StarMap(names: StarMap.names(disabled: [], editor: true), apps: apps, trigger: trigger))
+        }
+    }
+
+    static func doorPanel(_ door: DoorKeys) throws -> (NSView, [AnyObject]) {
+        try withPresentationFrame(Stage.screen(1400, 1000)) {
+            try GalleryHost.surface(made: {
+                let panel = DoorPanel()
+                panel.show(door)
+                return [panel]
+            })
+        }
+    }
+
     static func guide(withIcons: Bool) throws -> (NSView, [AnyObject]) {
         try hud { hud in
             if withIcons {
@@ -249,6 +272,12 @@ enum GalleryChrome {
             chrome("note", "voice-lit-mark") {
                 try voice("Lodestar 0.51.1 is on its way", detail: "Taking it now, 60% downloaded", mark: 0.6)
             },
+            chrome("map", "right-command") { try map() },
+            chrome("map", "left-command") { try map(trigger: .leftCommand) },
+            chrome("door-keys", "click") { try doorPanel(.click) },
+            chrome("door-keys", "scroll") { try doorPanel(.scroll) },
+            chrome("door-keys", "keep") { try doorPanel(.keep) },
+            chrome("door-keys", "select") { try doorPanel(.select) },
             chrome("guide", "chain-with-icons") { try guide(withIcons: true) },
             chrome("guide", "keys-no-icons-lit-row") { try guide(withIcons: false) },
             chrome("feedback", "writing") { try feedback(45) },

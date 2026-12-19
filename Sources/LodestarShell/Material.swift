@@ -6,6 +6,7 @@ package extension Ceramic {
         package static let control: CGFloat = 3
         package static let row: CGFloat = 4
         static let large: CGFloat = 5
+        static let stage: CGFloat = 6
         static let pressed: CGFloat = 1
         static let knob: CGFloat = 1.5
     }
@@ -60,6 +61,7 @@ extension BarTheme {
     }
 
     package static let paneFill = dynamic { $0.pane.color }
+    static let groundFill = dynamic { $0.ground.color }
     static let faceFill = dynamic { $0.key.color }
     package static let sideFill = dynamic { $0.side.color }
     static let wellFill = dynamic { $0.well.color }
@@ -88,6 +90,10 @@ extension BarTheme {
 
     static var litSideFill: NSColor {
         dynamic { _ in accent.blended(withFraction: 0.44, of: darkest) ?? accent }
+    }
+
+    static var litWash: NSColor {
+        dynamic { look in look.key.color.blended(withFraction: 0.22, of: accent) ?? look.key.color }
     }
 
     static var litRimFill: NSColor {

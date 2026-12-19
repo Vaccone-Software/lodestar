@@ -1,0 +1,331 @@
+import Foundation
+import LodestarConfig
+
+package enum Opening: String, CaseIterable, Sendable {
+    case lodestar
+    case click
+    case scroll
+    case keep
+    case select
+
+    package var door: DoorKeys? {
+        switch self {
+        case .lodestar: nil
+        case .click: .click
+        case .scroll: .scroll
+        case .keep: .keep
+        case .select: .select
+        }
+    }
+
+    package var name: String {
+        door?.name ?? "Lodestar"
+    }
+
+    package enum Step: Equatable {
+        case star
+        case holdStar
+        case press(String, star: Bool = false, shift: Bool = false, command: Bool = false)
+        case type(String)
+        case hold(String)
+    }
+
+    package enum Cap: Equatable {
+        case star
+        case key(String, step: Int? = nil)
+        case typed(String, step: Int)
+        case word(String)
+        case then
+        case gap
+    }
+
+    package enum Picture: Equatable {
+        case keyboard
+        case windows
+        case speak
+        case fix
+        case paste
+        case hints
+        case map
+        case inbox
+        case menu
+        case search
+        case page
+        case jumps
+        case aim
+        case cards
+        case options
+        case bring
+        case firstWord
+        case lastWord
+        case panel
+    }
+
+    package struct Scene: Equatable {
+        package let say: String
+        package var sub = ""
+        package var caps: [Cap] = []
+        package let steps: [Step]
+        package let picture: Picture
+        package var waits = false
+    }
+
+    package func scenes(trigger: Config.Trigger = .rightCommand, editor: Bool = true, offersApps: Bool = false) -> [Scene] {
+        switch self {
+        case .lodestar: Self.lodestar(trigger: trigger, editor: editor, offersApps: offersApps)
+        case .click: Self.clickScenes + [end("Start clicking")]
+        case .scroll: Self.scrollScenes + [end("Start scrolling")]
+        case .keep: Self.keepScenes + [end("Open Keep")]
+        case .select: Self.selectScenes + [end("Start selecting")]
+        }
+    }
+
+    private func end(_ start: String) -> Scene {
+        Scene(say: "Forget a key?", sub: "Star and question mark show them all, wherever you are.",
+              caps: [.star, .key("?"), .gap, .key("⏎", step: 0), .word(start)],
+              steps: [.press("return")], picture: .panel, waits: true)
+    }
+
+    private static func lodestar(trigger: Config.Trigger, editor: Bool, offersApps: Bool) -> [Scene] {
+        let hand = trigger == .leftCommand ? "left" : "right"
+        var scenes = [
+            Scene(say: "This is star", sub: "It is your \(hand) Command key. Press it.", steps: [.star], picture: .keyboard),
+            Scene(say: "Star, then a letter", sub: "It opens an app, or goes back to it.",
+                  caps: [.star, .key("m", step: 0)], steps: [.press("m", star: true)], picture: .windows),
+            Scene(say: "Say the rest", sub: "Speak, and Return puts your words in.",
+                  caps: [.star, .key(".", step: 0), .gap, .key("⏎", step: 1)],
+                  steps: [.press(".", star: true), .press("return")], picture: .speak),
+        ]
+        if editor {
+            scenes.append(Scene(say: "Fix what reads wrong", sub: "Tab marks it, and Return fixes it.",
+                                caps: [.star, .key("⇥", step: 0), .gap, .key("⏎", step: 1)],
+                                steps: [.press("tab", star: true), .press("return")], picture: .fix))
+        }
+        scenes += [
+            Scene(say: "Paste what you copied", sub: "Lodestar keeps all of it. Each one has a letter.",
+                  caps: [.key("⇧", step: 0), .key("⌘", step: 0), .key("v", step: 0), .gap, .key("j", step: 1)],
+                  steps: [.press("v", shift: true, command: true), .press("j")], picture: .paste),
+            Scene(say: "Press the letter on it", sub: "Anything you can click gets one.",
+                  caps: [.star, .key(";", step: 0), .gap, .key("f", step: 1)],
+                  steps: [.press(";", star: true), .press("f")], picture: .hints),
+            Scene(say: "Hold star to see the rest", steps: [.holdStar], picture: .map),
+        ]
+        if offersApps {
+            scenes.append(Scene(say: "Put your apps on these letters?",
+                                caps: [.key("⏎", step: 0), .word("Yes"), .gap, .key("esc"), .word("Not now")],
+                                steps: [.press("return")], picture: .map, waits: true))
+        }
+        return scenes
+    }
+
+    private static let clickScenes = [
+        Scene(say: "Every button gets a letter", sub: "Press the letter to click it.",
+              caps: [.key("f", step: 0)], steps: [.press("f")], picture: .inbox),
+        Scene(say: "Chain click",
+              sub: "Hold Shift to keep clicking. Each click puts up new letters for what is there now.",
+              caps: [.key("⇧", step: 0), .key("s", step: 0), .then, .key("d", step: 1)],
+              steps: [.press("s", shift: true), .press("d")], picture: .menu),
+        Scene(say: "No letter on it? Search", sub: "Press slash, type a word you can see, then Return.",
+              caps: [.key("/", step: 0), .then, .typed("table", step: 1), .then, .key("⏎", step: 2)],
+              steps: [.press("/"), .type("table"), .press("return")], picture: .search),
+    ]
+
+    private static let scrollScenes = [
+        Scene(say: "Hold J to scroll down", sub: "Let go and it stops. K goes back up.",
+              caps: [.key("j", step: 0), .word("Down"), .key("k"), .word("Up")], steps: [.hold("j")], picture: .page),
+        Scene(say: "Jump further", sub: "D moves half a page. G twice goes back to the top.",
+              caps: [.key("d", step: 0), .word("Half a page"), .key("g", step: 1), .then, .key("g", step: 2), .word("Top")],
+              steps: [.press("d"), .press("g"), .press("g")], picture: .jumps),
+        Scene(say: "Scroll a different part",
+              sub: "Press slash, type a word in that part, then Return. J and K now scroll it.",
+              caps: [.key("/", step: 0), .then, .typed("trains", step: 1), .then, .key("⏎", step: 2)],
+              steps: [.press("/"), .type("trains"), .press("return")], picture: .aim),
+    ]
+
+    private static let keepScenes = [
+        Scene(say: "Everything you copied", sub: "Each card has a letter. Press it to paste. The newest is on J.",
+              caps: [.key("j", step: 0)], steps: [.press("j")], picture: .cards),
+        Scene(say: "Change a card", sub: "Hold Command and press its letter to see what you can do with it.",
+              caps: [.key("⌘", step: 0), .key("k", step: 0)], steps: [.press("k", command: true)], picture: .options),
+        Scene(say: "Bring",
+              sub: "For something you never copied. Press equals, type a word you can see in another window, and Return puts it here.",
+              caps: [.key("=", step: 0), .then, .typed("5:40", step: 1), .then, .key("⏎", step: 2)],
+              steps: [.press("="), .type("5:40"), .press("return")], picture: .bring),
+    ]
+
+    private static let selectScenes = [
+        Scene(say: "Type the first word you want", sub: "Lodestar finds it on the screen. Return starts there.",
+              caps: [.typed("the", step: 0), .then, .key("⏎", step: 1)],
+              steps: [.type("the"), .press("return")], picture: .firstWord),
+        Scene(say: "Then the last word", sub: "Everything between the two is copied.",
+              caps: [.typed("station", step: 0), .then, .key("⏎", step: 1)],
+              steps: [.type("station"), .press("return")], picture: .lastWord),
+    ]
+}
+
+package struct OpeningRun: Equatable {
+    package enum Input: Equatable {
+        case star(down: Bool)
+        case key(String, star: Bool = false, shift: Bool = false, command: Bool = false, repeated: Bool = false)
+        case up(String)
+        case advance
+    }
+
+    package enum Answer: Equatable {
+        case nothing
+        case changed
+        case sceneDone
+        case finished
+        case left
+    }
+
+    package static let holdSeconds: TimeInterval = 0.45
+    static let pace: CGFloat = 420
+    static let enough: CGFloat = 160
+    static let half: CGFloat = 250
+    static let depth: CGFloat = 560
+
+    package let opening: Opening
+    package let scenes: [Opening.Scene]
+    package private(set) var index = 0
+    package private(set) var step = 0
+    package private(set) var typed = ""
+    package private(set) var starDown = false
+    package private(set) var mapUp = false
+    package private(set) var scrolled: CGFloat = 0
+    package private(set) var moving: CGFloat = 0
+    package private(set) var accepted = false
+    private var starAt: TimeInterval?
+    private var travelled: CGFloat = 0
+
+    package init(opening: Opening, scenes: [Opening.Scene]) {
+        self.opening = opening
+        self.scenes = scenes
+    }
+
+    package var scene: Opening.Scene {
+        scenes[index]
+    }
+
+    package var done: Bool {
+        step >= scene.steps.count
+    }
+
+    private var expected: Opening.Step? {
+        done ? nil : scene.steps[step]
+    }
+
+    package mutating func take(_ input: Input, at now: TimeInterval) -> Answer {
+        switch input {
+        case .advance:
+            return next()
+        case let .star(down):
+            guard down != starDown else { return .nothing }
+            starDown = down
+            if down {
+                starAt = now
+            }
+            if expected == .star {
+                return down ? .changed : pass()
+            }
+            if expected == .holdStar, !down, mapUp {
+                return pass()
+            }
+            return .changed
+        case let .up(key):
+            guard moving != 0, key == "j" || key == "k" else { return .nothing }
+            moving = 0
+            if expected == .hold("j"), travelled >= Self.enough {
+                return pass()
+            }
+            return .changed
+        case let .key(key, star, shift, command, repeated):
+            if key == "escape" {
+                return .left
+            }
+            guard !repeated || key == "delete" else { return .nothing }
+            return strike(key, star: star || starTapped(now), shift: shift, command: command)
+        }
+    }
+
+    private func starTapped(_ now: TimeInterval) -> Bool {
+        starAt.map { now - $0 < 1 } ?? false
+    }
+
+    private mutating func strike(_ key: String, star: Bool, shift: Bool, command: Bool) -> Answer {
+        switch expected {
+        case let .press(wanted, needsStar, needsShift, needsCommand):
+            if key == wanted, !needsStar || star, !needsShift || shift, !needsCommand || command || star {
+                if wanted == "return", scene.waits {
+                    accepted = true
+                }
+                react(to: key)
+                return pass()
+            }
+        case let .type(word):
+            if key == "delete" {
+                typed = String(typed.dropLast())
+                return .changed
+            }
+            let wanted = word[word.index(word.startIndex, offsetBy: typed.count)...].first.map(String.init)
+            let given = wanted == ":" && key == ";" ? ":" : key
+            if given == wanted {
+                typed += given
+                return typed == word ? pass() : .changed
+            }
+        case .hold:
+            if key == "j" || key == "k" {
+                moving = key == "j" ? 1 : -1
+                return .changed
+            }
+        case .star, .holdStar:
+            break
+        case nil:
+            if key == "return" || key == "space" || key == "right" {
+                return next()
+            }
+        }
+        return .nothing
+    }
+
+    private mutating func react(to key: String) {
+        guard scene.picture == .jumps else { return }
+        if key == "d" {
+            scrolled = Self.half
+        } else if step == 2 {
+            scrolled = 0
+        }
+    }
+
+    package mutating func held(_ seconds: TimeInterval) -> Bool {
+        guard expected == .holdStar, starDown, !mapUp, seconds >= Self.holdSeconds else { return false }
+        mapUp = true
+        return true
+    }
+
+    package mutating func move(by seconds: TimeInterval) -> Bool {
+        guard moving != 0 else { return false }
+        let before = scrolled
+        scrolled = min(Self.depth, max(0, scrolled + moving * Self.pace * seconds))
+        travelled += abs(scrolled - before)
+        return scrolled != before
+    }
+
+    private mutating func pass() -> Answer {
+        step += 1
+        guard done else { return .changed }
+        return scene.waits ? next() : .sceneDone
+    }
+
+    private mutating func next() -> Answer {
+        guard index + 1 < scenes.count else { return .finished }
+        index += 1
+        step = 0
+        typed = ""
+        moving = 0
+        travelled = 0
+        scrolled = 0
+        mapUp = scene.picture == .map && scenes[index - 1].picture == .map
+        return .changed
+    }
+}

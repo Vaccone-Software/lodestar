@@ -4,21 +4,46 @@ import CoreText
 package enum KeySize: Equatable {
     case standard
     case large
+    case stage
 
     var height: CGFloat {
-        self == .standard ? Ceramic.Side.control + faceHeight : Ceramic.Side.large + faceHeight
+        side + faceHeight
     }
 
     var side: CGFloat {
-        self == .standard ? Ceramic.Side.control : Ceramic.Side.large
+        switch self {
+        case .standard: Ceramic.Side.control
+        case .large: Ceramic.Side.large
+        case .stage: Ceramic.Side.stage
+        }
     }
 
     var faceHeight: CGFloat {
-        self == .standard ? 21 : 31
+        switch self {
+        case .standard: 21
+        case .large: 31
+        case .stage: 54
+        }
     }
 
     var role: BarTheme.Role {
         self == .standard ? .key : .largeFigure
+    }
+
+    var radius: CGFloat {
+        self == .stage ? BarTheme.capRadius : BarTheme.controlRadius
+    }
+
+    var star: CGFloat {
+        switch self {
+        case .standard: 18
+        case .large: 26
+        case .stage: 40
+        }
+    }
+
+    var padding: CGFloat {
+        self == .stage ? Grid.group : Grid.close
     }
 }
 
@@ -45,7 +70,7 @@ enum KeyLegend {
     package static let star = "lode"
 
     static func starSize(_ size: KeySize) -> CGFloat {
-        size == .standard ? 18 : 26
+        size.star
     }
 
     static func band(of legend: String) -> Band {
@@ -89,7 +114,7 @@ enum KeyLegend {
 
     static func measure(_ legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> Measure {
         let eye = seriffedI && legend.contains("I")
-        let id = "\(legend)|\(size == .standard ? "s" : "l")|\(night ? "n" : "d")\(eye ? "|cv05" : "")"
+        let id = "\(legend)|\(size)|\(night ? "n" : "d")\(eye ? "|cv05" : "")"
         lock.lock()
         if let hit = cache[id] {
             lock.unlock(); return hit
@@ -114,7 +139,7 @@ enum KeyLegend {
 
     package static func width(of legend: String, size: KeySize, night: Bool, seriffedI: Bool = false) -> CGFloat {
         let inkWidth = measure(legend, size: size, night: night, seriffedI: seriffedI).ink.width
-        return max(size.height, ceil(inkWidth) + Grid.close * 2)
+        return max(size.height, ceil(inkWidth) + size.padding * 2)
     }
 
     struct Placement {
@@ -323,7 +348,7 @@ package final class Key: NSView, CeramicDepth {
     }
 
     private func fit() {
-        standing.fit(bounds, radius: BarTheme.controlRadius)
+        standing.fit(bounds, radius: size.radius)
         legendView.frame = standing.faceFrame
     }
 
@@ -336,6 +361,11 @@ package final class Key: NSView, CeramicDepth {
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         legendView.needsDisplay = true
+    }
+
+    package var pressed: Bool {
+        get { pointer == .pressed }
+        set { fill(newValue ? .pressed : .resting) }
     }
 
     func fill(_ next: Keycaps.CapState) {

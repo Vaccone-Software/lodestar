@@ -109,6 +109,13 @@ extension BarTheme {
         steps(for: Slab.inside(appearance)).slab.color
     }
 
+    static let slabInk = dynamicInside { $0.ink.color }
+    static let slabQuiet = dynamicInside { $0.quietInk.color }
+
+    private static func dynamicInside(_ pick: @escaping (Palette.Steps) -> NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in pick(steps(for: Slab.inside(appearance))) }
+    }
+
     static let slabSideFill = NSColor(name: "LodestarSlabSide") { appearance in
         steps(for: Slab.inside(appearance)).slabSide.color
     }

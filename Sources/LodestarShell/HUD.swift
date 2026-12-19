@@ -7,7 +7,7 @@ package struct GuideRow {
     let groups: [[String]]
     var double = false
     let label: String
-    let icon: NSImage?
+    package let icon: NSImage?
     let action: (() -> Void)?
     let dimmed: Bool
 
@@ -15,7 +15,7 @@ package struct GuideRow {
         groups.flatMap(\.self)
     }
 
-    var key: String {
+    package var key: String {
         groups.map { $0.joined() }.joined(separator: " ")
     }
 
@@ -96,6 +96,47 @@ package final class HUD {
         showingFlash = false
         build(mark: mark, keys: keys, text: nil, titleIcon: nil, rows: Array(rows.prefix(24)), footer: footer)
         present()
+    }
+
+    package func showMap(_ map: StarMap) {
+        handOver(to: .guide)
+        hideWork?.cancel()
+        hideWork = nil
+        showingFlash = false
+        content?.removeFromSuperview()
+        voiceSentence = nil
+        titleSymbol = nil
+        titleText = KeyLegend.star
+        titleWay = nil
+        let board = StarMapView(map, widest: ActivePolicy.presentationFrame.width - Grid.margin * 2)
+        var gestures = [Keycaps.Gesture(["lode", "?"], "Every key")]
+        if map.keep {
+            gestures.insert(Keycaps.Gesture(["⇧", "⌘", "v"], "Keep"), at: 0)
+        }
+        let foot = Keycaps.line(gestures)
+        let holder = NSView()
+        for view in [board, foot] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            holder.addSubview(view)
+        }
+        holder.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(holder)
+        NSLayoutConstraint.activate([
+            board.widthAnchor.constraint(equalToConstant: board.frame.width),
+            board.heightAnchor.constraint(equalToConstant: board.frame.height),
+            board.topAnchor.constraint(equalTo: holder.topAnchor),
+            board.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+            board.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+            foot.topAnchor.constraint(equalTo: board.bottomAnchor),
+            foot.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            foot.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Grid.group),
+            holder.topAnchor.constraint(equalTo: root.topAnchor),
+            holder.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            holder.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            holder.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+        content = holder
+        present(widest: board.frame.width)
     }
 
     package func showVoice(sentence: String, keymap: Coach.Keymap? = nil, detail: String?, rows: [GuideRow],
@@ -314,10 +355,10 @@ package final class HUD {
         content = stack
     }
 
-    private func present() {
+    private func present(widest: CGFloat = ModePill.mostWidth) {
         root.layoutSubtreeIfNeeded()
         var size = root.fittingSize
-        size.width = min(size.width.rounded(.up), ModePill.mostWidth)
+        size.width = min(size.width.rounded(.up), widest)
         size.height = max(size.height, BarTheme.pillHeight)
 
         if owner == .coach, cameFromCoach, panel.isVisible {

@@ -8,6 +8,7 @@ package extension BarTheme {
     static let surfaceRadius: CGFloat = pillHeight / 2
     static let controlRadius: CGFloat = surfaceRadius / (phi * phi)
     static let markRadius: CGFloat = controlRadius / (phi * phi)
+    static let capRadius: CGFloat = surfaceRadius / phi
 
     static func hairlineRadius(width: CGFloat) -> CGFloat {
         width / 2

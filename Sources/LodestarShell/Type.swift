@@ -83,6 +83,20 @@ package extension BarTheme {
         }
     }
 
+    enum Display: CaseIterable {
+        case say
+        case greet
+
+        var size: CGFloat {
+            self == .say ? 58 : 76
+        }
+
+        package func font(night: Bool) -> NSFont {
+            let plain = NSFont.systemFont(ofSize: size, weight: night ? .semibold : .medium)
+            return plain.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
+        }
+    }
+
     internal static func isNight(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }

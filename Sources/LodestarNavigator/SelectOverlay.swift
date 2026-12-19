@@ -6,19 +6,21 @@ import LodestarWindows
 package final class SelectOverlay {
     package struct Chip: Equatable {
         package enum Style: Equatable {
-            case match, target
+            case match, best, target
             case tag(String)
         }
 
         let label: String
         let frames: [CGRect]
         var style: Style = .match
+        var modifier = ""
 
         var legend: String {
-            if case .tag = style {
-                return label
+            switch style {
+            case .tag: label
+            case .best: "⏎"
+            case .match, .target: modifier + label.uppercased()
             }
-            return label.uppercased()
         }
 
         var fix: String? {
@@ -28,10 +30,11 @@ package final class SelectOverlay {
             return nil
         }
 
-        package init(label: String, frames: [CGRect], style: Style = .match) {
+        package init(label: String, frames: [CGRect], style: Style = .match, modifier: String = "") {
             self.label = label
             self.frames = frames
             self.style = style
+            self.modifier = modifier
         }
     }
 
@@ -153,17 +156,18 @@ package final class SelectOverlay {
                 placedTags.append(placed.frame)
                 marks.append(tag)
                 continue
-            case .match:
+            case .match, .best:
+                let weight = chip.style == .best ? KeyMark.heavyUnderline : KeyMark.underline
                 for rect in chip.frames {
-                    underlays.append(KeyMark.underline(under: appKitRect(rect), weight: KeyMark.underline))
+                    underlays.append(KeyMark.underline(under: appKitRect(rect), weight: weight))
                 }
             case .target:
                 break
             }
-            let key = KeyMark.key(chip.legend, typed: typed)
+            let key = KeyMark.key(chip.legend, typed: typed, lit: chip.style == .best)
             let width = key.frame.width, height = key.frame.height
             let x = min(max(target.minX - Grid.hair, 0), bounds.width - width)
-            let raw = chip.style == .match ? target.maxY + Grid.hair : target.maxY - height + Grid.tight
+            let raw = chip.style == .target ? target.maxY - height + Grid.tight : target.maxY + Grid.hair
             let y = min(max(raw, 0), bounds.height - height)
             key.frame.origin = NSPoint(x: x, y: y)
             marks.append(key)

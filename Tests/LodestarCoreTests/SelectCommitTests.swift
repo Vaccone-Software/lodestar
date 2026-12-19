@@ -203,7 +203,7 @@ final class SelectCommitTests: XCTestCase {
                            alphabet: "asdfghjkl")
         let effect = type(&c, "co")
         XCTAssertEqual(effect, .updated)
-        XCTAssertNil(c.anchor, "the click door picks only on a capital — a pick is a click")
+        XCTAssertNil(c.anchor, "the click door never picks on its own, a pick is a click")
     }
 
     func testReplayNeverAutoAnchors() {

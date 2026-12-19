@@ -157,12 +157,12 @@ final class EngineHintsTests: XCTestCase {
 
     func testSemicolonEntersHints() {
         XCTAssertEqual(press(";"), [.hideBars])
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
     }
 
-    func testShiftedSemicolonEntersSticky() {
+    func testShiftedSemicolonOpensTheSameLens() {
         XCTAssertEqual(press(";", shift: true), [.hideBars])
-        XCTAssertEqual(core.state, .hints(sticky: true))
+        XCTAssertEqual(core.state, .hints)
     }
 
     func testEntryWithNoWindowFlashes() {
@@ -178,11 +178,41 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    func testFireStaysAndRescansWhenSticky() {
-        _ = press(";", shift: true)
-        world.hintOutcomes["a"] = .fired
-        XCTAssertEqual(press("a", held: false), [.hintRescan])
-        XCTAssertEqual(core.state, .hints(sticky: true), "the clicking lens stays open")
+    func testAFireThatStaysRescansAndTheNextPlainOneLeaves() {
+        _ = press(";")
+        world.hintOutcomes["a"] = .firedStaying
+        XCTAssertEqual(press("a", held: false, shift: true), [.hintRescan])
+        XCTAssertEqual(core.state, .hints, "the clicking lens stays open")
+        world.hintOutcomes["b"] = .fired
+        XCTAssertEqual(press("b", held: false), [.exitHints])
+        XCTAssertEqual(core.state, .idle)
+    }
+
+    func testEscapeLeavesTheSearchBeforeItLeavesTheLens() {
+        _ = press(";")
+        world.hintSearching = true
+        XCTAssertEqual(press("escape", held: false), [])
+        XCTAssertEqual(core.state, .hints, "the letters are back")
+        XCTAssertEqual(press("escape", held: false), [.exitHints])
+        XCTAssertEqual(core.state, .idle)
+    }
+
+    func testTheBestMatchIsWhatPressesThenWhatStartsAWordThenWhatReadsFirst() {
+        func candidate(_ visible: Bool, _ pressable: Bool, _ startsWord: Bool) -> HintLabels.Candidate {
+            .init(visible: visible, pressable: pressable, startsWord: startsWord)
+        }
+        XCTAssertNil(HintLabels.best(among: []))
+        XCTAssertNil(HintLabels.best(among: [candidate(false, true, true)]), "what is not drawn is never the best")
+        XCTAssertEqual(HintLabels.best(among: [candidate(true, false, true), candidate(true, true, false)]), 1)
+        XCTAssertEqual(HintLabels.best(among: [candidate(true, true, false), candidate(true, true, true)]), 1)
+        XCTAssertEqual(HintLabels.best(among: [candidate(true, true, true), candidate(true, true, true)]), 0)
+    }
+
+    func testAMatchStartsAWordAtTheLineOrAfterWhatIsNotALetter() {
+        let text = "Save as (save) unsaved" as NSString
+        XCTAssertTrue(HintLabels.startsWord(NSRange(location: 0, length: 4), in: text))
+        XCTAssertTrue(HintLabels.startsWord(NSRange(location: 9, length: 4), in: text))
+        XCTAssertFalse(HintLabels.startsWord(NSRange(location: 17, length: 4), in: text))
     }
 
     func testAHandedBackKeyEndsTheLensAndReachesTheApp() {
@@ -198,7 +228,7 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(press("a", held: false), [])
         world.hintOutcomes["q"] = .ignored
         XCTAssertEqual(press("q", held: false), [])
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
     }
 
     func testShiftReachesTheOracle() {
@@ -208,7 +238,7 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(world.calls.last, "hintType:a:shift")
     }
 
-    func testATextInputFireEndsEvenAStickyMode() {
+    func testATextInputFireEndsTheLensEvenWithShift() {
         _ = press(";", shift: true)
         world.hintOutcomes["a"] = .firedFocus
         XCTAssertEqual(press("a", held: false, shift: true), [.exitHints])
@@ -253,6 +283,6 @@ final class EngineHintsTests: XCTestCase {
         XCTAssertEqual(press("delete", held: false), [.hintBackspace])
         XCTAssertEqual(press("3", held: false), [])
         XCTAssertEqual(press("space", held: false), [])
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
     }
 }

@@ -48,7 +48,7 @@ final class EngineDisabledGesturesTests: XCTestCase {
 
     func testDisabledKeyOnHintsExitPassesThrough() {
         _ = press(";")
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         core.disabledGestures = ["\\"]
         XCTAssertEqual(press("\\"), [.exitHints, .passThrough])
         XCTAssertEqual(core.state, .idle)

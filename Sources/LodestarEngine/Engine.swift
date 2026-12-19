@@ -154,7 +154,8 @@ public protocol EngineWorld: AnyObject {
     func breathUpdateLatest() -> ChainStep
     func enterScroll() -> Bool
     func enterScrollAim() -> Bool
-    func enterHints(sticky: Bool) -> Bool
+    func enterHints() -> Bool
+    func hintEscape() -> Bool
     var editorActive: Bool { get }
     func enterEditor() -> Bool
     func enterPaste() -> Bool
@@ -187,6 +188,10 @@ public protocol EngineWorld: AnyObject {
 }
 
 public extension EngineWorld {
+    func hintEscape() -> Bool {
+        false
+    }
+
     var editorActive: Bool {
         false
     }
@@ -250,7 +255,7 @@ public struct EngineCore {
         case chain(kind: ChainKind, letters: [String], deleting: Bool)
         case scroll
         case scrollAim
-        case hints(sticky: Bool)
+        case hints
         case select
         case paste(searching: Bool)
         case pastePanel(searching: Bool)
@@ -470,9 +475,9 @@ public struct EngineCore {
         case .scrollAim:
             return scrollAimPress(key: key, held: held, shift: shift, command: command,
                                   option: option, world: world)
-        case let .hints(sticky):
+        case .hints:
             return hintsPress(key: key, held: held, shift: shift, control: control,
-                              command: command, option: option, sticky: sticky, world: world)
+                              command: command, option: option, world: world)
         case .select:
             return selectPress(key: key, held: held, shift: shift, command: command,
                                option: option, world: world)
@@ -548,8 +553,8 @@ public struct EngineCore {
             }
         case ";":
             effects.append(.hideBars)
-            if world.enterHints(sticky: shift) {
-                state = .hints(sticky: shift)
+            if world.enterHints() {
+                state = .hints
             } else {
                 effects.append(.flash("✕ no focused window to hint"))
             }
@@ -572,7 +577,7 @@ public struct EngineCore {
             } else if world.editorActive {
                 effects.append(.hideBars)
                 if world.enterEditor() {
-                    state = .hints(sticky: true)
+                    state = .hints
                 } else {
                     effects.append(.flash("✓ nothing marked here"))
                 }
@@ -847,7 +852,6 @@ public struct EngineCore {
 
     private mutating func hintsPress(key: String, held: Bool, shift: Bool,
                                      control: Bool, command: Bool, option: Bool,
-                                     sticky: Bool,
                                      world: EngineWorld) -> [EngineEffect]
     {
         if let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
@@ -865,6 +869,9 @@ public struct EngineCore {
         }
         switch key {
         case "escape":
+            if world.hintEscape() {
+                return []
+            }
             state = .idle
             return [.exitHints]
         case "delete":
@@ -873,7 +880,7 @@ public struct EngineCore {
             return [.selectPaste]
         default:
             switch world.hintType(key, shift: shift, control: control, option: option) {
-            case .fired where sticky:
+            case .firedStaying:
                 return [.hintRescan]
             case .fired, .firedFocus:
                 state = .idle

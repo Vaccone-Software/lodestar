@@ -260,15 +260,38 @@ enum GalleryHints {
         return (host, [page, overlay])
     }
 
-    static func shot(_ state: String, typed: String) -> GalleryShot {
+    static func searched(night: Bool) -> (NSView, [AnyObject]) {
+        let page = MockPage(size: size, night: night)
+        let found = [CGRect(x: 72, y: 18, width: 24, height: 19), CGRect(x: 50, y: 235, width: 24, height: 19),
+                     CGRect(x: 919, y: 147, width: 22, height: 18), CGRect(x: 342, y: 471, width: 24, height: 20),
+                     CGRect(x: 1032, y: 333, width: 22, height: 17)]
+        let chips = zip(labels(found.count), found).enumerated().map { index, pair in
+            SelectOverlay.Chip(label: pair.0, frames: [pair.1], style: index == 0 ? .best : .match, modifier: "⌥")
+        }
+        let overlay = NSView(frame: page.bounds)
+        let made = SelectOverlay.compose(
+            chips: chips, anchor: [], typed: "", bounds: page.bounds, look: overlay,
+            local: { NSRect(x: $0.minX, y: size.height - $0.maxY, width: $0.width, height: $0.height) },
+        )
+        for view in made.underlays + made.marks {
+            overlay.addSubview(view)
+        }
+        let host = NSView(frame: page.bounds)
+        host.addSubview(page)
+        host.addSubview(overlay)
+        return (host, [page, overlay])
+    }
+
+    static func shot(_ state: String, _ make: @escaping (Bool) -> (NSView, [AnyObject])) -> GalleryShot {
         GalleryShot(surface: "hints", state: state, looks: GalleryLook.all) { look in
-            let (host, keep) = screen(night: look == .night, typed: typed)
+            let (host, keep) = make(look == .night)
             let window = GalleryHost.window(host, size: size, look: look)
             return (window.contentView!, keep + [window])
         }
     }
 
     static var shots: [GalleryShot] {
-        [shot("dense", typed: ""), shot("dense-typed", typed: "j")]
+        [shot("dense") { screen(night: $0, typed: "") }, shot("dense-typed") { screen(night: $0, typed: "j") },
+         shot("searched") { searched(night: $0) }]
     }
 }

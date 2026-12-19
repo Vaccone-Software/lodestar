@@ -57,6 +57,39 @@ public enum HintLabels {
         }
     }
 
+    public struct Candidate: Equatable {
+        public let visible: Bool
+        public let pressable: Bool
+        public let startsWord: Bool
+
+        public init(visible: Bool, pressable: Bool, startsWord: Bool) {
+            self.visible = visible
+            self.pressable = pressable
+            self.startsWord = startsWord
+        }
+
+        fileprivate var rank: Int {
+            (pressable ? 2 : 0) + (startsWord ? 1 : 0)
+        }
+    }
+
+    public static func best(among candidates: [Candidate]) -> Int? {
+        var best: Int?
+        for (index, candidate) in candidates.enumerated() where candidate.visible {
+            if let standing = best, candidates[standing].rank >= candidate.rank {
+                continue
+            }
+            best = index
+        }
+        return best
+    }
+
+    public static func startsWord(_ range: NSRange, in text: NSString) -> Bool {
+        guard range.location > 0, range.location <= text.length else { return range.location == 0 }
+        guard let before = Unicode.Scalar(text.character(at: range.location - 1)) else { return false }
+        return !CharacterSet.alphanumerics.contains(before)
+    }
+
     public static func spendChipsNow(harvested: Int?, alphabet: Int,
                                      words: Int, forced: Bool) -> Bool
     {
@@ -82,6 +115,7 @@ public enum HintLabels {
 public enum HintStep: Equatable {
     case pending
     case fired
+    case firedStaying
     case firedFocus
     case ignored
     case handBack

@@ -38,7 +38,7 @@ final class EngineKeepEndsLensTests: XCTestCase {
 
     func testFromHintsTheLensEnds() {
         press(";")
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         XCTAssertEqual(core.openPaste(world: world), [.exitHints] + opening)
     }
 

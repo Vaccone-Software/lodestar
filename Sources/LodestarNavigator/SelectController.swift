@@ -111,7 +111,18 @@ package final class SelectController {
         commitOnUnique && door != .click
     }
 
-    private var sticky = false
+    private(set) var searching = false
+    private var bestMatch: Int?
+    private var heldReturn: HeldReturn?
+    private struct HeldReturn {
+        let generation: Int
+        let shift: Bool
+        let control: Bool
+    }
+
+    private var lettersDrawnAt: AnyClock.Instant?
+    private var lettersBeforeRescan: [String: CGRect] = [:]
+    static let lettersLand: Duration = .milliseconds(150)
     private(set) var entryTargets: [HintTargets.Target] = []
     private(set) var entryLabeled: [HintTargets.Target] = []
     private(set) var entryLabels: [String] = []
@@ -162,32 +173,31 @@ package final class SelectController {
 
     struct Opening {
         fileprivate let door: Door
-        fileprivate let sticky: Bool
         fileprivate let window: WindowModel.Window?
         fileprivate let canvas: CGRect?
         fileprivate let editor: EditorLens?
         fileprivate let marks: [EditorController.Mark]
     }
 
-    func opening(door: Door = .anchor, sticky: Bool = false, editor lens: EditorLens? = nil) -> Opening? {
+    func opening(door: Door = .anchor, editor lens: EditorLens? = nil) -> Opening? {
         if door == .editor {
             guard let editor = lens ?? editor else { return nil }
             let marks = editor.lensMarks
             guard !marks.isEmpty else { return nil }
             if let canvas = editor.lensCanvas {
-                return Opening(door: door, sticky: sticky, window: nil, canvas: canvas,
+                return Opening(door: door, window: nil, canvas: canvas,
                                editor: editor, marks: marks)
             }
             guard let window = model.focusedWindowNow() else { return nil }
-            return Opening(door: door, sticky: sticky, window: window, canvas: nil,
+            return Opening(door: door, window: window, canvas: nil,
                            editor: editor, marks: marks)
         }
         guard let window = model.focusedWindowNow() else { return nil }
-        return Opening(door: door, sticky: sticky, window: window, canvas: nil, editor: nil, marks: [])
+        return Opening(door: door, window: window, canvas: nil, editor: nil, marks: [])
     }
 
-    func enter(door: Door = .anchor, sticky: Bool = false) -> Bool {
-        guard let opening = opening(door: door, sticky: sticky) else { return false }
+    func enter(door: Door = .anchor) -> Bool {
+        guard let opening = opening(door: door) else { return false }
         start(opening)
         return true
     }
@@ -199,20 +209,19 @@ package final class SelectController {
 
     private func open(_ opening: Opening) -> SelectSession.Event? {
         let door = opening.door
-        let sticky = opening.sticky
         aimMark = nil
         if door == .editor {
             editor = opening.editor
             if let canvas = opening.canvas {
-                begin(door: door, sticky: sticky, frame: canvas, appName: "Lodestar", pid: getpid())
+                begin(door: door, frame: canvas, appName: "Lodestar", pid: getpid())
             } else if let window = opening.window {
-                begin(door: door, sticky: sticky, frame: window.frame, appName: window.appName, pid: window.pid)
+                begin(door: door, frame: window.frame, appName: window.appName, pid: window.pid)
             }
             labelEditor(opening.marks)
             return .letter
         }
         guard let window = opening.window else { return nil }
-        begin(door: door, sticky: sticky, frame: window.frame, appName: window.appName, pid: window.pid)
+        begin(door: door, frame: window.frame, appName: window.appName, pid: window.pid)
         readWindow = window
         return .read
     }
@@ -288,6 +297,11 @@ package final class SelectController {
         entryChipsSettled = false
         entryLabels = []
         entryTyped = ""
+        searching = false
+        bestMatch = nil
+        heldReturn = nil
+        lettersDrawnAt = nil
+        lettersBeforeRescan = [:]
         entryChipsAtEntry = 0
         answered = []
         shiftedFrom = [:]
@@ -320,7 +334,8 @@ package final class SelectController {
         }
         pill?.show(ModePill.State(mode: mode, app: appName,
                                   icon: NSRunningApplication(processIdentifier: focusedPid)?.icon,
-                                  listening: true, text: text, anchored: anchored, offer: offer))
+                                  listening: door != .click || searching, text: text, anchored: anchored,
+                                  offer: offer ?? (door == .click && !searching ? Self.searchOffer : nil)))
     }
 
     private func anchoredWord(_ anchor: SelectCore.Match?, in units: [Unit]) -> String? {
@@ -349,6 +364,10 @@ package final class SelectController {
         guard !query.isEmpty else { return }
         if firstKeyAt == nil {
             firstKeyAt = ContinuousClock.now
+        }
+        if door == .click {
+            entryTyped = ""
+            searching = true
         }
         guard core != nil else {
             for character in query where pendingKeys.count < 32 {
@@ -393,9 +412,13 @@ package final class SelectController {
             }
             return
         }
-        if door == .click, !entryTyped.isEmpty {
-            entryTyped.removeLast()
+        if door == .click, !searching {
+            _ = entryTyped.popLast()
             renderEntry()
+            return
+        }
+        if door == .click, core?.query.isEmpty != false, pendingKeys.isEmpty {
+            _ = leaveSearch()
             return
         }
         guard core != nil else {
@@ -410,11 +433,11 @@ package final class SelectController {
         if firstKeyAt == nil {
             firstKeyAt = ContinuousClock.now
         }
-        if door == .click, core?.query.isEmpty != false, !entryLabeled.isEmpty,
-           key.count == 1, key.first?.isLetter == true,
-           shift || !entryTyped.isEmpty
-        {
-            return entryPick(letter: key)
+        if door == .click, !searching {
+            return letterKey(key, shift: shift)
+        }
+        if door == .click, key == "return" {
+            return clickBest(shift: shift)
         }
         if door == .editor {
             if settling {
@@ -431,15 +454,21 @@ package final class SelectController {
             return editorPick(letter: key, answer: option ? .learn : shift ? .ignore : .fix)
         }
         guard core != nil else {
-            if !shift, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
-                pendingKeys.append((key: key, shift: shift))
+            let letter = key.count == 1 && key.first?.isLetter == true
+            if !shift || (door == .click && letter), !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
+                pendingKeys.append((key: key, shift: false))
+                if door == .click {
+                    renderSearch()
+                }
             }
             return .pending
         }
         let labelUnderway = !core!.typedLabel.isEmpty
         let queryBefore = (core!.query as NSString).length
-        let effect = core!.key(key, shift: shift)
-        if !shift, !labelUnderway {
+        let letter = key.count == 1 && key.first?.isLetter == true
+        let picks = door == .click && letter ? option : shift
+        let effect = core!.key(key, shift: picks)
+        if !picks, !labelUnderway {
             switch effect {
             case .updated:
                 typedInMode += 1
@@ -479,10 +508,9 @@ package final class SelectController {
         }
     }
 
-    private func begin(door: Door, sticky: Bool, frame: CGRect, appName: String, pid: pid_t) {
+    private func begin(door: Door, frame: CGRect, appName: String, pid: pid_t) {
         clearSession()
         self.door = door
-        self.sticky = sticky
         dissolveGhost()
         windowFrame = frame
         focusedFrame = frame
@@ -788,6 +816,9 @@ package final class SelectController {
     }
 
     func clickKey(_ letter: String, shift: Bool, control: Bool, option: Bool = false) -> HintStep {
+        if door == .click, keyFlags.contains(.maskCommand) {
+            return .handBack
+        }
         controlAtPick = control
         firedTextInput = false
         defer { controlAtPick = false }
@@ -797,13 +828,78 @@ package final class SelectController {
             return .handBack
         }
         switch step {
-        case .done: return firedTextInput ? .firedFocus : .fired
+        case .done:
+            if firedTextInput {
+                return .firedFocus
+            }
+            return door == .editor || shift ? .firedStaying : .fired
         case .pending: return .pending
         }
     }
 
     private var controlAtPick = false
     private var firedTextInput = false
+
+    private static let searchOffer = ModePill.Offer(key: "/", words: "Search", lit: false)
+    private static let clickOffer = ModePill.Offer(key: "⏎", words: "Click", lit: true)
+
+    private func letterKey(_ key: String, shift: Bool) -> SelectStep {
+        if key == "/", !shift {
+            entryTyped = ""
+            searching = true
+            renderSearch()
+            return .pending
+        }
+        guard key.count == 1, key.first?.isLetter == true, lettersHaveLanded else { return .pending }
+        return entryPick(letter: key)
+    }
+
+    private var lettersHaveLanded: Bool {
+        guard !entryLabeled.isEmpty else { return false }
+        return lettersDrawnAt.map { Ambient.current.clock.now >= $0.advanced(by: Self.lettersLand) } ?? true
+    }
+
+    func leaveSearch() -> Bool {
+        guard door == .click, searching else { return false }
+        searching = false
+        pendingKeys = []
+        bestMatch = nil
+        boundsGeneration += 1
+        _ = core?.seed(query: "")
+        renderEntry()
+        return true
+    }
+
+    private func clickBest(shift: Bool) -> SelectStep {
+        guard let core, !core.query.isEmpty else { return .pending }
+        guard let bestMatch else {
+            heldReturn = HeldReturn(generation: boundsGeneration, shift: shift, control: controlAtPick)
+            return .pending
+        }
+        guard case .anchored? = self.core?.take(bestMatch), let anchor = self.core?.anchor else { return .pending }
+        performClick(on: anchor)
+        return .done
+    }
+
+    private func settleHeldReturn(at generation: Int) {
+        guard let held = heldReturn else { return }
+        heldReturn = nil
+        guard held.generation == generation, bestMatch != nil else { return }
+        controlAtPick = held.control
+        firedTextInput = false
+        defer { controlAtPick = false }
+        guard clickBest(shift: held.shift) == .done else { return }
+        if held.shift, !firedTextInput {
+            rescanClick()
+        } else {
+            onLensDone?()
+        }
+    }
+
+    private func renderSearch() {
+        showPill(text: (pendingKeys.map { $0.key == "space" ? " " : $0.key }).joined())
+        overlay.show(chips: [], anchor: [], over: windowFrame)
+    }
 
     private func entryPick(letter: String) -> SelectStep {
         let candidate = entryTyped + letter.lowercased()
@@ -857,13 +953,23 @@ package final class SelectController {
         if firstKeyAt == nil {
             entryChipsAtEntry = chipped.count
         }
+        let drawn = Dictionary(zip(labels, entryLabeled.map(\.frame)), uniquingKeysWith: { first, _ in first })
+        lettersDrawnAt = drawn == lettersBeforeRescan ? nil : Ambient.current.clock.now
         if !sameChips {
             renderEntry()
         }
     }
 
+    func landPressables(_ found: [HintTargets.Target]) {
+        guard door == .click else { return }
+        entryTargets = found
+        entryHarvest = found
+        guard !entryChipsSettled else { return }
+        labelEntry()
+    }
+
     private func renderEntry() {
-        guard door == .click, core?.query.isEmpty != false else { return }
+        guard door == .click, !searching else { return }
         let chips: [SelectOverlay.Chip] = zip(entryLabels, entryLabeled).compactMap {
             label, target in
             guard entryTyped.isEmpty || label.hasPrefix(entryTyped) else { return nil }
@@ -948,9 +1054,12 @@ package final class SelectController {
     static let rescanAfter: Duration = .milliseconds(500)
 
     private func rescanned() -> SelectSession.Event? {
-        guard let opening = opening(door: .click, sticky: true) else { return nil }
+        guard let opening = opening(door: .click) else { return nil }
+        let standing = Dictionary(zip(entryLabels, entryLabeled.map(\.frame)), uniquingKeysWith: { first, _ in first })
         close()
-        return open(opening)
+        let event = open(opening)
+        lettersBeforeRescan = standing
+        return event
     }
 
     var holdsKeys: Bool {
@@ -1741,8 +1850,13 @@ package final class SelectController {
     private func render() {
         guard let core else { return }
         boundsGeneration += 1
-        if door == .click, core.query.isEmpty {
+        bestMatch = nil
+        if door == .click, !searching {
             renderEntry()
+            return
+        }
+        if door == .click, core.query.isEmpty {
+            renderSearch()
             return
         }
         let expected = boundsGeneration
@@ -1750,8 +1864,11 @@ package final class SelectController {
         let labels = core.labels
         let anchor = core.anchor
         let snapshot = units
-        showPill(text: core.query.isEmpty ? nil : core.query, anchored: anchoredWord(anchor, in: units))
+        let clicking = door == .click
+        showPill(text: core.query.isEmpty ? nil : core.query, anchored: anchoredWord(anchor, in: units),
+                 offer: clicking && !matches.isEmpty ? Self.clickOffer : nil)
         let typed = core.typedLabel
+        let pressables = clicking ? entryTargets.filter { !$0.isTextInput } : []
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             func rects(_ match: SelectCore.Match) -> [CGRect] {
@@ -1760,11 +1877,20 @@ package final class SelectController {
                                          range: match.range) ?? []
             }
 
-            let chips: [SelectOverlay.Chip] = zip(labels, matches).compactMap {
-                label, match in
-                let frames = rects(match)
-                guard !frames.isEmpty else { return nil }
-                return SelectOverlay.Chip(label: label, frames: frames)
+            let placed = matches.map(rects)
+            let best = clicking && typed.isEmpty ? HintLabels.best(among: zip(matches, placed).map { match, frames in
+                HintLabels.Candidate(
+                    visible: !frames.isEmpty,
+                    pressable: frames.first.map {
+                        HintTargets.owner(of: CGPoint(x: $0.midX, y: $0.midY), among: pressables) != nil
+                    } ?? false,
+                    startsWord: HintLabels.startsWord(match.range, in: snapshot[match.element].run.text as NSString),
+                )
+            }) : nil
+            let chips: [SelectOverlay.Chip] = zip(labels, placed).enumerated().compactMap { index, pair in
+                guard !pair.1.isEmpty else { return nil }
+                return SelectOverlay.Chip(label: pair.0, frames: pair.1, style: index == best ? .best : .match,
+                                          modifier: clicking && typed.isEmpty ? "⌥" : "")
             }
             let anchorFrames = anchor.map(rects) ?? []
 
@@ -1772,6 +1898,8 @@ package final class SelectController {
                 guard let self, boundsGeneration == expected else { return }
                 overlay.show(chips: chips, anchor: anchorFrames,
                              over: windowFrame, typed: typed)
+                bestMatch = best
+                settleHeldReturn(at: expected)
             }
         }
     }
@@ -1893,13 +2021,5 @@ private extension SelectController {
                 sender.send(.looked)
             }
         }
-    }
-
-    func landPressables(_ found: [HintTargets.Target]) {
-        guard door == .click else { return }
-        entryTargets = found
-        entryHarvest = found
-        guard !entryChipsSettled else { return }
-        labelEntry()
     }
 }

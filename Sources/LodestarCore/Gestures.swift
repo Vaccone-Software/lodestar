@@ -19,7 +19,7 @@ public enum Gestures {
         Verb(name: "commands", keys: ["-"], about: "lode - the commands bar, the focused app's verbs"),
         Verb(name: "draft", keys: ["."], about: "lode . speak into the draft, ⇧. revise the field in it"),
         Verb(name: "scroll", keys: ["`"], about: "lode ` , keyboard scrolling"),
-        Verb(name: "hints", keys: [";"], about: "lode ; click hints, ⇧; sticky"),
+        Verb(name: "hints", keys: [";"], about: "lode ; click hints, a letter clicks"),
         Verb(name: "breaths", keys: ["'"], about: "lode ', saved layouts"),
         Verb(name: "maximize", keys: ["0"], about: "lode 0 fill the display with the focused window, ⇧0 beside"),
         Verb(name: "index-jump", keys: (1 ... 9).map(String.init), about: "lode 1…9 jump, ⇧1…9 slide"),

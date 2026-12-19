@@ -50,7 +50,7 @@ final class SelectSessionTests: XCTestCase {
                                      vault: SealedFixture.vault(directory))
         let select = stage.engine.select
         select.observations = store
-        XCTAssertTrue(select.enter(door: .click, sticky: true))
+        XCTAssertTrue(select.enter(door: .click))
         for fired in 1 ... 3 {
             select.rescanClick()
             settle("rescan \(fired)") { store.observations.verbs["hints"] == fired + 1 }
@@ -101,7 +101,7 @@ final class SelectSessionTests: XCTestCase {
         let select = stage.engine.select
         let reader = Reader()
         select.sensing = { _ in await reader.read() }
-        XCTAssertTrue(select.enter(door: .click, sticky: true))
+        XCTAssertTrue(select.enter(door: .click))
         settle("the first session asked") { reader.asked.count == 1 }
         select.rescanClick()
         reader.answer(0, "stale harbor")
@@ -122,7 +122,7 @@ final class SelectSessionTests: XCTestCase {
             wait(for: [moved], timeout: 60)
         }
         try withAmbient({ $0.clock = time.erased }) {
-            XCTAssertTrue(select.enter(door: .click, sticky: true))
+            XCTAssertTrue(select.enter(door: .click))
             let first = time.now
             select.rescanClick()
             let beat = first.advanced(by: SelectController.rescanAfter)
@@ -164,6 +164,7 @@ final class SelectSessionTests: XCTestCase {
         XCTAssertTrue(select.enter(door: .click))
         select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 20, y: 20, width: 400, height: 20),
                        text: "a cat and a dog", settable: false, bounded: false, lineTier: true)])
+        XCTAssertEqual(select.key("/", shift: false), .pending)
         XCTAssertEqual(select.key("a", shift: false), .pending)
         settle("the query's chips are drawn") { select.shownChips.contains { $0.style == .match } }
         select.backspace()

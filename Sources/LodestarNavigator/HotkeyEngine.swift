@@ -1573,11 +1573,12 @@ package final class HotkeyEngine {
             ])]
         case .hints:
             return [.init(header: "Click", rows: [
-                GuideRow(key: "a…z", label: "Type what you see · matches wear chips"),
-                GuideRow(key: "⇧A…Z", label: "Click the chip's word · ⌃⇧ right-clicks it"),
+                GuideRow(key: "A…Z", label: "Click what wears that letter"),
+                GuideRow(key: "⇧A…Z", label: "Click it and stay for another"),
+                GuideRow(key: "⌃A…Z", label: "Right click it"),
+                GuideRow(key: "/", label: "Search for a word · ⏎ clicks the best match · ⌥ and a letter another"),
                 GuideRow(key: "⌫", label: "Back one letter"),
                 GuideRow(key: "⌘V", label: "Search for what the pasteboard says"),
-                GuideRow(key: "⇧;", label: "On entry: chain clicks, one after another"),
                 GuideRow(key: "?", label: "This sheet"),
                 leaving,
             ])]
@@ -1684,7 +1685,7 @@ package final class HotkeyEngine {
             row("0", "The focused window fills the display · ⇧0 beside", gesture: "maximize"),
             row("\\", "Flip layout orientation", gesture: "flip-orientation"),
             row("`", "Scroll mode: j/k · h/l · d/u · gg/G · 0/$ · / aims · ⇧ for more", gesture: "scroll"),
-            row(";", "Click hints: ⇧; chains · ⇧label right-clicks", gesture: "hints"),
+            row(";", "Click hints: a letter clicks · ⇧ stays for more · / searches", gesture: "hints"),
             row("/", "Select text: ⇧letter anchors · ⌘C takes that word", gesture: "select"),
             row("← →", "Undo · redo the layout", gesture: "layout-undo"),
             row("⇧1…9", "Slide the focused window to that position"),
@@ -1808,8 +1809,8 @@ package final class HotkeyEngine {
             "scroll"
         case .scrollAim:
             "scroll+aim"
-        case let .hints(sticky):
-            "hints\(sticky ? "(sticky)" : "")"
+        case .hints:
+            "hints"
         case .select:
             "select"
         case let .paste(searching):
@@ -2486,8 +2487,12 @@ extension HotkeyEngine: EngineWorld {
         clickMonitor = nil
     }
 
-    package func enterHints(sticky: Bool) -> Bool {
-        guard let opening = select.opening(door: .click, sticky: sticky) else { return false }
+    package func hintEscape() -> Bool {
+        select.leaveSearch()
+    }
+
+    package func enterHints() -> Bool {
+        guard let opening = select.opening(door: .click) else { return false }
         pendingEntry = { [weak self] in
             guard let self else { return }
             select.letters = KeyboardLayout.chipAlphabet()
@@ -2513,7 +2518,7 @@ extension HotkeyEngine: EngineWorld {
     }
 
     package func enterEditor() -> Bool {
-        guard let opening = select.opening(door: .editor, sticky: true, editor: currentEditor) else {
+        guard let opening = select.opening(door: .editor, editor: currentEditor) else {
             return false
         }
         pendingEntry = { [weak self] in

@@ -29,8 +29,8 @@ final class ModeSheetTests: XCTestCase {
 
     func testClickAndSelectSheets() {
         let stage = Stage()
-        let click = keys(stage.engine.cheatSections(for: .hints(sticky: false)))
-        XCTAssertTrue(click.contains("⇧A…Z") && click.contains("⇧;") && click.contains("esc"))
+        let click = keys(stage.engine.cheatSections(for: .hints))
+        XCTAssertTrue(click.contains("A…Z") && click.contains("⇧A…Z") && click.contains("/") && click.contains("esc"))
         let select = keys(stage.engine.cheatSections(for: .select))
         XCTAssertTrue(select.contains("⌘C") && select.contains("⇧A…Z") && select.contains("esc"))
     }
@@ -53,7 +53,7 @@ final class ModeSheetTests: XCTestCase {
 
     func testEveryLensSheetHasAWayOutAndTheSheetKey() {
         let stage = Stage()
-        for state in [EngineCore.State.scroll, .scrollAim, .hints(sticky: true), .select] {
+        for state in [EngineCore.State.scroll, .scrollAim, .hints, .select] {
             let k = keys(stage.engine.cheatSections(for: state))
             XCTAssertTrue(k.contains("esc"), "\(state) says how to leave")
             XCTAssertTrue(k.contains("?"), "\(state) names the sheet's own key")

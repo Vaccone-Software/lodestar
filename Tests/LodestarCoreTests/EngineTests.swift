@@ -163,8 +163,14 @@ final class WorldStub: EngineWorld {
         return panelIsKept
     }
 
-    func enterHints(sticky: Bool) -> Bool {
-        calls.append("enterHints\(sticky ? ":sticky" : "")")
+    var hintSearching = false
+    func hintEscape() -> Bool {
+        defer { hintSearching = false }
+        return hintSearching
+    }
+
+    func enterHints() -> Bool {
+        calls.append("enterHints")
         return hintsEnterSucceeds
     }
 
@@ -419,7 +425,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
 
         _ = press(";")
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         XCTAssertEqual(core.reset(), [.exitHints])
         XCTAssertEqual(core.state, .idle)
     }
@@ -627,12 +633,12 @@ final class EngineTests: XCTestCase {
 
     func testTheSheetInsideHints() {
         _ = press(";")
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         XCTAssertEqual(press("/", shift: true), [.toggleCheat], "lode ? never reaches the search")
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         world.cheatVisible = true
         XCTAssertEqual(press("escape", held: false), [.dismissCheat])
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         XCTAssertEqual(press(";"), [.exitHints, .dismissCheat], "a quiet exit takes the sheet down")
     }
 

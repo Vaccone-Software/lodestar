@@ -51,8 +51,8 @@ final class PasteIntoInputsTests: XCTestCase {
 
     func testCommandVInHintsFeedsTheSearch() {
         _ = core.keyDown(key: ";", held: true, shift: false, world: world)
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
         XCTAssertEqual(command("v"), [.selectPaste])
-        XCTAssertEqual(core.state, .hints(sticky: false))
+        XCTAssertEqual(core.state, .hints)
     }
 }

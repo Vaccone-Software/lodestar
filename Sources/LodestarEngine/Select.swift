@@ -257,21 +257,27 @@ public struct SelectCore {
         let candidate = typedLabel + letter.lowercased()
         switch HintLabels.match(typed: candidate, labels: labels) {
         case let .exact(index):
-            let match = matches[index]
-            typedLabel = ""
-            if let anchor {
-                return .selected(pieces: span(from: anchor, to: match))
-            }
-            anchor = snapped(match)
-            query = ""
-            recompute()
-            return .anchored
+            return take(index)
         case .partial:
             typedLabel = candidate
             return .updated
         case .none:
             return .none
         }
+    }
+
+    public mutating func take(_ index: Int) -> Effect {
+        guard matches.indices.contains(index) else { return .none }
+        let match = matches[index]
+        typedLabel = ""
+        continuation = nil
+        if let anchor {
+            return .selected(pieces: span(from: anchor, to: match))
+        }
+        anchor = snapped(match)
+        query = ""
+        recompute()
+        return .anchored
     }
 
     private mutating func autoPick(_ match: Match) -> Effect {

@@ -301,6 +301,9 @@ extension PersistedState {
         case let (older, newer): out.dailyCount = newer ?? older
         }
 
+        let openings = Set(openingsShown ?? []).union(newer.openingsShown ?? [])
+        out.openingsShown = openings.isEmpty ? openingsShown : openings.sorted()
+
         let spent = Set(meetingSpent ?? []).union(newer.meetingSpent ?? [])
         out.meetingSpent = spent.isEmpty ? meetingSpent : spent.sorted()
 

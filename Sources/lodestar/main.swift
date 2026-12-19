@@ -647,13 +647,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         coach.suppressed = { [weak self] in
             guard let self else { return false }
-            return walk.isUp || meetings.chipVisible || linkChip.isUp
+            return walk.isUp || engine.openingUp || meetings.chipVisible || linkChip.isUp
                 || presenting.isOn
         }
-        meetings.suppressed = { [weak self] in self?.walk.isUp ?? false }
+        meetings.suppressed = { [weak self] in self.map { $0.walk.isUp || $0.engine.openingUp } ?? false }
         linkChip.suppressed = { [weak self] in
             guard let self else { return false }
-            return walk.isUp || meetings.chipVisible || presenting.isOn
+            return walk.isUp || engine.openingUp || meetings.chipVisible || presenting.isOn
         }
         presenting.meetingInProgress = { [weak self] in self?.meetings.inProgress ?? false }
         wireStand()
@@ -785,6 +785,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             Log.info("click", ["browser-role": "skipped — not running from the app bundle"])
         }
+        installOpenings()
         installWalk()
         installMeetings()
         installSettings()
@@ -956,7 +957,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
-        menu.addItem(makeItem("How Lodestar Works", #selector(showWalk), key: ""))
+        menu.addItem(openingsItem())
         menu.addItem(makeItem("Settings", #selector(openSettingsWindow), key: ""))
         menu.addItem(makeItem("Check for Updates", #selector(checkForUpdates), key: ""))
         menu.addItem(makeItem("Send Feedback", #selector(sendFeedback), key: ""))
@@ -1166,8 +1167,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard store.isKnown, store.walkCompletedVersion == nil, !updater.justUpdated else { return }
         onMain(after: .milliseconds(1200)) { [weak self] in
-            self?.showWalk()
+            self?.welcome()
         }
+    }
+
+    private static let development = Bundle.main.object(forInfoDictionaryKey: "LodestarDevelopment") as? Bool == true
+
+    private static let verbs: [Opening: String] = [.click: "hints", .scroll: "scroll", .keep: "clipboard", .select: "select"]
+
+    private func installOpenings() {
+        engine.openingDue = { [weak self] opening in
+            guard let self, store.isKnown, !store.openingsShown.contains(opening.rawValue) else { return false }
+            guard !Self.development, let verb = Self.verbs[opening] else { return true }
+            return observationStore.observations.verbsLastUsed?[verb] == nil
+        }
+        engine.openingShown = { [weak self] opening in self?.store.setOpeningShown(opening.rawValue) }
+    }
+
+    private func welcome() {
+        guard !store.openingsShown.contains(Opening.lodestar.rawValue) else {
+            settleWelcome()
+            return
+        }
+        playLodestar { [weak self] in self?.settleWelcome() }
+    }
+
+    private func settleWelcome() {
+        guard !Permissions.isTrusted else {
+            store.markWalkCompleted(version: Lodestar.version)
+            return
+        }
+        walk.askPermission { [weak self] in
+            self?.store.markWalkCompleted(version: Lodestar.version)
+        }
+    }
+
+    private func playLodestar(then: @escaping () -> Void = {}) {
+        let running = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap(\.localizedName)
+        let proposals = config.graph.leaves().isEmpty
+            ? StarterGraph.propose(running: running, existing: config.graph, reserved: Config.reservedTopLevel)
+            : []
+        var offered = engine.starMap()
+        for proposal in proposals {
+            offered.apps[proposal.letter] = [actions.icon(forAppNamed: proposal.app)].compactMap(\.self)
+        }
+        engine.play(.lodestar, offered: proposals.isEmpty ? nil : offered, readsKeys: !Permissions.isTrusted) {
+            [weak self] outcome in
+            if outcome == .finished(accepted: true), let problem = self?.acceptStarterGraph(proposals) {
+                self?.hud.flash("✕ \(problem)")
+            }
+            then()
+        }
+    }
+
+    @objc private func replayOpening(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let opening = Opening(rawValue: name) else { return }
+        opening == .lodestar ? playLodestar() : engine.play(opening, readsKeys: !Permissions.isTrusted)
+    }
+
+    private func openingsItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "How Lodestar Works", action: nil, keyEquivalent: "")
+        let menu = NSMenu()
+        for opening in Opening.allCases {
+            let entry = makeItem(opening.name, #selector(replayOpening), key: "")
+            entry.representedObject = opening.rawValue
+            menu.addItem(entry)
+            if opening == .lodestar {
+                menu.addItem(.separator())
+            }
+        }
+        item.submenu = menu
+        return item
     }
 
     private func billLesson(_ lesson: Curriculum.Lesson) {
@@ -1623,12 +1695,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         default:
             Log.error("settings", ["unknown action": action])
         }
-    }
-
-    @objc private func showWalk() {
-        walk.config = config
-        let unfinished = store.walkCompletedVersion == nil
-        walk.show(resumeAt: unfinished ? store.walkStep : nil, door: unfinished ? store.walkDoor : nil)
     }
 
     private func openWalkDoor(_ door: Walk.Door) {

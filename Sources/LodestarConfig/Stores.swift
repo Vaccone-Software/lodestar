@@ -71,6 +71,7 @@ public struct PersistedState: Codable, Sendable {
     public var editingStyleSettled: Bool?
     public var dailyCount: DailyCount.Record?
     public var starLesson: StarLesson?
+    public var openingsShown: [String]?
 }
 
 public final class StateStore {
@@ -419,6 +420,16 @@ public final class StateStore {
             state.starLesson = newValue
             saveSoon()
         }
+    }
+
+    public var openingsShown: Set<String> {
+        Set(state.openingsShown ?? [])
+    }
+
+    public func setOpeningShown(_ name: String) {
+        guard !openingsShown.contains(name) else { return }
+        state.openingsShown = openingsShown.union([name]).sorted()
+        saveSoon()
     }
 
     public func setMeetingSpent(_ spent: Set<String>) {

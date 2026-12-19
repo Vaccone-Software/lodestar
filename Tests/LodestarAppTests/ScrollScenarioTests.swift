@@ -157,13 +157,27 @@ final class ScrollScenarioTests: XCTestCase {
         stage.hold()
         XCTAssertTrue(stage.press("/", shift: true), "lode ? is the one door")
         stage.release()
-        XCTAssertTrue(stage.engine.cheatVisible, "the sheet is up")
+        XCTAssertTrue(stage.engine.doorPanel.isVisible, "the panel is up beside the page")
+        XCTAssertEqual(stage.engine.doorPanel.door, .scroll)
         XCTAssertTrue(stage.engine.pill.isVisible, "and the mode is still up")
-        XCTAssertTrue(stage.press("escape"), "escape is the sheet's")
-        XCTAssertFalse(stage.engine.cheatVisible)
-        XCTAssertTrue(stage.engine.pill.isVisible, "the mode survived the escape")
         XCTAssertTrue(stage.press("d"), "and still owns its keys")
         XCTAssertEqual(stage.wheel.count, 1)
+        XCTAssertTrue(stage.engine.doorPanel.isVisible, "a key does not take the panel down")
+        XCTAssertTrue(stage.press("escape"), "escape ends everything")
+        XCTAssertFalse(stage.engine.doorPanel.isVisible)
+        XCTAssertFalse(stage.engine.pill.isVisible)
+    }
+
+    func testStarQuestionMarkTakesTheScrollPanelDownAgain() {
+        let stage = Stage()
+        enterScroll(stage)
+        for up in [true, false] {
+            stage.hold()
+            stage.press("/", shift: true)
+            stage.release()
+            XCTAssertEqual(stage.engine.doorPanel.isVisible, up)
+        }
+        XCTAssertTrue(stage.engine.pill.isVisible, "and the mode stays")
     }
 
     func testShiftDIsAFullPage() {

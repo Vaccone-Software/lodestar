@@ -128,7 +128,7 @@ package final class HotkeyEngine {
     package private(set) var actingInputWasHuman = true
 
     package var isQuiet: Bool {
-        core.isIdle && !anyBarVisible && !isPeeking && !cheat.isVisible
+        core.isIdle && !anyBarVisible && !isPeeking && !cheat.isVisible && !openings.isUp
     }
 
     package var config: Config {
@@ -248,6 +248,10 @@ package final class HotkeyEngine {
     private var clickMonitor: Any?
     private let badges = IndexBadges()
     private let cheat = CheatSheet()
+    let doorPanel = DoorPanel()
+    let openings: OpeningStage
+    package var openingDue: (Opening) -> Bool = { _ in false }
+    package var openingShown: (Opening) -> Void = { _ in }
     package let pill = ModePill()
     let clock: Clock
 
@@ -261,6 +265,7 @@ package final class HotkeyEngine {
                  clock: Clock = .live)
     {
         self.clock = clock
+        openings = OpeningStage(clock: clock)
         self.draft = draft
         self.config = config
         self.actions = actions
@@ -539,6 +544,9 @@ package final class HotkeyEngine {
         let at = EventTime.date(of: event) ?? clock.now()
         let stamp = EventTime.monotonic(of: event)
         let happened = clock.now().addingTimeInterval(-max(0, EventTime.age(of: event) ?? 0))
+        if openings.isUp {
+            return routeToOpening(type: type, event: event)
+        }
         if type == .flagsChanged {
             let (lodeHeld, _) = classify(event.flags)
             let doubled = coachTaps.lodeChanged(held: lodeHeld,
@@ -667,6 +675,9 @@ package final class HotkeyEngine {
         {
             lastActivityAt = clock.now()
             clipboard.capture()
+            if core.isIdle, !clipboard.history.clips.isEmpty, teaches(.keep) {
+                return nil
+            }
             stripClosing = "toggle"
             defer { stripClosing = nil }
             let effects = core.openPaste(world: self)
@@ -717,6 +728,13 @@ package final class HotkeyEngine {
             }
         }
 
+        if held, !shift, core.isIdle, !anyBarVisible, !draft.isOpen, !cheat.isVisible,
+           let opening = Self.doorKeysByOpening.first(where: { $0.value == key })?.key,
+           !config.disabledGestures.contains(key), teaches(opening)
+        {
+            return nil
+        }
+
         select.keyFlags = keepFlags
         stripClosing = held ? "lode" : key == "escape" ? "escape" : nil
         defer { stripClosing = nil }
@@ -732,6 +750,81 @@ package final class HotkeyEngine {
         }
         observeChain(effects, key: key, at: arrived)
         return verdict
+    }
+
+    private static let doorKeysByOpening: [Opening: String] = [.click: ";", .scroll: "`", .select: "/"]
+
+    private func teaches(_ opening: Opening) -> Bool {
+        guard actingInputWasHuman, !openings.isUp, openingDue(opening) else { return false }
+        play(opening) { [weak self] outcome in
+            guard case .finished = outcome else { return }
+            OffTap.run { self?.enter(opening) }
+        }
+        return true
+    }
+
+    package var openingUp: Bool {
+        openings.isUp
+    }
+
+    package func play(_ opening: Opening, offered: StarMap? = nil, readsKeys: Bool = false,
+                      ended: @escaping (OpeningStage.Outcome) -> Void = { _ in })
+    {
+        guard !openings.isUp else { return }
+        resetToIdle(reason: "opening")
+        dismissKeys()
+        hud.hide()
+        onSurfaceClaimed?()
+        openingShown(opening)
+        Log.info("opening", ["shows": opening.rawValue])
+        openings.show(opening, map: starMap(), offered: offered, editor: config.editorEnabled && !readsKeys,
+                      readsKeys: readsKeys)
+        { [weak self] outcome in
+            Log.info("opening", ["ended": opening.rawValue, "how": "\(outcome)"])
+            self?.publishQuiet()
+            ended(outcome)
+        }
+        publishQuiet()
+    }
+
+    private func enter(_ opening: Opening) {
+        guard core.isIdle, !openings.isUp else { return }
+        let effects: [EngineEffect]
+        if let key = Self.doorKeysByOpening[opening] {
+            effects = core.keyDown(key: key, held: true, shift: false, command: false, option: false, control: false,
+                                   world: self)
+            core.lode(held: false)
+            observeChain(effects, key: key, at: clock.now())
+        } else if opening == .keep {
+            effects = core.openPaste(world: self)
+            observeChain(effects, key: "v", at: clock.now())
+        } else {
+            return
+        }
+        lastActivityAt = clock.now()
+        _ = dispatch(effects, event: nil)
+    }
+
+    private func routeToOpening(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let (held, _) = classify(event.flags)
+        let name = Keys.name(for: event.getIntegerValueField(.keyboardEventKeycode))
+        switch type {
+        case .flagsChanged:
+            core.lode(held: held)
+            openings.take(.star(down: held))
+            return Unmanaged.passUnretained(event)
+        case .keyDown:
+            guard let name else { return Unmanaged.passUnretained(event) }
+            openings.take(.key(name, star: held, shift: event.flags.contains(.maskShift),
+                               command: event.flags.contains(.maskCommand),
+                               repeated: event.getIntegerValueField(.keyboardEventAutorepeat) != 0))
+            return nil
+        case .keyUp:
+            name.map { openings.take(.up($0)) }
+            return Unmanaged.passUnretained(event)
+        default:
+            return Unmanaged.passUnretained(event)
+        }
     }
 
     private static func verb(for effect: EngineEffect) -> String? {
@@ -964,6 +1057,7 @@ package final class HotkeyEngine {
             if applyDepth == 0 {
                 runPendingEntry()
                 showLamp()
+                settleDoorPanel()
             }
         }
         let scopeAtKey = effects.contains(where: {
@@ -1468,7 +1562,7 @@ package final class HotkeyEngine {
                 isPeeking = true
                 lastActivityAt = clock.now()
                 onSurfaceClaimed?()
-                hud.showGuide(keys: ["lode"], rows: actions.graphGuideRows(config.graph))
+                hud.showMap(starMap())
                 badges.show(actions.indexBadgeItems())
             }
             peekWork = work
@@ -1476,6 +1570,22 @@ package final class HotkeyEngine {
         } else {
             cancelPeek(hideGuide: isPeeking)
         }
+    }
+
+    package func starMap() -> StarMap {
+        var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
+        var apps: [String: [NSImage]] = [:]
+        let icons = Dictionary(actions.graphGuideRows(config.graph).map { ($0.key, $0.icon) }, uniquingKeysWith: { first, _ in first })
+        for (letter, child) in config.graph.children {
+            let found = icons[letter].flatMap(\.self).map { [$0] }
+                ?? actions.graphGuideRows(child).compactMap(\.icon)
+            if !found.isEmpty {
+                apps[letter] = found
+            } else if let target = child.target {
+                names[letter] = String(target.label.split(separator: " ").first?.prefix(8) ?? "")
+            }
+        }
+        return StarMap(names: names, apps: apps, trigger: config.trigger, keep: config.clipboardEnabled)
     }
 
     private func cancelPeek(hideGuide: Bool) {
@@ -1728,6 +1838,26 @@ package final class HotkeyEngine {
         return cheatSections(for: core.state)
     }
 
+    var doorKeys: DoorKeys? {
+        switch core.state {
+        case .scroll, .scrollAim: .scroll
+        case .hints: select.door == .editor ? nil : .click
+        case .select: .select
+        case .bring: .keep
+        case .idle, .chain: nil
+        default: Self.isKeepState(core.state) ? .keep : nil
+        }
+    }
+
+    private func settleDoorPanel() {
+        guard doorPanel.isVisible else { return }
+        if let doorKeys {
+            doorPanel.show(doorKeys)
+        } else {
+            doorPanel.hide()
+        }
+    }
+
     private func toggleKeys() {
         if draft.isOpen {
             draft.toggleKeys(sheetSections())
@@ -1735,6 +1865,10 @@ package final class HotkeyEngine {
         }
         for bar in [searcher, webBar, commandsBar] as [BarSurface] where bar.isVisible {
             bar.toggleKeys(sheetSections())
+            return
+        }
+        if let door = doorKeys {
+            doorPanel.isVisible ? doorPanel.hide() : doorPanel.show(door)
             return
         }
         if pill.isVisible {

@@ -62,6 +62,7 @@ package final class WalkController: NSObject {
     private var waited: Double = 0
     private var trustPoll: Task<Void, Never>?
     private var noteCopied = false
+    private var onlyPermission: (() -> Void)?
 
     #if DEBUG
         private var forceUntrusted = false
@@ -148,7 +149,16 @@ package final class WalkController: NSObject {
         }
     }
 
+    package func askPermission(granted: @escaping () -> Void) {
+        guard !isUp else { return }
+        chosen = nil
+        onlyPermission = granted
+        page = .permission
+        showDoor()
+    }
+
     private func hideAll() {
+        onlyPermission = nil
         trustPoll?.cancel(); trustPoll = nil
         awaitingGrant = false
         settingsIsOurs = false
@@ -308,8 +318,7 @@ package final class WalkController: NSObject {
         case (.waiting, "escape"):
             stopWaiting(granted: false)
         case (.permission, "escape"):
-            page = .welcome
-            renderDoor()
+            leavePermission()
         case (.welcome, "escape"):
             notNow()
         default:
@@ -404,13 +413,18 @@ package final class WalkController: NSObject {
         settingsIsOurs = false
         if granted {
             Log.info("walk", ["accessibility": "granted"])
+            if let onlyPermission {
+                hideAll()
+                onlyPermission()
+                return
+            }
             if let chosen {
                 beginWalk(chosen, at: 0)
                 return
             }
             page = .welcome
         } else {
-            page = chosen == nil ? .welcome : .permission
+            page = chosen == nil && onlyPermission == nil ? .welcome : .permission
         }
         renderDoor()
         door.makeKeyAndOrderFront(nil)
@@ -444,6 +458,18 @@ package final class WalkController: NSObject {
             }
             return false
         }
+    }
+
+    static let wholeReason = "Lodestar works through Accessibility. With it, the star key can bring your apps forward, "
+        + "press buttons, and put your words where you are typing. Nothing it reads leaves your Mac."
+
+    private func leavePermission() {
+        guard onlyPermission == nil else {
+            notNow()
+            return
+        }
+        page = .welcome
+        renderDoor()
     }
 
     static func permissionReason(_ door: Walk.Door) -> String {
@@ -523,8 +549,9 @@ package final class WalkController: NSObject {
                                              alignment: .left, width: text))
         case .permission:
             stack.addArrangedSubview(heading("One permission"))
-            stack.addArrangedSubview(wrapped(Self.permissionReason(chosen ?? .switcher), role: .body,
-                                             color: BarTheme.ink, alignment: .left, width: text))
+            stack.addArrangedSubview(wrapped(onlyPermission == nil ? Self.permissionReason(chosen ?? .switcher)
+                    : Self.wholeReason, role: .body,
+                color: BarTheme.ink, alignment: .left, width: text))
             if !administrator {
                 stack.addArrangedSubview(wrapped(Self.standardAccountNote, role: .body,
                                                  color: BarTheme.secondaryColor, alignment: .left, width: text))
@@ -535,10 +562,7 @@ package final class WalkController: NSObject {
             ))
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
             stack.addArrangedSubview(Keycaps.line([
-                .init(["esc"], "Back", action: { [weak self] in
-                    self?.page = .welcome
-                    self?.renderDoor()
-                }),
+                .init(["esc"], onlyPermission == nil ? "Back" : "Not now", action: { [weak self] in self?.leavePermission() }),
                 .init(["⏎"], prompted ? "Open System Settings" : "Allow accessibility",
                       action: { [weak self] in self?.grantAccess() }, lit: true),
             ]))

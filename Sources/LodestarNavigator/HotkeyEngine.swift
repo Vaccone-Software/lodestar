@@ -250,6 +250,7 @@ package final class HotkeyEngine {
     private let cheat = CheatSheet()
     let doorPanel = DoorPanel()
     let openings: OpeningStage
+    private var keyThatEndedOpening: String?
     package var openingDue: (Opening) -> Bool = { _ in false }
     package var openingShown: (Opening) -> Void = { _ in }
     package let pill = ModePill()
@@ -547,6 +548,14 @@ package final class HotkeyEngine {
         if openings.isUp {
             return routeToOpening(type: type, event: event)
         }
+        if let key = keyThatEndedOpening, type == .keyDown || type == .keyUp,
+           Keys.name(for: event.getIntegerValueField(.keyboardEventKeycode)) == key
+        {
+            if type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                return nil
+            }
+            keyThatEndedOpening = nil
+        }
         if type == .flagsChanged {
             let (lodeHeld, _) = classify(event.flags)
             let doubled = coachTaps.lodeChanged(held: lodeHeld,
@@ -756,8 +765,7 @@ package final class HotkeyEngine {
 
     private func teaches(_ opening: Opening) -> Bool {
         guard actingInputWasHuman, !openings.isUp, openingDue(opening) else { return false }
-        play(opening) { [weak self] outcome in
-            guard case .finished = outcome else { return }
+        play(opening) { [weak self] _ in
             OffTap.run {
                 guard let self else { return }
                 let keys = self.openings.askedForKeys
@@ -825,6 +833,7 @@ package final class HotkeyEngine {
             openings.take(.key(name, star: held, shift: event.flags.contains(.maskShift),
                                command: event.flags.contains(.maskCommand),
                                repeated: event.getIntegerValueField(.keyboardEventAutorepeat) != 0))
+            keyThatEndedOpening = openings.isUp ? nil : name
             return nil
         case .keyUp:
             name.map { openings.take(.up($0)) }

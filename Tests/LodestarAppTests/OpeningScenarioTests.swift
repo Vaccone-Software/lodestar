@@ -60,10 +60,45 @@ final class OpeningScenarioTests: XCTestCase {
         XCTAssertFalse(stage.engine.doorPanel.isVisible)
     }
 
-    func testEscapeLeavesTheOpeningAndOpensNothing() {
+    func testEscapeSkipsTheOpeningAndOpensTheDoor() {
         let stage = stage()
         stage.lode("`")
         XCTAssertTrue(stage.press("escape"))
+        XCTAssertFalse(stage.engine.openingUp)
+        stage.pump(until: { stage.engine.grammarState == .scroll })
+        XCTAssertEqual(stage.engine.grammarState, .scroll)
+        XCTAssertFalse(stage.engine.doorPanel.isVisible, "the keys were not asked for")
+        stage.press("escape")
+        XCTAssertEqual(stage.engine.grammarState, .idle, "the door's own escape ends it")
+        XCTAssertFalse(stage.press("j"), "the keys are the app's again")
+    }
+
+    func testEscapeSkipsTheFirstKeepAndShowsTheCards() {
+        let stage = stage()
+        stage.seedClip("one")
+        stage.press("v", shift: true, command: true)
+        stage.press("escape")
+        stage.pump(until: { stage.engine.grammarState == .paste(searching: false) })
+        XCTAssertEqual(stage.engine.grammarState, .paste(searching: false))
+        stage.press("escape")
+    }
+
+    func testAnEscapeHeldTooLongDoesNotCloseTheDoorItOpened() {
+        let stage = stage()
+        stage.lode("`")
+        stage.keyDown("escape")
+        stage.pump(until: { stage.engine.grammarState == .scroll })
+        XCTAssertTrue(stage.pressRepeat("escape"))
+        XCTAssertEqual(stage.engine.grammarState, .scroll)
+        stage.keyUp("escape")
+        stage.press("escape")
+        XCTAssertEqual(stage.engine.grammarState, .idle)
+    }
+
+    func testEscapeOnAReplayOpensNothing() {
+        let stage = stage()
+        stage.engine.play(.scroll)
+        stage.press("escape")
         XCTAssertFalse(stage.engine.openingUp)
         stage.settle(turns: 3)
         XCTAssertEqual(stage.engine.grammarState, .idle)

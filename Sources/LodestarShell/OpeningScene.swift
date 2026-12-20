@@ -96,7 +96,7 @@ package final class OpeningScene: Canvas {
             line(door.name, at: NSPoint(x: Self.left + Self.inset, y: Self.top), role: .roomTitle)
         }
         if !run.scene.caps.contains(.key("esc")) {
-            let word = run.opening.door == nil ? "Skip" : "Close"
+            let word = "Skip"
             let text = Self.right - wide(word, .body).rounded(.up)
             line(word, at: NSPoint(x: text, y: Self.top), color: BarTheme.secondaryColor)
             key("esc", at: NSPoint(x: text - Grid.close - Key.width(of: "esc"), y: Self.top))

@@ -146,12 +146,6 @@ package final class OpeningStage {
         ended?(outcome)
     }
 
-    package func dismiss() {
-        guard run != nil else { return }
-        end(.left)
-        beatIfNeeded()
-    }
-
     #if DEBUG
         var window: NSWindow {
             panel

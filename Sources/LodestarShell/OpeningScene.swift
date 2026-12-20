@@ -6,6 +6,8 @@ package final class OpeningScene: Canvas {
     static let whole = NSSize(width: 1470, height: 956)
     private static let left: CGFloat = 104
     private static let picture = NSRect(x: 690, y: 226, width: 676, height: 476)
+    private static let movedNotes = NSRect(x: 770, y: 306, width: 288, height: 250)
+    private static let movedMail = NSRect(x: 996, y: 284, width: 288, height: 290)
     private static let tall = NSRect(x: 690, y: 150, width: 676, height: 560)
     private static let letter = NSRect(x: 690, y: 150, width: 676, height: 230)
     private static let tale = NSRect(x: 690, y: 210, width: 676, height: 330)
@@ -315,8 +317,8 @@ package final class OpeningScene: Canvas {
         var left = NSRect(x: room.minX, y: room.minY, width: half, height: room.height)
         var right = NSRect(x: room.maxX - half, y: room.minY, width: half, height: room.height)
         if moved {
-            right = NSRect(x: room.minX + Grid.column, y: room.minY + Grid.column, width: half, height: room.height * 0.6).integral
-            left = NSRect(x: room.midX - Grid.margin, y: room.minY + Grid.section, width: half, height: room.height * 0.7).integral
+            right = Self.movedNotes
+            left = Self.movedMail
         }
         for (name, rect) in [("Notes", right), ("Mail", left)] {
             sheet(rect)

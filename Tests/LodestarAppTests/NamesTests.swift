@@ -20,7 +20,7 @@ final class NamesTests: XCTestCase {
     func testALessonIsNamedAsTheMapNamesItsKey() {
         let map = StarMap.names(disabled: [], editor: true)
         for (lesson, key) in [(Curriculum.Lesson.launcher, "space"), (.web, "return"), (.commands, "-"), (.draft, "."),
-                              (.scroll, "`"), (.inside, ";"), (.select, "/")]
+                              (.scroll, "`"), (.inside, ";"), (.select, "/"), (.letters, "="), (.layouts, "'")]
         {
             XCTAssertEqual(WalkController.lessonCard(lesson).rows.first?.label, map[key], "\(lesson)")
         }

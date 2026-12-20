@@ -422,7 +422,7 @@ package final class HotkeyEngine {
         recover(reason: "tap rebuilt")
         onTapRestored?(clock.now())
         Log.error("hotkeys: tap rebuilt after being lost")
-        hud.flash("✓ Gestures work again")
+        hud.flash("✓ Lodestar’s keys work again")
     }
 
     private func announceDeadTap(_ kind: BlindKind) {
@@ -799,7 +799,7 @@ package final class HotkeyEngine {
         onSurfaceClaimed?()
         openingShown(opening)
         Log.info("opening", ["shows": opening.rawValue])
-        openings.show(opening, map: starMap(), offered: offered, editor: config.editorEnabled && !readsKeys,
+        openings.show(opening, map: starMap(), offered: offered, editor: config.editorEnabled,
                       readsKeys: readsKeys)
         { [weak self] outcome in
             Log.info("opening", ["ended": opening.rawValue, "how": "\(outcome)"])
@@ -861,6 +861,8 @@ package final class HotkeyEngine {
         case .toggleCheat: "cheat"
         case .summonGraph: "graph"
         case .indexJump, .reorder: "index"
+        case .showLetters: "letters"
+        case .showGuide(kind: .breath, _, _, _): "layouts"
         case .maximizeFocused: "maximize"
         case .flipOrientation: "orientation"
         case .undoLayout, .redoLayout: "undo"
@@ -880,6 +882,9 @@ package final class HotkeyEngine {
         for effect in effects {
             if let verb = Self.verb(for: effect) {
                 observations.verbUsed(verb, at: now)
+            }
+            if case .summonGraph(_, beside: true, _) = effect {
+                observations.verbUsed("beside", at: now)
             }
             switch effect {
             case let .summonGraph(letters, _, _):
@@ -1446,6 +1451,7 @@ package final class HotkeyEngine {
                 searcher.showLetter(free, opens: true) {}
             case .showLetters:
                 letters.show()
+                walkSignal?(.lettersOpened)
             case let .maximizeFocused(beside):
                 actions.maximizeFocused(beside: beside)
             case .enterScroll:
@@ -1485,6 +1491,7 @@ package final class HotkeyEngine {
                 actions.redoLayout()
             case let .indexJump(digit):
                 actions.indexJump(digit)
+                walkSignal?(.placeJumped)
             case let .reorder(digit):
                 actions.reorderFocused(toDigit: digit)
             case let .moveDisplay(direction, beside):
@@ -1497,12 +1504,18 @@ package final class HotkeyEngine {
                     }
                     actions.summon(target, beside: beside, via: .graph, phrase: phrase)
                     walkSignal?(.graphSummon)
+                    if beside {
+                        walkSignal?(.besideSummon)
+                    }
                 }
             case let .flash(text):
                 hud.flash(text)
             case let .showGuide(kind, letters, deleting, note):
                 guideWork?.cancel()
                 guideWork = nil
+                if kind == .breath, letters.isEmpty {
+                    walkSignal?(.layoutsOpened)
+                }
                 if note != nil, kind == .graph {
                     guideFade.stumbled(prefix: letters, at: clock.now())
                 }
@@ -1600,7 +1613,8 @@ package final class HotkeyEngine {
     }
 
     package func starMap() -> StarMap {
-        let names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
+        var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
+        names.merge(StarMap.windowPlaces(actions.placedApps(), disabled: config.disabledGestures)) { kept, _ in kept }
         var apps: [String: [StarMap.App]] = [:]
         for (chain, target) in config.graph.leaves() {
             apps[chain[0], default: []].append(StarMap.App(target, icon: icon(for: target)))
@@ -1726,8 +1740,8 @@ package final class HotkeyEngine {
                 GuideRow(key: "J…A", label: "Paste the card over that key · ⇧ as copied · ⌃ its reading"),
                 GuideRow(key: "1…4", label: "Paste the keepsake in that place"),
                 GuideRow(key: "⌘J…A", label: "The card's actions: keep, edit, delete, save"),
-                GuideRow(key: "/", label: "Search the clips · ⌥ and a letter pastes a match · ⏎ the best"),
-                GuideRow(key: "⇥", label: "Only the clips from one app"),
+                GuideRow(key: "/", label: "Search the cards · ⌥ and a letter pastes a match · ⏎ the best"),
+                GuideRow(key: "⇥", label: "Only the cards from one app"),
                 GuideRow(key: "=", label: "Text from your other windows"),
                 GuideRow(key: "E", label: "Open a text card in the draft · an image across the display"),
                 GuideRow(key: "?", label: "This sheet"),
@@ -1846,7 +1860,7 @@ package final class HotkeyEngine {
             row("0", "Fill the display with this window", gesture: "maximize"),
             row("\\", "Turn columns into rows, and back", gesture: "flip-orientation"),
             row("[ ]", "Move this window to another display", gesture: "display-move"),
-            row("← →", "Undo or redo a layout", gesture: "layout-undo"),
+            row("← →", "Undo or redo a window change", gesture: "layout-undo"),
             row("⇧⇥", "The other windows of this app"),
         ]
         let anywhere = [

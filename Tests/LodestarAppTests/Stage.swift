@@ -54,6 +54,7 @@ final class FakeActions: EngineActions {
     var summoned: [(target: GraphTarget, beside: Bool)] = []
     var indexJumps: [Int] = []
     var maximized = 0
+    var placed: [String] = []
     var focused: (pid: pid_t, name: String)? = (pid: 1, name: "Ghostty")
     var coachBoundary: ((String?) -> Void)?
 
@@ -97,6 +98,10 @@ final class FakeActions: EngineActions {
 
     func breathGuide(prefix _: String) -> [GuideRow] {
         []
+    }
+
+    func placedApps() -> [String] {
+        placed
     }
 
     func indexBadgeItems() -> [(index: Int, frame: CGRect)] {

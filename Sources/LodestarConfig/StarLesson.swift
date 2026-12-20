@@ -19,10 +19,8 @@ public struct StarLesson: Codable, Equatable, Sendable {
         answered += 1
     }
 
-    public static func words(for trigger: Config.Trigger) -> String {
-        switch trigger {
-        case .rightCommand: "This is the right Command key"
-        case .leftCommand: "This is the left Command key"
-        }
+    public static func words(for trigger: Config.Trigger, twice: Bool = false) -> String {
+        let side = trigger == .leftCommand ? "left" : "right"
+        return twice ? "Tap the \(side) Command key twice" : "This is the \(side) Command key"
     }
 }

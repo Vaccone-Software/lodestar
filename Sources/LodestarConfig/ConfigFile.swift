@@ -76,7 +76,7 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     public struct Editor: Sendable, Equatable {
-        public var enabled = false
+        public var enabled = true
         public var model = ""
         public var skipApps: [String: Bool] = [:]
     }

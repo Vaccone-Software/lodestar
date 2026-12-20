@@ -21,6 +21,7 @@ package protocol EngineActions: AnyObject {
     func graphCheatRows(_ node: GraphNode, prefix: [String]) -> [GuideRow]
     func breathGuide(prefix: String) -> [GuideRow]
     func indexBadgeItems() -> [(index: Int, frame: CGRect)]
+    func placedApps() -> [String]
     func breathChain(_ letters: [String]) -> ChainStep
     func bindBreath(_ letters: [String]) -> ChainStep
     func deleteBreathStep(_ letters: [String]) -> ChainStep

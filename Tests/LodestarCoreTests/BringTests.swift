@@ -103,7 +103,7 @@ final class BringTests: XCTestCase {
         openBring()
         world.bringCards = []
         _ = press("b")
-        XCTAssertEqual(press("return"), [.flash("⌂ nothing to bring yet")])
+        XCTAssertEqual(press("return"), [.flash("⌂ Nothing to bring yet")])
         XCTAssertEqual(core.state, .bring(listing: false))
         world.bringCards = ["j"]
         XCTAssertEqual(press("k", option: true), [], "no card on K")

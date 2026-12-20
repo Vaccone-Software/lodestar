@@ -42,7 +42,7 @@ package final class OpeningStage {
     {
         guard run == nil else { return }
         trigger = map.trigger
-        let scenes = opening.scenes(trigger: map.trigger, editor: editor, offersApps: offered != nil)
+        let scenes = opening.scenes(trigger: map.trigger, editor: editor, readsKeys: readsKeys, offersApps: offered != nil)
         run = OpeningRun(opening: opening, scenes: scenes)
         self.ended = ended
         askedForKeys = false

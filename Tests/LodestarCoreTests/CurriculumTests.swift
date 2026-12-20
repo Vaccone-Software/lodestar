@@ -25,13 +25,13 @@ final class CurriculumTests: XCTestCase {
         XCTAssertNotEqual(next(after: 1, used: used, settled: [.editor]), .launcher)
     }
 
-    func testTheEditorIsOfferedToWhoeverDidNotChooseWrite() {
-        let launcherDone: [Curriculum.Lesson: Curriculum.Record] = [
-            .launcher: Curriculum.completed(nil, at: since.addingTimeInterval(day)),
-            .inside: Curriculum.completed(nil, at: since.addingTimeInterval(2 * day)),
-        ]
-        XCTAssertEqual(next(after: 3, records: launcherDone, settled: []), .editor)
-        XCTAssertEqual(next(after: 4, records: launcherDone, settled: [.editor]), .web,
+    func testTheEditorIsOfferedToWhoeverTurnedItOff() {
+        var done: [Curriculum.Lesson: Curriculum.Record] = [:]
+        for (lesson, on) in [(Curriculum.Lesson.launcher, 1.0), (.inside, 2), (.beside, 3), (.web, 4), (.places, 5), (.draft, 6)] {
+            done[lesson] = Curriculum.completed(nil, at: since.addingTimeInterval(on * day))
+        }
+        XCTAssertEqual(next(after: 7, records: done, settled: []), .editor)
+        XCTAssertEqual(next(after: 8, records: done, settled: [.editor]), .select,
                        "an editor already on is never offered")
     }
 
@@ -62,40 +62,40 @@ final class CurriculumTests: XCTestCase {
 
     func testAGestureTheHandFoundIsNeverTaught() {
         let used = ["hints": since.addingTimeInterval(day)]
-        XCTAssertEqual(next(after: 4, used: used), .web)
+        XCTAssertEqual(next(after: 3, used: used), .beside, "the hand found Click, so side by side comes next")
     }
 
     func testCompletionMovesOn() {
         let records: [Curriculum.Lesson: Curriculum.Record] = [
             .inside: Curriculum.completed(nil, at: since.addingTimeInterval(2 * day)),
         ]
-        XCTAssertNil(next(after: 3, records: records), "web is not due until day four")
-        XCTAssertEqual(next(after: 4, records: records), .web)
+        XCTAssertNil(next(after: 2.5, records: records), "side by side is not due until day three")
+        XCTAssertEqual(next(after: 3, records: records), .beside)
     }
 
     func testSpacingBetweenOffers() {
-        let offered = Curriculum.offered(nil, at: since.addingTimeInterval(4 * day))
+        let offered = Curriculum.offered(nil, at: since.addingTimeInterval(3 * day))
         let records: [Curriculum.Lesson: Curriculum.Record] = [
             .inside: Curriculum.completed(nil, at: since.addingTimeInterval(2 * day)),
-            .web: offered,
+            .beside: offered,
         ]
-        XCTAssertNil(next(after: 5, records: records), "one lesson a couple of days apart")
-        XCTAssertEqual(next(after: 6, records: records), .draft,
+        XCTAssertNil(next(after: 4, records: records), "one lesson a couple of days apart")
+        XCTAssertEqual(next(after: 5, records: records), .web,
                        "a lesson passed over does not hold the ones behind it")
         var later = records
-        later[.draft] = Curriculum.offered(nil, at: since.addingTimeInterval(6 * day))
-        XCTAssertEqual(next(after: 9, records: later), .web,
+        later[.web] = Curriculum.offered(nil, at: since.addingTimeInterval(5 * day))
+        XCTAssertEqual(next(after: 9, records: later), .beside,
                        "a lesson passed over retries after the retry wait, ahead of the rest")
     }
 
     func testTwoOffersParkALesson() {
-        var web = Curriculum.offered(nil, at: since.addingTimeInterval(4 * day))
-        web = Curriculum.offered(web, at: since.addingTimeInterval(9 * day))
+        var beside = Curriculum.offered(nil, at: since.addingTimeInterval(3 * day))
+        beside = Curriculum.offered(beside, at: since.addingTimeInterval(9 * day))
         let records: [Curriculum.Lesson: Curriculum.Record] = [
             .inside: Curriculum.completed(nil, at: since.addingTimeInterval(2 * day)),
-            .web: web,
+            .beside: beside,
         ]
-        XCTAssertEqual(next(after: 15, records: records), .draft,
+        XCTAssertEqual(next(after: 15, records: records), .web,
                        "parked for good after two offers; the next lesson is due instead")
     }
 
@@ -118,7 +118,7 @@ final class CurriculumTests: XCTestCase {
 
     func testPositionNamesTheLessonsPlace() {
         XCTAssertEqual(Curriculum.position(of: .launcher).0, 1)
-        XCTAssertEqual(Curriculum.position(of: .sheet).0, Curriculum.order.count,
-                       "the sheet is last: the map of everything shown before it")
+        XCTAssertEqual(Curriculum.position(of: .layouts).0, Curriculum.order.count,
+                       "layouts is last: it builds on side by side and places")
     }
 }

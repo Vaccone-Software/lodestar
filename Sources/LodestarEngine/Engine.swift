@@ -1369,7 +1369,7 @@ public struct EngineCore {
             return [.exitBring]
         case "return":
             guard world.bringCardExists(Clipboard.recentLabels[0]) else {
-                return [.flash("⌂ nothing to bring yet")]
+                return [.flash("⌂ Nothing to bring yet")]
             }
             state = .idle
             return [.bringCommit(line: shift), .exitBring]

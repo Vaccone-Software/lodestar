@@ -65,7 +65,7 @@ final class StarNoteTests: XCTestCase {
             let kept = Kept(), hud = hud(kept)
             hud.showCoach(offer("Notes could be one key away"))
             XCTAssertTrue(kept.note.isUp)
-            XCTAssertEqual(kept.note.words, "This is the right Command key")
+            XCTAssertEqual(kept.note.words, "Tap the right Command key twice", "the card accepts with a double tap, so the note says it")
             XCTAssertEqual(kept.lesson.shown, 1)
             hud.hide()
             XCTAssertFalse(kept.note.isUp)
@@ -73,12 +73,19 @@ final class StarNoteTests: XCTestCase {
         }
     }
 
+    func testTheNoteNamesTheKeyAndSaysTwiceOnlyWhereTwiceIsDrawn() {
+        XCTAssertEqual(StarLesson.words(for: .rightCommand), "This is the right Command key")
+        XCTAssertEqual(StarLesson.words(for: .leftCommand, twice: true), "Tap the left Command key twice")
+        let row = Keycaps.line([.init(["lode"], "Go")])
+        XCTAssertFalse(StarNote.twice(in: row))
+    }
+
     func testTheNoteNamesTheKeyThatIsSet() {
         withPresentationFrame(Stage.screen(1400, 900)) {
             let kept = Kept(), hud = hud(kept)
             kept.note.trigger = { .leftCommand }
             hud.showCoach(offer("A"))
-            XCTAssertEqual(kept.note.words, "This is the left Command key")
+            XCTAssertEqual(kept.note.words, "Tap the left Command key twice")
             hud.hide()
         }
     }

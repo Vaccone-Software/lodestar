@@ -306,12 +306,17 @@ enum GalleryChrome {
             chrome("note", "flash-fact-and-way") {
                 try note("✕ No profile named Work in Brave\nTry [lode][,] to see the profiles")
             },
-            chrome("note", "flash-with-icon") { try note("Layout undone", icon: "/System/Applications/Notes.app") },
+            chrome("note", "flash-with-icon") { try note("Undone", icon: "/System/Applications/Notes.app") },
             chrome("note", "flash-held-warning") { try note("⚠ Accessibility is off\nPress [lode][,] to turn it on") },
             chrome("note", "voice-lit-mark") {
                 try voice("Lodestar 0.51.1 is on its way", detail: "Taking it now, 60% downloaded", mark: 0.6)
             },
             chrome("map", "right-command") { try map() },
+            chrome("map", "windows") {
+                var shown = starMap()
+                shown.names.merge(StarMap.windowPlaces(["Mail", "Notes", "Safari"], disabled: [])) { kept, _ in kept }
+                return try hud { $0.showMap(shown) }
+            },
             chrome("map", "letters") { try letters() },
             chrome("map", "left-command") { try map(trigger: .leftCommand) },
             chrome("door-keys", "click") { try doorPanel(.click) },

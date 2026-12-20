@@ -96,7 +96,7 @@ final class ConfigCoverageTests: XCTestCase {
         {
             $0.webHandleClicks
         },
-        Probe(path: ["editor", "enabled"], value: .bool(true)) { $0.editorEnabled },
+        Probe(path: ["editor", "enabled"], value: .bool(false)) { !$0.editorEnabled },
         Probe(path: ["editor", "model"], value: .string("full")) { $0.editorModel == "full" },
         Probe(path: ["editor", "skip-apps", "com.apple.mail"], value: .bool(true)) {
             $0.editorSkipApps.contains("com.apple.mail")

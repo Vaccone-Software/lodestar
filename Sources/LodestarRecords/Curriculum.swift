@@ -2,7 +2,7 @@ import Foundation
 
 public enum Curriculum {
     public enum Lesson: String, CaseIterable, Codable, Equatable, Sendable {
-        case launcher, editor, inside, web, clipboard, sheet, draft, select, commands, scroll
+        case launcher, editor, inside, web, clipboard, sheet, draft, select, commands, scroll, beside, places, letters, layouts
     }
 
     public struct Record: Codable, Equatable, Sendable {
@@ -26,14 +26,16 @@ public enum Curriculum {
     public static let order: [Entry] = [
         Entry(lesson: .launcher, verb: "launcher", day: 1),
         Entry(lesson: .inside, verb: "hints", day: 2),
-        Entry(lesson: .editor, verb: nil, day: 3),
+        Entry(lesson: .beside, verb: "beside", day: 3),
         Entry(lesson: .web, verb: "web", day: 4),
+        Entry(lesson: .places, verb: "index", day: 5),
         Entry(lesson: .draft, verb: "draft", day: 6),
+        Entry(lesson: .editor, verb: nil, day: 7),
         Entry(lesson: .select, verb: "select", day: 8),
         Entry(lesson: .commands, verb: "menu", day: 11),
-        Entry(lesson: .scroll, verb: "scroll", day: 14),
-        Entry(lesson: .clipboard, verb: "clipboard", day: 17),
-        Entry(lesson: .sheet, verb: "cheat", day: 20),
+        Entry(lesson: .letters, verb: "letters", day: 13),
+        Entry(lesson: .scroll, verb: "scroll", day: 15),
+        Entry(lesson: .layouts, verb: "layouts", day: 18),
     ]
 
     public static let spacingDays = 2

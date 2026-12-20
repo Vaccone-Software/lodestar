@@ -370,7 +370,7 @@ public enum SettingsModel {
         "maximize": ("Fill the display", ["lode", "0"], nil),
         "index-jump": ("Go to a window by place", ["lode", "1…9"], nil),
         "flip-orientation": ("Columns or rows", ["lode", "\\"], nil),
-        "layout-undo": ("Undo or redo a layout", ["lode", "←", "→"], nil),
+        "layout-undo": ("Undo or redo a window change", ["lode", "←", "→"], nil),
         "display-move": ("Move to another display", ["lode", "[", "]"], nil),
         "settings": ("Settings", ["lode", ","], nil),
     ]
@@ -500,7 +500,7 @@ public enum SettingsModel {
                     keycaps: ["⇧⌘V"], isDefault: config.clipboardEnabled, group: "Keep"),
                 Row(title: "Size limit", path: "clipboard.max-size-mb",
                     control: .number(config.clipboardMaxBytes / 1_000_000, min: 10, max: 20000, unit: "MB"),
-                    detail: "Older clips leave first past this. Pins stay",
+                    detail: "Older cards leave first past this. Keepsakes stay",
                     isDefault: config.clipboardMaxBytes == 500_000_000,
                     dimmed: !config.clipboardEnabled, group: "Keep"),
                 Row(title: "Save images to", path: "clipboard.save-to",
@@ -515,7 +515,7 @@ public enum SettingsModel {
                 Row(title: "Excluded text", path: "clipboard.exclude",
                     control: .table(kind: .excludePatterns, entries: config.clipboardExcludePatterns
                         .sorted().map { TableEntry(key: $0, display: $0) }),
-                    detail: "A clip containing one of these is never recorded. Matching ignores case",
+                    detail: "A copy containing one of these is never kept. Matching ignores case",
                     isDefault: config.clipboardExcludePatterns.isEmpty, group: "Never recorded"),
                 Row(title: "Units", path: "app.units",
                     control: .choice(options: unitsOptions,
@@ -524,7 +524,7 @@ public enum SettingsModel {
                     detail: "What a copied measurement is read into",
                     isDefault: config.units.isEmpty, group: "How clips read"),
                 Row(title: "Clear history", control: .readout("", sub: nil),
-                    detail: "Every clip, pins included, gone from this Mac", group: "History")
+                    detail: "Every card, keepsakes included, gone from this Mac", group: "History")
                     .doing(Action(id: "clear-clipboard", label: "Clear", destructive: true,
                                   confirm: "Press the letter again to clear the history. It cannot be undone")),
             ], picture: "door-keep",
@@ -692,7 +692,7 @@ public enum SettingsModel {
                 dimmed: !config.logbookEnabled, group: "Coach"),
             Row(title: "Logbook", path: "observations.logbook",
                 control: .toggle(config.logbookEnabled),
-                detail: "How you move between apps, windows and gestures. Sites by name, never their pages, titles or what you type",
+                detail: "How you move between apps, windows, and Lodestar’s keys. Sites by name, never their pages, titles or what you type",
                 isDefault: config.logbookEnabled, group: "Coach"),
             Row(title: "Limit", path: "observations.logbook-mb",
                 control: .number(Int(config.logbookBytes >> 20), min: Retention.logbookMinimumMB, max: 4096, unit: "MB"),

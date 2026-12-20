@@ -438,7 +438,7 @@ package final class Actions {
         chordSummons = nil
         if let display = layout.undo() {
             focusFirst(on: display)
-            hud.flash("⟲ Layout undone")
+            hud.flash("⟲ Undone")
         } else {
             hud.flash("✕ Nothing to undo")
         }
@@ -447,7 +447,7 @@ package final class Actions {
     package func redoLayout() {
         if let display = layout.redo() {
             focusFirst(on: display)
-            hud.flash("⟲ Layout redone")
+            hud.flash("⟲ Redone")
         } else {
             hud.flash("✕ Nothing to redo")
         }
@@ -468,7 +468,7 @@ package final class Actions {
                                   "to": destination.id, "beside": beside])
         if beside {
             guard layout.add(focused.id, on: destination.id) else {
-                hud.flash("✕ A layout holds nine windows\n[[] or []] replaces the window in front")
+                hud.flash("✕ Nine windows already share that screen\n[[] or []] alone takes the place of one")
                 return
             }
         } else {
@@ -481,11 +481,11 @@ package final class Actions {
         guard let focused = model.focusedWindow, model.verify(focused.id),
               let display = layout.display(of: focused.id)
         else {
-            hud.flash("✕ The window in front is not in a layout")
+            hud.flash("✕ Lodestar has not placed this window\n[lode][0] fills the screen with it, and gives it a place")
             return
         }
         guard layout.move(focused.id, toDigit: digit, on: display) else {
-            hud.flash("✕ This layout has no place \(digit)")
+            hud.flash("✕ No place \(digit) on this screen\n[lode][⇧] and a letter puts an app beside")
             return
         }
         raise(focused)
@@ -502,7 +502,7 @@ package final class Actions {
               let id = layout.windowID(atDigit: digit, on: active.id),
               let window = model.window(id), model.verify(id)
         else {
-            hud.flash("✕ No window \(digit) in this layout")
+            hud.flash("✕ No window \(digit) on this screen\n[lode][⇧] and a letter puts an app beside")
             return
         }
         raise(window)
@@ -798,7 +798,7 @@ package final class Actions {
         }
         parking.waitForWrites()
         store.setParked(parking.snapshot())
-        hud.flash("⤺ \(count) parked window\(count == 1 ? "" : "s") restored")
+        hud.flash("⤺ Your windows are back")
     }
 
     private func windowAppeared(_ id: CGWindowID) {
@@ -873,16 +873,28 @@ package final class Actions {
         case .add:
             let beside = layout.members(on: active.id).compactMap { model.windows[$0]?.appName }
             guard layout.add(window.id, on: active.id) else {
-                hud.flash("✕ A layout holds nine windows\n[lode] and a letter alone replaces the window in front")
+                hud.flash("✕ Nine windows already share this screen\n[lode] and a letter alone fills the screen")
                 return
             }
             observations?.composed(app: window.appName, beside: beside)
         case .replace:
+            let others = layout.members(on: active.id).contains { $0 != window.id }
             layout.replace(with: window.id, on: active.id,
                            sweeping: sweepCandidates(on: active, summoning: window.id))
+            if others, !store.openingsShown.contains(Self.fillNote) {
+                store.setOpeningShown(Self.fillNote)
+                hud.flash("\(window.appName) fills the screen\n[lode][←] puts your windows back")
+            }
         case .visit: break
         }
         raise(window)
+    }
+
+    static let fillNote = "fills-the-screen"
+
+    package func placedApps() -> [String] {
+        guard let active = layout.activeDisplay() else { return [] }
+        return layout.orderedByPosition(on: active.id).compactMap { model.windows[$0]?.appName }
     }
 
     private func sweepCandidates(on active: Displays.DisplayInfo,

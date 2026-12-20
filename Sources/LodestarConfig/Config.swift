@@ -58,7 +58,7 @@ public struct Config {
     public var draftWords: [String] = []
     public var draftInput = ""
     public var draftModel = ""
-    public var editorEnabled = false
+    public var editorEnabled = true
     public var editorModel = ""
     public var editorSkipApps: Set<String> = []
     public var logbookBytes = Retention.behavioralBytes

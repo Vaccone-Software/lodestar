@@ -21,19 +21,22 @@ final class NextSheetTests: XCTestCase {
         }
     }
 
-    func testTheCurriculumEndsOnTheSheetWithTheClipboardBeforeIt() {
+    func testTheCurriculumTeachesWindowsAndLeavesWhatTheOpeningsTeach() throws {
         let lessons = Curriculum.order.map(\.lesson)
         XCTAssertEqual(lessons.first, .launcher, "the Switch door's core comes first for whoever did not walk it")
-        XCTAssertEqual(lessons.suffix(2), [.clipboard, .sheet],
-                       "the one gesture outside lode comes late; the map of everything comes last")
+        XCTAssertLessThan(try XCTUnwrap(lessons.firstIndex(of: .beside)), try XCTUnwrap(lessons.firstIndex(of: .places)),
+                          "side by side comes before the places it makes")
+        XCTAssertEqual(lessons.last, .layouts, "layouts builds on side by side and places")
+        XCTAssertFalse(lessons.contains(.clipboard), "Keep is taught by the first opening and its own")
+        XCTAssertFalse(lessons.contains(.sheet), "every opening ends on star and question mark")
         XCTAssertEqual(Curriculum.order.map(\.day), Curriculum.order.map(\.day).sorted(),
                        "days climb with the order")
     }
 
     func testTheProvenNoteKnowsWhetherAnotherLessonFollows() {
         XCTAssertEqual(WalkController.provenNote(for: .inside).detail, "Another comes in a few days")
-        XCTAssertEqual(WalkController.provenNote(for: .sheet).detail, "That was the last one")
-        XCTAssertEqual(WalkController.provenNote(for: .sheet).sentence, "You have that one")
+        XCTAssertEqual(WalkController.provenNote(for: .layouts).detail, "That was the last one")
+        XCTAssertEqual(WalkController.provenNote(for: .layouts).sentence, "You have that one")
     }
 
     func testABarGrowsToHoldItsKeysAndShrinksWithoutThem() {

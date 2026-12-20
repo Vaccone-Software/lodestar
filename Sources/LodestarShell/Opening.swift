@@ -62,6 +62,7 @@ package enum Opening: String, CaseIterable, Sendable {
         case lastWord
         case panel
         case layout
+        case marked
     }
 
     package struct Scene: Equatable {
@@ -73,9 +74,11 @@ package enum Opening: String, CaseIterable, Sendable {
         package var waits = false
     }
 
-    package func scenes(trigger: Config.Trigger = .rightCommand, editor: Bool = true, offersApps: Bool = false) -> [Scene] {
+    package func scenes(trigger: Config.Trigger = .rightCommand, editor: Bool = true, readsKeys: Bool = false,
+                        offersApps: Bool = false) -> [Scene]
+    {
         switch self {
-        case .lodestar: Self.lodestar(trigger: trigger, editor: editor, offersApps: offersApps)
+        case .lodestar: Self.lodestar(trigger: trigger, editor: editor, readsKeys: readsKeys, offersApps: offersApps)
         case .click: Self.clickScenes + [end("Start clicking")]
         case .scroll: Self.scrollScenes + [end("Start scrolling")]
         case .keep: Self.keepScenes + [end("Open Keep")]
@@ -90,17 +93,21 @@ package enum Opening: String, CaseIterable, Sendable {
               steps: [.press("return")], picture: .panel, waits: true)
     }
 
-    private static func lodestar(trigger: Config.Trigger, editor: Bool, offersApps: Bool) -> [Scene] {
+    private static func lodestar(trigger: Config.Trigger, editor: Bool, readsKeys: Bool, offersApps: Bool) -> [Scene] {
         let hand = trigger == .leftCommand ? "left" : "right"
         var scenes = [
             Scene(say: "This is star", sub: "It is your \(hand) Command key. Press it.", steps: [.star], picture: .keyboard),
-            Scene(say: "Star, then a letter", sub: "M is for Mail. It opens Mail, or goes back to it.",
-                  caps: [.star, .key("m", step: 0)], steps: [.press("m", star: true)], picture: .windows),
+            Scene(say: "Star, then a letter", sub: "M opens Mail and fills the screen. Hold Shift too, and N puts Notes beside it.",
+                  caps: [.star, .key("m", step: 0), .gap, .star, .key("⇧", step: 1), .key("n", step: 1)],
+                  steps: [.press("m", star: true), .press("n", star: true, shift: true)], picture: .windows),
             Scene(say: "Say it instead", sub: "Star, then period, and talk. Return puts your words in.",
                   caps: [.star, .key(".", step: 0), .gap, .key("⏎", step: 1)],
                   steps: [.press(".", star: true), .press("return")], picture: .speak),
         ]
-        if editor {
+        if editor, readsKeys {
+            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "A line goes under a mistake, in every app. Return fixes it.",
+                                caps: [.key("⏎", step: 0)], steps: [.press("return")], picture: .marked))
+        } else if editor {
             scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Tab marks it, and Return fixes it.",
                                 caps: [.star, .key("⇥", step: 0), .gap, .key("⏎", step: 1)],
                                 steps: [.press("tab", star: true), .press("return")], picture: .fix))

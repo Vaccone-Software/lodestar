@@ -378,7 +378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         draftConsent.declined = { [weak self] in
             Log.info("draft", ["models": "declined"])
-            self?.setGesture("draft", on: false, flash: "The draft stays off")
+            self?.setGesture("draft", on: false, flash: "Speak stays off")
         }
         editorDownload.changed = { [weak self] in
             guard let self else { return }

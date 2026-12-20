@@ -58,6 +58,10 @@ public struct Walk: Equatable {
         case selectEnded
         case commandsOpened
         case scrollEnded
+        case besideSummon
+        case placeJumped
+        case lettersOpened
+        case layoutsOpened
     }
 
     public enum Effect: Equatable {

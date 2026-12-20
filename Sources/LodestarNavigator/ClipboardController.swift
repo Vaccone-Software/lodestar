@@ -378,7 +378,7 @@ package final class ClipboardController {
         }
 
         guard !items.isEmpty else {
-            flash("✕ That clip could not be read")
+            flash("✕ That card could not be read")
             return
         }
         if secret {
@@ -387,7 +387,7 @@ package final class ClipboardController {
             board.clearContents()
         }
         guard board.writeObjects(items) else {
-            flash("✕ That clip could not be read")
+            flash("✕ That card could not be read")
             return
         }
         selfWrittenChangeCount = board.changeCount
@@ -627,7 +627,7 @@ package final class ClipboardController {
 
     func excludeApp(of clip: Clipboard.Clip) -> String? {
         guard let bundleID = clip.sourceBundleID else {
-            flash("✕ That clip has no app to exclude")
+            flash("✕ That card has no app to keep out")
             return nil
         }
         store.delete(clip.id)

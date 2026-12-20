@@ -62,6 +62,18 @@ package struct StarMap {
         }
         return out
     }
+
+    package static func windowPlaces(_ apps: [String], disabled: Set<String>) -> [String: String] {
+        guard apps.count > 1 else { return [:] }
+        var out: [String: String] = [:]
+        for (index, app) in apps.prefix(9).enumerated() where !disabled.contains("\(index + 1)") {
+            out["\(index + 1)"] = app
+        }
+        if !disabled.contains("0") {
+            out["0"] = "Fill"
+        }
+        return out
+    }
 }
 
 package final class StarMapView: Canvas {

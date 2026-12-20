@@ -6,6 +6,8 @@ package final class OpeningScene: Canvas {
     static let whole = NSSize(width: 1470, height: 956)
     private static let left: CGFloat = 104
     private static let picture = NSRect(x: 690, y: 226, width: 676, height: 476)
+    private static let besideLeft = NSRect(x: 690, y: 226, width: 330, height: 476)
+    private static let besideRight = NSRect(x: 1036, y: 226, width: 330, height: 476)
     private static let movedNotes = NSRect(x: 770, y: 306, width: 288, height: 250)
     private static let movedMail = NSRect(x: 996, y: 284, width: 288, height: 290)
     private static let tall = NSRect(x: 690, y: 150, width: 676, height: 560)
@@ -190,7 +192,12 @@ package final class OpeningScene: Canvas {
         let step = run.step
         switch picture {
         case .keyboard: keyboard()
-        case .windows: desk(front: run.done ? "Mail" : "Notes")
+        case .windows:
+            if run.done {
+                pair([("Mail", Self.besideLeft), ("Notes", Self.besideRight)])
+            } else {
+                desk(front: step == 1 ? "Mail" : "Notes")
+            }
         case .speak:
             desk(front: "Mail")
             mail(said: step == 2)
@@ -246,6 +253,9 @@ package final class OpeningScene: Canvas {
                 options()
             }
         case .bring: bring()
+        case .marked:
+            desk(front: "Mail")
+            mail(said: true, lined: !run.done, fixed: run.done)
         case .layout: layout(moved: run.index == 1 && !run.done, saved: run.index == 0 && run.done)
         case .firstWord, .lastWord: story()
         case .panel:
@@ -320,14 +330,18 @@ package final class OpeningScene: Canvas {
             right = Self.movedNotes
             left = Self.movedMail
         }
-        for (name, rect) in [("Notes", right), ("Mail", left)] {
+        pair([("Notes", right), ("Mail", left)])
+        if saved {
+            line("Saved on W", at: NSPoint(x: screen.minX, y: screen.maxY + Grid.section), color: BarTheme.secondaryColor)
+        }
+    }
+
+    private func pair(_ windows: [(String, NSRect)]) {
+        for (name, rect) in windows {
             sheet(rect)
             let text = rect.insetBy(dx: Grid.margin, dy: Grid.margin)
             line(name, at: text.origin, role: .emphasis)
             lines(3, from: NSPoint(x: text.minX, y: text.minY + Grid.column), width: text.width)
-        }
-        if saved {
-            line("Saved on W", at: NSPoint(x: screen.minX, y: screen.maxY + Grid.section), color: BarTheme.secondaryColor)
         }
     }
 
@@ -394,7 +408,9 @@ package final class OpeningScene: Canvas {
         fill(NSRect(x: rect.maxX + Grid.hair, y: rect.minY - 1, width: Grid.hair, height: rect.height + Grid.hair), BarTheme.accent)
     }
 
-    private func mail(said: Bool = false, marked: Bool = false, fixed: Bool = false, address: Bool = false, hinted: Bool = false) {
+    private func mail(said: Bool = false, marked: Bool = false, lined: Bool = false, fixed: Bool = false, address: Bool = false,
+                      hinted: Bool = false)
+    {
         let box = Self.picture
         sheet(box)
         let x = box.minX + Self.inset
@@ -405,7 +421,7 @@ package final class OpeningScene: Canvas {
         fill(NSRect(x: x, y: y, width: box.width - Self.inset * 2, height: 1), BarTheme.hairline)
         let text = y + Grid.section
         let word = fixed || spellsWell ? "really" : "realy"
-        let first = bits([Bit(text: "Hi Ana, I’m "), Bit(text: word, line: marked ? BarTheme.accent : nil),
+        let first = bits([Bit(text: "Hi Ana, I’m "), Bit(text: word, line: marked || lined ? BarTheme.accent : nil),
                           Bit(text: " glad you can come.")], at: NSPoint(x: x, y: text))
         var last = first[2]
         if said {

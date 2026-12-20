@@ -209,6 +209,10 @@ package final class WalkController: NSObject {
         case .select: .selectEnded
         case .commands: .commandsOpened
         case .scroll: .scrollEnded
+        case .beside: .besideSummon
+        case .places: .placeJumped
+        case .letters: .lettersOpened
+        case .layouts: .layoutsOpened
         }
     }
 
@@ -850,6 +854,22 @@ package final class WalkController: NSObject {
             return LessonCard(sentence: "Everything you copy is kept",
                               detail: "Each card has a letter. Press it to paste.",
                               rows: [row(["⇧⌘V"], "Keep"), row([Clipboard.newestLabel], "Paste the newest")])
+        case .beside:
+            return LessonCard(sentence: "Put two apps side by side",
+                              detail: "Hold Shift with an app’s letter, and it opens beside the one in front.",
+                              rows: [row(["lode", "⇧"], "With a letter, opens it beside"), row(["lode", "←"], "Put the windows back")])
+        case .places:
+            return LessonCard(sentence: "Go to a window by its place",
+                              detail: "Windows side by side are numbered from the left. Hold star to see each one’s number.",
+                              rows: [row(["lode", "1…9"], "Go to that window"), row(["lode", "0"], "Fill the screen with this one")])
+        case .letters:
+            return LessonCard(sentence: "Change what a letter opens",
+                              detail: "The map stays up. Press any letter, then choose its app.",
+                              rows: [row(["lode", "="], "Letters"), row(["⌫"], "Free a letter")])
+        case .layouts:
+            return LessonCard(sentence: "Save the windows you have",
+                              detail: "One letter puts every window back where it was, however they moved.",
+                              rows: [row(["lode", "'"], "Layouts")])
         case .sheet:
             return LessonCard(sentence: "Forget a key?",
                               detail: "This shows every key, wherever you are.",

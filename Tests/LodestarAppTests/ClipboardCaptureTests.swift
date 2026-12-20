@@ -114,7 +114,7 @@ final class ClipboardCaptureTests: XCTestCase {
 
         controller.paste(card, action: .plain)
 
-        XCTAssertEqual(flashed, ["✕ That clip could not be read"])
+        XCTAssertEqual(flashed, ["✕ That card could not be read"])
         XCTAssertEqual(posted, 0, "nothing was pasted")
         XCTAssertEqual(board.string(forType: .string), "what the hand copied last")
         XCTAssertEqual(board.changeCount, before, "the board was never touched")

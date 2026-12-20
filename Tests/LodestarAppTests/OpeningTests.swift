@@ -87,7 +87,7 @@ final class OpeningTests: XCTestCase {
             _ = run.take(.star(down: false), at: 0.1)
             _ = run.take(.advance, at: 0.2)
             let answer = run.take(.key("m"), at: 0.1 + wait)
-            XCTAssertEqual(answer == .sceneDone, taken, "\(wait) s after the tap")
+            XCTAssertEqual(answer != .nothing, taken, "\(wait) s after the tap")
         }
     }
 

@@ -244,6 +244,7 @@ package final class OpeningScene: Canvas {
                 options()
             }
         case .bring: bring()
+        case .layout: layout(moved: run.index == 1 && !run.done, saved: run.index == 0 && run.done)
         case .firstWord, .lastWord: story()
         case .panel:
             if let door = run.opening.door {
@@ -304,6 +305,28 @@ package final class OpeningScene: Canvas {
         let pad = NSRect(origin: NSPoint(x: (Self.whole.width - Self.touchSurface.width) / 2 - Self.touchShift,
                                          y: Self.mapTop + CGFloat(rows.count) * Self.capStep + Grid.part), size: Self.touchSurface)
         outline(pad, radius: BarTheme.surfaceRadius)
+    }
+
+    private func layout(moved: Bool, saved: Bool) {
+        let screen = Self.picture
+        outline(screen, radius: BarTheme.surfaceRadius)
+        let room = screen.insetBy(dx: Grid.margin, dy: Grid.margin)
+        let half = ((room.width - Grid.margin) / 2).rounded()
+        var left = NSRect(x: room.minX, y: room.minY, width: half, height: room.height)
+        var right = NSRect(x: room.maxX - half, y: room.minY, width: half, height: room.height)
+        if moved {
+            right = NSRect(x: room.minX + Grid.column, y: room.minY + Grid.column, width: half, height: room.height * 0.6).integral
+            left = NSRect(x: room.midX - Grid.margin, y: room.minY + Grid.section, width: half, height: room.height * 0.7).integral
+        }
+        for (name, rect) in [("Notes", right), ("Mail", left)] {
+            sheet(rect)
+            let text = rect.insetBy(dx: Grid.margin, dy: Grid.margin)
+            line(name, at: text.origin, role: .emphasis)
+            lines(3, from: NSPoint(x: text.minX, y: text.minY + Grid.column), width: text.width)
+        }
+        if saved {
+            line("Saved on W", at: NSPoint(x: screen.minX, y: screen.maxY + Grid.section), color: BarTheme.secondaryColor)
+        }
     }
 
     private func sheet(_ rect: NSRect) {

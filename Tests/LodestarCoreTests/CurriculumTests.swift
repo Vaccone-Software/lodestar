@@ -20,6 +20,11 @@ final class CurriculumTests: XCTestCase {
         XCTAssertNil(next(after: 1), "whoever walked through Switch already has it")
     }
 
+    func testWhoeverUsesTheLauncherIsNeverTaughtIt() {
+        let used = ["launcher": since.addingTimeInterval(day / 2)]
+        XCTAssertNotEqual(next(after: 1, used: used, settled: [.editor]), .launcher)
+    }
+
     func testTheEditorIsOfferedToWhoeverDidNotChooseWrite() {
         let launcherDone: [Curriculum.Lesson: Curriculum.Record] = [
             .launcher: Curriculum.completed(nil, at: since.addingTimeInterval(day)),

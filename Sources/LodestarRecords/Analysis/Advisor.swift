@@ -394,7 +394,7 @@ public enum Advisor {
             out.append(Candidate(rec: Recommendation(
                     kind: .bind, target: app,
                     detail: "\(app) is searched \(String(format: "%.1f", demand.perWeek))×/week"
-                        + " with no address · star \(slot) would pay for itself",
+                        + " with no letter · star \(slot) would pay for itself",
                     secondsPerWeek: value.secondsPerWeek, probability: value.probability,
                     evidence: [
                         "\(record.searcher) launcher reaches across \(o.observedWeeks(app: app, now: context.now)) weeks",
@@ -426,7 +426,7 @@ public enum Advisor {
             let weeks = o.observedWeeks(addressKey: key, now: context.now)
             let weekly = Double(record.wrongKeys) / Double(weeks) * 1.5
             var detail = "at \(shown) your hand keeps pressing \(letter) · "
-                + "the name in your head disagrees with the graph"
+                + "the name in your head disagrees with your letters"
             var evidence = ["\(count) of \(record.wrongKeys) wrong keys were "
                 + letter]
             var edit: ConfigEdit?
@@ -440,7 +440,7 @@ public enum Advisor {
                 display = resolved.label
                 let shownNew = proposed.joined(separator: " ")
                 detail = "your hand keeps pressing star \(shownNew) for \(resolved.label) · "
-                    + "the graph could agree with it"
+                    + "your letters could match it"
                 evidence.append(resolved.evidence)
             }
             out.append(Candidate(rec: Recommendation(

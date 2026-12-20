@@ -1992,7 +1992,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             bar.addArrangedSubview(word)
             addInputs[addKey(kind)] = word
         case .keyRemaps:
-            let code = field("Keycode", width: BarTheme.Field.narrow)
+            let code = field("Keycode", width: BarTheme.Field.short)
             let name = popup(Set(Keys.ansi.values).sorted(), width: BarTheme.Field.keyName)
             bar.addArrangedSubview(code)
             bar.addArrangedSubview(name)
@@ -2570,7 +2570,7 @@ final class ProfilePair: NSObject {
         }
         self.shelves = shelves
         super.init()
-        let titles = (inherit ? ["Inherit"] : []) + shelves.map(\.label)
+        let titles = (inherit ? ["Automatic"] : []) + shelves.map(\.label)
         browserPopup.addItems(withTitles: titles.isEmpty ? ["none found"] : titles)
         browserPopup.target = self
         browserPopup.action = #selector(browserChanged)

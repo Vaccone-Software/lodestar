@@ -396,7 +396,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         XCTAssertEqual(flashes.last, "⌂ draft copied")
 
         XCTAssertTrue(stage.commandPress("x"))
-        XCTAssertEqual(flashes.last, "nothing selected, ⌘A selects all")
+        XCTAssertEqual(flashes.last, "Nothing selected. ⌘A selects all")
         XCTAssertEqual(stage.draft.buffer.text, "one two three")
 
         stage.chord("left", [shift, option])

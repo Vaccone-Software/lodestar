@@ -24,7 +24,7 @@ public enum Curriculum {
     }
 
     public static let order: [Entry] = [
-        Entry(lesson: .launcher, verb: nil, day: 1),
+        Entry(lesson: .launcher, verb: "launcher", day: 1),
         Entry(lesson: .inside, verb: "hints", day: 2),
         Entry(lesson: .editor, verb: nil, day: 3),
         Entry(lesson: .web, verb: "web", day: 4),

@@ -567,7 +567,7 @@ package final class WalkController: NSObject {
             stack.setCustomSpacing(Grid.group, after: stack.arrangedSubviews.last!)
             stack.addArrangedSubview(Keycaps.line([
                 .init(["esc"], onlyPermission == nil ? "Back" : "Not now", action: { [weak self] in self?.leavePermission() }),
-                .init(["⏎"], prompted ? "Open System Settings" : "Allow accessibility",
+                .init(["⏎"], prompted ? "Open System Settings" : "Allow Accessibility",
                       action: { [weak self] in self?.grantAccess() }, lit: true),
             ]))
             if !administrator {

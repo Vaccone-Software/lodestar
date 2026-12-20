@@ -465,6 +465,9 @@ public struct EngineCore {
             guard held else { return [.passThrough] }
             return idlePress(key: key, shift: shift, world: world)
         case let .chain(kind, letters, deleting):
+            if kind == .breath, let sheet = sheetPress(key: key, held: held, shift: shift, world: world) {
+                return sheet
+            }
             return chainPress(kind: kind, letters: letters, deleting: deleting,
                               key: key, shift: shift, world: world)
         case .scroll:
@@ -521,7 +524,7 @@ public struct EngineCore {
             if world.enterSelect() {
                 state = .select
             } else {
-                effects.append(.flash("✕ no focused window to select in"))
+                effects.append(.flash("✕ No window in front to select in"))
             }
         case "space":
             let wasVisible = world.searcherVisible
@@ -553,7 +556,7 @@ public struct EngineCore {
             if world.enterHints() {
                 state = .hints
             } else {
-                effects.append(.flash("✕ no focused window to hint"))
+                effects.append(.flash("✕ No window in front to click in"))
             }
         case ",":
             effects.append(contentsOf: [.hideBars, .openSettings])
@@ -563,20 +566,20 @@ public struct EngineCore {
                 state = .scroll
                 effects.append(contentsOf: [.enterScroll, .scrollGuide])
             } else {
-                effects.append(.flash("✕ no focused window to scroll"))
+                effects.append(.flash("✕ No window in front to scroll"))
             }
         case "tab":
             if world.searcherVisible {
                 break
             }
             if shift {
-                effects.append(world.hasFocusedApp ? .openWindowChooser : .flash("✕ no focused window"))
+                effects.append(world.hasFocusedApp ? .openWindowChooser : .flash("✕ No window in front"))
             } else if world.editorActive {
                 effects.append(.hideBars)
                 if world.enterEditor() {
                     state = .hints
                 } else {
-                    effects.append(.flash("✓ nothing marked here"))
+                    effects.append(.flash("✓ Nothing marked here"))
                 }
             } else {
                 effects.append(.passThrough)
@@ -603,7 +606,7 @@ public struct EngineCore {
         case "0":
             effects.append(world.hasFocusedApp
                 ? .maximizeFocused(beside: shift)
-                : .flash("✕ no focused window to maximize"))
+                : .flash("✕ No window in front to fill the screen"))
         case _ where Self.isDigit(key):
             if let digit = Int(key), digit >= 1 {
                 effects.append(shift ? .reorder(digit) : .indexJump(digit))
@@ -645,8 +648,12 @@ public struct EngineCore {
                     react(world.breathBind(letters + [key]), kind: kind,
                           letters: letters, deleting: false, into: &effects)
                 } else {
-                    react(world.breathGo(letters + [key]), kind: kind,
-                          letters: letters + [key], deleting: false, into: &effects)
+                    let step = world.breathGo(letters + [key])
+                    if case .failed = step {
+                        react(step, kind: kind, letters: letters, deleting: false, into: &effects)
+                    } else {
+                        react(step, kind: kind, letters: letters + [key], deleting: false, into: &effects)
+                    }
                 }
             }
         default:
@@ -677,7 +684,7 @@ public struct EngineCore {
                 state = .idle
                 effects.append(contentsOf: [
                     .hideGuide,
-                    .flash("✕ That address moved\n\(Self.keyed(Self.display(letters))) is now \(Self.keyed(moved))"),
+                    .flash("✕ That letter moved\n\(Self.keyed(Self.display(letters))) is now \(Self.keyed(moved))"),
                 ])
             } else if firstLetter {
                 state = .idle
@@ -686,7 +693,7 @@ public struct EngineCore {
                 let valid = Array(letters.dropLast())
                 state = .chain(kind: .graph, letters: valid, deleting: false)
                 effects.append(.showGuide(kind: .graph, letters: valid, deleting: false,
-                                          note: "✕ No app on \(Self.display(letters)) yet"))
+                                          note: "✕ No app on \(Self.display(letters)) yet\nStar and equals changes your letters"))
             }
         }
     }
@@ -774,7 +781,7 @@ public struct EngineCore {
                 state = .scrollAim
                 effects.append(.hideGuide)
             } else {
-                effects.append(.flash("✕ no focused window to aim in"))
+                effects.append(.flash("✕ No window in front to scroll"))
             }
         case "home", "end", "pageup", "pagedown":
             effects.append(.passThrough)
@@ -1153,7 +1160,7 @@ public struct EngineCore {
     {
         guard held else { return [] }
         if key == "." {
-            return shift ? [] : [.flash("✕ The clipboard view has no microphone")]
+            return shift ? [] : [.flash("✕ Keep has no microphone")]
         }
         state = .idle
         var effects: [EngineEffect] = [.pasteDoorClose(reason: "lode"), .exitPaste]

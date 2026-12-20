@@ -468,7 +468,7 @@ package final class Actions {
                                   "to": destination.id, "beside": beside])
         if beside {
             guard layout.add(focused.id, on: destination.id) else {
-                hud.flash("✕ A layout holds nine windows\n[[] or []] replaces the focused one")
+                hud.flash("✕ A layout holds nine windows\n[[] or []] replaces the window in front")
                 return
             }
         } else {
@@ -561,7 +561,7 @@ package final class Actions {
         if store.isBreathPrefix(path) {
             return .continuing(hint: nil)
         }
-        return .failed(flash: "✕ no layout on \(path)")
+        return .failed(flash: "✕ No layout on \(path)")
     }
 
     package func breathChain(_ letters: [String]) -> ChainStep {
@@ -570,11 +570,14 @@ package final class Actions {
             OffTap.run { [weak self] in self?.restoreBreath(record) }
             return .done(flash: nil)
         }
-        return .continuing(hint: nil)
+        if store.isBreathPrefix(path) {
+            return .continuing(hint: nil)
+        }
+        return .failed(flash: "✕ No layout on \(path) yet\nHold Shift and press \(letters.last ?? path) to save one")
     }
 
     static func breathPathRefusal(_ path: String) -> String? {
-        path.isEmpty ? "✕ a layout needs a letter" : nil
+        path.isEmpty ? "✕ A layout needs a letter" : nil
     }
 
     package func bindBreath(_ letters: [String]) -> ChainStep {
@@ -585,7 +588,7 @@ package final class Actions {
         if let shadowed = store.breathWouldShadow(path) {
             return .failed(flash: "✕ \(path) would hide layout \(shadowed)")
         }
-        writeBreathOffTap(emptyFlash: "✕ nothing on screen to save",
+        writeBreathOffTap(emptyFlash: "✕ No windows on screen to save",
                           record: { members, orientation in
                               BreathRecord(path: path, orientation: orientation,
                                            members: members)
@@ -596,9 +599,9 @@ package final class Actions {
 
     package func updateLatestBreath() -> ChainStep {
         guard let latest = store.state.latestBreath, store.breath(at: latest) != nil else {
-            return .failed(flash: "✕ no layout to update yet")
+            return .failed(flash: "✕ No layout to save over yet")
         }
-        writeBreathOffTap(emptyFlash: "✕ nothing on screen",
+        writeBreathOffTap(emptyFlash: "✕ No windows on screen to save",
                           record: { [weak self] members, orientation in
                               guard var record = self?.store.breath(at: latest) else { return nil }
                               record.members = members
@@ -870,7 +873,7 @@ package final class Actions {
         case .add:
             let beside = layout.members(on: active.id).compactMap { model.windows[$0]?.appName }
             guard layout.add(window.id, on: active.id) else {
-                hud.flash("✕ A layout holds nine windows\n[lode] and a letter alone replaces the focused one")
+                hud.flash("✕ A layout holds nine windows\n[lode] and a letter alone replaces the window in front")
                 return
             }
             observations?.composed(app: window.appName, beside: beside)

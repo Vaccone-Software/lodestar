@@ -43,6 +43,25 @@ final class OpeningScenarioTests: XCTestCase {
         XCTAssertEqual(stage.engine.grammarState, .scroll)
     }
 
+    func testTheFirstLayoutsShowsItsOpeningAndThenItsKeys() {
+        let stage = stage()
+        stage.lode("'")
+        XCTAssertEqual(stage.engine.openings.run?.opening, .layouts)
+        while let run = stage.engine.openings.run, run.index < run.scenes.count - 1 {
+            stage.engine.openings.take(.advance)
+        }
+        stage.hold()
+        stage.press("/", shift: true)
+        stage.release()
+        let layouts = EngineCore.State.chain(kind: .breath, letters: [], deleting: false)
+        stage.pump(until: { stage.engine.grammarState == layouts })
+        XCTAssertEqual(stage.engine.grammarState, layouts)
+        XCTAssertTrue(stage.engine.doorPanel.isVisible)
+        stage.press("escape")
+        stage.press("escape")
+        XCTAssertEqual(stage.engine.grammarState, .idle)
+    }
+
     func testStarQuestionMarkOnTheLastSceneOpensTheDoorWithItsKeys() {
         let stage = stage()
         stage.lode("`")

@@ -768,7 +768,7 @@ package final class HotkeyEngine {
         return verdict
     }
 
-    private static let doorKeysByOpening: [Opening: String] = [.click: ";", .scroll: "`", .select: "/"]
+    private static let doorKeysByOpening: [Opening: String] = [.click: ";", .scroll: "`", .select: "/", .layouts: "'"]
 
     private func teaches(_ opening: Opening) -> Bool {
         guard actingInputWasHuman, !openings.isUp, openingDue(opening) else { return false }
@@ -1793,7 +1793,10 @@ package final class HotkeyEngine {
         case .breath:
             var rows = actions.breathGuide(prefix: letters.joined())
             if letters.isEmpty, !deleting {
-                rows.insert(GuideRow(key: "'", label: "Save over the latest layout"), at: 0)
+                if !rows.isEmpty {
+                    rows.insert(GuideRow(key: "'", label: "Save over the latest layout"), at: 0)
+                }
+                rows.append(GuideRow(key: "⇧", label: "Hold it and press a letter to save these windows"))
             }
             let keys = ["lode", "'"] + (deleting ? ["⌫"] : []) + typed
             hud.showGuide(mark: BarTheme.breathGlyph, keys: keys, rows: rows, footer: note)
@@ -1820,7 +1823,7 @@ package final class HotkeyEngine {
             guard let gesture else { return GuideRow(key: key, label: label) }
             guard !disabled.contains(gesture) else { return nil }
             guard let days = dormant[gesture] else { return GuideRow(key: key, label: label) }
-            return GuideRow(key: key, label: label + " · unused \(days) days · gestures.\(gesture) false frees it",
+            return GuideRow(key: key, label: label + " · not used in \(days) days",
                             dimmed: true)
         }
         let star = [
@@ -1886,6 +1889,7 @@ package final class HotkeyEngine {
         case .hints: select.door == .editor ? nil : .click
         case .select: .select
         case .bring: .keep
+        case .chain(kind: .breath, _, _): .layouts
         case .idle, .chain: nil
         default: Self.isKeepState(core.state) ? .keep : nil
         }
@@ -1951,7 +1955,7 @@ package final class HotkeyEngine {
             GuideRow(key: "⇧⏎", label: "Open beside"),
             GuideRow(key: "⇥", label: "The app's windows"),
             GuideRow(key: "⌘K", label: "Give the app a letter, or change it"),
-            GuideRow(key: "⌫", label: "Back up"),
+            GuideRow(key: "⌫", label: "Erase"),
             GuideRow(key: "esc", label: "Close"),
         ]), everywhereSection,
     ]
@@ -2213,7 +2217,7 @@ extension HotkeyEngine: EngineWorld {
 
     private func landBring(_ match: Bring.Match?, line: Bool, rank: Int) {
         guard let match else {
-            hud.flash(bringQuery.count < Bring.minimumQuery ? "✕ type what you saw first" : "✕ nothing there to bring")
+            hud.flash(bringQuery.count < Bring.minimumQuery ? "✕ Type what you saw first" : "✕ Nothing there to bring")
             return
         }
         let text = line ? match.lineText : match.tokenText

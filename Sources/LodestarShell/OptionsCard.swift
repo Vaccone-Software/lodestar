@@ -300,27 +300,27 @@ package final class OptionsCard {
                 card.present(.typing(Typing(header: "A letter for Microsoft Outlook",
                                             body: .keys(["e", "o"]),
                                             verdict: "[lode][e][o] opens Microsoft Outlook",
-                                            footer: "⌫ back up    esc back")), anchor: anchor)
+                                            footer: "⌫ Erase    esc Back")), anchor: anchor)
             case 5:
                 card.present(.typing(Typing(header: "Add a link",
                                             body: .text("yt", placeholder: "type a name"),
                                             verdict: "[lode][⏎] yt opens https://youtube.com",
                                             control: Item(keycap: "⇥", title: "Profile",
                                                           symbol: .profileUnpinned,
-                                                          detail: "Inherit"),
+                                                          detail: "Automatic"),
                                             detail: "opens in Google · route · youtube",
-                                            footer: "⌫ back up    esc back")),
+                                            footer: "⌫ Erase    esc Back")),
                              anchor: anchor)
                 let profiles = OptionsCard()
                 profiles.present(.items(Menu(
                     header: "Opens in",
                     items: [
-                        Item(keycap: "0", title: "Inherit", symbol: .chosen,
+                        Item(keycap: "0", title: "Automatic", symbol: .chosen,
                              detail: "Google · route"),
                         Item(keycap: "1", title: "google", symbol: .notChosen, detail: "Brave"),
                         Item(keycap: "2", title: "work", symbol: .notChosen, detail: "Chrome"),
                     ],
-                    footer: "⇥ back    esc cancel",
+                    footer: "⇥ Back    esc Cancel",
                 )), anchor: .card(card.frame, panel: panel))
                 return [card, profiles]
             case 6:
@@ -337,7 +337,7 @@ package final class OptionsCard {
                                                            symbol: .profilePinned,
                                                            detail: "work"),
                                              detail: "Work · Chrome",
-                                             footer: "⌫ back up    esc back")),
+                                             footer: "⌫ Erase    esc Back")),
                               anchor: .card(card.frame, panel: panel))
                 return [card, route]
             default:

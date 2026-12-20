@@ -91,7 +91,7 @@ final class ProfilePickerTests: XCTestCase {
     func testBlanks() {
         var link = ProfilePicker(profiles: profiles, defaultBundleID: "com.brave.Browser", keys: keys,
                                  blank: .inherit, current: .inherit)
-        XCTAssertEqual(link.rendering(header: "x").items.first?.title, "Inherit")
+        XCTAssertEqual(link.rendering(header: "x").items.first?.title, "Automatic")
         XCTAssertEqual(link.rendering(header: "x").items.first?.selected, true)
         XCTAssertEqual(link.handle(.character("0")), .chose(.inherit))
         var rule = ProfilePicker(profiles: profiles, defaultBundleID: "com.brave.Browser", keys: keys, blank: .none)

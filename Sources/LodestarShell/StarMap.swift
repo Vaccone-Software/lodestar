@@ -204,7 +204,8 @@ package final class StarMapView: Canvas {
         words(legend, in: NSRect(x: box.minX + inset, y: box.minY + Grid.half, width: box.width - inset, height: Self.text),
               role: .heading, color: BarTheme.secondaryColor)
         if let name {
-            words(name, in: NSRect(x: box.minX + inset, y: box.maxY - Self.text - Grid.close, width: box.width, height: Self.text), role: .heading)
+            self.name(name, at: NSPoint(x: box.minX + inset, y: box.maxY - Self.text - Grid.close), room: Self.room(box.width),
+                      role: .heading)
             drawn[key] = name
         }
         guard !apps.isEmpty else { return }

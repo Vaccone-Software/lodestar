@@ -33,8 +33,8 @@ final class MiceGroupTests: XCTestCase {
         XCTAssertEqual(SettingsModel.placeIndex("Input"), 7)
         let place = try input(machine())
         XCTAssertEqual(place.picture, "place-keys", "the picture stays")
-        XCTAssertEqual(place.sentence, "The key every gesture starts from, and the keyboards, mice, and security keys you use")
-        XCTAssertEqual(place.status, "Keyboards, mice, and security keys")
+        XCTAssertEqual(place.sentence, "The key everything starts from, and the keyboards, mice, and security keys you use")
+        XCTAssertEqual(place.status, "Keyboards and mice")
         XCTAssertEqual(SettingsModel.pages(config: Config(), machine: machine()).first { $0.name == SettingsModel.keyboardsPage }?.parent,
                        "Input")
     }

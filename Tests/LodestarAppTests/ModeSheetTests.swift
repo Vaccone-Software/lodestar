@@ -60,7 +60,7 @@ final class ModeSheetTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.key == "⇥" }, "Fix is there with the editor")
         let click = rows.first { $0.key == ";" }
         XCTAssertEqual(click?.dimmed, true)
-        XCTAssertEqual(click?.label.contains("unused 120 days"), true)
+        XCTAssertEqual(click?.label.contains("not used in 120 days"), true)
     }
 
     func testEveryLensSheetHasAWayOutAndTheSheetKey() {

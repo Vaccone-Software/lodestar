@@ -367,11 +367,11 @@ public enum SettingsModel {
         "select": ("Select", ["lode", "/"], nil),
         "breaths": ("Layouts", ["lode", "'"],
                     "Saved window arrangements, restored with a letter."),
-        "maximize": ("Maximize", ["lode", "0"], nil),
-        "index-jump": ("Jump to window", ["lode", "1…9"], nil),
-        "flip-orientation": ("Flip layout", ["lode", "\\"], nil),
-        "layout-undo": ("Layout undo", ["lode", "←", "→"], nil),
-        "display-move": ("Display move", ["lode", "[", "]"], nil),
+        "maximize": ("Fill the display", ["lode", "0"], nil),
+        "index-jump": ("Go to a window by place", ["lode", "1…9"], nil),
+        "flip-orientation": ("Columns or rows", ["lode", "\\"], nil),
+        "layout-undo": ("Undo or redo a layout", ["lode", "←", "→"], nil),
+        "display-move": ("Move to another display", ["lode", "[", "]"], nil),
         "settings": ("Settings", ["lode", ","], nil),
     ]
 
@@ -569,8 +569,8 @@ public enum SettingsModel {
                            detail: "Reading text in apps that do not share it, for select",
                            pane: "screen-recording", group: "Permission"),
             ], picture: "place-operate",
-            sentence: "Click, scroll and select in the app in front, from the keys",
-            status: "Click, scroll and select",
+            sentence: "Click, scroll, and select in the app in front, from the keys",
+            status: "Click, scroll, and select",
             attention: !screenGranted && machine.screenRecording != "unknown"))
 
         func shownReference(_ key: String) -> String {
@@ -651,11 +651,11 @@ public enum SettingsModel {
             Row(title: "Star key", path: "lode.trigger",
                 control: .choice(options: ["right-command", "left-command"],
                                  labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
-                detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
+                detail: "The key everything starts from",
                 isDefault: config.trigger == .rightCommand, group: "Star"),
             Row(title: "Tap star", path: "lode.tap",
                 control: .toggle(config.lodeTap),
-                detail: "A tap arms the next key as a gesture for one second. Holding still works",
+                detail: "Tap star, then press a key within a second. Holding star works too",
                 isDefault: config.lodeTap, group: "Star"),
             gesture("settings", group: "Star", detail: "Opens this window, at the place for what is in front of you"),
             Row(title: "Keyboards", path: "health.keyboards",
@@ -671,8 +671,8 @@ public enum SettingsModel {
                        pane: "input-monitoring", group: "Mice"),
         ] + wheelRows(config: config, machine: machine)
             + securityKeyRows(config: config, machine: machine), picture: "place-keys",
-        sentence: "The key every gesture starts from, and the keyboards, mice, and security keys you use",
-        status: "Keyboards, mice, and security keys"))
+        sentence: "The key everything starts from, and the keyboards, mice, and security keys you use",
+        status: "Keyboards and mice"))
 
         var observationRows: [Row] = [
             Row(title: "Reduce loud audio", path: "app.reduce-loud-audio",

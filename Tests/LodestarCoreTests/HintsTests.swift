@@ -167,7 +167,7 @@ final class EngineHintsTests: XCTestCase {
 
     func testEntryWithNoWindowFlashes() {
         world.hintsEnterSucceeds = false
-        XCTAssertEqual(press(";"), [.hideBars, .flash("✕ no focused window to hint")])
+        XCTAssertEqual(press(";"), [.hideBars, .flash("✕ No window in front to click in")])
         XCTAssertEqual(core.state, .idle)
     }
 

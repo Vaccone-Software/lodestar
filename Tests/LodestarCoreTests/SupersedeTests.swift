@@ -125,7 +125,7 @@ final class SupersedeTests: XCTestCase {
         _ = engine.keyDown(key: "b", held: true, shift: false, world: world)
         let effects = engine.keyDown(key: "x", held: true, shift: false, world: world)
 
-        XCTAssertEqual(effects, [.hideGuide, .flash("✕ That address moved\n[lode][b][x] is now [lode][x]")])
+        XCTAssertEqual(effects, [.hideGuide, .flash("✕ That letter moved\n[lode][b][x] is now [lode][x]")])
         XCTAssertEqual(engine.state, .idle,
                        "a moved address ends the gesture, it does not park you in a mode")
     }
@@ -136,7 +136,7 @@ final class SupersedeTests: XCTestCase {
         let effects = engine.keyDown(key: "q", held: true, shift: false, world: world)
 
         XCTAssertEqual(effects, [.showGuide(kind: .graph, letters: ["b"], deleting: false,
-                                            note: "✕ No app on b q yet")],
+                                            note: "✕ No app on b q yet\nStar and equals changes your letters")],
                        "a typo mid-traversal stays put and shows the way out")
         XCTAssertEqual(engine.state, .chain(kind: .graph, letters: ["b"], deleting: false))
     }
@@ -145,7 +145,7 @@ final class SupersedeTests: XCTestCase {
         var (engine, world) = core(graph: ["v": .miss], superseded: ["v": "x"])
         let effects = engine.keyDown(key: "v", held: true, shift: false, world: world)
 
-        XCTAssertEqual(effects, [.hideGuide, .flash("✕ That address moved\n[lode][v] is now [lode][x]")])
+        XCTAssertEqual(effects, [.hideGuide, .flash("✕ That letter moved\n[lode][v] is now [lode][x]")])
         XCTAssertEqual(engine.state, .idle)
     }
 

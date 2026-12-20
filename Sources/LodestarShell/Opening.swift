@@ -7,6 +7,7 @@ package enum Opening: String, CaseIterable, Sendable {
     case scroll
     case keep
     case select
+    case layouts
 
     package var door: DoorKeys? {
         switch self {
@@ -15,6 +16,7 @@ package enum Opening: String, CaseIterable, Sendable {
         case .scroll: .scroll
         case .keep: .keep
         case .select: .select
+        case .layouts: .layouts
         }
     }
 
@@ -59,6 +61,7 @@ package enum Opening: String, CaseIterable, Sendable {
         case firstWord
         case lastWord
         case panel
+        case layout
     }
 
     package struct Scene: Equatable {
@@ -77,6 +80,7 @@ package enum Opening: String, CaseIterable, Sendable {
         case .scroll: Self.scrollScenes + [end("Start scrolling")]
         case .keep: Self.keepScenes + [end("Open Keep")]
         case .select: Self.selectScenes + [end("Start selecting")]
+        case .layouts: Self.layoutScenes + [end("Open Layouts")]
         }
     }
 
@@ -152,6 +156,15 @@ package enum Opening: String, CaseIterable, Sendable {
               sub: "Press equals and type how it starts. Return puts all of it here.",
               caps: [.key("=", step: 0), .then, .typed("hx", step: 1), .then, .key("⏎", step: 2)],
               steps: [.press("="), .type("hx"), .press("return")], picture: .bring),
+    ]
+
+    private static let layoutScenes = [
+        Scene(say: "Save the windows you have", sub: "Star and quote, then Shift and a letter. W keeps these two side by side.",
+              caps: [.star, .key("'", step: 0), .then, .key("⇧", step: 1), .key("w", step: 1)],
+              steps: [.press("'", star: true), .press("w", shift: true)], picture: .layout),
+        Scene(say: "Put them back", sub: "Windows moved? Star, quote, and W put each one back where it was.",
+              caps: [.star, .key("'", step: 0), .then, .key("w", step: 1)],
+              steps: [.press("'", star: true), .press("w")], picture: .layout),
     ]
 
     private static let selectScenes = [

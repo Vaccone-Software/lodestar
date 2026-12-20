@@ -154,7 +154,7 @@ final class WebMenuTests: XCTestCase {
         let context = context(mostRecent: brave("Google"))
         menu.toggle(on: domain, in: context)
         _ = menu.handle(.character("a"), in: context)
-        XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Inherit")
+        XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Automatic")
         _ = menu.handle(.tab, in: context)
         _ = menu.handle(.character("3"), in: context)
         XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Work")
@@ -174,7 +174,7 @@ final class WebMenuTests: XCTestCase {
         _ = menu.handle(.tab, in: context)
         _ = menu.handle(.character("7"), in: context)
         guard case .profiles = menu.state else { return XCTFail("stays on the list") }
-        XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Inherit")
+        XCTAssertEqual(menu.rendering(in: context).compose?.control?.detail, "Automatic")
     }
 
     func testTabTogglesTheProfileListBothWays() {
@@ -209,7 +209,7 @@ final class WebMenuTests: XCTestCase {
                        "opens in Google · matched youtube")
         _ = menu.handle(.tab, in: routed)
         let inherit = menu.rendering(in: routed).profiles?.items.first
-        XCTAssertEqual(inherit?.title, "Inherit")
+        XCTAssertEqual(inherit?.title, "Automatic")
         XCTAssertEqual(inherit?.detail, "Google · route")
         XCTAssertEqual(inherit?.role, .choice(selected: true))
     }

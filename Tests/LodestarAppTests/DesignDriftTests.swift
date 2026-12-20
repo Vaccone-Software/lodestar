@@ -369,7 +369,7 @@ final class DesignDriftTests: XCTestCase {
         let line = Keycaps.line([.init(["lode", "lode"], "go"), .init(["esc"], "back")])
         XCTAssertEqual(keyShapes(in: line).count, 0)
         XCTAssertTrue(Keycaps.cap("A") is Key)
-        let footer = OptionsCard.footerLine("⌫ back up    esc back")
+        let footer = OptionsCard.footerLine("⌫ Erase    esc Back")
         XCTAssertEqual(keyShapes(in: footer).count, 0)
         var keys = 0
         func count(_ view: NSView) {

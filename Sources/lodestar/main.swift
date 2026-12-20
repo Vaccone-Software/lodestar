@@ -492,7 +492,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         draft.chooseInput = { [weak self] name in
             guard let self else { return }
-            let flash = name.map { "✓ microphone: \($0)" } ?? "✓ microphone: system default"
+            let flash = name.map { "✓ Microphone: \($0)" } ?? "✓ Microphone: System default"
             if let problem = rewriteConfig(flash: flash, logged: "draft.input") { tree in
                 guard let updated = Json.setting(tree, path: ["draft", "input"],
                                                  to: .string(name ?? ""))
@@ -1113,7 +1113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         walk.grammarOffer = { Self.walkGrammarOffer() }
         walk.describeEngine = { WalkController.walkEngineAnswer($0) }
         walk.chooseEngine = { [weak self] engine in self?.setEditorModel(engine) }
-        walk.enableEditor = { [weak self] in self?.setEditorEnabled(true, flash: "✓ the editor is on") }
+        walk.enableEditor = { [weak self] in self?.setEditorEnabled(true, flash: "✓ The editor is on") }
         editorController?.onMarked = { [weak self] in self?.walk.notice(.editorMarked) }
         editorController?.onFixed = { [weak self] in
             self?.walk.notice(.editorFixed)
@@ -1175,6 +1175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func installOpenings() {
         engine.openingDue = { [weak self] opening in
             guard let self, store.isKnown, !store.openingsShown.contains(opening.rawValue) else { return false }
+            guard opening != .layouts else { return store.state.breaths.isEmpty }
             guard !Self.development, let verb = Self.verbs[opening] else { return true }
             return observationStore.observations.verbsLastUsed?[verb] == nil
         }
@@ -1190,7 +1191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     static let allowTitle = "Allow Accessibility to Start"
-    static let waitingNote = "✕ Lodestar is waiting for Accessibility\nAllow it from the star in your menu bar, whenever you are ready"
+    static let waitingNote = "⚠ Lodestar is waiting for Accessibility\nAllow it from the star in your menu bar, whenever you are ready"
 
     private func showTrust() {
         let trusted = Permissions.isTrusted
@@ -1287,7 +1288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func setMeetingsEnabled(_ enabled: Bool, source: String = "Lodestar") -> String? {
-        rewriteConfig(flash: enabled ? "✓ meetings on" : "✓ meetings off",
+        rewriteConfig(flash: enabled ? "✓ Meetings on" : "✓ Meetings off",
                       logged: "meetings.enabled \(enabled)", source: source)
         { tree in
             guard let updated = Json.setting(tree, path: ["meetings", "enabled"],
@@ -1746,7 +1747,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func setEditorModel(_ engine: String) {
-        if let problem = rewriteConfig(flash: "✓ the editor reads with \(engine)", logged: "editor.model", edit: { tree in
+        if let problem = rewriteConfig(flash: "✓ The editor reads with \(engine)", logged: "editor.model", edit: { tree in
             guard let updated = Json.setting(tree, path: ["editor", "model"], to: .string(engine)) else {
                 throw Config.EditError.unparsed("editor.model")
             }
@@ -2017,7 +2018,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.error("default-browser", ["write-failed": "\(error)"])
             return
         }
-        applyConfigReload(successFlash: "✓ config reloaded")
+        applyConfigReload(successFlash: "✓ Settings reloaded")
     }
 
     private func graphChains(to target: GraphTarget) -> [[String]] {
@@ -2095,7 +2096,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         Log.info("clipboard", ["excluded-app": bundleID])
-        applyConfigReload(successFlash: "✓ config reloaded")
+        applyConfigReload(successFlash: "✓ Settings reloaded")
     }
 
     private enum ResolvedTarget {
@@ -2163,7 +2164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func removeWebLink(name: String) -> String? {
         let key = WebJsonEditor.normalizeName(name)
-        return rewriteConfig(flash: "✓ removed \(key)") {
+        return rewriteConfig(flash: "✓ Removed \(key)") {
             try WebJsonEditor.removingLink(name: key, in: $0)
         }
     }
@@ -2184,7 +2185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func removeWebRoute(pattern: String) -> String? {
         let key = WebJsonEditor.normalizePattern(pattern)
-        return rewriteConfig(flash: "✓ removed route \(key)", logged: "route removed") {
+        return rewriteConfig(flash: "✓ Removed route \(key)", logged: "route removed") {
             try WebJsonEditor.removingRoute(pattern: key, in: $0)
         }
     }
@@ -2233,7 +2234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let removed = EditorModels.removeAll(except: engine,
                                                  alsoKeeping: Set([earHost.wantedCleanup?.manifest.folder].compactMap(\.self)))
             if let (gone, gb) = removed.first {
-                hud.flash(String(format: "✓ removed the %@ model's %.1f GB", gone.name, gb))
+                hud.flash(String(format: "✓ Removed the %@ model's %.1f GB", gone.name, gb))
             }
         }
         let language = EditorRegion.inferred()
@@ -2376,7 +2377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func reloadConfig() {
         ConfigWatcher.reloadThenApply(try? ConfigStore.store()) { [weak self] in
-            self?.applyConfigReload(successFlash: "✓ config reloaded")
+            self?.applyConfigReload(successFlash: "✓ Settings reloaded")
         }
     }
 
@@ -2548,7 +2549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func configArrived() {
         Log.info("config-autoreload", ["trigger": "file-saved"])
-        applyConfigReload(successFlash: "✓ config reloaded")
+        applyConfigReload(successFlash: "✓ Settings reloaded")
     }
 
     private func reconcileLoginItem() {
@@ -2718,7 +2719,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     static let readyNote = "Ready when you are"
     static let accessibilityNote = "Lodestar needs Accessibility to see the windows"
-    static let accessibilityDetail = "Grant it in System Settings and Lodestar wakes on its own"
+    static let accessibilityDetail = "Allow it in System Settings and Lodestar wakes on its own"
     static let readyKeymap = Coach.Keymap(keys: ["lode", "␣"], target: "Launcher")
 
     private func voice(_ sentence: String, detail: String?, mark: Double? = nil, stands: Bool = false) {

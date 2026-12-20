@@ -405,7 +405,7 @@ final class SelectEngineTests: XCTestCase {
     func testEntryFailureFlashesAndStaysIdle() {
         world.selectEnterSucceeds = false
         let effects = press("/", held: true)
-        XCTAssertEqual(effects, [.hideBars, .flash("✕ no focused window to select in")])
+        XCTAssertEqual(effects, [.hideBars, .flash("✕ No window in front to select in")])
         XCTAssertEqual(core.state, .idle)
     }
 

@@ -79,6 +79,14 @@ package struct DoorKeys: Equatable {
         .heading("You only want one word"),
         row("⌘ c", "Copy the first word"),
     ])
+
+    package static let layouts = DoorKeys(name: "Layouts", glyph: .breath, parts: [
+        row("letter", "Put the windows back", "Each window goes where it was saved"),
+        row("⇧ letter", "Save these windows", "On any free letter"),
+        row("'", "Save over the latest layout"),
+        .heading("Forget one"),
+        row("⌫ letter", "Delete a layout"),
+    ])
 }
 
 package final class DoorKeysView: Canvas {

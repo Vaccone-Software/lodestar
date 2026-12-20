@@ -304,14 +304,14 @@ final class EngineTests: XCTestCase {
 
     func testBacktickWithNothingToScrollStaysIdle() {
         world.scrollEnterSucceeds = false
-        XCTAssertEqual(press("`"), [.hideBars, .flash("✕ no focused window to scroll")])
+        XCTAssertEqual(press("`"), [.hideBars, .flash("✕ No window in front to scroll")])
         XCTAssertEqual(core.state, .idle)
     }
 
     func testShiftTabOpensWindowChooser() {
         XCTAssertEqual(press("tab", shift: true), [.openWindowChooser])
         world.hasFocusedApp = false
-        XCTAssertEqual(press("tab", shift: true), [.flash("✕ no focused window")])
+        XCTAssertEqual(press("tab", shift: true), [.flash("✕ No window in front")])
     }
 
     func testTabWithTheEditorOffBelongsToTheApp() {
@@ -328,7 +328,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(press("0"), [.maximizeFocused(beside: false)])
         XCTAssertEqual(press("0", shift: true), [.maximizeFocused(beside: true)])
         world.hasFocusedApp = false
-        XCTAssertEqual(press("0"), [.flash("✕ no focused window to maximize")])
+        XCTAssertEqual(press("0"), [.flash("✕ No window in front to fill the screen")])
         XCTAssertEqual(core.state, .idle)
     }
 
@@ -401,7 +401,7 @@ final class EngineTests: XCTestCase {
         world.graph = ["e": .deeper]
         _ = press("e")
         XCTAssertEqual(press("q"), [.showGuide(kind: .graph, letters: ["e"], deleting: false,
-                                               note: "✕ No app on e q yet")])
+                                               note: "✕ No app on e q yet\nStar and equals changes your letters")])
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
     }
 
@@ -447,6 +447,20 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(press("a"), [.hideGuide])
         XCTAssertEqual(core.state, .idle)
         XCTAssertEqual(world.calls, ["breathGo:q", "breathGo:qa"])
+    }
+
+    func testALetterWithNoLayoutSaysSoAndKeepsTheChainWhereItWas() {
+        world.outcomes["breathGo:w"] = .failed(flash: "✕ No layout on w yet")
+        _ = press("'")
+        XCTAssertEqual(press("w"), [.showGuide(kind: .breath, letters: [], deleting: false, note: "✕ No layout on w yet")])
+        XCTAssertEqual(core.state, .chain(kind: .breath, letters: [], deleting: false),
+                       "the missing letter is not kept, so the next one starts fresh")
+    }
+
+    func testStarQuestionMarkShowsTheKeysFromLayouts() {
+        _ = press("'")
+        XCTAssertEqual(press("/", shift: true), [.toggleCheat])
+        XCTAssertEqual(core.state, .chain(kind: .breath, letters: [], deleting: false))
     }
 
     func testRefusedBindStaysInChainWithNote() {
@@ -693,7 +707,7 @@ final class EngineTests: XCTestCase {
         enterScrollMode()
         world.scrollAimEnterSucceeds = false
         XCTAssertEqual(press("/", held: false),
-                       [.scrollCancelPendingG, .flash("✕ no focused window to aim in")])
+                       [.scrollCancelPendingG, .flash("✕ No window in front to scroll")])
         XCTAssertEqual(core.state, .scroll, "scroll mode stays on")
     }
 

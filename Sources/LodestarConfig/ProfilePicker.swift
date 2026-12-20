@@ -213,7 +213,7 @@ public struct ProfilePicker: Equatable {
         case .browsers:
             var items: [Item] = []
             if blank == .inherit {
-                items.append(Item(key: "0", title: "Inherit", detail: inheritDetail ?? "follow the rules",
+                items.append(Item(key: "0", title: "Automatic", detail: inheritDetail ?? "follow the rules",
                                   selected: current == .inherit))
             }
             for (index, shelf) in shelves.enumerated() {
@@ -237,7 +237,7 @@ public struct ProfilePicker: Equatable {
             case .lastUsed:
                 items.append(Item(key: "⏎", title: "Last used", detail: nil, selected: false))
             case .inherit:
-                items.append(Item(key: "0", title: "Inherit", detail: inheritDetail ?? "follow the rules",
+                items.append(Item(key: "0", title: "Automatic", detail: inheritDetail ?? "follow the rules",
                                   selected: current == .inherit))
             case .none:
                 break

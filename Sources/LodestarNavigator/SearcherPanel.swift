@@ -772,7 +772,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
                     keycap: "⇥", title: "Profile",
                     symbol: profile == nil
                         ? .profileUnpinned : .profilePinned,
-                    detail: profile?.display ?? "Inherit",
+                    detail: profile?.display ?? "Automatic",
                 )
             }
         }
@@ -784,7 +784,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             problem: blocked != nil,
             commits: !letters.isEmpty,
             control: control,
-            footer: letters.isEmpty ? (standing == nil ? "esc back" : "⌫ free it    esc back") : "⌫ back up    esc back",
+            footer: letters.isEmpty ? (standing == nil ? "esc Back" : "⌫ Free it    esc Back") : "⌫ Erase    esc Back",
         )), anchor: anchor)
 
         guard listOpen, !choices.isEmpty else {
@@ -792,7 +792,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             return
         }
         var items = [OptionsCard.Item(
-            keycap: "0", title: "Inherit",
+            keycap: "0", title: "Automatic",
             symbol: profile == nil ? .chosen : .notChosen,
         )]
         for (index, choice) in choices.enumerated() {
@@ -803,7 +803,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             ))
         }
         profilesCard.present(.items(OptionsCard.Menu(
-            header: "Opens in", items: items, footer: "⇥ back    esc cancel",
+            header: "Opens in", items: items, footer: "⇥ Back    esc Cancel",
         )), anchor: .card(graphCard.frame, panel: SoftShadow.inset(panel.frame)))
     }
 

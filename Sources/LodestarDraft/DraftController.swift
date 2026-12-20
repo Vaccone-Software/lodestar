@@ -402,7 +402,7 @@ package final class DraftController {
     }
 
     private func flashPasteVerdict(_ text: String) {
-        flash?(pasteRefused ? "✕ too much text to paste here" : text)
+        flash?(pasteRefused ? "✕ Too much text to paste here" : text)
         pasteRefused = false
     }
 
@@ -613,10 +613,10 @@ package final class DraftController {
                 buffer = Draft.Buffer(text: selection)
                 pulled = true
             } else if door == .edit, field.tooLong {
-                flash?("✕ too much text to edit here")
+                flash?("✕ Too much text to edit here")
             } else if door == .edit, let value = field.value, !value.isEmpty {
                 if value.count > Self.pullCap {
-                    flash?("✕ too much text to edit here")
+                    flash?("✕ Too much text to edit here")
                 } else {
                     buffer = Draft.Buffer(text: value, cursor: field.cursor ?? value.count)
                     pulled = true
@@ -678,7 +678,7 @@ package final class DraftController {
         guard !isLanding else { return }
         if self.door == .clip {
             if door == .speak {
-                flash?("the clipboard view has no microphone")
+                flash?("Keep has no microphone")
             }
             return
         }
@@ -1468,7 +1468,7 @@ package final class DraftController {
                 return true
             case "x":
                 guard let selection = buffer.selection else {
-                    flash?("nothing selected, ⌘A selects all")
+                    flash?("Nothing selected. ⌘A selects all")
                     return true
                 }
                 markSelectionStep()
@@ -2286,7 +2286,7 @@ package final class DraftController {
                 flash?("⌂ copied, nothing to paste into")
                 action = "copied"; row = "clipboard"
             case _ where secure:
-                flash?("press ⌘V to paste, this field blocks synthetic input")
+                flash?("Press ⌘V to paste. This field blocks typed text from other apps")
                 action = "copied"; row = "secure"
             case .paste where target.map { !Draft.pastes(into: $0) } ?? false:
                 flash?("⌂ copied, no field there takes a paste")
@@ -2390,7 +2390,7 @@ package final class DraftController {
         case .unchanged: break
         case .saved: replaceClip?(origin.clip, text)
         case .kept: fileClip?(origin.clip, text)
-        case .empty: flash?("✕ an empty card is not saved, the card is unchanged")
+        case .empty: flash?("✕ An empty card is not saved\nThe card is unchanged")
         }
         close()
         record(action: outcome.rawValue, row: exit, destination: nil)

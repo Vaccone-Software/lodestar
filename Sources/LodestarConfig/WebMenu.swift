@@ -447,7 +447,7 @@ public struct WebMenu {
                 problem: problem != nil,
                 control: profileControl(draft, in: context),
                 detail: "opens in \(resolved.profile.display) · \(resolved.source.phrase)",
-                footer: "⌫ back up    esc back",
+                footer: "⌫ Erase    esc Back",
             )
         case .route:
             let pattern = WebJsonEditor.normalizePattern(draft.text)
@@ -461,7 +461,7 @@ public struct WebMenu {
                 problem: problem != nil,
                 control: profileControl(draft, in: context),
                 detail: target.map { "opens in \($0.display) · \($0.browser.label)" },
-                footer: "⌫ back up    esc back",
+                footer: "⌫ Erase    esc Back",
             )
         }
     }
@@ -471,7 +471,7 @@ public struct WebMenu {
         let pinned = draft.profileKey.flatMap { context.profiles[$0] }
         return Item(key: "⇥", title: "Profile",
                     role: .profile(pinned: draft.profileKey != nil),
-                    detail: pinned?.display ?? draft.profileKey ?? "Inherit")
+                    detail: pinned?.display ?? draft.profileKey ?? "Automatic")
     }
 
     private static func profiles(_ rendering: ProfilePicker.Rendering) -> Profiles {

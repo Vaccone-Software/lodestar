@@ -4,12 +4,40 @@ import LodestarCore
 import LodestarWindows
 
 package struct StarMap {
+    package struct App {
+        package var target: GraphTarget
+        package var icon: NSImage?
+
+        package init(_ target: GraphTarget, icon: NSImage?) {
+            self.target = target
+            self.icon = icon
+        }
+
+        package var name: String {
+            switch target {
+            case let .app(name): Self.spoken(name)
+            case let .browserProfile(profile): profile.display
+            }
+        }
+
+        package var browser: String? {
+            guard case let .browserProfile(profile) = target else { return nil }
+            return profile.browser.label
+        }
+
+        private static let makers = ["Microsoft ", "Google ", "Adobe "]
+
+        private static func spoken(_ name: String) -> String {
+            makers.first { name.hasPrefix($0) && name.count > $0.count }.map { String(name.dropFirst($0.count)) } ?? name
+        }
+    }
+
     package var names: [String: String]
-    package var apps: [String: [NSImage]]
+    package var apps: [String: [App]]
     package var trigger: Config.Trigger
     package var keep: Bool
 
-    package init(names: [String: String], apps: [String: [NSImage]] = [:], trigger: Config.Trigger = .rightCommand,
+    package init(names: [String: String], apps: [String: [App]] = [:], trigger: Config.Trigger = .rightCommand,
                  keep: Bool = true)
     {
         self.names = names
@@ -37,7 +65,7 @@ package struct StarMap {
 }
 
 package final class StarMapView: Canvas {
-    static let unit: CGFloat = 68
+    static let unit: CGFloat = 78
     static let gap: CGFloat = Grid.close
     static let rise: CGFloat = Grid.part
     static let margin: CGFloat = Grid.group + Grid.tight
@@ -152,13 +180,52 @@ package final class StarMapView: Canvas {
             drawn[key] = name
         }
         guard !apps.isEmpty else { return }
-        let side = unit / 2
-        let shown = Array(apps.prefix(2))
-        let step = side * 0.42
-        for (index, image) in shown.enumerated().reversed() {
-            let x = box.minX + inset - 1 + CGFloat(index) * step
-            picture(image, in: NSRect(x: x, y: box.maxY - side - Grid.half, width: side, height: side))
+        wear(apps, in: box)
+        drawn[key] = apps.map { [$0.browser, $0.name].compactMap(\.self).joined(separator: " ") }.joined(separator: ", ")
+    }
+
+    private static let worn: CGFloat = 28
+    private static let lap: CGFloat = 0.42
+    private static let line: CGFloat = 16
+
+    static func room(_ unit: CGFloat) -> CGFloat {
+        unit - Grid.close - Grid.hair
+    }
+
+    private func wear(_ apps: [StarMap.App], in box: NSRect) {
+        let last = box.maxY - Self.text - Grid.close
+        let side = min(Self.worn, last - Self.line - Grid.hair - box.minY - Grid.half)
+        let icons = Array(apps.compactMap(\.icon).prefix(2))
+        let step = (side * Self.lap).rounded()
+        for (index, image) in icons.enumerated().reversed() {
+            let x = box.maxX - Grid.half - side - CGFloat(icons.count - 1 - index) * step
+            picture(image, in: NSRect(x: x, y: box.minY + Grid.half, width: side, height: side))
         }
-        drawn[key] = "app"
+        let room = Self.room(box.width)
+        for (index, line) in Self.lines(apps, room: room).reversed().enumerated() {
+            name(line.text, at: NSPoint(x: box.minX + Grid.close, y: last - CGFloat(index) * Self.line), room: room,
+                 role: line.quiet ? .meta : .heading, color: line.quiet ? BarTheme.secondaryColor : BarTheme.ink)
+        }
+    }
+
+    struct Line: Equatable {
+        var text: String
+        var quiet = false
+    }
+
+    static func lines(_ apps: [StarMap.App], room: CGFloat) -> [Line] {
+        guard let first = apps.first else { return [] }
+        if apps.count == 2 {
+            return apps.map { Line(text: $0.name) }
+        }
+        if apps.count > 2 {
+            return [Line(text: first.name), Line(text: "\(apps.count - 1) more", quiet: true)]
+        }
+        if let browser = first.browser {
+            return [Line(text: browser, quiet: true), Line(text: first.name)]
+        }
+        let words = first.name.split(separator: " ")
+        guard words.count > 1, BarTheme.width(of: first.name, in: .heading, night: true) > room else { return [Line(text: first.name)] }
+        return [Line(text: String(words[0])), Line(text: words.dropFirst().joined(separator: " "))]
     }
 }

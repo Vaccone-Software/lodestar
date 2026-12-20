@@ -180,7 +180,7 @@ final class OpeningTests: XCTestCase {
     func testEveryPictureDrawsInBothLooks() throws {
         let out = ProcessInfo.processInfo.environment["LODESTAR_OPENINGS"].map { URL(fileURLWithPath: $0) }
         let apps = Dictionary(uniqueKeysWithValues: [("m", "Mail"), ("n", "Notes"), ("c", "Messages"), ("l", "Calendar")].map {
-            ($0.0, [NSWorkspace.shared.icon(forFile: "/System/Applications/\($0.1).app")])
+            ($0.0, [StarMap.App(.app($0.1), icon: NSWorkspace.shared.icon(forFile: "/System/Applications/\($0.1).app"))])
         })
         let map = StarMap(names: StarMap.names(disabled: [], editor: true))
         let offered = StarMap(names: map.names, apps: apps)

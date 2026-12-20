@@ -168,6 +168,34 @@ package extension Canvas {
         return height
     }
 
+    struct Snug: Equatable {
+        var text: String
+        var width: NSFont.Width
+    }
+
+    static func snug(_ text: String, role: BarTheme.Role, in room: CGFloat) -> Snug {
+        func measure(_ text: String, _ width: NSFont.Width) -> CGFloat {
+            ceil((text as NSString).size(withAttributes: [.font: role.font(night: true, width: width)]).width)
+        }
+        if let width = BarTheme.Role.narrowing.first(where: { measure(text, $0) <= room }) {
+            return Snug(text: text, width: width)
+        }
+        var kept = text
+        while !kept.isEmpty, measure(kept + "…", .condensed) > room {
+            kept.removeLast()
+        }
+        return Snug(text: kept.trimmingCharacters(in: .whitespaces) + "…", width: .condensed)
+    }
+
+    func name(_ text: String, at point: NSPoint, room: CGFloat, role: BarTheme.Role, color: NSColor = BarTheme.ink) {
+        let snug = Self.snug(text, role: role, in: room)
+        mark { [weak self] in
+            guard let self else { return }
+            let font = role.font(night: BarTheme.isNight(effectiveAppearance), width: snug.width)
+            (snug.text as NSString).draw(at: point, withAttributes: [.font: font, .foregroundColor: color])
+        }
+    }
+
     @discardableResult
     func line(_ text: String, at point: NSPoint, role: BarTheme.Role = .body, color: NSColor = BarTheme.ink) -> NSSize {
         let size = laid(text, role: role, color: color, align: .left).size()

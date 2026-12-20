@@ -70,6 +70,12 @@ package extension BarTheme {
                 : NSFont.systemFont(ofSize: size, weight: weight)
         }
 
+        static let narrowing: [NSFont.Width] = [.standard, NSFont.Width(rawValue: -0.1), .condensed]
+
+        func font(night: Bool, width: NSFont.Width) -> NSFont {
+            NSFont.systemFont(ofSize: size, weight: weight(night: night), width: width)
+        }
+
         package func font(in appearance: NSAppearance, tabular: Bool = false) -> NSFont {
             font(night: BarTheme.isNight(appearance), tabular: tabular)
         }

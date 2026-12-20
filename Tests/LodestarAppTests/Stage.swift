@@ -87,6 +87,10 @@ final class FakeActions: EngineActions {
         node.children.keys.sorted().map { GuideRow(key: $0.uppercased(), label: $0) }
     }
 
+    func icon(forAppNamed _: String) -> NSImage? {
+        nil
+    }
+
     func graphCheatRows(_: GraphNode, prefix _: [String]) -> [GuideRow] {
         []
     }

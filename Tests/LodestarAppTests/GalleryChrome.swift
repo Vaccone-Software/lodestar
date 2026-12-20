@@ -156,13 +156,23 @@ enum GalleryChrome {
     }
 
     static func map(trigger: Config.Trigger = .rightCommand) throws -> (NSView, [AnyObject]) {
-        let places: [(String, [String])] = [
-            ("t", ["/System/Applications/Utilities/Terminal.app"]), ("s", ["/System/Cryptexes/App/System/Applications/Safari.app"]),
-            ("f", ["/System/Library/CoreServices/Finder.app"]), ("n", ["/System/Applications/Notes.app"]),
-            ("m", ["/System/Applications/Mail.app", "/System/Applications/Messages.app"]),
-            ("l", ["/System/Applications/Calendar.app"]),
+        func app(_ name: String, _ path: String) -> StarMap.App {
+            StarMap.App(.app(name), icon: icon(path))
+        }
+        func profile(_ name: String) -> StarMap.App {
+            StarMap.App(.browserProfile(BrowserProfile(browser: .safari, display: name)),
+                        icon: icon("/System/Cryptexes/App/System/Applications/Safari.app"))
+        }
+        let system = "/System/Applications"
+        let apps: [String: [StarMap.App]] = [
+            "t": [app("Terminal", "\(system)/Utilities/Terminal.app")], "f": [app("Finder", "/System/Library/CoreServices/Finder.app")],
+            "n": [app("Notes", "\(system)/Notes.app")], "l": [app("Calendar", "\(system)/Calendar.app")],
+            "m": [app("Mail", "\(system)/Mail.app"), app("Messages", "\(system)/Messages.app")],
+            "s": [profile("Personal")], "w": [profile("Work")], "r": [app("Reminders", "\(system)/Reminders.app")],
+            "p": [app("Proton Mail", "\(system)/Mail.app")], "g": [app("Woodsmoke", "\(system)/Maps.app")], "a": [app("Activity Monitor", "\(system)/Utilities/Activity Monitor.app")],
+            "o": [app("Microsoft Outlook", "\(system)/Mail.app")], "d": [app("MongoDB Compass", "\(system)/Maps.app")],
+            "c": [app("Calculator", "\(system)/Calculator.app"), app("Clock", "\(system)/Clock.app"), app("Contacts", "\(system)/Contacts.app")],
         ]
-        let apps = Dictionary(uniqueKeysWithValues: places.map { ($0.0, $0.1.compactMap(icon)) })
         return try hud {
             $0.showMap(StarMap(names: StarMap.names(disabled: [], editor: true), apps: apps, trigger: trigger))
         }

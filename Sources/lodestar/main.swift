@@ -1212,7 +1212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             : []
         var offered = engine.starMap()
         for proposal in proposals {
-            offered.apps[proposal.letter] = [actions.icon(forAppNamed: proposal.app)].compactMap(\.self)
+            offered.apps[proposal.letter] = [StarMap.App(.app(proposal.app), icon: actions.icon(forAppNamed: proposal.app))]
         }
         engine.play(.lodestar, offered: proposals.isEmpty ? nil : offered, readsKeys: !Permissions.isTrusted) {
             [weak self] outcome in

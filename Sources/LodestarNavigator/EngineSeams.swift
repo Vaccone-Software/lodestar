@@ -17,6 +17,7 @@ package protocol EngineActions: AnyObject {
     func reorderFocused(toDigit digit: Int)
     func moveFocusedDisplay(direction: Int, beside: Bool)
     func graphGuideRows(_ node: GraphNode) -> [GuideRow]
+    func icon(forAppNamed name: String) -> NSImage?
     func graphCheatRows(_ node: GraphNode, prefix: [String]) -> [GuideRow]
     func breathGuide(prefix: String) -> [GuideRow]
     func indexBadgeItems() -> [(index: Int, frame: CGRect)]

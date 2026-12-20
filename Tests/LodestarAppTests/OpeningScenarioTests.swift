@@ -169,4 +169,37 @@ final class OpeningScenarioTests: XCTestCase {
         XCTAssertNil(names["tab"])
         XCTAssertEqual(names["/"], "Select")
     }
+
+    func testTheMapNamesEveryAppAndTheProfileItOpens() {
+        func app(_ name: String) -> StarMap.App {
+            StarMap.App(.app(name), icon: nil)
+        }
+        let work = StarMap.App(.browserProfile(BrowserProfile(browser: .brave, display: "Work")), icon: nil)
+        func lines(_ apps: StarMap.App...) -> [String] {
+            StarMapView.lines(apps, room: StarMapView.room(StarMapView.unit)).map(\.text)
+        }
+        XCTAssertEqual(lines(app("Slack")), ["Slack"])
+        XCTAssertEqual(lines(app("Proton Mail")), ["Proton", "Mail"])
+        XCTAssertEqual(lines(app("Microsoft Outlook")), ["Outlook"], "the maker is not what anyone calls it")
+        XCTAssertEqual(lines(work), ["Brave", "Work"])
+        XCTAssertEqual(lines(app("Mail"), app("Messages")), ["Mail", "Messages"])
+        XCTAssertEqual(lines(app("Mail"), app("Maps"), work), ["Mail", "2 more"])
+        let drawn = StarMapView(StarMap(names: [:], apps: ["w": [work], "m": [app("Mail"), app("Messages")]])).drawn
+        XCTAssertEqual(drawn, ["w": "Brave Work", "m": "Mail, Messages"])
+    }
+
+    func testNamesNarrowBeforeTheyAreCutAndNeverSpill() {
+        let room = StarMapView.room(StarMapView.unit)
+        func snug(_ name: String) -> Canvas.Snug {
+            Canvas.snug(name, role: .heading, in: room)
+        }
+        XCTAssertEqual(snug("Messages"), Canvas.Snug(text: "Messages", width: .standard))
+        for name in ["Calculator", "Reminders", "Photoshop", "WhatsApp", "Woodsmoke"] {
+            XCTAssertEqual(snug(name).text, name, "narrower, and whole")
+        }
+        let cut = snug("Extraordinarily")
+        XCTAssertTrue(cut.text.hasSuffix("…"))
+        let font = BarTheme.Role.heading.font(night: true, width: cut.width)
+        XCTAssertLessThanOrEqual((cut.text as NSString).size(withAttributes: [.font: font]).width, room)
+    }
 }

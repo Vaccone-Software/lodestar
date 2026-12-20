@@ -1589,19 +1589,19 @@ package final class HotkeyEngine {
     }
 
     package func starMap() -> StarMap {
-        var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
-        var apps: [String: [NSImage]] = [:]
-        let icons = Dictionary(actions.graphGuideRows(config.graph).map { ($0.key, $0.icon) }, uniquingKeysWith: { first, _ in first })
-        for (letter, child) in config.graph.children {
-            let found = icons[letter].flatMap(\.self).map { [$0] }
-                ?? actions.graphGuideRows(child).compactMap(\.icon)
-            if !found.isEmpty {
-                apps[letter] = found
-            } else if let target = child.target {
-                names[letter] = String(target.label.split(separator: " ").first?.prefix(8) ?? "")
-            }
+        let names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
+        var apps: [String: [StarMap.App]] = [:]
+        for (chain, target) in config.graph.leaves() {
+            apps[chain[0], default: []].append(StarMap.App(target, icon: icon(for: target)))
         }
         return StarMap(names: names, apps: apps, trigger: config.trigger, keep: config.clipboardEnabled)
+    }
+
+    private func icon(for target: GraphTarget) -> NSImage? {
+        switch target {
+        case let .app(name): actions.icon(forAppNamed: name)
+        case let .browserProfile(profile): actions.icon(forAppNamed: profile.browser.appName)
+        }
     }
 
     private func cancelPeek(hideGuide: Bool) {

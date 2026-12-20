@@ -204,12 +204,19 @@ package final class Key: NSView, CeramicDepth {
 
     let overContent: Bool
     let seriffedI: Bool
+    private lazy var flip = Slab.Flip(self)
     package var state: KeyState {
         didSet {
             if state != oldValue {
+                settleOnSlab()
                 refresh()
             }
         }
+    }
+
+    func settleOnSlab() {
+        flip.active = state == .resting && Slab.encloses(self)
+        flip.settle()
     }
 
     private var pointer = Keycaps.CapState.resting
@@ -360,6 +367,7 @@ package final class Key: NSView, CeramicDepth {
 
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        settleOnSlab()
         legendView.needsDisplay = true
     }
 

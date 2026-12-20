@@ -1187,6 +1187,7 @@ package final class ObjectSurface: NSView, SlabSurface {
         didSet {
             guard chosen != oldValue else { return }
             flip.active = chosen
+            Slab.settleKeys(in: self)
             if !chosen {
                 press(false)
             }

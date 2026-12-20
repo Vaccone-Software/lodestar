@@ -491,3 +491,40 @@ final class KeyTests: XCTestCase {
         GallerySweep.expectNone(wrong, "every key follows the contract")
     }
 }
+
+final class KeyOnSlabTests: XCTestCase {
+    private func luminance(_ color: CGColor?) throws -> Double {
+        let rgb = try XCTUnwrap(color.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+        return Readability.luminance(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
+    }
+
+    func testAKeyStandsApartFromTheRowItIsOn() throws {
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80), styleMask: .borderless,
+                                  backing: .buffered, defer: true)
+            window.appearance = NSAppearance(named: look)
+            let row = SearcherRowView(rowHeight: BarTheme.rowHeight)
+            window.contentView?.addSubview(row)
+            row.configure(identity: "mail", icon: { nil }, title: "Mail", chips: [["e", "p"]], showDot: false)
+            func keys(_ view: NSView) -> [Key] {
+                view.subviews.flatMap { ($0 as? Key).map { [$0] } ?? keys($0) }
+            }
+            let letters = keys(row).filter { !$0.lit }
+            XCTAssertEqual(letters.map(\.legend), ["e", "p"])
+            let resting = letters.map(\.standing.faceColor)
+            row.setSelected(true)
+            for (key, before) in zip(letters, resting) {
+                let face = try luminance(key.standing.faceColor)
+                XCTAssertGreaterThan(try Readability.contrast(face, luminance(row.faceColor)), 7, "\(look.rawValue) \(key.legend)")
+                XCTAssertEqual(face, try luminance(before), accuracy: 0.001, "choosing the row leaves its keys as they were")
+            }
+            window.appearance = NSAppearance(named: look == .aqua ? .darkAqua : .aqua)
+            for key in letters {
+                XCTAssertGreaterThan(try Readability.contrast(luminance(key.standing.faceColor), luminance(row.faceColor)), 7,
+                                     "the look changes while the row is chosen")
+            }
+            row.setSelected(false)
+            XCTAssertNil(letters[0].appearance)
+        }
+    }
+}

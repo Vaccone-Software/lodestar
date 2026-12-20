@@ -23,6 +23,16 @@ package enum Slab {
         return false
     }
 
+    static func settleKeys(in view: NSView) {
+        for child in view.subviews {
+            if let key = child as? Key {
+                key.settleOnSlab()
+            } else {
+                settleKeys(in: child)
+            }
+        }
+    }
+
     final class Flip {
         private weak var view: NSView?
         private var observation: NSKeyValueObservation?
@@ -207,6 +217,7 @@ package class SlabRow: NSView, CeramicDepth, SlabSurface {
             pressed = false; standing.pressed = false
         }
         flip.active = flipsLook && on
+        Slab.settleKeys(in: self)
         paintSlab()
         refit()
     }

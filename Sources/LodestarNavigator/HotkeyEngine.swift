@@ -758,7 +758,14 @@ package final class HotkeyEngine {
         guard actingInputWasHuman, !openings.isUp, openingDue(opening) else { return false }
         play(opening) { [weak self] outcome in
             guard case .finished = outcome else { return }
-            OffTap.run { self?.enter(opening) }
+            OffTap.run {
+                guard let self else { return }
+                let keys = self.openings.askedForKeys
+                self.enter(opening)
+                if keys, let door = self.doorKeys {
+                    self.doorPanel.show(door)
+                }
+            }
         }
         return true
     }
@@ -1782,38 +1789,52 @@ package final class HotkeyEngine {
                 $0.observations, disabled: disabled, now: clock.now(),
             ).map { ($0.name, $0.days) })
         } ?? [:]
-        func row(_ key: String, _ label: String, gesture: String? = nil) -> GuideRow {
-            guard let gesture, let days = dormant[gesture] else { return GuideRow(key: key, label: label) }
+        return Self.everyKey(disabled: disabled, dormant: dormant, editor: config.editorEnabled,
+                             apps: actions.graphCheatRows(config.graph, prefix: []), layouts: actions.breathGuide(prefix: ""))
+    }
+
+    static func everyKey(disabled: Set<String> = [], dormant: [String: Int] = [:], editor: Bool = true,
+                         apps: [GuideRow], layouts: [GuideRow] = []) -> [CheatSheet.Section]
+    {
+        func row(_ key: String, _ label: String, gesture: String? = nil) -> GuideRow? {
+            guard let gesture else { return GuideRow(key: key, label: label) }
+            guard !disabled.contains(gesture) else { return nil }
+            guard let days = dormant[gesture] else { return GuideRow(key: key, label: label) }
             return GuideRow(key: key, label: label + " · unused \(days) days · gestures.\(gesture) false frees it",
                             dimmed: true)
         }
-        let verbs: [GuideRow] = [
-            row("␣", "Launcher", gesture: "launcher"),
-            row("⏎", "Ask: links · domains · search", gesture: "web-bar"),
-            row(".", "Draft: speak, ⏎ pastes · ⇧. revises the field", gesture: "draft"),
-            row("-", "Commands: the frontmost app's menus", gesture: "commands"),
-            row("⇥", "Editor: a letter fixes each mark · ⇧⇥ windows of the focused app"),
-            row("1…9", "Jump to window by position", gesture: "index-jump"),
-            row("0", "The focused window fills the display · ⇧0 beside", gesture: "maximize"),
-            row("\\", "Flip layout orientation", gesture: "flip-orientation"),
-            row("`", "Scroll mode: j/k · h/l · d/u · gg/G · 0/$ · / aims · ⇧ for more", gesture: "scroll"),
-            row(";", "Click hints: a letter clicks · ⇧ stays for more · / searches", gesture: "hints"),
-            row("/", "Select text: type the start, ⏎, then the end, ⏎ · ⌘C takes one word", gesture: "select"),
-            row("← →", "Undo · redo the layout", gesture: "layout-undo"),
-            row("⇧1…9", "Slide the focused window to that position"),
-            row("[ ]", "Move window to prev/next display · ⇧ beside", gesture: "display-move"),
-            row("'", "Breaths: ' ' updates latest"),
-            row("hold", "Peek the graph + window indexes"),
-            row("G B", "Two letters under one hold: side by side · three make columns"),
-            row(",", "Settings"),
-            row("?", "This sheet, whenever you forget"),
-            row("⇧⌘V", "Clipboard: label pastes · ⇧ as copied · ⌘ actions · / search"),
-            row("esc", "Clear a chain"),
+        let star = [
+            row("␣", "Open anything", gesture: "launcher"),
+            row("⏎", "Ask: links, sites, and search", gesture: "web-bar"),
+            row(".", "Speak: talk, then Return pastes it", gesture: "draft"),
+            row(";", "Click with a letter", gesture: "hints"),
+            row("/", "Select text by typing it", gesture: "select"),
+            row("`", "Scroll with J and K", gesture: "scroll"),
+            editor ? row("⇥", "Fix what reads wrong") : nil,
+            row("-", "Menus of this app", gesture: "commands"),
+            row("'", "Layouts: open one, or save this one", gesture: "breaths"),
+            row(",", "Settings", gesture: "settings"),
+            row("?", "Every key, wherever you are"),
+        ]
+        let windows = [
+            row("1…9", "Go to the window in that place", gesture: "index-jump"),
+            row("⇧1…9", "Move this window to that place", gesture: "index-jump"),
+            row("0", "Fill the display with this window", gesture: "maximize"),
+            row("\\", "Turn columns into rows, and back", gesture: "flip-orientation"),
+            row("[ ]", "Move this window to another display", gesture: "display-move"),
+            row("← →", "Undo or redo a layout", gesture: "layout-undo"),
+            row("⇧⇥", "The other windows of this app"),
+        ]
+        let anywhere = [
+            GuideRow(key: "⇧⌘V", label: "Keep: everything you copied"),
+            GuideRow(key: "esc", label: "Close what is open"),
         ]
         return [
-            .init(header: "Verbs", rows: verbs),
-            .init(header: "Graph", rows: actions.graphCheatRows(config.graph, prefix: [])),
-            .init(header: "Breaths", rows: actions.breathGuide(prefix: "")),
+            .init(header: "Star, then", rows: star.compactMap(\.self)),
+            .init(header: "Star, for windows", rows: windows.compactMap(\.self)),
+            .init(header: "Your apps", rows: apps),
+            .init(header: "Your layouts", rows: layouts),
+            .init(header: "Without star", rows: anywhere),
         ]
     }
 

@@ -12,7 +12,7 @@ final class OpeningTests: XCTestCase {
         switch step {
         case .star, .holdStar: [.star(down: true), .star(down: false)]
         case let .press(key, star, shift, command): [.key(key, star: star, shift: shift, command: command)]
-        case let .type(word): word.map { .key($0 == ":" ? ";" : String($0), shift: $0 == ":") }
+        case let .type(word): word.map { .key(String($0)) }
         case let .hold(key): [.key(key), .up(key)]
         }
     }
@@ -91,6 +91,50 @@ final class OpeningTests: XCTestCase {
         }
     }
 
+    func testStarIsAskedForUntilItIsPressedAndAgainOnceItsSecondHasPassed() {
+        var run = run(.lodestar)
+        _ = run.take(.advance, at: 0)
+        XCTAssertTrue(run.wantsStar, "star first, then the letter")
+        _ = run.take(.star(down: true), at: 10)
+        XCTAssertFalse(run.wantsStar, "now the letter")
+        XCTAssertFalse(run.lapse(at: 20), "never while it is held")
+        _ = run.take(.star(down: false), at: 20)
+        _ = run.take(.star(down: true), at: 30)
+        _ = run.take(.star(down: false), at: 30.1)
+        XCTAssertFalse(run.lapse(at: 30.5))
+        XCTAssertTrue(run.lapse(at: 31.1))
+        XCTAssertTrue(run.wantsStar)
+        XCTAssertEqual(run.take(.key("m"), at: 31.2), .nothing, "and the letter alone does nothing")
+    }
+
+    func testTheLastSceneTakesTheKeysItShows() {
+        for opening in Opening.allCases where opening.door != nil {
+            var run = run(opening)
+            while run.index < run.scenes.count - 1 {
+                _ = run.take(.advance, at: 0)
+            }
+            XCTAssertEqual(run.take(.key("/", shift: true), at: 9), .nothing, "a question mark alone is not star")
+            XCTAssertEqual(run.take(.key("/", star: true, shift: true), at: 9), .finished, "\(opening)")
+            XCTAssertTrue(run.accepted)
+            XCTAssertTrue(run.asksForKeys)
+        }
+    }
+
+    func testAHeadingNeverLeavesAWordAlone() {
+        for night in [true, false] {
+            let font = BarTheme.Display.say.font(night: night)
+            for opening in Opening.allCases {
+                for scene in opening.scenes() where scene.picture != .map && scene.picture != .keyboard {
+                    let lines = Canvas.balanced(scene.say, in: 530, font: font).split(separator: "\n")
+                    XCTAssertLessThanOrEqual(lines.count, 2, scene.say)
+                    if lines.count == 2 {
+                        XCTAssertGreaterThan(lines[1].split(separator: " ").count, 1, scene.say)
+                    }
+                }
+            }
+        }
+    }
+
     func testHoldingJScrollsAndLettingGoStops() {
         var run = run(.scroll)
         XCTAssertFalse(run.move(by: 0.1), "still until J is down")
@@ -106,12 +150,12 @@ final class OpeningTests: XCTestCase {
 
     func testAMistypedLetterIsIgnoredAndDeleteTakesOneBack() {
         var run = run(.select)
-        for key in ["t", "x", "h"] {
+        for key in ["p", "x", "l"] {
             _ = run.take(.key(key), at: 0)
         }
-        XCTAssertEqual(run.typed, "th")
+        XCTAssertEqual(run.typed, "pl")
         _ = run.take(.key("delete"), at: 0)
-        XCTAssertEqual(run.typed, "t")
+        XCTAssertEqual(run.typed, "p")
     }
 
     func testTheAppsAreOnlyOfferedWhenThereAreAnyAndOnlyTakenOnReturn() {
@@ -148,10 +192,16 @@ final class OpeningTests: XCTestCase {
                     for step in run.scene.steps {
                         now += 5
                         if step == .holdStar {
+                            try draw(run, map, offered, look, out, "\(opening.rawValue)-\(index)-before")
                             _ = run.take(.star(down: true), at: now)
                             _ = run.held(1)
                         }
                         try draw(run, map, offered, look, out, "\(opening.rawValue)-\(index)-\(run.step)")
+                        if run.wantsStar {
+                            var pressed = run
+                            _ = pressed.take(.star(down: true), at: now)
+                            try draw(pressed, map, offered, look, out, "\(opening.rawValue)-\(index)-star")
+                        }
                         if run.scene.waits { break }
                         _ = Self.play(&run, step, at: now)
                     }

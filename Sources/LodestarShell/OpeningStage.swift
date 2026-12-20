@@ -21,6 +21,7 @@ package final class OpeningStage {
     private var timer: Timer?
     private var starSince: TimeInterval?
     package private(set) var run: OpeningRun?
+    package private(set) var askedForKeys = false
 
     package init(clock: Clock = .live) {
         self.clock = clock
@@ -44,6 +45,7 @@ package final class OpeningStage {
         let scenes = opening.scenes(trigger: map.trigger, editor: editor, offersApps: offered != nil)
         run = OpeningRun(opening: opening, scenes: scenes)
         self.ended = ended
+        askedForKeys = false
         let screen = ActivePolicy.presentationScreen.frame
         panel.setFrame(screen, display: false)
         let scene = OpeningScene(map: map, offered: offered ?? map, editor: editor)
@@ -98,6 +100,7 @@ package final class OpeningStage {
             pending = work
             clock.after(Self.rest, work)
         case .finished:
+            askedForKeys = run?.asksForKeys ?? false
             end(.finished(accepted: run?.accepted ?? false))
         case .left:
             end(.left)
@@ -106,7 +109,9 @@ package final class OpeningStage {
     }
 
     private func beatIfNeeded() {
-        let needed = run.map { $0.moving != 0 || ($0.starDown && !$0.mapUp && $0.scene.steps.contains(.holdStar)) } ?? false
+        let needed = run.map {
+            $0.moving != 0 || ($0.starReady && !$0.starDown) || ($0.starDown && !$0.mapUp && $0.scene.steps.contains(.holdStar))
+        } ?? false
         guard needed != (timer != nil) else { return }
         timer?.invalidate()
         timer = needed ? Timer.scheduledTimer(withTimeInterval: Self.beat, repeats: true) { [weak self] _ in self?.tick() } : nil
@@ -114,9 +119,10 @@ package final class OpeningStage {
 
     private func tick() {
         guard run != nil else { return }
-        let held = starSince.map { clock.now().timeIntervalSinceReferenceDate - $0 } ?? 0
-        let changed = run!.held(held)
-        if run!.move(by: Self.beat) || changed {
+        let now = clock.now().timeIntervalSinceReferenceDate
+        let held = run!.held(starSince.map { now - $0 } ?? 0)
+        let lapsed = run!.lapse(at: now)
+        if run!.move(by: Self.beat) || held || lapsed {
             refresh()
         }
         beatIfNeeded()

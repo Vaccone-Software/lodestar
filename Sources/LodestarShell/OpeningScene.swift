@@ -11,22 +11,26 @@ package final class OpeningScene: Canvas {
     private static let tale = NSRect(x: 690, y: 210, width: 676, height: 330)
     private static let dictated = NSRect(x: 756, y: 560, width: 544, height: 118)
     private static let filters = NSRect(x: 796, y: 226, width: 270, height: 208)
-    private static let choices = NSRect(x: 925, y: 656, width: 206, height: 136)
+    private static let choices = NSRect(x: 925, y: 318, width: 290, height: 172)
+    private static let choice: CGFloat = 36
+    private static let writing = NSRect(x: 690, y: 150, width: 330, height: 230)
+    private static let booking = NSRect(x: 1036, y: 150, width: 330, height: 230)
+    private static let search = NSRect(x: 690, y: 444, width: 676, height: BarTheme.bandHeight)
     private static let barLine: CGFloat = 758
     private static let barHeight: CGFloat = 52
-    private static let laidShelf = NSPoint(x: 690, y: 450)
-    private static let shelfOverMail = NSPoint(x: 690, y: 566)
+    private static let laidShelf = NSPoint(x: 690, y: 500)
+    private static let shelfOverMail = NSPoint(x: 690, y: 498)
     private static let cardSize = NSSize(width: 206, height: 180)
-    private static let foundSize = NSSize(width: 236, height: 180)
     private static let cardStep: CGFloat = 235
-    private static let foundStep: CGFloat = 262
     private static let top: CGFloat = 56
-    private static let skip: CGFloat = 1286
+    private static let right: CGFloat = 1366
     private static let dots = NSPoint(x: 104, y: 884)
     private static let dotStep: CGFloat = Grid.group
     private static let greeting: CGFloat = 62
-    private static let wideSay = NSRect(x: 124, y: 100, width: 1200, height: 80)
+    private static let wideSay = NSRect(x: 104, y: 100, width: 1200, height: 80)
     private static let column = NSSize(width: 530, height: 600)
+    private static let capsLine: CGFloat = 520
+    private static let board: CGFloat = 1262
     private static let mapTop: CGFloat = 330
     private static let bigStar = NSPoint(x: 735, y: 560)
     private static let bigStarSize: CGFloat = 300
@@ -41,7 +45,7 @@ package final class OpeningScene: Canvas {
     private static let glyph: CGFloat = 22
     private static let inset: CGFloat = Grid.margin + Grid.tight
     private static let leading: CGFloat = 34
-    private static let taleLeading: CGFloat = 48
+    private static let taleLeading: CGFloat = 64
     private static let stroke: CGFloat = 9
     private static let strokeStep: CGFloat = 23
     private static let shares: [CGFloat] = [0.96, 0.88, 1, 0.74, 0.92, 0.6]
@@ -91,8 +95,12 @@ package final class OpeningScene: Canvas {
             glyph(door.glyph, at: NSPoint(x: Self.left, y: Self.top), size: Self.glyph)
             line(door.name, at: NSPoint(x: Self.left + Self.inset, y: Self.top), role: .roomTitle)
         }
-        let width = key("esc", at: NSPoint(x: Self.skip, y: Self.top)).width
-        line("Skip", at: NSPoint(x: Self.skip + width + Grid.close, y: Self.top), color: BarTheme.secondaryColor)
+        if !run.scene.caps.contains(.key("esc")) {
+            let word = run.opening.door == nil ? "Skip" : "Close"
+            let text = Self.right - wide(word, .body).rounded(.up)
+            line(word, at: NSPoint(x: text, y: Self.top), color: BarTheme.secondaryColor)
+            key("esc", at: NSPoint(x: text - Grid.close - Key.width(of: "esc"), y: Self.top))
+        }
         for index in run.scenes.indices {
             let dot = NSRect(x: Self.dots.x + CGFloat(index) * Self.dotStep, y: Self.dots.y, width: Grid.close, height: Grid.close)
             fill(dot, index == run.index ? BarTheme.ink : BarTheme.wellEdge, radius: dot.height / 2)
@@ -115,29 +123,43 @@ package final class OpeningScene: Canvas {
         caps(at: NSPoint(x: Self.wideSay.minX, y: Self.wideSay.minY + height + Grid.section))
     }
 
+    private func sentences(_ text: String, in room: CGFloat) -> String {
+        text.components(separatedBy: ". ").reduce(into: "") { lines, next in
+            guard !lines.isEmpty else {
+                lines = next
+                return
+            }
+            let line = lines.components(separatedBy: "\n").last ?? ""
+            lines += wide("\(line). \(next)", .field) <= room ? ". \(next)" : ".\n\(next)"
+        }
+    }
+
     private func column() {
         let width = Self.column.width
         let probe = Canvas(size: Self.whole)
         probe.appearance = effectiveAppearance
         let room = NSRect(origin: .zero, size: Self.column)
         let say = probe.say(run.scene.say, in: room)
-        let sub = run.scene.sub.isEmpty ? 0 : probe.words(run.scene.sub, in: room.insetBy(dx: Grid.group, dy: 0), role: .field)
+        let text = sentences(run.scene.sub, in: width - Grid.margin)
+        let sub = text.isEmpty ? 0 : probe.words(text, in: room.insetBy(dx: Grid.group, dy: 0), role: .field)
         let gap = Grid.section
-        let total = say + (sub > 0 ? gap + sub : 0) + gap + Grid.close + KeySize.stage.height
-        var y = ((Self.whole.height - Grid.margin - total) / 2).rounded()
+        var y = Self.capsLine - gap - (sub > 0 ? sub + gap : 0) - say
         y += self.say(run.scene.say, in: NSRect(x: Self.left, y: y, width: width, height: say)) + gap
         if sub > 0 {
-            y += words(run.scene.sub, in: NSRect(x: Self.left, y: y, width: width - Grid.margin, height: sub), role: .field,
-                       color: BarTheme.secondaryColor) + gap
+            words(text, in: NSRect(x: Self.left, y: y, width: width - Grid.margin, height: sub), role: .field,
+                  color: BarTheme.secondaryColor)
         }
-        caps(at: NSPoint(x: Self.left, y: y + Grid.close))
+        caps(at: NSPoint(x: Self.left, y: Self.capsLine))
     }
 
     private func caps(at start: NSPoint) {
         var x = start.x
         let face = NSRect(x: 0, y: start.y, width: Self.column.width, height: KeySize.stage.faceHeight)
         func lit(_ step: Int?) -> Bool {
-            step == run.step && !run.done
+            step == run.step && !run.done && !run.wantsStar
+        }
+        func quiet(_ step: Int?) -> Bool {
+            step.map { $0 > run.step || ($0 == run.step && run.wantsStar) } ?? false
         }
         func say(_ text: String, _ role: BarTheme.Role, _ color: NSColor) {
             let width = wide(text, role) + Grid.hair
@@ -151,9 +173,10 @@ package final class OpeningScene: Canvas {
                 x += key("lode", at: NSPoint(x: x, y: start.y), size: .stage, pressed: run.starDown).width + Grid.close
             case let .key(legend, step):
                 let moving = (legend == "j" && run.moving > 0) || (legend == "k" && run.moving < 0)
-                x += key(legend, at: NSPoint(x: x, y: start.y), size: .stage, lit: lit(step), pressed: moving).width + Grid.close
+                x += key(legend, at: NSPoint(x: x, y: start.y), size: .stage, lit: lit(step), quiet: quiet(step),
+                         pressed: moving).width + Grid.close
             case let .typed(word, step):
-                x += key(word, at: NSPoint(x: x, y: start.y), size: .stage, lit: lit(step)).width + Grid.close
+                x += key(word, at: NSPoint(x: x, y: start.y), size: .stage, lit: lit(step), quiet: quiet(step)).width + Grid.close
             case let .word(text): say(text, .roomTitle, BarTheme.ink)
             case .then: say("then", .title, BarTheme.secondaryColor)
             case .gap: x += Grid.part
@@ -192,9 +215,9 @@ package final class OpeningScene: Canvas {
             } else {
                 star(centre: Self.bigStar, size: Self.bigStarSize)
             }
-        case .inbox: inbox(lit: step == 0 ? "f" : nil, chosen: step == 1 ? 0 : nil)
+        case .inbox: inbox(lit: step == 0 ? "F" : nil, chosen: step == 1 ? 0 : nil)
         case .menu:
-            inbox(lit: step == 0 ? "s" : nil, rows: step == 2 ? 2 : 4)
+            inbox(lit: step == 0 ? "S" : nil, only: step == 2 ? ["Ana Moreno", "Sam Okafor"] : nil)
             if step == 1 {
                 menu()
             }
@@ -216,8 +239,8 @@ package final class OpeningScene: Canvas {
             }
         case .options:
             note(["We are at 14 Harbor Street."])
-            shelf(chosen: 1, at: Self.laidShelf, lit: true)
-            if run.done {
+            shelf(chosen: run.done ? 0 : 1, at: Self.laidShelf, lit: step == 0, without: run.done ? 1 : nil)
+            if step == 1 {
                 options()
             }
         case .bring: bring()
@@ -322,22 +345,24 @@ package final class OpeningScene: Canvas {
 
     @discardableResult
     private func bits(_ bits: [Bit], at point: NSPoint, role: BarTheme.Role = .title) -> [NSRect] {
-        var x = point.x
         let font = role.font(in: effectiveAppearance)
         let height = ceil(font.ascender - font.descender)
-        return bits.map { bit in
-            let width = wide(bit.text, role)
-            let rect = NSRect(x: x, y: point.y, width: width, height: height)
-            if bit.wash {
-                fill(rect.insetBy(dx: 0, dy: -Grid.hair), BarTheme.litWash)
-            }
-            words(bit.text, in: NSRect(x: x, y: point.y, width: width + Grid.tight, height: height), role: role)
-            if let line = bit.line {
-                fill(NSRect(x: x, y: rect.maxY + 1, width: width, height: KeyMark.underline), line)
-            }
-            x += width
-            return rect
+        var read = ""
+        let rects = bits.map { bit in
+            let from = wide(read, role)
+            read += bit.text
+            return NSRect(x: point.x + from, y: point.y, width: wide(read, role) - from, height: height)
         }
+        for (bit, rect) in zip(bits, rects) where bit.wash {
+            fill(rect.insetBy(dx: 0, dy: -Grid.hair), BarTheme.litWash)
+        }
+        line(read, at: point, role: role)
+        for (bit, rect) in zip(bits, rects) {
+            if let line = bit.line {
+                fill(NSRect(x: rect.minX, y: rect.maxY + 1, width: rect.width, height: KeyMark.underline), line)
+            }
+        }
+        return rects
     }
 
     private func caret(after rect: NSRect) {
@@ -380,11 +405,11 @@ package final class OpeningScene: Canvas {
         }
     }
 
-    private func head(in box: NSRect) -> CGFloat {
+    private func head(_ text: String = "Dinner on Friday", _ under: String = "To Ana Moreno", in box: NSRect) -> CGFloat {
         let at = NSPoint(x: box.minX + Self.inset, y: box.minY + Grid.margin)
-        let title = line("Dinner on Friday", at: at, role: .largeFigure)
+        let title = line(text, at: at, role: .largeFigure)
         let to = NSPoint(x: at.x, y: at.y + title.height + Grid.hair)
-        return to.y + line("To Ana Moreno", at: to, color: BarTheme.secondaryColor).height + Grid.group
+        return to.y + line(under, at: to, color: BarTheme.secondaryColor).height + Grid.group
     }
 
     private func draft() {
@@ -406,7 +431,7 @@ package final class OpeningScene: Canvas {
 
     private func app(_ name: String, in rect: NSRect) {
         guard let path = Self.homes[name] else { return }
-        picture(NSWorkspace.shared.icon(forFile: path), in: rect)
+        picture(NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: path).resolvingSymlinksInPath().path), in: rect)
     }
 
     private func card(_ legend: String, _ text: String, _ from: String, in box: NSRect, chosen: Bool, lit: Bool) {
@@ -419,31 +444,33 @@ package final class OpeningScene: Canvas {
              color: chosen ? BarTheme.slabQuiet : BarTheme.secondaryColor)
     }
 
-    private func shelf(chosen: Int, at point: NSPoint, lit: Bool) {
-        let cards = [("j", "14 Harbor Street", "Maps"), ("k", "Table for four, Friday at eight", "Notes"),
-                     ("l", "harborhouse.com", "Safari")]
-        for (index, card) in cards.enumerated() {
+    private func shelf(chosen: Int, at point: NSPoint, lit: Bool, without gone: Int? = nil) {
+        var cards = [("14 Harbor Street", "Maps"), ("Table for four, Friday at eight", "Notes"), ("harborhouse.com", "Safari")]
+        if let gone {
+            cards.remove(at: gone)
+        }
+        for (index, card) in zip(["j", "k", "l"], cards).enumerated() {
             let box = NSRect(origin: NSPoint(x: point.x + CGFloat(index) * Self.cardStep, y: point.y), size: Self.cardSize)
-            self.card(card.0, card.1, card.2, in: box, chosen: index == chosen, lit: lit && index == chosen && !run.done)
+            self.card(card.0, card.1.0, card.1.1, in: box, chosen: index == chosen, lit: lit && index == chosen && !run.done)
         }
     }
 
     private func board(_ map: StarMap) {
-        let view = StarMapView(map)
-        let origin = NSPoint(x: (Self.whole.width - view.frame.width) / 2, y: Self.mapTop)
-        slab(NSRect(origin: origin, size: view.frame.size), .pane, radius: BarTheme.surfaceRadius, side: Ceramic.Side.stage)
+        let view = StarMapView(map, widest: Self.board, largest: .greatestFiniteMagnitude)
+        let origin = NSPoint(x: ((Self.whole.width - view.frame.width) / 2).rounded(), y: Self.mapTop)
+        slab(NSRect(x: (Self.whole.width - Self.board) / 2, y: origin.y, width: Self.board, height: view.frame.height), .pane, radius: BarTheme.surfaceRadius, side: Ceramic.Side.stage)
         view.setFrameOrigin(origin)
         addSubview(view)
     }
 
-    private static let mails = [("Ana Moreno", "Dinner on Friday", "f"), ("Harbor House", "Your table for four", "g"),
-                                ("Sam Okafor", "Photos from Sunday", "h"), ("City Library", "A book is due", "j")]
+    private static let mails = [("Ana Moreno", "Dinner on Friday", "F"), ("Harbor House", "Your table for four", "G"),
+                                ("Sam Okafor", "Photos from Sunday", "H"), ("City Library", "A book is due", "J")]
 
-    private func inbox(lit: String?, chosen: Int? = nil, rows: Int = 4, found: String = "") {
+    private func inbox(lit: String?, chosen: Int? = nil, only: [String]? = nil, found: String = "") {
         let box = Self.tall
         sheet(box)
         var x = box.minX + Grid.section
-        for (title, letter) in [("New", "a"), ("Filter", "s"), ("Archive", "d")] {
+        for (title, letter) in [("New", "A"), ("Filter", "S"), ("Archive", "D")] {
             let button = NSRect(x: x, y: box.minY + Grid.section, width: wide(title, .emphasis) + Self.inset, height: Self.send.height)
             slab(button, .pane, radius: BarTheme.controlRadius, side: 0)
             words(title, in: button, role: .emphasis, align: .centre, centred: true)
@@ -453,7 +480,7 @@ package final class OpeningScene: Canvas {
             x = button.maxX + Grid.part
         }
         fill(NSRect(x: box.minX, y: box.minY + Self.toolbar, width: box.width, height: 1), BarTheme.hairline)
-        for (index, mail) in Self.mails.prefix(rows).enumerated() {
+        for (_, _) in Self.mails.filter { only?.contains($0.0) ?? true }.enumerated() {
             let top = box.minY + Self.toolbar + 1 + CGFloat(index) * Self.row
             if index == chosen {
                 fill(NSRect(x: box.minX, y: top, width: box.width, height: Self.row - 1), BarTheme.litWash)
@@ -485,11 +512,23 @@ package final class OpeningScene: Canvas {
     }
 
     private func menu() {
-        list([("a", "Unread"), ("s", "Flagged"), ("d", "From people"), ("f", "With files")], in: Self.filters, role: .title, lit: "d")
+        list([("A", "Unread"), ("S", "Flagged"), ("D", "From people"), ("F", "With files")], in: Self.filters, role: .title, lit: "D")
     }
 
     private func options() {
-        list([("k", "Keep"), ("e", "Edit"), ("d", "Delete")], in: Self.choices, role: .body)
+        let box = Self.choices
+        slab(box, .pane, radius: BarTheme.surfaceRadius, side: Ceramic.Side.large)
+        let rows: [(Glyph, String, String)] = [(.pin, "Keep", "k"), (.edit, "Edit", "e"), (.delete, "Delete", "d"),
+                                               (.neverSave, "Never save from this app", "x")]
+        let inner = box.insetBy(dx: Grid.group, dy: Grid.close)
+        for (index, (mark, title, letter)) in rows.enumerated() {
+            let last = CGFloat(index / 2) * Grid.part
+            let row = NSRect(x: inner.minX, y: inner.minY + CGFloat(index) * Self.choice + last, width: inner.width, height: Self.choice)
+            glyph(mark, at: NSPoint(x: row.minX, y: row.midY - BarTheme.inputGlyph / 2))
+            words(title, in: row.offsetBy(dx: Grid.margin, dy: 0), role: .body, centred: true)
+            key(letter, at: NSPoint(x: row.maxX - Key.width(of: letter), y: row.midY - Grid.part), lit: letter == "d")
+        }
+        fill(NSRect(x: box.minX + Grid.close, y: box.midY, width: box.width - Grid.group, height: 1), BarTheme.hairline)
     }
 
     private func list(_ rows: [(String, String)], in box: NSRect, role: BarTheme.Role, lit: String? = nil) {
@@ -503,7 +542,7 @@ package final class OpeningScene: Canvas {
         }
     }
 
-    private func bar(_ glyph: Glyph?, _ text: String, app name: String? = nil, lead: String? = nil, typing: Bool = true) {
+    private func bar(_ glyph: Glyph?, _ text: String, app name: String? = nil, typing: Bool = true) {
         let words = wide(text, .roomTitle)
         let tail = name == nil ? 0 : Grid.group + Self.icon
         let width = Grid.section + Self.inset + words + tail + Grid.section
@@ -512,10 +551,6 @@ package final class OpeningScene: Canvas {
         var x = box.minX + Grid.section
         if let glyph {
             self.glyph(glyph, at: NSPoint(x: x, y: box.midY - Self.glyph / 2), size: Self.glyph)
-        }
-        if let lead {
-            self.words(lead, in: NSRect(x: x, y: box.minY, width: Self.inset, height: box.height), role: .roomTitle,
-                       color: BarTheme.secondaryColor, centred: true)
         }
         x += Self.inset
         self.words(text, in: NSRect(x: x, y: box.minY, width: words + Grid.close, height: box.height), role: .roomTitle,
@@ -584,8 +619,7 @@ package final class OpeningScene: Canvas {
         return text
     }
 
-    private func note(_ text: [String]) {
-        let box = Self.letter
+    private func note(_ text: [String], in box: NSRect = OpeningScene.letter) {
         sheet(box)
         let y = head(in: box) + Grid.group
         var last = NSRect.zero
@@ -596,56 +630,68 @@ package final class OpeningScene: Canvas {
     }
 
     private func bring() {
-        note(["We are at 14 Harbor Street."] + [run.done ? "Come on the 5:40" : "Come on the"])
-        guard run.step > 0, !run.done else { return }
-        if !run.typed.isEmpty {
-            let found = [("⏎", "The 5:40 gets in just before", "Mail, Jo Park"), ("⌥K", "5:40 to the harbor, platform 2", "Safari, Train times")]
-            for (index, hit) in found.enumerated() {
-                card(hit.0, hit.1, hit.2, in: NSRect(origin: NSPoint(x: Self.laidShelf.x + CGFloat(index) * Self.foundStep, y: Self.laidShelf.y),
-                                                     size: Self.foundSize),
-                     chosen: index == 0, lit: index == 0 && run.step == 2)
-            }
+        note(["We are at 14 Harbor Street.", run.done ? "Our booking is HX4192" : "Our booking is"], in: Self.writing)
+        let typed = run.done ? "" : run.typed
+        page(booking: typed)
+        guard !run.done else { return }
+        guard run.step > 0 else {
+            shelf(chosen: 0, at: Self.laidShelf, lit: false)
+            return
         }
-        bar(nil, run.typed, lead: "=")
+        let found = run.step == 2
+        let box = Self.search
+        slab(box, .pane, radius: BarTheme.controlRadius, side: 0)
+        well(box.insetBy(dx: Grid.tight, dy: Grid.tight), radius: BarTheme.controlRadius)
+        let x = box.minX + Grid.group
+        words(typed, in: NSRect(x: x, y: box.minY, width: box.width, height: box.height), role: .field, centred: true)
+        let caret = typed.isEmpty ? 0 : wide(typed, .field)
+        fill(NSRect(x: x + caret + Grid.hair, y: box.midY - Self.icon / 2, width: Grid.hair, height: Self.icon), BarTheme.accent)
+        if found {
+            words("1 found", in: box.insetBy(dx: Grid.group, dy: 0), role: .body, color: BarTheme.secondaryColor, align: .right,
+                  centred: true)
+            card("⏎", "Booking HX4192", "Safari", in: NSRect(origin: Self.laidShelf, size: Self.cardSize), chosen: false, lit: true)
+        }
+    }
+
+    private func page(booking typed: String) {
+        let box = Self.booking
+        sheet(box)
+        let y = head("Harbor House", "Your table", in: box) + Grid.group
+        let x = box.minX + Self.inset
+        let seen = typed.count > 1
+        bits([Bit(text: "Booking "), Bit(text: "HX", line: seen ? BarTheme.accent : nil), Bit(text: "4192")], at: NSPoint(x: x, y: y))
+        bits([Bit(text: "Friday at eight, for four")], at: NSPoint(x: x, y: y + Self.leading))
     }
 
     private func story() {
         let last = run.scene.picture == .lastWord
         sheet(Self.tale)
         let start = NSPoint(x: Self.tale.minX + Self.inset + Grid.close, y: Self.tale.minY + Grid.column)
-        let step = Self.taleLeading
-        let seeks = last ? "station" : "the"
-        let seen = !run.typed.isEmpty && !run.done
-        let part = run.typed
-        let mark = seen ? BarTheme.accent : nil
-        let other = seen ? BarTheme.secondaryColor : nil
-        func word(_ line: NSColor?, wash: Bool = false) -> [Bit] {
-            [Bit(text: part, wash: wash, line: line), Bit(text: String(seeks.dropFirst(part.count)), wash: wash)]
+        func at(_ row: Int) -> NSPoint {
+            NSPoint(x: start.x, y: start.y + Self.taleLeading * CGFloat(row))
         }
-        let chosen = last || run.done
-        let through = last && (run.done || part == "station")
-        var the = chosen ? [Bit(text: "the", wash: true)] : word(mark)
-        if last, through {
-            the = [Bit(text: "the", wash: true)]
+        let typed = run.typed
+        let seen = !typed.isEmpty && !run.done
+        let through = last && (run.done || typed == "station")
+        func word(_ word: String, sought: Bool, wash: Bool) -> [Bit] {
+            let count = sought ? typed.count : 0
+            return [Bit(text: String(word.prefix(count)), wash: wash, line: sought && seen ? BarTheme.accent : nil),
+                    Bit(text: String(word.dropFirst(count)), wash: wash)]
         }
-        let later = last ? [Bit(text: "the")] : word(other)
-        let first = bits([Bit(text: "We found ")] + the + [Bit(text: " place by accident, walking", wash: through)],
-                         at: start, role: .field)
-        let station = last ? word(through ? nil : mark, wash: through) : [Bit(text: "station")]
-        let back = [Bit(text: "back from ", wash: through)] + (last ? [Bit(text: "the", wash: through)] : word(other))
-            + [Bit(text: " ", wash: through)] + station + [Bit(text: ". It closes at ten, but")]
-        let second = bits(back, at: NSPoint(x: start.x, y: start.y + step), role: .field)
-        bits([Bit(text: "they will keep a table if you call before")], at: NSPoint(x: start.x, y: start.y + step * 2), role: .field)
-        bits([Bit(text: "noon. Ask for ")] + later + [Bit(text: " one by ")] + later + [Bit(text: " window.")],
-             at: NSPoint(x: start.x, y: start.y + step + step * 2), role: .field)
+        let first = bits([Bit(text: "We found the ")] + word("place", sought: !last, wash: last || run.done)
+            + [Bit(text: " by accident, walking", wash: through)], at: at(0), role: .field)
+        let second = bits([Bit(text: "back from the ", wash: through)] + word("station", sought: last, wash: through)
+            + [Bit(text: ". It closes at ten, but")], at: at(1), role: .field)
+        bits([Bit(text: "they will keep a table if you call before")], at: at(2), role: .field)
+        bits([Bit(text: "noon. Ask for the one by the window.")], at: at(3), role: .field)
         if seen {
-            let at = last ? second[4] : first[2]
-            key("⏎", at: NSPoint(x: at.maxX - Grid.part, y: at.minY - Grid.section), lit: run.step == 1)
+            let word = last ? second[1] : first[1]
+            key("⏎", at: NSPoint(x: word.minX - Grid.hair, y: word.minY - KeySize.standard.height - Grid.tight), lit: run.step == 1)
         }
         if run.done {
             bar(.select, last ? "Copied" : "", app: "Safari", typing: !last)
         } else {
-            bar(.select, run.typed, app: "Safari")
+            bar(.select, typed, app: "Safari")
         }
     }
 }

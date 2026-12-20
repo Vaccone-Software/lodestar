@@ -77,10 +77,10 @@ package final class StarMapView: Canvas {
                height: unit * CGFloat(rows.count) + rise * CGFloat(rows.count - 1) + margin * 2 + Grid.tight)
     }
 
-    package init(_ map: StarMap, widest: CGFloat = .greatestFiniteMagnitude) {
+    package init(_ map: StarMap, widest: CGFloat = .greatestFiniteMagnitude, largest: CGFloat = StarMapView.unit) {
         self.map = map
         let room = (widest - Self.margin * 2 - Self.gap * (Self.units - 1)) / Self.units
-        unit = min(Self.unit, room.rounded(.down))
+        unit = min(largest, room.rounded(.down))
         super.init(size: Self.size(unit: unit))
         build()
         setAccessibilityElement(true)
@@ -109,8 +109,8 @@ package final class StarMapView: Canvas {
                 case let .command(left):
                     let box = NSRect(x: x, y: y, width: Self.span(Self.command, unit: unit), height: unit)
                     if left == (map.trigger == .leftCommand) {
-                        slab(box, .star, pressed: true)
-                        star(centre: NSPoint(x: box.midX, y: box.midY + Grid.tight), size: Self.mark, onSlab: true)
+                        slab(box, pressed: true)
+                        star(centre: NSPoint(x: box.midX, y: box.midY + Grid.tight), size: Self.mark)
                     } else {
                         sunk("⌘", in: box, low: true)
                     }

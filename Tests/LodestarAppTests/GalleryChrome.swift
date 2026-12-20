@@ -3,6 +3,8 @@ import AppKit
 @testable import LodestarConfig
 @testable import LodestarCore
 @testable import LodestarDraft
+@testable import LodestarEngine
+@testable import LodestarNavigator
 @testable import LodestarSettings
 @testable import LodestarShell
 @testable import LodestarText
@@ -155,7 +157,7 @@ enum GalleryChrome {
 
     static func map(trigger: Config.Trigger = .rightCommand) throws -> (NSView, [AnyObject]) {
         let places: [(String, [String])] = [
-            ("t", ["/System/Applications/Utilities/Terminal.app"]), ("s", ["/Applications/Safari.app"]),
+            ("t", ["/System/Applications/Utilities/Terminal.app"]), ("s", ["/System/Cryptexes/App/System/Applications/Safari.app"]),
             ("f", ["/System/Library/CoreServices/Finder.app"]), ("n", ["/System/Applications/Notes.app"]),
             ("m", ["/System/Applications/Mail.app", "/System/Applications/Messages.app"]),
             ("l", ["/System/Applications/Calendar.app"]),
@@ -172,6 +174,20 @@ enum GalleryChrome {
                 let panel = DoorPanel()
                 panel.show(door)
                 return [panel]
+            })
+        }
+    }
+
+    static func everyKey() throws -> (NSView, [AnyObject]) {
+        let apps = [
+            GuideRow(key: "m", label: "Mail", icon: icon("/System/Applications/Mail.app")),
+            GuideRow(key: "n", label: "Notes", icon: icon("/System/Applications/Notes.app")),
+        ]
+        return try withPresentationFrame(Stage.screen(1700, 1000)) {
+            try GalleryHost.surface(made: {
+                let sheet = CheatSheet()
+                sheet.toggle(sections: { HotkeyEngine.everyKey(apps: apps) })
+                return [sheet]
             })
         }
     }
@@ -278,6 +294,7 @@ enum GalleryChrome {
             chrome("door-keys", "scroll") { try doorPanel(.scroll) },
             chrome("door-keys", "keep") { try doorPanel(.keep) },
             chrome("door-keys", "select") { try doorPanel(.select) },
+            chrome("cheatsheet", "star") { try everyKey() },
             chrome("guide", "chain-with-icons") { try guide(withIcons: true) },
             chrome("guide", "keys-no-icons-lit-row") { try guide(withIcons: false) },
             chrome("feedback", "writing") { try feedback(45) },

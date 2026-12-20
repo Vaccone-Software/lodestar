@@ -81,7 +81,7 @@ package enum Opening: String, CaseIterable, Sendable {
     }
 
     private func end(_ start: String) -> Scene {
-        Scene(say: "Forget a key?", sub: "Star and question mark show them all, wherever you are.",
+        Scene(say: "Forget a key?", sub: "Star and question mark show them all.",
               caps: [.star, .key("?"), .gap, .key("⏎", step: 0), .word(start)],
               steps: [.press("return")], picture: .panel, waits: true)
     }
@@ -90,9 +90,9 @@ package enum Opening: String, CaseIterable, Sendable {
         let hand = trigger == .leftCommand ? "left" : "right"
         var scenes = [
             Scene(say: "This is star", sub: "It is your \(hand) Command key. Press it.", steps: [.star], picture: .keyboard),
-            Scene(say: "Star, then a letter", sub: "It opens an app, or goes back to it.",
+            Scene(say: "Star, then a letter", sub: "M is for Mail. It opens Mail, or goes back to it.",
                   caps: [.star, .key("m", step: 0)], steps: [.press("m", star: true)], picture: .windows),
-            Scene(say: "Say the rest", sub: "Speak, and Return puts your words in.",
+            Scene(say: "Say it instead", sub: "Star, then period, and talk. Return puts your words in.",
                   caps: [.star, .key(".", step: 0), .gap, .key("⏎", step: 1)],
                   steps: [.press(".", star: true), .press("return")], picture: .speak),
         ]
@@ -105,8 +105,8 @@ package enum Opening: String, CaseIterable, Sendable {
             Scene(say: "Paste what you copied", sub: "Lodestar keeps all of it. Each one has a letter.",
                   caps: [.key("⇧", step: 0), .key("⌘", step: 0), .key("v", step: 0), .gap, .key("j", step: 1)],
                   steps: [.press("v", shift: true, command: true), .press("j")], picture: .paste),
-            Scene(say: "Press the letter on it", sub: "Anything you can click gets one.",
-                  caps: [.star, .key(";", step: 0), .gap, .key("f", step: 1)],
+            Scene(say: "Click with a letter", sub: "Anything you can click gets one.",
+                  caps: [.star, .key(";", step: 0), .gap, .key("F", step: 1)],
                   steps: [.press(";", star: true), .press("f")], picture: .hints),
             Scene(say: "Hold star to see the rest", steps: [.holdStar], picture: .map),
         ]
@@ -119,13 +119,13 @@ package enum Opening: String, CaseIterable, Sendable {
     }
 
     private static let clickScenes = [
-        Scene(say: "Every button gets a letter", sub: "Press the letter to click it.",
-              caps: [.key("f", step: 0)], steps: [.press("f")], picture: .inbox),
+        Scene(say: "Every button gets a letter", sub: "Press it to click. A busy page uses two letters.",
+              caps: [.key("F", step: 0)], steps: [.press("f")], picture: .inbox),
         Scene(say: "Chain click",
-              sub: "Hold Shift to keep clicking. Each click puts up new letters for what is there now.",
-              caps: [.key("⇧", step: 0), .key("s", step: 0), .then, .key("d", step: 1)],
+              sub: "Hold Shift to click and keep going. New letters go up each time.",
+              caps: [.key("⇧", step: 0), .key("S", step: 0), .then, .key("D", step: 1)],
               steps: [.press("s", shift: true), .press("d")], picture: .menu),
-        Scene(say: "No letter on it? Search", sub: "Press slash, type a word you can see, then Return.",
+        Scene(say: "Or type what it says", sub: "Press slash, type a word on it, then Return.",
               caps: [.key("/", step: 0), .then, .typed("table", step: 1), .then, .key("⏎", step: 2)],
               steps: [.press("/"), .type("table"), .press("return")], picture: .search),
     ]
@@ -133,7 +133,7 @@ package enum Opening: String, CaseIterable, Sendable {
     private static let scrollScenes = [
         Scene(say: "Hold J to scroll down", sub: "Let go and it stops. K goes back up.",
               caps: [.key("j", step: 0), .word("Down"), .key("k"), .word("Up")], steps: [.hold("j")], picture: .page),
-        Scene(say: "Jump further", sub: "D moves half a page. G twice goes back to the top.",
+        Scene(say: "Jump further", sub: "One press, and you are there.",
               caps: [.key("d", step: 0), .word("Half a page"), .key("g", step: 1), .then, .key("g", step: 2), .word("Top")],
               steps: [.press("d"), .press("g"), .press("g")], picture: .jumps),
         Scene(say: "Scroll a different part",
@@ -145,18 +145,19 @@ package enum Opening: String, CaseIterable, Sendable {
     private static let keepScenes = [
         Scene(say: "Everything you copied", sub: "Each card has a letter. Press it to paste. The newest is on J.",
               caps: [.key("j", step: 0)], steps: [.press("j")], picture: .cards),
-        Scene(say: "Change a card", sub: "Hold Command and press its letter to see what you can do with it.",
-              caps: [.key("⌘", step: 0), .key("k", step: 0)], steps: [.press("k", command: true)], picture: .options),
-        Scene(say: "Bring",
-              sub: "For something you never copied. Press equals, type a word you can see in another window, and Return puts it here.",
-              caps: [.key("=", step: 0), .then, .typed("5:40", step: 1), .then, .key("⏎", step: 2)],
-              steps: [.press("="), .type("5:40"), .press("return")], picture: .bring),
+        Scene(say: "Change a card", sub: "Hold Command and press its letter. Then pick what to do with it.",
+              caps: [.key("⌘", step: 0), .key("k", step: 0), .then, .key("d", step: 1)],
+              steps: [.press("k", command: true), .press("d")], picture: .options),
+        Scene(say: "Bring it from another window",
+              sub: "Press equals and type how it starts. Return puts all of it here.",
+              caps: [.key("=", step: 0), .then, .typed("hx", step: 1), .then, .key("⏎", step: 2)],
+              steps: [.press("="), .type("hx"), .press("return")], picture: .bring),
     ]
 
     private static let selectScenes = [
         Scene(say: "Type the first word you want", sub: "Lodestar finds it on the screen. Return starts there.",
-              caps: [.typed("the", step: 0), .then, .key("⏎", step: 1)],
-              steps: [.type("the"), .press("return")], picture: .firstWord),
+              caps: [.typed("place", step: 0), .then, .key("⏎", step: 1)],
+              steps: [.type("place"), .press("return")], picture: .firstWord),
         Scene(say: "Then the last word", sub: "Everything between the two is copied.",
               caps: [.typed("station", step: 0), .then, .key("⏎", step: 1)],
               steps: [.type("station"), .press("return")], picture: .lastWord),
@@ -195,6 +196,8 @@ package struct OpeningRun: Equatable {
     package private(set) var scrolled: CGFloat = 0
     package private(set) var moving: CGFloat = 0
     package private(set) var accepted = false
+    package private(set) var asksForKeys = false
+    package private(set) var starReady = false
     private var starAt: TimeInterval?
     private var travelled: CGFloat = 0
 
@@ -224,6 +227,7 @@ package struct OpeningRun: Equatable {
             starDown = down
             if down {
                 starAt = now
+                starReady = true
             }
             if expected == .star {
                 return down ? .changed : pass()
@@ -248,13 +252,31 @@ package struct OpeningRun: Equatable {
         }
     }
 
+    package static let starSeconds: TimeInterval = 1
+
     private func starTapped(_ now: TimeInterval) -> Bool {
-        starAt.map { now - $0 < 1 } ?? false
+        starAt.map { now - $0 < Self.starSeconds } ?? false
+    }
+
+    package var wantsStar: Bool {
+        guard case let .press(_, star, _, _) = expected else { return false }
+        return star && !starReady
+    }
+
+    package mutating func lapse(at now: TimeInterval) -> Bool {
+        guard starReady, !starDown, !starTapped(now) else { return false }
+        starReady = false
+        return true
     }
 
     private mutating func strike(_ key: String, star: Bool, shift: Bool, command: Bool) -> Answer {
         switch expected {
         case let .press(wanted, needsStar, needsShift, needsCommand):
+            if scene.picture == .panel, key == "/", star, shift {
+                accepted = true
+                asksForKeys = true
+                return pass()
+            }
             if key == wanted, !needsStar || star, !needsShift || shift, !needsCommand || command || star {
                 if wanted == "return", scene.waits {
                     accepted = true
@@ -268,9 +290,8 @@ package struct OpeningRun: Equatable {
                 return .changed
             }
             let wanted = word[word.index(word.startIndex, offsetBy: typed.count)...].first.map(String.init)
-            let given = wanted == ":" && key == ";" ? ":" : key
-            if given == wanted {
-                typed += given
+            if key == wanted {
+                typed += key
                 return typed == word ? pass() : .changed
             }
         case .hold:
@@ -321,6 +342,7 @@ package struct OpeningRun: Equatable {
         guard index + 1 < scenes.count else { return .finished }
         index += 1
         step = 0
+        starReady = starDown
         typed = ""
         moving = 0
         travelled = 0

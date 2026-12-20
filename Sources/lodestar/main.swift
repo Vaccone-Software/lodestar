@@ -1199,6 +1199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         walk.askPermission { [weak self] in
             self?.store.markWalkCompleted(version: Lodestar.version)
+            self?.hud.flash("✓ Ready · Hold star any time to see your keys")
         }
     }
 

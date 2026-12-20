@@ -36,7 +36,7 @@ package struct DoorKeys: Equatable {
         row("⌃ letter", "Right click"),
         row("⌘ letter", "Open in a new tab", "For links"),
         .heading("No letter on it?"),
-        row("/", "Search", "Type a word you can see, then return"),
+        row("/", "Search", "Type a word you can see, then Return"),
     ])
 
     package static let scroll = DoorKeys(name: "Scroll", glyph: .scroll, parts: [

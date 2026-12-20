@@ -11,8 +11,8 @@ Free tools that stay on your Mac: Write, Switch, Keep and Speak.
   line under what reads wrong, fixed with a click, or with `star ⇥` and a
   letter. Checked on your Mac.
 - **Switch**: `star space` opens any app, filling the screen, and `star S` goes
-  straight to Slack once S is its letter. Layouts (`star ' W`) bring back whole
-  layouts, relaunching what is not running.
+  straight to Slack once S is its letter. Layouts (`star '` and a letter) put your
+  windows back where you saved them, relaunching what is not running.
 - **Keep**: everything you copy, on `⇧⌘V`. A letter pastes, `/` searches, and a
   clip that is a color, a time or a measurement arrives read.
 - **Speak**: `star .` opens the draft. Talk and type into one cursor, edit as in
@@ -23,8 +23,8 @@ The first launch is a short opening you play with the keys themselves. Each
 door shows you how it works the first time you open it.
 
 Underneath all four is one grammar on one key. Star is your right ⌘: hold it,
-press a letter, and you are there. The same key reaches click hints
-(`star ;`), scroll mode (``star ` ``), commands (`star -`) and Ask
+press a letter, and you are there. The same key reaches Click
+(`star ;`), Scroll (``star ` ``), Commands (`star -`) and Ask
 (`star ⏎`), which routes each web destination to the right browser profile.
 Learn it once and your hands know it everywhere. SIP stays on. Spaces stay
 untouched. One private API call, [documented](FINDINGS.md).
@@ -54,8 +54,8 @@ git clone https://github.com/Vaccone-Software/lodestar.git && cd lodestar
 ## Learn it
 
 - Hold **star** alone: the system teaches its own map.
-- **`star ?`**: the cheat sheet. Every gesture, your live graph and layouts,
-  generated from your actual config.
+- **`star ?`**: every key, with your letters and layouts. Inside a door, that
+  door's keys at the side.
 - [GUIDE.md](GUIDE.md): the complete reference.
 - [DESIGN.md](DESIGN.md): the philosophy. Every feature must become a fixed
   gesture the hand owns, or it is cut.

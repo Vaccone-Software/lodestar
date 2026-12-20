@@ -312,7 +312,7 @@ final class WellTests: XCTestCase {
             walk(root) { view in
                 if let well = view as? WellView, well.holdsField {
                     wells += 1
-                    if ["launcher", "ask", "commands"].contains(shot.surface) {
+                    if ["launcher", "letter", "ask", "commands"].contains(shot.surface) {
                         let inset = try? XCTUnwrap(well.superview).bounds.width - well.frame.maxX
                         XCTAssertEqual(well.frame.minX, BarTheme.paneInset, "\(name): the bar's well is one pane inset in")
                         XCTAssertEqual(inset ?? 0, BarTheme.paneInset, "\(name): on both sides")

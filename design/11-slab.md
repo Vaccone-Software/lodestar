@@ -33,13 +33,13 @@ Lodestar is driven from the keyboard, so there is always one thing the next ⏎ 
 Everything in the slab is drawn in the other look, resolved in the slab's own look at draw time, never baked:
 
 - **Words:** the other look's ink and quiet ink (13.2 : 1 and 6.0 : 1 on the day slab, 14.5 : 1 and 5.7 : 1 on the night slab).
-- **Keys:** the other look's keys: face, side and hairline. A key on the day slab is a night key; on the night slab a clay key.
+- **Keys:** the surrounding look's keys, as they are on every other row (December 2026). A resting key used to take the slab's look, which set a dark key on the dark slab and a pale one on the pale slab: the one row someone is reading was the row whose keys could not be seen. Kept in its own look, its face stands at least 7 : 1 from the slab (`SlabTests`).
 - **Dots, chips, rules and badges:** the other look's.
 - **Pictures, app icons and previews:** as they are (material, rule 7).
 
 ### What lights on the slab
 
-**One key lights: the key that acts on the chosen thing.** In a bar that is ⏎; in Keep, the key that pastes; in a menu, ⏎. The address keys on the slab (`e` `p`, a Settings row's letter) rest in the slab's look: the slab already says which thing is chosen, so the address needn't shout too. If nothing on the slab acts, nothing lights; the slab alone marks the choice.
+**One key lights: the key that acts on the chosen thing.** In a bar that is ⏎; in Keep, the key that pastes; in a menu, ⏎. The address keys on the slab (`e` `p`, a Settings row's letter) rest in the look they have on every row: the slab already says which thing is chosen, so the address needn't shout too. If nothing on the slab acts, nothing lights; the slab alone marks the choice.
 
 **The orange on the slab** is the slab's look's orange: night's `#FA5617` with ink letters on the day slab, clay's `#C83500` with clay letters on the night slab (4.38 : 1 as a fill, its letter 5.01 : 1).
 

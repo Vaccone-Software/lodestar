@@ -540,11 +540,11 @@ final class ClipDoorPanelTests: XCTestCase {
         }
         let card = labels(DraftPanel.draftSections(style: .vim, editor: .normal, card: true))
         XCTAssertTrue(card.contains("Save to the card"), "\(card)")
-        XCTAssertTrue(card.contains("Back to the clipboard"), "\(card)")
+        XCTAssertTrue(card.contains("Back to Keep"), "\(card)")
 
         let draft = labels(DraftPanel.draftSections(style: .vim, editor: .normal, card: false))
         XCTAssertTrue(draft.contains("Paste where ⏎ lands"), "\(draft)")
-        XCTAssertTrue(draft.contains("Close, kept in the clipboard"), "\(draft)")
+        XCTAssertTrue(draft.contains("Close, saved in Keep"), "\(draft)")
 
         let insert = labels(DraftPanel.draftSections(style: .vim, editor: .insert, card: false))
         XCTAssertTrue(insert.contains("Start a new line"), "\(insert)")

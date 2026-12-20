@@ -88,7 +88,7 @@ A shadow is never black: by day it is clay's quiet ink, by night espresso's grou
 
 ### The slab
 
-The chosen thing is a slab of the other look's ground, and everything inside it is drawn in that look (design/11-slab.md). It replaced the interim in which a chosen row stood on the look's key step, told from the key step beside it only by a key's side and edge, with every key on it lit.
+The chosen thing is a slab of the other look's ground, and everything inside it but its resting keys is drawn in that look (design/11-slab.md). It replaced the interim in which a chosen row stood on the look's key step, told from the key step beside it only by a key's side and edge, with every key on it lit.
 
 ## Rules
 

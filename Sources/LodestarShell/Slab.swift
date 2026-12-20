@@ -18,6 +18,9 @@ package enum Slab {
             if let surface = ancestor as? SlabSurface, surface.isSlab {
                 return true
             }
+            if ancestor.subviews.contains(where: { $0 is LandingStep }) {
+                return true
+            }
             up = ancestor.superview
         }
         return false

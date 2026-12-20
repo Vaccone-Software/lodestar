@@ -138,7 +138,7 @@ final class SlabTests: XCTestCase {
     }
 
     func testEveryChosenThingIsTheSlabAndMeetsTheFloorsInBothLooksAtEveryHour() {
-        var checkedSurfaces = Set<String>(), words = 0, slabCount = 0, litKeys = 0
+        var checkedSurfaces = Set<String>(), words = 0, slabCount = 0, litKeys = 0, restingKeys = 0
         var wrong: [String] = []
         for picture in GallerySweep.pictures(eyeComfort: true) {
             let shot = picture.shot, look = picture.look, root = picture.root
@@ -189,7 +189,19 @@ final class SlabTests: XCTestCase {
                 }
                 let held = content(of: slab)
                 walk(held) { view in
-                    guard self.shown(view, below: held), !self.isContent(view), !self.isInsideContent(view, below: held) else { return }
+                    if let key = view as? Key, key.state == .resting, self.shown(key, below: held) {
+                        restingKeys += 1
+                        if BarTheme.isNight(key.effectiveAppearance) != night {
+                            wrong.append("\(name): the key \(key.legend) changed its look on the chosen row")
+                        }
+                        if let face = self.rgb(key.standing.faceColor), self.contrast(face, host.slab) < EyeComfort.inkFloor {
+                            wrong.append("\(name): the key \(key.legend) does not stand out from the chosen row")
+                        }
+                    }
+                }
+                walk(held) { view in
+                    guard self.shown(view, below: held), !self.isContent(view), !self.isInsideContent(view, below: held),
+                          !self.isOnRestingKey(view) else { return }
                     if view !== held, BarTheme.isNight(view.effectiveAppearance) == night, !(view is PictureView), !(slab is LandingStep && view === slab) {
                         wrong.append("\(name): a \(type(of: view)) inside the slab is in the surrounding look")
                     }
@@ -266,6 +278,11 @@ final class SlabTests: XCTestCase {
         XCTAssertGreaterThan(slabCount, 60)
         XCTAssertGreaterThan(words, 150, "words measured on slabs")
         XCTAssertGreaterThan(litKeys, 10)
+        XCTAssertGreaterThan(restingKeys, 10, "keys measured on slabs")
+    }
+
+    private func isOnRestingKey(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).contains { ($0 as? Key)?.state == .resting }
     }
 
     private func inkSpan(in rect: NSRect, of region: GalleryRegion, over slab: RGB) -> (top: CGFloat, bottom: CGFloat)? {

@@ -20,11 +20,23 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertNil(stage.ledger, "an erased chip was never read, so nothing is spent")
     }
 
-    func testAMissFlashesOverTheChipAndTheChipYields() {
+    func testAFreeLetterAsksForItsAppOverTheChipAndTheChipYields() {
         let stage = Stage()
         stage.raiseChip()
 
         stage.lode("q")
+
+        XCTAssertEqual(stage.searcher.asked?.letters, ["q"])
+        XCTAssertFalse(stage.coach.chipVisible)
+        XCTAssertEqual(stage.hud.owner, .none)
+        XCTAssertTrue(stage.actions.summoned.isEmpty)
+    }
+
+    func testAFlashGoesOverTheChipAndTheChipYields() {
+        let stage = Stage()
+        stage.raiseChip()
+
+        stage.hud.flash("✕ That did not work")
 
         XCTAssertEqual(stage.hud.owner, .flash)
         XCTAssertFalse(stage.coach.chipVisible)

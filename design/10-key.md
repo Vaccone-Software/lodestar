@@ -50,7 +50,7 @@ A key is as wide as its legend plus 8 at each side (a grid step), and never narr
 
 **Pressed is not a state.** No surface draws a key pressed. It is the pointer's response: while the mouse is down on a key that can be clicked, the side gives up the rest (to 1 point) and the face goes down by it, at once; on release the key stands again. The frame does not move. A key that cannot be clicked never does it.
 
-On the slab (the chosen row) a key takes the slab's look, face, side and hairline (a key on the day slab is a night key, on the night slab a clay key), and the lit key is that look's orange with its letter. Only the key that acts is lit on a slab, and the address keys rest (design/11-slab.md).
+On the slab (the chosen row) a resting key keeps the look it has on every other row, so it stands out from the slab instead of sinking into it, and the lit key is the slab look's orange with its letter. Only the key that acts is lit on a slab, and the address keys rest (design/11-slab.md).
 
 ## Rules
 

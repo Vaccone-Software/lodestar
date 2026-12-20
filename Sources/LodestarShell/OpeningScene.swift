@@ -445,13 +445,17 @@ package final class OpeningScene: Canvas {
     }
 
     private func shelf(chosen: Int, at point: NSPoint, lit: Bool, without gone: Int? = nil) {
-        var cards = [("14 Harbor Street", "Maps"), ("Table for four, Friday at eight", "Notes"), ("harborhouse.com", "Safari")]
+        var cards: [(text: String, from: String)] = [
+            ("14 Harbor Street", "Maps"), ("Table for four, Friday at eight", "Notes"), ("harborhouse.com", "Safari"),
+        ]
         if let gone {
             cards.remove(at: gone)
         }
-        for (index, card) in zip(["j", "k", "l"], cards).enumerated() {
-            let box = NSRect(origin: NSPoint(x: point.x + CGFloat(index) * Self.cardStep, y: point.y), size: Self.cardSize)
-            self.card(card.0, card.1.0, card.1.1, in: box, chosen: index == chosen, lit: lit && index == chosen && !run.done)
+        let letters = ["j", "k", "l"]
+        for (index, card) in cards.enumerated() {
+            let x = point.x + CGFloat(index) * Self.cardStep
+            let box = NSRect(origin: NSPoint(x: x, y: point.y), size: Self.cardSize)
+            self.card(letters[index], card.text, card.from, in: box, chosen: index == chosen, lit: lit && index == chosen && !run.done)
         }
     }
 
@@ -480,7 +484,8 @@ package final class OpeningScene: Canvas {
             x = button.maxX + Grid.part
         }
         fill(NSRect(x: box.minX, y: box.minY + Self.toolbar, width: box.width, height: 1), BarTheme.hairline)
-        for (_, _) in Self.mails.filter { only?.contains($0.0) ?? true }.enumerated() {
+        let shown = Self.mails.filter { only?.contains($0.0) ?? true }
+        for (index, mail) in shown.enumerated() {
             let top = box.minY + Self.toolbar + 1 + CGFloat(index) * Self.row
             if index == chosen {
                 fill(NSRect(x: box.minX, y: top, width: box.width, height: Self.row - 1), BarTheme.litWash)

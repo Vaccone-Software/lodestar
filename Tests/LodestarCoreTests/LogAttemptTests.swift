@@ -168,8 +168,8 @@ final class FailureWordsTests: XCTestCase {
     }
 
     func testAPathTheHandTypedIsSaidAsTyped() {
-        XCTAssertEqual(shown(GraphJsonEditor.EditError.taken("g")), "lode g is already bound.")
-        XCTAssertEqual(shown(GraphJsonEditor.EditError.blockedByLeaf("g s")), "lode g s is already a destination.")
+        XCTAssertEqual(shown(GraphJsonEditor.EditError.taken("g")), "star g is already bound.")
+        XCTAssertEqual(shown(GraphJsonEditor.EditError.blockedByLeaf("g s")), "star g s is already a destination.")
         XCTAssertEqual(shown(WebJsonEditor.EditError.taken(name: "gh", target: "github.com")),
                        "gh is already github.com.")
         XCTAssertEqual(shown(WebJsonEditor.EditError.noProfile), "Pick a profile. A route has to name one.")

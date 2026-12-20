@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let dailyCount = DailyCountController()
     private var clipboardController: ClipboardController!
     private var statusItem: NSStatusItem?
+    private var allowItems: [NSMenuItem] = []
     private var iconObservers: [NSObjectProtocol] = []
     private var appIcons: [Bool: NSImage] = [:]
     private var coachSuggestionItem: NSMenuItem?
@@ -280,22 +281,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         searcher.onAbandon = { [weak self] in self?.surfaceFade.stumbled(surface: "launcher") }
         rebuildGraphAddresses()
         searcher.graphAddress = { [weak self] name in self?.graphAddressByApp[name] }
-        searcher.graphChains = { [weak self] name in self?.graphChains(for: name) ?? [] }
-        searcher.browserBindings = { [weak self] browser, name in
-            guard let self else { return [] }
-            return config.graph.chains(toBrowser: browser, appNamed: name) { alias in
-                self.appIndex.entry(named: alias)?.bundleID == browser.bundleID
-            }
-        }
-        searcher.chainProblem = { [weak self] letters in self?.chainProblem(letters) }
-        searcher.addToGraph = { [weak self] letters, entry, profile in
-            guard let self else { return "lodestar is shutting down" }
-            guard let profile else { return addAppToGraph(letters, entry: entry) }
-            return addTargetToGraph(letters, target: profile.reference)
+        searcher.chainsTo = { [weak self] target in self?.graphChains(to: target) ?? [] }
+        searcher.targetAt = { [weak self] letters in self?.config.graph.target(at: letters) }
+        searcher.placeProblem = { [weak self] letters in self?.config.graph.placeProblem(letters) }
+        searcher.place = { [weak self] letters, target in
+            self.map { $0.placeLetter(letters, target) } ?? "Lodestar is shutting down"
         }
         searcher.removeFromGraph = { [weak self] letters in
-            guard let self else { return "lodestar is shutting down" }
-            return removeChainFromGraph(letters)
+            self.map { $0.removeChainFromGraph(letters) } ?? "Lodestar is shutting down"
         }
         clipboardController = ClipboardController(store: ClipboardStore(vault: vault))
         if !TestRun.active {
@@ -822,6 +815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard Permissions.isTrusted else { return false }
                 trustPoll = nil
                 Log.info("accessibility granted — waking up")
+                showTrust()
                 model.stop()
                 model.start()
                 reversedWheels.reconcile()
@@ -834,7 +828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if engine.start() {
-            flashReady("\(model.windows.count) windows tracked, \(config.graph.children.count) graph roots")
+            flashReady("\(model.windows.count) windows tracked, \(config.graph.children.count) app letters")
         } else {
             hud.flash("⚠ Lodestar cannot hear the keyboard\nAllow it in Privacy & Security, under Accessibility")
         }
@@ -953,6 +947,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let menu = NSMenu()
+        allowItems = [makeItem(Self.allowTitle, #selector(allowAccessibility), key: ""), .separator()]
+        allowItems.forEach(menu.addItem)
+        showTrust()
         let header = NSMenuItem(title: Self.menuHeader, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
@@ -1052,7 +1049,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let lines = plan.steps.map { "• \($0.name)" }
         let kept = plan.kept.isEmpty ? []
             : ["", "Everything Lodestar has kept stays, so a reinstall finds it: settings, "
-                + "breaths, clipboard, observations, the health record and downloaded models, "
+                + "layouts, clipboard, observations, the health record and downloaded models, "
                 + "with the keys in your login keychain that open the sealed ones."]
         return (lines + kept + ["", UninstallPlan.closing]).joined(separator: "\n")
     }
@@ -1192,14 +1189,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         playLodestar { [weak self] in self?.settleWelcome() }
     }
 
+    static let allowTitle = "Allow Accessibility to Start"
+    static let waitingNote = "✕ Lodestar is waiting for Accessibility\nAllow it from the star in your menu bar, whenever you are ready"
+
+    private func showTrust() {
+        let trusted = Permissions.isTrusted
+        for item in allowItems {
+            item.isHidden = trusted
+        }
+        statusItem?.button?.appearsDisabled = !trusted
+    }
+
+    @objc private func allowAccessibility() {
+        settleWelcome()
+    }
+
     private func settleWelcome() {
         guard !Permissions.isTrusted else {
             store.markWalkCompleted(version: Lodestar.version)
             return
         }
+        walk.declined = { [weak self] in
+            self?.showTrust()
+            self?.hud.flash(Self.waitingNote)
+        }
         walk.askPermission { [weak self] in
             self?.store.markWalkCompleted(version: Lodestar.version)
-            self?.hud.flash("✓ Ready · Hold star any time to see your keys")
+            self?.showTrust()
+            self?.hud.flash("✓ Ready\nHold [lode] any time to see your keys")
         }
     }
 
@@ -1664,6 +1681,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func performSettingsAction(_ action: String) {
         let privacy = "x-apple.systempreferences:com.apple.preference.security?"
         switch action {
+        case "show-letters":
+            settings.close()
+            engine.showLetters()
         case "open-accessibility":
             SystemEvents.open(URL(string: privacy + "Privacy_Accessibility")!)
         case "open-screen-recording":
@@ -1739,7 +1759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func acceptStarterGraph(_ proposals: [StarterGraph.Proposal]) -> String? {
         guard !proposals.isEmpty else { return nil }
         let shown = proposals.map(\.letter).joined(separator: " ")
-        return rewriteConfig(flash: "✓ graph: \(shown)", logged: "starter graph \(proposals.count)") { tree in
+        return rewriteConfig(flash: "✓ Your apps are on \(shown)\nHold [lode] to see them", logged: "starter graph \(proposals.count)") { tree in
             var updated = tree
             for proposal in proposals {
                 updated = try GraphJsonEditor.addingPath([proposal.letter],
@@ -2000,8 +2020,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyConfigReload(successFlash: "✓ config reloaded")
     }
 
-    private func graphChains(for name: String) -> [[String]] {
-        config.graph.chains(toAppNamed: name)
+    private func graphChains(to target: GraphTarget) -> [[String]] {
+        guard case let .app(name) = target, let browser = appIndex.entry(named: name)?.bundleID,
+              let known = Browser.allCases.first(where: { $0.bundleID == browser })
+        else { return config.graph.chains(to: target) }
+        return config.graph.chains(toBrowser: known, appNamed: name) { alias in
+            self.appIndex.entry(named: alias)?.bundleID == browser
+        }.compactMap { found in
+            if case .app = found.target {
+                return found.chain
+            }
+            return nil
+        }
+    }
+
+    private func placeLetter(_ letters: [String], _ target: GraphTarget) -> String? {
+        if let problem = config.graph.placeProblem(letters) {
+            return problem
+        }
+        switch resolveGraphTarget(target.configValue) {
+        case let .problem(problem):
+            return problem
+        case let .ok(value, label):
+            let displaced = config.graph.target(at: letters)
+            let moved = graphChains(to: target)
+            let way = moved.first.map { "\n\(Self.keyed($0)) is free" }
+                ?? displaced.flatMap { graphChains(to: $0).count == 1 ? "\n\($0.label) has no letter now" : nil } ?? ""
+            return rewriteConfig(flash: "✓ \(Self.keyed(letters)) opens \(label)\(way)", logged: "letter \(letters.joined())") {
+                try GraphJsonEditor.placing(letters, target: value, freeing: moved + (displaced == nil ? [] : [letters]), in: $0)
+            }
+        }
+    }
+
+    private static func keyed(_ letters: [String]) -> String {
+        "[lode]" + letters.map { "[\($0)]" }.joined()
     }
 
     private func chainProblem(_ letters: [String]) -> String? {
@@ -2014,10 +2066,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let shown = prefix.joined(separator: " ")
             switch config.graph.resolve(prefix) {
             case let .leaf(target):
-                return "lode \(shown) is \(target.label)"
+                return "star \(shown) opens \(target.label)"
             case .deeper:
                 if depth == letters.count {
-                    return "lode \(shown) leads deeper, add a letter"
+                    return "star \(shown) leads to more letters, so add one"
                 }
             case .miss:
                 return nil
@@ -2072,20 +2124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let problem = chainProblem(letters) {
                 return problem
             }
-            let shown = letters.joined(separator: " ")
-            return rewriteConfig(flash: "✓ lode \(shown) → \(label)", source: source) {
+            return rewriteConfig(flash: "✓ \(Self.keyed(letters)) opens \(label)", source: source) {
                 try GraphJsonEditor.addingPath(letters, target: value, in: $0)
             }
-        }
-    }
-
-    private func addAppToGraph(_ letters: [String], entry: AppIndex.Entry) -> String? {
-        if let problem = chainProblem(letters) {
-            return problem
-        }
-        let shown = letters.joined(separator: " ")
-        return rewriteConfig(flash: "✓ lode \(shown) → \(entry.name)") {
-            try GraphJsonEditor.addingPath(letters, target: entry.name, in: $0)
         }
     }
 
@@ -2098,17 +2139,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem = chainProblem(new) {
             return problem
         }
-        let from = old.joined(separator: " ")
-        let to = new.joined(separator: " ")
-        return rewriteConfig(flash: "✓ lode \(from) → lode \(to) · \(label)", source: source) {
+        return rewriteConfig(flash: "✓ \(Self.keyed(new)) opens \(label)\n\(Self.keyed(old)) is free", source: source) {
             let pruned = try GraphJsonEditor.deletingPath(old, in: $0)
             return try GraphJsonEditor.addingPath(new, target: value, in: pruned)
         }
     }
 
     private func removeChainFromGraph(_ letters: [String], source: String = "Lodestar") -> String? {
-        let shown = letters.joined(separator: " ")
-        return rewriteConfig(flash: "✓ removed lode \(shown)", source: source) {
+        rewriteConfig(flash: "✓ \(Self.keyed(letters)) is free", source: source) {
             try GraphJsonEditor.deletingPath(letters, in: $0)
         }
     }
@@ -2118,7 +2156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem = WebJsonEditor.nameProblem(key, url: url, existing: config.webLinks) {
             return problem
         }
-        return rewriteConfig(flash: "✓ lode ⏎ \(key) → \(url)", logged: "link \(key)") {
+        return rewriteConfig(flash: "✓ [lode][⏎] \(key) opens \(url)", logged: "link \(key)") {
             try WebJsonEditor.addingLink(name: key, url: url, profileKey: profileKey, in: $0)
         }
     }

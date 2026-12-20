@@ -75,7 +75,7 @@ struct StateFiles: Sendable {
         case .ready, .unopened: break
         }
         var warning = ring.movedAside.map {
-            "the key to your saved state was gone: it is kept in \($0), and Lodestar started a new one (your breaths are in that folder, sealed)"
+            "the key to your saved state was gone: it is kept in \($0), and Lodestar started a new one (your layouts are in that folder, sealed)"
         }
 
         var loaded: PersistedState?
@@ -106,7 +106,7 @@ struct StateFiles: Sendable {
             if case let .value(bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
                 loaded = recovered
                 needsWrite = true
-                warning = "state was corrupted — restored from backup (\(recovered.breaths.count) breaths)"
+                warning = "state was corrupted — restored from backup (\(recovered.breaths.count) layouts)"
                 Log.error("state: restored from backup", ["breaths": recovered.breaths.count])
             } else {
                 warning = "state was corrupted and no backup existed — starting fresh (kept \(evidence.lastPathComponent))"
@@ -115,7 +115,7 @@ struct StateFiles: Sendable {
         } else if loaded == nil, case let .value(bytes, _) = sealedBackup.read(), let recovered = Self.decode(bytes) {
             loaded = recovered
             needsWrite = true
-            warning = "state was missing — restored from backup (\(recovered.breaths.count) breaths)"
+            warning = "state was missing — restored from backup (\(recovered.breaths.count) layouts)"
             Log.error("state: missing, restored from backup", ["breaths": recovered.breaths.count])
         }
 
@@ -142,7 +142,7 @@ struct StateFiles: Sendable {
                 needsWrite = true
                 plaintextToRemove.append(plainBackup)
                 if let evidence = damaged {
-                    warning = "state was corrupted — restored from backup (\(recovered.breaths.count) breaths; the damaged file is kept as \(evidence))"
+                    warning = "state was corrupted — restored from backup (\(recovered.breaths.count) layouts; the damaged file is kept as \(evidence))"
                     Log.error("state: restored from the plaintext backup", ["breaths": recovered.breaths.count])
                 }
                 damaged = nil

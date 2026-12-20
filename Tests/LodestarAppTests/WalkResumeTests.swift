@@ -18,4 +18,16 @@ final class WalkResumeTests: XCTestCase {
         XCTAssertEqual(steps, [1, 2])
         XCTAssertFalse(controller.cardVisible)
     }
+
+    func testNotNowClosesThePermissionAndSaysItWasDeclined() {
+        let controller = WalkController()
+        var declined = 0, granted = 0
+        controller.declined = { declined += 1 }
+        controller.askPermission { granted += 1 }
+        XCTAssertTrue(controller.isUp)
+        controller.leavePermission()
+        XCTAssertFalse(controller.isUp)
+        XCTAssertEqual(declined, 1)
+        XCTAssertEqual(granted, 0)
+    }
 }

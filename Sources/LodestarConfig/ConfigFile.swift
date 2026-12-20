@@ -159,7 +159,7 @@ extension ConfigFile {
         Field("scroll", \.scroll, scrollSection, doc: "Scroll mode.")
         Field("meetings", \.meetings, meetingsSection, doc: "Meetings at the door.")
         Field("clipboard", \.clipboard, clipboardSection, doc: "Clipboard history.")
-        Field("editor", \.editor, editorSection, doc: "The editor: marks under mistakes, lode ⇥ to fix.")
+        Field("editor", \.editor, editorSection, doc: "The editor: marks under mistakes, star ⇥ to fix.")
         Field("observations", \.observations, observationsSection,
               doc: "What Lodestar observes, in two records with their own switches. Nothing it observes leaves the machine.")
         Field("coach", \.coach, coachSection,
@@ -168,8 +168,8 @@ extension ConfigFile {
               .lossyDictionary(of: .string(), valueDoc: "The key name this keycode produces."),
               doc: "Keycode → key-name overrides for non-ANSI layouts.")
         Field("graph", \.graph, .json(jsonSchema: graphShape),
-              doc: "lode + letter chains → apps. Values: app name or <browser>:<profile name>.")
-        Field("draft", \.draft, draftSection, doc: "The draft: lode . speaks, lode ⇧. revises.")
+              doc: "star + letter chains → apps. Values: app name or <browser>:<profile name>.")
+        Field("draft", \.draft, draftSection, doc: "The draft: star . speaks, star ⇧. revises.")
         Field("health", \.health, healthSection,
               doc: "About you, for the health record. Local, optional, never sent.")
         Field("lock", \.lock, lockSection, doc: "Locking the Mac.")
@@ -217,7 +217,7 @@ extension ConfigFile {
 
     private static let lodeSection = section(Lode.self, default: Lode()) {
         Field("tap", \.tap, .bool,
-              doc: "A tap of lode arms the next key as a gesture, for one second, as if lode were held. Holding still works and is how the map appears.")
+              doc: "A tap of star arms the next key as a gesture, for one second, as if star were held. Holding still works and is how the map appears.")
         Field("trigger", \.trigger, .enumeration(Config.Trigger.self), doc: "The physical trigger for every gesture.")
     }
     .readingNullAsEmpty()
@@ -287,7 +287,7 @@ extension ConfigFile {
 
     private static let clipboardSection = section(Clipboard.self, default: Clipboard()) {
         Field("enabled", \.enabled, .bool,
-              doc: "⇧⌘V opens the clipboard strip. The one Lodestar binding outside the lode key, so it is also the one that can collide with an app; false gives ⇧⌘V back.")
+              doc: "⇧⌘V opens the clipboard strip. The one Lodestar binding outside the star key, so it is also the one that can collide with an app; false gives ⇧⌘V back.")
         Field("exclude", \.exclude, switches("true to never record clips containing this text."),
               doc: "Substring → true, matched case-insensitively against the clip. The same shape web.routes uses.")
         Field("exclude-apps", \.excludeApps, switches("true to never record clips copied from this app."),
@@ -301,7 +301,7 @@ extension ConfigFile {
     .readingNullAsEmpty()
 
     private static let editorSection = section(Editor.self, default: Editor()) {
-        Field("enabled", \.enabled, .bool, doc: "Mark mistakes as you write; lode ⇥ letters the marks.")
+        Field("enabled", \.enabled, .bool, doc: "Mark mistakes as you write; star ⇥ letters the marks.")
         Field("model", \.model, .string(oneOf: ["", "spelling", "minimal", "standard", "full"]),
               doc: "Leave empty: the editor picks the model this Mac suits, and Settings only says which. A name forces one, for measuring: spelling (no model, any Mac), minimal (Apple's own model), standard (16 GB Macs and up) or full (64 GB and up); one this Mac cannot run falls back the same way.")
         Field("skip-apps", \.skipApps, switches("true to never read fields in this app."),

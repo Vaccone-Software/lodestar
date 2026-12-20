@@ -220,7 +220,7 @@ final class CoachTests: XCTestCase {
             o.apply(reach)
         }
         let chip = Coach.chip(for: bindRec(seconds: 40), observations: o)
-        XCTAssertEqual(chip.headline, "lode f → facetime")
+        XCTAssertEqual(chip.headline, "star f → facetime")
         XCTAssertEqual(chip.sentence, "facetime could be one key away", "what the offer means, said plainly")
         XCTAssertTrue(chip.evidence.hasPrefix("Searched 31 times across"),
                       "the user can verify every clause from experience, and the line opens with a capital")
@@ -240,8 +240,8 @@ final class CoachTests: XCTestCase {
                                     probability: 0.95, evidence: [],
                                     edit: .removeChain(chain: ["q"]))
         let chip = Coach.chip(for: retire, observations: Observations())
-        XCTAssertEqual(chip.headline, "retire lode q")
-        XCTAssertEqual(chip.sentence, "Lode q has gone unused and the letter could be freed")
+        XCTAssertEqual(chip.headline, "retire star q")
+        XCTAssertEqual(chip.sentence, "Star q has gone unused and the letter could be freed")
         XCTAssertTrue(chip.footer.contains("retires it"))
     }
 
@@ -258,7 +258,7 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(Coach.sentenceCase("you searched for it 3 times"), "You searched for it 3 times")
         XCTAssertEqual(Coach.sentenceCase("41% of reaches"), "41% of reaches", "a number is left alone")
         XCTAssertEqual(Coach.sentenceCase(""), "")
-        XCTAssertEqual(Coach.sentenceCase("Lode Q has fired"), "Lode Q has fired")
+        XCTAssertEqual(Coach.sentenceCase("Star Q has fired"), "Star Q has fired")
     }
 
     func testTheDeclinedNoteSaysWhatADeclineDoes() {
@@ -388,7 +388,7 @@ final class ClosedRoadTests: XCTestCase {
                                  display: "Slack",
                                  edit: .closeRoad(app: "slack", chain: ["s"]))
         let chip = Coach.chip(for: rec, observations: Observations())
-        XCTAssertEqual(chip.headline, "lode s → Slack")
+        XCTAssertEqual(chip.headline, "star s → Slack")
         XCTAssertTrue(chip.footer.contains("closes the launcher road"), chip.footer)
         XCTAssertEqual(Coach.cue(for: rec), .app("slack"))
         XCTAssertNotNil(Coach.standingOffer(observations: Observations(),

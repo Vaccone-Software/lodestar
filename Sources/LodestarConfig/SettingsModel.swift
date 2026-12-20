@@ -356,16 +356,16 @@ public enum SettingsModel {
         "launcher": ("Launcher", ["lode", "␣"],
                      "Type a few letters of any app and press return."),
         "graph": ("Letters", ["lode", "a…z"],
-                  "Letters that lead straight to apps. Hold lode and press one."),
+                  "Letters that lead straight to apps. Hold star and press one."),
         "web-bar": ("Ask", ["lode", "⏎"],
                     "Type a destination or a question. It opens in the "
                         + "right browser profile."),
         "commands": ("Commands", ["lode", "-"], nil),
-        "draft": ("Draft", ["lode", "."], "Speak into it and ⏎ pastes where your cursor was. ⇧. revises the field."),
+        "draft": ("Speak", ["lode", "."], "Speak into it and ⏎ pastes where your cursor was. ⇧. revises the field."),
         "scroll": ("Scroll", ["lode", "`"], nil),
-        "hints": ("Click hints", ["lode", ";"], nil),
-        "select": ("Select text", ["lode", "/"], nil),
-        "breaths": ("Breaths", ["lode", "'"],
+        "hints": ("Click", ["lode", ";"], nil),
+        "select": ("Select", ["lode", "/"], nil),
+        "breaths": ("Layouts", ["lode", "'"],
                     "Saved window arrangements, restored with a letter."),
         "maximize": ("Maximize", ["lode", "0"], nil),
         "index-jump": ("Jump to window", ["lode", "1…9"], nil),
@@ -471,21 +471,22 @@ public enum SettingsModel {
 
         sections.append(Section(name: "Switch", rows: [
                 gesture("launcher", group: "Launcher and letters", detail: "Type a few letters of any app and press return"),
-                gesture("graph", group: "Launcher and letters", detail: "Letters that lead straight to apps. Hold lode and press one"),
+                gesture("graph", group: "Launcher and letters", detail: "Star and a letter opens its app. Star and = changes them"),
                 Row(title: "Your letters", path: "graph",
                     control: .table(kind: .letters, entries: config.graph.leaves().map { leaf in
                         TableEntry(key: leaf.chain.joined(separator: " "),
                                    display: leaf.chain.joined(separator: " "),
                                    sub: "→  \(leaf.target.label)")
                     }),
-                    detail: "Each letter and the app it opens. Remove one to free its letter for another app",
-                    isDefault: config.graph.leaves().isEmpty, group: "Launcher and letters"),
+                    detail: "Each letter and the app it opens",
+                    isDefault: config.graph.leaves().isEmpty, group: "Launcher and letters")
+                    .doing(Action(id: "show-letters", label: "Change on the map")),
                 gesture("index-jump", group: "Launcher and letters"),
                 gesture("maximize", group: "Windows"),
                 gesture("flip-orientation", group: "Windows"),
                 gesture("layout-undo", group: "Windows"),
                 gesture("display-move", group: "Windows"),
-                gesture("breaths", group: "Breaths", detail: "Saved window arrangements, restored with a letter"),
+                gesture("breaths", group: "Layouts", detail: "Saved window arrangements, restored with a letter"),
             ], picture: "door-switch",
             sentence: "Every app and window, a letter or two away",
             status: "Apps and windows"))
@@ -533,13 +534,13 @@ public enum SettingsModel {
         let inputOptions = [""] + machine.inputDevices
         let inputLabels = ["System · " + (machine.defaultInput ?? "Default")] + machine.inputDevices
         sections.append(Section(name: "Speak", rows: [
-                gesture("draft", group: "Draft",
+                gesture("draft", group: "Speak",
                         detail: Self.sentences("Speak into it and ⏎ pastes where your cursor was", machine.draftModels)),
                 Row(title: "Input device", path: "draft.input",
                     control: .choice(options: inputOptions, labels: inputLabels,
                                      current: inputOptions.contains(config.draftInput) ? config.draftInput : ""),
                     detail: "The microphone the draft listens to",
-                    isDefault: config.draftInput.isEmpty, group: "Draft"),
+                    isDefault: config.draftInput.isEmpty, group: "Speak"),
                 Row(title: "Editing style", path: "draft.editing-style",
                     control: .choice(options: Draft.EditingStyle.allCases.map(\.rawValue),
                                      labels: Draft.EditingStyle.allCases.map(\.label),
@@ -547,7 +548,7 @@ public enum SettingsModel {
                     detail: config.draftEditingStyle == .vim
                         ? "Vim's modes and motions. Esc goes to normal mode first"
                         : "Edits like any Mac text field. Esc closes the draft",
-                    isDefault: config.draftEditingStyle == .standard, group: "Draft"),
+                    isDefault: config.draftEditingStyle == .standard, group: "Speak"),
                 words.inGroup("Names and terms"),
             ], picture: "door-speak",
             sentence: "Speak, and the draft writes it down and hears you again to get it right",
@@ -555,7 +556,7 @@ public enum SettingsModel {
 
         let screenGranted = granted(machine.screenRecording)
         sections.append(Section(name: "Operate", rows: [
-                gesture("hints", group: "Click hints", detail: "A letter on everything you can click"),
+                gesture("hints", group: "Click", detail: "A letter on everything you can click"),
                 gesture("scroll", group: "Scroll"),
                 Row(title: "Scroll speed", path: "scroll.speed",
                     control: .number(Int(config.scrollSpeed), min: 200, max: 4000, unit: "px/s"),
@@ -619,7 +620,7 @@ public enum SettingsModel {
                     isDefault: !config.webHandleClicks, group: "Clicked links"),
                 Row(title: "Meetings", path: "meetings.enabled",
                     control: .toggle(config.meetingsEnabled),
-                    detail: "A chip five minutes before each meeting with a link. Tap lode twice to join",
+                    detail: "A chip five minutes before each meeting with a link. Tap star twice to join",
                     isDefault: !config.meetingsEnabled, group: "Meetings",
                     problem: problem(at: "meetings.enabled")),
                 Row(title: "Calendars", path: "meetings.calendars",
@@ -647,16 +648,16 @@ public enum SettingsModel {
         let remapEntries = config.keyOverrides.sorted { $0.key < $1.key }
             .map { TableEntry(key: String($0.key), display: "Keycode \($0.key)", sub: "types \($0.value)") }
         sections.append(Section(name: "Input", rows: [
-            Row(title: "Lode key", path: "lode.trigger",
+            Row(title: "Star key", path: "lode.trigger",
                 control: .choice(options: ["right-command", "left-command"],
                                  labels: ["Right ⌘", "Left ⌘"], current: config.trigger.rawValue),
                 detail: "The key every gesture starts from. A ⌘⌃⌥ hyper shim also works",
-                isDefault: config.trigger == .rightCommand, group: "Lode"),
-            Row(title: "Tap lode", path: "lode.tap",
+                isDefault: config.trigger == .rightCommand, group: "Star"),
+            Row(title: "Tap star", path: "lode.tap",
                 control: .toggle(config.lodeTap),
                 detail: "A tap arms the next key as a gesture for one second. Holding still works",
-                isDefault: config.lodeTap, group: "Lode"),
-            gesture("settings", group: "Lode", detail: "Opens this window, at the place for what is in front of you"),
+                isDefault: config.lodeTap, group: "Star"),
+            gesture("settings", group: "Star", detail: "Opens this window, at the place for what is in front of you"),
             Row(title: "Keyboards", path: "health.keyboards",
                 control: .page(keyboardsPage),
                 detail: keyboardsSummary(config: config, machine: machine),
@@ -890,7 +891,7 @@ public enum SettingsModel {
         "Speak": "dictation draft voice microphone mic speech vim editing style keys",
         "Operate": "click hints scroll select commands menus interactions screen recording",
         "Routing": "web browser default ask open in links routes rules profile profiles search engine calendar meeting meetings join zoom safari firefox zen brave chrome edge mullvad tor",
-        "Input": "keyboard mouse wheel scroll reverse direction lode trigger remap keycode lock auto-lock security key yubikey smart card",
+        "Input": "keyboard mouse wheel scroll reverse direction star lode trigger remap keycode lock auto-lock security key yubikey smart card",
         "Wellbeing": "observations coach health logbook privacy data delete record reduce loud audio headphones volume hearing ears walk break stand",
     ]
 

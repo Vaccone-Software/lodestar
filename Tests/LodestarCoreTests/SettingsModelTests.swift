@@ -78,7 +78,7 @@ final class SettingsModelTests: XCTestCase {
     }
 
     func testTheEditingStyleSitsUnderTheMicrophone() throws {
-        let rows = place("Speak").rows.filter { $0.group == "Draft" }.map(\.title)
+        let rows = place("Speak").rows.filter { $0.group == "Speak" }.map(\.title)
         let microphone = try XCTUnwrap(rows.firstIndex(of: "Input device"))
         XCTAssertEqual(rows[microphone + 1], "Editing style")
 
@@ -246,7 +246,7 @@ final class SettingsModelTests: XCTestCase {
         for section in sections {
             for row in section.rows where row.path.hasPrefix("gestures.") {
                 XCTAssertFalse(row.keycaps.isEmpty, "\(row.title) shows no keys")
-                XCTAssertFalse(row.title.contains("lode "), "titles are names, not guide copy")
+                XCTAssertFalse(row.title.lowercased().contains("lode"), "titles are names, not guide copy")
             }
         }
     }

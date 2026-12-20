@@ -8,9 +8,9 @@ public enum GraphJsonEditor {
 
         public var description: String {
             switch self {
-            case let .blockedByLeaf(path): "lode \(path) is already a destination"
-            case let .taken(path): "lode \(path) is already bound"
-            case let .missing(path): "lode \(path) is not in the config"
+            case let .blockedByLeaf(path): "star \(path) is already a destination"
+            case let .taken(path): "star \(path) is already bound"
+            case let .missing(path): "star \(path) is not in the config"
             }
         }
     }
@@ -24,6 +24,17 @@ public enum GraphJsonEditor {
         var out = root
         out["graph"] = .table(graph)
         return out
+    }
+
+    public static func placing(_ letters: [String], target: String, freeing chains: [[String]],
+                               in root: [String: ConfigValue]) throws -> [String: ConfigValue]
+    {
+        var freed: [[String]] = []
+        for chain in chains where !freed.contains(chain) {
+            freed.append(chain)
+        }
+        let cleared = try freed.reduce(root) { try deletingPath($1, in: $0) }
+        return try addingPath(letters, target: target, in: cleared)
     }
 
     public static func deletingPath(_ letters: [String],

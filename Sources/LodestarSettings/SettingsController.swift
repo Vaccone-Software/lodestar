@@ -250,7 +250,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         panel.makeFirstResponder(nil)
     }
 
-    func close() {
+    package func close() {
         unwatchClicks()
         stopDeviceWatch()
         panel.orderOut(nil)

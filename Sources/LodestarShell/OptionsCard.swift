@@ -8,15 +8,13 @@ package final class OptionsCard {
         let title: String
         let symbol: Glyph
         var isDestructive = false
-        var chain: [String] = []
         var detail: String?
 
-        package init(keycap: String, title: String, symbol: Glyph, isDestructive: Bool = false, chain: [String] = [], detail: String? = nil) {
+        package init(keycap: String, title: String, symbol: Glyph, isDestructive: Bool = false, detail: String? = nil) {
             self.keycap = keycap
             self.title = title
             self.symbol = symbol
             self.isDestructive = isDestructive
-            self.chain = chain
             self.detail = detail
         }
     }
@@ -47,15 +45,19 @@ package final class OptionsCard {
         let body: Body
         let verdict: String
         var problem = false
+        var commits = true
         var control: Item?
         var detail: String?
         let footer: String
 
-        package init(header: String, body: Body, verdict: String, problem: Bool = false, control: Item? = nil, detail: String? = nil, footer: String) {
+        package init(header: String, body: Body, verdict: String, problem: Bool = false, commits: Bool = true, control: Item? = nil,
+                     detail: String? = nil, footer: String)
+        {
             self.header = header
             self.body = body
             self.verdict = verdict
             self.problem = problem
+            self.commits = commits
             self.control = control
             self.detail = detail
             self.footer = footer
@@ -191,7 +193,7 @@ package final class OptionsCard {
             switch typing.body {
             case let .keys(letters):
                 if letters.isEmpty {
-                    bodyRow.addArrangedSubview(label("type letters", role: .title,
+                    bodyRow.addArrangedSubview(label("Press a letter", role: .title,
                                                      color: BarTheme.secondaryColor))
                 } else {
                     bodyRow.addArrangedSubview(keycap("lode", quiet: true))
@@ -209,12 +211,16 @@ package final class OptionsCard {
             } else {
                 addWords(bodyRow)
             }
-            let verdictLabel = label("\(typing.problem ? "✕" : "↵") \(typing.verdict)",
-                                     role: .meta,
-                                     color: typing.problem ? BarTheme.ink : BarTheme.secondaryColor)
-            verdictLabel.lineBreakMode = .byTruncatingTail
-            verdictLabel.widthAnchor.constraint(lessThanOrEqualToConstant: BarTheme.measure).isActive = true
-            addWords(verdictLabel)
+            if typing.verdict.contains("[") {
+                addWords(Keycaps.sentence((typing.commits ? "[⏎] " : "") + typing.verdict))
+            } else {
+                let mark = typing.problem ? "✕ " : typing.commits ? "↵ " : ""
+                let verdictLabel = label(mark + typing.verdict, role: .meta,
+                                         color: typing.problem ? BarTheme.ink : BarTheme.secondaryColor)
+                verdictLabel.lineBreakMode = .byTruncatingTail
+                verdictLabel.widthAnchor.constraint(lessThanOrEqualToConstant: BarTheme.measure).isActive = true
+                addWords(verdictLabel)
+            }
             if let control = typing.control {
                 addLines([control])
             }
@@ -248,9 +254,6 @@ package final class OptionsCard {
         var trailing: [NSView] = []
         if let detail = item.detail {
             trailing.append(keycap(detail, quiet: true))
-        }
-        if !item.chain.isEmpty {
-            trailing.append(KeyStrokes(item.chain, quiet: true))
         }
         trailing.append(keycap(item.keycap))
         line.setTrailing(trailing)
@@ -287,21 +290,21 @@ package final class OptionsCard {
             let anchor = Anchor.row(row, panel: panel)
             switch which {
             case 1:
-                card.present(.items(Menu(items: [Item(keycap: "d", title: "Remove from graph",
+                card.present(.items(Menu(items: [Item(keycap: "d", title: "Remove link",
                                                       symbol: .remove, isDestructive: true)])),
                 anchor: anchor)
             case 2:
-                card.present(.items(Menu(items: [Item(keycap: "a", title: "Add to graph",
+                card.present(.items(Menu(items: [Item(keycap: "a", title: "Add link",
                                                       symbol: .add)])), anchor: anchor)
             case 4:
-                card.present(.typing(Typing(header: "Add Microsoft Outlook to graph",
+                card.present(.typing(Typing(header: "A letter for Microsoft Outlook",
                                             body: .keys(["e", "o"]),
-                                            verdict: "adds lode e o",
+                                            verdict: "[lode][e][o] opens Microsoft Outlook",
                                             footer: "⌫ back up    esc back")), anchor: anchor)
             case 5:
                 card.present(.typing(Typing(header: "Add a link",
                                             body: .text("yt", placeholder: "type a name"),
-                                            verdict: "add lode ⏎ yt → https://youtube.com",
+                                            verdict: "[lode][⏎] yt opens https://youtube.com",
                                             control: Item(keycap: "⇥", title: "Profile",
                                                           symbol: .profileUnpinned,
                                                           detail: "Inherit"),
@@ -339,10 +342,10 @@ package final class OptionsCard {
                 return [card, route]
             default:
                 card.present(.items(Menu(items: [
-                    Item(keycap: "1", title: "Remove from graph", symbol: .remove,
-                         isDestructive: true, chain: ["e", "o"]),
-                    Item(keycap: "2", title: "Remove from graph", symbol: .remove,
-                         isDestructive: true, chain: ["m"]),
+                    Item(keycap: "1", title: "Remove link", symbol: .remove,
+                         isDestructive: true),
+                    Item(keycap: "2", title: "Remove route", symbol: .remove,
+                         isDestructive: true),
                 ])), anchor: anchor)
             }
             return [card]

@@ -175,7 +175,7 @@ public final class StateStore {
         switch result.outcome {
         case let .paused(why):
             condition = .paused(why)
-            bootWarning = "your saved breaths and settings are unavailable this launch: \(why). Lodestar loads them when the keychain allows it, or at the next launch"
+            bootWarning = "your saved layouts and settings are unavailable this launch: \(why). Lodestar loads them when the keychain allows it, or at the next launch"
             Log.error("state: paused — \(why); nothing is read or written", [:])
         case let .ready(loaded):
             var merged = loaded

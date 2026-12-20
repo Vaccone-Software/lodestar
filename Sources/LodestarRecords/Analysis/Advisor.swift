@@ -394,11 +394,11 @@ public enum Advisor {
             out.append(Candidate(rec: Recommendation(
                     kind: .bind, target: app,
                     detail: "\(app) is searched \(String(format: "%.1f", demand.perWeek))×/week"
-                        + " with no address · lode \(slot) would pay for itself",
+                        + " with no address · star \(slot) would pay for itself",
                     secondsPerWeek: value.secondsPerWeek, probability: value.probability,
                     evidence: [
                         "\(record.searcher) launcher reaches across \(o.observedWeeks(app: app, now: context.now)) weeks",
-                        String(format: "launcher costs %.2fs; lode %@ predicted %.2fs",
+                        String(format: "launcher costs %.2fs; star %@ predicted %.2fs",
                                launcherSeconds, slot, chainSeconds),
                         String(format: "learning bill ≈ %.0fs, from your own curves", learningCost),
                     ], edit: .bindTarget(chain: [slot], target: app),
@@ -421,7 +421,7 @@ public enum Advisor {
             let p = Maths.binomialTail(atLeast: count, n: record.wrongKeys, p: 0.25)
             let shown = key.isEmpty
                 ? "lode"
-                : "lode " + key.split(separator: " ")
+                : "star " + key.split(separator: " ")
                 .joined(separator: " ")
             let weeks = o.observedWeeks(addressKey: key, now: context.now)
             let weekly = Double(record.wrongKeys) / Double(weeks) * 1.5
@@ -439,7 +439,7 @@ public enum Advisor {
                 edit = resolved.edit
                 display = resolved.label
                 let shownNew = proposed.joined(separator: " ")
-                detail = "your hand keeps pressing lode \(shownNew) for \(resolved.label) · "
+                detail = "your hand keeps pressing star \(shownNew) for \(resolved.label) · "
                     + "the graph could agree with it"
                 evidence.append(resolved.evidence)
             }
@@ -551,11 +551,11 @@ public enum Advisor {
                                    usesPerWeekSE: (weekly / weeks).squareRoot(),
                                    oneOffCost: learningCost,
                                    seed: seed(key))
-            let shown = "lode " + leaf.chain.joined(separator: " ")
+            let shown = "star " + leaf.chain.joined(separator: " ")
             out.append(Candidate(rec: Recommendation(
                     kind: .shorten, target: key,
                     detail: "\(shown) fires \(Int(weekly))×/week · it has earned "
-                        + "lode \(slot)",
+                        + "star \(slot)",
                     secondsPerWeek: value.secondsPerWeek, probability: value.probability,
                     evidence: [String(format: "%.2fs now vs %.2fs shortened, %d completions",
                                       current, proposed, record.completions)],
@@ -618,10 +618,10 @@ public enum Advisor {
                                    usesPerWeekSE: (weekly / weeks).squareRoot(),
                                    oneOffCost: learningCost,
                                    seed: seed("flatten " + key))
-            let shown = "lode " + leaf.chain.joined(separator: " ")
+            let shown = "star " + leaf.chain.joined(separator: " ")
             let detail = if let slot {
                 "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
-                    + "lode \(slot) would end the stumbles"
+                    + "star \(slot) would end the stumbles"
             } else {
                 "\(shown) misfires \(Int((rate * 100).rounded()))% of its starts · "
                     + "no letter is free to move it to"
@@ -662,7 +662,7 @@ public enum Advisor {
             {
                 return nil
             }
-            let shown = "lode " + chain.joined(separator: " ")
+            let shown = "star " + chain.joined(separator: " ")
             return Candidate(rec: Recommendation(
                 kind: .retire, target: key,
                 detail: "\(shown) has never been typed · a letter spent on nothing",
@@ -705,7 +705,7 @@ public enum Advisor {
                 / Double(o.observedWeeks(app: app, now: context.now))
             let lower = Maths.wilsonLower(successes: record.searcher, trials: record.reaches)
             let p = Maths.binomialTail(atLeast: record.searcher, n: record.reaches, p: 0.5)
-            let shown = "lode " + leaf.chain.joined(separator: " ")
+            let shown = "star " + leaf.chain.joined(separator: " ")
             var evidence = [String(format: "%d%% of %d reaches went through the launcher",
                                    Int(share * 100), record.reaches)]
             let rescued = (1 ... leaf.chain.count)
@@ -760,8 +760,8 @@ public enum Advisor {
                         + String(format: "%.0f×", pair.count)
                         + (pair.moreThanChance.map { ", " + $0 } ?? "")
                         + String(format: " · composed side by side %.0f×", composed)
-                        + (held ? " · a saved breath already holds them"
-                            : " · a breath would bring them back with one key"),
+                        + (held ? " · a saved layout already holds them"
+                            : " · a layout would bring them back with one key"),
                     secondsPerWeek: composed,
                     probability: probability,
                     evidence: (pair.moreThanChance.map { [$0] } ?? [])

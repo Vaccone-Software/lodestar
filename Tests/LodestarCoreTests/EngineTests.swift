@@ -15,6 +15,7 @@ final class WorldStub: EngineWorld {
     var commandsBarVisible = false
     var draftVisible = false
     var cheatVisible = false
+    var lettersVisible = false
     var hasFocusedApp = true
     var scrollEnterSucceeds = true
     var hintsEnterSucceeds = true
@@ -331,8 +332,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    func testEqualsIsFreeAndMinusIsCommands() {
-        XCTAssertEqual(press("="), [.passThrough])
+    func testMinusIsCommands() {
         XCTAssertEqual(press("-"), [.hideBars, .showCommandsBar])
         XCTAssertEqual(core.state, .idle)
     }
@@ -361,7 +361,7 @@ final class EngineTests: XCTestCase {
     func testEveryLetterWalksTheGraph() {
         for letter in ["x", "z", "o"] {
             XCTAssertEqual(press(letter),
-                           [.hideGuide, .flash("✕ \(letter) is not on the graph")])
+                           [.hideGuide, .hideBars, .offerLetter([letter])])
             XCTAssertEqual(core.state, .idle)
         }
     }
@@ -385,16 +385,23 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(core.state, .idle)
     }
 
-    func testFirstLetterMissExitsWithFlash() {
-        XCTAssertEqual(press("q"), [.hideGuide, .flash("✕ q is not on the graph")])
+    func testAFreeLetterOffersItselfInsteadOfAnError() {
+        XCTAssertEqual(press("q"), [.hideGuide, .hideBars, .offerLetter(["q"])])
         XCTAssertEqual(core.state, .idle, "a stray lode+letter must not trap the user in a mode")
+    }
+
+    func testEqualsShowsTheLettersAndHidesThemAgain() {
+        XCTAssertEqual(press("="), [.hideBars, .showLetters])
+        world.lettersVisible = true
+        XCTAssertEqual(press("="), [.hideBars])
+        XCTAssertEqual(core.state, .idle)
     }
 
     func testMidChainMissKeepsValidPrefix() {
         world.graph = ["e": .deeper]
         _ = press("e")
         XCTAssertEqual(press("q"), [.showGuide(kind: .graph, letters: ["e"], deleting: false,
-                                               note: "✕ e q is not on the graph")])
+                                               note: "✕ No app on e q yet")])
         XCTAssertEqual(core.state, .chain(kind: .graph, letters: ["e"], deleting: false))
     }
 

@@ -1,5 +1,6 @@
 import AppKit
 @testable import lodestar
+@testable import LodestarConfig
 @testable import LodestarNavigator
 @testable import LodestarSettings
 @testable import LodestarShell
@@ -342,7 +343,7 @@ enum GalleryKeys {
             boardRow.spacing = Grid.close
             column.addArrangedSubview(boardRow)
 
-            column.addArrangedSubview(caption("a key named in a sentence: ◎ Breath jk saved · ✕ lode e q is not on the graph · Press a, and the newest pastes"))
+            column.addArrangedSubview(caption("a key named in a sentence: ◎ Layout jk saved · ✕ No app on e q yet · Press a, and the newest pastes"))
         }
         return (window, [window] + keys)
     }
@@ -426,6 +427,29 @@ enum GalleryLauncher {
         return try (XCTUnwrap(panel.contentView), [searcher, world, panel])
     }
 
+    static let letters: [(letters: [String], target: GraphTarget)] = [
+        (["s"], .app("Safari")), (["m"], .app("Messages")), (["e", "p"], .app("Mail")), (["n"], .app("Notes")),
+        (["c"], .app("Calendar")),
+    ]
+
+    static func letterBar(_ asked: [String]) throws -> (NSView, [AnyObject]) {
+        try withPresentationFrame(Stage.screen) {
+            let world = GalleryWorld()
+            var made: SearcherController?
+            let panels = GalleryHost.windows {
+                made = SearcherController(appIndex: world.appIndex, actions: world.actions, model: world.model)
+                made?.chainsTo = { target in letters.filter { $0.target == target }.map(\.letters) }
+                made?.targetAt = { asked in letters.first { $0.letters == asked }?.target }
+                made?.showLetter(asked, opens: true) {}
+            }
+            let searcher = try XCTUnwrap(made)
+            let panel = try XCTUnwrap(panels.first(where: { $0 is KeyablePanel }), "the launcher's panel")
+            panel.orderOut(nil)
+            GalleryHost.settle(panel)
+            return try (XCTUnwrap(panel.contentView), [searcher, world, panel])
+        }
+    }
+
     static var shots: [GalleryShot] {
         func bar(_ state: String, query: String, chosen: Int) -> GalleryShot {
             GalleryShot(surface: "launcher", state: state, looks: GalleryLook.all) { look in
@@ -437,6 +461,8 @@ enum GalleryLauncher {
             bar("results-first-chosen", query: "", chosen: 0),
             bar("typed-ma", query: "ma", chosen: 0),
             bar("no-match", query: "zzq", chosen: 0),
+            GalleryShot(surface: "letter", state: "free", looks: GalleryLook.all) { _ in try letterBar(["t"]) },
+            GalleryShot(surface: "letter", state: "taken", looks: GalleryLook.all) { _ in try letterBar(["m"]) },
         ]
     }
 }

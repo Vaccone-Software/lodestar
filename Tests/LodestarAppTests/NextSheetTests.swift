@@ -13,13 +13,11 @@ final class NextSheetTests: XCTestCase {
             for text in [card.sentence, card.detail] {
                 XCTAssertFalse(text.contains("lode"), "\(entry.lesson): the keys are rows, never prose")
                 XCTAssertFalse(text.contains("…"), "\(entry.lesson): nothing trails off")
-                XCTAssertFalse(text.hasSuffix("."), "\(entry.lesson): the sentence does not end in a period")
+                XCTAssertFalse(text.contains("Lesson"), "\(entry.lesson): nobody is told how many lessons are left")
             }
             XCTAssertFalse(card.sentence.hasSuffix("."))
             XCTAssertFalse(card.rows.isEmpty, "\(entry.lesson): every lesson teaches at least one key")
-            let (position, total) = Curriculum.position(of: entry.lesson)
-            XCTAssertTrue(card.detail.hasSuffix("Lesson \(position) of \(total)"),
-                          "the count is quiet in the detail")
+            XCTAssertTrue(card.detail.hasSuffix("."), "\(entry.lesson): the detail is whole sentences")
         }
     }
 
@@ -33,9 +31,9 @@ final class NextSheetTests: XCTestCase {
     }
 
     func testTheProvenNoteKnowsWhetherAnotherLessonFollows() {
-        XCTAssertEqual(WalkController.provenNote(for: .inside).detail, "The next lesson arrives in a few days")
-        XCTAssertEqual(WalkController.provenNote(for: .sheet).detail, "That was the last lesson")
-        XCTAssertEqual(WalkController.provenNote(for: .sheet).sentence, "That gesture is learned")
+        XCTAssertEqual(WalkController.provenNote(for: .inside).detail, "Another comes in a few days")
+        XCTAssertEqual(WalkController.provenNote(for: .sheet).detail, "That was the last one")
+        XCTAssertEqual(WalkController.provenNote(for: .sheet).sentence, "You have that one")
     }
 
     func testABarGrowsToHoldItsKeysAndShrinksWithoutThem() {

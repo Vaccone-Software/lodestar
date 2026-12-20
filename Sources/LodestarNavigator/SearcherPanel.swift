@@ -12,11 +12,21 @@ import StoicTime
 package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private enum Row {
         case app(AppIndex.Entry)
+        case profile(AppIndex.Entry, BrowserProfile)
         case window(WindowModel.Window)
+
+        var target: GraphTarget? {
+            switch self {
+            case let .app(entry): .app(entry.name)
+            case let .profile(_, profile): .browserProfile(profile)
+            case .window: nil
+            }
+        }
 
         var identity: String {
             switch self {
             case let .app(entry): "app:\(entry.bundleID ?? entry.url.path)"
+            case let .profile(_, profile): "profile:\(profile.canonical)"
             case let .window(window): "win:\(window.id)"
             }
         }
@@ -25,31 +35,30 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
     private enum Mode {
         case apps
         case windows(pid: pid_t, appName: String, cameFromApps: Bool)
+        case letter(LetterAsk)
     }
 
-    private struct Binding {
-        let chain: [String]
-        let profile: BrowserProfile?
+    private struct LetterAsk {
+        let letters: [String]
+        let current: GraphTarget?
+        let opens: Bool
+        let done: () -> Void
     }
 
     private enum MenuState {
         case closed
-        case list(entry: AppIndex.Entry, bindings: [Binding], error: String?)
         case chain(entry: AppIndex.Entry, letters: [String],
                    profile: BrowserProfile?, error: String?)
         case profiles(entry: AppIndex.Entry, letters: [String],
                       profile: BrowserProfile?)
     }
 
-    private enum ListAction {
-        case add
-        case remove(Binding)
-    }
-
     private let panel: KeyablePanel
     private let root = NSView()
     private let field = InputField()
     private let magnifier = GlyphView(.appsAndWindows, size: BarTheme.inputGlyph, description: "apps and windows")
+    private var askedKeys: KeyStrokes?
+    private lazy var besideMagnifier = field.leadingAnchor.constraint(equalTo: magnifier.trailingAnchor, constant: Grid.part)
     private let well = WellView(cornerRadius: BarTheme.paneRowRadius)
     private let rowsStack = NSStackView()
     private let footer = NSStackView()
@@ -59,11 +68,15 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
     private let model: WindowModel
 
     package var graphAddress: (String) -> [String]? = { _ in nil }
-    package var graphChains: (String) -> [[String]] = { _ in [] }
-    package var browserBindings: (Browser, String) -> [(chain: [String], target: GraphTarget)] = { _, _ in [] }
-    package var chainProblem: ([String]) -> String? = { _ in nil }
-    package var addToGraph: ([String], AppIndex.Entry, BrowserProfile?) -> String? = { _, _, _ in "graph editing is unavailable" }
-    package var removeFromGraph: ([String]) -> String? = { _ in "graph editing is unavailable" }
+    package var chainsTo: (GraphTarget) -> [[String]] = { _ in [] }
+    package var targetAt: ([String]) -> GraphTarget? = { _ in nil }
+    package var placeProblem: ([String]) -> String? = { _ in nil }
+    package var place: ([String], GraphTarget) -> String? = { _, _ in "Letters cannot be changed now" }
+    package var removeFromGraph: ([String]) -> String? = { _ in "Letters cannot be changed now" }
+    package var profilesOf: (Browser) -> [BrowserProfile] = { browser in
+        BrowserProfiles.displayNames(for: browser).map { BrowserProfile(browser: browser, display: $0) }
+    }
+
     package var observations: ObservationStore?
     package var onAbandon: () -> Void = {}
     private var confirmedRoad: String?
@@ -147,7 +160,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         NSLayoutConstraint.activate([
             magnifier.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: BarTheme.fieldInset),
             magnifier.centerYAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea - inputHeight / 2),
-            field.leadingAnchor.constraint(equalTo: magnifier.trailingAnchor, constant: Grid.part),
+            besideMagnifier,
             field.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -BarTheme.fieldInset),
             field.centerYAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.fieldArea - inputHeight / 2),
             well.topAnchor.constraint(equalTo: root.topAnchor, constant: BarTheme.paneInset),
@@ -200,9 +213,42 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         }
     }
 
+    private func showAsked(_ letters: [String]?) {
+        askedKeys?.removeFromSuperview()
+        askedKeys = nil
+        magnifier.isHidden = letters != nil
+        besideMagnifier.isActive = letters == nil
+        guard let letters else { return }
+        let keys = KeyStrokes(["lode"] + letters)
+        root.addSubview(keys)
+        NSLayoutConstraint.activate([
+            keys.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: BarTheme.fieldInset),
+            keys.centerYAnchor.constraint(equalTo: magnifier.centerYAnchor),
+            field.leadingAnchor.constraint(equalTo: keys.trailingAnchor, constant: Grid.part),
+        ])
+        askedKeys = keys
+    }
+
+    package func showLetter(_ letters: [String], opens: Bool, done: @escaping () -> Void) {
+        appIndex.refreshIfStale()
+        closeMenu()
+        let current = targetAt(letters)
+        mode = .letter(LetterAsk(letters: letters, current: current, opens: opens, done: done))
+        showAsked(letters)
+        field.setPlaceholder(current.map { "\($0.label), or another app" } ?? "Which app should it open?")
+        field.stringValue = ""
+        openedAt = nil
+        firstKeyAt = nil
+        confirmedRoad = nil
+        setFooter(current == nil ? nil : ("[⌫] Free this letter", "[⏎] Choose"))
+        requery()
+        present()
+    }
+
     package func show() {
         appIndex.refreshIfStale()
         closeMenu()
+        showAsked(nil)
         mode = .apps
         field.setPlaceholder("Search apps and windows")
         field.stringValue = ""
@@ -215,6 +261,8 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
     }
 
     package func showWindowChooser(pid: pid_t, appName: String) {
+        showAsked(nil)
+        setFooter(nil)
         mode = .windows(pid: pid, appName: appName, cameFromApps: false)
         field.setPlaceholder("Search \(appName) windows")
         field.stringValue = ""
@@ -239,6 +287,8 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         switch mode {
         case .apps:
             rows = appIndex.query(query).map(Row.app)
+        case let .letter(ask):
+            rows = letterRows(query, ask: ask)
         case let .windows(pid, _, _):
             var windows = model.windows.values.filter { $0.isAlive && $0.pid == pid }
             windows.sort {
@@ -265,15 +315,38 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         reposition()
     }
 
+    static let letterRowLimit = 8
+
+    private func letterRows(_ query: String, ask: LetterAsk) -> [Row] {
+        let candidates = appIndex.query("", limit: .max).filter { $0.bundleID != Lodestar.bundleID }.flatMap { entry -> [Row] in
+            let profiles = browser(for: entry).map(profilesOf) ?? []
+            return [.app(entry)] + profiles.map { .profile(entry, $0) }
+        }.filter { $0.target != ask.current }
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard trimmed.isEmpty else {
+            return FuzzyIndex(candidates) { [self.rowName($0)] }.search(trimmed, limit: Self.letterRowLimit).map(\.item)
+        }
+        let letter = ask.letters.last ?? ""
+        func rank(_ row: Row) -> Int {
+            guard let target = row.target, chainsTo(target).isEmpty else { return 2 }
+            let spoken = if case let .profile(_, profile) = row { profile.display } else { rowName(row) }
+            return spoken.lowercased().hasPrefix(letter) ? 0 : 1
+        }
+        let ranked = candidates.enumerated().map { (rank: rank($0.element), at: $0.offset, row: $0.element) }
+            .sorted { ($0.rank, $0.at) < ($1.rank, $1.at) }
+        return ranked.prefix(Self.letterRowLimit).map(\.row)
+    }
+
     private func rowName(_ row: Row) -> String {
         switch row {
         case let .app(entry): entry.name
+        case let .profile(_, profile): GraphTarget.browserProfile(profile).label
         case let .window(window): window.title
         }
     }
 
-    private static func display(_ chain: [String]) -> String {
-        chain.joined(separator: " ")
+    private static func keyed(_ chain: [String]) -> String {
+        "[lode]" + chain.map { "[\($0)]" }.joined()
     }
 
     private func layoutRows() {
@@ -321,6 +394,14 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
                 chips: chips,
                 showDot: entry.isRunning,
             )
+        case let .profile(entry, profile):
+            view.configure(
+                identity: row.identity,
+                icon: { self.cachedIcon(for: row.identity) { NSWorkspace.shared.icon(forFile: entry.url.path) } },
+                title: rowName(row),
+                chips: chainsTo(.browserProfile(profile)).prefix(1).map(\.self),
+                showDot: false,
+            )
         case let .window(window):
             view.configure(
                 identity: row.identity,
@@ -363,6 +444,15 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             return true
         }
         switch commandSelector {
+        case #selector(NSResponder.deleteBackward(_:)):
+            guard case let .letter(ask) = mode, ask.current != nil, field.stringValue.isEmpty else { return false }
+            if let problem = removeFromGraph(ask.letters) {
+                setFooter(("✕ \(problem)", nil))
+            } else {
+                hide()
+                ask.done()
+            }
+            return true
         case #selector(NSResponder.insertNewline(_:)):
             let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
             pick(beside: shift)
@@ -417,7 +507,21 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         }
     }
 
-    private func setFooter(_ note: (now: String, next: String)?) {
+    private func give(_ row: Row, ask: LetterAsk, beside: Bool) {
+        guard let target = row.target else { return }
+        if let problem = place(ask.letters, target) {
+            setFooter(("✕ \(problem)", nil))
+            reposition()
+            return
+        }
+        hide()
+        if ask.opens {
+            actions.summon(target, beside: beside, via: .searcher)
+        }
+        ask.done()
+    }
+
+    private func setFooter(_ note: (now: String, next: String?)?) {
         footer.arrangedSubviews.forEach { footer.removeArrangedSubview($0); $0.removeFromSuperview() }
         footerShown = note != nil
         guard let note else { return }
@@ -425,20 +529,25 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         footer.addArrangedSubview(Keycaps.sentence(note.now))
         footer.addArrangedSubview(spacer)
-        footer.addArrangedSubview(Keycaps.sentence(note.next))
+        if let next = note.next {
+            footer.addArrangedSubview(Keycaps.sentence(next))
+        }
     }
 
     private func pick(beside: Bool) {
         guard rows.indices.contains(selected) else { return }
         let row = rows[selected]
+        if case let .letter(ask) = mode {
+            give(row, ask: ask, beside: beside)
+            return
+        }
         if case let .app(entry) = row, let observations,
            let chain = Coach.roadClosed(observations: observations.observations,
                                         app: entry.name),
            confirmedRoad != entry.name.lowercased()
         {
             confirmedRoad = entry.name.lowercased()
-            let address = (["lode"] + chain).map { "[\($0)]" }.joined()
-            setFooter(("Press again to open", address))
+            setFooter(("Press again to open", Self.keyed(chain)))
             reposition()
             return
         }
@@ -458,6 +567,8 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
                 openToCommit: openedAt.map { $0.duration(to: now).inSeconds },
             )
             actions.pick(entry, beside: beside, cost: cost)
+        case let .profile(_, profile):
+            actions.summon(.browserProfile(profile), beside: beside, via: .searcher)
         case let .window(window):
             observations?.reached(window.appName, via: .chooser, at: Moment.now.date)
             actions.summonWindow(window.id, beside: beside)
@@ -473,7 +584,7 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             if case .apps = mode, rows.indices.contains(selected),
                case let .app(entry) = rows[selected]
             {
-                menuState = .list(entry: entry, bindings: bindings(for: entry), error: nil)
+                menuState = .chain(entry: entry, letters: [], profile: nil, error: nil)
                 renderMenu()
             }
         } else {
@@ -486,64 +597,12 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         Browser.allCases.first { $0.bundleID == entry.bundleID }
     }
 
-    private func bindings(for entry: AppIndex.Entry) -> [Binding] {
-        guard let browser = browser(for: entry) else {
-            return graphChains(entry.name.lowercased()).map { Binding(chain: $0, profile: nil) }
-        }
-        return browserBindings(browser, entry.name).map { chain, target in
-            guard case let .browserProfile(profile) = target else {
-                return Binding(chain: chain, profile: nil)
-            }
-            return Binding(chain: chain, profile: profile)
-        }
-    }
-
     private func profileChoices(for browser: Browser) -> [BrowserProfile] {
-        BrowserProfiles.displayNames(for: browser).prefix(9).map {
-            BrowserProfile(browser: browser, display: $0)
-        }
+        Array(profilesOf(browser).prefix(9))
     }
 
-    private func hasUnboundTarget(_ entry: AppIndex.Entry, bindings: [Binding]) -> Bool {
-        guard let browser = browser(for: entry) else { return bindings.isEmpty }
-        guard bindings.contains(where: { $0.profile == nil }) else { return true }
-        let bound = Set(bindings.compactMap { $0.profile?.canonical })
-        return profileChoices(for: browser).contains { !bound.contains($0.canonical) }
-    }
-
-    private func duplicateProblem(_ entry: AppIndex.Entry,
-                                  profile: BrowserProfile?) -> String?
-    {
-        let taken = bindings(for: entry).first {
-            switch ($0.profile, profile) {
-            case (nil, nil): true
-            case let (bound?, picked?): bound.canonical == picked.canonical
-            default: false
-            }
-        }
-        guard let taken else { return nil }
-        return "\(targetLabel(entry, profile: profile)) is already lode \(Self.display(taken.chain))"
-    }
-
-    private func targetLabel(_ entry: AppIndex.Entry, profile: BrowserProfile?) -> String {
-        profile.map { GraphTarget.browserProfile($0).label } ?? entry.name
-    }
-
-    private func listActions(entry: AppIndex.Entry,
-                             bindings: [Binding]) -> [(keycap: String, action: ListAction)]
-    {
-        var actions: [(keycap: String, action: ListAction)] = []
-        if hasUnboundTarget(entry, bindings: bindings) {
-            actions.append((keycap: "a", action: .add))
-        }
-        if bindings.count == 1 {
-            actions.append((keycap: "d", action: .remove(bindings[0])))
-        } else {
-            for (index, binding) in bindings.prefix(9).enumerated() {
-                actions.append((keycap: "\(index + 1)", action: .remove(binding)))
-            }
-        }
-        return actions
+    private func target(_ entry: AppIndex.Entry, profile: BrowserProfile?) -> GraphTarget {
+        profile.map { .browserProfile($0) } ?? .app(entry.name)
     }
 
     private func handleMenuKey(_ event: NSEvent) -> Bool {
@@ -565,9 +624,6 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             case let .profiles(entry, letters, profile):
                 menuState = .chain(entry: entry, letters: letters, profile: profile,
                                    error: nil)
-                renderMenu()
-            case let .chain(entry, _, _, _):
-                menuState = .list(entry: entry, bindings: bindings(for: entry), error: nil)
                 renderMenu()
             default:
                 closeMenu()
@@ -592,13 +648,15 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             }
             return true
         case 51:
-            if case .chain(let entry, var letters, let profile, _) = menuState,
-               !letters.isEmpty
-            {
+            guard case .chain(let entry, var letters, let profile, _) = menuState else { return true }
+            guard letters.isEmpty else {
                 letters.removeLast()
-                menuState = .chain(entry: entry, letters: letters, profile: profile,
-                                   error: nil)
+                menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
                 renderMenu()
+                return true
+            }
+            if let chain = chainsTo(target(entry, profile: profile)).first {
+                finishMenu(removeFromGraph(chain), entry: entry, letters: [], profile: profile)
             }
             return true
         case 125, 126:
@@ -611,13 +669,6 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             return true
         }
         switch menuState {
-        case let .list(entry, bindings, _):
-            guard let match = listActions(entry: entry, bindings: bindings)
-                .first(where: { $0.keycap == typed }) else { break }
-            switch match.action {
-            case .add: beginChain(entry)
-            case let .remove(binding): removeChain(binding.chain)
-            }
         case .chain(let entry, var letters, let profile, _):
             for ch in typed where ch.isASCII && ch.isLetter {
                 letters.append(String(ch))
@@ -645,24 +696,10 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
 
     private func fireMenuSelection() {
         switch menuState {
-        case let .list(entry, bindings, _):
-            let actions = listActions(entry: entry, bindings: bindings)
-            guard actions.count == 1, let only = actions.first else { return }
-            switch only.action {
-            case .add: beginChain(entry)
-            case let .remove(binding): removeChain(binding.chain)
-            }
         case let .chain(entry, letters, profile, _):
-            guard !letters.isEmpty, chainProblem(letters) == nil,
-                  duplicateProblem(entry, profile: profile) == nil else { return }
-            if let problem = addToGraph(letters, entry, profile) {
-                menuState = .chain(entry: entry, letters: letters, profile: profile,
-                                   error: problem)
-                renderMenu()
-            } else {
-                closeMenu()
-                requery()
-            }
+            let target = target(entry, profile: profile)
+            guard !letters.isEmpty, placeProblem(letters) == nil, targetAt(letters) != target else { return }
+            finishMenu(place(letters, target), entry: entry, letters: letters, profile: profile)
         case let .profiles(entry, letters, profile):
             menuState = .chain(entry: entry, letters: letters, profile: profile, error: nil)
             renderMenu()
@@ -671,15 +708,9 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         }
     }
 
-    private func beginChain(_ entry: AppIndex.Entry) {
-        menuState = .chain(entry: entry, letters: [], profile: nil, error: nil)
-        renderMenu()
-    }
-
-    private func removeChain(_ chain: [String]) {
-        guard case let .list(entry, bindings, _) = menuState else { return }
-        if let problem = removeFromGraph(chain) {
-            menuState = .list(entry: entry, bindings: bindings, error: problem)
+    private func finishMenu(_ problem: String?, entry: AppIndex.Entry, letters: [String], profile: BrowserProfile?) {
+        if let problem {
+            menuState = .chain(entry: entry, letters: letters, profile: profile, error: problem)
             renderMenu()
         } else {
             closeMenu()
@@ -699,27 +730,6 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         case .closed:
             graphCard.hide()
             profilesCard.hide()
-        case let .list(entry, bindings, error):
-            profilesCard.hide()
-            let isBrowser = browser(for: entry) != nil
-            let items = listActions(entry: entry, bindings: bindings).map { keycap, action in
-                switch action {
-                case .add:
-                    OptionsCard.Item(keycap: keycap, title: "Add to graph",
-                                     symbol: .add)
-                case let .remove(binding):
-                    OptionsCard.Item(keycap: keycap, title: "Remove from graph",
-                                     symbol: .remove, isDestructive: true,
-                                     chain: bindings.count > 1 ? binding.chain : [],
-                                     detail: isBrowser
-                                         ? (binding.profile?.display ?? "Inherit") : nil)
-                }
-            }
-            graphCard.present(.items(OptionsCard.Menu(
-                items: items, error: error,
-                note: bindings.count > 9
-                    ? "the digits stop at nine, the config file holds the rest" : nil,
-            )), anchor: anchor)
         case .chain, .profiles:
             renderChainCard(anchor: anchor)
         }
@@ -740,23 +750,17 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
             return
         }
 
-        let verdict: String
-        let problem: Bool
-        if let error {
-            verdict = error
-            problem = true
+        let target = target(entry, profile: profile)
+        let standing = chainsTo(target).first
+        let blocked = error ?? placeProblem(letters)
+        let verdict: String = if let blocked {
+            blocked
         } else if letters.isEmpty {
-            verdict = "each letter is a key in the chain"
-            problem = false
-        } else if let blocked = chainProblem(letters) {
-            verdict = blocked
-            problem = true
-        } else if let duplicate = duplicateProblem(entry, profile: profile) {
-            verdict = duplicate
-            problem = true
+            standing.map { "\(Self.keyed($0)) opens it now" } ?? "Press the letter that should open it"
+        } else if let holder = targetAt(letters), holder != target {
+            "\(Self.keyed(letters)) opens \(target.label), not \(holder.label)"
         } else {
-            verdict = "add lode \(Self.display(letters)) → \(targetLabel(entry, profile: profile))"
-            problem = false
+            "\(Self.keyed(letters)) opens \(target.label)"
         }
 
         var control: OptionsCard.Item?
@@ -774,12 +778,13 @@ package final class SearcherController: NSObject, NSTextFieldDelegate, NSWindowD
         }
 
         graphCard.present(.typing(OptionsCard.Typing(
-            header: "Add \(entry.name) to graph",
+            header: "A letter for \(entry.name)",
             body: .keys(letters),
             verdict: verdict,
-            problem: problem,
+            problem: blocked != nil,
+            commits: !letters.isEmpty,
             control: control,
-            footer: "⌫ back up    esc back",
+            footer: letters.isEmpty ? (standing == nil ? "esc back" : "⌫ free it    esc back") : "⌫ back up    esc back",
         )), anchor: anchor)
 
         guard listOpen, !choices.isEmpty else {

@@ -271,7 +271,7 @@ package func runResetConfig() -> Never {
 package func runUninstall(dryRun: Bool, purge: Bool) -> Never {
     let plan = UninstallPlan.live(purge: purge)
     let keptNote = plan.kept.isEmpty ? nil
-        : "keeping \(plan.kept.map(\.path).joined(separator: " and ")) and their keys in your login keychain: your config, breaths and clipboard survive a reinstall (lodestar uninstall --purge removes them)"
+        : "keeping \(plan.kept.map(\.path).joined(separator: " and ")) and their keys in your login keychain: your config, layouts and clipboard survive a reinstall (lodestar uninstall --purge removes them)"
     if dryRun {
         print("uninstall would:")
         for step in plan.steps {
@@ -547,7 +547,7 @@ package func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly:
     if !bound.isEmpty {
         print("addresses")
         for leaf in bound.sorted(by: { $0.chain.joined() < $1.chain.joined() }) {
-            let shown = "lode " + leaf.chain.joined(separator: " ")
+            let shown = "star " + leaf.chain.joined(separator: " ")
             let record = o.addresses[Observations.key(leaf.chain)]
             var columns = [pad(shown, 16), pad(leaf.target.label, 18)]
             columns.append(pad("\(record?.completions ?? 0) uses", 10))
@@ -613,7 +613,7 @@ package func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly:
 
     let pairs = Transitions.strongPairs(o.transitions).prefix(5)
     if !pairs.isEmpty {
-        print("moves" + (o.transitionPulls == nil ? "" : " · pulled = brought into view, what a breath saves"))
+        print("moves" + (o.transitionPulls == nil ? "" : " · pulled = brought into view, what a layout saves"))
         for pair in pairs {
             var line = "  " + pad("\(pair.from) → \(pair.to)", 34)
                 + String(format: "%.0f×", pair.count)

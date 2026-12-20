@@ -155,7 +155,22 @@ enum GalleryChrome {
         try hud { $0.showVoice(sentence: sentence, detail: detail, rows: [], owner: .flash, mark: mark) }
     }
 
+    static func letters() throws -> (NSView, [AnyObject]) {
+        try withPresentationFrame(Stage.screen(1400, 900)) {
+            try GalleryHost.surface(made: {
+                let board = LettersBoard()
+                board.map = { starMap() }
+                board.show()
+                return [board]
+            }, where: { $0 is KeyablePanel })
+        }
+    }
+
     static func map(trigger: Config.Trigger = .rightCommand) throws -> (NSView, [AnyObject]) {
+        try hud { $0.showMap(starMap(trigger: trigger)) }
+    }
+
+    static func starMap(trigger: Config.Trigger = .rightCommand) -> StarMap {
         func app(_ name: String, _ path: String) -> StarMap.App {
             StarMap.App(.app(name), icon: icon(path))
         }
@@ -173,9 +188,7 @@ enum GalleryChrome {
             "o": [app("Microsoft Outlook", "\(system)/Mail.app")], "d": [app("MongoDB Compass", "\(system)/Maps.app")],
             "c": [app("Calculator", "\(system)/Calculator.app"), app("Clock", "\(system)/Clock.app"), app("Contacts", "\(system)/Contacts.app")],
         ]
-        return try hud {
-            $0.showMap(StarMap(names: StarMap.names(disabled: [], editor: true), apps: apps, trigger: trigger))
-        }
+        return StarMap(names: StarMap.names(disabled: [], editor: true), apps: apps, trigger: trigger)
     }
 
     static func doorPanel(_ door: DoorKeys) throws -> (NSView, [AnyObject]) {
@@ -299,6 +312,7 @@ enum GalleryChrome {
                 try voice("Lodestar 0.51.1 is on its way", detail: "Taking it now, 60% downloaded", mark: 0.6)
             },
             chrome("map", "right-command") { try map() },
+            chrome("map", "letters") { try letters() },
             chrome("map", "left-command") { try map(trigger: .leftCommand) },
             chrome("door-keys", "click") { try doorPanel(.click) },
             chrome("door-keys", "scroll") { try doorPanel(.scroll) },

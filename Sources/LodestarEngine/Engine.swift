@@ -42,6 +42,8 @@ public enum EngineEffect: Equatable {
     case showDraft(door: Draft.Door)
     case draftPosture(door: Draft.Door)
     case openWindowChooser
+    case offerLetter([String])
+    case showLetters
     case maximizeFocused(beside: Bool)
     case enterScroll
     case scrollGuide
@@ -121,7 +123,7 @@ public extension EngineEffect {
     var claimsSurface: Bool {
         switch self {
         case .showSearcher, .showWebBar, .showCommandsBar, .showDraft, .openWindowChooser,
-             .enterPaste, .toggleCheat, .showGuide, .scrollGuide, .hideBars,
+             .offerLetter, .showLetters, .enterPaste, .toggleCheat, .showGuide, .scrollGuide, .hideBars,
              .hideGuide:
             true
         default:
@@ -151,6 +153,7 @@ public protocol EngineWorld: AnyObject {
     func breathBind(_ letters: [String]) -> ChainStep
     func breathDelete(_ letters: [String]) -> ChainStep
     func breathUpdateLatest() -> ChainStep
+    var lettersVisible: Bool { get }
     func enterScroll() -> Bool
     func enterScrollAim() -> Bool
     func enterHints() -> Bool
@@ -578,6 +581,12 @@ public struct EngineCore {
             } else {
                 effects.append(.passThrough)
             }
+        case "=":
+            let wasVisible = world.lettersVisible
+            effects.append(.hideBars)
+            if !wasVisible {
+                effects.append(.showLetters)
+            }
         case "\\":
             effects.append(.flipOrientation)
         case "left":
@@ -672,12 +681,12 @@ public struct EngineCore {
                 ])
             } else if firstLetter {
                 state = .idle
-                effects.append(contentsOf: [.hideGuide, .flash("✕ \(Self.display(letters)) is not on the graph")])
+                effects.append(contentsOf: [.hideGuide, .hideBars, .offerLetter(letters)])
             } else {
                 let valid = Array(letters.dropLast())
                 state = .chain(kind: .graph, letters: valid, deleting: false)
                 effects.append(.showGuide(kind: .graph, letters: valid, deleting: false,
-                                          note: "✕ \(Self.display(letters)) is not on the graph"))
+                                          note: "✕ No app on \(Self.display(letters)) yet"))
             }
         }
     }

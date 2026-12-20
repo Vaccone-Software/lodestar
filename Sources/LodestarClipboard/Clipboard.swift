@@ -398,6 +398,8 @@ public enum Clipboard {
 
     public static let recentLabels = Array("jkl;fdsa").map(String.init)
 
+    public static let newestLabel = recentLabels[0]
+
     public static let pinSlots = 4
 
     public static func nextFreeSlot(taken: Set<Int>, slots: Int = pinSlots) -> Int? {

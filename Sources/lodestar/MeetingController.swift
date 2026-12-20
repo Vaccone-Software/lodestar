@@ -654,7 +654,7 @@ final class MeetingController: NSObject {
         stack.addArrangedSubview(title)
         let body = NSTextField(wrappingLabelWithString:
             "Lodestar can offer your next meeting a few minutes before it "
-                + "starts. Tap lode twice and you are in it, in the right app "
+                + "starts. Tap star twice and you are in it, in the right app "
                 + "or browser profile.\n\nmacOS asks you to allow calendar "
                 + "access first. Nothing about your events leaves your Mac.")
         body.setRole(.voice)

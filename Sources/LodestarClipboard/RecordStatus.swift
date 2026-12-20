@@ -158,7 +158,7 @@ public enum RecordStatus {
         case .none:
             lines.append("  " + (report.plaintextFiles > 0 ? "not sealed yet — it is sealed when Lodestar next runs" : "nothing saved yet"))
         case let .paused(why):
-            lines.append("  PAUSED for this launch — \(why). Nothing is read, written or deleted; breaths and settings changed meanwhile are kept in memory and merged when the key answers")
+            lines.append("  PAUSED for this launch — \(why). Nothing is read, written or deleted; layouts and settings changed meanwhile are kept in memory and merged when the key answers")
         case .lost:
             lines.append("  the key is gone — the unreadable files are moved aside and a new state starts when Lodestar next runs")
         }

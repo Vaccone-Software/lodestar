@@ -249,6 +249,7 @@ package final class HotkeyEngine {
     private let badges = IndexBadges()
     private let cheat = CheatSheet()
     let doorPanel = DoorPanel()
+    let letters = LettersBoard()
     let openings: OpeningStage
     private var keyThatEndedOpening: String?
     package var openingDue: (Opening) -> Bool = { _ in false }
@@ -277,6 +278,11 @@ package final class HotkeyEngine {
         self.scroller = scroller
         self.select = select
         self.clipboard = clipboard
+        letters.map = { [weak self] in self?.starMap() ?? StarMap(names: [:]) }
+        letters.graph = { [weak self] in self?.config.graph ?? GraphNode() }
+        letters.choose = { [weak self] chosen in
+            self?.searcher.showLetter(chosen, opens: false) { self?.letters.show() }
+        }
         clipboard.onCapture = { [weak self] in self?.refreshStripIfOpen() }
         clipboard.history.removalsHeld = { [weak self] in self?.stripIsUp ?? false }
         draft.onActivity = { [weak self] in
@@ -315,7 +321,7 @@ package final class HotkeyEngine {
     }
 
     private var anyKeyBarVisible: Bool {
-        searcher.isVisible || webBar.isVisible || commandsBar.isVisible
+        searcher.isVisible || webBar.isVisible || commandsBar.isVisible || letters.isVisible
     }
 
     private var anyBarVisible: Bool {
@@ -326,6 +332,7 @@ package final class HotkeyEngine {
         searcher.hide()
         webBar.hide()
         commandsBar.hide()
+        letters.hide()
     }
 
     package func start() -> Bool {
@@ -1435,6 +1442,10 @@ package final class HotkeyEngine {
                 if let app = actions.focusedAppInfo() {
                     searcher.showWindowChooser(pid: app.pid, appName: app.name)
                 }
+            case let .offerLetter(free):
+                searcher.showLetter(free, opens: true) {}
+            case .showLetters:
+                letters.show()
             case let .maximizeFocused(beside):
                 actions.maximizeFocused(beside: beside)
             case .enterScroll:
@@ -1675,7 +1686,7 @@ package final class HotkeyEngine {
     }
 
     func cheatSections(for state: EngineCore.State) -> [CheatSheet.Section] {
-        let leaving = GuideRow(key: "esc", label: "Leave the mode · any other lode verb acts and leaves")
+        let leaving = GuideRow(key: "esc", label: "Close · any other star key works from here")
         switch state {
         case .scroll:
             return [.init(header: "Scroll", rows: [
@@ -1782,7 +1793,7 @@ package final class HotkeyEngine {
         case .breath:
             var rows = actions.breathGuide(prefix: letters.joined())
             if letters.isEmpty, !deleting {
-                rows.insert(GuideRow(key: "'", label: "Update the latest breath"), at: 0)
+                rows.insert(GuideRow(key: "'", label: "Save over the latest layout"), at: 0)
             }
             let keys = ["lode", "'"] + (deleting ? ["⌫"] : []) + typed
             hud.showGuide(mark: BarTheme.breathGlyph, keys: keys, rows: rows, footer: note)
@@ -1813,14 +1824,15 @@ package final class HotkeyEngine {
                             dimmed: true)
         }
         let star = [
-            row("␣", "Open anything", gesture: "launcher"),
+            row("␣", "Launcher: open any app", gesture: "launcher"),
             row("⏎", "Ask: links, sites, and search", gesture: "web-bar"),
             row(".", "Speak: talk, then Return pastes it", gesture: "draft"),
-            row(";", "Click with a letter", gesture: "hints"),
-            row("/", "Select text by typing it", gesture: "select"),
-            row("`", "Scroll with J and K", gesture: "scroll"),
-            editor ? row("⇥", "Fix what reads wrong") : nil,
-            row("-", "Menus of this app", gesture: "commands"),
+            row(";", "Click: press the letter on a button", gesture: "hints"),
+            row("/", "Select: copy text by typing it", gesture: "select"),
+            row("`", "Scroll: hold J or K", gesture: "scroll"),
+            editor ? row("⇥", "Editor: fix what is underlined") : nil,
+            row("-", "Commands of this app", gesture: "commands"),
+            row("=", "Letters: choose what each one opens", gesture: "graph"),
             row("'", "Layouts: open one, or save this one", gesture: "breaths"),
             row(",", "Settings", gesture: "settings"),
             row("?", "Every key, wherever you are"),
@@ -1938,7 +1950,7 @@ package final class HotkeyEngine {
             GuideRow(key: "⏎", label: "Open"),
             GuideRow(key: "⇧⏎", label: "Open beside"),
             GuideRow(key: "⇥", label: "The app's windows"),
-            GuideRow(key: "⌘K", label: "Bind the app to a key"),
+            GuideRow(key: "⌘K", label: "Give the app a letter, or change it"),
             GuideRow(key: "⌫", label: "Back up"),
             GuideRow(key: "esc", label: "Close"),
         ]), everywhereSection,
@@ -2742,6 +2754,15 @@ extension HotkeyEngine: EngineWorld {
 
     package var searcherVisible: Bool {
         searcher.isVisible
+    }
+
+    package func showLetters() {
+        hideBars()
+        letters.show()
+    }
+
+    package var lettersVisible: Bool {
+        letters.isVisible
     }
 
     package var webBarVisible: Bool {

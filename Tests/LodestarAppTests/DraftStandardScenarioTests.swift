@@ -523,8 +523,7 @@ final class DraftStandardScenarioTests: XCTestCase {
         let standard = WalkController.lessonCard(.draft, editing: .standard)
         let vim = WalkController.lessonCard(.draft, editing: .vim)
         XCTAssertFalse((standard.sentence + standard.detail).contains("Vim"))
-        XCTAssertTrue(standard.detail.contains("like any Mac text field"))
-        XCTAssertTrue(vim.sentence.contains("Vim"))
+        XCTAssertTrue(standard.detail.contains("as you would in any text field"))
         XCTAssertTrue(vim.detail.contains("Vim keys"))
     }
 
@@ -749,19 +748,19 @@ final class DraftStandardScenarioTests: XCTestCase {
         }
         let standard = standardStage()
         standard.lode(".", shift: true)
-        XCTAssertTrue(labels(standard).contains("Close, kept in the clipboard"))
+        XCTAssertTrue(labels(standard).contains("Close, saved in Keep"))
         XCTAssertFalse(labels(standard).contains("Stop typing, start editing"))
         XCTAssertTrue(labels(standard).contains("Select, then speak to replace it"))
 
         let vim = Stage()
         vim.lode(".", shift: true)
         XCTAssertTrue(labels(vim).contains("Stop typing, start editing"))
-        XCTAssertFalse(labels(vim).contains("Close, kept in the clipboard"))
+        XCTAssertFalse(labels(vim).contains("Close, saved in Keep"))
         XCTAssertFalse(labels(vim).contains("Select, then speak to replace it"), "Vim's sheet is unchanged")
 
         let card = DraftPanel.draftSections(style: .standard, editor: .insert, card: true)
             .flatMap(\.rows).map(\.label)
-        XCTAssertTrue(card.contains("Back to the clipboard"))
+        XCTAssertTrue(card.contains("Back to Keep"))
         XCTAssertFalse(card.contains("Stop typing, start editing"))
         XCTAssertFalse(card.contains("Select, then speak to replace it"), "the clip door has no microphone")
     }

@@ -264,6 +264,12 @@ final class FakeBar: SearcherSurface, WebBarSurface {
     func showWindowChooser(pid _: pid_t, appName _: String) {
         isVisible = true; shows += 1
     }
+
+    private(set) var asked: (letters: [String], opens: Bool, done: () -> Void)?
+
+    func showLetter(_ letters: [String], opens: Bool, done: @escaping () -> Void) {
+        isVisible = true; asked = (letters, opens, done)
+    }
 }
 
 final class Stage {

@@ -276,7 +276,7 @@ final class DraftMicRetryTests: XCTestCase {
         let stage = Stage()
         stage.lode(".")
         stage.speech.wedge()
-        XCTAssertEqual(note(stage), "the audio system is not answering, lode . asks again")
+        XCTAssertEqual(note(stage), "the audio system is not answering, star and period asks again")
         XCTAssertEqual(stage.draft.state["retrying"] as? Bool, false, "nothing is being asked for")
         for wait in try DraftController.retrySeconds + Array(repeating: XCTUnwrap(DraftController.retrySeconds.last), count: 6) {
             stage.clock.advance(by: wait)

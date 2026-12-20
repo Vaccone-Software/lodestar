@@ -49,6 +49,7 @@ extension BarSurface {
 
 package protocol SearcherSurface: BarSurface {
     func showWindowChooser(pid: pid_t, appName: String)
+    func showLetter(_ letters: [String], opens: Bool, done: @escaping () -> Void)
 }
 
 package protocol WebBarSurface: BarSurface {

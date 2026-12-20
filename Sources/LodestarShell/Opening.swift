@@ -97,7 +97,7 @@ package enum Opening: String, CaseIterable, Sendable {
                   steps: [.press(".", star: true), .press("return")], picture: .speak),
         ]
         if editor {
-            scenes.append(Scene(say: "Fix what reads wrong", sub: "Tab marks it, and Return fixes it.",
+            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Tab marks it, and Return fixes it.",
                                 caps: [.star, .key("⇥", step: 0), .gap, .key("⏎", step: 1)],
                                 steps: [.press("tab", star: true), .press("return")], picture: .fix))
         }

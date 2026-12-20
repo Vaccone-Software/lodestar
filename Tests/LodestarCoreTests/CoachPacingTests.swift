@@ -55,7 +55,7 @@ final class CoachPacingTests: XCTestCase {
     func testARetirementIsNotJudgedByTheSecondsFloor() {
         let retire = Recommendation(
             kind: .retire, target: "q w",
-            detail: "lode Q W has never been typed",
+            detail: "star Q W has never been typed",
             secondsPerWeek: 0, probability: 0.95, evidence: [],
             edit: .removeChain(chain: ["q", "w"]),
         )

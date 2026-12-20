@@ -47,7 +47,7 @@ package struct StarMap {
     }
 
     static let places: [(gesture: String, key: String, name: String)] = [
-        ("scroll", "`", "Scroll"), ("commands", "-", "Menus"), ("launcher", "space", "Open anything"),
+        ("scroll", "`", "Scroll"), ("commands", "-", "Commands"), ("graph", "=", "Letters"), ("launcher", "space", "Launcher"),
         ("web-bar", "return", "Ask"), ("hints", ";", "Click"), ("breaths", "'", "Layouts"),
         ("settings", ",", "Settings"), ("draft", ".", "Speak"), ("select", "/", "Select"),
     ]
@@ -58,7 +58,7 @@ package struct StarMap {
             out[place.key] = place.name
         }
         if editor {
-            out["tab"] = "Fix"
+            out["tab"] = "Editor"
         }
         return out
     }
@@ -94,6 +94,18 @@ package final class StarMapView: Canvas {
 
     private let map: StarMap
     private let unit: CGFloat
+    private let changing: Bool
+    private var letterFrames: [String: NSRect] = [:]
+    package var onKey: ((String) -> Void)?
+
+    package static var inset: CGFloat {
+        margin
+    }
+
+    package static func isLetter(_ key: String) -> Bool {
+        Gestures.graphLetters.contains(key)
+    }
+
     package private(set) var drawn: [String: String] = [:]
 
     static func span(_ units: CGFloat, unit: CGFloat) -> CGFloat {
@@ -105,8 +117,11 @@ package final class StarMapView: Canvas {
                height: unit * CGFloat(rows.count) + rise * CGFloat(rows.count - 1) + margin * 2 + Grid.tight)
     }
 
-    package init(_ map: StarMap, widest: CGFloat = .greatestFiniteMagnitude, largest: CGFloat = StarMapView.unit) {
+    package init(_ map: StarMap, widest: CGFloat = .greatestFiniteMagnitude, largest: CGFloat = StarMapView.unit,
+                 changing: Bool = false)
+    {
         self.map = map
+        self.changing = changing
         let room = (widest - Self.margin * 2 - Self.gap * (Self.units - 1)) / Self.units
         unit = min(largest, room.rounded(.down))
         super.init(size: Self.size(unit: unit))
@@ -163,11 +178,24 @@ package final class StarMapView: Canvas {
         words(legend, in: line, role: .meta, color: BarTheme.secondaryColor)
     }
 
+    override package func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard changing, let hit = letterFrames.first(where: { $0.value.contains(point) }) else {
+            super.mouseDown(with: event)
+            return
+        }
+        onKey?(hit.key)
+    }
+
     private func place(_ key: String, in box: NSRect) {
         let legend = Self.legends[key] ?? key
         let apps = map.apps[key] ?? []
-        let name = map.names[key]
-        guard name != nil || !apps.isEmpty else {
+        let name = changing ? nil : map.names[key]
+        let changes = changing && Self.isLetter(key)
+        if changes {
+            letterFrames[key] = box
+        }
+        guard name != nil || !apps.isEmpty || changes else {
             sunk(legend, in: box)
             return
         }

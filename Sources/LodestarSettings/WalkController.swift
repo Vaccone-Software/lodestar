@@ -1,4 +1,5 @@
 import AppKit
+import LodestarClipboard
 import LodestarConfig
 import LodestarCore
 import LodestarEditor
@@ -373,8 +374,11 @@ package final class WalkController: NSObject {
         + "Accessibility), to read the text field being typed in and to bring windows "
         + "forward. It asks for nothing else to start."
 
+    package var declined: () -> Void = {}
+
     private func notNow() {
         hideAll()
+        declined()
     }
 
     private func grantAccess() {
@@ -463,7 +467,7 @@ package final class WalkController: NSObject {
     static let wholeReason = "Lodestar works through Accessibility. With it, the star key can bring your apps forward, "
         + "press buttons, and put your words where you are typing. Nothing it reads leaves your Mac."
 
-    private func leavePermission() {
+    func leavePermission() {
         guard onlyPermission == nil else {
             notNow()
             return
@@ -695,7 +699,7 @@ package final class WalkController: NSObject {
         case .launcher:
             CardContent(
                 title: "Hold right ⌘ and press space",
-                body: "That key is lode, Lodestar's own. Type a few letters of any app, "
+                body: "That key is star, Lodestar's own. Type a few letters of any app, "
                     + "then press return. It opens filling the screen, and ⇧⏎ puts it "
                     + "beside what you have instead.",
                 illustration: keyboardRow(),
@@ -800,8 +804,6 @@ package final class WalkController: NSObject {
     }
 
     static func lessonCard(_ lesson: Curriculum.Lesson, editing style: Draft.EditingStyle = .standard) -> LessonCard {
-        let (position, total) = Curriculum.position(of: lesson)
-        let count = "Lesson \(position) of \(total)"
         func row(_ keys: [String], _ label: String, double: Bool = false) -> LessonCard.Row {
             .init(groups: [keys], double: double, label: label)
         }
@@ -810,58 +812,55 @@ package final class WalkController: NSObject {
         }
         switch lesson {
         case .launcher:
-            return LessonCard(sentence: "Any app, from one line",
-                              detail: "A few letters of its name, and it opens filling the screen. \(count)",
+            return LessonCard(sentence: "Open any app from the launcher",
+                              detail: "Type a few letters of its name, then press Return.",
                               rows: [row(["lode", "space"], "Launcher"), row(["⏎"], "Open")])
         case .editor:
-            return LessonCard(sentence: "Spelling and grammar, checked as you type",
-                              detail: "A thin line under what reads wrong, in every app, read on this Mac. \(count)",
+            return LessonCard(sentence: "The editor checks what you write",
+                              detail: "It puts a thin line under mistakes, in every app. Nothing you write leaves this Mac.",
                               rows: [row(["lode"], "Turn it on", double: true)])
         case .inside:
-            return LessonCard(sentence: "Buttons and links can wear a letter",
-                              detail: "Press the letter to click what wears it. \(count)",
-                              rows: [row(["lode", ";"], "Letters on"), row(["esc"], "Letters off")])
+            return LessonCard(sentence: "Click with a letter",
+                              detail: "Everything you can click gets one. Press it to click.",
+                              rows: [row(["lode", ";"], "Click"), row(["esc"], "Close")])
         case .web:
-            return LessonCard(sentence: "The web opens from one line",
-                              detail: "A name, a domain, or a question. \(count)",
+            return LessonCard(sentence: "Ask takes you anywhere on the web",
+                              detail: "Type a site, a link, or a question.",
                               rows: [row(["lode", "⏎"], "Ask"), row(["⏎"], "Open")])
         case .draft:
-            return LessonCard(sentence: style == .vim ? "Dictation and Vim editing in one draft"
-                : "Dictation and editing in one draft",
-                detail: "Speak or type, edit \(style == .vim ? "with Vim keys" : "like any Mac text field"), "
-                    + "and it lands where the cursor was. \(count)",
-                rows: [row(["lode", "."], "Draft with dictation"),
-                       row(["lode", "⇧."], "Draft without dictation"),
-                       row(["⏎"], "Place it")])
+            return LessonCard(sentence: "Say it instead of typing it",
+                              detail: "Fix anything \(style == .vim ? "with Vim keys" : "as you would in any text field"), "
+                                  + "and it goes where you were typing.",
+                              rows: [row(["lode", "."], "Speak"), row(["lode", "⇧."], "Type instead"),
+                                     row(["⏎"], "Put your words in")])
         case .select:
-            return LessonCard(sentence: "Text on screen can be highlighted",
-                              detail: "Type what you see, then mark where the selection starts and ends. \(count)",
-                              rows: [row(["lode", "/"], "Select"), row(["⇧A"], "Mark an end"),
-                                     row(["⌘C"], "Copy the selection")])
+            return LessonCard(sentence: "Copy text by typing it",
+                              detail: "Type the first word you want and press Return. Then do the same for the last word.",
+                              rows: [row(["lode", "/"], "Select"), row(["⏎"], "Start there, then end there")])
         case .commands:
-            return LessonCard(sentence: "Run menu items from the keys",
-                              detail: "Every item in this app's menus answers to a search, each wearing its own shortcut. \(count)",
+            return LessonCard(sentence: "Run any command by its name",
+                              detail: "Everything in this app’s menus, in one search.",
                               rows: [row(["lode", "-"], "Commands"), row(["⏎"], "Run")])
         case .scroll:
-            return LessonCard(sentence: "Scrolling without a mouse",
-                              detail: "Hold to move, release to stop. \(count)",
+            return LessonCard(sentence: "Scroll without the mouse",
+                              detail: "Hold to move, and let go to stop.",
                               rows: [row(["lode", "`"], "Scroll"), either(["j", "k"], "Down and up"),
-                                     either(["d", "u"], "Half a page"), row(["/"], "Scroll where a word is")])
+                                     either(["d", "u"], "Half a page"), row(["/"], "Scroll a different part")])
         case .clipboard:
-            return LessonCard(sentence: "Everything copied is kept",
-                              detail: "The newest clip pastes as plain text. The one gesture with no held key, because pasting happens mid-sentence. \(count)",
-                              rows: [row(["⇧⌘V"], "Clipboard"), row(["a"], "Paste the newest")])
+            return LessonCard(sentence: "Everything you copy is kept",
+                              detail: "Each card has a letter. Press it to paste.",
+                              rows: [row(["⇧⌘V"], "Keep"), row([Clipboard.newestLabel], "Paste the newest")])
         case .sheet:
-            return LessonCard(sentence: "Review any of the keymaps",
-                              detail: "One sheet lists every key Lodestar answers to. Inside a mode or a bar it lists the keys of that place. \(count)",
-                              rows: [row(["lode", "?"], "Show the keys"), row(["esc"], "Close")])
+            return LessonCard(sentence: "Forget a key?",
+                              detail: "This shows every key, wherever you are.",
+                              rows: [row(["lode", "?"], "Every key"), row(["esc"], "Close")])
         }
     }
 
     static func provenNote(for lesson: Curriculum.Lesson) -> (sentence: String, detail: String) {
         let (position, total) = Curriculum.position(of: lesson)
-        return ("That gesture is learned",
-                position < total ? "The next lesson arrives in a few days" : "That was the last lesson")
+        return ("You have that one",
+                position < total ? "Another comes in a few days" : "That was the last one")
     }
 
     static func lessonRows(_ card: LessonCard, answerable: Bool, answer: @escaping () -> Void,
@@ -1051,7 +1050,7 @@ package final class WalkController: NSObject {
             row.addArrangedSubview(Key(legend, state: lit ? .lit : .resting))
         }
         column.addArrangedSubview(LegendRow(row))
-        column.addArrangedSubview(label("the right ⌘ is lode", role: .meta, color: BarTheme.secondaryColor))
+        column.addArrangedSubview(label("the right ⌘ is star", role: .meta, color: BarTheme.secondaryColor))
         return column
     }
 

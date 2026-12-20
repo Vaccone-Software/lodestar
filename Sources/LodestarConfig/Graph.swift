@@ -191,6 +191,44 @@ public final class GraphNode {
             .sorted { ($0.count, $0.joined()) < ($1.count, $1.joined()) }
     }
 
+    public func chains(to target: GraphTarget) -> [[String]] {
+        switch target {
+        case let .app(name):
+            chains(toAppNamed: name)
+        case let .browserProfile(profile):
+            leaves().filter {
+                if case let .browserProfile(found) = $0.target {
+                    return found.canonical == profile.canonical
+                }
+                return false
+            }.map(\.chain)
+        }
+    }
+
+    public func target(at letters: [String]) -> GraphTarget? {
+        guard !letters.isEmpty, case let .leaf(target) = resolve(letters) else { return nil }
+        return target
+    }
+
+    public func placeProblem(_ letters: [String]) -> String? {
+        guard !letters.isEmpty else { return nil }
+        for depth in 1 ... letters.count {
+            let prefix = Array(letters[0 ..< depth])
+            let shown = prefix.map { "[\($0)]" }.joined()
+            switch resolve(prefix) {
+            case let .leaf(target) where depth < letters.count:
+                return "\(shown) opens \(target.label), so nothing can follow it"
+            case .deeper where depth == letters.count:
+                return "\(shown) leads to more letters, so add one"
+            case .miss:
+                return nil
+            case .leaf, .deeper:
+                continue
+            }
+        }
+        return nil
+    }
+
     public func chains(toBrowser browser: Browser, appNamed name: String,
                        aliasResolves: (String) -> Bool = { _ in false })
         -> [(chain: [String], target: GraphTarget)]

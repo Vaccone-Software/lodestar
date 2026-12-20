@@ -136,7 +136,7 @@ final class SupersedeTests: XCTestCase {
         let effects = engine.keyDown(key: "q", held: true, shift: false, world: world)
 
         XCTAssertEqual(effects, [.showGuide(kind: .graph, letters: ["b"], deleting: false,
-                                            note: "✕ b q is not on the graph")],
+                                            note: "✕ No app on b q yet")],
                        "a typo mid-traversal stays put and shows the way out")
         XCTAssertEqual(engine.state, .chain(kind: .graph, letters: ["b"], deleting: false))
     }
@@ -201,7 +201,7 @@ final class SupersedeTests: XCTestCase {
             edit: .supersede(old: ["b", "x"], new: ["x"], target: "brave:xonar"),
         )
         let chip = Coach.chip(for: rec, observations: Observations())
-        XCTAssertEqual(chip.headline, "lode x → Brave (Xonar)")
+        XCTAssertEqual(chip.headline, "star x → Brave (Xonar)")
         XCTAssertEqual(chip.sentence, "Brave (Xonar) could be reached with fewer keys",
                        "a shorten says what is gained; the address line says where it lands")
         XCTAssertTrue(chip.footer.contains("moves it"), "got \(chip.footer)")

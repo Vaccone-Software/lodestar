@@ -316,11 +316,11 @@ final class DraftMargin: NSView {
 package final class DraftPanel {
     package static func draftSections(style: Draft.EditingStyle, editor: Vim.Mode, card: Bool) -> [CheatSheet.Section] {
         let commit = card ? "Save to the card" : "Paste where ⏎ lands"
-        let leave = card ? "Back to the clipboard" : "Close, kept in the clipboard"
+        let leave = card ? "Back to Keep" : "Close, saved in Keep"
         switch editor {
         case .insert:
             return [
-                .init(header: "Draft", rows: [
+                .init(header: "Speak", rows: [
                     GuideRow(key: "⏎", label: commit),
                     GuideRow(key: "⇧⏎", label: "Start a new line"),
                     GuideRow(key: "esc", label: style == .vim ? "Stop typing, start editing" : leave),
@@ -333,7 +333,7 @@ package final class DraftPanel {
             ]
         case .normal:
             return [
-                .init(header: "Draft", rows: [
+                .init(header: "Speak", rows: [
                     GuideRow(key: "⏎", label: commit),
                     GuideRow(key: "i a", label: "Back to typing, before or after"),
                     GuideRow(key: "zo zc", label: "The whole text · three lines"),
@@ -366,7 +366,7 @@ package final class DraftPanel {
                     GuideRow(keys: ["s", "a"], label: "Wrap it in quotes or brackets"),
                     GuideRow(key: "esc", label: "Back to normal mode"),
                 ]),
-                .init(header: "Draft", rows: [
+                .init(header: "Speak", rows: [
                     GuideRow(key: "⏎", label: commit),
                 ]),
             ]
@@ -1235,10 +1235,10 @@ package final class DraftPanel {
             return "finishing"
         }
         switch view.speech {
-        case .denied: return "microphone not allowed, lode . opens Settings"
+        case .denied: return "microphone not allowed, star and period opens Settings"
         case .unavailable: return "no speech recognizer for this language, typing only"
         case let .failed(why): return view.retrying ? "\(why), trying again" : why
-        case .wedged: return "the audio system is not answering, lode . asks again"
+        case .wedged: return "the audio system is not answering, star and period asks again"
         case .listening where micWanted(view) && view.silent:
             return "hearing nothing on \(view.input ?? "the microphone")"
         default: break

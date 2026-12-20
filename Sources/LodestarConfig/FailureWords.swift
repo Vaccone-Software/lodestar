@@ -63,19 +63,19 @@ extension GraphJsonEditor.EditError: Presentable {
         switch self {
         case let .blockedByLeaf(path):
             Presentation(
-                Wording("lodestar.graph.leaf", default: "lode {path} is already a destination.",
+                Wording("lodestar.graph.leaf", default: "star {path} is already a destination.",
                         arguments: ["path": .text(path)]),
                 recovery: .nothing,
             )
         case let .taken(path):
             Presentation(
-                Wording("lodestar.graph.taken", default: "lode {path} is already bound.",
+                Wording("lodestar.graph.taken", default: "star {path} is already bound.",
                         arguments: ["path": .text(path)]),
                 recovery: .nothing,
             )
         case let .missing(path):
             Presentation(
-                Wording("lodestar.graph.missing", default: "lode {path} is not in the config.",
+                Wording("lodestar.graph.missing", default: "star {path} is not in the config.",
                         arguments: ["path": .text(path)]),
                 recovery: .nothing,
             )

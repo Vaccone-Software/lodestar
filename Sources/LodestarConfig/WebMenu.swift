@@ -443,7 +443,7 @@ public struct WebMenu {
                 header: "Add a link",
                 text: name,
                 placeholder: "type a name",
-                verdict: problem ?? "add lode ⏎ \(name) → \(WebRouting.normalize(draft.row.raw))",
+                verdict: problem ?? "[lode][⏎] \(name) opens \(WebRouting.normalize(draft.row.raw))",
                 problem: problem != nil,
                 control: profileControl(draft, in: context),
                 detail: "opens in \(resolved.profile.display) · \(resolved.source.phrase)",

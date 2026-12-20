@@ -9,10 +9,10 @@ final class FlashMarkTests: XCTestCase {
         let refused = FlashMark.parse("✕ no focused window")
         XCTAssertEqual(refused.symbol, .refused)
         XCTAssertEqual(refused.text, "No focused window")
-        let breath = FlashMark.parse("◎ Breath W saved with 2 windows")
+        let breath = FlashMark.parse("◎ Layout W saved with 2 windows")
         XCTAssertEqual(breath.symbol, BarTheme.breathGlyph)
         XCTAssertEqual(BarTheme.breathGlyph, .breath)
-        XCTAssertEqual(breath.text, "Breath W saved with 2 windows")
+        XCTAssertEqual(breath.text, "Layout W saved with 2 windows")
         XCTAssertEqual(FlashMark.parse("⌂ pinned").symbol, .copied)
         XCTAssertEqual(FlashMark.parse("⚠ Lodestar lost its keyboard access").symbol, .needsYou)
         XCTAssertNil(FlashMark.parse("… launching Slack").symbol,
@@ -29,9 +29,9 @@ final class FlashMarkTests: XCTestCase {
 
     func testTheGuideAndTheFlashDrawTheMark() {
         let hud = HUD()
-        hud.flash("◎ Breath W saved with 2 windows")
+        hud.flash("◎ Layout W saved with 2 windows")
         XCTAssertEqual(hud.titleSymbol, .breath)
-        XCTAssertEqual(hud.titleText, "Breath W saved with 2 windows")
+        XCTAssertEqual(hud.titleText, "Layout W saved with 2 windows")
         hud.showGuide(mark: BarTheme.breathGlyph, keys: ["lode", "'", "W"],
                       rows: [GuideRow(key: "A", label: "Slack")])
         XCTAssertEqual(hud.titleSymbol, .breath)

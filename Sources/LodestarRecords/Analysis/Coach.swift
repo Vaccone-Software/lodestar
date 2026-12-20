@@ -53,8 +53,8 @@ public enum Coach {
 
         public static func parse(_ headline: String) -> Keymap? {
             let parts = headline.components(separatedBy: " → ")
-            guard parts.count == 2, parts[0].hasPrefix("lode ") else { return nil }
-            let keys = parts[0].split(separator: " ").map(String.init)
+            guard parts.count == 2, parts[0].hasPrefix("star ") || parts[0].hasPrefix("lode ") else { return nil }
+            let keys = ["lode"] + parts[0].split(separator: " ").dropFirst().map(String.init)
             guard keys.count >= 2 else { return nil }
             return Keymap(keys: keys, target: parts[1])
         }
@@ -450,7 +450,7 @@ public enum Coach {
         case .nudge:
             if case let .closeRoad(_, chain)? = rec.edit {
                 let shown = chain.joined(separator: " ")
-                headline = "lode \(shown) → \(display)"
+                headline = "star \(shown) → \(display)"
             } else {
                 headline = rec.target
             }
@@ -464,7 +464,7 @@ public enum Coach {
             accept = "Accept closes the launcher road until the hand learns it"
         case .breath:
             if case let .composeBreath(_, path)? = rec.edit {
-                headline = "lode ' \(path) → \(display)"
+                headline = "star ' \(path) → \(display)"
             } else {
                 headline = rec.target
             }
@@ -478,7 +478,7 @@ public enum Coach {
             }
             if let (chain, target) = landing {
                 let shown = chain.joined(separator: " ")
-                headline = "lode \(shown) → \(rec.display ?? target)"
+                headline = "star \(shown) → \(rec.display ?? target)"
             } else {
                 headline = rec.target
             }
@@ -487,7 +487,7 @@ public enum Coach {
                 let shown = new.joined(separator: " ")
                 sentence = rec.kind == .shorten
                     ? "\(landing.map { rec.display ?? $0.target } ?? display) could be reached with fewer keys"
-                    : "\(landing.map { rec.display ?? $0.target } ?? display) could move to lode \(shown)"
+                    : "\(landing.map { rec.display ?? $0.target } ?? display) could move to star \(shown)"
             } else {
                 accept = "Accept binds it"
                 sentence = "\(landing.map { rec.display ?? $0.target } ?? display) could be one key away"
@@ -501,7 +501,7 @@ public enum Coach {
             {
                 let shownOld = rec.target.split(separator: " ")
                     .joined(separator: " ")
-                evidence = "lode \(shownOld) has fired \(record.completions) times"
+                evidence = "star \(shownOld) has fired \(record.completions) times"
                     + secondsClause(rec.secondsPerWeek)
             } else if rec.kind == .flatten {
                 let letters = rec.target.split(separator: " ").map(String.init)
@@ -513,16 +513,16 @@ public enum Coach {
                     }
                 }
                 let shownOld = letters.joined(separator: " ")
-                evidence = "the road to lode \(shownOld) has misfired \(stumbles) times"
+                evidence = "the road to star \(shownOld) has misfired \(stumbles) times"
                     + secondsClause(rec.secondsPerWeek)
             }
         case .retire:
             let shown = rec.target.split(separator: " ")
                 .joined(separator: " ")
-            headline = "retire lode \(shown)"
+            headline = "retire star \(shown)"
             evidence = "bound and never typed · the letter frees up"
             accept = "Accept retires it"
-            sentence = "Lode \(shown) has gone unused and the letter could be freed"
+            sentence = "Star \(shown) has gone unused and the letter could be freed"
         case .route:
             if case let .addRoute(pattern, profileKey)? = rec.edit {
                 headline = "\(pattern) → \(profileKey)"

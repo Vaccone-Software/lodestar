@@ -45,8 +45,9 @@ final class GesturesTests: XCTestCase {
 
     func testDisablingGraphFreesChainStarters() {
         let keys = Gestures.disabledKeys(from: ["graph": false])
-        XCTAssertEqual(keys.count, 26)
+        XCTAssertEqual(keys.count, 27)
         XCTAssertTrue(keys.contains("a"))
+        XCTAssertTrue(keys.contains("="), "with no letters there is nothing to change")
         XCTAssertTrue(keys.contains("z"), "Z is the graph's since undo moved")
     }
 }

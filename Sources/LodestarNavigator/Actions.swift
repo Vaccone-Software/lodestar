@@ -554,14 +554,14 @@ package final class Actions {
             OffTap.run { [weak self] in
                 guard let self else { return }
                 _ = store.deleteBreath(at: path)
-                hud.flash("◎ Breath \(path) deleted")
+                hud.flash("◎ Layout \(path) deleted")
             }
             return .done(flash: nil)
         }
         if store.isBreathPrefix(path) {
             return .continuing(hint: nil)
         }
-        return .failed(flash: "✕ no breath at \(path)")
+        return .failed(flash: "✕ no layout on \(path)")
     }
 
     package func breathChain(_ letters: [String]) -> ChainStep {
@@ -574,7 +574,7 @@ package final class Actions {
     }
 
     static func breathPathRefusal(_ path: String) -> String? {
-        path.isEmpty ? "✕ invalid breath path" : nil
+        path.isEmpty ? "✕ a layout needs a letter" : nil
     }
 
     package func bindBreath(_ letters: [String]) -> ChainStep {
@@ -583,20 +583,20 @@ package final class Actions {
             return .failed(flash: refusal)
         }
         if let shadowed = store.breathWouldShadow(path) {
-            return .failed(flash: "✕ \(path) would shadow breath \(shadowed)")
+            return .failed(flash: "✕ \(path) would hide layout \(shadowed)")
         }
         writeBreathOffTap(emptyFlash: "✕ nothing on screen to save",
                           record: { members, orientation in
                               BreathRecord(path: path, orientation: orientation,
                                            members: members)
                           },
-                          done: { "◎ Breath \(path) saved with \($0) window\($0 == 1 ? "" : "s")" })
+                          done: { "◎ Layout \(path) saved with \($0) window\($0 == 1 ? "" : "s")" })
         return .done(flash: nil)
     }
 
     package func updateLatestBreath() -> ChainStep {
         guard let latest = store.state.latestBreath, store.breath(at: latest) != nil else {
-            return .failed(flash: "✕ no latest breath to update")
+            return .failed(flash: "✕ no layout to update yet")
         }
         writeBreathOffTap(emptyFlash: "✕ nothing on screen",
                           record: { [weak self] members, orientation in
@@ -605,16 +605,16 @@ package final class Actions {
                               record.orientation = orientation
                               return record
                           },
-                          done: { "◎ Breath \(latest) updated with \($0) window\($0 == 1 ? "" : "s")" })
+                          done: { "◎ Layout \(latest) updated with \($0) window\($0 == 1 ? "" : "s")" })
         return .done(flash: nil)
     }
 
     package func composeBreath(apps: [String], path: String) -> String? {
         guard store.breath(at: path) == nil else {
-            return "breath \(path) is already saved"
+            return "layout \(path) is already saved"
         }
         if let shadowed = store.breathWouldShadow(path) {
-            return "\(path) would shadow breath \(shadowed)"
+            return "\(path) would hide layout \(shadowed)"
         }
         var windows: [WindowModel.Window] = []
         for name in apps {
@@ -644,7 +644,7 @@ package final class Actions {
                                              orientation: orientation.rawValue,
                                              members: members,
                                              orientations: breathOrientations()))
-                hud.flash("◎ Breath \(path) saved with "
+                hud.flash("◎ Layout \(path) saved with "
                     + Self.spoken(apps))
             }
         }
@@ -745,7 +745,7 @@ package final class Actions {
 
         if !missing.isEmpty {
             let names = Self.spoken(missing.map(\.appName))
-            hud.flash("◎ Breath \(record.path) is relaunching \(names)",
+            hud.flash("◎ Layout \(record.path) is relaunching \(names)",
                       icon: missing.first.flatMap { icon(forAppNamed: $0.appName) })
             for (index, member) in missing.enumerated() {
                 relaunchIntoBreath(member, record: record,

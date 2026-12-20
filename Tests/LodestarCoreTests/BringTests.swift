@@ -26,9 +26,9 @@ final class BringTests: XCTestCase {
         XCTAssertEqual(press("="), [.exitPaste])
         XCTAssertEqual(core.state, .bring(listing: false))
         XCTAssertTrue(world.calls.contains("enterBring:false"))
-        XCTAssertEqual(press("=", held: true), [.exitBring, .passThrough], "lode = is no gesture: it leaves and passes on, as in any mode")
+        XCTAssertEqual(press("=", held: true), [.exitBring, .hideBars, .showLetters],
+                       "star = opens the letters from Bring as it does from anywhere")
         XCTAssertEqual(core.state, .idle)
-        XCTAssertEqual(press("=", held: true), [.passThrough], "and at idle it passes through")
     }
 
     func testNothingInFrontKeepsKeep() {

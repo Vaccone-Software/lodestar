@@ -115,4 +115,30 @@ final class GraphJsonEditorTests: XCTestCase {
         XCTAssertNil(out["graph"]?.table?["e"], "the live nested binding goes")
         XCTAssertEqual(out["graph"]?.table?["eo"], .string("Sugar"), "the shadowed sugar stays")
     }
+
+    func testPlacingTakesTheLetterFromItsAppAndTheAppFromItsLetter() throws {
+        let out = try GraphJsonEditor.placing(["g"], target: "brave:xonar", freeing: [["b", "x"], ["g"]], in: base)
+        XCTAssertEqual(out["graph"]?.table?["g"], .string("brave:xonar"))
+        XCTAssertNil(out["graph"]?.table?["b"], "the old letters are free")
+        XCTAssertEqual(out["version"], .string("0.9.10"))
+    }
+
+    func testPlacingFreesTheSameLettersOnce() throws {
+        let out = try GraphJsonEditor.placing(["g"], target: "Mail", freeing: [["g"], ["g"]], in: base)
+        XCTAssertEqual(out["graph"]?.table?["g"], .string("Mail"))
+    }
+
+    func testALetterThatLeadsFurtherCannotBeAnAppItself() {
+        let graph = GraphNode()
+        let branch = GraphNode()
+        let leaf = GraphNode()
+        leaf.target = .app("Outlook")
+        branch.children["o"] = leaf
+        graph.children["e"] = branch
+        XCTAssertEqual(graph.placeProblem(["e"]), "[e] leads to more letters, so add one")
+        XCTAssertEqual(graph.placeProblem(["e", "o", "x"]), "[e][o] opens Outlook, so nothing can follow it")
+        XCTAssertNil(graph.placeProblem(["e", "o"]), "a taken letter can be given to another app")
+        XCTAssertNil(graph.placeProblem(["q"]))
+        XCTAssertNil(graph.placeProblem([]))
+    }
 }

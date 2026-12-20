@@ -30,11 +30,13 @@ final class CoachVoiceTests: XCTestCase {
     }
 
     func testAKeymapIsParsedIntoKeysAndATarget() {
-        XCTAssertEqual(Coach.Keymap.parse("lode F → Figma"), Coach.Keymap(keys: ["lode", "F"], target: "Figma"))
-        XCTAssertEqual(Coach.Keymap.parse("lode ' G → Slack + Brave"),
+        XCTAssertEqual(Coach.Keymap.parse("star F → Figma"), Coach.Keymap(keys: ["lode", "F"], target: "Figma"))
+        XCTAssertEqual(Coach.Keymap.parse("lode F → Figma"), Coach.Keymap(keys: ["lode", "F"], target: "Figma"),
+                       "a suggestion parked before the key was called star")
+        XCTAssertEqual(Coach.Keymap.parse("star ' G → Slack + Brave"),
                        Coach.Keymap(keys: ["lode", "'", "G"], target: "Slack + Brave"))
         XCTAssertNil(Coach.Keymap.parse("github.com → brave:xonar"), "a route is not a keymap")
-        XCTAssertNil(Coach.Keymap.parse("retire lode Q"), "no arrow, no keymap")
+        XCTAssertNil(Coach.Keymap.parse("retire star Q"), "no arrow, no keymap")
         XCTAssertNil(Coach.Keymap.parse("meetings at the door"))
     }
 

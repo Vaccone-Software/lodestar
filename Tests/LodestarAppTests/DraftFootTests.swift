@@ -15,7 +15,7 @@ final class DraftFootTests: XCTestCase {
     func testAFaultInTheMicrophoneOutranksTheReplacesHint() {
         XCTAssertEqual(note(.failed("the microphone could not start"), replacing: true),
                        "the microphone could not start")
-        XCTAssertEqual(note(.denied, replacing: true), "microphone not allowed, lode . opens Settings")
+        XCTAssertEqual(note(.denied, replacing: true), "microphone not allowed, star and period opens Settings")
         XCTAssertEqual(note(.unavailable, replacing: true), "no speech recognizer for this language, typing only")
         XCTAssertEqual(note(.listening(input: "Cypress"), replacing: true, silent: true),
                        "hearing nothing on Cypress", "a deaf microphone is the news, not where ⏎ lands")
@@ -82,6 +82,6 @@ final class DraftFootTests: XCTestCase {
         let note = DraftPanel.note(for: DraftView(buffer: stage.draft.buffer, mode: stage.draft.mode,
                                                   speech: stage.draft.speechState, micOn: true,
                                                   destination: nil, replacing: false))
-        XCTAssertEqual(note, "microphone not allowed, lode . opens Settings")
+        XCTAssertEqual(note, "microphone not allowed, star and period opens Settings")
     }
 }

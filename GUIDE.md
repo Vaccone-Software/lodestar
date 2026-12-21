@@ -34,7 +34,7 @@ Star is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`). On s
 | `star ⇧1…9`                    | Move this window to that place (insert-and-shift, 9 = last)       |
 | `star 0` / `star ⇧0`           | This window fills the display, rest parked — `⇧0` joins beside        |
 | `⌫` inside Layouts             | Arm delete — the next letter typed is deleted, not visited                   |
-| hold `star` alone              | The map: the keyboard, with what each key does, your apps on theirs, and the windows on the screen on `1…9` |
+| hold `star` alone              | The map: the keyboard, with what each key does, your apps on theirs, the windows on the screen on `1…9`, and `[` `]` once a second display is attached |
 | `⇧⌘V`                          | Keep: eight clips over the keys that paste them, a letter pastes — see below |
 | `star ?`                       | Every key; inside Click, Scroll, Keep, Select or Layouts, that one's, at the side |
 | `esc`                          | Close what is open                                                           |

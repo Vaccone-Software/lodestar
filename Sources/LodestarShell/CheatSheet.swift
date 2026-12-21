@@ -5,10 +5,12 @@ package final class CheatSheet {
     package struct Section {
         let header: String
         let rows: [GuideRow]
+        let beneath: Bool
 
-        package init(header: String, rows: [GuideRow]) {
+        package init(header: String, rows: [GuideRow], beneath: Bool = false) {
             self.header = header
             self.rows = rows
+            self.beneath = beneath
         }
     }
 
@@ -72,21 +74,34 @@ package final class CheatSheet {
         columns.translatesAutoresizingMaskIntoConstraints = false
         columns.setClippingResistancePriority(.init(900), for: .horizontal)
 
-        for section in sections where !section.rows.isEmpty {
-            let column = NSStackView()
-            column.orientation = .vertical
-            column.alignment = .leading
-            column.spacing = BarTheme.legendGap
-            column.setClippingResistancePriority(.init(900), for: .horizontal)
+        let shown = sections.filter { !$0.rows.isEmpty }
+        func chips(_ section: Section) -> [KeyStrokes] {
+            section.rows.prefix(14).map { KeyStrokes(groups: $0.groups, double: $0.double, quiet: $0.dimmed) }
+        }
+        var column = NSStackView()
+        var widest: CGFloat = 0
+        for (index, section) in shown.enumerated() {
+            if section.beneath, let last = column.arrangedSubviews.last {
+                column.setCustomSpacing(Grid.section, after: last)
+            } else {
+                column = NSStackView()
+                column.orientation = .vertical
+                column.alignment = .leading
+                column.spacing = BarTheme.legendGap
+                column.setClippingResistancePriority(.init(900), for: .horizontal)
+                columns.addArrangedSubview(column)
+                let together = [section] + shown[(index + 1)...].prefix(while: \.beneath)
+                widest = together.flatMap(chips).map(\.intrinsicContentSize.width).max() ?? 0
+            }
 
             let header = NSTextField(labelWithString: section.header)
-            header.setRole(.body)
+            header.setRole(.heading)
             header.textColor = BarTheme.secondaryColor
             column.addArrangedSubview(header)
             column.setCustomSpacing(Grid.part, after: header)
 
-            for row in section.rows.prefix(14) {
-                column.addArrangedSubview(makeRow(row))
+            for (row, chip) in zip(section.rows, chips(section)) {
+                column.addArrangedSubview(makeRow(row, chip: chip, widest: widest))
             }
             if section.rows.count > 14 {
                 let more = NSTextField(labelWithString: "+\(section.rows.count - 14) more")
@@ -94,24 +109,23 @@ package final class CheatSheet {
                 more.textColor = BarTheme.secondaryColor
                 column.addArrangedSubview(more)
             }
-            columns.addArrangedSubview(column)
         }
         return columns
     }
 
-    private static func makeRow(_ row: GuideRow) -> NSView {
+    private static func makeRow(_ row: GuideRow, chip: KeyStrokes, widest: CGFloat) -> NSView {
         let container = NSStackView()
         container.orientation = .horizontal
         container.alignment = .centerY
         container.spacing = Grid.close
 
-        let chip = KeyStrokes(groups: row.groups, double: row.double, quiet: row.dimmed)
-
-        let text = KeyWords(row.label, role: .body, color: row.dimmed ? BarTheme.secondaryColor : BarTheme.ink)
+        let text = KeyWords(row.label, role: row.detail == nil ? .body : .label,
+                            color: row.dimmed ? BarTheme.secondaryColor : BarTheme.ink)
         text.setContentCompressionResistancePriority(.init(500), for: .horizontal)
         container.setClippingResistancePriority(.init(900), for: .horizontal)
 
         container.addArrangedSubview(chip)
+        container.setCustomSpacing(Grid.part + widest - chip.intrinsicContentSize.width, after: chip)
         if let icon = row.icon {
             let iconView = NSImageView(image: icon)
             iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -122,6 +136,9 @@ package final class CheatSheet {
             container.addArrangedSubview(iconView)
         }
         container.addArrangedSubview(text)
+        if let detail = row.detail {
+            container.addArrangedSubview(KeyWords(detail, role: .body, color: BarTheme.secondaryColor))
+        }
         return LegendRow(container)
     }
 }

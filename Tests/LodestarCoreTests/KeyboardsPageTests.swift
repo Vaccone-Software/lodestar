@@ -61,8 +61,7 @@ final class KeyboardsPageTests: XCTestCase {
         XCTAssertEqual(keys.map(\.title), Keys.SpecialKey.allCases.map(\.label))
         XCTAssertEqual(keys.map(\.path), Keys.SpecialKey.allCases.map { "health.keyboards.\(kinesis.id).\($0.rawValue)" })
         XCTAssertTrue(keys.allSatisfy(\.isDefault))
-        XCTAssertEqual(keys.first?.group, "Keys")
-        XCTAssertTrue(keys.dropFirst().allSatisfy { $0.group == nil }, "one heading, not fourteen")
+        XCTAssertTrue(keys.allSatisfy { $0.group == "Keys" }, "a row with no group falls back to the page's own name")
         let enter = try XCTUnwrap(keys.first { $0.title == "Enter" })
         guard case let .choice(options, labels, current) = enter.control else { return XCTFail() }
         XCTAssertEqual(options.count, 16, "standard, then three sides by five fingers")

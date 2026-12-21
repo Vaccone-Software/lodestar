@@ -380,7 +380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         draftConsent.declined = { [weak self] in
             Log.info("draft", ["models": "declined"])
-            self?.setGesture("draft", on: false, flash: "Speak stays off")
+            self?.write(["draft", "model"], .string("apple"),
+                        flash: "✓ Speak stays on with Apple’s recognizer\nSettings can get the better one later")
         }
         editorDownload.changed = { [weak self] in
             guard let self else { return }
@@ -1349,7 +1350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return nil
             }
             let path = dottedPath.split(separator: ".").map(String.init)
-            return rewriteConfig(flash: "✓ \(dottedPath)",
+            return rewriteConfig(flash: "✓ " + SettingsModel.changed(path, to: value, config: config, machine: settings.machineState()),
                                  logged: "settings \(dottedPath)", source: "Settings")
             { tree in
                 guard let updated = Json.setting(tree, path: path, to: value) else {
@@ -1363,7 +1364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let tables = Set((removals + sets.map(\.0)).map {
                 $0.dropLast().joined(separator: ".")
             }).sorted().joined(separator: " ")
-            return rewriteConfig(flash: "✓ \(tables)",
+            return rewriteConfig(flash: "✓ " + SettingsModel.changed(removals + sets.map(\.0)),
                                  logged: "settings \(tables)", source: "Settings")
             { tree in
                 var out = tree
@@ -1406,6 +1407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             state.editorModels = self?.editorModelsLine() ?? ""
             state.draftModels = self?.draftModelsLine() ?? ""
+            state.draftModelsOffered = self?.earHost.offeredSize
             state.inputMonitoring = (self?.reversedWheels.listenGranted ?? self?.health.listenGranted)
                 .map { $0 ? "Granted" : "Not granted" } ?? "unknown"
             state.unitsInferred = ClipQuantity.System.regional().rawValue
@@ -1702,6 +1704,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             SystemEvents.open(URL(string: privacy + "Privacy_Calendars")!)
         case "open-files-and-folders":
             SystemEvents.open(URL(string: privacy + "Privacy_FilesAndFolders")!)
+        case "download-draft-models":
+            store.setDraftModelsConsent(Moment.now.date)
+            write(["draft", "model"], .string(""), flash: "✓ Speak’s models are on their way")
+            earHost.fetchNow()
         case "clear-clipboard":
             clipboardController.clearHistory()
         case "delete-logbook":
@@ -2377,10 +2383,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func setGesture(_ name: String, on: Bool, flash: String) {
-        if let problem = rewriteConfig(flash: flash, logged: "gestures.\(name)", edit: { tree in
-            guard let updated = Json.setting(tree, path: ["gestures", name], to: .bool(on)) else {
-                throw Config.EditError.unparsed("gestures.\(name)")
+    private func write(_ path: [String], _ value: ConfigValue, flash: String) {
+        let dotted = path.joined(separator: ".")
+        if let problem = rewriteConfig(flash: flash, logged: dotted, edit: { tree in
+            guard let updated = Json.setting(tree, path: path, to: value) else {
+                throw Config.EditError.unparsed(dotted)
             }
             return updated
         }) {

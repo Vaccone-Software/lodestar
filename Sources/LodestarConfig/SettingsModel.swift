@@ -198,6 +198,7 @@ public enum SettingsModel {
         public var securityKeys: [SecurityKey] = []
         public var editorModels = ""
         public var draftModels = ""
+        public var draftModelsOffered: String?
         public var inputMonitoring = "unknown"
         public var healthWarning: String?
         public var person: Person?
@@ -369,7 +370,7 @@ public enum SettingsModel {
                     "Saved window arrangements, restored with a letter."),
         "maximize": ("Fill the display", ["lode", "0"], nil),
         "index-jump": ("Go to a window by place", ["lode", "1…9"], nil),
-        "flip-orientation": ("Columns or rows", ["lode", "\\"], nil),
+        "flip-orientation": ("Flip columns and rows", ["lode", "\\"], nil),
         "layout-undo": ("Undo or redo a window change", ["lode", "←", "→"], nil),
         "display-move": ("Move to another display", ["lode", "[", "]"], nil),
         "settings": ("Settings", ["lode", ","], nil),
@@ -531,11 +532,17 @@ public enum SettingsModel {
             sentence: "Keep holds what you copy, and records nothing in the apps you exclude",
             status: "Clipboard history"))
 
+        let better = machine.draftModelsOffered.map { size in
+            Row(title: "Dictation model", control: .readout("Apple’s", sub: nil),
+                detail: "Lodestar’s own models hear you again to get it right. About \(size), downloaded once", group: "Speak")
+                .doing(Action(id: "download-draft-models", label: "Download"))
+        }
         let inputOptions = [""] + machine.inputDevices
         let inputLabels = ["System · " + (machine.defaultInput ?? "Default")] + machine.inputDevices
         sections.append(Section(name: "Speak", rows: [
                 gesture("draft", group: "Speak",
                         detail: Self.sentences("Speak into it and ⏎ pastes where your cursor was", machine.draftModels)),
+                better,
                 Row(title: "Input device", path: "draft.input",
                     control: .choice(options: inputOptions, labels: inputLabels,
                                      current: inputOptions.contains(config.draftInput) ? config.draftInput : ""),
@@ -550,7 +557,7 @@ public enum SettingsModel {
                         : "Edits like any Mac text field. Esc closes the draft",
                     isDefault: config.draftEditingStyle == .standard, group: "Speak"),
                 words.inGroup("Names and terms"),
-            ], picture: "door-speak",
+            ].compactMap(\.self), picture: "door-speak",
             sentence: "Speak, and the draft writes it down and hears you again to get it right",
             status: "Dictation"))
 
@@ -802,12 +809,45 @@ public enum SettingsModel {
         if path.first == "mice" {
             return "Reversed wheels"
         }
+        if path.starts(with: ["health", "keyboards"]), let key = path.last.flatMap(Keys.SpecialKey.init(rawValue:)) {
+            return key.label
+        }
         let dotted = path.joined(separator: ".")
         let rows = (catalog(config: Config(), machine: .init()) + pages(config: Config(), machine: .init()))
             .flatMap(\.rows).filter { !$0.path.isEmpty }
         let best = rows.filter { dotted == $0.path || dotted.hasPrefix($0.path + ".") }
             .max { $0.path.count < $1.path.count }
         return best?.title ?? dotted
+    }
+
+    public static func changed(_ path: [String], to value: ConfigValue, config: Config, machine: MachineState) -> String {
+        let title = historyTitle(path)
+        if let on = value.bool {
+            return "\(title) \(on ? "on" : "off")"
+        }
+        let dotted = path.joined(separator: ".")
+        let row = (catalog(config: config, machine: machine) + pages(config: config, machine: machine))
+            .flatMap(\.rows).first { $0.path == dotted }
+        var now: String?
+        switch row?.control {
+        case let .choice(options, labels, _), let .selector(options, labels, _):
+            now = options.firstIndex(of: value.string ?? value.int.map(String.init) ?? "").flatMap { labels.indices.contains($0) ? labels[$0] : nil }
+        case let .number(_, _, _, unit):
+            now = value.int.map { [String($0), unit].compactMap(\.self).joined(separator: " ") }
+        default:
+            break
+        }
+        guard let now = now?.components(separatedBy: " · ").first else { return changed([path]) }
+        return "\(title) · \(now)"
+    }
+
+    public static func changed(_ paths: [[String]]) -> String {
+        let titles = paths.map(historyTitle).reduce(into: [String]()) { titles, title in
+            if !titles.contains(title) {
+                titles.append(title)
+            }
+        }
+        return titles.joined(separator: ", ") + " changed"
     }
 
     static func keyboardsSection(config: Config, machine: MachineState, view: ViewState) -> Section {
@@ -840,7 +880,7 @@ public enum SettingsModel {
                 path: "health.keyboards.\(shown.id).\(key.rawValue)",
                 control: .choice(options: options, labels: labels, current: placed?.text ?? ""),
                 isDefault: placed == nil,
-                group: key == .leftShift ? "Keys" : nil,
+                group: "Keys",
             ))
         }
         return Section(name: keyboardsPage, rows: rows, parent: "Input", picture: "place-keys", sentence: "Where each key sits on the boards you type on")

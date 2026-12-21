@@ -11,9 +11,32 @@ final class WindowsTaughtTests: XCTestCase {
         let two = StarMap.windowPlaces(["Mail", "Notes"], disabled: [])
         XCTAssertEqual(two["1"], "Mail")
         XCTAssertEqual(two["2"], "Notes")
-        XCTAssertEqual(two["0"], "Fill")
         XCTAssertNil(two["3"])
-        XCTAssertNil(StarMap.windowPlaces(["Mail", "Notes"], disabled: ["0"])["0"])
+        XCTAssertNil(StarMap.windowPlaces(["Mail", "Notes"], disabled: ["1"])["1"])
+        XCTAssertEqual(StarMap.names(disabled: [], editor: true)["0"], "Fill", "one window can fill the display too")
+        XCTAssertNil(StarMap.names(disabled: ["0"], editor: true)["0"])
+    }
+
+    func testEveryStarKeyIsNamedOnTheMap() {
+        let stage = Stage()
+        stage.actions.placed = ["Mail", "Notes"]
+        stage.engine.displayCount = { 2 }
+        let named = Set(stage.engine.starMap().names.keys)
+        let letters = Set(Gestures.graphLetters)
+        for verb in Gestures.roster {
+            for key in verb.keys where !letters.contains(key) && Int(key).map({ $0 < 1 || $0 > 2 }) != true {
+                XCTAssertTrue(named.contains(key), "star \(key), \(verb.name), is on the map")
+            }
+        }
+    }
+
+    func testTheDisplayKeysStandOnlyWithSomewhereToSendAWindow() {
+        let stage = Stage()
+        stage.engine.displayCount = { 1 }
+        XCTAssertNil(stage.engine.starMap().names["["])
+        stage.engine.displayCount = { 2 }
+        XCTAssertEqual(stage.engine.starMap().names["["], "Previous")
+        XCTAssertEqual(stage.engine.starMap().names["]"], "Next")
     }
 
     func testTheEngineMapCarriesTheWindowsOnTheScreen() {

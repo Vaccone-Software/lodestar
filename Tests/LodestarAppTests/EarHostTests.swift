@@ -943,6 +943,26 @@ final class DraftModelsConsentTests: XCTestCase {
         XCTAssertEqual(declined, 1)
     }
 
+    func testTurningTheDownloadDownKeepsSpeakAndLeavesAWayBack() throws {
+        let tree = try XCTUnwrap(Json.setting([:], path: ["draft", "model"], to: .string("apple")))
+        XCTAssertEqual(tree["draft"]?.table?["model"]?.string, "apple")
+        let host = EarHost()
+        XCTAssertNil(host.offeredSize, "nothing was turned down")
+        host.configure("apple")
+        XCTAssertFalse(host.needsDownload, "a no is not asked again")
+        guard EditorEngine.physicalGB >= EarTier.small.memoryNeeded else { return }
+        let size = try XCTUnwrap(host.offeredSize)
+        var machine = SettingsModel.MachineState()
+        func speak() -> SettingsModel.Section? {
+            SettingsModel.catalog(config: Config(), machine: machine).first { $0.name == "Speak" }
+        }
+        XCTAssertNil(speak()?.rows.first { $0.title == "Dictation model" })
+        machine.draftModelsOffered = size
+        let row = try XCTUnwrap(speak()?.rows.first { $0.title == "Dictation model" })
+        XCTAssertEqual(row.action?.id, "download-draft-models")
+        XCTAssertTrue(row.detail?.contains(size) ?? false)
+    }
+
     func testTheYesIsRememberedOnThisMac() {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("state-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }

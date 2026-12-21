@@ -1619,9 +1619,12 @@ package final class HotkeyEngine {
 
     static let mapWait: TimeInterval = 0.45
 
+    var displayCount: () -> Int = { NSScreen.screens.count }
+
     package func starMap() -> StarMap {
         var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
         names.merge(StarMap.windowPlaces(actions.placedApps(), disabled: config.disabledGestures)) { kept, _ in kept }
+        names.merge(StarMap.displayPlaces(displayCount(), disabled: config.disabledGestures)) { kept, _ in kept }
         var apps: [String: [StarMap.App]] = [:]
         for (chain, target) in config.graph.leaves() {
             apps[chain[0], default: []].append(StarMap.App(target, icon: icon(for: target)))
@@ -1844,46 +1847,48 @@ package final class HotkeyEngine {
     static func everyKey(disabled: Set<String> = [], dormant: [String: Int] = [:], editor: Bool = true,
                          apps: [GuideRow], layouts: [GuideRow] = []) -> [CheatSheet.Section]
     {
-        func row(_ key: String, _ label: String, gesture: String? = nil) -> GuideRow? {
-            guard let gesture else { return GuideRow(key: key, label: label) }
+        func row(_ key: String, _ label: String, _ detail: String? = nil, gesture: String? = nil) -> GuideRow? {
+            guard let gesture else { return GuideRow(key: key, label: label, detail: detail) }
             guard !disabled.contains(gesture) else { return nil }
-            guard let days = dormant[gesture] else { return GuideRow(key: key, label: label) }
+            guard let days = dormant[gesture] else { return GuideRow(key: key, label: label, detail: detail) }
             return GuideRow(key: key, label: label + " · not used in \(days) days",
                             dimmed: true)
         }
         let star = [
-            row("␣", "Launcher: open any app", gesture: "launcher"),
-            row("⏎", "Ask: links, sites, and search", gesture: "web-bar"),
-            row(".", "Speak: talk, then Return pastes it", gesture: "draft"),
-            row(";", "Click: press the letter on a button", gesture: "hints"),
-            row("/", "Select: copy text by typing it", gesture: "select"),
-            row("`", "Scroll: hold J or K", gesture: "scroll"),
-            editor ? row("⇥", "Editor: fix what is underlined") : nil,
-            row("-", "Commands of this app", gesture: "commands"),
-            row("=", "Letters: choose what each one opens", gesture: "graph"),
-            row("'", "Layouts: open one, or save this one", gesture: "breaths"),
-            row(",", "Settings", gesture: "settings"),
-            row("?", "Every key, wherever you are"),
+            row("␣", "Launcher", "Open any app", gesture: "launcher"),
+            row("⏎", "Ask", "Links, sites, and search", gesture: "web-bar"),
+            row(".", "Speak", "Talk, then Return pastes it", gesture: "draft"),
+            row("⇧.", "Rewrite", "Edit the text already there", gesture: "draft"),
+            row(";", "Click", "Press the letter on a button", gesture: "hints"),
+            row("/", "Select", "Copy text by typing it", gesture: "select"),
+            row("`", "Scroll", "Hold J or K", gesture: "scroll"),
+            editor ? row("⇥", "Editor", "Fix what is underlined") : nil,
+            row("-", "Commands", "What this app can do", gesture: "commands"),
+            row("=", "Letters", "Choose what each one opens", gesture: "graph"),
+            row("'", "Layouts", "Open one, or save this one", gesture: "breaths"),
+            row(",", "Settings", "Everything you can change", gesture: "settings"),
+            row("?", "Every key", "Wherever you are"),
         ]
         let windows = [
-            row("1…9", "Go to the window in that place", gesture: "index-jump"),
-            row("⇧1…9", "Move this window to that place", gesture: "index-jump"),
-            row("0", "Fill the display with this window", gesture: "maximize"),
-            row("\\", "Turn columns into rows, and back", gesture: "flip-orientation"),
-            row("[ ]", "Move this window to another display", gesture: "display-move"),
-            row("← →", "Undo or redo a window change", gesture: "layout-undo"),
-            row("⇧⇥", "The other windows of this app"),
+            row("1…9", "Go to", "The window in that place", gesture: "index-jump"),
+            row("⇧1…9", "Move", "This window to that place", gesture: "index-jump"),
+            row("0", "Fill", "The display with this window", gesture: "maximize"),
+            row("⇧A…Z", "Beside", "Open an app next to this one"),
+            row("\\", "Flip", "Columns into rows, and back", gesture: "flip-orientation"),
+            row("[ ]", "Display", "Move this window to another", gesture: "display-move"),
+            row("← →", "Undo, redo", "The last window change", gesture: "layout-undo"),
+            row("⇧⇥", "Windows", "The others of this app"),
         ]
         let anywhere = [
-            GuideRow(key: "⇧⌘V", label: "Keep: everything you copied"),
-            GuideRow(key: "esc", label: "Close what is open"),
+            GuideRow(key: "⇧⌘V", label: "Keep", detail: "Everything you copied"),
+            GuideRow(key: "esc", label: "Close", detail: "What is open"),
         ]
         return [
             .init(header: "Star, then", rows: star.compactMap(\.self)),
             .init(header: "Star, for windows", rows: windows.compactMap(\.self)),
+            .init(header: "Without star", rows: anywhere, beneath: true),
             .init(header: "Your apps", rows: apps),
-            .init(header: "Your layouts", rows: layouts),
-            .init(header: "Without star", rows: anywhere),
+            .init(header: "Your layouts", rows: layouts, beneath: !apps.isEmpty),
         ]
     }
 

@@ -132,11 +132,15 @@ package final class EarHost {
     package var mayFetch: () -> Bool = { true }
 
     private var missing: [EditorManifest] {
-        guard suited != .apple else { return [] }
-        let ears = ([suited.liveEngine].compactMap(\.self) + suited.engines)
-            .filter { !Self.hasEngine($0) }
+        Self.missing(for: suited)
+    }
+
+    private static func missing(for tier: EarTier) -> [EditorManifest] {
+        guard tier != .apple else { return [] }
+        let ears = ([tier.liveEngine].compactMap(\.self) + tier.engines)
+            .filter { !hasEngine($0) }
             .compactMap { EarEngines.manifest($0).map(EditorManifest.init) }
-        let model = suited.cleanup.flatMap { EditorModels.directory(for: $0.manifest) == nil ? $0.manifest : nil }
+        let model = tier.cleanup.flatMap { EditorModels.directory(for: $0.manifest) == nil ? $0.manifest : nil }
         return ears + [model].compactMap(\.self)
     }
 
@@ -150,8 +154,17 @@ package final class EarHost {
     }
 
     package var downloadSize: String {
-        let bytes = missing.reduce(0.0) { $0 + Double($1.total) }
-        return String(format: "%.1f GB", bytes / 1e9)
+        Self.size(of: missing)
+    }
+
+    package var offeredSize: String? {
+        guard named == EarTier.apple.rawValue else { return nil }
+        let best = EarTier.resolved("", memoryGB: EditorEngine.physicalGB, hasModel: { _ in true })
+        return best == .apple ? nil : Self.size(of: Self.missing(for: best))
+    }
+
+    private static func size(of manifests: [EditorManifest]) -> String {
+        String(format: "%.1f GB", manifests.reduce(0.0) { $0 + Double($1.total) } / 1e9)
     }
 
     package func fetchNow() {

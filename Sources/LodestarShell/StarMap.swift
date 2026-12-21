@@ -54,6 +54,8 @@ package struct StarMap {
         ("scroll", "`", "Scroll"), ("commands", "-", "Commands"), ("graph", "=", "Letters"), ("launcher", "space", "Launcher"),
         ("web-bar", "return", "Ask"), ("hints", ";", "Click"), ("breaths", "'", "Layouts"),
         ("settings", ",", "Settings"), ("draft", ".", "Speak"), ("select", "/", "Select"),
+        ("maximize", "0", "Fill"), ("flip-orientation", "\\", "Flip"),
+        ("layout-undo", "left", "Undo"), ("layout-undo", "right", "Redo"),
     ]
 
     package static func names(disabled: Set<String>, editor: Bool) -> [String: String] {
@@ -64,6 +66,7 @@ package struct StarMap {
         if editor {
             out["tab"] = "Editor"
         }
+        out["shift"] = "Beside"
         return out
     }
 
@@ -73,10 +76,12 @@ package struct StarMap {
         for (index, app) in apps.prefix(9).enumerated() where !disabled.contains("\(index + 1)") {
             out["\(index + 1)"] = app
         }
-        if !disabled.contains("0") {
-            out["0"] = "Fill"
-        }
         return out
+    }
+
+    package static func displayPlaces(_ displays: Int, disabled: Set<String>) -> [String: String] {
+        guard displays > 1 else { return [:] }
+        return ["[": "Previous", "]": "Next"].filter { !disabled.contains($0.key) }
     }
 }
 
@@ -166,10 +171,10 @@ package final class StarMapView: Canvas {
         [.label("caps lock", 1.75)] + [0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39].map { .code($0, 1) } + [.code(36, 1.75)],
         [.label("shift", 2.25)] + [6, 7, 8, 9, 11, 45, 46, 43, 47, 44].map { .code($0, 1) } + [.label("shift", 2.25)],
         [.label("fn", 1), .label("⌃", 1), .label("⌥", 1), .command(left: true), .code(49, 5), .command(left: false),
-         .label("⌥", 1), .label("←", 1), .arrows, .label("→", 1)],
+         .label("⌥", 1), .code(123, 1), .arrows, .code(124, 1)],
     ]
 
-    private static let legends = ["tab": "⇥", "return": "⏎"]
+    private static let legends = ["tab": "⇥", "return": "⏎", "left": "←", "right": "→"]
 
     private let map: StarMap
     private let unit: CGFloat
@@ -263,8 +268,8 @@ package final class StarMapView: Canvas {
                 case let .command(left):
                     let box = NSRect(x: x, y: y, width: Self.span(Self.command, unit: unit), height: unit)
                     if left == (map.trigger == .leftCommand) {
-                        slab(box, pressed: true)
-                        star(centre: NSPoint(x: box.midX, y: box.midY + Grid.tight), size: Self.mark)
+                        slab(box)
+                        star(centre: NSPoint(x: box.midX, y: box.midY), size: Self.mark)
                     } else {
                         sunk("⌘", in: box, low: true)
                     }

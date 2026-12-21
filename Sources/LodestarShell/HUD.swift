@@ -7,6 +7,7 @@ package struct GuideRow {
     let groups: [[String]]
     var double = false
     let label: String
+    package private(set) var detail: String?
     package let icon: NSImage?
     let action: (() -> Void)?
     let dimmed: Bool
@@ -19,9 +20,10 @@ package struct GuideRow {
         groups.map { $0.joined() }.joined(separator: " ")
     }
 
-    package init(key: String, label: String, icon: NSImage? = nil,
+    package init(key: String, label: String, detail: String? = nil, icon: NSImage? = nil,
                  action: (() -> Void)? = nil, dimmed: Bool = false)
     {
+        self.detail = detail
         groups = key.split(separator: " ").map { Keycaps.keystrokes(of: String($0)) }
         self.label = label
         self.icon = icon

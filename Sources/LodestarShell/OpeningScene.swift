@@ -23,7 +23,7 @@ package final class OpeningScene: Canvas {
     private static let barLine: CGFloat = 758
     private static let barHeight: CGFloat = 52
     private static let laidShelf = NSPoint(x: 690, y: 500)
-    private static let shelfOverMail = NSPoint(x: 690, y: 498)
+    private static let shelfOverMail = NSRect(x: 714, y: 490, width: 628, height: 180)
     private static let cardSize = NSSize(width: 206, height: 180)
     private static let cardStep: CGFloat = 235
     private static let top: CGFloat = 56
@@ -211,7 +211,7 @@ package final class OpeningScene: Canvas {
             desk(front: "Mail")
             mail(said: true, fixed: true, address: step == 2)
             if step == 1 {
-                shelf(chosen: 0, at: Self.shelfOverMail, lit: true)
+                shelf(chosen: 0, over: Self.shelfOverMail, lit: true)
             }
         case .hints:
             desk(front: step == 2 ? "Notes" : "Mail")
@@ -486,6 +486,11 @@ package final class OpeningScene: Canvas {
     }
 
     private func shelf(chosen: Int, at point: NSPoint, lit: Bool, without gone: Int? = nil) {
+        shelf(chosen: chosen, over: NSRect(origin: point, size: NSSize(width: Self.cardStep * 2 + Self.cardSize.width, height: Self.cardSize.height)),
+              lit: lit, without: gone)
+    }
+
+    private func shelf(chosen: Int, over room: NSRect, lit: Bool, without gone: Int? = nil) {
         var cards: [(text: String, from: String)] = [
             ("14 Harbor Street", "Maps"), ("Table for four, Friday at eight", "Notes"), ("harborhouse.com", "Safari"),
         ]
@@ -493,9 +498,11 @@ package final class OpeningScene: Canvas {
             cards.remove(at: gone)
         }
         let letters = ["j", "k", "l"]
+        let gap = min(Self.cardStep - Self.cardSize.width, Grid.group)
+        let width = room.width < Self.picture.width ? (room.width - gap * 2) / 3 : Self.cardSize.width
+        let step = (room.width - width) / 2
         for (index, card) in cards.enumerated() {
-            let x = point.x + CGFloat(index) * Self.cardStep
-            let box = NSRect(origin: NSPoint(x: x, y: point.y), size: Self.cardSize)
+            let box = NSRect(x: room.minX + CGFloat(index) * step, y: room.minY, width: width, height: room.height)
             self.card(letters[index], card.text, card.from, in: box, chosen: index == chosen, lit: lit && index == chosen && !run.done)
         }
     }

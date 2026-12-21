@@ -61,7 +61,7 @@ extension BarTheme {
     }
 
     package static let paneFill = dynamic { $0.pane.color }
-    static let groundFill = dynamic { $0.ground.color }
+    static let groundFill = dynamic { isNight($0) ? $0.pane.color : $0.ground.color }
     static let faceFill = dynamic { $0.key.color }
     package static let sideFill = dynamic { $0.side.color }
     static let wellFill = dynamic { $0.well.color }

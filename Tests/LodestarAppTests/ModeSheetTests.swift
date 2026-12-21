@@ -63,6 +63,21 @@ final class ModeSheetTests: XCTestCase {
         XCTAssertEqual(click?.label.contains("not used in 120 days"), true)
     }
 
+    func testEveryNameOnASheetStartsInOneLine() {
+        let view = CheatSheet.columns(HotkeyEngine.everyKey(apps: [GuideRow(key: "m", label: "Mail"), GuideRow(key: "w", label: "Work")]))
+        view.layoutSubtreeIfNeeded()
+        let columns = (view as? NSStackView)?.arrangedSubviews ?? []
+        XCTAssertEqual(columns.count, 3, "Without star stands under the windows")
+        for column in columns {
+            let rows = column.subviews.compactMap { $0 as? LegendRow }
+            XCTAssertGreaterThan(rows.count, 1)
+            let starts = Set(rows.compactMap { row in
+                row.line.arrangedSubviews.first { $0 is KeyWords }.map { $0.convert($0.bounds, to: column).minX.rounded() }
+            })
+            XCTAssertEqual(starts.count, 1, "\(starts)")
+        }
+    }
+
     func testEveryLensSheetHasAWayOutAndTheSheetKey() {
         let stage = Stage()
         for state in [EngineCore.State.scroll, .scrollAim, .hints, .select] {

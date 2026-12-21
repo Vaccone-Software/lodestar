@@ -97,6 +97,28 @@ final class ConfigHistoryTests: XCTestCase {
         XCTAssertEqual(SettingsModel.historyTitle(["scroll", "speed"]), "Scroll speed")
     }
 
+    func testAChangeInSettingsIsSaidInWordsNotPaths() {
+        func said(_ path: String, _ value: ConfigValue) -> String {
+            SettingsModel.changed(path.split(separator: ".").map(String.init), to: value, config: Config(), machine: .init())
+        }
+        XCTAssertEqual(said("gestures.hints", .bool(false)), "Click off")
+        XCTAssertEqual(said("clipboard.enabled", .bool(true)), "Keep on")
+        XCTAssertEqual(said("app.channel", .string("preview")), "Update channel · Preview")
+        XCTAssertEqual(said("scroll.speed", .int(1200)), "Scroll speed · 1200 px/s")
+        XCTAssertEqual(said("health.keyboards.7504:24926:782ec294.space", .string("left thumb")), "Space changed")
+        XCTAssertEqual(SettingsModel.changed([["web", "links", "a"], ["web", "links", "b"]]), "Links changed")
+    }
+
+    func testNoSettingIsAnnouncedByItsPath() {
+        for section in SettingsModel.catalog(config: Config(), machine: .init()) {
+            for row in section.rows where !row.path.isEmpty {
+                let said = SettingsModel.changed(row.path.split(separator: ".").map(String.init), to: .bool(true),
+                                                 config: Config(), machine: .init())
+                XCTAssertFalse(said.contains(row.path), "\(row.path) is said as \(said)")
+            }
+        }
+    }
+
     func testGeneralHasNoHistoryPage() {
         let general = SettingsModel.catalog(config: Config(), machine: .init()).first { $0.name == "General" }
         XCTAssertFalse(general?.rows.contains { $0.title == "History" } ?? true)

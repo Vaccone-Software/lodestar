@@ -423,9 +423,32 @@ final class EditorRecordScenarioTests: XCTestCase {
         rig.reader.letGo()
         rig.settleBeating("the mark is withdrawn") { rig.controller.lensMarks.isEmpty }
         rig.clock.advance(by: 4)
-        rig.settleBeating("its ending is written") { !actions(rig).isEmpty }
+        rig.beat()
+        rig.drain()
         leave(rig)
         XCTAssertEqual(actions(rig), ["withdrawn"], "not a mark that was shown")
+    }
+
+    func testAWithdrawnMarkEndsOnItsOwnWhileTheTextStandsUnchanged() {
+        let rig = EditorRig()
+        rig.reader.hold()
+        let typo = "We need to recieeve them."
+        rig.reader.answer(typo, typo)
+        rig.type(typo)
+        rig.settle("the spell checker's mark") { rig.controller.lensMarks.count == 1 }
+        rig.clock.advance(by: 1.5)
+        rig.beat()
+        rig.drain()
+        rig.reader.letGo()
+        rig.settleBeating("the mark is withdrawn") { rig.controller.lensMarks.isEmpty }
+        for _ in 0 ..< 3 {
+            rig.beat()
+            rig.drain()
+        }
+        XCTAssertEqual(actions(rig), [], "it may still come back")
+        rig.clock.advance(by: 4)
+        rig.beat()
+        XCTAssertEqual(actions(rig), ["withdrawn"])
     }
 
     private let sentences = ["Their going to push it.", "Please send the file.", "We ship on Friday.",

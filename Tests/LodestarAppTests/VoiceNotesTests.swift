@@ -73,4 +73,38 @@ final class VoiceNotesTests: XCTestCase {
         hud.lightMark(1)
         hud.hide()
     }
+
+    func testARowThatAnswersIsClickedAnywhereAlongIt() throws {
+        var answers: [String] = []
+        let card = VoiceCard.build(sentence: "The editor reads what you write", detail: nil, rows: [
+            GuideRow(keys: ["lode"], double: true, label: "Accept", action: { answers.append("accept") }, lit: true),
+            GuideRow(keys: ["lode", "⌫"], label: "Decline", action: { answers.append("decline") }),
+        ])
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = try XCTUnwrap(window.contentView)
+        host.addSubview(card)
+        NSLayoutConstraint.activate([card.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                                     card.bottomAnchor.constraint(equalTo: host.bottomAnchor)])
+        host.layoutSubtreeIfNeeded()
+
+        func labels(_ view: NSView) -> [NSTextField] {
+            view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? labels($0) }
+        }
+        for word in ["Accept", "Decline"] {
+            let label = try XCTUnwrap(labels(card).first { $0.stringValue == word })
+            let point = label.convert(NSPoint(x: 4, y: label.bounds.midY), to: nil)
+            let target = try XCTUnwrap(host.hitTest(host.superview?.convert(point, from: nil) ?? point))
+            XCTAssertFalse(target.mouseDownCanMoveWindow, "a press on the row never drags the card")
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+                ))
+                type == .leftMouseDown ? target.mouseDown(with: event) : target.mouseUp(with: event)
+            }
+        }
+        XCTAssertEqual(answers, ["accept", "decline"])
+    }
 }

@@ -49,9 +49,9 @@ enum GuideRows {
             line.setLead(view)
         }
         let strokes = KeyStrokes(groups: guideRow.groups, double: guideRow.double, lit: guideRow.lit)
-        let chip: NSView = guideRow.action.map { Keycaps.CapGroup(strokes: strokes, action: $0) } ?? strokes
-        line.setTrailing([chip])
-        return line
+        line.setTrailing([strokes])
+        guard let action = guideRow.action else { return line }
+        return Keycaps.CapGroup(row: line, strokes: strokes, action: action)
     }
 }
 

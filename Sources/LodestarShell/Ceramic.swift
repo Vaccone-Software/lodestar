@@ -504,8 +504,12 @@ package enum Keycaps {
         }
 
         package convenience init(strokes: KeyStrokes, action: @escaping () -> Void) {
+            self.init(row: strokes, strokes: strokes, action: action)
+        }
+
+        convenience init(row: NSView, strokes: KeyStrokes, action: @escaping () -> Void) {
             let caps = strokes.caps
-            self.init(content: strokes,
+            self.init(content: row,
                       paint: { state in for cap in caps {
                           cap.fill(state)
                       } },
@@ -519,6 +523,14 @@ package enum Keycaps {
 
         override package var intrinsicContentSize: NSSize {
             NSSize(width: content.intrinsicContentSize.width, height: NSView.noIntrinsicMetric)
+        }
+
+        override package func hitTest(_ point: NSPoint) -> NSView? {
+            super.hitTest(point) == nil ? nil : self
+        }
+
+        override package var mouseDownCanMoveWindow: Bool {
+            false
         }
 
         private func restyle() {

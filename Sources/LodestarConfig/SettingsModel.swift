@@ -456,7 +456,7 @@ public enum SettingsModel {
                     control: .toggle(config.editorEnabled),
                     detail: Self.sentences("Marks mistakes as you write, in every app. Your text never leaves this Mac and is never kept",
                                            machine.editorModels),
-                    keycaps: ["lode", "⇥"], isDefault: !config.editorEnabled, group: "Editor",
+                    keycaps: ["lode", "⇥"], isDefault: config.editorEnabled, group: "Editor",
                     problem: problem(at: "editor.enabled")),
                 words,
                 Row(title: "Skip in", path: "editor.skip-apps",

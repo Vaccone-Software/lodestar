@@ -883,7 +883,7 @@ package final class Actions {
                            sweeping: sweepCandidates(on: active, summoning: window.id))
             if others, !store.openingsShown.contains(Self.fillNote) {
                 store.setOpeningShown(Self.fillNote)
-                hud.flash("\(window.appName) fills the screen\n[lode][←] puts your windows back")
+                hud.flash("↺ \(window.appName) fills the screen\n[lode][←] puts your windows back")
             }
         case .visit: break
         }

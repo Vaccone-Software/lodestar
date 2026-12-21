@@ -51,7 +51,7 @@ final class ConfigStoreTests: XCTestCase {
             "scroll": .table(["speed": .double(2200.5)]),
             "meetings": .table(["enabled": .bool(true), "calendars": .table(["Work": .string("brave:Work")])]),
             "clipboard": .table(["max-size-mb": .int(900), "exclude-apps": .table(["com.1password.1password": .bool(true)])]),
-            "editor": .table(["enabled": .bool(true)]),
+            "editor": .table(["enabled": .bool(false)]),
             "observations": .table(["logbook": .bool(false)]),
             "coach": .table(["stand": .bool(true)]),
             "keys": .table(["10": .string("§"), "50": .string("`")]),

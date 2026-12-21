@@ -24,6 +24,21 @@ package enum Opening: String, CaseIterable, Sendable {
         door?.name ?? "Lodestar"
     }
 
+    private var verb: String? {
+        switch self {
+        case .scroll: "scroll"
+        case .keep: "clipboard"
+        case .select: "select"
+        case .click, .layouts, .lodestar: nil
+        }
+    }
+
+    package func isDue(shown: Set<String>, used: [String: Date], hasLayouts: Bool) -> Bool {
+        guard !shown.contains(rawValue) else { return false }
+        guard self != .layouts else { return !hasLayouts }
+        return verb.flatMap { used[$0] } == nil
+    }
+
     package enum Step: Equatable {
         case star
         case holdStar
@@ -261,7 +276,7 @@ package struct OpeningRun: Equatable {
                 return .left
             }
             guard !repeated || key == "delete" else { return .nothing }
-            return strike(key, star: star || starTapped(now), shift: shift, command: command)
+            return strike(key, star: star || starDown || starTapped(now), shift: shift, command: command)
         }
     }
 

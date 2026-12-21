@@ -729,6 +729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             object: nil, queue: .main,
         ) { [weak self] _ in
             guard let self else { return }
+            engine.openings.displaysChanged()
             displayReconcile.settle(for: self, after: .seconds(1)) { $0.layout.reconcileDisplays() }
         }
         if config.showMenuBar {
@@ -1147,6 +1148,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if config.editorEnabled {
                 settled.insert(.editor)
             }
+            if !store.state.breaths.isEmpty {
+                settled.insert(.layouts)
+            }
             let lastCoachOffer = record.ledger.map(\.lastOfferedAt)
                 .filter { $0 != .distantPast }.max()
             return Curriculum.next(now: Moment.now.date, since: record.since,
@@ -1173,14 +1177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static let development = Bundle.main.object(forInfoDictionaryKey: "LodestarDevelopment") as? Bool == true
 
-    private static let verbs: [Opening: String] = [.click: "hints", .scroll: "scroll", .keep: "clipboard", .select: "select"]
-
     private func installOpenings() {
         engine.openingDue = { [weak self] opening in
-            guard let self, store.isKnown, !store.openingsShown.contains(opening.rawValue) else { return false }
-            guard opening != .layouts else { return store.state.breaths.isEmpty }
-            guard !Self.development, let verb = Self.verbs[opening] else { return true }
-            return observationStore.observations.verbsLastUsed?[verb] == nil
+            guard let self, store.isKnown else { return false }
+            return opening.isDue(shown: Set(store.openingsShown), used: Self.development ? [:] : observationStore.observations.verbsLastUsed ?? [:],
+                                 hasLayouts: !store.state.breaths.isEmpty)
         }
         engine.starLanding = { [weak self] in
             guard let button = self?.statusItem?.button, let window = button.window, window.isVisible else { return nil }

@@ -152,6 +152,21 @@ final class OpeningDoorFilmTests: XCTestCase {
         XCTAssertEqual(try ground(from: .aqua, to: .darkAqua), night)
     }
 
+    func testTheStageFollowsTheDisplayItIsOn() {
+        let player = Player(.scroll)
+        player.roll(2)
+        let other = NSRect(x: -30000, y: -20000, width: 1100, height: 700)
+        ActivePolicy.frameOverride = other
+        player.stage.displaysChanged()
+        XCTAssertEqual(player.stage.window.frame, other)
+        XCTAssertEqual(player.film?.frame.size, other.size)
+        XCTAssertEqual(player.beat, .glide, "it goes on from where it was")
+        player.press()
+        player.roll(3)
+        XCTAssertEqual(player.beat, .jump)
+        player.stage.take(.key("escape"))
+    }
+
     func testLeavingForTheDoorFadesAndThenIsGone() {
         let player = Player(.click)
         player.roll(2)

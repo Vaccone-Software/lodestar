@@ -36,7 +36,10 @@ final class StageLifecycleTests: XCTestCase {
             }
             Stage.pump()
         }
-        Stage.pump()
+        let deadline = Date().addingTimeInterval(20)
+        while health != nil || observations != nil, Date() < deadline {
+            Stage.pump()
+        }
         XCTAssertNil(clipboard)
         XCTAssertNil(engine)
         XCTAssertNil(hud)

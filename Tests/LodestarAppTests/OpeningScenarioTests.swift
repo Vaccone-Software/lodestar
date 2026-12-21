@@ -147,6 +147,15 @@ final class OpeningScenarioTests: XCTestCase {
         stage.press("escape")
     }
 
+    func testKeepOpenedOverTheDraftSkipsItsOpening() {
+        let stage = stage()
+        stage.seedClip("one")
+        stage.lode(".")
+        stage.pump(until: { stage.draft.isOpen })
+        stage.press("v", shift: true, command: true)
+        XCTAssertFalse(stage.engine.openingUp, "the draft is on the screen")
+    }
+
     func testKeysPostedByAnAppNeverMeetAnOpening() {
         let stage = stage()
         stage.hold(posted: true)

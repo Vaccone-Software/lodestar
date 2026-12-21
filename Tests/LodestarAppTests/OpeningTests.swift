@@ -152,6 +152,23 @@ final class OpeningTests: XCTestCase {
         }
     }
 
+    func testHoldingStarCountsForAsLongAsItIsHeld() {
+        var run = run(.lodestar)
+        _ = run.take(.advance, at: 0)
+        _ = run.take(.star(down: true), at: 1)
+        XCTAssertEqual(run.take(.key("m"), at: 30), .sceneDone, "a slow hand holding star is still holding it")
+    }
+
+    func testADoorsOpeningIsDueOnceAndClicksIsDueEvenToThoseWhoKnewTheOldOne() {
+        let used = ["hints": Date(), "scroll": Date(), "clipboard": Date(), "select": Date()]
+        func due(_ used: [String: Date], shown: Set<String> = [], hasLayouts: Bool = false) -> [Opening] {
+            Opening.allCases.filter { $0 != .lodestar && $0.isDue(shown: shown, used: used, hasLayouts: hasLayouts) }
+        }
+        XCTAssertEqual(due([:]), [.click, .scroll, .keep, .select, .layouts])
+        XCTAssertEqual(due(used, hasLayouts: true), [.click], "its letters changed")
+        XCTAssertEqual(due(used, shown: ["click"], hasLayouts: true), [])
+    }
+
     func testTheOpeningNamesTheKeyTheyChose() {
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .leftCommand)[0].sub.contains("left Command"))
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .rightCommand)[0].sub.contains("right Command"))

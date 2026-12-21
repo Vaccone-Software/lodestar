@@ -58,9 +58,7 @@ package final class OpeningStage {
 
     private func roll(_ film: OpeningFilm, on screen: Screens.Screen) {
         panel.contentView = film
-        film.frame = NSRect(origin: .zero, size: screen.frame.size)
-        let bar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
-        film.fill(in: NSRect(x: 0, y: bar, width: screen.frame.width, height: screen.frame.height - bar))
+        fit(film, to: screen)
         panel.skips = { [weak film] in film?.skips($0) ?? false }
         film.parting = { [weak self, weak film] in self?.part($0, with: film) }
         self.film = film
@@ -70,6 +68,25 @@ package final class OpeningStage {
         linkedAt = nil
         link = film.displayLink(target: self, selector: #selector(frame(_:)))
         link?.add(to: .main, forMode: .common)
+    }
+
+    package func displaysChanged() {
+        guard let run, let film else { return }
+        guard !film.isClosing else {
+            end(.finished(accepted: run.accepted))
+            return
+        }
+        let screen = ActivePolicy.presentationScreen
+        guard panel.frame != screen.frame else { return }
+        panel.setFrame(screen.frame, display: true)
+        fit(film, to: screen)
+        panel.orderFrontRegardless()
+    }
+
+    private func fit(_ film: OpeningFilm, to screen: Screens.Screen) {
+        film.frame = NSRect(origin: .zero, size: screen.frame.size)
+        let bar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
+        film.fill(in: NSRect(x: 0, y: bar, width: screen.frame.width, height: screen.frame.height - bar))
     }
 
     private func part(_ parting: OpeningFilm.Parting, with film: OpeningFilm?) {

@@ -252,7 +252,7 @@ package final class HotkeyEngine {
     private let cheat = CheatSheet()
     let doorPanel = DoorPanel()
     let letters = LettersBoard()
-    let openings: OpeningStage
+    package let openings: OpeningStage
     private var keyThatEndedOpening: String?
     package var openingDue: (Opening) -> Bool = { _ in false }
     package var openingShown: (Opening) -> Void = { _ in }
@@ -773,7 +773,7 @@ package final class HotkeyEngine {
     private static let doorKeysByOpening: [Opening: String] = [.click: ";", .scroll: "`", .select: "/", .layouts: "'"]
 
     private func teaches(_ opening: Opening) -> Bool {
-        guard actingInputWasHuman, !openings.isUp, openingDue(opening) else { return false }
+        guard actingInputWasHuman, !openings.isUp, !anyBarVisible, openingDue(opening) else { return false }
         play(opening) { [weak self] _ in
             OffTap.run {
                 guard let self else { return }

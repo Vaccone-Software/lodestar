@@ -423,8 +423,7 @@ final class EditorRecordScenarioTests: XCTestCase {
         rig.reader.letGo()
         rig.settleBeating("the mark is withdrawn") { rig.controller.lensMarks.isEmpty }
         rig.clock.advance(by: 4)
-        rig.beat()
-        rig.drain()
+        rig.settleBeating("its ending is written") { !actions(rig).isEmpty }
         leave(rig)
         XCTAssertEqual(actions(rig), ["withdrawn"], "not a mark that was shown")
     }

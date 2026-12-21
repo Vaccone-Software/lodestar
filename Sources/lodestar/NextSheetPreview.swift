@@ -78,11 +78,10 @@
                     GuideRow(key: "F", label: "Figma", icon: icon("/Applications/Figma.app")),
                 ])
             case "breath":
-                hud.showGuide(mark: BarTheme.breathGlyph, keys: ["lode", "'"], rows: [
-                    GuideRow(key: "'", label: "Update the latest breath"),
-                    GuideRow(key: "W", label: "Ghostty · Brave"),
-                    GuideRow(key: "R", label: "Xcode · Ghostty · Slack"),
-                ])
+                let saved = [StarMap.Layout(path: "w", apps: ["Ghostty", "Brave Browser"], latest: true),
+                             StarMap.Layout(path: "r", apps: ["Xcode", "Ghostty", "Slack"])]
+                hud.showLayouts(StarMap.layouts(saved, icon: { icon("/Applications/\($0).app") }),
+                                sentence: StarMap.layoutsSentence(any: true, after: [], deleting: false, note: nil))
             default:
                 hud.showGuide(keys: ["lode"], rows: [
                     GuideRow(key: "W", label: "Safari", icon: icon("/Applications/Safari.app")),

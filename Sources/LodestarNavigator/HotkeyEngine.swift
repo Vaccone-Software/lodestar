@@ -779,6 +779,7 @@ package final class HotkeyEngine {
                 self.enter(opening)
                 if keys, let door = self.doorKeys {
                     self.doorPanel.show(door)
+                    self.settleLayouts()
                 }
             }
         }
@@ -1606,11 +1607,13 @@ package final class HotkeyEngine {
                 badges.show(actions.indexBadgeItems())
             }
             peekWork = work
-            clock.after(0.45, work)
+            clock.after(Self.mapWait, work)
         } else {
             cancelPeek(hideGuide: isPeeking)
         }
     }
+
+    static let mapWait: TimeInterval = 0.45
 
     package func starMap() -> StarMap {
         var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)
@@ -1785,7 +1788,10 @@ package final class HotkeyEngine {
     private func guideDelay(kind: ChainKind, letters: [String],
                             deleting: Bool, note: String?) -> TimeInterval
     {
-        guard kind == .graph, note == nil, !deleting, config.guideFade,
+        if kind == .breath {
+            return note != nil || deleting || chainSawPeek || hud.owner == .guide ? 0 : Self.mapWait
+        }
+        guard note == nil, !deleting, config.guideFade,
               hud.owner != .guide, let observations,
               case let .deeper(node) = config.graph.resolve(letters) else { return 0 }
         let leaves = node.leaves().map { letters + $0.chain }
@@ -1805,16 +1811,17 @@ package final class HotkeyEngine {
             }
             hud.showGuide(keys: ["lode"] + typed, rows: rows, footer: note)
         case .breath:
-            var rows = actions.breathGuide(prefix: letters.joined())
-            if letters.isEmpty, !deleting {
-                if !rows.isEmpty {
-                    rows.insert(GuideRow(key: "'", label: "Save over the latest layout"), at: 0)
-                }
-                rows.append(GuideRow(key: "⇧", label: "Hold it and press a letter to save these windows"))
-            }
-            let keys = ["lode", "'"] + (deleting ? ["⌫"] : []) + typed
-            hud.showGuide(mark: BarTheme.breathGlyph, keys: keys, rows: rows, footer: note)
+            let saved = actions.savedLayouts()
+            let map = StarMap.layouts(saved, after: letters, deleting: deleting, trigger: config.trigger,
+                                      icon: actions.icon(forAppNamed:))
+            hud.showLayouts(map, sentence: StarMap.layoutsSentence(any: !saved.isEmpty, after: letters, deleting: deleting, note: note),
+                            clear: doorPanel.frame)
         }
+    }
+
+    private func settleLayouts() {
+        guard case let .chain(.breath, letters, deleting) = core.state else { return }
+        showGuide(kind: .breath, letters: letters, deleting: deleting, note: nil)
     }
 
     private func cheatSections() -> [CheatSheet.Section] {
@@ -1929,6 +1936,7 @@ package final class HotkeyEngine {
         }
         if let door = doorKeys {
             doorPanel.isVisible ? doorPanel.hide() : doorPanel.show(door)
+            settleLayouts()
             return
         }
         if pill.isVisible {

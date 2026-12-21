@@ -526,6 +526,12 @@ package final class Actions {
             }
     }
 
+    package func savedLayouts() -> [StarMap.Layout] {
+        store.state.breaths.map { record in
+            StarMap.Layout(path: record.path, apps: record.members.map(\.appName), latest: record.path == store.state.latestBreath)
+        }
+    }
+
     package func graphGuideRows(_ node: GraphNode) -> [GuideRow] {
         node.guideRows().map { key, label in
             let icon: NSImage? = if label.hasPrefix("→") {

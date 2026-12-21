@@ -41,7 +41,7 @@ Star is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`). On s
 
 ## Chains are sticky, on purpose
 
-Once a traversal starts (`star W`, `star '`, …) it waits **indefinitely** — the gesture is identical whether you finish it in 80ms or after a phone call. The glass guide panel stays on screen the whole time showing your prefix and every legal continuation (with app icons); a wrong letter keeps you in place with a note rather than ejecting you. Only a completion or `esc` ends the chain. While a chain is active, stray keystrokes are swallowed (they never leak into the focused app). And holding star by itself for half a second shows the map: the keyboard, with the keys that do something standing up.
+Once a traversal starts (`star W`, `star '`, …) it waits **indefinitely** — the gesture is identical whether you finish it in 80ms or after a phone call. A guide stays on screen the whole time showing every key that can come next (with app icons), and for `star '` it is the map itself, with each saved layout on its letter; a wrong letter keeps you in place with a note rather than ejecting you. Only a completion or `esc` ends the chain. While a chain is active, stray keystrokes are swallowed (they never leak into the focused app). And holding star by itself for half a second shows the map: the keyboard, with the keys that do something standing up.
 
 The guide also fades as you learn: over letters your hands already know, the map waits up to two seconds before painting, so recall gets its chance before reading does — and one wrong key or abandoned chain brings it back immediately for an hour. A fluent chain never sees it.
 

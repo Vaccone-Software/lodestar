@@ -99,6 +99,28 @@ package final class HUD {
     }
 
     package func showMap(_ map: StarMap) {
+        let board = StarMapView(map, widest: ActivePolicy.presentationFrame.width - Grid.margin * 2)
+        var gestures = [Keycaps.Gesture(["lode", "?"], "Every key")]
+        if map.keep {
+            gestures.insert(Keycaps.Gesture(["⇧", "⌘", "v"], "Keep"), at: 0)
+        }
+        stand(board.footed(trailing: Keycaps.line(gestures)), title: "star")
+        present(widest: board.frame.width)
+    }
+
+    package func showLayouts(_ map: StarMap, sentence: String, clear: NSRect? = nil) {
+        let board = StarMapView(map, widest: ActivePolicy.presentationFrame.width - Grid.margin * 2)
+        stand(board.footed(leading: Keycaps.sentence(sentence), trailing: Keycaps.line([Keycaps.Gesture(["esc"], "Close")])),
+              title: "layouts")
+        present(widest: board.frame.width)
+        guard let clear, panel.paneFrame.intersects(clear) else { return }
+        present(widest: board.frame.width, rise: Grid.section)
+        if panel.paneFrame.intersects(clear) {
+            hide()
+        }
+    }
+
+    private func stand(_ holder: NSView, title: String) {
         handOver(to: .guide)
         hideWork?.cancel()
         hideWork = nil
@@ -106,37 +128,16 @@ package final class HUD {
         content?.removeFromSuperview()
         voiceSentence = nil
         titleSymbol = nil
-        titleText = "star"
+        titleText = title
         titleWay = nil
-        let board = StarMapView(map, widest: ActivePolicy.presentationFrame.width - Grid.margin * 2)
-        var gestures = [Keycaps.Gesture(["lode", "?"], "Every key")]
-        if map.keep {
-            gestures.insert(Keycaps.Gesture(["⇧", "⌘", "v"], "Keep"), at: 0)
-        }
-        let foot = Keycaps.line(gestures)
-        let holder = NSView()
-        for view in [board, foot] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(view)
-        }
-        holder.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(holder)
         NSLayoutConstraint.activate([
-            board.widthAnchor.constraint(equalToConstant: board.frame.width),
-            board.heightAnchor.constraint(equalToConstant: board.frame.height),
-            board.topAnchor.constraint(equalTo: holder.topAnchor),
-            board.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
-            board.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
-            foot.topAnchor.constraint(equalTo: board.bottomAnchor),
-            foot.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
-            foot.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Grid.group),
             holder.topAnchor.constraint(equalTo: root.topAnchor),
             holder.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             holder.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             holder.trailingAnchor.constraint(equalTo: root.trailingAnchor),
         ])
         content = holder
-        present(widest: board.frame.width)
     }
 
     package func showVoice(sentence: String, keymap: Coach.Keymap? = nil, detail: String?, rows: [GuideRow],
@@ -355,7 +356,7 @@ package final class HUD {
         content = stack
     }
 
-    private func present(widest: CGFloat = ModePill.mostWidth) {
+    private func present(widest: CGFloat = ModePill.mostWidth, rise: CGFloat = ModePill.rise) {
         root.layoutSubtreeIfNeeded()
         var size = root.fittingSize
         size.width = min(size.width.rounded(.up), widest)
@@ -366,7 +367,7 @@ package final class HUD {
         } else {
             let visible = ActivePolicy.presentationFrame
             panel.setPaneFrame(NSRect(origin: NSPoint(x: visible.midX - size.width / 2,
-                                                      y: visible.minY + ModePill.rise),
+                                                      y: visible.minY + rise),
                                       size: size), display: true)
         }
         panel.orderFrontRegardless()

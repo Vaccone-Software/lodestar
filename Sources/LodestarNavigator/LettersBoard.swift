@@ -91,26 +91,9 @@ package final class LettersBoard: NSObject, NSWindowDelegate {
         board.onKey = { [weak self] in self?.press($0) }
         let words = Keycaps.sentence(sentence)
         let close = Keycaps.line((path.isEmpty ? [] : [Keycaps.Gesture(["⌫"], "Back")]) + [Keycaps.Gesture(["esc"], "Close")])
-        let holder = NSView()
-        for view in [board, words, close] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(view)
-        }
-        holder.translatesAutoresizingMaskIntoConstraints = false
+        let holder = board.footed(leading: words, trailing: close)
         root.addSubview(holder)
-        let inset = StarMapView.inset
         NSLayoutConstraint.activate([
-            board.widthAnchor.constraint(equalToConstant: board.frame.width),
-            board.heightAnchor.constraint(equalToConstant: board.frame.height),
-            board.topAnchor.constraint(equalTo: holder.topAnchor),
-            board.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
-            board.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
-            words.topAnchor.constraint(equalTo: board.bottomAnchor),
-            words.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: inset),
-            close.centerYAnchor.constraint(equalTo: words.centerYAnchor),
-            close.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -inset),
-            words.heightAnchor.constraint(equalTo: close.heightAnchor),
-            close.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Grid.group),
             holder.topAnchor.constraint(equalTo: root.topAnchor),
             holder.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             holder.leadingAnchor.constraint(equalTo: root.leadingAnchor),

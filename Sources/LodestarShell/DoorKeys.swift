@@ -186,6 +186,10 @@ package final class DoorPanel {
         panel.isVisible
     }
 
+    package var frame: NSRect? {
+        panel.isVisible ? panel.paneFrame : nil
+    }
+
     package func show(_ door: DoorKeys) {
         if self.door != door {
             view?.removeFromSuperview()

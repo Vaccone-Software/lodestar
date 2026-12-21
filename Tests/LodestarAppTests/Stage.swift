@@ -100,6 +100,11 @@ final class FakeActions: EngineActions {
         []
     }
 
+    var layouts: [StarMap.Layout] = []
+    func savedLayouts() -> [StarMap.Layout] {
+        layouts
+    }
+
     func placedApps() -> [String] {
         placed
     }

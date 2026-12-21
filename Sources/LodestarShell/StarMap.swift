@@ -7,10 +7,12 @@ package struct StarMap {
     package struct App {
         package var target: GraphTarget
         package var icon: NSImage?
+        package var windows: Int
 
-        package init(_ target: GraphTarget, icon: NSImage?) {
+        package init(_ target: GraphTarget, icon: NSImage?, windows: Int = 1) {
             self.target = target
             self.icon = icon
+            self.windows = windows
         }
 
         package var name: String {
@@ -36,6 +38,8 @@ package struct StarMap {
     package var apps: [String: [App]]
     package var trigger: Config.Trigger
     package var keep: Bool
+    package var leads: [String: String] = [:]
+    package var mostIcons = 2
 
     package init(names: [String: String], apps: [String: [App]] = [:], trigger: Config.Trigger = .rightCommand,
                  keep: Bool = true)
@@ -76,6 +80,69 @@ package struct StarMap {
     }
 }
 
+package extension StarMap {
+    struct Layout: Equatable {
+        package var path: String
+        package var apps: [String]
+        package var latest: Bool
+
+        package init(path: String, apps: [String], latest: Bool = false) {
+            self.path = path
+            self.apps = apps
+            self.latest = latest
+        }
+    }
+
+    static func layouts(_ saved: [Layout], after prefix: [String] = [], deleting: Bool = false,
+                        trigger: Config.Trigger = .rightCommand, icon: (String) -> NSImage? = { _ in nil }) -> StarMap
+    {
+        var map = StarMap(names: [:], trigger: trigger)
+        map.mostIcons = 3
+        let typed = prefix.joined()
+        let within = saved.filter { $0.path.hasPrefix(typed) && $0.path != typed }
+        for (key, group) in Dictionary(grouping: within, by: { String($0.path.dropFirst(typed.count).prefix(1)).lowercased() }) {
+            guard let layout = group.first(where: { $0.path.count == typed.count + 1 }) else {
+                map.names[key] = group.count == 1 ? "1 layout" : "\(group.count) layouts"
+                continue
+            }
+            var order: [String] = []
+            for app in layout.apps where !order.contains(app) {
+                order.append(app)
+            }
+            map.apps[key] = order.map { name in
+                App(.app(Browser.allCases.first { $0.appName == name }?.label ?? name), icon: icon(name), windows: layout.apps.count { $0 == name })
+            }
+        }
+        if deleting {
+            map.names["delete"] = "Back"
+            return map
+        }
+        map.names["shift"] = "Save"
+        if !within.isEmpty {
+            map.names["delete"] = "Delete"
+        }
+        if typed.isEmpty, let latest = saved.first(where: \.latest) {
+            map.leads["'"] = "Save over"
+            map.names["'"] = latest.path
+        }
+        return map
+    }
+
+    static func layoutsSentence(any: Bool, after prefix: [String], deleting: Bool, note: String?) -> String {
+        if let note {
+            let (fact, way) = FlashLine.split(note)
+            return [FlashMark.parse(fact).text, way].compactMap(\.self).joined(separator: ". ")
+        }
+        if deleting {
+            return any ? "Press the layout to delete" : "No layouts to delete"
+        }
+        guard prefix.isEmpty else {
+            return "[lode][']" + prefix.map { "[\($0)]" }.joined() + " then the next letter"
+        }
+        return (any ? "" : "No layouts yet. ") + "Hold [⇧] and press a letter to save these windows"
+    }
+}
+
 package final class StarMapView: Canvas {
     static let unit: CGFloat = 78
     static let gap: CGFloat = Grid.close
@@ -110,8 +177,36 @@ package final class StarMapView: Canvas {
     private var letterFrames: [String: NSRect] = [:]
     package var onKey: ((String) -> Void)?
 
-    package static var inset: CGFloat {
-        margin
+    package func footed(leading: NSView? = nil, trailing: NSView) -> NSView {
+        let holder = NSView()
+        holder.translatesAutoresizingMaskIntoConstraints = false
+        for view in [self, leading, trailing].compactMap(\.self) {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            holder.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: frame.width),
+            heightAnchor.constraint(equalToConstant: frame.height),
+            topAnchor.constraint(equalTo: holder.topAnchor),
+            leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+            trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+            trailing.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Grid.group),
+        ])
+        if let leading {
+            NSLayoutConstraint.activate([
+                leading.topAnchor.constraint(equalTo: bottomAnchor),
+                leading.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Self.margin),
+                leading.heightAnchor.constraint(equalTo: trailing.heightAnchor),
+                trailing.centerYAnchor.constraint(equalTo: leading.centerYAnchor),
+                trailing.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -Self.margin),
+            ])
+        } else {
+            NSLayoutConstraint.activate([
+                trailing.topAnchor.constraint(equalTo: bottomAnchor),
+                trailing.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            ])
+        }
+        return holder
     }
 
     package static func isLetter(_ key: String) -> Bool {
@@ -159,7 +254,11 @@ package final class StarMapView: Canvas {
                     x = box.maxX + Self.gap
                 case let .label(text, units):
                     let box = NSRect(x: x, y: y, width: Self.span(units, unit: unit), height: unit)
-                    sunk(text, in: box, low: true)
+                    if map.names[text] == nil {
+                        sunk(text, in: box, low: true)
+                    } else {
+                        place(text, in: box)
+                    }
                     x = box.maxX + Self.gap
                 case let .command(left):
                     let box = NSRect(x: x, y: y, width: Self.span(Self.command, unit: unit), height: unit)
@@ -218,7 +317,12 @@ package final class StarMapView: Canvas {
         if let name {
             self.name(name, at: NSPoint(x: box.minX + inset, y: box.maxY - Self.text - Grid.close), room: Self.room(box.width),
                       role: .heading)
-            drawn[key] = name
+            let lead = map.leads[key]
+            if let lead {
+                self.name(lead, at: NSPoint(x: box.minX + inset, y: box.maxY - Self.text - Grid.close - Self.line),
+                          room: Self.room(box.width), role: .meta, color: BarTheme.secondaryColor)
+            }
+            drawn[key] = [lead, name].compactMap(\.self).joined(separator: " ")
         }
         guard !apps.isEmpty else { return }
         wear(apps, in: box)
@@ -236,7 +340,7 @@ package final class StarMapView: Canvas {
     private func wear(_ apps: [StarMap.App], in box: NSRect) {
         let last = box.maxY - Self.text - Grid.close
         let side = min(Self.worn, last - Self.line - Grid.hair - box.minY - Grid.half)
-        let icons = Array(apps.compactMap(\.icon).prefix(2))
+        let icons = Array(apps.compactMap(\.icon).prefix(map.mostIcons))
         let step = (side * Self.lap).rounded()
         for (index, image) in icons.enumerated().reversed() {
             let x = box.maxX - Grid.half - side - CGFloat(icons.count - 1 - index) * step
@@ -261,6 +365,9 @@ package final class StarMapView: Canvas {
         }
         if apps.count > 2 {
             return [Line(text: first.name), Line(text: "\(apps.count - 1) more", quiet: true)]
+        }
+        if first.windows > 1 {
+            return [Line(text: first.name), Line(text: "\(first.windows) windows", quiet: true)]
         }
         if let browser = first.browser {
             return [Line(text: browser, quiet: true), Line(text: first.name)]

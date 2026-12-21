@@ -191,6 +191,24 @@ enum GalleryChrome {
         return StarMap(names: StarMap.names(disabled: [], editor: true), apps: apps, trigger: trigger)
     }
 
+    static let savedLayouts = [
+        StarMap.Layout(path: "w", apps: ["Mail", "Notes"], latest: true),
+        StarMap.Layout(path: "r", apps: ["Safari", "Terminal", "Calendar"]),
+        StarMap.Layout(path: "t", apps: ["Terminal", "Terminal"]),
+        StarMap.Layout(path: "m", apps: ["Messages"]),
+        StarMap.Layout(path: "ga", apps: ["Mail", "Safari"]),
+        StarMap.Layout(path: "gb", apps: ["Notes", "Safari"]),
+    ]
+
+    static func layouts(_ saved: [StarMap.Layout], deleting: Bool = false, note: String? = nil) throws -> (NSView, [AnyObject]) {
+        let homes = ["Terminal": "/System/Applications/Utilities/Terminal.app",
+                     "Safari": "/System/Cryptexes/App/System/Applications/Safari.app"]
+        let map = StarMap.layouts(saved, deleting: deleting) { icon(homes[$0] ?? "/System/Applications/\($0).app") }
+        return try hud {
+            $0.showLayouts(map, sentence: StarMap.layoutsSentence(any: !saved.isEmpty, after: [], deleting: deleting, note: note))
+        }
+    }
+
     static func doorPanel(_ door: DoorKeys) throws -> (NSView, [AnyObject]) {
         try withPresentationFrame(Stage.screen(1400, 1000)) {
             try GalleryHost.surface(made: {
@@ -318,6 +336,12 @@ enum GalleryChrome {
                 return try hud { $0.showMap(shown) }
             },
             chrome("map", "letters") { try letters() },
+            chrome("map", "layouts") { try layouts(savedLayouts) },
+            chrome("map", "layouts-none") { try layouts([]) },
+            chrome("map", "layouts-deleting") { try layouts(savedLayouts, deleting: true) },
+            chrome("map", "layouts-missed") {
+                try layouts(savedLayouts, note: "✕ No layout on e yet\nHold Shift and press e to save one")
+            },
             chrome("map", "left-command") { try map(trigger: .leftCommand) },
             chrome("door-keys", "click") { try doorPanel(.click) },
             chrome("door-keys", "scroll") { try doorPanel(.scroll) },

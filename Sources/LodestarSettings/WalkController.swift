@@ -63,6 +63,15 @@ package final class WalkController: NSObject {
     private var waited: Double = 0
     private var trustPoll: Task<Void, Never>?
     private var noteCopied = false
+    private var askedByMac = false
+    private static let readingSeconds: Double = 60
+
+    static func waitingLine(asked: Bool) -> String {
+        (asked ? "Press Open System Settings, then switch Lodestar on in the list. "
+            : "In System Settings, switch Lodestar on in the list. ")
+            + "This card continues the moment you do."
+    }
+
     private var onlyPermission: (() -> Void)?
 
     #if DEBUG
@@ -399,10 +408,12 @@ package final class WalkController: NSObject {
         ).isEmpty
         if !prompted {
             prompted = true
+            askedByMac = true
             _ = Permissions.requestIfNeeded()
         } else if let url = URL(string:
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
         {
+            askedByMac = false
             SystemEvents.open(url)
         }
         renderDoor()
@@ -461,14 +472,14 @@ package final class WalkController: NSObject {
                 sawSettings = true
                 return false
             }
-            if sawSettings || waited > 8 {
+            if sawSettings || waited > Self.readingSeconds {
                 stopWaiting(granted: false)
             }
             return false
         }
     }
 
-    static let wholeReason = "Lodestar works through Accessibility. With it, the star key can bring your apps forward, "
+    static let wholeReason = "Your Mac will ask if Lodestar may control it. With that, the star key can bring your apps forward, "
         + "press buttons, and put your words where you are typing. Nothing it reads leaves your Mac."
 
     func leavePermission() {
@@ -581,8 +592,7 @@ package final class WalkController: NSObject {
         case .waiting:
             stack.addArrangedSubview(heading("Turn on Lodestar"))
             stack.addArrangedSubview(wrapped(
-                "In System Settings, switch Lodestar on in the Accessibility list. "
-                    + "This card continues the moment you do.",
+                Self.waitingLine(asked: askedByMac),
                 role: .body, color: BarTheme.ink, alignment: .left, width: text,
             ))
             stack.addArrangedSubview(wrapped("No restart needed.", role: .meta,
@@ -612,7 +622,7 @@ package final class WalkController: NSObject {
         let size = NSSize(width: width, height: height)
         let visible = ActivePolicy.presentationFrame
         let origin = page == .waiting
-            ? NSPoint(x: visible.maxX - size.width - Grid.section, y: visible.midY - size.height / 2)
+            ? NSPoint(x: visible.maxX - size.width - Grid.section, y: visible.minY + Grid.section)
             : NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2 + Grid.margin)
         door.setPaneFrame(NSRect(origin: origin, size: size), display: true)
         door.orderFrontRegardless()

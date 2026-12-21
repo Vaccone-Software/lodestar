@@ -1,12 +1,13 @@
 import ApplicationServices
 import CoreGraphics
+import LodestarCore
 
 // stoic:allow(unchecked-sendable): an AXUIElement is an immutable CF handle to an object in another process, and this code keeps no state on it, so passing it between threads shares nothing of ours to race on
 extension AXUIElement: @retroactive @unchecked Sendable {}
 
 public enum AX {
-    public static func systemWide() -> AXUIElement {
-        AXUIElementCreateSystemWide()
+    public static func systemWide(trusted: Bool = Permissions.hasBeenTrusted) -> AXUIElement? {
+        trusted ? AXUIElementCreateSystemWide() : nil
     }
 
     public static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {

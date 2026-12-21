@@ -1,10 +1,22 @@
 import ApplicationServices
 import Darwin
 import IOKit.hid
+import Synchronization
 
 public enum Permissions {
     public static var isTrusted: Bool {
         AXIsProcessTrusted()
+    }
+
+    private static let trustSeen = Atomic(false)
+
+    public static var hasBeenTrusted: Bool {
+        if trustSeen.load(ordering: .relaxed) {
+            return true
+        }
+        guard isTrusted else { return false }
+        trustSeen.store(true, ordering: .relaxed)
+        return true
     }
 
     @discardableResult

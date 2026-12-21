@@ -24,6 +24,16 @@ final class LoginItemTests: XCTestCase {
         XCTAssertEqual(LoginAgent.state(exitStatus: 113, output: ""), .notLoaded)
     }
 
+    func testAMacWithNoLaunchAgentsFolderStillStartsLodestarAtLogin() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("new-mac-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let agent = home.appendingPathComponent("Library/LaunchAgents/com.vaccone.lodestar.plist")
+        try LoginAgent.install(Data("job".utf8), at: agent)
+        XCTAssertEqual(try Data(contentsOf: agent), Data("job".utf8))
+        try LoginAgent.install(Data("newer".utf8), at: agent)
+        XCTAssertEqual(try Data(contentsOf: agent), Data("newer".utf8))
+    }
+
     func testAFailureToAskIsUnknownAndNeverNotLoaded() {
         guard case .unknown = LoginAgent.state(exitStatus: 1, output: "") else { return XCTFail("exit 1 is not an answer") }
         guard case .unknown = LoginAgent.state(exitStatus: 0, output: nil) else {

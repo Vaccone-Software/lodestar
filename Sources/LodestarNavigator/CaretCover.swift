@@ -3,8 +3,8 @@ import LodestarWindows
 
 enum CaretCover {
     static func verdict(block: NSRect, primaryHeight: CGFloat) -> String {
-        let system = AX.systemWide()
-        guard let focused = AX.element(system, kAXFocusedUIElementAttribute as String) else { return "unknown" }
+        guard let system = AX.systemWide(),
+              let focused = AX.element(system, kAXFocusedUIElementAttribute as String) else { return "unknown" }
         func flipped(_ rect: CGRect) -> NSRect {
             NSRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
         }

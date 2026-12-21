@@ -2,6 +2,7 @@
 @testable import LodestarConfig
 @testable import LodestarRecords
 @testable import LodestarShell
+import LodestarWindows
 import XCTest
 
 final class KeyboardAttributionTests: XCTestCase {
@@ -130,6 +131,38 @@ final class ExactKeyboardAttributionTests: XCTestCase {
         var explicitOff = off
         explicitOff.exactKeyboards = false
         XCTAssertEqual(explicitOff.fingerprint, off.fingerprint)
+    }
+
+    func testHealthAsksForNothingUntilAccessibilityIsGranted() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("untrusted-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let health = HealthMonitor(directory: directory, vault: SealedFixture.vault(directory))
+        health.listensToTheMouse = false
+        var asked = 0
+        var trusted = false
+        health.trusted = { trusted }
+        health.canListen = { false }
+        health.requestListening = { asked += 1 }
+        func settle() {
+            health.drainPermissionForTesting()
+            Stage.pump()
+            health.drainPermissionForTesting()
+        }
+        health.setEnabled(true)
+        settle()
+        health.tick()
+        settle()
+        XCTAssertEqual(asked, 0, "macOS shows one question at a time, and Accessibility is the one that matters")
+        trusted = true
+        health.accessibilityGranted()
+        settle()
+        XCTAssertEqual(asked, 1, "granted, it asks for the keyboards")
+        health.setEnabled(false)
+    }
+
+    func testTheWholeMacIsNotReadBeforeAccessibilityIsGranted() {
+        XCTAssertNil(AX.systemWide(trusted: false), "reading it makes macOS ask before Lodestar has said why")
+        XCTAssertNotNil(AX.systemWide(trusted: true))
     }
 
     func testHealthOnAsksForTheKeyboardsOnceAndWithoutThemNothingListens() {

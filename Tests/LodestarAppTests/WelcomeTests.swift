@@ -16,6 +16,15 @@ final class WelcomeTests: XCTestCase {
                       "Speak says the microphone comes later, and when")
     }
 
+    func testTheWaitingCardNeverNamesThePageThatMacOSRenames() {
+        for asked in [true, false] {
+            XCTAssertFalse(WalkController.waitingLine(asked: asked).contains("Accessibility"),
+                           "System Settings has another page by that name")
+        }
+        XCTAssertTrue(WalkController.waitingLine(asked: true).contains("Open System Settings"),
+                      "macOS's own question comes first, and its button is named")
+    }
+
     func testTheWelcomeLinesAreDescriptionsWithoutAPeriod() {
         for door in Walk.Door.allCases {
             let line = WalkController.doorLine(door)

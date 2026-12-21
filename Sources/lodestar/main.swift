@@ -823,6 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 model.stop()
                 model.start()
                 reversedWheels.reconcile()
+                health.accessibilityGranted()
                 if engine.start() {
                     flashReady("\(model.windows.count) windows tracked")
                 }
@@ -2630,7 +2631,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             var rewritten = false
             if (try? Data(contentsOf: agent)) != plist {
                 do {
-                    try DurableFile.write(plist, to: agent)
+                    try LoginAgent.install(plist, at: agent)
                     Log.info("login-item", ["action": exists ? "updated" : "installed"])
                     rewritten = exists
                 } catch {

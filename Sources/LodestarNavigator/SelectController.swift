@@ -1398,7 +1398,7 @@ package final class SelectController {
     ]
 
     private static func textLike(at point: CGPoint) -> Bool {
-        let system = AX.systemWide()
+        guard let system = AX.systemWide() else { return false }
         var element: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &element) == .success,
               let element else { return false }

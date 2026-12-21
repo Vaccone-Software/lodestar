@@ -213,14 +213,13 @@ final class HealthMonitor {
     private let eraReads = DispatchQueue(label: "lodestar.health.era", qos: .utility)
     private var eraInFlight = false
     var readSettings: () -> InputSettings = Environment.inputSettings
-    private let systemWide = AX.systemWide()
 
     func setEnabled(_ on: Bool) {
         guard on != enabled else { return }
         enabled = on
         if on {
+            startMouseTapOnceTrusted()
             if listensToTheMouse {
-                startMouseTap()
                 startPressureMonitor()
             }
             startFlushTimer()
@@ -529,7 +528,7 @@ final class HealthMonitor {
             listenGranted = reading
         }
         let granted = reading ?? listenGranted ?? false
-        if reading != nil, enabled, !askedToListen, !granted {
+        if reading != nil, enabled, !askedToListen, !granted, trusted() {
             askedToListen = true
             let request = requestListening
             permissionReads.async { request() }
@@ -692,9 +691,10 @@ final class HealthMonitor {
                 var element: AXUIElement?
                 var pid: pid_t = 0
                 var role: String?
-                if AXUIElementCopyElementAtPosition(systemWide, Float(location.x),
+                if let system = AX.systemWide(),
+                   AXUIElementCopyElementAtPosition(system, Float(location.x),
                                                     Float(location.y), &element) == .success,
-                    let element
+                   let element
                 {
                     if AXUIElementGetPid(element, &pid) != .success {
                         pid = 0
@@ -908,7 +908,7 @@ final class HealthMonitor {
 
     private func sampleRole() {
         lookup.async { [weak self] in
-            let system = AX.systemWide()
+            guard let system = AX.systemWide() else { return }
             var focused: CFTypeRef?
             guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
                   let element = focused else { return }
@@ -944,9 +944,10 @@ final class HealthMonitor {
     private func pid(at location: CGPoint) -> pid_t? {
         var element: AXUIElement?
         var pid: pid_t = 0
-        guard AXUIElementCopyElementAtPosition(systemWide, Float(location.x),
+        guard let system = AX.systemWide(),
+              AXUIElementCopyElementAtPosition(system, Float(location.x),
                                                Float(location.y), &element) == .success,
-            let element, AXUIElementGetPid(element, &pid) == .success, pid > 0
+              let element, AXUIElementGetPid(element, &pid) == .success, pid > 0
         else { return nil }
         return pid
     }
@@ -993,14 +994,25 @@ final class HealthMonitor {
         if minuteIndex % 10 == 0 {
             checkEra()
         }
-        let hasTap = tapLock.withLock { tap != nil }
-        if enabled, listensToTheMouse, !hasTap, Permissions.isTrusted {
-            tapThread = nil
-            startMouseTap()
-        }
+        startMouseTapOnceTrusted()
     }
 
     private var tickCount = 0
+
+    var trusted: () -> Bool = TestRun.active ? { true } : { Permissions.isTrusted }
+
+    func accessibilityGranted() {
+        guard enabled else { return }
+        startMouseTapOnceTrusted()
+        reconcileExact()
+    }
+
+    private func startMouseTapOnceTrusted() {
+        let hasTap = tapLock.withLock { tap != nil }
+        guard enabled, listensToTheMouse, !hasTap, trusted() else { return }
+        tapThread = nil
+        startMouseTap()
+    }
 
     private func startMouseTap() {
         guard tapThread == nil else { return }

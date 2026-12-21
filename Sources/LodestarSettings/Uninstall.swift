@@ -263,6 +263,11 @@ package enum LoginAgent {
         ]
     }
 
+    package static func install(_ plist: Data, at agent: URL) throws {
+        try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try DurableFile.write(plist, to: agent)
+    }
+
     package static let reload = """
     launchctl bootout "gui/$(id -u)/\(UninstallPlan.agentLabel)" 2>/dev/null
     tries=0

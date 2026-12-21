@@ -75,8 +75,8 @@ func draw() {
     NSRect(x: 0, y: 0, width: width, height: height).fill()
 
     let rows: [(top: CGFloat, bottom: CGFloat)] = [(18, 112), (128, 222), (238, 332)]
-    let left = ["Breaths", "The browser", "Select text"]
-    let right = ["Meetings", "The coach", "Health"]
+    let left = ["Layouts", "Browser", "Select"]
+    let right = ["Meetings", "Coach", "Health"]
     for (i, row) in rows.enumerated() {
         for (x, name) in [(CGFloat(-50), left[i]), (CGFloat(582), right[i])] {
             let pane = NSRect(x: x, y: y(row.bottom), width: 126, height: row.bottom - row.top)

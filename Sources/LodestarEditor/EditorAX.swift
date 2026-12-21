@@ -71,11 +71,10 @@ package struct AXFieldSource: EditorFieldSource {
 package enum EditorAX {
     package static let queue = DispatchQueue(label: "com.vaccone.lodestar.editor.ax", qos: .userInitiated)
     static let timeout: Float = 0.25
-    private static let systemWide = AX.systemWide()
 
     static func focusedField(frontmost: pid_t? = nil) -> EditorField? {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard var element = AX.element(systemWide, kAXFocusedUIElementAttribute as String)
+        guard var element = AX.systemWide().flatMap({ AX.element($0, kAXFocusedUIElementAttribute as String) })
             ?? frontmost.flatMap({ pid -> AXUIElement? in
                 let app = AXUIElementCreateApplication(pid)
                 AXUIElementSetMessagingTimeout(app, timeout)

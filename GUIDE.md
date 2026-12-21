@@ -110,7 +110,7 @@ Letters go to the elements the accessibility tree can name: every one of them wh
 
 A letter does nothing until its chip has been on screen long enough to read, so a key pressed early never clicks a thing you could not see. A `⌘` shortcut no chip wears leaves the mode and goes to the app.
 
-The tree harvest stays asynchronous and bounded — a heavy Chromium page can never stall the overlay — and Electron apps get `AXManualAccessibility` woken automatically. The first `star ;` may ask for Screen Recording, the same permission select already earned; until granted, the tree-named chips still answer.
+The tree harvest stays asynchronous and bounded — a heavy Chromium page can never stall the overlay — and Electron apps get `AXManualAccessibility` woken automatically. The letters need no permission of their own. The first `/` inside Click asks for Screen Recording, the same permission Select uses; until granted, the search finds only what the tree can name.
 
 ## Select (`star /`)
 

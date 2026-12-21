@@ -1171,8 +1171,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         guard store.isKnown, store.walkCompletedVersion == nil, !updater.justUpdated else { return }
+        welcomeOnceSettled(looks: 10)
+    }
+
+    private func welcomeOnceSettled(looks: Int) {
         onMain(after: .milliseconds(1200)) { [weak self] in
-            self?.welcome()
+            guard let self else { return }
+            if looks > 1, loginItemChecks > 0 || handingOverToLaunchd {
+                welcomeOnceSettled(looks: looks - 1)
+            } else {
+                welcome()
+            }
         }
     }
 
@@ -1517,6 +1526,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return editorUnanswered && mayAskEditorConsent(wanted: true)
         }
         engine.onAskEditor = { [weak self] in self?.askEditorConsent() }
+        engine.onBarUp = { [weak self] in
+            guard let self, editorConsent.isShowing() else { return }
+            editorConsent.withdraw()
+            askEditorConsentWhenClear(after: 30)
+        }
         engine.onOpenSettings = { [weak self] place in self?.settings.toggle(place: place) }
         engine.chipScope = { [weak self] in
             guard let self else { return nil }
@@ -2315,7 +2329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func mayAskEditorConsent(wanted: Bool) -> Bool {
         EditorConsent.mayAsk(answerable: Permissions.isTrusted, openingUp: engine.openingUp, lessonUp: walk.isUp,
-                             screenClear: hud.owner == .none, wanted: wanted)
+                             screenClear: hud.owner == .none && engine.isQuiet, wanted: wanted)
     }
 
     private func askEditorConsentWhenClear(after seconds: TimeInterval) {

@@ -61,6 +61,11 @@ package final class SelectController {
 
     private(set) var world = World.none
     private var screenAccessPrompted = false
+    var mayReadScreen: () -> Bool = { CGPreflightScreenCaptureAccess() }
+    var requestScreen: (() -> Void)? = TestRun.active ? nil : {
+        DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
+    }
+
     private var focusedPid: pid_t = 0
     private var grounding = OCRSense.Grounding([])
     private var modeEnteredAt: ContinuousClock.Instant?
@@ -116,7 +121,14 @@ package final class SelectController {
         commitOnUnique && door != .click
     }
 
-    private(set) var searching = false
+    private(set) var searching = false {
+        didSet {
+            if searching, !oldValue {
+                askForScreen()
+            }
+        }
+    }
+
     private var bestMatch: Int?
     private var heldReturn: HeldReturn?
     private struct HeldReturn {
@@ -236,14 +248,12 @@ package final class SelectController {
         let display = Displays.display(containing: window.frame)?.bounds ?? window.frame
         var captured: CGImage?
         var stack: [CGRect] = []
-        if CGPreflightScreenCaptureAccess() {
+        if mayReadScreen() {
             captured = WindowCapture.image(display, .optionOnScreenOnly,
                                            kCGNullWindowID, [.bestResolution])
             stack = Self.windowStack()
-        } else if !screenAccessPrompted {
-            screenAccessPrompted = true
-            DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
-            flash("⚠ Select reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
+        } else if door != .click {
+            askForScreen()
         }
         if captured != nil {
             windowFrame = display
@@ -252,6 +262,13 @@ package final class SelectController {
         overlay.showScanning(over: windowFrame)
         showPill(text: nil)
         return Capture(image: captured, display: display, windows: stack)
+    }
+
+    private func askForScreen() {
+        guard let requestScreen, !screenAccessPrompted, !mayReadScreen() else { return }
+        screenAccessPrompted = true
+        requestScreen()
+        flash("⚠ Lodestar reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
     }
 
     fileprivate struct Capture {

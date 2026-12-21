@@ -479,7 +479,16 @@ package final class HotkeyEngine {
         return verdict
     }
 
+    package var onBarUp: () -> Void = {}
+    private var barWasUp = false
+
     func publishQuiet() {
+        if anyKeyBarVisible != barWasUp {
+            barWasUp.toggle()
+            if barWasUp {
+                onBarUp()
+            }
+        }
         keyQuiet.publish(.init(quiet: isQuiet && armedAt == nil && peekWork == nil && !select.holdsKeys,
                                trigger: coreTrigger, keepsShortcut: config.clipboardEnabled))
     }

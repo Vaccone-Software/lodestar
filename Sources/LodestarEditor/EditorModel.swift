@@ -60,7 +60,7 @@ package enum EditorEngine: String, CaseIterable {
 
     package var memoryHeld: String {
         switch self {
-        case .spelling: "no model, and no memory held"
+        case .spelling: "no memory held"
         case .minimal: "about 2 GB of memory while you write, managed by macOS"
         case .standard: "about 4 GB of memory while you write, returned when you stop"
         case .full: "about 20 GB of memory while you write, returned when you stop"

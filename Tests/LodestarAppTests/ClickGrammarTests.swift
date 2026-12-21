@@ -140,6 +140,30 @@ final class ClickGrammarTests: XCTestCase {
         clicked(share)
     }
 
+    func testTheScreenIsAskedForAtTheFirstSearchAndNeverByTheLetters() {
+        var asked = 0
+        select.mayReadScreen = { false }
+        select.requestScreen = { asked += 1 }
+        withLetters([target(share), target(save)]) { _ in
+            XCTAssertEqual(asked, 0)
+            _ = select.clickKey("/", shift: false, control: false)
+            XCTAssertEqual(asked, 1)
+            _ = select.clickKey("delete", shift: false, control: false)
+            _ = select.clickKey("/", shift: false, control: false)
+            XCTAssertEqual(asked, 1)
+        }
+    }
+
+    func testAMacThatMayReadTheScreenIsNeverAsked() {
+        var asked = 0
+        select.mayReadScreen = { true }
+        select.requestScreen = { asked += 1 }
+        withLetters([target(share)]) { _ in
+            _ = select.clickKey("/", shift: false, control: false)
+            XCTAssertEqual(asked, 0)
+        }
+    }
+
     func testAPlainLetterNeverSearches() {
         withLetters([target(share)]) { _ in
             select.adopt([line("Share Save", CGRect(x: 100, y: 20, width: 200, height: 20))])

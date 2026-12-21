@@ -99,6 +99,21 @@ final class SurfaceScenarioTests: XCTestCase {
         XCTAssertEqual(stage.hud.owner, .none)
     }
 
+    func testABarSaysOnceThatItOpened() {
+        let stage = Stage()
+        var opened = 0
+        stage.engine.onBarUp = { opened += 1 }
+
+        stage.lode("space")
+        stage.engine.publishQuiet()
+        stage.engine.publishQuiet()
+        XCTAssertEqual(opened, 1)
+
+        stage.lode("space")
+        stage.engine.publishQuiet()
+        XCTAssertEqual(opened, 1)
+    }
+
     func testOpeningABarDisplacesTheChip() {
         let stage = Stage()
         stage.raiseChip()

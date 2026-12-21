@@ -142,8 +142,10 @@ final class ClickGrammarTests: XCTestCase {
 
     func testTheScreenIsAskedForAtTheFirstSearchAndNeverByTheLetters() {
         var asked = 0
+        var notes: [String] = []
         select.mayReadScreen = { false }
         select.requestScreen = { asked += 1 }
+        select.flash = { notes.append($0) }
         withLetters([target(share), target(save)]) { _ in
             XCTAssertEqual(asked, 0)
             _ = select.clickKey("/", shift: false, control: false)
@@ -151,6 +153,11 @@ final class ClickGrammarTests: XCTestCase {
             _ = select.clickKey("delete", shift: false, control: false)
             _ = select.clickKey("/", shift: false, control: false)
             XCTAssertEqual(asked, 1)
+            XCTAssertEqual(notes, [])
+            select.exit()
+            XCTAssertEqual(notes.count, 1)
+            select.exit()
+            XCTAssertEqual(notes.count, 1)
         }
     }
 

@@ -61,6 +61,7 @@ package final class SelectController {
 
     private(set) var world = World.none
     private var screenAccessPrompted = false
+    private var owesScreenNote = false
     var mayReadScreen: () -> Bool = { CGPreflightScreenCaptureAccess() }
     var requestScreen: (() -> Void)? = TestRun.active ? nil : {
         DispatchQueue.global(qos: .utility).async { CGRequestScreenCaptureAccess() }
@@ -268,7 +269,7 @@ package final class SelectController {
         guard let requestScreen, !screenAccessPrompted, !mayReadScreen() else { return }
         screenAccessPrompted = true
         requestScreen()
-        flash("⚠ Lodestar reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
+        owesScreenNote = true
     }
 
     fileprivate struct Capture {
@@ -284,6 +285,10 @@ package final class SelectController {
             overlay.hide()
         }
         pill?.hide()
+        if owesScreenNote {
+            owesScreenNote = false
+            flash("⚠ Lodestar reads only some windows\nAllow Screen Recording in Privacy & Security to read every window")
+        }
     }
 
     private func close() {

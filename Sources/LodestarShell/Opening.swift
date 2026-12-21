@@ -105,10 +105,10 @@ package enum Opening: String, CaseIterable, Sendable {
                   steps: [.press(".", star: true), .press("return")], picture: .speak),
         ]
         if editor, readsKeys {
-            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "A line goes under a mistake, in every app. Return fixes it.",
-                                caps: [.key("⏎", step: 0)], steps: [.press("return")], picture: .marked))
+            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Star, then Tab, marks it, and Return fixes it.",
+                                caps: [.star, .key("⇥"), .gap, .key("⏎", step: 0)], steps: [.press("return")], picture: .marked))
         } else if editor {
-            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Tab marks it, and Return fixes it.",
+            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Star, then Tab, marks it, and Return fixes it.",
                                 caps: [.star, .key("⇥", step: 0), .gap, .key("⏎", step: 1)],
                                 steps: [.press("tab", star: true), .press("return")], picture: .fix))
         }

@@ -255,7 +255,7 @@ package final class OpeningScene: Canvas {
         case .bring: bring()
         case .marked:
             desk(front: "Mail")
-            mail(said: true, lined: !run.done, fixed: run.done)
+            mail(said: true, marked: !run.done, fixed: run.done)
         case .layout: layout(moved: run.index == 1 && !run.done, saved: run.index == 0 && run.done)
         case .firstWord, .lastWord: story()
         case .panel:
@@ -408,7 +408,7 @@ package final class OpeningScene: Canvas {
         fill(NSRect(x: rect.maxX + Grid.hair, y: rect.minY - 1, width: Grid.hair, height: rect.height + Grid.hair), BarTheme.accent)
     }
 
-    private func mail(said: Bool = false, marked: Bool = false, lined: Bool = false, fixed: Bool = false, address: Bool = false,
+    private func mail(said: Bool = false, marked: Bool = false, fixed: Bool = false, address: Bool = false,
                       hinted: Bool = false)
     {
         let box = Self.picture
@@ -421,7 +421,7 @@ package final class OpeningScene: Canvas {
         fill(NSRect(x: x, y: y, width: box.width - Self.inset * 2, height: 1), BarTheme.hairline)
         let text = y + Grid.section
         let word = fixed || spellsWell ? "really" : "realy"
-        let first = bits([Bit(text: "Hi Ana, I’m "), Bit(text: word, line: marked || lined ? BarTheme.accent : nil),
+        let first = bits([Bit(text: "Hi Ana, I’m "), Bit(text: word, line: marked ? BarTheme.accent : nil),
                           Bit(text: " glad you can come.")], at: NSPoint(x: x, y: text))
         var last = first[2]
         if said {

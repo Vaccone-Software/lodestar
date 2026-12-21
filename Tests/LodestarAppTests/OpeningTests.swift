@@ -214,6 +214,19 @@ final class OpeningTests: XCTestCase {
         }
     }
 
+    func testTheEditorSceneDrawsBeforeAccessibilityIsAllowed() throws {
+        let out = ProcessInfo.processInfo.environment["LODESTAR_OPENINGS"].map { URL(fileURLWithPath: $0) }
+        let map = StarMap(names: StarMap.names(disabled: [], editor: true))
+        let scenes = Opening.lodestar.scenes(editor: true, readsKeys: true, offersApps: false)
+        let editor = try XCTUnwrap(scenes.first { $0.steps == [.press("return")] })
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            var run = OpeningRun(opening: .lodestar, scenes: [editor])
+            try draw(run, map, map, look, out, "lodestar-marked-0")
+            _ = Self.play(&run, .press("return"), at: 5)
+            try draw(run, map, map, look, out, "lodestar-marked-done")
+        }
+    }
+
     private func draw(_ run: OpeningRun, _ map: StarMap, _ offered: StarMap, _ look: NSAppearance.Name, _ out: URL?,
                       _ name: String) throws
     {

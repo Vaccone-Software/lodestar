@@ -927,7 +927,7 @@ final class DraftModelsConsentTests: XCTestCase {
 
     func testTheCardSaysTheModelsRunOnThisMac() throws {
         let consent = EditorConsent(tag: EditorConsent.draftTag, sentence: EditorConsent.draftSentence)
-        var shown: (sentence: String, detail: String, rows: [GuideRow])?
+        var shown: (sentence: String, detail: String?, rows: [GuideRow])?
         var declined = 0
         consent.present = { shown = ($0, $1, $2) }
         consent.isShowing = { shown != nil }

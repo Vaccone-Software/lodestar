@@ -2261,7 +2261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if running, editorController?.enabled == false, editorAnnounced {
             hud.showVoice(sentence: "Mistakes get a line beneath them in anything you write, in every app",
                           keymap: Coach.Keymap(keys: ["lode", "⇥"], target: "put a letter on each mark"),
-                          detail: editorDetail(engine), rows: [], owner: .flash, seconds: 9)
+                          detail: EditorConsent.cost(of: engine), rows: [], owner: .flash, seconds: 9)
         }
         editorAnnounced = true
         editorWasOn = config.editorEnabled
@@ -2323,7 +2323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func askEditorConsent() {
-        editorConsent.ask(detail: editorDetail(EditorEngine.resolved(config.editorModel)))
+        editorConsent.ask(detail: EditorConsent.cost(of: EditorEngine.resolved(config.editorModel)))
         askEditorConsentWhenClear(after: 30)
     }
 
@@ -2345,10 +2345,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             askEditorConsent()
         }
-    }
-
-    private func editorDetail(_ engine: EditorEngine) -> String {
-        "\(EditorModels.status(for: engine)) · \(engine.memoryHeld)"
     }
 
     private func setEditorEnabled(_ on: Bool, flash: String) {

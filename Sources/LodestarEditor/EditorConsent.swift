@@ -17,7 +17,7 @@ package final class EditorConsent {
         self.sentence = sentence
     }
 
-    package var present: (_ sentence: String, _ detail: String, _ rows: [GuideRow]) -> Void = { _, _, _ in }
+    package var present: (_ sentence: String, _ detail: String?, _ rows: [GuideRow]) -> Void = { _, _, _ in }
     package var isShowing: () -> Bool = { false }
     package var clear: () -> Void = {}
     package var accepted: () -> Void = {}
@@ -29,7 +29,11 @@ package final class EditorConsent {
         answerable && !openingUp && !lessonUp && (screenClear || wanted)
     }
 
-    package func ask(detail: String) {
+    package static func cost(of engine: EditorEngine) -> String? {
+        engine.memoryHeld.map { "\(EditorModels.status(for: engine)) · \($0)" }
+    }
+
+    package func ask(detail: String?) {
         present(sentence, detail, [
             GuideRow(keys: ["lode"], double: true, label: "Accept", action: { [weak self] in _ = self?.assent() }, lit: true),
             GuideRow(keys: ["lode", "⌫"], label: "Decline", action: { [weak self] in _ = self?.dismiss() }),

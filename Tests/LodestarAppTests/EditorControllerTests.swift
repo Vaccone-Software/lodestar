@@ -1410,7 +1410,7 @@ final class EditorReadinessTests: XCTestCase {
 
 final class EditorConsentTests: XCTestCase {
     private final class Glass {
-        var shown: (sentence: String, detail: String, rows: [GuideRow])?
+        var shown: (sentence: String, detail: String?, rows: [GuideRow])?
         var accepted = 0, declined = 0
     }
 
@@ -1433,6 +1433,16 @@ final class EditorConsentTests: XCTestCase {
         XCTAssertEqual(shown.rows.map(\.label), ["Accept", "Decline"])
         XCTAssertEqual(shown.rows.map(\.keys), [["lode"], ["lode", "⌫"]])
         XCTAssertEqual(shown.rows.map(\.double), [true, false], "accept is lode tapped twice: one key and ×2")
+    }
+
+    func testTheCardNamesACostOnlyWhenThereIsOne() throws {
+        XCTAssertNil(EditorConsent.cost(of: .spelling), "spelling downloads nothing and holds nothing, so there is nothing to say")
+        for engine in [EditorEngine.minimal, .standard, .full] {
+            XCTAssertTrue(try XCTUnwrap(EditorConsent.cost(of: engine)).contains("of memory"), "\(engine)")
+        }
+        let (consent, glass) = consent()
+        consent.ask(detail: EditorConsent.cost(of: .spelling))
+        XCTAssertNil(try XCTUnwrap(glass.shown).detail)
     }
 
     func testLodeLodeAcceptsOnlyTheCardThatIsShowing() {

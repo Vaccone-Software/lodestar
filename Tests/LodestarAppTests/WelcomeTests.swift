@@ -41,7 +41,16 @@ final class WelcomeTests: XCTestCase {
 
     func testTheWelcomeSaysTheDailyCountOnceAndQuietly() throws {
         XCTAssertEqual(WalkController.countNote, DailyCount.welcomeNote)
-        let (view, kept) = try GalleryChrome.walk(0)
+        try assertTheCountIsTheLastQuietLine(ofWalk: 0)
+    }
+
+    func testTheCardEveryNewMacIsShownSaysTheDailyCount() throws {
+        try assertTheCountIsTheLastQuietLine(ofWalk: 2)
+        try assertTheCountIsTheLastQuietLine(ofWalk: 3)
+    }
+
+    private func assertTheCountIsTheLastQuietLine(ofWalk index: Int) throws {
+        let (view, kept) = try GalleryChrome.walk(index)
         defer { withExtendedLifetime(kept) {} }
         var fields: [NSTextField] = []
         func read(_ view: NSView) {

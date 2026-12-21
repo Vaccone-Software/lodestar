@@ -589,6 +589,11 @@ package final class WalkController: NSObject {
                 stack.addArrangedSubview(smallLink(noteCopied ? "Note copied, paste it to your IT team" : "Copy a note for IT",
                                                    action: #selector(copyNotePressed)))
             }
+            if onlyPermission != nil {
+                stack.setCustomSpacing(Grid.part, after: stack.arrangedSubviews.last!)
+                stack.addArrangedSubview(wrapped(Self.countNote, role: .meta, color: BarTheme.secondaryColor,
+                                                 alignment: .left, width: text))
+            }
         case .waiting:
             stack.addArrangedSubview(heading("Turn on Lodestar"))
             stack.addArrangedSubview(wrapped(
@@ -1160,10 +1165,7 @@ package final class WalkController: NSObject {
                 case 2, 3:
                     controller.forceUntrusted = true
                     controller.forceStandardAccount = index == 3
-                    controller.chosen = previewDoor
-                    controller.page = .permission
-                    controller.renderDoor()
-                    controller.door.makeKeyAndOrderFront(nil)
+                    controller.askPermission {}
                 case 4:
                     controller.forceUntrusted = true
                     controller.chosen = previewDoor

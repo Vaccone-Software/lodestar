@@ -42,6 +42,7 @@ public enum EngineEffect: Equatable {
     case showDraft(door: Draft.Door)
     case draftPosture(door: Draft.Door)
     case openWindowChooser
+    case askEditor
     case offerLetter([String])
     case showLetters
     case maximizeFocused(beside: Bool)
@@ -158,6 +159,7 @@ public protocol EngineWorld: AnyObject {
     func enterScrollAim() -> Bool
     func enterHints() -> Bool
     var editorActive: Bool { get }
+    var editorAwaitsAnswer: Bool { get }
     func enterEditor() -> Bool
     func enterPaste() -> Bool
     var historyNotice: String? { get }
@@ -190,6 +192,10 @@ public protocol EngineWorld: AnyObject {
 
 public extension EngineWorld {
     var editorActive: Bool {
+        false
+    }
+
+    var editorAwaitsAnswer: Bool {
         false
     }
 
@@ -581,6 +587,8 @@ public struct EngineCore {
                 } else {
                     effects.append(.flash("✓ Nothing marked here"))
                 }
+            } else if world.editorAwaitsAnswer {
+                effects.append(contentsOf: [.hideBars, .askEditor])
             } else {
                 effects.append(.passThrough)
             }

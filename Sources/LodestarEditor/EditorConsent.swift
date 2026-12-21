@@ -24,9 +24,9 @@ package final class EditorConsent {
     package var declined: () -> Void = {}
 
     package static func mayAsk(answerable: Bool, openingUp: Bool, lessonUp: Bool, screenClear: Bool,
-                               justTurnedOn: Bool) -> Bool
+                               wanted: Bool) -> Bool
     {
-        answerable && !openingUp && !lessonUp && (screenClear || justTurnedOn)
+        answerable && !openingUp && !lessonUp && (screenClear || wanted)
     }
 
     package func ask(detail: String) {

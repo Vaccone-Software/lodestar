@@ -22,6 +22,8 @@ package final class HotkeyEngine {
     package var roads: RoadTracker?
     package var walkSignal: ((Walk.Signal) -> Void)?
     package var onOpenSettings: ((String?) -> Void)?
+    package var editorAsks: () -> Bool = { false }
+    package var onAskEditor: () -> Void = {}
     package var chipScope: () -> String? = { nil }
 
     private var chainStamps: [Date] = []
@@ -1425,6 +1427,8 @@ package final class HotkeyEngine {
                 dismissKeys()
             case .openSettings:
                 onOpenSettings?(scopeAtKey)
+            case .askEditor:
+                onAskEditor()
             case .toggleCheat:
                 toggleKeys()
                 walkSignal?(.cheatOpened)
@@ -2715,6 +2719,10 @@ extension HotkeyEngine: EngineWorld {
 
     package var editorActive: Bool {
         currentEditor?.enabled == true
+    }
+
+    package var editorAwaitsAnswer: Bool {
+        editorAsks()
     }
 
     package func enterEditor() -> Bool {

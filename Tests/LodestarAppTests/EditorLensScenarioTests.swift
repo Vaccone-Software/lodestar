@@ -85,6 +85,21 @@ final class EditorLensScenarioTests: XCTestCase {
         XCTAssertFalse(stage.engine.stateDescription.contains("hints"), "the last mark closes the lens")
     }
 
+    func testStarTabAsksOnceAndKeepsTheKeyFromTheApp() {
+        let stage = Stage()
+        var unanswered = true
+        var asked = 0
+        stage.engine.editorAsks = { unanswered }
+        stage.engine.onAskEditor = { asked += 1 }
+        stage.hold()
+        XCTAssertTrue(stage.press("tab"), "the key is taken")
+        XCTAssertEqual(asked, 1)
+        unanswered = false
+        XCTAssertFalse(stage.press("tab"), "turned off, the key is the app’s again")
+        XCTAssertEqual(asked, 1)
+        stage.release()
+    }
+
     func testReturnFixesEveryMarkTheLensShows() {
         let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("your", "you're", x: 120),
                                          mark("recieve", "receive", x: 240)])

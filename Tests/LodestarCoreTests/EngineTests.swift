@@ -15,6 +15,7 @@ final class WorldStub: EngineWorld {
     var commandsBarVisible = false
     var draftVisible = false
     var cheatVisible = false
+    var editorAwaitsAnswer = false
     var lettersVisible = false
     var hasFocusedApp = true
     var scrollEnterSucceeds = true
@@ -317,6 +318,15 @@ final class EngineTests: XCTestCase {
     func testTabWithTheEditorOffBelongsToTheApp() {
         XCTAssertEqual(press("tab"), [.passThrough])
         XCTAssertEqual(core.state, .idle)
+    }
+
+    func testTabAsksAboutTheEditorUntilItIsAnswered() {
+        world.editorAwaitsAnswer = true
+        XCTAssertEqual(press("tab"), [.hideBars, .askEditor], "the key the opening taught never lands in the app")
+        XCTAssertEqual(core.state, .idle)
+        XCTAssertEqual(press("tab", shift: true), [.openWindowChooser])
+        world.searcherVisible = true
+        XCTAssertEqual(press("tab"), [], "the searcher still owns its tab")
     }
 
     func testTabInsideSearcherIsSwallowed() {

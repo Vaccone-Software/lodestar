@@ -3,10 +3,10 @@ import XCTest
 
 final class EditorConsentTimingTests: XCTestCase {
     private func mayAsk(answerable: Bool = true, openingUp: Bool = false, lessonUp: Bool = false,
-                        screenClear: Bool = true, justTurnedOn: Bool = false) -> Bool
+                        screenClear: Bool = true, wanted: Bool = false) -> Bool
     {
         EditorConsent.mayAsk(answerable: answerable, openingUp: openingUp, lessonUp: lessonUp,
-                             screenClear: screenClear, justTurnedOn: justTurnedOn)
+                             screenClear: screenClear, wanted: wanted)
     }
 
     func testItAsksOnceNothingElseIsUp() {
@@ -15,16 +15,16 @@ final class EditorConsentTimingTests: XCTestCase {
 
     func testItWaitsUntilTheKeysCanAnswerIt() {
         XCTAssertFalse(mayAsk(answerable: false))
-        XCTAssertFalse(mayAsk(answerable: false, justTurnedOn: true))
+        XCTAssertFalse(mayAsk(answerable: false, wanted: true))
     }
 
     func testItNeverCoversAnOpeningOrALesson() {
-        XCTAssertFalse(mayAsk(openingUp: true, justTurnedOn: true))
-        XCTAssertFalse(mayAsk(lessonUp: true, justTurnedOn: true))
+        XCTAssertFalse(mayAsk(openingUp: true, wanted: true))
+        XCTAssertFalse(mayAsk(lessonUp: true, wanted: true))
     }
 
-    func testOnlyTurningTheEditorOnByHandTalksOverANote() {
+    func testOnlySomeoneWhoWantsTheEditorIsAskedOverANote() {
         XCTAssertFalse(mayAsk(screenClear: false))
-        XCTAssertTrue(mayAsk(screenClear: false, justTurnedOn: true))
+        XCTAssertTrue(mayAsk(screenClear: false, wanted: true))
     }
 }

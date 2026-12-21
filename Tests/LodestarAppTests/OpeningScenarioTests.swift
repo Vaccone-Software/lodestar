@@ -19,10 +19,17 @@ final class OpeningScenarioTests: XCTestCase {
         return stage
     }
 
-    private func finish(_ stage: Stage) {
-        while let run = stage.engine.openings.run, run.index < run.scenes.count - 1 {
+    private func reachTheLastStep(_ stage: Stage) {
+        for _ in 0 ..< 2000 {
+            guard let run = stage.engine.openings.run, run.index < run.scenes.count - 1 else { return }
             stage.engine.openings.take(.advance)
+            stage.engine.openings.roll(by: 0.05)
         }
+        XCTFail("the opening never reached its last step")
+    }
+
+    private func finish(_ stage: Stage) {
+        reachTheLastStep(stage)
         XCTAssertTrue(stage.press("return"), "the last key is the opening's")
         XCTAssertFalse(stage.engine.openingUp)
     }
@@ -47,9 +54,7 @@ final class OpeningScenarioTests: XCTestCase {
         let stage = stage()
         stage.lode("'")
         XCTAssertEqual(stage.engine.openings.run?.opening, .layouts)
-        while let run = stage.engine.openings.run, run.index < run.scenes.count - 1 {
-            stage.engine.openings.take(.advance)
-        }
+        reachTheLastStep(stage)
         stage.hold()
         stage.press("/", shift: true)
         stage.release()
@@ -65,9 +70,7 @@ final class OpeningScenarioTests: XCTestCase {
     func testStarQuestionMarkOnTheLastSceneOpensTheDoorWithItsKeys() {
         let stage = stage()
         stage.lode("`")
-        while let run = stage.engine.openings.run, run.index < run.scenes.count - 1 {
-            stage.engine.openings.take(.advance)
-        }
+        reachTheLastStep(stage)
         stage.hold()
         stage.press("/", shift: true)
         stage.release()

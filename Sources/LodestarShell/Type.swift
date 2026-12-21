@@ -89,19 +89,6 @@ package extension BarTheme {
         }
     }
 
-    enum Display: CaseIterable {
-        case say
-
-        var size: CGFloat {
-            58
-        }
-
-        package func font(night: Bool) -> NSFont {
-            let plain = NSFont.systemFont(ofSize: size, weight: night ? .semibold : .medium)
-            return plain.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
-        }
-    }
-
     internal static func spokenFont(size: CGFloat, strong: Bool, night: Bool) -> NSFont {
         let weight: NSFont.Weight = strong ? .semibold : .regular
         return NSFont.systemFont(ofSize: size, weight: night ? Role.heavier(weight) : weight)

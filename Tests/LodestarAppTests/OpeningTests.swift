@@ -52,19 +52,6 @@ final class OpeningTests: XCTestCase {
         }
     }
 
-    func testEveryLitKeyIsAStepOfItsScene() {
-        for opening in Opening.allCases {
-            for scene in opening.scenes(offersApps: true) {
-                for cap in scene.caps {
-                    switch cap {
-                    case let .key(_, step?), let .typed(_, step): XCTAssertLessThan(step, scene.steps.count, scene.say)
-                    default: break
-                    }
-                }
-            }
-        }
-    }
-
     func testEscapeLeavesAtOnceFromAnyScene() {
         for opening in Opening.allCases {
             var run = run(opening)
@@ -108,7 +95,7 @@ final class OpeningTests: XCTestCase {
     }
 
     func testTheLastSceneTakesTheKeysItShows() {
-        for opening in Opening.allCases where opening.door != nil {
+        for opening in Opening.allCases where opening != .lodestar {
             var run = run(opening)
             while run.index < run.scenes.count - 1 {
                 _ = run.take(.advance, at: 0)
@@ -117,21 +104,6 @@ final class OpeningTests: XCTestCase {
             XCTAssertEqual(run.take(.key("/", star: true, shift: true), at: 9), .finished, "\(opening)")
             XCTAssertTrue(run.accepted)
             XCTAssertTrue(run.asksForKeys)
-        }
-    }
-
-    func testAHeadingNeverLeavesAWordAlone() {
-        for night in [true, false] {
-            let font = BarTheme.Display.say.font(night: night)
-            for opening in Opening.allCases {
-                for scene in opening.scenes() where scene.beat == nil {
-                    let lines = Canvas.balanced(scene.say, in: 530, font: font).split(separator: "\n")
-                    XCTAssertLessThanOrEqual(lines.count, 2, scene.say)
-                    if lines.count == 2 {
-                        XCTAssertGreaterThan(lines[1].split(separator: " ").count, 1, scene.say)
-                    }
-                }
-            }
         }
     }
 
@@ -183,56 +155,5 @@ final class OpeningTests: XCTestCase {
     func testTheOpeningNamesTheKeyTheyChose() {
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .leftCommand)[0].sub.contains("left Command"))
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .rightCommand)[0].sub.contains("right Command"))
-    }
-
-    func testEveryPictureDrawsInBothLooks() throws {
-        let out = ProcessInfo.processInfo.environment["LODESTAR_OPENINGS"].map { URL(fileURLWithPath: $0) }
-        for look in [NSAppearance.Name.aqua, .darkAqua] {
-            for opening in Opening.allCases where opening != .lodestar {
-                var run = run(opening)
-                var now: TimeInterval = 0
-                for index in run.scenes.indices {
-                    for step in run.scene.steps {
-                        now += 5
-                        try draw(run, look, out, "\(opening.rawValue)-\(index)-\(run.step)")
-                        if run.wantsStar {
-                            var pressed = run
-                            _ = pressed.take(.star(down: true), at: now)
-                            try draw(pressed, look, out, "\(opening.rawValue)-\(index)-star")
-                        }
-                        if run.scene.waits { break }
-                        _ = Self.play(&run, step, at: now)
-                    }
-                    if !run.scene.waits {
-                        try draw(run, look, out, "\(opening.rawValue)-\(index)-done")
-                    }
-                    _ = run.take(.advance, at: now)
-                }
-            }
-        }
-    }
-
-    private func draw(_ run: OpeningRun, _ look: NSAppearance.Name, _ out: URL?, _ name: String) throws {
-        let scene = OpeningScene()
-        let host = ToneView(fill: BarTheme.groundFill)
-        host.frame = scene.frame
-        host.addSubview(scene)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.appearance = NSAppearance(named: look)
-        scene.show(run)
-        GalleryHost.settle(window)
-        XCTAssertFalse(scene.subviews.isEmpty, name)
-        for view in scene.subviews {
-            XCTAssertTrue(scene.bounds.insetBy(dx: -1, dy: -1).contains(view.frame), "\(name): \(view) is off the stage")
-        }
-        if let out {
-            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: rep)
-            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-            try data.write(to: out.appendingPathComponent("\(name)-\(look == .aqua ? "day" : "night").png"))
-        }
-        window.close()
     }
 }

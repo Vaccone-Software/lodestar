@@ -62,8 +62,6 @@ package class Canvas: NSView {
 }
 
 package extension Canvas {
-    private static let tightening: CGFloat = -1.2
-
     func well(_ rect: NSRect, radius: CGFloat = BarTheme.capRadius) {
         mark { BarTheme.drawWell(in: rect, cornerRadius: radius, focused: false) }
     }
@@ -218,37 +216,6 @@ package extension Canvas {
         let room = NSSize(width: ceil(size.width) + Grid.hair, height: ceil(size.height))
         words(text, in: NSRect(origin: point, size: room), role: role, color: color)
         return room
-    }
-
-    @discardableResult
-    func say(_ text: String, in rect: NSRect, as display: BarTheme.Display = .say, align: Align = .left) -> CGFloat {
-        let text = Self.balanced(text, in: rect.width, font: display.font(night: BarTheme.isNight(effectiveAppearance)))
-        func laid(_ night: Bool) -> NSAttributedString {
-            NSAttributedString(string: text, attributes: [
-                .font: display.font(night: night), .kern: Self.tightening, .foregroundColor: BarTheme.ink,
-                .paragraphStyle: Self.style(align),
-            ])
-        }
-        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin]
-        let height = ceil(laid(BarTheme.isNight(effectiveAppearance))
-            .boundingRect(with: NSSize(width: rect.width, height: .greatestFiniteMagnitude), options: options).height)
-        mark { [weak self] in
-            guard let self else { return }
-            laid(BarTheme.isNight(effectiveAppearance))
-                .draw(with: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: height + Grid.tight), options: options)
-        }
-        return height
-    }
-
-    static func balanced(_ text: String, in width: CGFloat, font: NSFont) -> String {
-        func room(_ words: some Sequence<Substring>) -> CGFloat {
-            (words.joined(separator: " ") as NSString).size(withAttributes: [.font: font, .kern: tightening]).width
-        }
-        let words = text.split(separator: " ")
-        guard words.count > 2, room(words) > width else { return text }
-        let splits = (1 ..< words.count).map { (at: $0, wide: max(room(words[..<$0]), room(words[$0...]))) }
-        guard let best = splits.min(by: { $0.wide < $1.wide }), best.wide <= width else { return text }
-        return words[..<best.at].joined(separator: " ") + "\n" + words[best.at...].joined(separator: " ")
     }
 
     @discardableResult

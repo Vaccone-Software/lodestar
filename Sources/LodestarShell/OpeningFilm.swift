@@ -20,20 +20,20 @@ package final class OpeningFilm: NSView {
     private static let back: CGFloat = 0.98
     private static let backX: CGFloat = 14.7
     private static let dockY: CGFloat = 397.44
-    private static let full = NSRect(x: 90, y: 24, width: 1290, height: 494)
-    private static let left = NSRect(x: 90, y: 24, width: 800, height: 494)
-    private static let right = NSRect(x: 902, y: 24, width: 478, height: 494)
-    private static let windowCorner: CGFloat = 15
+    static let full = NSRect(x: 90, y: 24, width: 1290, height: 494)
+    static let left = NSRect(x: 90, y: 24, width: 800, height: 494)
+    static let right = NSRect(x: 902, y: 24, width: 478, height: 494)
+    static let windowCorner: CGFloat = 15
     private static let draftBox = NSRect(x: 305, y: 398, width: 860, height: 138)
-    private static let cardFoot: CGFloat = 528
-    private static let cardWidth: CGFloat = 216
-    private static let cardFrom: CGFloat = 384
-    private static let cardStep: CGFloat = 234
+    static let cardFoot: CGFloat = 528
+    static let cardWidth: CGFloat = 216
+    static let cardFrom: CGFloat = 384
+    static let cardStep: CGFloat = 234
     private static let noteLine: CGFloat = 842
     private static let belowStage: CGFloat = 1010
     private static let noteHeight: CGFloat = 60
     private static let skip = NSRect(x: 1346, y: 900, width: 100, height: 36)
-    private static let tag = NSSize(width: 34, height: 31)
+    static let tag = NSSize(width: 34, height: 31)
     static let home = "Lodestar lives up here."
     private static let uncovering: TimeInterval = 0.1
     private static let seedSize: CGFloat = 110
@@ -49,13 +49,13 @@ package final class OpeningFilm: NSView {
     private static let wordsGrow: CGFloat = 65
     private static let wordsUnder: CGFloat = 0.4
 
-    private let look = Piece.Look()
-    private let reel: Reel
+    let look = Piece.Look()
+    let reel: Reel
     private let map: StarMap
     private let offered: StarMap
-    private let icons: [String: NSImage]
+    let icons: [String: NSImage]
     private let spellsWell: Bool
-    private let keys: FilmKeyboard
+    let keys: FilmKeyboard
     private let root = CALayer()
     enum Parting {
         case lifts
@@ -66,22 +66,25 @@ package final class OpeningFilm: NSView {
     var hang: (String) -> NSView? = { _ in nil }
     private let stage: Piece
     private let scene: Piece
-    private let below: Piece
-    private let above: Piece
+    let below: Piece
+    let above: Piece
     private let skipper: Piece
     private var camera: Spring!
     private var turn: Spring!
     private var dusk: Spring!
     private var fit: CGFloat = 1
-    private var mail: FilmMail?
+    var mail: FilmMail?
     private var notes: FilmWindow?
     private var draft: FilmDraft?
-    private var cards: [FilmStamp] = []
-    private var tags: [FilmStamp] = []
+    var cards: [FilmStamp] = []
+    var tags: [FilmStamp] = []
     private var note: FilmStamp?
     private var spoken: Spoken?
     private var waved = false
     private var mapped = false
+    private var unlitUntil: TimeInterval = 0
+    private var door: FilmDoor?
+    private(set) var isEnding = false
     private var busyUntil: TimeInterval = 0
     private var flight: Spring?
     private var landingInk: NSColor?
@@ -102,11 +105,11 @@ package final class OpeningFilm: NSView {
         }
     }
 
-    package init(map: StarMap, offered: StarMap, editor: Bool, icon: (String) -> NSImage? = { _ in nil }) {
+    package init(_ opening: Opening = .lodestar, map: StarMap, offered: StarMap, editor: Bool, icon: (String) -> NSImage? = { _ in nil }) {
         self.map = map
         self.offered = offered
         spellsWell = !editor
-        icons = Dictionary(uniqueKeysWithValues: ["Mail", "Notes"].compactMap { name in icon(name).map { (name, $0) } })
+        icons = Dictionary(uniqueKeysWithValues: ["Mail", "Notes", "Safari", "Maps"].compactMap { name in icon(name).map { (name, $0) } })
         reel = Reel(calm: Motion.reduced)
         stage = Piece(look, fill: BarTheme.stageFill)
         let size = NSRect(origin: .zero, size: Self.whole)
@@ -130,7 +133,9 @@ package final class OpeningFilm: NSView {
             canvas.words("Skip", in: canvas.bounds, color: BarTheme.stageInk, align: .right, centred: true)
             canvas.legend("esc", in: NSRect(x: 0, y: 0, width: canvas.bounds.width - word - Grid.part, height: Self.tag.height))
         }
-        camera = Spring(reel, Self.aim(Self.seedCentre, keys.centre("star"), Self.nearest)) { [weak self] _ in
+        door = FilmDoor.make(opening, film: self)
+        let start = door == nil ? Self.aim(Self.seedCentre, keys.centre("star"), Self.nearest) : Self.sunk
+        camera = Spring(reel, start) { [weak self] _ in
             self?.film()
         }
         turn = Spring(reel, [Mark.turn.y, Mark.turn.x].map { CGFloat($0) }) { _ in }
@@ -203,6 +208,7 @@ package final class OpeningFilm: NSView {
     private func frame(_ seconds: TimeInterval) {
         mail?.beat()
         draft?.beat()
+        door?.beat()
         keys.beat()
         var pose = (x: Double(turn.at[1]), y: Double(turn.at[0]), z: Mark.turn.z)
         if !reel.calm, turn.isSettled, seconds > 0 {
@@ -226,17 +232,22 @@ package final class OpeningFilm: NSView {
     }
 
     private static let dock = [docked, whole.width / 2 * (1 - docked), dockY]
+    private static let sunk = [docked, whole.width / 2 * (1 - docked), whole.height]
+
+    func dock() {
+        camera.go(Self.dock, Spring.Pull(90, 16))
+    }
 
     private var shift: CGPoint {
         Spring.box(Array(camera.at.dropFirst())).origin
     }
 
-    private func spot(_ name: String) -> NSRect {
+    func spot(_ name: String) -> NSRect {
         let face = keys.face(name), zoom = camera.at[0]
         return NSRect(x: shift.x + face.minX * zoom, y: shift.y + face.minY * zoom, width: face.width * zoom, height: face.height * zoom)
     }
 
-    private var keyCorner: CGFloat {
+    var keyCorner: CGFloat {
         BarTheme.capRadius * camera.at[0]
     }
 }
@@ -264,7 +275,7 @@ extension OpeningFilm {
         reel.after(0.3) { old.holder.removeFromSuperlayer() }
     }
 
-    private func speak(_ text: String, _ under: String = "") {
+    func speak(_ text: String, _ under: String = "") {
         hush()
         says = [text, under].filter { !$0.isEmpty }.joined(separator: " ")
         guard !text.isEmpty else { return }
@@ -320,18 +331,21 @@ extension OpeningFilm {
             if run.mapUp {
                 rollOut()
             }
-            guard !isBusy, !isClosing else { return }
+            door?.show(run)
+            guard !isBusy, !isClosing, reel.time >= unlitUntil else { return }
             keys.light(wanted(run), named: run.starReady)
         }
     }
 
     private func wanted(_ run: OpeningRun) -> [String] {
+        guard door == nil || !run.done else { return [] }
         guard !run.wantsStar, let step = run.expected else { return run.done ? [] : ["star"] }
         switch step {
         case .star, .holdStar: return ["star"]
         case let .press(key, _, shift, command):
             return (shift ? ["shift"] : []) + (command ? ["command"] : []) + [key]
-        case .type, .hold: return []
+        case let .hold(key): return [key]
+        case let .type(word): return word.dropFirst(run.typed.count).first.map { [String($0)] } ?? []
         }
     }
 
@@ -370,23 +384,43 @@ extension OpeningFilm {
                     for (name, on) in [("star", star), ("shift", shift), ("command", command), (key, true)] where on {
                         keys.tap(name)
                     }
-                case .type, .hold: break
+                case let .hold(key):
+                    keys.hold(key, true)
+                    reel.after(Self.heldFor) { [weak self] in self?.keys.hold(key, false) }
+                case let .type(word):
+                    for (index, letter) in word.enumerated() {
+                        reel.after(Double(index) * Self.typeEvery) { [weak self] in self?.keys.tap(String(letter)) }
+                    }
                 }
             }
         }
     }
 
+    private static let heldFor: TimeInterval = 0.7
+    private static let typeEvery: TimeInterval = 0.05
+
     private func spin(_ turns: CGFloat) {
         turn.go([turn.to[0] + 120 * turns, CGFloat(Mark.turn.x)], Spring.Pull(70, 9))
     }
 
-    func enter(_ run: OpeningRun) {
+    func enter(_ run: OpeningRun, then: @escaping () -> Void = {}) {
         still {
-            if let beat = run.scene.beat {
-                open(beat, run.scene)
-            }
+            door?.typed = ""
+            open(run.scene.beat, run.scene)
         }
+        let wait = busyUntil - reel.time
+        guard door != nil, wait > 0 else {
+            show(run)
+            then()
+            return
+        }
+        isBusy = true
         show(run)
+        reel.after(wait) { [weak self] in
+            guard let self else { return }
+            isBusy = false
+            then()
+        }
     }
 
     private func open(_ beat: Opening.Beat, _ scene: Opening.Scene) {
@@ -421,7 +455,10 @@ extension OpeningFilm {
         case .end:
             raise(scene.say, [("⏎", "", true)])
             return
-        default: break
+        case .keys:
+            showDoorKeys(scene)
+            return
+        default: door?.open(beat)
         }
         speak(scene.say, scene.sub)
     }
@@ -463,11 +500,7 @@ extension OpeningFilm {
         guard !mapped else { return }
         mapped = true
         busyUntil = reel.time + 1.5
-        speak("")
-        camera.go([Self.back, Self.backX, -42], Spring.Pull(70, 16))
-        keys.narrow()
-        let labels = labels(map)
-        keys.wave { [weak self] name in self?.keys.relabel(name, to: labels[name]) }
+        spread(labels(map))
         let keep = map.keep
         keys.showFooter { canvas in
             var parts: [(keys: [String], word: String)] = [(["star", "?"], "Every key")]
@@ -475,6 +508,46 @@ extension OpeningFilm {
                 parts.insert((["⇧", "⌘", "v"], "Keep"), at: 0)
             }
             canvas.legends(parts, cap: Self.tag)
+        }
+    }
+
+    private func spread(_ labels: [String: FilmKeyboard.Label]) {
+        speak("")
+        camera.go([Self.back, Self.backX, -42], Spring.Pull(70, 16))
+        keys.narrow()
+        keys.wave { [weak self] name in self?.keys.relabel(name, to: labels[name]) }
+    }
+
+    private static let waveEnds: TimeInterval = 1.45
+
+    private func showDoorKeys(_ scene: Opening.Scene) {
+        guard let door else { return }
+        isEnding = true
+        door.fold()
+        unlitUntil = reel.time + Self.waveEnds
+        reel.after(reel.calm ? 0 : 0.3) { [weak self] in
+            guard let self, !isClosing else { return }
+            spread(door.labels)
+        }
+        reel.after(reel.calm ? 0 : 0.75) { [weak self] in
+            guard let self, !isClosing else { return }
+            raise(scene.say, [("⏎", scene.sub, true)])
+        }
+        reel.after(Self.waveEnds) { [weak self] in
+            guard let self, !isClosing else { return }
+            keys.light(["return"])
+        }
+    }
+
+    func depart() {
+        isClosing = true
+        still {
+            reel.dropPassing()
+            keys.light([])
+            skipper.isHidden = true
+            note?.go(CGPoint(x: Self.whole.width / 2, y: Self.belowStage), 1, .leaving)
+            camera.go([Self.back, Self.backX, Self.whole.height], Spring.Pull(120, 20))
+            dusk.go([0], Spring.Pull(120, 22))
         }
     }
 
@@ -492,10 +565,7 @@ extension OpeningFilm {
 
 extension OpeningFilm {
     func finish(_ run: OpeningRun, then: @escaping () -> Void) {
-        guard let beat = run.scene.beat else {
-            then()
-            return
-        }
+        let beat = run.scene.beat
         isBusy = true
         still {
             reel.dropPassing()
@@ -511,7 +581,7 @@ extension OpeningFilm {
         }
     }
 
-    private func lasts(_ seconds: TimeInterval) {
+    func lasts(_ seconds: TimeInterval) {
         busyUntil = reel.time + seconds
     }
 
@@ -536,7 +606,8 @@ extension OpeningFilm {
         case .click: letterEverything()
         case .send: send()
         case .hold: rollOut()
-        case .apps, .end: lasts(0)
+        case .apps, .end, .keys: lasts(0)
+        default: door?.play(beat)
         }
     }
 
@@ -544,7 +615,7 @@ extension OpeningFilm {
         .name(app, icon: icons[app])
     }
 
-    private func home(_ window: FilmWindow, to name: String) {
+    func home(_ window: FilmWindow, to name: String) {
         window.shrink(to: spot(name), corner: keyCorner)
         reel.after(reel.calm ? 0 : 0.33) { [weak self] in
             window.sheet.removeFromSuperlayer()
@@ -596,7 +667,7 @@ extension OpeningFilm {
         lasts(at + 0.38)
     }
 
-    private func fly(_ text: String, from: CGPoint, role: BarTheme.Role, color: NSColor, landed: @escaping () -> Void) {
+    func fly(_ text: String, from: CGPoint, role: BarTheme.Role, color: NSColor, landed: @escaping () -> Void) {
         guard let mail else { return }
         let night = look.isNight
         let size = NSSize(width: BarTheme.width(of: text, in: .field, night: night) + Grid.close, height: FilmMail.lineHeight)
@@ -624,7 +695,7 @@ extension OpeningFilm {
         lasts(0.85)
     }
 
-    private func stampTag(_ letter: String, from key: String, to corner: CGPoint, lit: Bool = false) {
+    func stampTag(_ letter: String, from key: String, to corner: CGPoint, lit: Bool = false) {
         let size = NSSize(width: Self.tag.width, height: Self.tag.height + Ceramic.Side.row)
         let start = spot(key)
         let stamp = FilmStamp(look, reel: reel, size: size, centre: CGPoint(x: start.midX, y: start.midY), scale: 0.5) {
@@ -635,7 +706,7 @@ extension OpeningFilm {
         tags.append(stamp)
     }
 
-    private func clearTags() {
+    func clearTags() {
         for (index, tag) in tags.enumerated() {
             reel.after(Double(index) * 0.016) { tag.leave() }
             reel.after(0.4) { tag.piece.removeFromSuperlayer() }
@@ -648,27 +719,38 @@ extension OpeningFilm {
         stampTag("j", from: "tab", to: CGPoint(x: mail.wordSpot.x - Self.tag.width / 2, y: mail.wordSpot.y - Self.tag.height - Grid.tight))
     }
 
-    private static let copied: [(letter: String, text: String, from: String, ago: String, height: CGFloat)] = [
+    typealias Copied = (letter: String, text: String, from: String, ago: String, height: CGFloat)
+    static let copied: [Copied] = [
         ("j", "14 Harbor Street", "Maps", "just now", 216), ("k", "Table for four, Friday at eight", "Notes", "1m ago", 202),
         ("l", "harborhouse.com", "Safari", "8m ago", 190), (";", "The blue one, please", "Messages", "40m ago", 180),
     ]
 
-    private func openCards() {
+    func openCards() {
         for (index, copy) in Self.copied.enumerated() {
             reel.after(Double(index) * 0.07) { [weak self] in self?.deal(index, copy) }
         }
         lasts(0.75)
     }
 
-    private func deal(_ index: Int, _ copy: (letter: String, text: String, from: String, ago: String, height: CGFloat)) {
+    private func deal(_ index: Int, _ copy: Copied) {
         let start = spot("v")
         let size = NSSize(width: Self.cardWidth, height: copy.height + Ceramic.Side.stage)
-        let stamp = FilmStamp(look, reel: reel, size: size, centre: CGPoint(x: start.midX, y: start.midY), scale: start.width / Self.cardWidth) { canvas in
+        let stamp = FilmStamp(look, reel: reel, size: size, centre: CGPoint(x: start.midX, y: start.midY), scale: start.width / Self.cardWidth, paint: Self.card(copy, on: copy.letter, chosen: index == 0))
+        above.insertSublayer(stamp.piece, at: 0)
+        stamp.go(CGPoint(x: Self.cardFrom + CGFloat(index) * Self.cardStep, y: Self.cardFoot - copy.height / 2), 1, .dealt)
+        cards.append(stamp)
+    }
+
+    func relabelCard(_ index: Int, copy: Int) {
+        cards[index].piece.draw(Self.card(Self.copied[copy], on: Self.copied[index].letter, chosen: false))
+    }
+
+    private static func card(_ copy: Copied, on letter: String, chosen: Bool) -> (Canvas) -> Void {
+        { canvas in
             let box = NSRect(x: 0, y: 0, width: canvas.bounds.width, height: copy.height)
-            let chosen = index == 0
             canvas.slab(box, chosen ? .star : .pane, radius: BarTheme.surfaceRadius, side: Ceramic.Side.stage)
             let inner = box.insetBy(dx: Grid.group + Grid.hair, dy: Grid.group)
-            canvas.legend(copy.letter, in: NSRect(origin: inner.origin, size: Self.tag), lit: chosen)
+            canvas.legend(letter, in: NSRect(origin: inner.origin, size: Self.tag), lit: chosen)
             canvas.words(copy.text, in: NSRect(x: inner.minX, y: inner.minY + Grid.column, width: inner.width, height: inner.height), role: .title,
                          color: chosen ? BarTheme.slabInk : BarTheme.ink)
             let foot = NSRect(x: inner.minX, y: inner.maxY - Grid.section, width: inner.width, height: Grid.section)
@@ -676,17 +758,19 @@ extension OpeningFilm {
                 canvas.words(text, in: foot, role: .meta, color: chosen ? BarTheme.slabQuiet : BarTheme.secondaryColor, align: align, centred: true)
             }
         }
-        above.insertSublayer(stamp.piece, at: 0)
-        stamp.go(CGPoint(x: Self.cardFrom + CGFloat(index) * Self.cardStep, y: Self.cardFoot - copy.height / 2), 1, .dealt)
-        cards.append(stamp)
     }
 
-    private func paste() {
+    func paste() {
         guard let mail, let first = cards.first else { return }
         let copy = Self.copied[0]
         mail.newLine()
         let corner = CGPoint(x: first.at.at[0] - Self.cardWidth / 2 + Grid.group + Grid.hair, y: first.at.at[1] - copy.height / 2 + Grid.column + Grid.group)
         fly(copy.text, from: corner, role: .title, color: BarTheme.slabInk) { mail.add(copy.text) }
+        sweepCards()
+        lasts(0.95)
+    }
+
+    func sweepCards() {
         let key = spot("v")
         for (index, card) in cards.reversed().enumerated() {
             reel.after(reel.calm ? 0 : 0.09 + Double(index) * 0.055) {
@@ -695,7 +779,6 @@ extension OpeningFilm {
             reel.after(0.7) { card.piece.removeFromSuperlayer() }
         }
         cards = []
-        lasts(0.95)
     }
 
     private func letterEverything() {

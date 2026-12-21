@@ -236,8 +236,11 @@ final class Piece: CALayer {
         backgroundColor = fill.map { Ceramic.resolved($0, in: look.view) }
     }
 
+    var onAppearance: () -> Void = {}
+
     func changeAppearance() {
         recolour()
+        onAppearance()
         repaint()
         for case let piece as Piece in sublayers ?? [] {
             piece.changeAppearance()

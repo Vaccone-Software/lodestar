@@ -287,7 +287,7 @@ extension FilmKeyboard {
                 canvas.ring(box, BarTheme.accent, width: Self.ring, radius: BarTheme.capRadius)
             }
             let ink = lit ? BarTheme.onAccent : BarTheme.ink
-            canvas.line(cap.legend, at: NSPoint(x: Self.inset.x, y: cap.low ? box.maxY - Self.inset.y - Self.line : Self.inset.y),
+            canvas.line(cap.legend, at: NSPoint(x: Self.inset.x, y: cap.low && cap.label.lines.isEmpty ? box.maxY - Self.inset.y - Self.line : Self.inset.y),
                         role: raised ? .emphasis : .body, color: lit ? BarTheme.onAccent : BarTheme.secondaryColor)
             guard raised, cap.state != .lit || !cap.isPlain else { return }
             for (index, line) in cap.label.lines.reversed().enumerated() {

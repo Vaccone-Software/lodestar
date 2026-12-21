@@ -16,11 +16,14 @@ final class FilmWindow {
         sheet.addSublayer(casting.layer)
         sheet.addSublayer(clip)
         clip.addSublayer(content)
-        if let view = look.view {
-            casting.paint(in: view, under: Ceramic.resolved(fill, in: view))
-        }
-        sheet.borderColor = Ceramic.resolved(BarTheme.hairline, in: look.view)
         sheet.borderWidth = Ceramic.Edge.line
+        let paint = { [casting, weak sheet] in
+            guard let view = look.view else { return }
+            casting.paint(in: view, under: Ceramic.resolved(fill, in: view))
+            sheet?.borderColor = Ceramic.resolved(BarTheme.hairline, in: view)
+        }
+        sheet.onAppearance = paint
+        paint()
         box = Spring(reel, Self.values(from, corner, from.width / size.width)) { [weak self] in self?.place($0) }
     }
 
@@ -74,14 +77,13 @@ final class FilmStamp {
 final class FilmMail {
     static let size = NSSize(width: 1290, height: 494)
     static let list: CGFloat = 330
-    private static let row: CGFloat = 70
-    private static let listTop: CGFloat = 54
+    static let row: CGFloat = 70
+    static let listTop: CGFloat = 54
     private static let face: CGFloat = 36
     private static let faceSide: CGFloat = 12
-    private static let textSide: CGFloat = 62
-    private static let edge: CGFloat = 48
-    private static let top: CGFloat = 52
-    private static let rule: CGFloat = 116
+    static let edge: CGFloat = 48
+    static let top: CGFloat = 52
+    static let rule: CGFloat = 116
     private static let sendTop: CGFloat = 56
     private static let sendSide: CGFloat = 44
     static let send = NSSize(width: 86, height: 38)
@@ -89,7 +91,7 @@ final class FilmMail {
     static let leading: CGFloat = 40
     static let lineHeight: CGFloat = 30
     private static let caret = NSSize(width: 2, height: 26)
-    private static let under: CGFloat = 3
+    static let under: CGFloat = 3
     private static let blink: TimeInterval = 1.1
     static let people = [("Ana Moreno", "Dinner on Friday"), ("Harbor House", "Your table for four"), ("Sam Okafor", "Photos from Sunday"),
                          ("City Library", "A book is due"), ("Trains", "Your seat, 14A"), ("Mum", "Call me when you can")]
@@ -155,16 +157,22 @@ final class FilmMail {
         canvas.fill(canvas.bounds, BarTheme.desk(\.sidebar))
         canvas.fill(NSRect(x: canvas.bounds.maxX - 1, y: 0, width: 1, height: canvas.bounds.height), BarTheme.desk(\.line))
         for (index, person) in people.enumerated() {
-            let box = NSRect(x: Grid.close, y: listTop + CGFloat(index) * row, width: canvas.bounds.width - Grid.group, height: row)
-            if index == 0 {
-                canvas.fill(box, BarTheme.desk(\.chosen), radius: BarTheme.controlRadius)
-            }
-            let round = NSRect(x: box.minX + faceSide, y: box.midY - face / 2, width: face, height: face)
-            canvas.fill(round, BarTheme.desk(index == 0 ? \.window : \.chosen), radius: face / 2)
-            canvas.words(String(person.0.prefix(1)), in: round, role: .emphasis, color: BarTheme.desk(\.quietInk), align: .centre, centred: true)
-            canvas.line(person.0, at: NSPoint(x: box.minX + textSide, y: box.minY + Grid.part), role: .emphasis, color: BarTheme.desk(\.ink))
-            canvas.line(person.1, at: NSPoint(x: box.minX + textSide, y: box.midY + Grid.hair), color: BarTheme.desk(\.quietInk))
+            Self.person(person, in: NSRect(x: Grid.close, y: listTop + CGFloat(index) * row, width: canvas.bounds.width - Grid.group, height: row),
+                        chosen: index == 0, on: canvas)
         }
+    }
+
+    static let textSide: CGFloat = 62
+
+    static func person(_ person: (String, String), in box: NSRect, chosen: Bool, on canvas: Canvas) {
+        if chosen {
+            canvas.fill(box, BarTheme.desk(\.chosen), radius: BarTheme.controlRadius)
+        }
+        let round = NSRect(x: box.minX + faceSide, y: box.midY - face / 2, width: face, height: face)
+        canvas.fill(round, BarTheme.desk(chosen ? \.window : \.chosen), radius: face / 2)
+        canvas.words(String(person.0.prefix(1)), in: round, role: .emphasis, color: BarTheme.desk(\.quietInk), align: .centre, centred: true)
+        canvas.line(person.0, at: NSPoint(x: box.minX + textSide, y: box.minY + Grid.part), role: .emphasis, color: BarTheme.desk(\.ink))
+        canvas.line(person.1, at: NSPoint(x: box.minX + textSide, y: box.midY + Grid.hair), color: BarTheme.desk(\.quietInk))
     }
 
     private func arrange() {

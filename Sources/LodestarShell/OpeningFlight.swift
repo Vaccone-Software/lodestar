@@ -1,4 +1,6 @@
 import AppKit
+import LodestarCore
+import LodestarWindows
 
 final class OpeningFlight {
     private final class Sky: NSView {
@@ -10,7 +12,7 @@ final class OpeningFlight {
     let panel = Ceramic.makePanel(level: .popUpMenu, takesKeys: false)
     private let sky = Sky()
 
-    init(_ film: OpeningFilm, from stage: NSPanel) {
+    init(_ film: OpeningFilm, from stage: NSWindow) {
         panel.styleMask = [.borderless, .nonactivatingPanel]
         panel.collectionBehavior = stage.collectionBehavior
         panel.ignoresMouseEvents = true
@@ -35,7 +37,38 @@ final class OpeningFlight {
         return sign
     }
 
+    private static let fades: TimeInterval = 0.5
+    private var film: OpeningFilm?
+    private var link: CADisplayLink?
+    private var faded: TimeInterval = 0
+    private var last: TimeInterval?
+
+    func fade(_ film: OpeningFilm) {
+        self.film = film
+        film.depart()
+        guard !TestRun.active else { return }
+        link = film.displayLink(target: self, selector: #selector(frame(_:)))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        let seconds = link.timestamp - (last ?? link.timestamp)
+        last = link.timestamp
+        advance(by: seconds)
+    }
+
+    func advance(by seconds: TimeInterval) {
+        film?.advance(by: seconds)
+        faded += seconds
+        if faded >= Self.fades {
+            end()
+        }
+    }
+
     func end() {
+        link?.invalidate()
+        link = nil
+        film = nil
         panel.orderOut(nil)
         panel.contentView = nil
     }

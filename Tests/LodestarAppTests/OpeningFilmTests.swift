@@ -22,7 +22,7 @@ final class OpeningFilmTests: XCTestCase {
         super.tearDown()
     }
 
-    private final class Player {
+    final class Player {
         private final class Box {
             var now = Date()
         }
@@ -32,7 +32,7 @@ final class OpeningFilmTests: XCTestCase {
         private(set) var outcome: OpeningStage.Outcome?
         var onStep: (() -> Void)?
 
-        init(trigger: Config.Trigger = .rightCommand, editor: Bool = true, readsKeys: Bool = false, offers: Bool = false,
+        init(_ opening: Opening = .lodestar, trigger: Config.Trigger = .rightCommand, editor: Bool = true, readsKeys: Bool = false, offers: Bool = false,
              landing: StarLanding? = StarLanding(frame: NSRect(x: -18900, y: -19070, width: 30, height: 24), onDark: true))
         {
             let box = Box()
@@ -46,7 +46,7 @@ final class OpeningFilmTests: XCTestCase {
             let apps = Dictionary(uniqueKeysWithValues: [("m", "Mail"), ("n", "Notes"), ("c", "Calendar"), ("r", "Reminders")].map {
                 ($0.0, [StarMap.App(.app($0.1), icon: icon($0.1))])
             })
-            stage.show(.lodestar, map: map, offered: offers ? StarMap(names: map.names, apps: apps, trigger: trigger) : nil, editor: editor,
+            stage.show(opening, map: map, offered: offers ? StarMap(names: map.names, apps: apps, trigger: trigger) : nil, editor: editor,
                        readsKeys: readsKeys, icon: icon) { [weak self] in self?.outcome = $0 }
         }
 
@@ -92,7 +92,11 @@ final class OpeningFilmTests: XCTestCase {
                     return
                 }
                 star { key(name, star: true, shift: shift) }
-            case .type, .hold: XCTFail("the film has no such step")
+            case let .type(word): word.forEach { key(String($0)) }
+            case let .hold(name):
+                stage.take(.key(name))
+                roll(1)
+                stage.take(.up(name))
             }
         }
     }
@@ -275,8 +279,7 @@ final class OpeningFilmTests: XCTestCase {
     }
 
     func testEveryLineSaysTheSameThingAloud() {
-        for scene in Opening.lodestar.scenes(offersApps: true) {
-            XCTAssertNotNil(scene.beat)
+        for scene in Opening.allCases.flatMap({ $0.scenes(offersApps: true) }) {
             XCTAssertNil((scene.say + scene.sub).range(of: "[–—;]", options: .regularExpression), "plain sentences: \(scene.say)")
         }
     }
@@ -321,7 +324,7 @@ final class OpeningFilmTests: XCTestCase {
         }
     }
 
-    private static func picture(_ player: Player) throws -> Data {
+    static func picture(_ player: Player) throws -> Data {
         let film = try XCTUnwrap(player.film)
         let size = film.bounds.size
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,

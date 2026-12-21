@@ -479,14 +479,15 @@ package final class HotkeyEngine {
         return verdict
     }
 
-    package var onBarUp: () -> Void = {}
-    private var barWasUp = false
+    package var onTakingKeys: () -> Void = {}
+    private var tookKeys = false
 
     func publishQuiet() {
-        if anyKeyBarVisible != barWasUp {
-            barWasUp.toggle()
-            if barWasUp {
-                onBarUp()
+        let takesKeys = anyKeyBarVisible || !core.isIdle
+        if takesKeys != tookKeys {
+            tookKeys = takesKeys
+            if takesKeys {
+                onTakingKeys()
             }
         }
         keyQuiet.publish(.init(quiet: isQuiet && armedAt == nil && peekWork == nil && !select.holdsKeys,

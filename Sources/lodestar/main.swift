@@ -1526,7 +1526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return editorUnanswered && mayAskEditorConsent(wanted: true)
         }
         engine.onAskEditor = { [weak self] in self?.askEditorConsent() }
-        engine.onBarUp = { [weak self] in
+        engine.onTakingKeys = { [weak self] in
             guard let self, editorConsent.isShowing() else { return }
             editorConsent.withdraw()
             askEditorConsentWhenClear(after: 30)

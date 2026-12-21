@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recentWords = RecentWords()
     private var editorController: EditorController?
     private var editorAnnounced = false
+    private var editorWasOn = false
+    private var editorAskPending = false
     private var draftEditor: DraftEditor?
     private let editorConsent = EditorConsent()
     private let draftConsent = EditorConsent(tag: EditorConsent.draftTag, sentence: EditorConsent.draftSentence)
@@ -2213,7 +2215,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !store.isKnown {
         } else if config.editorEnabled, !consented {
             if !editorConsent.isShowing() {
-                if editorAnnounced {
+                let justTurnedOn = editorAnnounced && !editorWasOn
+                if mayAskEditorConsent(justTurnedOn: justTurnedOn), justTurnedOn {
                     editorConsent.ask(detail: editorDetail(engine))
                     askEditorConsentWhenClear(after: 30)
                 } else {
@@ -2230,6 +2233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                           detail: editorDetail(engine), rows: [], owner: .flash, seconds: 9)
         }
         editorAnnounced = true
+        editorWasOn = config.editorEnabled
         if let previous = editorController?.engine, previous != engine, EditorManifest.forEngine(engine) == nil {
             let removed = EditorModels.removeAll(except: engine,
                                                  alsoKeeping: Set([earHost.wantedCleanup?.manifest.folder].compactMap(\.self)))
@@ -2283,11 +2287,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         EditorModels.removeAll(except: EditorEngine.resolved(config.editorModel), alsoKeeping: Set([speak].compactMap(\.self)))
     }
 
+    private func mayAskEditorConsent(justTurnedOn: Bool) -> Bool {
+        EditorConsent.mayAsk(answerable: Permissions.isTrusted, openingUp: engine.openingUp, lessonUp: walk.isUp,
+                             screenClear: hud.owner == .none, justTurnedOn: justTurnedOn)
+    }
+
     private func askEditorConsentWhenClear(after seconds: TimeInterval) {
+        guard !editorAskPending else { return }
+        editorAskPending = true
         onMain(after: .seconds(seconds)) { [weak self] in
-            guard let self, store.isKnown, config.editorEnabled, !self.store.editorConsented,
-                  !self.editorConsent.isShowing() else { return }
-            guard hud.owner == .none else {
+            guard let self else { return }
+            editorAskPending = false
+            guard store.isKnown, config.editorEnabled, !store.editorConsented,
+                  !editorConsent.isShowing() else { return }
+            guard mayAskEditorConsent(justTurnedOn: false) else {
                 askEditorConsentWhenClear(after: 30)
                 return
             }

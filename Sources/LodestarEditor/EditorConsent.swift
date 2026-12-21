@@ -23,6 +23,12 @@ package final class EditorConsent {
     package var accepted: () -> Void = {}
     package var declined: () -> Void = {}
 
+    package static func mayAsk(answerable: Bool, openingUp: Bool, lessonUp: Bool, screenClear: Bool,
+                               justTurnedOn: Bool) -> Bool
+    {
+        answerable && !openingUp && !lessonUp && (screenClear || justTurnedOn)
+    }
+
     package func ask(detail: String) {
         present(sentence, detail, [
             GuideRow(keys: ["lode"], double: true, label: "Accept", action: { [weak self] in _ = self?.assent() }, lit: true),

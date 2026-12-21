@@ -71,9 +71,8 @@ package final class StarNote {
         }
     }
 
-    static func twice(in view: NSView) -> Bool {
-        guard !view.isHidden else { return false }
-        return view is KeyTimes || view.subviews.contains(where: twice)
+    static func twice(_ star: Key) -> Bool {
+        star.superview?.subviews.contains { $0 is KeyTimes && !$0.isHidden } ?? false
     }
 
     private static func stars(in view: NSView) -> [Key] {
@@ -107,7 +106,7 @@ package final class StarNote {
             return
         }
         content.layoutSubtreeIfNeeded()
-        let sentence = StarLesson.words(for: trigger(), twice: Self.twice(in: content))
+        let sentence = StarLesson.words(for: trigger(), twice: Self.twice(key))
         let label = BarTheme.label(sentence, role: .body)
         let size = label.fittingSize
         let width = ceil(size.width) + Grid.part * 2

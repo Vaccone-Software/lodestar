@@ -77,7 +77,21 @@ final class StarNoteTests: XCTestCase {
         XCTAssertEqual(StarLesson.words(for: .rightCommand), "This is the right Command key")
         XCTAssertEqual(StarLesson.words(for: .leftCommand, twice: true), "Tap the left Command key twice")
         let row = Keycaps.line([.init(["lode"], "Go")])
-        XCTAssertFalse(StarNote.twice(in: row))
+        XCTAssertEqual(StarNote.star(in: row).map(StarNote.twice), false)
+        let doubled = Keycaps.strokes(["lode"], double: true)
+        XCTAssertEqual(StarNote.star(in: doubled).map(StarNote.twice), true)
+    }
+
+    func testTheNoteSpeaksOfTheStarItPointsAt() {
+        withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            hud.showVoice(sentence: "The editor reads what you write", detail: nil, rows: [
+                GuideRow(keys: ["lode"], double: true, label: "Accept", action: {}, lit: true),
+                GuideRow(keys: ["lode", "⌫"], label: "Decline", action: {}),
+            ])
+            XCTAssertEqual(kept.note.words, "This is the right Command key", "the lowest star declines with one press")
+            hud.hide()
+        }
     }
 
     func testTheNoteNamesTheKeyThatIsSet() {

@@ -77,21 +77,42 @@ final class StarNoteTests: XCTestCase {
         XCTAssertEqual(StarLesson.words(for: .rightCommand), "This is the right Command key")
         XCTAssertEqual(StarLesson.words(for: .leftCommand, twice: true), "Tap the left Command key twice")
         let row = Keycaps.line([.init(["lode"], "Go")])
-        XCTAssertEqual(StarNote.star(in: row).map(StarNote.twice), false)
-        let doubled = Keycaps.strokes(["lode"], double: true)
-        XCTAssertEqual(StarNote.star(in: doubled).map(StarNote.twice), true)
+        XCTAssertFalse(StarNote.twice(in: row))
     }
 
-    func testTheNoteSpeaksOfTheStarItPointsAt() {
-        withPresentationFrame(Stage.screen(1400, 900)) {
-            let kept = Kept(), hud = hud(kept)
-            hud.showVoice(sentence: "The editor reads what you write", detail: nil, rows: [
-                GuideRow(keys: ["lode"], double: true, label: "Accept", action: {}, lit: true),
-                GuideRow(keys: ["lode", "⌫"], label: "Decline", action: {}),
-            ])
-            XCTAssertEqual(kept.note.words, "This is the right Command key", "the lowest star declines with one press")
-            hud.hide()
+    func testTheNotePointsAtTheStarThatIsTappedTwiceAndNeverAtTheOneThatDeclines() throws {
+        func rect(_ view: NSView) throws -> NSRect {
+            try XCTUnwrap(view.window).convertToScreen(view.convert(view.bounds, to: nil))
         }
+        try withPresentationFrame(Stage.screen(1400, 900)) {
+            let kept = Kept(), hud = hud(kept)
+            for card in ["voice", "coach"] {
+                if card == "voice" {
+                    hud.showVoice(sentence: "The editor reads what you write", detail: nil, rows: [
+                        GuideRow(keys: ["lode"], double: true, label: "Accept", action: {}, lit: true),
+                        GuideRow(keys: ["lode", "⌫"], label: "Decline", action: {}),
+                    ])
+                } else {
+                    hud.showCoach(offer("Notes could be one key away"))
+                }
+                XCTAssertEqual(kept.note.words, "Tap the right Command key twice", card)
+                let content = try XCTUnwrap(kept.note.panel.parent?.contentView, card)
+                let placed = try XCTUnwrap(kept.note.placement, card)
+                let accept = try rect(XCTUnwrap(StarNote.doubled(in: content), card))
+                let decline = try rect(XCTUnwrap(StarNote.star(in: content), card))
+                XCTAssertEqual(placed.line.midY, accept.midY, accuracy: 1, card)
+                XCTAssertGreaterThan(placed.line.minX, accept.maxX, "\(card): the line stops short of the keys")
+                XCTAssertEqual(placed.line.maxX, placed.box.minX, card)
+                XCTAssertFalse(placed.line.intersects(decline), card)
+                hud.hide()
+            }
+        }
+    }
+
+    func testANoteWithNoRoomBesideTheCardStandsUnderIt() {
+        let visible = NSRect(x: 0, y: 0, width: 600, height: 800)
+        XCTAssertNil(StarNote.beside(strokes: NSRect(x: 460, y: 300, width: 50, height: 24),
+                                     surface: NSRect(x: 100, y: 250, width: 420, height: 200), width: 240, within: visible))
     }
 
     func testTheNoteNamesTheKeyThatIsSet() {

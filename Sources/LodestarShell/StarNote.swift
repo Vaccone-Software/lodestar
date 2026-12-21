@@ -18,6 +18,7 @@ package final class StarNote {
     private weak var host: NSWindow?
     private var answered = false
     private(set) var words: String?
+    private(set) var placement: Placement?
 
     package init() {
         root.wantsLayer = true
@@ -71,8 +72,17 @@ package final class StarNote {
         }
     }
 
-    static func twice(_ star: Key) -> Bool {
+    static func twice(in view: NSView) -> Bool {
+        stars(in: view).contains(where: isTwice)
+    }
+
+    private static func isTwice(_ star: Key) -> Bool {
         star.superview?.subviews.contains { $0 is KeyTimes && !$0.isHidden } ?? false
+    }
+
+    static func doubled(in view: NSView) -> NSView? {
+        guard let lowest = star(in: view), !isTwice(lowest) else { return nil }
+        return stars(in: view).first(where: isTwice)?.superview
     }
 
     private static func stars(in view: NSView) -> [Key] {
@@ -100,19 +110,32 @@ package final class StarNote {
         return Placement(box: box, line: line)
     }
 
+    static func beside(strokes: NSRect, surface: NSRect, width: CGFloat, within visible: NSRect) -> Placement? {
+        let box = NSRect(x: surface.maxX + reach, y: (strokes.midY - height / 2).rounded(), width: width, height: height)
+        guard box.maxX <= visible.maxX - Grid.close, box.minY >= visible.minY, box.maxY <= visible.maxY else { return nil }
+        let start = strokes.maxX + Grid.tight
+        return Placement(box: box, line: NSRect(x: start, y: strokes.midY - lineWidth / 2,
+                                                width: box.minX - start, height: lineWidth))
+    }
+
     private func point(at window: NSWindow) {
         guard let content = window.contentView, let key = Self.star(in: content) else {
             leave()
             return
         }
         content.layoutSubtreeIfNeeded()
-        let sentence = StarLesson.words(for: trigger(), twice: Self.twice(key))
+        let sentence = StarLesson.words(for: trigger(), twice: Self.twice(in: content))
         let label = BarTheme.label(sentence, role: .body)
         let size = label.fittingSize
         let width = ceil(size.width) + Grid.part * 2
+        let surface = SoftShadow.inset(window.frame), visible = ActivePolicy.presentationFrame
+        let aside = Self.doubled(in: content).flatMap { strokes in
+            Self.beside(strokes: window.convertToScreen(strokes.convert(strokes.bounds, to: nil)), surface: surface,
+                        width: width, within: visible)
+        }
         let at = window.convertToScreen(key.convert(key.bounds, to: nil))
-        let placed = Self.place(key: at, surface: SoftShadow.inset(window.frame), width: width,
-                                within: ActivePolicy.presentationFrame)
+        let placed = aside ?? Self.place(key: at, surface: surface, width: width, within: visible)
+        placement = placed
 
         root.subviews.forEach { $0.removeFromSuperview() }
         let frame = SoftShadow.outset(placed.box.union(placed.line))

@@ -15,6 +15,7 @@ package final class OpeningStage {
     private let clock: Clock
     private let panel: OpeningPanel
     private let ground = ToneView(fill: BarTheme.groundFill)
+    private var flight: OpeningFlight?
     private var scene: OpeningScene?
     private var film: OpeningFilm?
     private var waiting: [OpeningRun.Input] = []
@@ -31,8 +32,7 @@ package final class OpeningStage {
     package init(clock: Clock = .live) {
         self.clock = clock
         panel = OpeningPanel()
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        panel.contentView = ground
         panel.onInput = { [weak self] in self?.take($0) }
         panel.trigger = { [weak self] in self?.trigger ?? .rightCommand }
     }
@@ -87,6 +87,7 @@ package final class OpeningStage {
         let bar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
         film.fill(in: NSRect(x: 0, y: bar, width: screen.frame.width, height: screen.frame.height - bar))
         panel.skips = { [weak film] in film?.skips($0) ?? false }
+        film.parting = { [weak self, weak film] in self?.part($0, with: film) }
         self.film = film
         waiting = []
         film.enter(run!)
@@ -94,6 +95,20 @@ package final class OpeningStage {
         linkedAt = nil
         link = film.displayLink(target: self, selector: #selector(frame(_:)))
         link?.add(to: .main, forMode: .common)
+    }
+
+    private func part(_ parting: OpeningFilm.Parting, with film: OpeningFilm?) {
+        guard let film, film === self.film else { return }
+        switch parting {
+        case .lifts:
+            panel.contentView = ToneView(fill: BarTheme.stageFill)
+            let flight = OpeningFlight(film, from: panel)
+            film.hang = { [weak flight] in flight?.hang($0) }
+            self.flight = flight
+        case .uncovers:
+            let everywhere = Screens.all.reduce(panel.frame) { $0.union($1.frame) }
+            panel.setFrameOrigin(NSPoint(x: everywhere.minX - panel.frame.width * 2, y: panel.frame.minY))
+        }
     }
 
     @objc private func frame(_ link: CADisplayLink) {
@@ -271,6 +286,8 @@ package final class OpeningStage {
         link?.invalidate()
         link = nil
         film = nil
+        flight?.end()
+        flight = nil
         panel.contentView = ground
         waiting = []
         let ended = ended
@@ -281,6 +298,10 @@ package final class OpeningStage {
     #if DEBUG
         var window: NSWindow {
             panel
+        }
+
+        var overlay: NSWindow? {
+            flight?.panel
         }
 
         var playing: OpeningFilm? {

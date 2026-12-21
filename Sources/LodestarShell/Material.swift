@@ -888,8 +888,8 @@ package final class Standing {
 final class PaneShadow {
     let layer = CALayer()
 
-    init() {
-        layer.shadowOffset = CGSize(width: 0, height: -Ceramic.Shadow.drop)
+    init(flipped: Bool = false) {
+        layer.shadowOffset = CGSize(width: 0, height: flipped ? Ceramic.Shadow.drop : -Ceramic.Shadow.drop)
         layer.shadowRadius = Ceramic.Shadow.radius
         layer.shadowOpacity = 1
     }

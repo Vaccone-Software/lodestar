@@ -205,6 +205,32 @@ final class OpeningFilmTests: XCTestCase {
         XCTAssertEqual(player.outcome, .finished(accepted: true), "yes was already said")
     }
 
+    func testTheStageIsSolidAndOnlyTheLastFlightIsClear() throws {
+        let player = Player()
+        while player.beat != .end {
+            XCTAssertNil(player.stage.overlay)
+            player.stage.take(.advance)
+            player.roll(4)
+        }
+        XCTAssertTrue(player.stage.window.isOpaque)
+        player.key("return")
+        player.roll(1.8)
+        let overlay = try XCTUnwrap(player.stage.overlay)
+        let film = try XCTUnwrap(player.film)
+        XCTAssertEqual(overlay.frame.size, player.stage.window.frame.size)
+        XCTAssertTrue(overlay.ignoresMouseEvents)
+        XCTAssertFalse(overlay.canBecomeKey, "the stage keeps the keys, so any key still ends the flight")
+        XCTAssertTrue(film.window === overlay)
+        XCTAssertFalse(Screens.all.contains { $0.frame.intersects(player.stage.window.frame) }, "nothing solid is left over the desktop")
+        player.roll(1)
+        let sign = try XCTUnwrap(film.superview?.subviews.compactMap { $0 as? ObjectSurface }.first)
+        XCTAssertTrue(film.bounds.contains(sign.frame))
+        player.key("space")
+        XCTAssertEqual(player.outcome, .finished(accepted: true))
+        XCTAssertFalse(overlay.isVisible)
+        XCTAssertNil(player.stage.overlay)
+    }
+
     func testItEndsWithNowhereToLand() {
         for landing in [nil, StarLanding(frame: NSRect(x: 9000, y: 0, width: 20, height: 20), onDark: false)] {
             let player = Player(landing: landing)

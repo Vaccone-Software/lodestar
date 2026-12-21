@@ -34,6 +34,8 @@ package final class OpeningFilm: NSView {
     private static let noteHeight: CGFloat = 60
     private static let skip = NSRect(x: 1346, y: 900, width: 100, height: 36)
     private static let tag = NSSize(width: 34, height: 31)
+    static let home = "Lodestar lives up here."
+    private static let uncovering: TimeInterval = 0.1
     private static let seedSize: CGFloat = 110
     private static let seedOverStar: CGFloat = 1.39
     private static let seedCorner: CGFloat = 26
@@ -55,6 +57,13 @@ package final class OpeningFilm: NSView {
     private let spellsWell: Bool
     private let keys: FilmKeyboard
     private let root = CALayer()
+    enum Parting {
+        case lifts
+        case uncovers
+    }
+
+    var parting: (Parting) -> Void = { _ in }
+    var hang: (String) -> NSView? = { _ in nil }
     private let stage: Piece
     private let scene: Piece
     private let below: Piece
@@ -144,7 +153,9 @@ package final class OpeningFilm: NSView {
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let window else { return }
-        look.grain = window.backingScaleFactor * fit
+        let grain = window.backingScaleFactor * fit
+        guard grain != look.grain || !isClosing else { return }
+        look.grain = grain
         repaint()
     }
 
@@ -792,7 +803,11 @@ extension OpeningFilm {
     }
 
     private func leave(_ landing: StarLanding?, _ then: @escaping () -> Void) {
-        dusk.go([0], Spring.Pull(40, 13))
+        parting(.lifts)
+        reel.after(Self.uncovering) { [weak self] in
+            self?.parting(.uncovers)
+            self?.dusk.go([0], Spring.Pull(40, 13))
+        }
         guard let landing, let window, window.frame.contains(landing.frame) else {
             flight?.go([Self.seedCentre.x, Self.seedCentre.y, 0, 0, 0, 1], Spring.Pull(200, 28))
             reel.after(0.5, then)
@@ -817,13 +832,11 @@ extension OpeningFilm {
             string?.place(NSRect(x: icon.midX - Self.string.width / 2, y: top, width: Self.string.width, height: Self.string.height * $0[0]))
         }
         drop.go([1], Spring.Pull(260, 28))
-        raise("Lodestar lives up here.", [])
-        guard let note else { return }
-        let half = note.piece.bounds.width / 2
-        let edge = scene.convert(NSPoint(x: bounds.width, y: 0), from: root).x - Grid.close
-        let x = min(icon.midX + half - Grid.margin, edge - half)
-        let y = top + Self.string.height + Self.noteHeight / 2
-        note.at.put([x, y - Grid.close, 0.9])
-        note.go(CGPoint(x: x, y: y), 1, .pointing)
+        says = Self.home
+        guard let sign = hang(Self.home) else { return }
+        let end = scene.convert(NSPoint(x: icon.midX, y: top + Self.string.height), to: root)
+        let x = min(end.x - Grid.margin, bounds.width - Grid.close - sign.frame.width).rounded()
+        let rise = Spring(reel, [end.y - Grid.close]) { [weak sign] in sign?.setFrameOrigin(NSPoint(x: x, y: $0[0])) }
+        rise.go([end.y], .pointing)
     }
 }

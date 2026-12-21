@@ -4,6 +4,7 @@ final class FilmWindow {
     let sheet: Piece
     let content: Piece
     private let clip: Piece
+    private let casting = PaneShadow(flipped: true)
     private let whole: CGFloat
     private(set) var box: Spring!
 
@@ -12,13 +13,12 @@ final class FilmWindow {
         sheet = Piece(look, from, fill: fill)
         clip = Piece(look, clips: true)
         content = Piece(look, NSRect(origin: .zero, size: size))
+        sheet.addSublayer(casting.layer)
         sheet.addSublayer(clip)
         clip.addSublayer(content)
-        let night = look.isNight
-        sheet.shadowColor = Ceramic.resolved(BarTheme.shadowInk, in: look.view)
-        sheet.shadowOpacity = Float(Ceramic.Shadow.share(night: night))
-        sheet.shadowRadius = Ceramic.Shadow.radius
-        sheet.shadowOffset = CGSize(width: 0, height: Ceramic.Shadow.drop)
+        if let view = look.view {
+            casting.paint(in: view, under: Ceramic.resolved(fill, in: view))
+        }
         sheet.borderColor = Ceramic.resolved(BarTheme.hairline, in: look.view)
         sheet.borderWidth = Ceramic.Edge.line
         box = Spring(reel, Self.values(from, corner, from.width / size.width)) { [weak self] in self?.place($0) }
@@ -41,7 +41,7 @@ final class FilmWindow {
         let corner = min(max(0, at[4]), min(size.width, size.height) / 2)
         sheet.place(box)
         sheet.cornerRadius = corner
-        sheet.shadowPath = CGPath(roundedRect: NSRect(origin: .zero, size: size), cornerWidth: corner, cornerHeight: corner, transform: nil)
+        casting.cast(outline: NSRect(origin: .zero, size: size), radius: corner)
         clip.place(NSRect(origin: .zero, size: size))
         clip.cornerRadius = corner
         content.scale(max(0, at[5]))

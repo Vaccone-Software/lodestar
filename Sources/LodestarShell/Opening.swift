@@ -41,14 +41,26 @@ package enum Opening: String, CaseIterable, Sendable {
         case gap
     }
 
-    package enum Picture: Equatable {
-        case keyboard
-        case windows
+    package enum Beat: Equatable, Sendable {
+        case star
+        case letter
+        case beside
         case speak
+        case land
+        case mark
         case fix
+        case marked
+        case keep
         case paste
-        case hints
-        case map
+        case click
+        case send
+        case hold
+        case apps
+        case end
+    }
+
+    package enum Picture: Equatable {
+        case film(Beat)
         case inbox
         case menu
         case search
@@ -62,7 +74,6 @@ package enum Opening: String, CaseIterable, Sendable {
         case lastWord
         case panel
         case layout
-        case marked
     }
 
     package struct Scene: Equatable {
@@ -72,6 +83,11 @@ package enum Opening: String, CaseIterable, Sendable {
         package let steps: [Step]
         package let picture: Picture
         package var waits = false
+
+        package var beat: Beat? {
+            guard case let .film(beat) = picture else { return nil }
+            return beat
+        }
     }
 
     package func scenes(trigger: Config.Trigger = .rightCommand, editor: Bool = true, readsKeys: Bool = false,
@@ -95,37 +111,33 @@ package enum Opening: String, CaseIterable, Sendable {
 
     private static func lodestar(trigger: Config.Trigger, editor: Bool, readsKeys: Bool, offersApps: Bool) -> [Scene] {
         let hand = trigger == .leftCommand ? "left" : "right"
+        func film(_ beat: Beat, _ say: String, sub: String = "", _ step: Step, waits: Bool = false) -> Scene {
+            Scene(say: say, sub: sub, steps: [step], picture: .film(beat), waits: waits)
+        }
         var scenes = [
-            Scene(say: "This is star", sub: "It is your \(hand) Command key. Press it.", steps: [.star], picture: .keyboard),
-            Scene(say: "Star, then a letter", sub: "M opens Mail and fills the screen. Hold Shift too, and N puts Notes beside it.",
-                  caps: [.star, .key("m", step: 0), .gap, .star, .key("⇧", step: 1), .key("n", step: 1)],
-                  steps: [.press("m", star: true), .press("n", star: true, shift: true)], picture: .windows),
-            Scene(say: "Say it instead", sub: "Star, then period, and talk. Return puts your words in.",
-                  caps: [.star, .key(".", step: 0), .gap, .key("⏎", step: 1)],
-                  steps: [.press(".", star: true), .press("return")], picture: .speak),
+            film(.star, "This is star.", sub: "It’s your \(hand) Command key. Press it.", .star),
+            film(.letter, "Star, then M for Mail.", .press("m", star: true)),
+            film(.beside, "Star, Shift, N puts Notes beside it.", .press("n", star: true, shift: true)),
+            film(.speak, "Star, then period, and just talk.", .press(".", star: true)),
+            film(.land, "Return puts it in your mail.", .press("return")),
         ]
         if editor, readsKeys {
-            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Star, then Tab, marks it, and Return fixes it.",
-                                caps: [.star, .key("⇥"), .gap, .key("⏎", step: 0)], steps: [.press("return")], picture: .marked))
+            scenes.append(film(.marked, "Star, Tab finds a wrong word. Return fixes it.", .press("return")))
         } else if editor {
-            scenes.append(Scene(say: "The editor fixes what reads wrong", sub: "Star, then Tab, marks it, and Return fixes it.",
-                                caps: [.star, .key("⇥", step: 0), .gap, .key("⏎", step: 1)],
-                                steps: [.press("tab", star: true), .press("return")], picture: .fix))
+            scenes += [
+                film(.mark, "One word is wrong. Star, then Tab.", .press("tab", star: true)),
+                film(.fix, "Return fixes it.", .press("return")),
+            ]
         }
         scenes += [
-            Scene(say: "Paste what you copied", sub: "Lodestar keeps all of it. Each one has a letter.",
-                  caps: [.key("⇧", step: 0), .key("⌘", step: 0), .key("v", step: 0), .gap, .key("j", step: 1)],
-                  steps: [.press("v", shift: true, command: true), .press("j")], picture: .paste),
-            Scene(say: "Click with a letter", sub: "Anything you can click gets one.",
-                  caps: [.star, .key(";", step: 0), .gap, .key("F", step: 1)],
-                  steps: [.press(";", star: true), .press("f")], picture: .hints),
-            Scene(say: "Hold star to see the rest", steps: [.holdStar], picture: .map),
+            film(.keep, "Shift, Command, V finds what you copied.", .press("v", shift: true, command: true)),
+            film(.paste, "J is the newest. Press it.", .press("j")),
+            film(.click, "Click without the mouse. Star, semicolon.", .press(";", star: true)),
+            film(.send, "F is on Send. Press it.", .press("f")),
+            film(.hold, "Forgot a key? Hold star.", .holdStar),
+            offersApps ? film(.apps, "Put your apps on these letters?", .press("return"), waits: true)
+                : film(.end, "Hold star any time to see this.", .press("return"), waits: true),
         ]
-        if offersApps {
-            scenes.append(Scene(say: "Put your apps on these letters?",
-                                caps: [.key("⏎", step: 0), .word("Yes"), .gap, .key("esc"), .word("Not now")],
-                                steps: [.press("return")], picture: .map, waits: true))
-        }
         return scenes
     }
 
@@ -234,7 +246,7 @@ package struct OpeningRun: Equatable {
         step >= scene.steps.count
     }
 
-    private var expected: Opening.Step? {
+    package var expected: Opening.Step? {
         done ? nil : scene.steps[step]
     }
 
@@ -338,6 +350,15 @@ package struct OpeningRun: Equatable {
         }
     }
 
+    package mutating func demonstrate() -> Answer {
+        guard !scene.waits, !done else { return next() }
+        if scene.steps.contains(.holdStar) {
+            mapUp = true
+        }
+        step = scene.steps.count
+        return .sceneDone
+    }
+
     package mutating func held(_ seconds: TimeInterval) -> Bool {
         guard expected == .holdStar, starDown, !mapUp, seconds >= Self.holdSeconds else { return false }
         mapUp = true
@@ -367,7 +388,7 @@ package struct OpeningRun: Equatable {
         moving = 0
         travelled = 0
         scrolled = 0
-        mapUp = scene.picture == .map && scenes[index - 1].picture == .map
+        mapUp = false
         return .changed
     }
 }

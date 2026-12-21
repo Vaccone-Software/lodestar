@@ -124,7 +124,7 @@ final class OpeningTests: XCTestCase {
         for night in [true, false] {
             let font = BarTheme.Display.say.font(night: night)
             for opening in Opening.allCases {
-                for scene in opening.scenes() where scene.picture != .map && scene.picture != .keyboard {
+                for scene in opening.scenes() where scene.beat == nil {
                     let lines = Canvas.balanced(scene.say, in: 530, font: font).split(separator: "\n")
                     XCTAssertLessThanOrEqual(lines.count, 2, scene.say)
                     if lines.count == 2 {
@@ -169,7 +169,15 @@ final class OpeningTests: XCTestCase {
     }
 
     func testTheFixSceneIsOnlyThereWithTheEditor() {
-        XCTAssertFalse(run(.lodestar, editor: false).scenes.contains { $0.picture == .fix })
+        func beats(_ editor: Bool, readsKeys: Bool = false) -> [Opening.Beat] {
+            Opening.lodestar.scenes(editor: editor, readsKeys: readsKeys).compactMap(\.beat)
+        }
+        XCTAssertTrue(beats(true).contains(.fix))
+        XCTAssertTrue(beats(true, readsKeys: true).contains(.marked))
+        for beat in [Opening.Beat.mark, .fix, .marked] {
+            XCTAssertFalse(beats(false).contains(beat))
+            XCTAssertFalse(beats(false, readsKeys: true).contains(beat))
+        }
     }
 
     func testTheOpeningNamesTheKeyTheyChose() {
@@ -179,34 +187,24 @@ final class OpeningTests: XCTestCase {
 
     func testEveryPictureDrawsInBothLooks() throws {
         let out = ProcessInfo.processInfo.environment["LODESTAR_OPENINGS"].map { URL(fileURLWithPath: $0) }
-        let apps = Dictionary(uniqueKeysWithValues: [("m", "Mail"), ("n", "Notes"), ("c", "Messages"), ("l", "Calendar")].map {
-            ($0.0, [StarMap.App(.app($0.1), icon: NSWorkspace.shared.icon(forFile: "/System/Applications/\($0.1).app"))])
-        })
-        let map = StarMap(names: StarMap.names(disabled: [], editor: true))
-        let offered = StarMap(names: map.names, apps: apps)
         for look in [NSAppearance.Name.aqua, .darkAqua] {
-            for opening in Opening.allCases {
-                var run = run(opening, offersApps: true)
+            for opening in Opening.allCases where opening != .lodestar {
+                var run = run(opening)
                 var now: TimeInterval = 0
                 for index in run.scenes.indices {
                     for step in run.scene.steps {
                         now += 5
-                        if step == .holdStar {
-                            try draw(run, map, offered, look, out, "\(opening.rawValue)-\(index)-before")
-                            _ = run.take(.star(down: true), at: now)
-                            _ = run.held(1)
-                        }
-                        try draw(run, map, offered, look, out, "\(opening.rawValue)-\(index)-\(run.step)")
+                        try draw(run, look, out, "\(opening.rawValue)-\(index)-\(run.step)")
                         if run.wantsStar {
                             var pressed = run
                             _ = pressed.take(.star(down: true), at: now)
-                            try draw(pressed, map, offered, look, out, "\(opening.rawValue)-\(index)-star")
+                            try draw(pressed, look, out, "\(opening.rawValue)-\(index)-star")
                         }
                         if run.scene.waits { break }
                         _ = Self.play(&run, step, at: now)
                     }
                     if !run.scene.waits {
-                        try draw(run, map, offered, look, out, "\(opening.rawValue)-\(index)-done")
+                        try draw(run, look, out, "\(opening.rawValue)-\(index)-done")
                     }
                     _ = run.take(.advance, at: now)
                 }
@@ -214,23 +212,8 @@ final class OpeningTests: XCTestCase {
         }
     }
 
-    func testTheEditorSceneDrawsBeforeAccessibilityIsAllowed() throws {
-        let out = ProcessInfo.processInfo.environment["LODESTAR_OPENINGS"].map { URL(fileURLWithPath: $0) }
-        let map = StarMap(names: StarMap.names(disabled: [], editor: true))
-        let scenes = Opening.lodestar.scenes(editor: true, readsKeys: true, offersApps: false)
-        let editor = try XCTUnwrap(scenes.first { $0.steps == [.press("return")] })
-        for look in [NSAppearance.Name.aqua, .darkAqua] {
-            var run = OpeningRun(opening: .lodestar, scenes: [editor])
-            try draw(run, map, map, look, out, "lodestar-marked-0")
-            _ = Self.play(&run, .press("return"), at: 5)
-            try draw(run, map, map, look, out, "lodestar-marked-done")
-        }
-    }
-
-    private func draw(_ run: OpeningRun, _ map: StarMap, _ offered: StarMap, _ look: NSAppearance.Name, _ out: URL?,
-                      _ name: String) throws
-    {
-        let scene = OpeningScene(map: map, offered: offered, editor: true)
+    private func draw(_ run: OpeningRun, _ look: NSAppearance.Name, _ out: URL?, _ name: String) throws {
+        let scene = OpeningScene()
         let host = ToneView(fill: BarTheme.groundFill)
         host.frame = scene.frame
         host.addSubview(scene)

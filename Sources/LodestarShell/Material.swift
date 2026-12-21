@@ -63,6 +63,12 @@ extension BarTheme {
     package static let paneFill = dynamic { $0.pane.color }
     static let groundFill = dynamic { isNight($0) ? $0.pane.color : $0.ground.color }
     static let faceFill = dynamic { $0.key.color }
+    static let stageFill = dynamic { isNight($0) ? $0.side.color : $0.slabSide.color }
+    static let stageInk = dynamic { isNight($0) ? $0.quietInk.color : $0.side.color }
+    static func desk(_ pick: @escaping (Palette.Desk) -> Readability.RGB) -> NSColor {
+        dynamic { pick(isNight($0) ? Palette.deskNight : Palette.deskDay).color }
+    }
+
     package static let sideFill = dynamic { $0.side.color }
     static let wellFill = dynamic { $0.well.color }
     static let wellEdge = dynamic { $0.ink.color.withAlphaComponent($0.wellEdgeAlpha) }

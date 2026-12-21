@@ -61,6 +61,31 @@ public enum Palette {
         hairlineAlpha: 0.10, orange: rgb(0xC83500), wellDrop: 0.05, wellStopsAtGround: false, wellEdgeAlpha: 0.14, isDark: false,
     )
 
+    public struct Desk: Equatable, Sendable {
+        public let window: Readability.RGB
+        public let sidebar: Readability.RGB
+        public let chosen: Readability.RGB
+        public let line: Readability.RGB
+        public let ink: Readability.RGB
+        public let quietInk: Readability.RGB
+        public let button: Readability.RGB
+        public let buttonPressed: Readability.RGB
+        public let buttonInk: Readability.RGB
+        public let lights: [Readability.RGB]
+    }
+
+    private static let lights = [rgb(0xFF5F57), rgb(0xFEBC2E), rgb(0x28C840)]
+
+    public static let deskDay = Desk(
+        window: rgb(0xFFFFFF), sidebar: rgb(0xF5F5F7), chosen: rgb(0xE4E4E8), line: rgb(0xE5E5E5), ink: rgb(0x1D1D1F),
+        quietInk: rgb(0x5C5C61), button: rgb(0x0068DA), buttonPressed: rgb(0x0053AE), buttonInk: rgb(0xFFFFFF), lights: lights,
+    )
+
+    public static let deskNight = Desk(
+        window: rgb(0x1E1E20), sidebar: rgb(0x2A2A2D), chosen: rgb(0x3F3F43), line: rgb(0x39393B), ink: rgb(0xF5F5F7),
+        quietInk: rgb(0xA1A1A6), button: rgb(0x0068DA), buttonPressed: rgb(0x0053AE), buttonInk: rgb(0xFFFFFF), lights: lights,
+    )
+
     public static func letter(on fill: Readability.RGB) -> Readability.RGB {
         letter(on: fill, face: clay.key, ink: clay.ink)
     }

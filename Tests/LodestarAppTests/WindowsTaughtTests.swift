@@ -50,14 +50,16 @@ final class WindowsTaughtTests: XCTestCase {
     }
 
     func testTheFirstOpeningTeachesBesideAndTheEditorEitherWay() {
-        let letter = Opening.lodestar.scenes()[1]
-        XCTAssertEqual(letter.steps, [.press("m", star: true), .press("n", star: true, shift: true)])
-        XCTAssertTrue(letter.sub.contains("beside"))
-        let read = Opening.lodestar.scenes(readsKeys: true)
-        let editor = read.first { $0.say.hasPrefix("The editor") }
-        XCTAssertEqual(editor?.steps, [.press("return")], "before Accessibility, star and Tab is macOS’s app switcher")
-        let tapped = Opening.lodestar.scenes().first { $0.say.hasPrefix("The editor") }
-        XCTAssertEqual(tapped?.steps, [.press("tab", star: true), .press("return")])
+        func scene(_ beat: Opening.Beat, readsKeys: Bool = false) -> Opening.Scene? {
+            Opening.lodestar.scenes(readsKeys: readsKeys).first { $0.beat == beat }
+        }
+        XCTAssertEqual(scene(.letter)?.steps, [.press("m", star: true)])
+        XCTAssertEqual(scene(.beside)?.steps, [.press("n", star: true, shift: true)])
+        XCTAssertEqual(scene(.beside)?.say.contains("beside"), true)
+        XCTAssertEqual(scene(.marked, readsKeys: true)?.steps, [.press("return")], "before Accessibility, star and Tab is macOS’s app switcher")
+        XCTAssertNil(scene(.mark, readsKeys: true))
+        XCTAssertEqual(scene(.mark)?.steps, [.press("tab", star: true)])
+        XCTAssertEqual(scene(.fix)?.steps, [.press("return")])
     }
 
     func testTheEditorIsOnUntilSomeoneTurnsItOff() {

@@ -68,11 +68,20 @@ package extension Canvas {
         mark { BarTheme.drawWell(in: rect, cornerRadius: radius, focused: false) }
     }
 
-    func outline(_ rect: NSRect, radius: CGFloat) {
+    func outline(_ rect: NSRect, radius: CGFloat, color: NSColor = BarTheme.wellEdge) {
         mark {
             let line = Corners.bezier(rect.insetBy(dx: 0.5, dy: 0.5), radius: radius)
             line.lineWidth = 1
-            BarTheme.wellEdge.setStroke()
+            color.setStroke()
+            line.stroke()
+        }
+    }
+
+    func ring(_ rect: NSRect, _ color: NSColor, width: CGFloat, radius: CGFloat) {
+        mark {
+            let line = Corners.bezier(rect.insetBy(dx: width / 2, dy: width / 2), radius: radius - width / 2)
+            line.lineWidth = width
+            color.setStroke()
             line.stroke()
         }
     }
@@ -114,14 +123,14 @@ package extension Canvas {
         Slab.inside(effectiveAppearance).performAsCurrentDrawingAppearance(paint)
     }
 
-    func star(centre: NSPoint, size: CGFloat, onSlab: Bool = false) {
+    func star(centre: NSPoint, size: CGFloat, onSlab: Bool = false, faces: [Mark.Face] = Mark.faces, color: NSColor = BarTheme.accent) {
         mark { [weak self] in
             guard let self, let context = NSGraphicsContext.current?.cgContext else { return }
             context.saveGState()
             context.translateBy(x: centre.x, y: centre.y)
             context.scaleBy(x: 1, y: -1)
             let box = NSRect(x: -size / 2, y: -size / 2, width: size, height: size)
-            let paint = { MarkArt.draw(in: box, size: size, color: BarTheme.accent) }
+            let paint = { MarkArt.draw(in: box, size: size, color: color, faces: faces) }
             onSlab ? self.onSlab(paint) : paint()
             context.restoreGState()
         }
@@ -187,8 +196,15 @@ package extension Canvas {
         return Snug(text: kept.trimmingCharacters(in: .whitespaces) + "…", width: .condensed)
     }
 
-    func name(_ text: String, at point: NSPoint, room: CGFloat, role: BarTheme.Role, color: NSColor = BarTheme.ink) {
+    func name(_ text: String, at point: NSPoint, room: CGFloat, role: BarTheme.Role, color: NSColor = BarTheme.ink,
+              orSmaller smaller: BarTheme.Role? = nil)
+    {
         let snug = Self.snug(text, role: role, in: room)
+        if let smaller, snug.text != text {
+            let drop = role.font(in: effectiveAppearance).ascender - smaller.font(in: effectiveAppearance).ascender
+            name(text, at: NSPoint(x: point.x, y: point.y + drop), room: room, role: smaller, color: color)
+            return
+        }
         mark { [weak self] in
             guard let self else { return }
             let font = role.font(night: BarTheme.isNight(effectiveAppearance), width: snug.width)
@@ -246,6 +262,41 @@ package extension Canvas {
         addSubview(key)
         return key.frame.size
     }
+
+    func set(_ text: String, font: NSFont, color: NSColor) {
+        mark { (text as NSString).draw(at: .zero, withAttributes: [.font: font, .foregroundColor: color]) }
+    }
+
+    func legend(_ text: String, in face: NSRect, lit: Bool = false) {
+        slab(face, lit ? .lit : .key, radius: BarTheme.controlRadius, side: Ceramic.Side.row)
+        words(text, in: face, role: .emphasis, color: lit ? BarTheme.onAccent : BarTheme.ink, align: .centre, centred: true)
+    }
+
+    func legends(_ parts: [(keys: [String], word: String)], cap: NSSize) {
+        let night = BarTheme.isNight(effectiveAppearance)
+        func wide(_ word: String) -> CGFloat {
+            BarTheme.width(of: word, in: .body, night: night) + Grid.hair
+        }
+        let room = parts.reduce(Grid.margin * CGFloat(parts.count - 1)) { room, part in
+            room + (cap.width + Grid.half) * CGFloat(part.keys.count) + wide(part.word)
+        }
+        var x = (bounds.width - room) / 2
+        for part in parts {
+            for key in part.keys {
+                let face = NSRect(x: x, y: 0, width: cap.width, height: bounds.height - Ceramic.Side.row)
+                legend(key == "star" ? "" : key, in: face)
+                if key == "star" {
+                    star(centre: NSPoint(x: face.midX, y: face.midY), size: face.height * Self.markShare)
+                }
+                x = face.maxX + Grid.half
+            }
+            words(part.word, in: NSRect(x: x, y: 0, width: wide(part.word), height: bounds.height - Ceramic.Side.row), color: BarTheme.secondaryColor,
+                  centred: true)
+            x += wide(part.word) + Grid.margin
+        }
+    }
+
+    private static let markShare: CGFloat = 0.72
 
     @discardableResult
     func token(_ word: String, at point: NSPoint) -> NSSize {

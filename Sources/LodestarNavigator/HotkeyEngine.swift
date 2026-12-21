@@ -788,6 +788,11 @@ package final class HotkeyEngine {
         return true
     }
 
+    package var starLanding: () -> StarLanding? {
+        get { openings.landing }
+        set { openings.landing = newValue }
+    }
+
     package var openingUp: Bool {
         openings.isUp
     }
@@ -803,7 +808,7 @@ package final class HotkeyEngine {
         openingShown(opening)
         Log.info("opening", ["shows": opening.rawValue])
         openings.show(opening, map: starMap(), offered: offered, editor: config.editorEnabled,
-                      readsKeys: readsKeys)
+                      readsKeys: readsKeys, icon: actions.icon(forAppNamed:))
         { [weak self] outcome in
             Log.info("opening", ["ended": opening.rawValue, "how": "\(outcome)"])
             self?.publishQuiet()

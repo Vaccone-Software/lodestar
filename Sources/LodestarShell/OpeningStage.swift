@@ -16,6 +16,11 @@ package final class OpeningStage {
     private let panel: OpeningPanel
     private let ground = ToneView(fill: BarTheme.groundFill)
     private var scene: OpeningScene?
+    private var film: OpeningFilm?
+    private var waiting: [OpeningRun.Input] = []
+    private var link: CADisplayLink?
+    private var linkedAt: TimeInterval?
+    package var landing: () -> StarLanding? = { nil }
     private var ended: ((Outcome) -> Void)?
     private var pending: DispatchWorkItem?
     private var timer: Timer?
@@ -26,7 +31,8 @@ package final class OpeningStage {
     package init(clock: Clock = .live) {
         self.clock = clock
         panel = OpeningPanel()
-        panel.contentView = ground
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.onInput = { [weak self] in self?.take($0) }
         panel.trigger = { [weak self] in self?.trigger ?? .rightCommand }
     }
@@ -38,7 +44,7 @@ package final class OpeningStage {
     }
 
     package func show(_ opening: Opening, map: StarMap, offered: StarMap? = nil, editor: Bool = true, readsKeys: Bool = false,
-                      ended: @escaping (Outcome) -> Void)
+                      icon: (String) -> NSImage? = { _ in nil }, ended: @escaping (Outcome) -> Void)
     {
         guard run == nil else { return }
         trigger = map.trigger
@@ -46,19 +52,135 @@ package final class OpeningStage {
         run = OpeningRun(opening: opening, scenes: scenes)
         self.ended = ended
         askedForKeys = false
-        let screen = ActivePolicy.presentationScreen.frame
-        panel.setFrame(screen, display: false)
-        let scene = OpeningScene(map: map, offered: offered ?? map, editor: editor)
-        place(scene, in: screen.size)
-        self.scene?.removeFromSuperview()
-        ground.addSubview(scene)
-        self.scene = scene
-        refresh()
+        let screen = ActivePolicy.presentationScreen
+        panel.setFrame(screen.frame, display: false)
+        if opening == .lodestar {
+            roll(OpeningFilm(map: map, offered: offered ?? map, editor: editor, icon: icon), on: screen)
+        } else {
+            let scene = OpeningScene()
+            place(scene, in: screen.frame.size)
+            panel.contentView = ground
+            panel.skips = Self.skipsInCorner(of: panel)
+            self.scene?.removeFromSuperview()
+            ground.addSubview(scene)
+            self.scene = scene
+            refresh()
+        }
         if readsKeys {
             panel.makeKeyAndOrderFront(nil)
         } else {
             panel.orderFrontRegardless()
         }
+    }
+
+    private static func skipsInCorner(of panel: NSPanel) -> (NSPoint) -> Bool {
+        { [weak panel] point in
+            guard let size = panel?.frame.size else { return false }
+            return NSRect(x: size.width - OpeningPanel.skip.width, y: size.height - OpeningPanel.skip.height,
+                          width: OpeningPanel.skip.width, height: OpeningPanel.skip.height).contains(point)
+        }
+    }
+
+    private func roll(_ film: OpeningFilm, on screen: Screens.Screen) {
+        panel.contentView = film
+        film.frame = NSRect(origin: .zero, size: screen.frame.size)
+        let bar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
+        film.fill(in: NSRect(x: 0, y: bar, width: screen.frame.width, height: screen.frame.height - bar))
+        panel.skips = { [weak film] in film?.skips($0) ?? false }
+        self.film = film
+        waiting = []
+        film.enter(run!)
+        guard !TestRun.active else { return }
+        linkedAt = nil
+        link = film.displayLink(target: self, selector: #selector(frame(_:)))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        let last = linkedAt ?? link.timestamp
+        linkedAt = link.timestamp
+        roll(by: link.timestamp - last)
+    }
+
+    package func roll(by seconds: TimeInterval) {
+        film?.advance(by: seconds)
+        guard film != nil, run != nil else { return }
+        let now = clock.now().timeIntervalSinceReferenceDate
+        let held = run!.held(starSince.map { now - $0 } ?? 0)
+        if run!.lapse(at: now) || held {
+            refresh()
+        }
+    }
+
+    private func take(_ input: OpeningRun.Input, on film: OpeningFilm) {
+        let accepted = run?.accepted ?? false
+        if film.isClosing {
+            switch input {
+            case .key(_, _, _, _, false), .advance: end(.finished(accepted: accepted))
+            default: break
+            }
+            return
+        }
+        var answer: OpeningRun.Answer
+        let now = clock.now().timeIntervalSinceReferenceDate
+        switch input {
+        case let .star(down):
+            starSince = down ? now : nil
+            film.star(down: down)
+            answer = run!.take(input, at: now)
+        case .up:
+            if case let .up(name) = input {
+                film.lift(name)
+            }
+            answer = .nothing
+        case let .key(name, star, shift, command, repeated):
+            guard name != "escape" else {
+                end(.left)
+                return
+            }
+            guard !repeated else { return }
+            film.strike(name, shift: shift, command: command)
+            if film.isBusy {
+                if waiting.count < Self.mostWaiting {
+                    waiting.append(.key(name, star: star || run!.starReady, shift: shift, command: command))
+                }
+                return
+            }
+            answer = run!.take(input, at: now)
+        case .advance:
+            guard !film.isBusy else { return }
+            film.act(run!.scene.waits ? [] : run!.scene.steps)
+            answer = run!.demonstrate()
+        }
+        settle(answer, on: film)
+    }
+
+    private static let mostWaiting = 2
+
+    private func settle(_ answer: OpeningRun.Answer, on film: OpeningFilm) {
+        switch answer {
+        case .nothing: break
+        case .changed: refresh()
+        case .sceneDone:
+            refresh()
+            film.finish(run!) { [weak self] in self?.follow(film) }
+        case .finished:
+            film.close(landing()) { [weak self] in
+                guard let self, self.film === film else { return }
+                end(.finished(accepted: run?.accepted ?? false))
+            }
+        case .left:
+            end(.left)
+        }
+    }
+
+    private func follow(_ film: OpeningFilm) {
+        guard self.film === film, run != nil else { return }
+        _ = run!.take(.advance, at: clock.now().timeIntervalSinceReferenceDate)
+        film.enter(run!)
+        let next = waiting
+        waiting = []
+        next.forEach(take)
     }
 
     private func place(_ scene: OpeningScene, in screen: NSSize) {
@@ -72,6 +194,10 @@ package final class OpeningStage {
 
     package func take(_ input: OpeningRun.Input) {
         guard run != nil else { return }
+        if let film {
+            take(input, on: film)
+            return
+        }
         let now = clock.now().timeIntervalSinceReferenceDate
         if case let .star(down) = input {
             starSince = down ? now : nil
@@ -131,6 +257,7 @@ package final class OpeningStage {
     private func refresh() {
         guard let run else { return }
         scene?.show(run)
+        film?.show(run)
     }
 
     private func end(_ outcome: Outcome) {
@@ -141,6 +268,11 @@ package final class OpeningStage {
         panel.orderOut(nil)
         scene?.removeFromSuperview()
         scene = nil
+        link?.invalidate()
+        link = nil
+        film = nil
+        panel.contentView = ground
+        waiting = []
         let ended = ended
         self.ended = nil
         ended?(outcome)
@@ -150,6 +282,10 @@ package final class OpeningStage {
         var window: NSWindow {
             panel
         }
+
+        var playing: OpeningFilm? {
+            film
+        }
     #endif
 }
 
@@ -158,6 +294,7 @@ final class OpeningPanel: CeramicPanel {
 
     var onInput: ((OpeningRun.Input) -> Void)?
     var trigger: () -> Config.Trigger = { .rightCommand }
+    var skips: (NSPoint) -> Bool = { _ in false }
 
     init() {
         super.init(contentRect: BarTheme.unplaced, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -193,9 +330,7 @@ final class OpeningPanel: CeramicPanel {
             guard event.keyCode == (trigger() == .leftCommand ? 55 : 54) else { return }
             onInput?(.star(down: event.modifierFlags.contains(.command)))
         case .leftMouseDown:
-            let skips = NSRect(x: frame.width - Self.skip.width, y: frame.height - Self.skip.height,
-                               width: Self.skip.width, height: Self.skip.height)
-            onInput?(skips.contains(event.locationInWindow) ? .key("escape") : .advance)
+            onInput?(skips(event.locationInWindow) ? .key("escape") : .advance)
         default:
             super.sendEvent(event)
         }

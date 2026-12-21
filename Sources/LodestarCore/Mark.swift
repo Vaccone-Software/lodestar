@@ -121,7 +121,26 @@ public enum Mark {
         return tris
     }
 
-    private static func rotate(_ p: [Double]) -> [Double] {
+    private static let solid = triangles()
+    private static let span = solid.flatMap(\.corners).map { dot($0, $0).squareRoot() }.max() ?? 1
+
+    public static func faces(turn: (x: Double, y: Double, z: Double)) -> [Face] {
+        solid.compactMap { tri -> (depth: Double, face: Face)? in
+            let p = tri.corners.map { rotate($0, by: turn) }
+            var n = normalized(cross(minus(p[1], p[0]), minus(p[2], p[0])))
+            let centroid = (0 ..< 3).map { i in (p[0][i] + p[1][i] + p[2][i]) / 3 }
+            if dot(n, minus(centroid, rotate(tri.inside, by: turn))) < 0 {
+                n = n.map { -$0 }
+            }
+            guard n[2] > 0 else { return nil }
+            let tone = -0.88 + (dot(n, light) + 0.55) / 1.5 * 1.72
+            return (centroid[2], Face(points: p.map { Point(x: $0[0] / span, y: $0[1] / span) }, tone: tone))
+        }
+        .sorted { $0.depth < $1.depth }
+        .map(\.face)
+    }
+
+    private static func rotate(_ p: [Double], by turn: (x: Double, y: Double, z: Double) = turn) -> [Double] {
         var (x, y, z) = (p[0], p[1], p[2])
         let a = turn.x * .pi / 180, b = turn.y * .pi / 180, g = turn.z * .pi / 180
         (y, z) = (y * cos(a) - z * sin(a), y * sin(a) + z * cos(a))
@@ -142,7 +161,7 @@ public enum Mark {
         let key = { (v: [Double]) in v.map { String(format: "%.3f", $0) }.joined(separator: ",") }
         var shown: [Working] = []
         for tri in triangles() {
-            let p = tri.corners.map(rotate)
+            let p = tri.corners.map { rotate($0) }
             var n = normalized(cross(minus(p[1], p[0]), minus(p[2], p[0])))
             let centroid = (0 ..< 3).map { i in (p[0][i] + p[1][i] + p[2][i]) / 3 }
             if dot(n, minus(centroid, rotate(tri.inside))) < 0 {

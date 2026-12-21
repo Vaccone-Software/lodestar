@@ -1182,6 +1182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard !Self.development, let verb = Self.verbs[opening] else { return true }
             return observationStore.observations.verbsLastUsed?[verb] == nil
         }
+        engine.starLanding = { [weak self] in
+            guard let button = self?.statusItem?.button, let window = button.window, window.isVisible else { return nil }
+            return StarLanding(frame: window.convertToScreen(button.convert(button.bounds, to: nil)),
+                               onDark: button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        }
         engine.openingShown = { [weak self] opening in self?.store.setOpeningShown(opening.rawValue) }
     }
 

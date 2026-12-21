@@ -43,6 +43,7 @@ final class RowTests: XCTestCase {
             let shot = picture.shot, look = picture.look, root = picture.root
             let name = shot.name(in: look)
             var settingTitles: [CGFloat] = [], letters: [CGFloat] = []
+            var legendColumns: [ObjectIdentifier: [(start: CGFloat, gap: CGFloat)]] = [:]
 
             walk(root) { view in
                 guard !view.isHidden, view.bounds.width > 0 else { return }
@@ -197,14 +198,26 @@ final class RowTests: XCTestCase {
                         wrong.append("\(name): a legend is \(legend.frame.height), not 24")
                     }
                     let parts = visibleParts(legend.line)
-                    for (index, part) in parts.enumerated() where part is KeyWords && index > 0 {
+                    for (index, part) in parts.enumerated() where index > 0 {
                         let before = parts[index - 1]
                         guard before is Keycaps.CapGroup || before is KeyStrokes else { continue }
-                        let gap = rect(of: part, in: root).minX - rect(of: before, in: root).maxX
-                        if abs(gap - Grid.close) > 0.5 {
+                        let start = rect(of: part, in: root).minX
+                        let gap = start - rect(of: before, in: root).maxX
+                        if index == 1, let column = legend.superview as? NSStackView, column.orientation == .vertical {
+                            legendColumns[ObjectIdentifier(column), default: []].append((start, gap))
+                        } else if part is KeyWords, abs(gap - Grid.close) > 0.5 {
                             wrong.append("\(name): a legend's words are \(gap) after its keys")
                         }
                     }
+                }
+            }
+            for column in legendColumns.values {
+                let starts = column.map(\.start), nearest = column.map(\.gap).min() ?? 0
+                if (starts.max() ?? 0) - (starts.min() ?? 0) > 0.5 {
+                    wrong.append("\(name): a column's words start at \(Set(starts).sorted())")
+                }
+                if abs(nearest - Grid.close) > 0.5 {
+                    wrong.append("\(name): a column's words are \(nearest) after its widest keys")
                 }
             }
             if Set(settingTitles).count > 1 {

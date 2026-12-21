@@ -1619,7 +1619,7 @@ package final class HotkeyEngine {
 
     static let mapWait: TimeInterval = 0.45
 
-    var displayCount: () -> Int = { NSScreen.screens.count }
+    var displayCount: () -> Int = { Screens.all.count }
 
     package func starMap() -> StarMap {
         var names = StarMap.names(disabled: config.disabledGestures, editor: config.editorEnabled)

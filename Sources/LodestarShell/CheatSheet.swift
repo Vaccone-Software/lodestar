@@ -125,7 +125,7 @@ package final class CheatSheet {
         container.setClippingResistancePriority(.init(900), for: .horizontal)
 
         container.addArrangedSubview(chip)
-        container.setCustomSpacing(Grid.part + widest - chip.intrinsicContentSize.width, after: chip)
+        container.setCustomSpacing(Grid.close + widest - chip.intrinsicContentSize.width, after: chip)
         if let icon = row.icon {
             let iconView = NSImageView(image: icon)
             iconView.translatesAutoresizingMaskIntoConstraints = false

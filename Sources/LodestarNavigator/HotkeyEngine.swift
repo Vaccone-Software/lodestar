@@ -1747,6 +1747,16 @@ package final class HotkeyEngine {
                 GuideRow(key: "?", label: "This sheet"),
                 GuideRow(key: "esc", label: "Leave scroll"),
             ])]
+        case .hints where select.door == .editor:
+            return [.init(header: "Editor", rows: [
+                GuideRow(key: "⏎", label: "Fix every mark"),
+                GuideRow(key: "a…z", label: "Fix the mark with this letter"),
+                GuideRow(key: "⇧A…Z", label: "Leave it as written"),
+                GuideRow(key: "⌥A…Z", label: "Learn the word"),
+                GuideRow(key: "⌫", label: "Back one letter"),
+                GuideRow(key: "?", label: "This sheet"),
+                leaving,
+            ])]
         case .hints:
             return [.init(header: "Click", rows: [
                 GuideRow(key: "A…Z", label: "Click what wears that letter"),
@@ -1780,16 +1790,6 @@ package final class HotkeyEngine {
                 GuideRow(key: "⇥", label: "Only the windows of one app"),
                 GuideRow(key: "?", label: "This sheet"),
                 GuideRow(key: "esc", label: "Back to Keep"),
-            ])]
-        case .select where select.door == .editor:
-            return [.init(header: "Editor", rows: [
-                GuideRow(key: "⏎", label: "Fix every mark · ⌫ then takes them all back"),
-                GuideRow(key: "a…z", label: "Fix the mark with this letter"),
-                GuideRow(key: "⇧A…Z", label: "Leave it as written"),
-                GuideRow(key: "⌥A…Z", label: "Learn the word"),
-                GuideRow(key: "⌫", label: "Take the last fix back"),
-                GuideRow(key: "?", label: "This sheet"),
-                leaving,
             ])]
         case .select:
             return [.init(header: "Select", rows: [

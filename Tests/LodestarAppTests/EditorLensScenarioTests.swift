@@ -85,6 +85,24 @@ final class EditorLensScenarioTests: XCTestCase {
         XCTAssertFalse(stage.engine.stateDescription.contains("hints"), "the last mark closes the lens")
     }
 
+    func testStarQuestionMarkInTheLensShowsTheEditorsKeysNotClicks() {
+        let (stage, lens) = stage(with: [mark("its", "it's", x: 10), mark("your", "you're", x: 120)])
+        withExtendedLifetime(lens) {
+            stage.lode("tab")
+            XCTAssertEqual(stage.engine.select.door, .editor)
+            stage.lode("/", shift: true)
+            XCTAssertEqual(stage.engine.select.pill?.keysShown, true, "the sheet opens under the editor's pill")
+            let sections = stage.engine.sheetSections()
+            XCTAssertEqual(sections.map(\.header), ["Editor"])
+            let labels = Dictionary(uniqueKeysWithValues: sections.flatMap(\.rows).map { ($0.key, $0.label) })
+            XCTAssertEqual(labels["⏎"], "Fix every mark")
+            XCTAssertEqual(labels["⇧A…Z"], "Leave it as written", "in Click, shift clicks and stays")
+            XCTAssertEqual(labels["⌥A…Z"], "Learn the word")
+            XCTAssertEqual(labels["⌫"], "Back one letter", "taking a fix back is the app's own ⌘Z")
+            XCTAssertNil(labels["⌃A…Z"], "nothing in the lens right clicks")
+        }
+    }
+
     func testStarTabAsksOnceAndKeepsTheKeyFromTheApp() {
         let stage = Stage()
         var unanswered = true

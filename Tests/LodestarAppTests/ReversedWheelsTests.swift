@@ -84,11 +84,22 @@ final class ReversedWheelsTests: XCTestCase {
         XCTAssertEqual(wheels.applied, WheelPlan(listens: true, tap: .turn))
     }
 
+    private func resolve(_ wheels: ReversedWheels) {
+        wheels.resolveNoticed()
+        wheels.drainForTesting()
+    }
+
+    private func hearWhatMainWasTold() {
+        let told = expectation(description: "everything queued for main before this has run")
+        DispatchQueue.main.async { told.fulfill() }
+        wait(for: [told], timeout: 10)
+    }
+
     private func attribute(_ wheels: ReversedWheels, _ id: String, name: String, at stamp: UInt64 = 9_000_000_000) throws {
         wheels.described(device: id, name: name)
         wheels.tap.hear(device: id, stamp: stamp - 1_000_000)
         _ = try wheels.tap.handle(.scrollWheel, scroll(stamp: stamp))
-        wheels.resolveNoticed()
+        resolve(wheels)
     }
 
     func testTheListHasWhatIsTickedAndWhatWasAttributedWithWhetherItIsHere() throws {
@@ -110,7 +121,7 @@ final class ReversedWheelsTests: XCTestCase {
         let wheels = wheels()
         wheels.described(device: protoarc, name: "ProtoArc EM11 NL")
         wheels.tap.hear(device: protoarc, stamp: 9_000_000_000)
-        wheels.resolveNoticed()
+        resolve(wheels)
         XCTAssertEqual(wheels.sources(), [])
     }
 
@@ -127,7 +138,7 @@ final class ReversedWheelsTests: XCTestCase {
         wheels.changed = { told += 1 }
         try attribute(wheels, protoarc, name: "ProtoArc EM11 NL")
         try attribute(wheels, protoarc, name: "ProtoArc EM11 NL", at: 9_500_000_000)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        hearWhatMainWasTold()
         XCTAssertEqual(told, 1)
     }
 
@@ -166,10 +177,10 @@ final class ReversedWheelsTests: XCTestCase {
             let stamp = base + UInt64(index) * 20_000_000
             wheels.tap.hear(device: protoarc, stamp: stamp - 1_000_000)
             _ = try wheels.tap.handle(.scrollWheel, scroll(stamp: stamp))
-            wheels.resolveNoticed()
+            resolve(wheels)
         }
         wheels.settle(now: base + 40 * 20_000_000 + WheelBurst.quiet + 1)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        hearWhatMainWasTold()
         XCTAssertEqual(drawn, 2)
         XCTAssertEqual(wheels.lit, [])
     }
@@ -180,7 +191,7 @@ final class ReversedWheelsTests: XCTestCase {
         wheels.pidSourceForTesting(911, logi)
         let base = uptime()
         _ = try wheels.tap.handle(.scrollWheel, scroll(pid: 911, stamp: base))
-        wheels.resolveNoticed()
+        resolve(wheels)
         XCTAssertEqual(wheels.lit, [logi])
         wheels.settle(now: base + WheelBurst.quiet + 1)
         XCTAssertEqual(wheels.lit, [])

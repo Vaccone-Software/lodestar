@@ -110,6 +110,11 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
     }
 
     func testAStripsWorthOfPicturesIsOneRedraw() {
+        let time = TestClock()
+        withAmbient({ $0.clock = time.erased }) { stripsWorth(time) }
+    }
+
+    private func stripsWorth(_ time: TestClock) {
         let ids = (0 ..< 12).map { copyImage(width: 30 + $0) }
         let store = reopened()
         var redraws = 0
@@ -118,9 +123,14 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
             _ = store.thumbnail(for: id)
         }
         wait("all twelve arrive") { ids.allSatisfy { store.thumbnail(for: $0) != nil } }
-        settle(0.3)
-        XCTAssertGreaterThanOrEqual(redraws, 1)
-        XCTAssertLessThanOrEqual(redraws, 2, "twelve arrivals, not twelve redraws")
+        let refresh = time.now.advanced(by: .milliseconds(30))
+        wait("the strip's refresh is on the clock") { time.pendingDeadlines.contains(refresh) }
+        XCTAssertEqual(redraws, 0, "not before its moment")
+        advance(time, by: .milliseconds(30))
+        wait("and the strip is told") { redraws > 0 }
+        advance(time, by: .seconds(1))
+        settle()
+        XCTAssertEqual(redraws, 1, "twelve arrivals, not twelve redraws")
     }
 
     func testDecodedThumbnailsAreBounded() throws {
@@ -129,10 +139,10 @@ final class ClipboardStoreThumbnailTests: XCTestCase {
         for id in ids {
             _ = store.thumbnail(for: id)
         }
-        wait("every one is decoded") { store.decodes == ids.count }
-        settle(0.5)
-        XCTAssertEqual(store.cachedThumbnails, ClipboardStore.thumbnailLimit)
-        XCTAssertNotNil(try store.thumbnail(for: XCTUnwrap(ids.last)), "the latest are the ones kept")
+        XCTAssertEqual(store.decodes, ids.count, "every one is asked for")
+        let last = try XCTUnwrap(ids.last)
+        wait("they are read in turn, so the last to arrive is the end of them", timeout: 60) { store.thumbnail(for: last) != nil }
+        XCTAssertEqual(store.cachedThumbnails, ClipboardStore.thumbnailLimit, "the latest are the ones kept")
     }
 
     func testACardDeletedWhileItsPictureIsBeingReadStaysDeleted() {

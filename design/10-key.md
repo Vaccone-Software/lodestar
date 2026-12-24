@@ -38,7 +38,7 @@ A key is as wide as its legend plus 8 at each side (a grid step), and never narr
 - **Named keys** are words where macOS uses words (`esc`, `tab`, `space`, and Lodestar's own `lode`) and glyphs where it uses glyphs (`⏎`, `⌫`, `⇧`, `⌘`, `⌥`, `⌃`, `↑ ↓ ← →`).
 - **A sequence** (keys pressed one after another) is one key per keystroke, 4 apart: `e` `p`, never a chip reading "e p". The one exception is a click hint: a hint is a name to type, not a key to find, so its letters share one key, set tight (`JK`), and the letters already typed go quiet inside it (see Decided in review). A hint in select, the click door or the aim band is picked with Shift, which opens the pick and may stay held through it, so its letters are capitals: what the hand presses. The capital `I` wears SF Pro's seriffed alternate (cv05), so it is not read as an `L`. A tag in the editor's lens is picked with the bare letter and stays lowercase.
 - **A double tap** is one key followed by `×2` in quiet ink at the meta size, 4 after it: `lode` ×2.
-- **A key named in a sentence** (a flash, a caption, the coach) is drawn as a key, inline, or written as typed; never capitalised to stand out.
+- **A key named in a sentence** (a flash, a caption, the coach) is drawn as a key, inline, or written as typed; never capitalised to stand out. The openings' captions alone name a letter key by its capital ("Press F."), because they read as speech.
 
 ### States
 

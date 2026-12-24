@@ -94,7 +94,7 @@ public final class ModelsService: Sendable {
     private func clearSoon() {
         let engine = engine
         let gate = gate
-        Task { _ = await gate.run { engine.clearCache() } }
+        gate.runLater { engine.clearCache() }
     }
 
     private static func reason(_ handle: String) -> String {

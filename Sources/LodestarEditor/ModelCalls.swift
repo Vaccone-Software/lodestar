@@ -107,9 +107,7 @@ package final class ModelCalls: Sendable {
 
     func clearCacheSoon(_ clear: @escaping @Sendable () -> Void) {
         clearPending.withLock { $0 = true }
-        Task { [self] in
-            _ = await gate.run { clearIfPending(clear) }
-        }
+        gate.runLater(as: name) { [self] in clearIfPending(clear) }
     }
 
     func clearIfPending(_ clear: () -> Void) {
@@ -143,7 +141,7 @@ package final class ModelCalls: Sendable {
     {
         var permit: MLXGate.Permit?
         if gated {
-            guard let got = await gate.acquire(within: .seconds(wait)) else { return .busy }
+            guard let got = await gate.acquire(as: name, within: .seconds(wait)) else { return .busy }
             permit = got
         }
         let hold = state.withLock { state -> Hold in
@@ -195,7 +193,7 @@ package final class ModelCalls: Sendable {
         }
         for hold in lost {
             if let permit = hold.permit {
-                gate.release(permit)
+                gate.takeBack(permit, because: "it stopped answering")
             }
         }
         return lost.count

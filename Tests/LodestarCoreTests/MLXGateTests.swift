@@ -159,7 +159,7 @@ final class MLXGateTests: XCTestCase {
         let held = try XCTUnwrap(awaitedHeld)
         let log = Log()
         let thread = Task.detached {
-            gate.runBlocking {
+            try gate.runBlocking {
                 log.enter("thread")
                 log.leave("thread")
             }
@@ -169,8 +169,65 @@ final class MLXGateTests: XCTestCase {
         }
         XCTAssertTrue(log.all.isEmpty)
         gate.release(held)
-        await thread.value
+        try await thread.value
         XCTAssertEqual(log.all, ["in thread", "out thread"])
+        XCTAssertFalse(gate.isHeld)
+    }
+
+    func testABlockingThreadGivesUpAtItsLimitAndTheHolderKeepsTheLane() async throws {
+        let gate = MLXGate()
+        let awaitedHeld = await gate.acquire()
+        let held = try XCTUnwrap(awaitedHeld)
+        let log = Log()
+        let answered = expectation(description: "the thread gave up")
+        DispatchQueue.global().async {
+            do {
+                try gate.runBlocking(within: .milliseconds(20)) { log.enter("thread") }
+            } catch {
+                log.enter("gave up")
+            }
+            answered.fulfill()
+        }
+        await fulfillment(of: [answered], timeout: 10)
+        XCTAssertEqual(log.all, ["in gave up"], "a lane that never comes free is an error, not a thread parked for ever")
+        XCTAssertEqual(gate.waiting, 0)
+        XCTAssertTrue(gate.isHeld)
+        gate.release(held)
+        XCTAssertFalse(gate.isHeld)
+    }
+
+    func testWorkLeftForLaterOutlivesTheDeadlineOfTheCallThatLeftIt() async throws {
+        let clock = TestClock()
+        try await withTestAmbient(clock: clock) {
+            let gate = MLXGate()
+            let awaitedHeld = await gate.acquire()
+            let held = try XCTUnwrap(awaitedHeld)
+            let cleared = expectation(description: "the work ran")
+            try await withTimeout(.seconds(5)) { gate.runLater { cleared.fulfill() } }
+            while gate.waiting < 1 {
+                await Task.yield()
+            }
+            await clock.advance(by: .seconds(60))
+            XCTAssertEqual(gate.waiting, 1, "the call's five seconds did not end the wait")
+            gate.release(held)
+            await fulfillment(of: [cleared], timeout: 10)
+        }
+    }
+
+    func testALaneTakenBackGoesToTheNextWaiterAndTheLateReleaseDoesNothing() async throws {
+        let gate = MLXGate()
+        let awaitedLost = await gate.acquire()
+        let lost = try XCTUnwrap(awaitedLost)
+        let next = Task { await gate.acquire() }
+        while gate.waiting < 1 {
+            await Task.yield()
+        }
+        gate.takeBack(lost, because: "it stopped answering")
+        let awaitedSuccessor = await next.value
+        let successor = try XCTUnwrap(awaitedSuccessor)
+        gate.release(lost)
+        XCTAssertTrue(gate.isHeld, "the late release did nothing")
+        gate.release(successor)
         XCTAssertFalse(gate.isHeld)
     }
 }

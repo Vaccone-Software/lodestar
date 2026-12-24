@@ -1,4 +1,5 @@
 import Foundation
+import LodestarCore
 import LodestarEars
 import LodestarLanguage
 import MLX
@@ -53,11 +54,16 @@ public final class QwenEar: SettlingEar, @unchecked Sendable {
     public func unload() {
         lock.withLock { loaded = false }
         queue.async {
-            MLXGate.shared.runBlocking {
-                self.model = nil
-                self.tokenizer = nil
-                self.lock.withLock { self.loaded = false }
-                Memory.clearCache()
+            do {
+                try MLXGate.shared.runBlocking {
+                    self.model = nil
+                    self.tokenizer = nil
+                    self.lock.withLock { self.loaded = false }
+                    Memory.clearCache()
+                }
+            } catch {
+                self.lock.withLock { self.loaded = self.model != nil }
+                Log.error("draft: the ear stayed loaded", ["ear": self.name, "error": "\(error)"])
             }
         }
     }

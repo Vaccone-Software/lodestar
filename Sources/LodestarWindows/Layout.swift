@@ -267,6 +267,7 @@ public final class LayoutController {
             onChange?()
         }
         tiledFrames = tiledFrames.filter { liveIDs.contains($0.key) }
+        parking.followDisplays { model.window($0) }
     }
 
     @discardableResult

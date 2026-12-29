@@ -18,8 +18,24 @@ public final class ParkingLot {
         self.bounds = bounds
     }
 
-    public static func parkPosition(on display: CGRect) -> CGPoint {
-        CGPoint(x: display.maxX - 1, y: display.maxY - 30)
+    public static func parkPosition(for size: CGSize, on home: CGRect, among displays: [CGRect]) -> CGPoint {
+        let others = displays.filter { $0 != home }
+        for display in [home] + others {
+            let y = display.maxY - 30
+            for x in [display.maxX - 1, display.minX - size.width + 1] {
+                let landing = CGRect(origin: CGPoint(x: x, y: y), size: size)
+                if !displays.contains(where: { $0 != display && $0.intersects(landing) }) {
+                    return landing.origin
+                }
+            }
+        }
+        return CGPoint(x: home.maxX - 1, y: home.maxY - 30)
+    }
+
+    private func corner(for size: CGSize, from original: CGRect) -> CGPoint? {
+        let displays = bounds()
+        guard let home = displays.first(where: { $0.intersects(original) }) ?? displays.first else { return nil }
+        return Self.parkPosition(for: size, on: home, among: displays)
     }
 
     public func isParked(_ id: CGWindowID) -> Bool {
@@ -30,15 +46,11 @@ public final class ParkingLot {
     public func park(_ window: WindowModel.Window) -> Bool {
         guard spots[window.id] == nil else { return true }
         guard window.isAlive else { return false }
-        let allBounds = bounds()
-        guard let display = allBounds.first(where: { $0.intersects(window.frame) })
-            ?? allBounds.first
-        else {
+        let original = window.frame
+        guard let target = corner(for: original.size, from: original) else {
             Log.error("park: no display to park onto", ["window": window.id])
             return false
         }
-        let target = Self.parkPosition(on: display)
-        let original = window.frame
         spots[window.id] = original
         let id = window.id
         let ok = write({ [mover] in mover.setPosition(window, target) }) { [weak self] in
@@ -49,6 +61,23 @@ public final class ParkingLot {
             spots.removeValue(forKey: id)
         }
         return ok
+    }
+
+    public func followDisplays(_ window: (CGWindowID) -> WindowModel.Window?) {
+        for (id, original) in spots {
+            guard let window = window(id), window.isAlive,
+                  let target = corner(for: window.frame.size, from: original),
+                  !Self.rests(window.frame.origin, at: target) else { continue }
+            let refused = { Log.error("park: the app refused its new corner", ["window": id]) }
+            if !write({ [mover] in mover.setPosition(window, target) }, onFailure: refused) {
+                refused()
+            }
+        }
+    }
+
+    private static func rests(_ origin: CGPoint, at corner: CGPoint) -> Bool {
+        let titleBarNudge: CGFloat = 8
+        return abs(origin.x - corner.x) < 1 && abs(origin.y - corner.y) <= titleBarNudge
     }
 
     private func write(_ work: @escaping @Sendable () -> Bool, onFailure: @escaping () -> Void) -> Bool {

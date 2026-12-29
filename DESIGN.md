@@ -425,7 +425,7 @@ Test it passes: the gesture is one the hand already makes on the way out, and th
 - **Language**: Swift. Binding directly against the C Accessibility APIs, no bridge tax.
 - **Move / resize / focus**: public Accessibility API (`AXUIElement`).
 - **Window identity**: one private, read-only call, `_AXUIElementGetWindow`, to bridge an AX element to a stable `CGWindowID`. This ID is the durable handle breaths pin to. Mature tools in this space rely on exactly this one private call and nothing else.
-- **Hide**: park the window off-screen, beyond the union of all display bounds (must account for multi-monitor so parked windows do not peek onto a second display). A parked window stays live and its `CGWindowID` is unchanged; toggling back is one position change (milliseconds).
+- **Hide**: park the window at a bottom corner of its display, all but a sliver off-screen, because macOS keeps a title bar reachable (FINDINGS.md section 2). The corner is the bottom right, or the bottom left when a second display would show the window there, or another display's when neither is clear, and parked windows move when the displays do. A parked window stays live and its `CGWindowID` is unchanged; toggling back is one position change (milliseconds).
   - `cmd H` app-hide is a clean nice-to-have for the app-scoped case (removes an app's windows entirely), but it is per-application, so useless for hiding one window among several.
   - Minimize-to-Dock is a rare fallback only: it animates, is slower, and restores less reliably.
 - **SIP stays ON.** The single private call does not require disabling it. Native Spaces manipulation does, so do not touch Spaces at all.

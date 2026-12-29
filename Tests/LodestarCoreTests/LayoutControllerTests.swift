@@ -117,7 +117,9 @@ final class LayoutControllerTests: XCTestCase {
 
         XCTAssertEqual(layout.members(on: 1), [20])
         XCTAssertTrue(parking.isParked(10), "the displaced member parks")
-        XCTAssertEqual(try XCTUnwrap(model.windows[10]?.frame.origin.x), main.maxX - 1, "slivered at the corner")
+        let parked = try XCTUnwrap(model.windows[10]?.frame)
+        XCTAssertEqual(parked.maxX, main.minX + 1, "slivered at the corner away from the other display")
+        XCTAssertFalse(parked.intersects(external))
         XCTAssertEqual(try XCTUnwrap(model.windows[20]?.frame), main, "the summon owns the display")
     }
 
@@ -397,6 +399,22 @@ final class LayoutControllerTests: XCTestCase {
         XCTAssertEqual(layout.members(on: 2), [])
         XCTAssertTrue(parking.isParked(10))
         XCTAssertTrue(parking.isParked(20))
+    }
+
+    func testAMonitorPluggedInDoesNotShowWhatWasParkedBeforeIt() throws {
+        displays.infos.removeAll { $0.id == 2 }
+        layout.reconcileDisplays()
+        model.addWindow(10)
+        model.addWindow(20)
+        layout.replace(with: 10, on: 1)
+        layout.replace(with: 20, on: 1)
+        XCTAssertEqual(try XCTUnwrap(model.windows[10]?.frame.minX), main.maxX - 1)
+
+        displays.infos.append(Displays.DisplayInfo(id: 2, bounds: external))
+        layout.reconcileDisplays()
+
+        XCTAssertFalse(try XCTUnwrap(model.windows[10]?.frame).intersects(external))
+        XCTAssertTrue(parking.isParked(10))
     }
 
     func testUndoCannotReachADepartedDisplay() {

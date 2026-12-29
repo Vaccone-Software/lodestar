@@ -22,6 +22,8 @@ Control: the same window moving **itself** via `setFrameOrigin` (in-process, no 
 
 **Conclusion:** fully-off-screen parking ("beyond the union of all display bounds", per DESIGN.md) is not achievable through the external AX path — AppKit constrains the frame. The achievable floor is a **corner sliver: 1px wide, title-bar-height tall**. This is exactly where the incumbent parks hidden windows in production (observed: every hidden window at x=3007 on this 3008-wide display, y leaving a ~52px strip), so the strategy is battle-tested at the 1px floor. Park spec becomes: bottom-right corner sliver, per-display (the union's corner may lie on no display in L-shaped multi-monitor arrangements — pick a real display's corner so the sliver cannot peek onto another monitor).
 
+**Amended 2026-12-28:** a real display's corner is not enough, because the rest of the window hangs past it. With a 1920x1080 monitor to the right of a 1512x982 laptop, windows parked from the laptop showed their top 128 pt on the monitor. The bottom-left corner takes the same 1px sliver through AX (asked (-699, 952) for a window 700 wide, got (-699, 950)), so the corner is chosen by where the whole window lands (`ParkingLot.parkPosition`).
+
 Identity through parking is solid: the `CGWindowID` never changed while parked or after restore, matching the incumbent's operating assumption.
 
 Caveat discovered on the way: windows currently _managed by the incumbent_ snap back to their enforced positions within ~50ms of any external move (tested on Music). Any park testing on this machine must use unmanaged windows until Lodestar takes over.

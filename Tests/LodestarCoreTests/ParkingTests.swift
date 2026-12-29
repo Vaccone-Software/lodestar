@@ -5,6 +5,7 @@ final class ParkingTests: XCTestCase {
     private final class Mover: WindowMoving, @unchecked Sendable {
         var positions: [(id: CGWindowID, point: CGPoint)] = []
         var frames: [(id: CGWindowID, frame: CGRect)] = []
+        var refuses = false
 
         func setFrame(_ window: WindowModel.Window, _ frame: CGRect) -> Bool {
             frames.append((window.id, frame))
@@ -13,7 +14,7 @@ final class ParkingTests: XCTestCase {
 
         func setPosition(_ window: WindowModel.Window, _ point: CGPoint) -> Bool {
             positions.append((window.id, point))
-            return true
+            return !refuses
         }
 
         func raise(_: WindowModel.Window) {}
@@ -39,16 +40,16 @@ final class ParkingTests: XCTestCase {
         XCTAssertTrue(mover.positions.isEmpty, "nothing should have been moved")
     }
 
-    func testParkFallsBackToARealDisplayNotTheUnion() {
+    func testParkFallsBackToARealDisplayNotTheUnion() throws {
         let mover = Mover()
         let lot = ParkingLot(mover: mover, bounds: { [self.main, self.external] })
         let stray = window(10, frame: CGRect(x: 9000, y: 9000, width: 400, height: 300))
 
         XCTAssertTrue(lot.park(stray))
-        let point = try? XCTUnwrap(mover.positions.first?.point)
-        XCTAssertTrue(main.contains(CGPoint(x: point?.x ?? -1, y: main.midY))
-            || external.contains(CGPoint(x: point?.x ?? -1, y: external.midY)),
-            "parked at \(String(describing: point)), which is on no display")
+        let landing = try CGRect(origin: XCTUnwrap(mover.positions.first?.point), size: stray.frame.size)
+        XCTAssertEqual([main, external].map { $0.intersection(landing) }.filter { !$0.isEmpty }.map(\.size),
+                       [CGSize(width: 1, height: 30)],
+                       "parked at \(landing), which must reach one display by its sliver alone")
     }
 
     func testUnparkRestoresTheRememberedFrameWhenItStillFits() {
@@ -114,5 +115,102 @@ final class ParkingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(restored?.width), 320)
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(restored?.height), 240)
         XCTAssertTrue(try main.contains(XCTUnwrap(restored)))
+    }
+
+    private func assertParksOutOfSight(_ displays: [CGRect], _ message: String, line: UInt = #line) {
+        for home in displays {
+            for size in [home.size, CGSize(width: 400, height: 300), CGSize(width: 3000, height: 2000)] {
+                let landing = CGRect(origin: ParkingLot.parkPosition(for: size, on: home, among: displays), size: size)
+                let showing = displays.map { $0.intersection(landing) }.filter { !$0.isEmpty }
+                XCTAssertEqual(showing.map(\.size), [CGSize(width: 1, height: 30)],
+                               "\(message): \(size) from \(home) landed at \(landing)", line: line)
+            }
+        }
+    }
+
+    func testAParkedWindowShowsOnlyItsSliverInAnyArrangement() {
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        func dell(_ x: CGFloat, _ y: CGFloat) -> CGRect {
+            CGRect(x: x, y: y, width: 1920, height: 1080)
+        }
+        assertParksOutOfSight([laptop], "alone")
+        assertParksOutOfSight([laptop, dell(1512, 0)], "monitor on the right")
+        assertParksOutOfSight([laptop, dell(-1920, 0)], "monitor on the left")
+        assertParksOutOfSight([laptop, dell(1512, -500)], "monitor on the right, raised")
+        assertParksOutOfSight([laptop, dell(1512, 500)], "monitor on the right, lowered")
+        assertParksOutOfSight([laptop, dell(-204, -1080)], "monitor above")
+        assertParksOutOfSight([laptop, dell(-204, 982)], "monitor below")
+        assertParksOutOfSight([main, main.offsetBy(dx: 0, dy: 900)], "twins stacked")
+        assertParksOutOfSight([laptop, dell(-1920, 0), dell(1512, 0)], "monitors on both sides")
+        assertParksOutOfSight([laptop, dell(-1920, 0), dell(1512, 0), dell(-204, 982)], "monitors on three sides")
+    }
+
+    func testParkingKeepsToTheBottomRightWhenItIsClearThenTheBottomLeft() {
+        let size = CGSize(width: 800, height: 600)
+        XCTAssertEqual(ParkingLot.parkPosition(for: size, on: main, among: [main]), CGPoint(x: 1599, y: 870))
+        XCTAssertEqual(ParkingLot.parkPosition(for: size, on: main, among: [main, external]), CGPoint(x: -799, y: 870))
+        XCTAssertEqual(ParkingLot.parkPosition(for: size, on: external, among: [main, external]),
+                       CGPoint(x: 3519, y: 1050))
+    }
+
+    private func parkedOnMain(_ mover: Mover, _ screens: @escaping () -> [CGRect]) -> (ParkingLot, WindowModel.Window) {
+        let lot = ParkingLot(mover: mover, bounds: screens)
+        var w = window(10, frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        XCTAssertTrue(lot.park(w))
+        w.frame.origin = CGPoint(x: 1599, y: 868)
+        mover.positions = []
+        return (lot, w)
+    }
+
+    func testAMonitorPluggedInMovesTheParkedWindowsItWouldShow() {
+        let mover = Mover()
+        var screens = [main]
+        var (lot, w) = parkedOnMain(mover) { screens }
+
+        lot.followDisplays { _ in w }
+        XCTAssertTrue(mover.positions.isEmpty, "nothing changed, and macOS's own nudge is no reason to move")
+
+        screens = [main, external]
+        lot.followDisplays { _ in w }
+        XCTAssertEqual(mover.positions.map(\.point), [CGPoint(x: -799, y: 870)])
+        w.frame.origin = CGPoint(x: -799, y: 868)
+        lot.followDisplays { _ in w }
+        XCTAssertEqual(mover.positions.count, 1, "once it lands it is left alone")
+        XCTAssertEqual(lot.snapshot(), [10: CGRect(x: 0, y: 0, width: 800, height: 600)],
+                       "it still goes home to where it was")
+    }
+
+    func testAParkedWindowThatGrewIsPlacedByTheSizeItHasNow() {
+        let mover = Mover()
+        var screens = [main]
+        var (lot, w) = parkedOnMain(mover) { screens }
+        w.frame.size.width = 1000
+
+        screens = [main, external]
+        lot.followDisplays { _ in w }
+        XCTAssertEqual(mover.positions.map(\.point), [CGPoint(x: -999, y: 870)])
+    }
+
+    func testAParkedWindowMacOSPulledIntoViewGoesBackToItsCorner() {
+        let mover = Mover()
+        var (lot, w) = parkedOnMain(mover) { [self.main] }
+        w.frame.origin = CGPoint(x: 300, y: 200)
+
+        lot.followDisplays { _ in w }
+        XCTAssertEqual(mover.positions.map(\.point), [CGPoint(x: 1599, y: 870)])
+    }
+
+    func testAMoveTheAppRefusesIsTriedAgainAndTheWindowStaysParked() {
+        let mover = Mover()
+        var screens = [main]
+        let (lot, w) = parkedOnMain(mover) { screens }
+
+        screens = [main, external]
+        mover.refuses = true
+        lot.followDisplays { _ in w }
+        XCTAssertTrue(lot.isParked(10))
+        mover.refuses = false
+        lot.followDisplays { _ in w }
+        XCTAssertEqual(mover.positions.count, 2)
     }
 }

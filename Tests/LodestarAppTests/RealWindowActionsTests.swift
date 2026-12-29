@@ -77,9 +77,10 @@ final class RealWindowActionsTests: XCTestCase {
         world.actions.summonWindow(c, beside: false)
         world.settle()
         try world.assertFrame(c, bounds, "the summoned window takes the display")
-        let corner = ParkingLot.parkPosition(on: bounds)
         for id in [a, b] {
-            let origin = try XCTUnwrap(world.frame(id)?.origin)
+            let frame = try XCTUnwrap(world.frame(id))
+            let origin = frame.origin
+            let corner = ParkingLot.parkPosition(for: frame.size, on: bounds, among: [bounds])
             XCTAssertEqual(origin.x, corner.x, accuracy: 1, "window \(id) is parked in the corner")
             XCTAssertEqual(origin.y, corner.y, accuracy: 1)
         }
